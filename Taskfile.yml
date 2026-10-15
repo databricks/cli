@@ -60,7 +60,7 @@ tasks:
       # Skips generate-cligen (outputs are committed). Run `./task generate`
       # explicitly when codegen inputs change.
       - task: generate-refschema
-      - task: generate-schema
+      - task: generate-bundle-schema
       - task: generate-validation
       - task: generate-direct
       - task: pydabs-codegen
@@ -782,7 +782,7 @@ tasks:
       # Refreshes acceptance/bundle/refschema/out.fields.txt, which feeds
       # generate-direct-apitypes and generate-direct-resources below.
       - task: generate-refschema
-      - task: generate-schema
+      - task: generate-bundle-schema
       - task: generate-validation
       - task: generate-direct
       - task: pydabs-codegen
@@ -800,7 +800,7 @@ tasks:
     cmds:
       - task: generate-cligen
       - task: generate-refschema
-      - task: generate-schema
+      - task: generate-bundle-schema
       - task: generate-validation
       - task: generate-direct
       - task: pydabs-codegen
@@ -956,7 +956,7 @@ tasks:
   # Editing either input and running `task generate` percolates into
   # jsonschema.json and pydabs. (The docs schema is built only on release by
   # .github/workflows/update-schema-docs.yml and published to the docgen branch.)
-  generate-schema:
+  generate-bundle-schema:
     desc: Generate bundle JSON schema
     sources: &SCHEMA_SOURCES
       - "**/*.go"

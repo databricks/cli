@@ -17,7 +17,7 @@ Before submitting a PR, run these commands to match what CI checks. CI uses the 
 ./task test
 
 # 4. If you changed bundle config structs, schema, or direct-engine resource code:
-./task generate-schema
+./task generate-bundle-schema
 ./task generate-direct
 
 # 5. If you changed files in python/:

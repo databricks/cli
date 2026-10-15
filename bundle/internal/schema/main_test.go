@@ -57,9 +57,9 @@ func copyFile(src, dst string) error {
 
 // Checks whether descriptions are added for new config fields in the annotations.yml file
 // If this test fails:
-//  1. run `./task generate-schema` from the repository root to add placeholder descriptions
+//  1. run `./task generate-bundle-schema` from the repository root to add placeholder descriptions
 //  2. replace all "PLACEHOLDER" values with the actual descriptions if possible
-//  3. run `./task generate-schema` again to regenerate the schema with actual descriptions
+//  3. run `./task generate-bundle-schema` again to regenerate the schema with actual descriptions
 func TestRequiredAnnotationsForNewFields(t *testing.T) {
 	workdir := t.TempDir()
 	annotationsPath := path.Join(workdir, "annotations.yml")
@@ -100,7 +100,7 @@ func TestRequiredAnnotationsForNewFields(t *testing.T) {
 	})
 	assert.NoError(t, err)
 	assert.Empty(t, addedFieldPaths, "Missing JSON-schema descriptions for new config fields in bundle/internal/schema/annotations.yml:\n%s", strings.Join(addedFieldPaths, "\n"))
-	assert.Empty(t, changedFieldPaths, "annotations.yml is out of sync; run `./task generate-schema` and commit the result:\n%s", strings.Join(changedFieldPaths, "\n"))
+	assert.Empty(t, changedFieldPaths, "annotations.yml is out of sync; run `./task generate-bundle-schema` and commit the result:\n%s", strings.Join(changedFieldPaths, "\n"))
 }
 
 // Checks that the annotations file only contains entries that match the
@@ -111,5 +111,5 @@ func TestNoDetachedAnnotations(t *testing.T) {
 
 	_, unknown, err := loadAnnotationsFile("annotations.yml", g)
 	require.NoError(t, err)
-	assert.Empty(t, unknown, "Detached annotations found; run `./task generate-schema` to drop them")
+	assert.Empty(t, unknown, "Detached annotations found; run `./task generate-bundle-schema` to drop them")
 }

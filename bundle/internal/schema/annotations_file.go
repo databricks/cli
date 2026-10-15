@@ -62,7 +62,7 @@ const annotationsFileHeader = `# This file contains the documentation the CLI ow
 #     are documented at that first occurrence.
 #   - "description: PLACEHOLDER" marks fields that have no documentation yet.
 #
-# Running "task generate-schema" keeps this file in sync with the
+# Running "task generate-bundle-schema" keeps this file in sync with the
 # configuration structure: it adds placeholders for new undocumented fields
 # and drops entries for fields that no longer exist.
 `
