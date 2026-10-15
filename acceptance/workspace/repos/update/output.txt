@@ -1,5 +1,5 @@
 
->>> [CLI] repos create https://github.com/databricks/databricks-empty-ide-project.git gitHub --path /Repos/me@databricks.com/test-repo
+>>> [CLI] repos create https://github.com/databricks/databricks-empty-ide-project.git gitHub --path /Users/me@databricks.com/test-repo-[UNIQUE_NAME]
 
 >>> [CLI] repos update [REPO_ID] --branch update-by-id
 
@@ -8,19 +8,19 @@
   "branch": "update-by-id",
   "head_commit_id": "0a1b2c3d4e5f6a7b8e7dadd73e50a69d8ba47d8f",
   "id": [REPO_ID],
-  "path": "/Repos/me@databricks.com/test-repo",
+  "path": "/Users/me@databricks.com/test-repo-[UNIQUE_NAME]",
   "provider": "gitHub",
   "url": "https://github.com/databricks/databricks-empty-ide-project.git"
 }
 
->>> [CLI] repos update /Repos/me@databricks.com/test-repo --branch update-by-path
+>>> [CLI] repos update /Users/me@databricks.com/test-repo-[UNIQUE_NAME] --branch update-by-path
 
 >>> [CLI] repos get [REPO_ID] -o json
 {
   "branch": "update-by-path",
   "head_commit_id": "0a1b2c3d4e5f6a7b8e7dadd73e50a69d8ba47d8f",
   "id": [REPO_ID],
-  "path": "/Repos/me@databricks.com/test-repo",
+  "path": "/Users/me@databricks.com/test-repo-[UNIQUE_NAME]",
   "provider": "gitHub",
   "url": "https://github.com/databricks/databricks-empty-ide-project.git"
 }
@@ -30,7 +30,7 @@
   "method": "POST",
   "path": "/api/2.0/repos",
   "body": {
-    "path": "/Repos/me@databricks.com/test-repo",
+    "path": "/Users/me@databricks.com/test-repo-[UNIQUE_NAME]",
     "provider": "gitHub",
     "url": "https://github.com/databricks/databricks-empty-ide-project.git"
   }
@@ -50,7 +50,7 @@
   "method": "GET",
   "path": "/api/2.0/workspace/get-status",
   "q": {
-    "path": "/Repos/me@databricks.com/test-repo"
+    "path": "/Users/me@databricks.com/test-repo-[UNIQUE_NAME]"
   }
 }
 {
