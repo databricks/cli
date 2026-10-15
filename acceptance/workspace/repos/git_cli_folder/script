@@ -2,7 +2,12 @@ url=https://github.com/databricks/databricks-empty-ide-project.git
 provider=gitHub
 # A Git-CLI-enabled folder lives outside /Repos and get-status reports it as a
 # DIRECTORY, not a REPO. Path-based commands must still resolve it to a repo ID.
-path=/Workspace/Users/me@databricks.com/test-repo
+path=/Users/me@databricks.com/test-repo-$UNIQUE_NAME
+
+cleanup() {
+    $CLI repos delete "$path" 2>>LOG.cleanup
+}
+trap cleanup EXIT
 
 MSYS_NO_PATHCONV=1 trace $CLI repos create $url $provider --path $path | jq .id -r | tee repo_id.tmp
 add_repl "$(cat repo_id.tmp)" REPO_ID

@@ -7,10 +7,16 @@
 # the path Git Bash passes for this helper's own script.
 fault.py "GET /api/2.0/repos/*" 403 0 1
 
-# Keep Git Bash from rewriting the /Workspace path passed to --path.
+# Keep Git Bash from rewriting the /Users path passed to --path.
 export MSYS_NO_PATHCONV=1
 
-folder=/Workspace/Users/$CURRENT_USER_NAME/test-folder-$UNIQUE_NAME
+folder=/Users/$CURRENT_USER_NAME/test-folder-$UNIQUE_NAME
+
+cleanup() {
+    $CLI repos delete "$folder" 2>>LOG.cleanup
+}
+trap cleanup EXIT
+
 repo_id=$($CLI repos create https://github.com/databricks/bundle-examples gitHub --path "$folder" | jq -r .id)
 add_repl "$repo_id" REPO_ID
 

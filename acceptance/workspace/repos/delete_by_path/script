@@ -1,6 +1,11 @@
 url=https://github.com/databricks/databricks-empty-ide-project.git
 provider=gitHub
-path=/Repos/me@databricks.com/test-repo
+path=/Users/me@databricks.com/test-repo-$UNIQUE_NAME
+
+cleanup() {
+    $CLI repos delete "$path" 2>>LOG.cleanup
+}
+trap cleanup EXIT
 
 MSYS_NO_PATHCONV=1 trace $CLI repos create $url $provider --path $path | jq .id -r | tee repo_id.tmp
 add_repl "$(cat repo_id.tmp)" REPO_ID
