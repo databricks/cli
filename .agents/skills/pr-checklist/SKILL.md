@@ -53,6 +53,28 @@ When using `gh pr create`, read `.github/PULL_REQUEST_TEMPLATE.md` first and bas
 
 If an agent (you) authored or substantially helped author the PR, disclose it on the last line of the body, e.g. `_This PR was written by Claude Code._` or `_PR description drafted with Claude Code._`. Be honest about the level of involvement — "written by" vs. "drafted with" vs. "reviewed by" — and keep it to a single italicized line so it doesn't crowd the template sections.
 
+## Stacked PRs with gh stack
+
+When stacking multiple PRs on top of each other (for example, refactors that are dependencies of features), use `gh stack` to manage and submit the full stack at once:
+
+```bash
+# Push all branches in the stack
+git pp
+
+# Create PRs for all stacked branches in one operation
+gh stack submit
+
+# Track the stack status (shows all branches and their PR numbers)
+gh stack status
+```
+
+Using `gh stack` ensures that:
+- All PRs in the stack target the right base (each PR depends on the previous one, not main)
+- CI runs the full stack context (detecting cross-branch issues)
+- The stack can be merged in order without conflicts
+
+For more help: `gh stack --help` or see the GitHub CLI documentation.
+
 ## Changelog entry
 
 Add a changelog fragment under `.nextchanges/` when your change is user-visible. Each PR adds its own file, so entries never conflict between PRs. The release renders these fragments into the real `CHANGELOG.md`, so never hand-edit `CHANGELOG.md` directly.
