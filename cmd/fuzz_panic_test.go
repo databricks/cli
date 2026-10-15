@@ -231,12 +231,12 @@ func (h *fuzzHarness) fuzzableLeaves() []leafCommand {
 	return out
 }
 
-// TestCountFuzz count-fuzzes every auto-generated workspace/account command.
+// TestCommandArgCounts validates positional-arg count handling in auto-generated workspace/account commands.
 // For each leaf it invokes RunE with positional-arg counts from 0 to
 // declared+1. Guards against codegen regressions like
 // https://github.com/databricks/cli/issues/5070, where interactive fallbacks
 // in auto-generated commands access positional args out of bounds.
-func TestCountFuzz(t *testing.T) {
+func TestCommandArgCounts(t *testing.T) {
 	h := newFuzzHarness(t)
 	leaves := h.fuzzableLeaves()
 
