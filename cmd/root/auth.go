@@ -395,9 +395,15 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 // ResolveDefaultProfile applies [__settings__].default_profile when no profile
 // is set via --profile or DATABRICKS_CONFIG_PROFILE.
 //
-// It skips when DATABRICKS_HOST is set: the SDK ignores .databrickscfg while
-// cfg.Profile is empty, so pinning a default profile would merge it with the env
-// config and fail with "more than one authorization method configured" (#5616).
+// It skips when DATABRICKS_HOST is set to preserve existing behavior: users who
+// set DATABRICKS_HOST expect to use that host directly without profile selection.
+// However, this prevents the config file from being loaded (SDK skip gate
+// config/config_file.go:72), so profile-based defaults are unavailable (#5616).
+//
+// The intended fix: use the EnvFirstWithProfileDefaults loader chain everywhere,
+// which maintains env-first precedence while always loading the config file to
+// fill missing attributes. This would allow default_profile to coexist with
+// DATABRICKS_HOST (#5616).
 func ResolveDefaultProfile(ctx context.Context, cfg *config.Config) {
 	if cfg.Profile != "" || envlib.Get(ctx, "DATABRICKS_CONFIG_PROFILE") != "" {
 		return

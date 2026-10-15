@@ -45,6 +45,32 @@ var ProfileAuthLoaders = []config.Loader{
 	resolveAuthGapFromEnv,
 }
 
+// EnvFirstWithProfileDefaults is the loader chain for maintaining env-first
+// precedence (#5616, #5096) while still using a profile as a source for default
+// values. Unlike ProfileAuthLoaders, this chain does not swap precedence but
+// instead reads env vars first for all attributes, then fills any missing
+// attributes from the specified profile. This maintains the invariant:
+// Flag > Env > File (vertical per-attribute).
+//
+// The chain:
+//  1. SDK ConfigAttributes: read all env vars (env-wins for all attributes)
+//  2. EnvFirstProfileLoader: fill missing attrs from the resolved profile,
+//     bypassing the SDK's skip gate (config/config_file.go:72) which suppresses
+//     the file when env auth is set. This loader resolves the profile to use
+//     (default_profile or host match) and loads it per-attribute.
+//
+// This is the intended behavior for both --profile and DATABRICKS_CONFIG_PROFILE
+// (issue #5096 asks for --profile to use env-first too).
+var EnvFirstWithProfileDefaults = []config.Loader{
+	config.ConfigAttributes,
+	EnvFirstProfileLoader,
+}
+
+// EnvFirstProfileLoader fills missing config attributes from the resolved
+// profile, bypassing the SDK's skip gate. Unlike config.ConfigFile, this
+// loader never skips the file just because env vars are set.
+var EnvFirstProfileLoader = envFirstProfileLoader{}
+
 var errNoMatchingProfiles = errors.New("no matching config profiles found")
 
 type errMultipleProfiles []string
@@ -267,4 +293,69 @@ func (l profileFromHostLoader) isAnyAuthConfigured(cfg *config.Config) bool {
 	// If the auth type is set, we can skip profile resolution.
 	// For example, to force "azure-cli", only the host and the auth type will be set.
 	return cfg.AuthType != ""
+}
+
+// envFirstProfileLoader fills missing config attributes from a resolved profile,
+// bypassing the SDK's skip gate that suppresses the config file when env vars
+// are set. This enables env-first precedence while still using profiles as a
+// source of default values for missing attributes.
+type envFirstProfileLoader struct{}
+
+func (l envFirstProfileLoader) Name() string {
+	return "env-first-profile-defaults"
+}
+
+func (l envFirstProfileLoader) Configure(cfg *config.Config) error {
+	// Load the config file. If it doesn't exist or can't be parsed, we skip this.
+	configFile, err := config.LoadFile(cfg.ConfigFile)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("cannot parse config file: %w", err)
+	}
+
+	// Determine which profile to load defaults from.
+	// (Same logic as ResolveDefaultProfile in ops.go)
+	profileName := cfg.Profile
+	if profileName == "" {
+		// No explicit profile set. Try to resolve default_profile from the config file.
+
+		// First, try default_profile from [__settings__].default_profile.
+		settingsSection := configFile.Section("__settings__")
+		if settingsSection != nil && settingsSection.HasKey("default_profile") {
+			profileName = settingsSection.Key("default_profile").String()
+		}
+
+		// If still no profile name, try the [DEFAULT] section (fallback).
+		if profileName == "" {
+			section := configFile.Section(ini.DefaultSection)
+			if section != nil && section.HasKey("host") {
+				profileName = ini.DefaultSection
+			}
+		}
+	}
+
+	// If we found a profile to load, load its attributes that are still zero.
+	if profileName != "" {
+		section, err := configFile.GetSection(profileName)
+		if err != nil {
+			// Profile doesn't exist in the config file, but that's not an error.
+			// Maybe it's a profile name that will be resolved elsewhere.
+			return nil
+		}
+
+		// Load each attribute from the profile, but only if it's not already set.
+		// This maintains env-first precedence (env > file).
+		err = config.ConfigAttributes.ResolveFromStringMapWithSource(cfg, section.KeysHash(), config.Source{
+			Type: config.SourceFile,
+			Name: configFile.Path(),
+		})
+		if err != nil {
+			return fmt.Errorf("%s %s profile: %w", configFile.Path(), profileName, err)
+		}
+		cfg.Profile = profileName
+	}
+
+	return nil
 }

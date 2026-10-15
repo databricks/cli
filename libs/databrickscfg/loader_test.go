@@ -375,3 +375,124 @@ func TestLoaderNoWorkspaceIDMatchFallsThrough(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "multiple profiles matched: spog-ws1, spog-ws2")
 }
+
+// TestEnvFirstProfileLoaderSkipGateFix verifies that the loader bypasses the
+// SDK's skip gate, allowing profile defaults to be loaded even when env auth
+// is set. This is the core fix for finding #1 from the spec.
+//
+// Without the fix (using SDK default chain): FAIL — file is skipped, token is empty.
+// With the fix (using EnvFirstWithProfileDefaults): PASS — file is loaded, token is filled.
+func TestEnvFirstProfileLoaderSkipGateFix(t *testing.T) {
+	// Scenario: env has DATABRICKS_HOST (which triggers SDK skip gate), but no token.
+	// Profile DEFAULT has host and token. We want the token from the file despite
+	// env host being set.
+	t.Setenv("DATABRICKS_HOST", "https://env.test")
+	// Do NOT set DATABRICKS_TOKEN
+
+	// First, show the problem with SDK default chain (skip gate).
+	cfgSDKDefault := config.Config{
+		Loaders:    []config.Loader{config.ConfigAttributes, config.ConfigFile},
+		ConfigFile: "profile/testdata/databrickscfg",
+		Profile:    "", // No explicit profile; would need default_profile to work
+	}
+	errSDK := cfgSDKDefault.EnsureResolved()
+	assert.NoError(t, errSDK)
+	// SDK skips the file because Profile is empty and Host is set.
+	assert.Empty(t, cfgSDKDefault.Token, "SDK default chain: token should be empty (skip gate triggered)")
+
+	// Now verify the fix with our loader.
+	cfgFixed := config.Config{
+		Loaders:    EnvFirstWithProfileDefaults,
+		ConfigFile: "profile/testdata/databrickscfg",
+		Profile:    "", // No explicit profile; loader resolves DEFAULT or host match
+	}
+	err := cfgFixed.EnsureResolved()
+	require.NoError(t, err)
+
+	// Our loader should resolve DEFAULT profile and load its token.
+	assert.Equal(t, "default", cfgFixed.Token, "our loader: token should be loaded from DEFAULT profile")
+	assert.Equal(t, "DEFAULT", cfgFixed.Profile, "profile should be resolved to DEFAULT")
+}
+
+// TestEnvFirstProfileLoaderDefaultProfile verifies that default_profile from
+// the config file is resolved and used even when env host is set.
+func TestEnvFirstProfileLoaderDefaultProfile(t *testing.T) {
+	dir := t.TempDir()
+	cfgFile := filepath.Join(dir, ".databrickscfg")
+	require.NoError(t, os.WriteFile(cfgFile, []byte(
+		`[__settings__]
+default_profile = myprofile
+
+[myprofile]
+host = https://myprofile.test
+token = myprofile-token
+`), 0o600))
+
+	// Env has host and token-related env var is NOT set.
+	t.Setenv("DATABRICKS_HOST", "https://env.test")
+
+	cfg := config.Config{
+		Loaders:    EnvFirstWithProfileDefaults,
+		ConfigFile: cfgFile,
+		Profile:    "",
+	}
+
+	err := cfg.EnsureResolved()
+	require.NoError(t, err)
+
+	// Env host wins, but profile token is loaded as default.
+	assert.Equal(t, "https://env.test", cfg.Host, "env DATABRICKS_HOST should win")
+	assert.Equal(t, "myprofile-token", cfg.Token, "profile default_profile token should be loaded")
+	assert.Equal(t, "myprofile", cfg.Profile)
+}
+
+// TestEnvFirstProfileLoaderConflictingAuthFamilies documents current behavior
+// when env auth and profile auth conflict (e.g., env PAT + profile OAuth).
+// The SDK detects this and returns an error. Full vertical precedence would
+// require env to override profile auth completely, not gap-fill it.
+func TestEnvFirstProfileLoaderConflictingAuthFamilies(t *testing.T) {
+	dir := t.TempDir()
+	cfgFile := filepath.Join(dir, ".databrickscfg")
+	// Profile has OAuth (client_id = profile-client-id)
+	require.NoError(t, os.WriteFile(cfgFile, []byte(
+		`[oauthprofile]
+host = https://oauth.test
+client_id = profile-client-id
+client_secret = profile-secret
+`), 0o600))
+
+	// Env has PAT (token).
+	t.Setenv("DATABRICKS_TOKEN", "env-pat-token")
+
+	cfg := config.Config{
+		Loaders:    EnvFirstWithProfileDefaults,
+		ConfigFile: cfgFile,
+		Profile:    "oauthprofile", // Explicitly set profile
+	}
+
+	err := cfg.EnsureResolved()
+	// SDK detects conflicting auth families and returns an error.
+	assert.ErrorContains(t, err, "more than one authorization method configured")
+}
+
+// TestEnvFirstProfileLoaderEnvTokenWithoutProfile verifies that env token
+// is used even when default_profile is resolved and applied.
+func TestEnvFirstProfileLoaderEnvTokenWithoutProfile(t *testing.T) {
+	// Env has token but no host.
+	t.Setenv("DATABRICKS_TOKEN", "env-token")
+
+	cfg := config.Config{
+		Loaders:    EnvFirstWithProfileDefaults,
+		ConfigFile: "profile/testdata/databrickscfg",
+		Profile:    "",
+	}
+
+	err := cfg.EnsureResolved()
+	require.NoError(t, err)
+
+	// Env token is used.
+	assert.Equal(t, "env-token", cfg.Token)
+	// DEFAULT profile is resolved and its host is loaded (since no env token for host).
+	assert.Equal(t, "https://default.test", cfg.Host)
+}
+
