@@ -3,6 +3,7 @@ package acc
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -73,8 +74,16 @@ func TemporaryRepo(t *WorkspaceT, url string) string {
 	me, err := t.W.CurrentUser.Me(ctx, iam.MeRequest{})
 	require.NoError(t, err)
 
-	// Prefix the path with "integration-test-" to make it easier to identify.
-	path := fmt.Sprintf("/Repos/%s/%s", me.UserName, testutil.RandomName("integration-test-"))
+	// Build a prefix that includes the GitHub run ID if available, so repos can be
+	// correlated back to a CI run even if cleanup fails. Falls back to random name.
+	namePrefix := "integration-test-"
+	if runID := os.Getenv("GITHUB_RUN_ID"); runID != "" {
+		namePrefix = fmt.Sprintf("ci%sx", runID)
+	}
+
+	// Create repos under /Users/<me> (not /Repos), so they fall under the reaper's
+	// sweep of the home directory.
+	path := fmt.Sprintf("/Users/%s/%s", me.UserName, testutil.RandomName(namePrefix))
 
 	t.Logf("Creating repo: %s", path)
 	resp, err := t.W.Repos.Create(ctx, workspace.CreateRepoRequest{

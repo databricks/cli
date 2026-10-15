@@ -39,7 +39,17 @@ var (
 func setupRepo(t *testing.T, wsc *databricks.WorkspaceClient, ctx context.Context) (localRoot, remoteRoot string) {
 	me, err := wsc.CurrentUser.Me(ctx, iam.MeRequest{})
 	require.NoError(t, err)
-	repoPath := fmt.Sprintf("/Repos/%s/%s", me.UserName, testutil.RandomName("empty-repo-sync-integration-"))
+
+	// Build a prefix that includes the GitHub run ID if available, so repos can be
+	// correlated back to a CI run even if cleanup fails. Falls back to random name.
+	namePrefix := "empty-repo-sync-integration-"
+	if runID := os.Getenv("GITHUB_RUN_ID"); runID != "" {
+		namePrefix = fmt.Sprintf("ci%sx", runID)
+	}
+
+	// Create repos under /Users/<me> (not /Repos), so they fall under the reaper's
+	// sweep of the home directory.
+	repoPath := fmt.Sprintf("/Users/%s/%s", me.UserName, testutil.RandomName(namePrefix))
 
 	repoInfo, err := wsc.Repos.Create(ctx, workspace.CreateRepoRequest{
 		Path:     repoPath,
