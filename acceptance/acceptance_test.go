@@ -1328,13 +1328,17 @@ func shouldShowDiff(pathNew, valueNew string) bool {
 }
 
 // Returns combined script.prepare (root) + script.prepare (parent) + ... + script + ... + script.cleanup (parent) + ...
-// Note, cleanups are not executed if main script fails; that's not a huge issue, since it runs it temp dir.
+// Cleanups are executed even if the main script fails, by capturing the subshell exit code.
 func readMergedScriptContents(t *testing.T, dir string) string {
 	scriptContents := testutil.ReadFile(t, filepath.Join(dir, EntryPointScript))
 
-	// Wrap script contents in a subshell such that changing the working
-	// directory only affects the main script and not cleanup.
-	scriptContents = "(\n" + scriptContents + ")\n"
+	// Wrap script contents in a subshell such that changing the working directory only
+	// affects the main script and not cleanup. Capture the subshell's exit code so
+	// cleanups can run even if the main script fails. Use set +e / set -e around the
+	// subshell instead of || to avoid disabling set -e inside the subshell, which would
+	// allow commands to continue after failures. The subshell explicitly sets -e so
+	// failures cause early exit, then the exit code is captured for cleanup handling.
+	scriptContents = "_script_exit=0\nset +e\n(\n  set -e\n" + scriptContents + "\n)\n_script_exit=$?\nset -e\n"
 
 	var prepares []string
 	var cleanups []string
@@ -1361,6 +1365,7 @@ func readMergedScriptContents(t *testing.T, dir string) string {
 	slices.Reverse(prepares)
 	prepares = append(prepares, scriptContents)
 	prepares = append(prepares, cleanups...)
+	prepares = append(prepares, "exit $_script_exit")
 	return strings.Join(prepares, "\n")
 }
 

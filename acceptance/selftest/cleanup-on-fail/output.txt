@@ -1,0 +1,4 @@
+Main script running
+Cleanup script ran
+
+Exit code: 1

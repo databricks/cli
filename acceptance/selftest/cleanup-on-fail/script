@@ -1,0 +1,2 @@
+echo "Main script running"
+exit 1
