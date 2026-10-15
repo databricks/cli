@@ -194,6 +194,9 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 			}
 		}
 		return false
+	case "experiments":
+		_, exists := s.Experiments[objectId]
+		return exists
 	}
 	return true
 }
