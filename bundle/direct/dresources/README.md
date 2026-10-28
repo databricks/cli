@@ -39,6 +39,8 @@ Do **not** derive update mask field names from `entry.Changes`. The paths in `en
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 
+Some APIs update parts of a resource through separate endpoints (e.g. tags, budget policy). Call each such endpoint only when the plan changed the fields it covers, by checking `entry.Changes.HasChange(path)` against a path constant (see `model_serving_endpoint.go`, `vector_search_endpoint.go`). This keeps the decision on the plan rather than on remote state.
+
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
@@ -71,7 +73,7 @@ on field behaviour might result in recreate. See dstate/migrate.go on how to han
 
 ## hashed_fields: storing large fields as content hashes
 
-Declaring a field under `hashed_fields` in `resources.yml` makes the engine persist only a `sha256:<hex>` content hash of it in state (via `CompactState`) rather than the full contents, for large equality-only fields that are never read back from state (e.g. `dashboards.serialized_dashboard`).
+Declaring a field under `hashed_fields` in `<resource_type>.yml` makes the engine persist only a `sha256:<hex>` content hash of it in state (via `CompactState`) rather than the full contents, for large equality-only fields that are never read back from state (e.g. `dashboards.serialized_dashboard`).
 
 ## RemapState is a dumb copy; DoRead owns all remapping
 
@@ -106,6 +108,12 @@ in normal drift detection and is no longer subject to the `missing_in_remote` su
 ## OverrideChangeDesc
 
 Use `OverrideChangeDesc` only as a last resort when the `<resource_type>.yml` settings cannot express the needed logic. Skipping an action with `change.Action = deployplan.Skip` in `OverrideChangeDesc` creates a silent no-op: the plan shows no change even if the user's config differs from remote. Document the skip reason clearly in both the comment and `change.Reason`.
+
+## Deploy and destroy approval
+
+`bundle deploy` asks for confirmation only when the plan deletes or recreates a resource whose type is listed in `deployApprovalGroups` (`bundle/phases/deploy.go`). Other deletes and recreates proceed without a prompt. Without a terminal that supports prompting, such a deploy fails unless `--auto-approve` is passed. `bundle destroy` always lists every deletion and asks; `destroyApprovalGroups` (`bundle/phases/destroy.go`) adds a type-specific warning above the list. `lifecycle.prevent_destroy` turns a planned delete or recreate into an error (`checkForPreventDestroy` in `bundle/phases/plan.go`).
+
+If deleting or recreating a new resource type loses data or is expensive to rebuild (like schemas, volumes, Lakebase databases, or vector search indexes), add it to both groups with a message in `bundle/phases/messages.go` that says what is lost. Cover the prompt with a recreate acceptance test, e.g. `acceptance/bundle/resources/volumes/recreate`.
 
 ## Nice to have
  - Add link to corresponding API documentation before each method.
