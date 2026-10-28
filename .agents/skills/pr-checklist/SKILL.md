@@ -53,27 +53,20 @@ When using `gh pr create`, read `.github/PULL_REQUEST_TEMPLATE.md` first and bas
 
 If an agent (you) authored or substantially helped author the PR, disclose it on the last line of the body, e.g. `_This PR was written by Claude Code._` or `_PR description drafted with Claude Code._`. Be honest about the level of involvement — "written by" vs. "drafted with" vs. "reviewed by" — and keep it to a single italicized line so it doesn't crowd the template sections.
 
-## Stacked PRs with gh stack
+## Stacked PRs
 
-When stacking multiple PRs on top of each other (for example, refactors that are dependencies of features), use `gh stack` to manage and submit the full stack at once:
+To split a change into dependent PRs (for example, a refactor and the feature that builds on it), use [`gh stack`](https://gh.io/stacks), installed with `gh extension install github/gh-stack`. Each PR in the stack targets the branch below it, so reviewers see only that layer's diff.
 
 ```bash
-# Push all branches in the stack
-git pp
-
-# Create PRs for all stacked branches in one operation
-gh stack submit
-
-# Track the stack status (shows all branches and their PR numbers)
-gh stack status
+gh stack init refactor-foo feature-bar   # create or adopt branches, bottom to top
+gh stack submit --auto                   # push all branches, create/update the PRs and the stack
+gh stack view                            # show branches and their PR status
+gh stack sync                            # after main or a lower PR changes: rebase the stack and push
 ```
 
-Using `gh stack` ensures that:
-- All PRs in the stack target the right base (each PR depends on the previous one, not main)
-- CI runs the full stack context (detecting cross-branch issues)
-- The stack can be merged in order without conflicts
-
-For more help: `gh stack --help` or see the GitHub CLI documentation.
+- Run the checklist above on every branch in the stack, not only the top one.
+- `--auto` skips the interactive PR editor and creates new PRs as drafts (add `--open` to mark them ready). Then write each PR's description per the template above with `gh pr edit`.
+- Add each changelog fragment in the PR that introduces the change. A stacked PR inherits the fragments of the PRs below it; the `.nextchanges` check finds those on the PR's base branch and doesn't require them to link the current PR.
 
 ## Changelog entry
 
