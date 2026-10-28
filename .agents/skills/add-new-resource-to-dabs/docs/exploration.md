@@ -8,11 +8,13 @@ When you add a new resource under `bundle/direct/dresources/`, the cheap-to-writ
 
 This skill collects the interrogations that matter and the form in which to do them. Run them *before* you finalize the resource impl, not after a reviewer asks "are you sure?".
 
+The examples use `--profile tmp`; substitute a profile for a development workspace where you can create and delete resources.
+
 ## Required probes
 
 ### 1. Missing-resource error matches `apierr.IsMissing`
 
-Almost every resource has an `Exists()` helper in `bundle/config/resources/<resource>.go` that calls `GetXyzByName` and treats `apierr.IsMissing(err)` as "doesn't exist". This only works if the remote returns an error code/status the SDK maps to `ErrNotFound`. Verify it, don't assume it.
+The direct engine treats `apierr.IsMissing(err)` from `DoRead` as "the resource was deleted remotely" (`bundle/direct/bundle_plan.go`, `bundle/direct/apply.go`), and many `Exists()` helpers in `bundle/config/resources/<resource>.go` use the same check. This only works if the remote returns an error code/status the SDK maps to `ErrNotFound`. Verify it, don't assume it.
 
 ```bash
 ./cli --profile tmp <resource>-<resources> get-<resource> 'definitely.does.not.exist.xyz' --debug 2>&1 | grep -E '< HTTP|error_code'
@@ -23,7 +25,7 @@ What you want to see in the response:
 - Status `404` (mapped directly to `ErrNotFound` by the SDK).
 - *Or* an `error_code` (`RESOURCE_DOES_NOT_EXIST`, `NOT_FOUND`, …) that `apierr/error_mapping.go` maps to a sentinel that wraps `ErrNotFound`.
 
-If the remote returns `400`/`INVALID_PARAMETER_VALUE` instead, `apierr.IsMissing` will *not* match and your `Exists()` will report errors as if they were existential — fix it before merging.
+If the remote returns `400`/`INVALID_PARAMETER_VALUE` instead, `apierr.IsMissing` will *not* match: a resource deleted out of band makes `bundle plan` fail instead of planning to create it again, and `Exists()` reports an error instead of "doesn't exist". Fix it before merging.
 
 ### 2. Asynchronous lifecycle ⇒ which "ready" / "gone" signal to poll
 
@@ -51,7 +53,7 @@ Build a state struct (`*XyzState`) that matches what `Get` actually returns; oth
 ./cli --profile tmp <resource>-<resources> get-<resource>    ... | jq .
 ```
 
-Diff the JSON. Anything you sent on `Create` but the API doesn't return on `Get` is an `input_only` candidate for `ignore_remote_changes` in `resources.yml`. Anything the API fills in by default belongs in `backend_defaults`. Anything you can't change after create belongs in `recreate_on_changes`. Don't infer — observe.
+Diff the JSON. Anything you sent on `Create` but the API doesn't return on `Get` is an `input_only` candidate for `ignore_remote_changes` in `configs/<resource_type>.yml`. Anything the API fills in by default belongs in `backend_defaults`. Anything you can't change after create belongs in `recreate_on_changes`. Don't infer — observe.
 
 ### 4. Grants / permissions: which `securable_type` (or `request_object_type`) does the API accept?
 
@@ -67,7 +69,7 @@ grep '^const SecurableType' "$(go env GOMODCACHE)"/github.com/databricks/databri
 
 For the generic permissions API (jobs, clusters, model serving, …) the same applies via `request_object_type`: the SDK won't tell you the right value, the API will.
 
-If the response is `200` and `PATCH` on the same path applies your privilege, that securable type is correct. Record the mapping in `bundle/direct/dresources/grants.go` (or `permissions.go`) with a comment pointing back to the probe — it's the kind of detail reviewers ask about.
+If the response is `200` and `PATCH` on the same path applies your privilege, that securable type is correct. Record the mapping in `grantResourceToSecurableType` in `bundle/direct/dresources/grants.go` (or `permissionResourceToObjectType` in `permissions.go`) with a comment pointing back to the probe — it's the kind of detail reviewers ask about.
 
 ### 5. Documentation vs. SDK vs. CLI command name
 
@@ -110,14 +112,14 @@ Don't leave probe state lying around. After you confirm a behavior:
 ./cli --profile tmp grants update <type> '<full_name>' --json '{"changes":[{"principal":"...","remove":["..."]}]}'
 ```
 
-If you wrote a small in-bundle reproducer, `bundle destroy --auto-approve` it. The `--profile tmp` workspace is shared; orphaned indexes/endpoints/etc. show up in other people's tests.
+If you wrote a small in-bundle reproducer, `bundle destroy --auto-approve` it. Development workspaces are often shared; orphaned indexes/endpoints/etc. show up in other people's tests.
 
 ## When to record what you found
 
 If the probe surfaces a non-obvious backend quirk (PATCH-like POST semantics, an `input_only` field, a backend default, an async-deletion window, an undocumented securable type), write the finding into:
 
-- A comment next to the code that depends on it. Reviewers in this repo flag missing comments more often than they flag noisy ones (see `AGENTS.md`).
-- An entry in `bundle/direct/dresources/resources.yml` with a `reason:` for `recreate_on_changes` / `ignore_remote_changes` / `backend_defaults`.
+- A comment next to the code that depends on it. Reviewers in this repo flag missing comments more often than they flag noisy ones (see `.agents/rules/comments.md`).
+- An entry in `bundle/direct/dresources/configs/<resource_type>.yml` with a `reason:` for `recreate_on_changes` / `ignore_remote_changes`, or a `backend_defaults` entry.
 - An acceptance test under `acceptance/bundle/resources/<resource>/` that locks the behavior in. The test is the regression guard for the next time the SDK is bumped or the API quietly changes.
 
 ## Anti-patterns
