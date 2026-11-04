@@ -1,0 +1,16 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+trace $CLI bundle deploy
+
+title "A second plan on an unchanged bundle must report no changes"
+trace $CLI bundle plan
+
+title "Update excluded tables in place, then confirm the plan settles again"
+trace update_file.py databricks.yml excluded1 excluded2
+trace $CLI bundle deploy
+trace $CLI bundle plan

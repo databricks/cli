@@ -1,0 +1,13 @@
+provided_id_fields:
+  # object_type + object_id compose the id ({object_type}/{object_id}); the API addresses a
+  # monitor by both and has no single identifier. Changing either targets another object.
+  - field: object_type
+    reason: id_field
+  - field: object_id
+    reason: id_field
+
+recreate_on_changes:
+  # UpdateMonitor ignores assets_dir ("Create:REQ Update:IGN" in the proto), but the field is not
+  # annotated IMMUTABLE. Remove once the annotation lands.
+  - field: data_profiling_config.assets_dir
+    reason: immutable

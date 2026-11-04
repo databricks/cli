@@ -1,0 +1,39 @@
+
+=== Create the monitor outside the bundle
+>>> [CLI] data-quality create-monitor --json {"object_type": "table", "object_id": "[UUID]", "data_profiling_config": {"output_schema_id": "[UUID]", "snapshot": {}}}
+{
+  "object_type": "table",
+  "object_id": "[UUID]"
+}
+
+>>> [CLI] bundle deployment bind monitor1 table/[UUID] --auto-approve
+Successfully bound data_quality_monitor with an id 'table/[UUID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Data Quality Monitors:
+    monitor1:
+      Name: table/[UUID]
+
+=== The bound monitor matches the config
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deployment unbind monitor1
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Data Quality Monitors:
+    monitor1:
+      Name: table/[UUID]

@@ -1,0 +1,34 @@
+title "Initial summary before deploy"
+trace $CLI bundle summary -o json | jq .resources.data_quality_monitors.monitor1
+
+title "Verify it does not exist yet"
+trace musterr $CLI data-quality get-monitor table 11111111-2222-3333-4444-555555555555
+
+trace $CLI bundle deploy
+trace print_requests.py //data-quality
+
+title "Summary should show the id and no url"
+trace $CLI bundle summary -o json | jq ".resources.data_quality_monitors.monitor1 | {id, url}"
+
+title "Verify deployment"
+trace $CLI data-quality get-monitor table 11111111-2222-3333-4444-555555555555 | jq '{object_type, object_id, slicing_exprs: .data_profiling_config.slicing_exprs}'
+
+title "A redeploy of an unchanged bundle plans nothing"
+trace $CLI bundle plan
+
+title "Update slicing_exprs (should update in place, not recreate)"
+trace update_file.py databricks.yml SLICE1 SLICE2
+trace $CLI bundle deploy
+trace print_requests.py //data-quality
+trace $CLI data-quality get-monitor table 11111111-2222-3333-4444-555555555555 | jq .data_profiling_config.slicing_exprs
+
+title "Change assets_dir, which the API ignores on update (should recreate)"
+trace update_file.py databricks.yml /monitor1 /monitor2
+trace $CLI bundle plan
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py //data-quality
+
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py //data-quality
+
+rm -f out.requests.txt

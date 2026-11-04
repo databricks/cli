@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -250,6 +251,37 @@ var testConfig map[string]any = map[string]any{
 		TableName:        "main.myschema.mytable",
 		AssetsDir:        "/Workspace/Users/user@example.com/assets",
 		OutputSchemaName: "main.myschema",
+	},
+
+	"data_quality_monitors": &resources.DataQualityMonitor{
+		ObjectType: "table",
+		ObjectId:   "11111111-2222-3333-4444-555555555555",
+		DataProfilingConfig: &dataquality.DataProfilingConfig{
+			AssetsDir:         "/Workspace/Users/user@example.com/monitor",
+			OutputSchemaId:    "66666666-7777-8888-9999-000000000000",
+			BaselineTableName: "main.myschema.baseline",
+			CustomMetrics: []dataquality.DataProfilingCustomMetric{{
+				Name:           "my_metric",
+				Definition:     "avg(`{{input_column}}`)",
+				InputColumns:   []string{"amount"},
+				OutputDataType: `{"type":"double"}`,
+				Type:           dataquality.DataProfilingCustomMetricTypeDataProfilingCustomMetricTypeAggregate,
+			}},
+			NotificationSettings: &dataquality.NotificationSettings{
+				OnFailure: &dataquality.NotificationDestination{EmailAddresses: []string{"user@example.com"}},
+			},
+			Schedule: &dataquality.CronSchedule{
+				QuartzCronExpression: "0 0 12 * * ?",
+				TimezoneId:           "UTC",
+			},
+			SkipBuiltinDashboard: true,
+			SlicingExprs:         []string{"region"},
+			TimeSeries: &dataquality.TimeSeriesConfig{
+				Granularities:   []dataquality.AggregationGranularity{dataquality.AggregationGranularityAggregationGranularity1Day},
+				TimestampColumn: "ts",
+			},
+			WarehouseId: "test-warehouse-id",
+		},
 	},
 
 	"dashboards": &resources.Dashboard{

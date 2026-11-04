@@ -1,0 +1,16 @@
+bundle:
+  name: test-dqm-lifecycle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    schema1:
+      catalog_name: main
+      name: dqm_test_$UNIQUE_NAME
+
+  data_quality_monitors:
+    monitor1:
+      object_type: schema
+      object_id: ${resources.schemas.schema1.schema_id}
+      anomaly_detection_config:
+        excluded_table_full_names:
+          - main.dqm_test_$UNIQUE_NAME.excluded1

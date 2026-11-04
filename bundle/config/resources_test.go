@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -127,7 +128,10 @@ func TestSupportedResources(t *testing.T) {
 func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 	// Resources that intentionally have no workspace URL.
 	noURL := map[string]bool{
-		"external_locations": true,
+		// The UI shows a monitor on its table or schema page, which is addressed by name; the
+		// monitor's id carries only the object's UUID.
+		"data_quality_monitors": true,
+		"external_locations":    true,
 		// A job run does have a workspace URL, but it's addressed by two IDs
 		// (job + run) so it can't be expressed as a single-ID pattern here; it's
 		// built in JobRun.InitializeURL via workspaceurls.JobRunURL instead.
@@ -361,6 +365,14 @@ func TestResourcesBindSupport(t *testing.T) {
 				},
 			},
 		},
+		DataQualityMonitors: map[string]*resources.DataQualityMonitor{
+			"my_data_quality_monitor": {
+				Monitor: dataquality.Monitor{
+					ObjectType: "table",
+					ObjectId:   "0",
+				},
+			},
+		},
 		Features: map[string]*resources.Feature{
 			"my_feature": {
 				Feature: ml.Feature{
@@ -387,6 +399,10 @@ func TestResourcesBindSupport(t *testing.T) {
 			},
 		},
 	}
+	// Ids are "0" except where the type composes its id from several fields.
+	bindIDs := map[string]string{
+		"data_quality_monitor": "table/0",
+	}
 	unbindableResources := map[string]bool{
 		"model":                       true,
 		"internal_immutable_snapshot": true,
@@ -412,6 +428,7 @@ func TestResourcesBindSupport(t *testing.T) {
 	m.GetMockAppsAPI().EXPECT().GetByName(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockAlertsV2API().EXPECT().GetAlertById(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockQualityMonitorsAPI().EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
+	m.GetMockDataQualityAPI().EXPECT().GetMonitor(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockServingEndpointsAPI().EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockAiGatewayAPI().EXPECT().GetModelService(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockAiGatewayAPI().EXPECT().GetMcpService(mock.Anything, mock.Anything).Return(nil, nil)
@@ -447,7 +464,11 @@ func TestResourcesBindSupport(t *testing.T) {
 			assert.NoError(t, err)
 
 			// bind operation requires Exists to return true
-			exists, err := r.Exists(ctx, m.WorkspaceClient, "0")
+			id, ok := bindIDs[resource.ResourceDescription().SingularName]
+			if !ok {
+				id = "0"
+			}
+			exists, err := r.Exists(ctx, m.WorkspaceClient, id)
 			assert.NoError(t, err)
 			assert.True(t, exists)
 		}

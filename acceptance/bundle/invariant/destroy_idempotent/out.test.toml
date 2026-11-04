@@ -10,6 +10,7 @@ EnvMatrix.INPUT_CONFIG = [
   "cluster_libraries.yml.tmpl",
   "cluster_policy.yml.tmpl",
   "dashboard.yml.tmpl",
+  "data_quality_monitor.yml.tmpl",
   "job_apply_policy_default_values_job_cluster.yml.tmpl",
   "job_apply_policy_default_values_task_cluster.yml.tmpl",
   "job_apply_policy_default_values_for_each_task.yml.tmpl",

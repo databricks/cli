@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -38,6 +39,7 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 		"resources.model_provider_services.test_model_provider_service":         {ID: "main.default.test_model_provider_service"},
 		"resources.registered_models.test_registered_model":                     {ID: "1"},
 		"resources.quality_monitors.test_monitor":                               {ID: "1"},
+		"resources.data_quality_monitors.test_data_quality_monitor":             {ID: "table/1"},
 		"resources.catalogs.test_catalog":                                       {ID: "1"},
 		"resources.schemas.test_schema":                                         {ID: "1"},
 		"resources.external_locations.test_external_location":                   {ID: "1"},
@@ -92,6 +94,9 @@ func TestStateToBundleEmptyLocalResources(t *testing.T) {
 
 	assert.Equal(t, "1", config.Resources.QualityMonitors["test_monitor"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.QualityMonitors["test_monitor"].ModifiedStatus)
+
+	assert.Equal(t, "table/1", config.Resources.DataQualityMonitors["test_data_quality_monitor"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.DataQualityMonitors["test_data_quality_monitor"].ModifiedStatus)
 
 	assert.Equal(t, "1", config.Resources.Catalogs["test_catalog"].ID)
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.Catalogs["test_catalog"].ModifiedStatus)
@@ -243,6 +248,14 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 				"test_monitor": {
 					CreateMonitor: catalog.CreateMonitor{
 						TableName: "test_monitor",
+					},
+				},
+			},
+			DataQualityMonitors: map[string]*resources.DataQualityMonitor{
+				"test_data_quality_monitor": {
+					Monitor: dataquality.Monitor{
+						ObjectType: "table",
+						ObjectId:   "1",
 					},
 				},
 			},
@@ -497,6 +510,9 @@ func TestStateToBundleEmptyRemoteResources(t *testing.T) {
 	assert.Empty(t, config.Resources.QualityMonitors["test_monitor"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.QualityMonitors["test_monitor"].ModifiedStatus)
 
+	assert.Empty(t, config.Resources.DataQualityMonitors["test_data_quality_monitor"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.DataQualityMonitors["test_data_quality_monitor"].ModifiedStatus)
+
 	assert.Empty(t, config.Resources.Catalogs["test_catalog"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.Catalogs["test_catalog"].ModifiedStatus)
 
@@ -697,6 +713,20 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 				"test_monitor_new": {
 					CreateMonitor: catalog.CreateMonitor{
 						TableName: "test_monitor_new",
+					},
+				},
+			},
+			DataQualityMonitors: map[string]*resources.DataQualityMonitor{
+				"test_data_quality_monitor": {
+					Monitor: dataquality.Monitor{
+						ObjectType: "table",
+						ObjectId:   "1",
+					},
+				},
+				"test_data_quality_monitor_new": {
+					Monitor: dataquality.Monitor{
+						ObjectType: "table",
+						ObjectId:   "3",
 					},
 				},
 			},
@@ -1087,6 +1117,8 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 		"resources.registered_models.test_registered_model_old":             {ID: "2"},
 		"resources.quality_monitors.test_monitor":                           {ID: "test_monitor"},
 		"resources.quality_monitors.test_monitor_old":                       {ID: "test_monitor_old"},
+		"resources.data_quality_monitors.test_data_quality_monitor":         {ID: "table/1"},
+		"resources.data_quality_monitors.test_data_quality_monitor_old":     {ID: "table/2"},
 		"resources.catalogs.test_catalog":                                   {ID: "1"},
 		"resources.catalogs.test_catalog_old":                               {ID: "2"},
 		"resources.schemas.test_schema":                                     {ID: "1"},
@@ -1203,6 +1235,13 @@ func TestStateToBundleModifiedResources(t *testing.T) {
 	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.QualityMonitors["test_monitor_old"].ModifiedStatus)
 	assert.Empty(t, config.Resources.QualityMonitors["test_monitor_new"].ID)
 	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.QualityMonitors["test_monitor_new"].ModifiedStatus)
+
+	assert.Equal(t, "table/1", config.Resources.DataQualityMonitors["test_data_quality_monitor"].ID)
+	assert.Empty(t, config.Resources.DataQualityMonitors["test_data_quality_monitor"].ModifiedStatus)
+	assert.Equal(t, "table/2", config.Resources.DataQualityMonitors["test_data_quality_monitor_old"].ID)
+	assert.Equal(t, resources.ModifiedStatusDeleted, config.Resources.DataQualityMonitors["test_data_quality_monitor_old"].ModifiedStatus)
+	assert.Empty(t, config.Resources.DataQualityMonitors["test_data_quality_monitor_new"].ID)
+	assert.Equal(t, resources.ModifiedStatusCreated, config.Resources.DataQualityMonitors["test_data_quality_monitor_new"].ModifiedStatus)
 
 	assert.Equal(t, "1", config.Resources.Catalogs["test_catalog"].ID)
 	assert.Empty(t, config.Resources.Catalogs["test_catalog"].ModifiedStatus)

@@ -1,0 +1,150 @@
+
+=== Initial summary before deploy
+>>> [CLI] bundle summary -o json
+{
+  "data_profiling_config": {
+    "assets_dir": "/Workspace/Users/[USERNAME]/monitor1",
+    "output_schema_id": "[UUID]",
+    "slicing_exprs": [
+      "SLICE1"
+    ],
+    "snapshot": {}
+  },
+  "modified_status": "created",
+  "object_id": "[UUID]",
+  "object_type": "table"
+}
+
+=== Verify it does not exist yet
+>>> musterr [CLI] data-quality get-monitor table [UUID]
+Error: Monitor for table/[UUID] does not exist
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created data_quality_monitors.monitor1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //data-quality
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors",
+  "body": {
+    "data_profiling_config": {
+      "assets_dir": "/Workspace/Users/[USERNAME]/monitor1",
+      "output_schema_id": "[UUID]",
+      "slicing_exprs": [
+        "SLICE1"
+      ],
+      "snapshot": {}
+    },
+    "object_id": "[UUID]",
+    "object_type": "table"
+  }
+}
+
+=== Summary should show the id and no url
+>>> [CLI] bundle summary -o json
+{
+  "id": "table/[UUID]",
+  "url": null
+}
+
+=== Verify deployment
+>>> [CLI] data-quality get-monitor table [UUID]
+{
+  "object_type": "table",
+  "object_id": "[UUID]",
+  "slicing_exprs": [
+    "SLICE1"
+  ]
+}
+
+=== A redeploy of an unchanged bundle plans nothing
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Update slicing_exprs (should update in place, not recreate)
+>>> update_file.py databricks.yml SLICE1 SLICE2
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated data_quality_monitors.monitor1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //data-quality
+{
+  "method": "PATCH",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]",
+  "q": {
+    "update_mask": "*"
+  },
+  "body": {
+    "data_profiling_config": {
+      "assets_dir": "/Workspace/Users/[USERNAME]/monitor1",
+      "output_schema_id": "[UUID]",
+      "slicing_exprs": [
+        "SLICE2"
+      ],
+      "snapshot": {}
+    },
+    "object_id": "[UUID]",
+    "object_type": "table"
+  }
+}
+
+>>> [CLI] data-quality get-monitor table [UUID]
+[
+  "SLICE2"
+]
+
+=== Change assets_dir, which the API ignores on update (should recreate)
+>>> update_file.py databricks.yml /monitor1 /monitor2
+
+>>> [CLI] bundle plan
+recreate data_quality_monitors.monitor1
+
+Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Recreated data_quality_monitors.monitor1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
+
+>>> print_requests.py //data-quality
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]"
+}
+{
+  "method": "POST",
+  "path": "/api/data-quality/v1/monitors",
+  "body": {
+    "data_profiling_config": {
+      "assets_dir": "/Workspace/Users/[USERNAME]/monitor2",
+      "output_schema_id": "[UUID]",
+      "slicing_exprs": [
+        "SLICE2"
+      ],
+      "snapshot": {}
+    },
+    "object_id": "[UUID]",
+    "object_type": "table"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.data_quality_monitors.monitor1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> print_requests.py //data-quality
+{
+  "method": "DELETE",
+  "path": "/api/data-quality/v1/monitors/table/[UUID]"
+}

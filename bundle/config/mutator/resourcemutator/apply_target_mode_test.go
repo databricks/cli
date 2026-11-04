@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -143,6 +144,9 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 							},
 						},
 					},
+				},
+				DataQualityMonitors: map[string]*resources.DataQualityMonitor{
+					"dataQualityMonitor1": {Monitor: dataquality.Monitor{ObjectType: "table", ObjectId: "11111111-2222-3333-4444-555555555555"}},
 				},
 				Catalogs: map[string]*resources.Catalog{
 					"catalog1": {CreateCatalog: catalog.CreateCatalog{Name: "catalog1"}},

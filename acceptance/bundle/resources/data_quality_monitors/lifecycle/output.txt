@@ -1,0 +1,35 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-dqm-lifecycle-[UNIQUE_NAME]/default/files...
+Created data_quality_monitors.monitor1
+Created schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A second plan on an unchanged bundle must report no changes
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Update excluded tables in place, then confirm the plan settles again
+>>> update_file.py databricks.yml excluded1 excluded2
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-dqm-lifecycle-[UNIQUE_NAME]/default/files...
+Updated data_quality_monitors.monitor1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.data_quality_monitors.monitor1
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-dqm-lifecycle-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

@@ -1,0 +1,30 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_data_quality_monitor"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "data_quality_monitors": {
+      "my_data_quality_monitor_1": {
+        "data_profiling_config": {
+          "output_schema_id": "my_schema_id",
+          "snapshot": {}
+        },
+        "object_id": "my_table_id_1 (updated)",
+        "object_type": "table"
+      },
+      "my_data_quality_monitor_2": {
+        "object_id": "my_schema_id_2 (updated)",
+        "object_type": "schema"
+      }
+    }
+  }
+}
