@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -125,7 +126,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 				Locations: []diag.Location{le.Loc},
 			})
 		}
-		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 	}
 
 	if targetDiags := scalarTargetsError(v); targetDiags.HasError() {
@@ -135,7 +136,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Rewrite configuration tree where necessary.
 	v, err = rewriteShorthands(v)
 	if err != nil {
-		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", path, err))
+		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", filepath.ToSlash(path), err))
 	}
 
 	// Normalize dynamic configuration tree according to configuration type.
@@ -145,7 +146,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Convert normalized configuration tree to typed configuration.
 	err = r.updateWithDynamicValue(v)
 	if err != nil {
-		diags = diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+		diags = diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 		return nil, diags
 	}
 	return &r, diags
