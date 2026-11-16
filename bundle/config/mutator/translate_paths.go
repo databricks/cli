@@ -47,11 +47,11 @@ func (err ErrIsNotNotebook) Error() string {
 }
 
 // seenKey is the cache key for the seen map in translateContext.
-// It includes both the local path and the translation mode to prevent
-// cross-mode cache collisions (e.g. artifact vs. workspace path translations).
+// It includes the pip flag so -e and -r paths cannot reuse each other's translation.
 type seenKey struct {
-	path string
-	mode paths.TranslateMode
+	path    string
+	mode    paths.TranslateMode
+	pipFlag string
 }
 
 type translatePaths struct{}
@@ -142,7 +142,7 @@ func (t *translateContext) rewritePath(
 
 	// Local path is relative to the directory the resource was defined in.
 	localPath := filepath.Join(dir, input)
-	key := seenKey{path: localPath, mode: opts.Mode}
+	key := seenKey{path: localPath, mode: opts.Mode, pipFlag: flag}
 	if interp, ok := t.seen[key]; ok {
 		return interp, nil
 	}
@@ -179,8 +179,17 @@ func (t *translateContext) rewritePath(
 	case paths.TranslateModeLocalRelativeWithPrefix:
 		interp, err = t.translateLocalRelativeWithPrefixPath(ctx, input, localPath, localRelPath)
 	case paths.TranslateModeEnvironmentPipFlag:
-		interp, err = t.translateFilePath(ctx, input, localPath, localRelPath)
-		// Add the flag prefix to the path to indicate it's a local file used in pip flags for environment dependencies.
+		// Editable installs can target directories; requirements files cannot.
+		isEditableDirectory := false
+		if flag == "-e" && !t.skipLocalFileValidation {
+			info, statErr := t.b.SyncRoot.Stat(localRelPath)
+			isEditableDirectory = statErr == nil && info.IsDir()
+		}
+		if isEditableDirectory {
+			interp, err = t.translateDirectoryPath(ctx, input, localPath, localRelPath)
+		} else {
+			interp, err = t.translateFilePath(ctx, input, localPath, localRelPath)
+		}
 		interp = flag + " " + interp
 	default:
 		return "", fmt.Errorf("unsupported translate mode: %d", opts.Mode)

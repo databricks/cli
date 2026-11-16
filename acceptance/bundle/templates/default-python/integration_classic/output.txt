@@ -231,8 +231,8 @@ Validation OK!
          "edition": "ADVANCED",
          "environment": {
            "dependencies": [
--            "--editable /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/dev/files"
-+            "--editable /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files"
+-            "-e /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/dev/files"
++            "-e /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files"
            ]
          },
 @@ -158,14 +150,17 @@
@@ -446,8 +446,8 @@ Resources:
          "edition": "ADVANCED",
          "environment": {
            "dependencies": [
--            "--editable /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/dev/files"
-+            "--editable /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files"
+-            "-e /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/dev/files"
++            "-e /Workspace/Users/[USERNAME]/.bundle/project_name_[UNIQUE_NAME]/prod/files"
            ]
          },
 -        "id": "[PROJECT_NAME_UNIQUE_NAME_ETL_ID]",

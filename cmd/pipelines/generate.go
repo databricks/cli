@@ -252,7 +252,7 @@ func convertToResources(spec *sdpPipeline, resourceName, srcFolder string) (map[
 
 	environment := pipelines.PipelinesEnvironment{
 		Dependencies: []string{
-			"--editable ${workspace.file_path}",
+			"-e ..",
 		},
 	}
 
