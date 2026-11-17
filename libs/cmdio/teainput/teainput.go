@@ -32,7 +32,9 @@ type Event struct {
 // every other message.
 //
 // Alt stays in the name, so Alt+Enter is "alt+enter" and no model matches it
-// unless it names it. Alt+rune and Alt+space carry no text.
+// unless it names it. Alt+rune and Alt+space carry no text. Alt+Ctrl+C is
+// "ctrl+c": Esc and Ctrl+C read together parse as one Alt key, and that press
+// must still cancel.
 func Decode(msg tea.Msg) (Event, bool) {
 	k, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -62,10 +64,8 @@ func Decode(msg tea.Msg) (Event, bool) {
 			return Event{Key: "alt+space"}, true
 		}
 		return printable(" "), true
-	case tea.KeyBackspace, tea.KeyTab:
-		if k.Alt {
-			return Event{Key: k.String()}, true
-		}
+	case tea.KeyCtrlC:
+		return Event{Key: "ctrl+c"}, true
 	}
 	return Event{Key: k.String()}, true
 }

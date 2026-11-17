@@ -114,10 +114,11 @@ func TestDecode(t *testing.T) {
 			msg:  tea.KeyMsg{Type: tea.KeyEnter, Alt: true},
 			want: teainput.Event{Key: "alt+enter"},
 		},
+		// Esc then Ctrl+C in one read is Alt+Ctrl+C to Bubble Tea; it still cancels.
 		{
 			name: "alt ctrl+c",
 			msg:  tea.KeyMsg{Type: tea.KeyCtrlC, Alt: true},
-			want: teainput.Event{Key: "alt+ctrl+c"},
+			want: teainput.Event{Key: "ctrl+c"},
 		},
 		{
 			name: "alt left",
