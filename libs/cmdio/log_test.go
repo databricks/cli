@@ -3,6 +3,8 @@ package cmdio_test
 import (
 	"bytes"
 	"io"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -43,6 +45,88 @@ func TestLogRawStringWritesAsIs(t *testing.T) {
 	cmdio.LogRawString(ctx, "progress 1/2\rprogress 2/2\x1b[K")
 
 	assert.Equal(t, "progress 1/2\rprogress 2/2\x1b[K\n", stderr.String())
+}
+
+// Callers style LogString input for stdout (cmdio.Yellow checks stdout), so
+// the styles must follow stderr's color support: stripped when stderr has
+// none, kept when it is a color terminal.
+func TestLogStringStylesFollowStderrColor(t *testing.T) {
+	styled := "\x1b[33mhost key changed\x1b[0m: " + cmdio.Hyperlink("https://example.test", "docs")
+	const plain = "host key changed: docs"
+
+	for _, tc := range []struct {
+		name string
+		opts cmdio.TestOptions
+		want string
+	}{
+		{
+			name: "stdout-tty-stderr-redirected",
+			opts: cmdio.TestOptions{StdoutTTY: true},
+			want: plain,
+		},
+		{
+			name: "both-tty-no-color",
+			opts: cmdio.TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true},
+			want: plain,
+		},
+		{
+			name: "both-tty-ci",
+			opts: cmdio.TestOptions{
+				StdoutTTY: true,
+				StderrTTY: true,
+				Environ:   map[string]string{"TERM": "xterm-256color", "CI": "true"},
+			},
+			want: plain,
+		},
+		{
+			name: "both-tty-color",
+			opts: cmdio.TestOptions{StdoutTTY: true, StderrTTY: true},
+			want: styled,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stderr := &bytes.Buffer{}
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, stderr, tc.opts))
+
+			cmdio.LogString(ctx, styled)
+
+			assert.Equal(t, tc.want+"\n", stderr.String())
+		})
+	}
+}
+
+// lockedBuffer is a bytes.Buffer safe for concurrent writes, standing in for
+// a stderr that is.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// The stderr writer is built once per cmdIO; concurrent first calls must
+// agree on it (run with -race).
+func TestLogStringConcurrent(t *testing.T) {
+	stderr := &lockedBuffer{}
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, stderr, cmdio.TestOptions{StdoutTTY: true}))
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { cmdio.LogString(ctx, "\x1b[33mline\x1b[0m") })
+	}
+	wg.Wait()
+
+	assert.Equal(t, strings.Repeat("line\n", 8), stderr.String())
 }
 
 func TestIsQuiet(t *testing.T) {
