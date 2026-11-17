@@ -3,8 +3,10 @@ package cmdio_test
 import (
 	"bytes"
 	"io"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
 )
@@ -55,17 +57,18 @@ func TestLogStringStylesFollowStderrColor(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		opts cmdio.TestOptions
-		want string
+		// colored is whether the styles reach stderr. The writer re-encodes
+		// SGR for the stream's profile, so the colored case checks the color
+		// and the link rather than the exact bytes.
+		colored bool
 	}{
 		{
 			name: "stdout-tty-stderr-redirected",
 			opts: cmdio.TestOptions{StdoutTTY: true},
-			want: plain,
 		},
 		{
 			name: "both-tty-no-color",
 			opts: cmdio.TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true},
-			want: plain,
 		},
 		{
 			name: "both-tty-ci",
@@ -74,12 +77,11 @@ func TestLogStringStylesFollowStderrColor(t *testing.T) {
 				StderrTTY: true,
 				Environ:   map[string]string{"TERM": "xterm-256color", "CI": "true"},
 			},
-			want: plain,
 		},
 		{
-			name: "both-tty-color",
-			opts: cmdio.TestOptions{StdoutTTY: true, StderrTTY: true},
-			want: styled,
+			name:    "both-tty-color",
+			opts:    cmdio.TestOptions{StdoutTTY: true, StderrTTY: true},
+			colored: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,7 +90,10 @@ func TestLogStringStylesFollowStderrColor(t *testing.T) {
 
 			cmdio.LogString(ctx, styled)
 
-			assert.Equal(t, tc.want+"\n", stderr.String())
+			got := stderr.String()
+			assert.Equal(t, plain+"\n", ansi.Strip(got))
+			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b[33m"), "yellow kept: %q", got)
+			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b]8;;https://example.test"), "link kept: %q", got)
 		})
 	}
 }

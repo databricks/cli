@@ -220,6 +220,11 @@ type Options struct {
 	// Windows.
 	MapNewline bool
 
+	// StdinTTY makes stdin look like a terminal to cmdio, so the paths that
+	// need one run, such as NewTeaProgram's wait for the terminal's replies
+	// before quitting. Input still comes from the pipe.
+	StdinTTY bool
+
 	// ScreenRows, when positive, replaces the emulator's height of
 	// [cmdio.TestTerminalHeight] rows. LF on the last row scrolls the top
 	// line off the screen, so programs that print more lines than that (the
@@ -359,7 +364,11 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 	if opts.CaptureStdout {
 		stdout = terminalWriter(screen, !opts.StdoutNotTTY)
 	}
-	cio := cmdio.NewTestIOWith(inR, stdout, errW, cmdio.TestOptions{
+	var in io.Reader = inR
+	if opts.StdinTTY {
+		in = cmdio.FakeTTYReader(inR)
+	}
+	cio := cmdio.NewTestIOWith(in, stdout, errW, cmdio.TestOptions{
 		StdinTTY:       true,
 		StdoutTTY:      !opts.StdoutNotTTY,
 		StderrTTY:      !opts.StderrNotTTY,

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"text/template"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/stretchr/testify/assert"
@@ -138,7 +138,7 @@ func TestPagerModelBatchPromptsWhenMore(t *testing.T) {
 	assert.True(t, m.hasPrinted)
 	assert.False(t, m.drainAll)
 	assert.True(t, m.printing)
-	assert.Equal(t, pagerPromptText, m.View())
+	assert.Equal(t, pagerPromptText, m.render())
 	cmds := unwrapCmds(t, runCmd(t, cmd))
 	require.Len(t, cmds, 2)
 	assert.Contains(t, printedText(t, runCmd(t, cmds[0])), "1\n2")
@@ -148,7 +148,7 @@ func TestPagerModelBatchPromptsWhenMore(t *testing.T) {
 	_, cmd = m.Update(printed)
 	assert.Nil(t, cmd)
 	assert.False(t, m.printing)
-	assert.Equal(t, pagerPromptText, m.View())
+	assert.Equal(t, pagerPromptText, m.render())
 }
 
 // TestPagerModelKeysWaitForPagePrint covers the window between a batchMsg
@@ -206,12 +206,19 @@ func TestPagerModelBatchErrorTerminates(t *testing.T) {
 }
 
 func TestPagerModelSpaceFetchesNext(t *testing.T) {
-	// " " is Space arriving as a rune rather than as the Space key.
-	for _, key := range []string{"space", " "} {
-		t.Run(key, func(t *testing.T) {
+	cases := []struct {
+		name string
+		key  tea.Msg
+	}{
+		{name: "space key", key: teainput.Press("space")},
+		// Space arriving as typed text rather than as the Space key.
+		{name: "space text", key: teainput.Type(" ")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			m := newTestPager(t, &numberIterator{n: 100}, 5)
 			m.hasPrinted = true
-			_, cmd := m.Update(teainput.Press(key))
+			_, cmd := m.Update(tc.key)
 			_, ok := runCmd(t, cmd).(batchMsg)
 			assert.True(t, ok, "space should fire a fetch")
 		})
@@ -234,7 +241,7 @@ func TestPagerModelIgnoresPaste(t *testing.T) {
 			_, cmd := m.Update(teainput.Paste(text))
 			assert.Nil(t, cmd, "a paste must not fetch or quit")
 			assert.False(t, m.drainAll)
-			assert.Equal(t, pagerPromptText, m.View())
+			assert.Equal(t, pagerPromptText, m.render())
 		})
 	}
 }
@@ -244,7 +251,7 @@ func TestPagerModelEnterSetsDrainAll(t *testing.T) {
 	m.hasPrinted = true
 	_, cmd := m.Update(teainput.Press("enter"))
 	assert.True(t, m.drainAll)
-	assert.NotContains(t, m.View(), pagerPromptText, "no prompt while draining")
+	assert.NotContains(t, m.render(), pagerPromptText, "no prompt while draining")
 	_, ok := runCmd(t, cmd).(batchMsg)
 	assert.True(t, ok, "enter should fire a fetch")
 }
@@ -308,14 +315,14 @@ func TestPagerModelIgnoresKeysAfterDone(t *testing.T) {
 
 func TestPagerModelViewHiddenUntilFirstBatch(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 10}, 5)
-	assert.Empty(t, m.View(), "prompt must not flash before any output is rendered")
+	assert.Empty(t, m.render(), "prompt must not flash before any output is rendered")
 }
 
 func TestPagerModelViewShowsSpinnerWhileFetching(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.fetching = true
-	assert.Contains(t, m.View(), pagerLoadingText)
-	assert.NotContains(t, m.View(), pagerPromptText)
+	assert.Contains(t, m.render(), pagerLoadingText)
+	assert.NotContains(t, m.render(), pagerPromptText)
 }
 
 func TestPagerModelWindowSizeResizesPage(t *testing.T) {
