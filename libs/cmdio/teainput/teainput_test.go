@@ -109,21 +109,20 @@ func TestDecode(t *testing.T) {
 			msg:  tea.KeyMsg{Type: tea.KeyUp},
 			want: teainput.Event{Key: "up"},
 		},
-		// Alt on keys the models always treated as plain keys is dropped.
 		{
 			name: "alt enter",
 			msg:  tea.KeyMsg{Type: tea.KeyEnter, Alt: true},
-			want: teainput.Event{Key: "enter"},
+			want: teainput.Event{Key: "alt+enter"},
 		},
 		{
 			name: "alt ctrl+c",
 			msg:  tea.KeyMsg{Type: tea.KeyCtrlC, Alt: true},
-			want: teainput.Event{Key: "ctrl+c"},
+			want: teainput.Event{Key: "alt+ctrl+c"},
 		},
 		{
 			name: "alt left",
 			msg:  tea.KeyMsg{Type: tea.KeyLeft, Alt: true},
-			want: teainput.Event{Key: "left"},
+			want: teainput.Event{Key: "alt+left"},
 		},
 		// Several runes in one read are text. They carry no key name, so a burst
 		// that spells a key name is typed, not pressed.
