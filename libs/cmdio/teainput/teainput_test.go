@@ -3,10 +3,12 @@ package teainput_test
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/stretchr/testify/assert"
 )
+
+func key(k tea.Key) tea.Msg { return tea.KeyPressMsg(k) }
 
 func TestDecode(t *testing.T) {
 	cases := []struct {
@@ -16,150 +18,147 @@ func TestDecode(t *testing.T) {
 	}{
 		{
 			name: "rune",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")},
+			msg:  key(tea.Key{Code: 'a', Text: "a"}),
 			want: teainput.Event{Key: "a", Text: "a"},
 		},
 		{
+			name: "shifted rune",
+			msg:  key(tea.Key{Code: 'q', ShiftedCode: 'Q', Mod: tea.ModShift, Text: "Q"}),
+			want: teainput.Event{Key: "Q", Text: "Q"},
+		},
+		{
 			name: "alt rune",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f"), Alt: true},
+			msg:  key(tea.Key{Code: 'f', Mod: tea.ModAlt}),
 			want: teainput.Event{Key: "alt+f"},
 		},
 		{
-			name: "alt runes",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("fb"), Alt: true},
-			want: teainput.Event{},
-		},
-		{
 			name: "space",
-			msg:  tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")},
-			want: teainput.Event{Key: "space", Text: " "},
-		},
-		{
-			name: "space as rune",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" ")},
+			msg:  key(tea.Key{Code: tea.KeySpace, Text: " "}),
 			want: teainput.Event{Key: "space", Text: " "},
 		},
 		{
 			name: "alt space",
-			msg:  tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" "), Alt: true},
+			msg:  key(tea.Key{Code: tea.KeySpace, Mod: tea.ModAlt}),
 			want: teainput.Event{Key: "alt+space"},
 		},
 		{
 			name: "enter",
-			msg:  tea.KeyMsg{Type: tea.KeyEnter},
+			msg:  key(tea.Key{Code: tea.KeyEnter}),
 			want: teainput.Event{Key: "enter"},
 		},
 		{
+			name: "shift+enter",
+			msg:  key(tea.Key{Code: tea.KeyEnter, Mod: tea.ModShift}),
+			want: teainput.Event{Key: "enter"},
+		},
+		{
+			name: "alt enter",
+			msg:  key(tea.Key{Code: tea.KeyEnter, Mod: tea.ModAlt}),
+			want: teainput.Event{Key: "alt+enter"},
+		},
+		{
+			name: "ctrl+enter",
+			msg:  key(tea.Key{Code: tea.KeyEnter, Mod: tea.ModCtrl}),
+			want: teainput.Event{Key: "ctrl+enter"},
+		},
+		{
 			name: "ctrl+j",
-			msg:  tea.KeyMsg{Type: tea.KeyCtrlJ},
+			msg:  key(tea.Key{Code: 'j', Mod: tea.ModCtrl}),
 			want: teainput.Event{Key: "ctrl+j"},
 		},
 		{
 			name: "ctrl+c",
-			msg:  tea.KeyMsg{Type: tea.KeyCtrlC},
+			msg:  key(tea.Key{Code: 'c', Mod: tea.ModCtrl}),
 			want: teainput.Event{Key: "ctrl+c"},
-		},
-		{
-			name: "ctrl+h",
-			msg:  tea.KeyMsg{Type: tea.KeyCtrlH},
-			want: teainput.Event{Key: "ctrl+h"},
-		},
-		{
-			name: "backspace",
-			msg:  tea.KeyMsg{Type: tea.KeyBackspace},
-			want: teainput.Event{Key: "backspace"},
-		},
-		{
-			name: "alt backspace",
-			msg:  tea.KeyMsg{Type: tea.KeyBackspace, Alt: true},
-			want: teainput.Event{Key: "alt+backspace"},
-		},
-		{
-			name: "alt ctrl+h",
-			msg:  tea.KeyMsg{Type: tea.KeyCtrlH, Alt: true},
-			want: teainput.Event{Key: "alt+ctrl+h"},
-		},
-		{
-			name: "esc",
-			msg:  tea.KeyMsg{Type: tea.KeyEsc},
-			want: teainput.Event{Key: "esc"},
-		},
-		{
-			name: "tab",
-			msg:  tea.KeyMsg{Type: tea.KeyTab},
-			want: teainput.Event{Key: "tab"},
-		},
-		{
-			name: "alt tab",
-			msg:  tea.KeyMsg{Type: tea.KeyTab, Alt: true},
-			want: teainput.Event{Key: "alt+tab"},
-		},
-		{
-			name: "shift+tab",
-			msg:  tea.KeyMsg{Type: tea.KeyShiftTab},
-			want: teainput.Event{Key: "shift+tab"},
-		},
-		{
-			name: "delete",
-			msg:  tea.KeyMsg{Type: tea.KeyDelete},
-			want: teainput.Event{Key: "delete"},
-		},
-		{
-			name: "up",
-			msg:  tea.KeyMsg{Type: tea.KeyUp},
-			want: teainput.Event{Key: "up"},
-		},
-		{
-			name: "alt enter",
-			msg:  tea.KeyMsg{Type: tea.KeyEnter, Alt: true},
-			want: teainput.Event{Key: "alt+enter"},
 		},
 		// Esc then Ctrl+C in one read is Alt+Ctrl+C to Bubble Tea; it still cancels.
 		{
 			name: "alt ctrl+c",
-			msg:  tea.KeyMsg{Type: tea.KeyCtrlC, Alt: true},
+			msg:  key(tea.Key{Code: 'c', Mod: tea.ModCtrl | tea.ModAlt}),
 			want: teainput.Event{Key: "ctrl+c"},
 		},
 		{
-			name: "alt left",
-			msg:  tea.KeyMsg{Type: tea.KeyLeft, Alt: true},
-			want: teainput.Event{Key: "alt+left"},
+			name: "backspace",
+			msg:  key(tea.Key{Code: tea.KeyBackspace}),
+			want: teainput.Event{Key: "backspace"},
+		},
+		{
+			name: "alt backspace",
+			msg:  key(tea.Key{Code: tea.KeyBackspace, Mod: tea.ModAlt}),
+			want: teainput.Event{Key: "alt+backspace"},
+		},
+		// Shift held while correcting uppercase input; on v1 the terminal sent
+		// a plain backspace.
+		{
+			name: "shift+backspace",
+			msg:  key(tea.Key{Code: tea.KeyBackspace, Mod: tea.ModShift}),
+			want: teainput.Event{Key: "backspace"},
+		},
+		{
+			name: "esc",
+			msg:  key(tea.Key{Code: tea.KeyEscape}),
+			want: teainput.Event{Key: "esc"},
+		},
+		{
+			name: "tab",
+			msg:  key(tea.Key{Code: tea.KeyTab}),
+			want: teainput.Event{Key: "tab"},
+		},
+		{
+			name: "shift+tab",
+			msg:  key(tea.Key{Code: tea.KeyTab, Mod: tea.ModShift}),
+			want: teainput.Event{Key: "shift+tab"},
+		},
+		{
+			name: "delete",
+			msg:  key(tea.Key{Code: tea.KeyDelete}),
+			want: teainput.Event{Key: "delete"},
+		},
+		{
+			name: "shift+delete",
+			msg:  key(tea.Key{Code: tea.KeyDelete, Mod: tea.ModShift}),
+			want: teainput.Event{Key: "delete"},
+		},
+		{
+			name: "up",
+			msg:  key(tea.Key{Code: tea.KeyUp}),
+			want: teainput.Event{Key: "up"},
 		},
 		// Several runes in one read are text. They carry no key name, so a burst
 		// that spells a key name is typed, not pressed.
 		{
 			name: "burst",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("jk")},
+			msg:  key(tea.Key{Code: tea.KeyExtended, Text: "jk"}),
 			want: teainput.Event{Text: "jk"},
 		},
 		{
 			name: "burst enter",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("enter")},
+			msg:  key(tea.Key{Code: tea.KeyExtended, Text: "enter"}),
 			want: teainput.Event{Text: "enter"},
 		},
 		{
 			name: "burst down",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("down")},
+			msg:  key(tea.Key{Code: tea.KeyExtended, Text: "down"}),
 			want: teainput.Event{Text: "down"},
 		},
 		{
 			name: "burst ctrl+c",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("ctrl+c")},
+			msg:  key(tea.Key{Code: tea.KeyExtended, Text: "ctrl+c"}),
 			want: teainput.Event{Text: "ctrl+c"},
 		},
 		{
 			name: "paste",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a b"), Paste: true},
+			msg:  tea.PasteMsg{Content: "a b"},
 			want: teainput.Event{Text: "a b", Paste: true},
 		},
 		{
 			name: "paste enter",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("enter"), Paste: true},
+			msg:  tea.PasteMsg{Content: "enter"},
 			want: teainput.Event{Text: "enter", Paste: true},
 		},
 		{
 			name: "empty paste",
-			msg:  tea.KeyMsg{Type: tea.KeyRunes, Paste: true},
+			msg:  tea.PasteMsg{},
 			want: teainput.Event{Paste: true},
 		},
 	}

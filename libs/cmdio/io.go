@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/flags"
 )
 
@@ -19,19 +19,22 @@ var ErrCtrlC = errors.New("^C")
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
 func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
-	p := tea.NewProgram(m,
+	opts := []tea.ProgramOption{
 		tea.WithInput(c.in),
 		tea.WithOutput(c.err),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.SupportsStderrColor())),
 		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
-	)
+	}
+	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
+	// doesn't fire on pipe-backed streams. Nil in production. It must be set
+	// up front: Run renders the first frame before any sent message arrives.
+	if c.teaWindowSize != nil {
+		opts = append(opts, tea.WithWindowSize(c.teaWindowSize.Width, c.teaWindowSize.Height))
+	}
+	p := NewTeaProgram(m, c.in, opts...)
 	c.acquireTeaProgram(p)
 	defer c.releaseTeaProgram()
-	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
-	// doesn't fire on pipe-backed streams. Nil in production.
-	if c.teaWindowSize != nil {
-		go p.Send(*c.teaWindowSize)
-	}
 	return p.Run()
 }
 
@@ -71,7 +74,7 @@ type cmdIO struct {
 // the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
 // The wrapper holds no state, so it is built per call.
 func (c *cmdIO) stderrWriter() io.Writer {
-	return rendererFor(c.err, c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)
+	return rendererFor(c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {

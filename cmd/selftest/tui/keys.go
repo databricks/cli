@@ -9,7 +9,8 @@ import (
 	"syscall"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -17,6 +18,10 @@ import (
 // keysExitCtrlC is the number of Ctrl+C presses that end the keys program.
 // A single press is recorded like any other key so it can be inspected.
 const keysExitCtrlC = 2
+
+// eofQuitDelay gives bubbletea time to deliver the input it buffered before
+// EOF; its escape-sequence timeout is 50 ms.
+const eofQuitDelay = 200 * time.Millisecond
 
 // keysModel prints one line per key message. It draws nothing itself so the
 // output stays a plain log of decoded input. Lines are written directly from
@@ -30,14 +35,12 @@ type keysModel struct {
 func (m *keysModel) Init() tea.Cmd { return nil }
 
 func (m *keysModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	key, ok := msg.(tea.KeyMsg)
+	ev, ok := teainput.Decode(msg)
 	if !ok {
 		return m, nil
 	}
-	line := fmt.Sprintf("key=%q type=%d runes=%q alt=%t paste=%t",
-		key.String(), key.Type, string(key.Runes), key.Alt, key.Paste)
-	fmt.Fprint(m.out, line+m.eol)
-	if key.Type == tea.KeyCtrlC {
+	fmt.Fprint(m.out, describeKey(msg, ev)+m.eol)
+	if ev.Key == "ctrl+c" {
 		m.ctrlC++
 		if m.ctrlC >= keysExitCtrlC {
 			return m, tea.Quit
@@ -46,7 +49,17 @@ func (m *keysModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *keysModel) View() string { return "" }
+func (m *keysModel) View() tea.View { return tea.NewView("") }
+
+// describeKey prints the message bubbletea delivered next to the event the
+// models see, so a decoding difference shows on the same line.
+func describeKey(msg tea.Msg, ev teainput.Event) string {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		return fmt.Sprintf("key=%q code=%U mod=%d text=%q decoded=%q text=%q",
+			k.String(), k.Code, k.Mod, k.Text, ev.Key, ev.Text)
+	}
+	return fmt.Sprintf("paste text=%q decoded=%q", ev.Text, ev.Key)
+}
 
 func newKeysCmd() *cobra.Command {
 	var timeout time.Duration
@@ -94,15 +107,18 @@ func rawInputFile(in io.Reader) (*os.File, bool) {
 // sync with libs/cmdio/io.go.
 func runDecodedKeys(in io.Reader, out io.Writer, timeout time.Duration, signals <-chan os.Signal) error {
 	// Raw mode clears OPOST, so "\n" would not return the carriage. A pipe
-	// or file on stdin is wrapped so EOF ends the program: bubbletea v1 drops
-	// io.EOF from its read loop and keeps running. A terminal is left as is;
-	// it has no EOF in raw mode, and bubbletea needs the file to enter it.
+	// or file on stdin is wrapped so EOF ends the program: bubbletea's read
+	// loop ends quietly at EOF and the program keeps running. The quit is
+	// delayed because bubbletea flushes input it buffered for escape-sequence
+	// disambiguation after the read that hit EOF returns, so quitting at once
+	// would drop the last keys. A terminal is left as is; it has no EOF in
+	// raw mode, and bubbletea needs the file to enter it.
 	var p *tea.Program
 	eol := "\n"
 	if _, ok := rawInputFile(in); ok {
 		eol = "\r\n"
 	} else {
-		in = eofQuitReader{r: in, quit: func() { p.Quit() }}
+		in = eofQuitReader{r: in, quit: func() { time.AfterFunc(eofQuitDelay, p.Quit) }}
 	}
 	p = tea.NewProgram(&keysModel{out: out, eol: eol},
 		tea.WithInput(in),
