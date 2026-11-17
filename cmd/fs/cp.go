@@ -103,8 +103,8 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			// The walk has already created the target directory for this file,
-			// so tell the filer not to check that it exists before every write.
+			// The walk already created the target directory, so skip the filer's
+			// per-file parent-directory check.
 			return c.cpFileToFile(ctx, sourcePath, targetPath, entrySize(d), filer.CreateParentDirectories)
 		})
 		return nil
@@ -135,8 +135,8 @@ func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string, si
 }
 
 // cpFileToFile copies the file at sourcePath, of size bytes as the source
-// listed it (-1 if not known), to targetPath. Callers pass extraModes to add
-// write modes beyond the one implied by --overwrite.
+// listed it (-1 if not known), to targetPath. extraModes are passed to Write,
+// in addition to OverwriteIfExists when --overwrite is set.
 func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string, size int64, extraModes ...filer.WriteMode) error {
 	modes := slices.Clone(extraModes)
 	if c.overwrite {
