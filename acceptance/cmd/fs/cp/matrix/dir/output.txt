@@ -22,6 +22,7 @@ hello, world
 === An existing file is skipped without --overwrite
 
 >>> [CLI] fs cp -r [SRC] [DST]/skip
+Copied 2 files, skipped 1 that already existed.
 [SRC]/a/b/c/hello.txt -> [DST]/skip/a/b/c/hello.txt (skipped; already exists)
 [SRC]/pyNb.py -> [DST]/skip/pyNb.py
 [SRC]/query.sql -> [DST]/skip/query.sql
