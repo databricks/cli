@@ -152,8 +152,10 @@ presigned GETs: 7
 Files API 2.0 GETs: 0
 
 === A directory of large files is downloaded whole
+Copied 3 files.
 
 >>> [CLI] fs cp -r dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree local/tree
+Copied 3 files.
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin -> local/tree/big1.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin -> local/tree/big2.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/tree/big3.bin
