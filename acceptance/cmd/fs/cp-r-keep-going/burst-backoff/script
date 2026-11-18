@@ -1,0 +1,15 @@
+# A burst of seven 500s. The burst is a 500 and not a 503: a 503 is retried
+# before the copy sees it, by the filer (ten times over about 75 seconds) with
+# the upload engine off, and by the engine's own retries with it on. Two
+# failures in a row open the breaker (--concurrency 2), so the copy probes one
+# file at a time, after a backoff (capped by the test override at 1s), until
+# the burst ends. Every file is then copied. Without the breaker, the six first
+# attempts and the first retry would use up the burst and one file would fail.
+# That the breaker waits for a longer Retry-After is covered by the unit tests
+# in cp_recursive_test.go.
+fault.py "PUT /api/2.0/fs/files/**" 500 0 7
+
+trace cp_r localdir ${TARGET} --concurrency 2
+
+title "Six uploads plus the seven that hit the burst"
+trace print_requests.py --summary //api/2.0/fs/files/ | wc -l | tr -d ' '

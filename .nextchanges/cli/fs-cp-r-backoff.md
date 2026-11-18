@@ -1,0 +1,1 @@
+* `databricks fs cp -r` now backs off when files keep failing: after as many failures in a row as `--concurrency`, it starts no new files and tries one file at a time, waiting 2 to 30 seconds between tries (or the server's Retry-After, up to 30 seconds), until one succeeds. ([#7786](https://github.com/databricks/cli/pull/7786))

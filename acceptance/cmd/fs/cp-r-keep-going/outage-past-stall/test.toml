@@ -1,0 +1,5 @@
+# Test-only overrides: a 3s stall timeout and breaker waits of up to 1s. The
+# probes then fail f1 and f2 before the stall, which comes due while the walk
+# waits to probe f3, so the output doesn't depend on request latency.
+Env.DATABRICKS_FS_CP_STALL_TIMEOUT_MS = "3000"
+Env.DATABRICKS_FS_CP_PROBE_BACKOFF_MAX_MS = "1000"

@@ -1,0 +1,8 @@
+
+>>> cp_r localdir dbfs:/Volumes/main/default/keep-going/dst --concurrency 1
+Copy incomplete: 0 copied, 0 skipped (already existed), 2 failed, 2 not attempted.
+Stopped: files kept failing and none was copied for 3 seconds, so no new files were started.
+Failed:
+  localdir/f1.txt -> dbfs:/Volumes/main/default/keep-going/dst/f1.txt: databricks-api error: Fault injected by test. (HTTP 500 Internal Server Error)
+  localdir/f2.txt -> dbfs:/Volumes/main/default/keep-going/dst/f2.txt: databricks-api error: Fault injected by test. (HTTP 500 Internal Server Error)
+Error: copy stopped: files kept failing and none was copied for 3 seconds
