@@ -510,6 +510,9 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 			Body:       []byte(fault.Body),
 			Headers:    getJsonHeaders(),
 		}
+		for k, v := range fault.headers {
+			resp.Headers.Set(k, v)
+		}
 	}
 
 	// The request is handled, or failed by a fault, and not answered yet: what a hook sends now

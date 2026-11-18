@@ -273,3 +273,85 @@ func TestServerKillRuleSeesPresignedToken(t *testing.T) {
 		t.Fatal("the kill rule did not fire on the presigned request")
 	}
 }
+
+// A rule can name a host and add response headers at once: the headers come
+// with the fault on that host only.
+func TestServerFaultOnHostWithHeaders(t *testing.T) {
+	server := testserver.New(t)
+	other := server.AddHost("other", hostNotFound)
+	ok := func(testserver.Request) any { return "ok" }
+	server.Handle("PUT", "/x", ok)
+	server.HandleOn("other", "PUT", "/x", ok)
+
+	setFault(t, server, map[string]any{
+		"pattern":     "PUT /x",
+		"status_code": 503,
+		"body":        "other",
+		"times":       1,
+		"host":        "other",
+		"headers":     map[string]string{"Retry-After": "2"},
+	})
+
+	put := func(url string) (int, http.Header) {
+		req, err := http.NewRequest(http.MethodPut, url, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+hostsTestToken)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp.StatusCode, resp.Header
+	}
+
+	status, header := put(server.URL + "/x")
+	assert.Equal(t, http.StatusOK, status, "the rule names the other host")
+	assert.Empty(t, header.Get("Retry-After"))
+
+	status, header = put(other + "/x")
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, "2", header.Get("Retry-After"))
+}
+
+// Rules for one pattern, one naming a host and one naming none, each carry
+// their own headers: a response gets the headers of the rule that fired.
+func TestServerFaultHeadersComeFromTheRuleThatFired(t *testing.T) {
+	server := testserver.New(t)
+	other := server.AddHost("other", hostNotFound)
+	ok := func(testserver.Request) any { return "ok" }
+	server.Handle("PUT", "/x", ok)
+	server.HandleOn("other", "PUT", "/x", ok)
+
+	setFault(t, server, map[string]any{
+		"pattern": "PUT /x", "status_code": 503, "body": "any", "times": 2,
+		"headers": map[string]string{"Retry-After": "1"},
+	})
+	setFault(t, server, map[string]any{
+		"pattern": "PUT /x", "status_code": 429, "body": "other", "times": 1, "host": "other",
+		"headers": map[string]string{"Retry-After": "7"},
+	})
+
+	put := func(url string) (int, http.Header) {
+		req, err := http.NewRequest(http.MethodPut, url, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+hostsTestToken)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp.StatusCode, resp.Header
+	}
+
+	status, header := put(other + "/x")
+	assert.Equal(t, http.StatusTooManyRequests, status, "the rule that names the host fires first")
+	assert.Equal(t, "7", header.Get("Retry-After"))
+
+	status, header = put(other + "/x")
+	assert.Equal(t, http.StatusServiceUnavailable, status, "then the rule that names none")
+	assert.Equal(t, "1", header.Get("Retry-After"))
+
+	status, header = put(server.URL + "/x")
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, "1", header.Get("Retry-After"))
+
+	status, header = put(server.URL + "/x")
+	assert.Equal(t, http.StatusOK, status, "both rules are spent")
+	assert.Empty(t, header.Get("Retry-After"))
+}
