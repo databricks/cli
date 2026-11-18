@@ -138,3 +138,40 @@ func TestServerFaultReplacesRuleForSamePattern(t *testing.T) {
 	status, _ = sendTo(t, "GET", other+"/x", nil)
 	assert.Equal(t, http.StatusOK, status, "the first rule was replaced")
 }
+
+// A rule can name a host and add response headers at once: the headers come
+// with the fault on that host only.
+func TestServerFaultOnHostWithHeaders(t *testing.T) {
+	server := testserver.New(t)
+	other := server.AddHost("other", nil)
+	ok := func(testserver.Request) any { return "ok" }
+	server.Handle("PUT", "/x", ok)
+	server.HandleOn("other", "PUT", "/x", ok)
+
+	setFault(t, server, map[string]any{
+		"pattern":     "PUT /x",
+		"status_code": 503,
+		"body":        "other",
+		"times":       1,
+		"host":        "other",
+		"headers":     map[string]string{"Retry-After": "2"},
+	})
+
+	put := func(url string) (int, http.Header) {
+		req, err := http.NewRequest(http.MethodPut, url, nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer "+hostsTestToken)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp.StatusCode, resp.Header
+	}
+
+	status, header := put(server.URL + "/x")
+	assert.Equal(t, http.StatusOK, status, "the rule names the other host")
+	assert.Empty(t, header.Get("Retry-After"))
+
+	status, header = put(other + "/x")
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, "2", header.Get("Retry-After"))
+}
