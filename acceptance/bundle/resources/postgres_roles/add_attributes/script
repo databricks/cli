@@ -26,4 +26,4 @@ trace $CLI postgres get-role "projects/test-pg-proj-${UNIQUE_NAME}/branches/main
 
 title "Add attributes with createdb: true to a role that has none"
 update_file.py databricks.yml '#ADD_ATTRIBUTES#' ''
-step add musterr
+step add
