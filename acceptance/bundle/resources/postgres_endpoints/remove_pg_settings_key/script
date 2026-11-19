@@ -30,4 +30,4 @@ step remove
 
 title "Remove the whole settings block"
 update_file.py databricks.yml "$(printf '      settings:\n        pg_settings:\n          statement_timeout: "8000"\n')" ""
-step remove_block musterr
+step remove_block
