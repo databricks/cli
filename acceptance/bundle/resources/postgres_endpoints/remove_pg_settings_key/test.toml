@@ -1,5 +1,7 @@
-# Verified against a real workspace on 2026-12-05: removing one key of the map works, but
-# removing the whole settings block records one block-level change, so the engine masks the
-# message (spec.settings) and omits spec.settings.pg_settings from the body, which the API
-# rejects (the same shape as postgres_projects/add_default_endpoint_settings).
-Badness = "Removing the whole settings block fails on every deploy: the engine masks the message spec.settings with no pg_settings in the body, which the API rejects"
+# Verified against a real workspace on 2026-12-05: removing one key of the map works, and
+# removing the whole settings block no longer fails. The engine masks the whole spec and omits
+# settings from the body, the API accepts it, keeps the stored map (out.get.remove_block.json)
+# and echoes the spec as sent, so out.plan.after_remove_block.json shows no drift. Before
+# update_mask=spec this deploy failed with 400 "Field 'spec.settings.pg_settings' is in
+# update_mask but not provided in request".
+Badness = "Removing the whole settings block is silently ignored: the deploy succeeds and the plan shows no drift, but the endpoint keeps the old pg_settings"

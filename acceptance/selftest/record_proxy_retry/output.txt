@@ -93,7 +93,7 @@ Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --oneline //postgres/projects ^//operations/
-{"method": "PATCH", "path": "/api/2.0/postgres/projects/test-pg-proj", "q": {"update_mask": "spec.display_name"}, "body": {"spec": {"display_name": "Renamed Postgres Project", "pg_version": 16}}}
+{"method": "PATCH", "path": "/api/2.0/postgres/projects/test-pg-proj", "q": {"update_mask": "spec"}, "body": {"spec": {"display_name": "Renamed Postgres Project", "pg_version": 16}}}
 
 === A request answered with a transient error and not repeated stays recorded
 
