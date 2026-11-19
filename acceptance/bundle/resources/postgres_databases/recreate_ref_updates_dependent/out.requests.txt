@@ -6,7 +6,7 @@
   "method": "PATCH",
   "path": "/api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/main/databases/my-db",
   "q": {
-    "update_mask": "spec.role"
+    "update_mask": "spec"
   },
   "body": {
     "spec": {
