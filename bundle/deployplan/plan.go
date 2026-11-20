@@ -276,6 +276,8 @@ type PlanEntry struct {
 	//   - an Update adopting a resource that already matches the desired config.
 	//   - an Update whose every applying change is one the workspace already has
 	//     (ChangeDesc.StateOnly): applying it records those fields from the config.
+	//   - an Update of the resource a bind plan records: applying it saves the config as the
+	//     resource's state at ID, which the state does not have yet.
 	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
 	//     resolved to the deployed values. Applying it writes the saved state again with the
 	//     current dependencies, and it is not reported as applied.
