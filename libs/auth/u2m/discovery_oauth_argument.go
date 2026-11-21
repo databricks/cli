@@ -22,14 +22,29 @@ type DiscoveryOAuthArgument interface {
 	// GetDiscoveredHost returns the workspace host discovered from the
 	// callback, or empty string if not yet discovered.
 	GetDiscoveredHost() string
+
+	// SetTargetWorkspace stores the target_workspace_id and per_account_url
+	// callback parameters. They are set when the login picked a workspace on a
+	// SPOG host and the token is account-level.
+	SetTargetWorkspace(workspaceID, perAccountURL string)
+
+	// GetTargetWorkspaceID returns the workspace the user picked when the token
+	// is account-level, or empty string for a workspace-level token.
+	GetTargetWorkspaceID() string
+
+	// GetPerAccountURL returns the account's SPOG host from the callback, or
+	// empty string if the server didn't return one.
+	GetPerAccountURL() string
 }
 
 // BasicDiscoveryOAuthArgument is a basic implementation of
 // [DiscoveryOAuthArgument] that uses the profile name as the cache key during
 // discovery login bootstrap.
 type BasicDiscoveryOAuthArgument struct {
-	profile        string
-	discoveredHost string
+	profile           string
+	discoveredHost    string
+	targetWorkspaceID string
+	perAccountURL     string
 }
 
 // NewBasicDiscoveryOAuthArgument creates a new [BasicDiscoveryOAuthArgument].
@@ -58,6 +73,25 @@ func (a *BasicDiscoveryOAuthArgument) SetDiscoveredHost(host string) {
 // or empty string if not yet discovered.
 func (a *BasicDiscoveryOAuthArgument) GetDiscoveredHost() string {
 	return a.discoveredHost
+}
+
+// SetTargetWorkspace stores the target_workspace_id and per_account_url
+// callback parameters.
+func (a *BasicDiscoveryOAuthArgument) SetTargetWorkspace(workspaceID, perAccountURL string) {
+	a.targetWorkspaceID = workspaceID
+	a.perAccountURL = perAccountURL
+}
+
+// GetTargetWorkspaceID returns the workspace the user picked when the token is
+// account-level, or empty string for a workspace-level token.
+func (a *BasicDiscoveryOAuthArgument) GetTargetWorkspaceID() string {
+	return a.targetWorkspaceID
+}
+
+// GetPerAccountURL returns the account's SPOG host from the callback, or empty
+// string if the server didn't return one.
+func (a *BasicDiscoveryOAuthArgument) GetPerAccountURL() string {
+	return a.perAccountURL
 }
 
 var _ DiscoveryOAuthArgument = &BasicDiscoveryOAuthArgument{}
