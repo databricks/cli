@@ -102,6 +102,7 @@ type discoveryPersistentAuth interface {
 type discoveryClient interface {
 	NewOAuthArgument(profileName string) (*u2m.BasicDiscoveryOAuthArgument, error)
 	NewPersistentAuth(ctx context.Context, opts ...u2m.PersistentAuthOption) (discoveryPersistentAuth, error)
+	HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string)
 	IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error)
 }
 
@@ -113,6 +114,15 @@ func (d *defaultDiscoveryClient) NewOAuthArgument(profileName string) (*u2m.Basi
 
 func (d *defaultDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...u2m.PersistentAuthOption) (discoveryPersistentAuth, error) {
 	return u2m.NewPersistentAuth(ctx, opts...)
+}
+
+// HostAccountID returns the account ID and discovery URL from the host's own
+// metadata. No account ID is passed in: the SDK would fill it into templated
+// discovery URLs, so they would match any account.
+func (d *defaultDiscoveryClient) HostAccountID(ctx context.Context, host string) (accountID, discoveryURL string) {
+	hostArgs := &auth.AuthArguments{Host: host}
+	runHostDiscovery(ctx, hostArgs)
+	return hostArgs.AccountID, hostArgs.DiscoveryURL
 }
 
 func (d *defaultDiscoveryClient) IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error) {
@@ -915,8 +925,10 @@ type discoveryLoginInputs struct {
 }
 
 // discoveryLogin runs the login.databricks.com discovery flow. The user
-// authenticates in the browser, selects a workspace, and the CLI receives
-// the workspace host from the OAuth callback's iss parameter.
+// authenticates in the browser and selects a workspace. The CLI receives the
+// workspace host from the OAuth callback's iss parameter, or, for a workspace on
+// a SPOG host, an account-level token with the selected workspace in
+// target_workspace_id.
 func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	arg, err := in.dc.NewOAuthArgument(in.profileName)
 	if err != nil {
@@ -969,42 +981,65 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		return discoveryErr("login succeeded but no workspace host was discovered", nil)
 	}
 
-	// Run host metadata discovery on the discovered host to detect SPOG hosts
-	// and populate account_id/workspace_id. This ensures profiles created via
-	// login.databricks.com have the same metadata as profiles created via the
-	// regular --host login path.
-	hostArgs := &auth.AuthArguments{Host: discoveredHost}
-	runHostDiscovery(ctx, hostArgs)
-	accountID := hostArgs.AccountID
-	workspaceID := hostArgs.WorkspaceID
-
-	// Best-effort introspection as a fallback for workspace_id when host
-	// metadata discovery didn't return it (e.g. classic workspace hosts).
-	introspection, err := in.dc.IntrospectToken(ctx, discoveredHost, tok.AccessToken)
+	host := discoveredHost
+	var accountID, workspaceID string
+	var tokenArg u2m.OAuthArgument = arg
+	spogProfile, ok, err := resolveSpogProfile(ctx, in.dc, arg, discoveredHost)
 	if err != nil {
-		log.Debugf(ctx, "token introspection failed (non-fatal): %v", err)
-	} else {
-		if workspaceID == "" {
-			workspaceID = introspection.WorkspaceID
-		}
-		if accountID == "" {
-			accountID = introspection.AccountID
-		}
-
-		if in.existingProfile != nil && in.existingProfile.AccountID != "" && introspection.AccountID != "" &&
-			in.existingProfile.AccountID != introspection.AccountID {
+		return discoveryErr("could not find the SPOG host for workspace "+arg.GetTargetWorkspaceID(), err)
+	}
+	if ok {
+		// The login picked a workspace on a SPOG host and the token is
+		// account-level, so the profile points at the account's SPOG host
+		// instead of the accounts host under iss.
+		host, accountID, workspaceID = spogProfile.Host, spogProfile.AccountID, spogProfile.WorkspaceID
+		if in.existingProfile != nil && in.existingProfile.AccountID != "" && in.existingProfile.AccountID != accountID {
 			log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
-				introspection.AccountID, in.existingProfile.AccountID)
+				accountID, in.existingProfile.AccountID)
+		}
+		// Store the token under the keys later commands look it up with.
+		spogProfile.Profile = in.profileName
+		tokenArg, err = spogProfile.ToOAuthArgument()
+		if err != nil {
+			return discoveryErr("setting up the account token", err)
+		}
+	} else {
+		// Run host metadata discovery on the discovered host to detect SPOG hosts
+		// and populate account_id/workspace_id. This ensures profiles created via
+		// login.databricks.com have the same metadata as profiles created via the
+		// regular --host login path.
+		hostArgs := &auth.AuthArguments{Host: discoveredHost}
+		runHostDiscovery(ctx, hostArgs)
+		accountID = hostArgs.AccountID
+		workspaceID = hostArgs.WorkspaceID
+
+		// Best-effort introspection as a fallback for workspace_id when host
+		// metadata discovery didn't return it (e.g. classic workspace hosts).
+		introspection, err := in.dc.IntrospectToken(ctx, discoveredHost, tok.AccessToken)
+		if err != nil {
+			log.Debugf(ctx, "token introspection failed (non-fatal): %v", err)
+		} else {
+			if workspaceID == "" {
+				workspaceID = introspection.WorkspaceID
+			}
+			if accountID == "" {
+				accountID = introspection.AccountID
+			}
+
+			if in.existingProfile != nil && in.existingProfile.AccountID != "" && introspection.AccountID != "" &&
+				in.existingProfile.AccountID != introspection.AccountID {
+				log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
+					introspection.AccountID, in.existingProfile.AccountID)
+			}
 		}
 	}
 
 	configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE")
 	clearKeys := oauthLoginClearKeys()
-	// Discovery login always produces a workspace-level profile pointing at the
-	// discovered host. Any previous routing metadata (is_unified_host,
-	// cluster_id, serverless_compute_id) from a prior login to a different host
-	// type must be cleared so they don't leak into the new profile. account_id
-	// and workspace_id are re-added from discovery/introspection results.
+	// Any previous routing metadata (is_unified_host, cluster_id,
+	// serverless_compute_id) from a prior login to a different host type must
+	// be cleared so it doesn't leak into the new profile. account_id and
+	// workspace_id are re-added from the values resolved above.
 	clearKeys = append(
 		clearKeys,
 		"account_id",
@@ -1015,7 +1050,7 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	)
 	err = databrickscfg.SaveToProfile(ctx, &config.Config{
 		Profile:     in.profileName,
-		Host:        discoveredHost,
+		Host:        host,
 		AuthType:    authTypeDatabricksCLI,
 		AccountID:   accountID,
 		WorkspaceID: workspaceID,
@@ -1029,12 +1064,60 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		}
 		return fmt.Errorf("saving profile %q: %w", in.profileName, err)
 	}
-	if err := storeLoginToken(ctx, in.tokenStore, in.mode, arg, tok); err != nil {
+	if err := storeLoginToken(ctx, in.tokenStore, in.mode, tokenArg, tok); err != nil {
 		return err
 	}
 
 	cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", in.profileName))
 	return nil
+}
+
+// resolveSpogProfile returns the profile for a login that picked a workspace on
+// a SPOG host: the callback's per_account_url as the host, the account ID from
+// that host's metadata (as login reads it for any host) and the callback's
+// target_workspace_id. It returns false when the callback has no
+// target_workspace_id, so the token is workspace-level and the login saves the
+// profile for the iss host. With target_workspace_id the token is account-level
+// and only works on the SPOG host, so an unusable per_account_url is an error:
+// a profile for the iss host couldn't run commands in the workspace the user
+// picked, and saving one would overwrite the profile they had.
+func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.DiscoveryOAuthArgument, issuerHost string) (auth.AuthArguments, bool, error) {
+	workspaceID := arg.GetTargetWorkspaceID()
+	if workspaceID == "" {
+		return auth.AuthArguments{}, false, nil
+	}
+	if id, err := strconv.ParseInt(workspaceID, 10, 64); err != nil || id <= 0 {
+		return auth.AuthArguments{}, false, fmt.Errorf("target_workspace_id %q is not a workspace ID", workspaceID)
+	}
+	host, err := validatePerAccountURL(arg.GetPerAccountURL(), issuerHost)
+	if err != nil {
+		return auth.AuthArguments{}, false, err
+	}
+	accountID, discoveryURL := dc.HostAccountID(ctx, host)
+	if accountID == "" || !auth.HasUnifiedHostSignal(discoveryURL) {
+		return auth.AuthArguments{}, false, fmt.Errorf("%s is not a SPOG host", host)
+	}
+	return auth.AuthArguments{Host: host, AccountID: accountID, WorkspaceID: workspaceID, DiscoveryURL: discoveryURL}, true, nil
+}
+
+// validatePerAccountURL returns the origin of a per-account URL. It gets the
+// same check as the callback's iss, which arrives with it and already decides
+// where the authorization code is redeemed, so a stricter check here wouldn't
+// stop a forged callback. Whether the host is the account's SPOG host is
+// checked against the host's own metadata afterwards.
+func validatePerAccountURL(perAccountURL, issuerHost string) (string, error) {
+	if perAccountURL == "" {
+		return "", errors.New("per_account_url is missing")
+	}
+	host, err := u2m.DeriveHostFromIssuer(perAccountURL)
+	if err != nil {
+		return "", fmt.Errorf("per_account_url: %w", err)
+	}
+	host = strings.ToLower(host)
+	if strings.EqualFold(host, issuerHost) {
+		return "", fmt.Errorf("per_account_url %q is the accounts host, not a SPOG host", perAccountURL)
+	}
+	return host, nil
 }
 
 // splitScopes splits a comma-separated scopes string into a trimmed slice.

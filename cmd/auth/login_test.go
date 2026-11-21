@@ -118,6 +118,7 @@ type fakeDiscoveryClient struct {
 	persistentAuthErr error
 	introspection     *auth.IntrospectionResult
 	introspectionErr  error
+	hostAccounts      map[string][2]string
 	// For assertions
 	introspectHost  string
 	introspectToken string
@@ -135,6 +136,11 @@ func (f *fakeDiscoveryClient) NewPersistentAuth(ctx context.Context, opts ...u2m
 		return nil, f.persistentAuthErr
 	}
 	return f.persistentAuth, nil
+}
+
+func (f *fakeDiscoveryClient) HostAccountID(ctx context.Context, host string) (string, string) {
+	v := f.hostAccounts[host]
+	return v[0], v[1]
 }
 
 func (f *fakeDiscoveryClient) IntrospectToken(ctx context.Context, host, accessToken string) (*auth.IntrospectionResult, error) {
@@ -1319,6 +1325,118 @@ func TestDiscoveryLogin_SPOGHostPopulatesAccountIDFromDiscovery(t *testing.T) {
 	assert.Equal(t, "discovered-ws", savedProfile.WorkspaceID, "workspace_id should come from host discovery")
 }
 
+// existingDiscoveryProfile is the config a failed login must leave untouched.
+const existingDiscoveryProfile = "[DISCOVERY]\nhost = https://old.example.test\nauth_type = databricks-cli\n"
+
+// startAccountTokenDiscoveryLogin runs a discovery login whose callback carried
+// target_workspace_id=123 and perAccountURL, against a config holding
+// existingDiscoveryProfile. It returns the login error and the config path.
+func startAccountTokenDiscoveryLogin(t *testing.T, dc *fakeDiscoveryClient, perAccountURL string, tokenStore *inMemoryStore) (string, error) {
+	t.Helper()
+	configPath := filepath.Join(t.TempDir(), ".databrickscfg")
+	require.NoError(t, os.WriteFile(configPath, []byte(existingDiscoveryProfile), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configPath)
+
+	oauthArg, err := u2m.NewBasicDiscoveryOAuthArgument("DISCOVERY")
+	require.NoError(t, err)
+	oauthArg.SetDiscoveredHost("https://accounts.example.test")
+	oauthArg.SetTargetWorkspace("123", perAccountURL)
+	dc.oauthArg = oauthArg
+	dc.persistentAuth = &fakeDiscoveryPersistentAuth{
+		token: &oauth2.Token{AccessToken: "account-token"},
+	}
+	if dc.introspection == nil && dc.introspectionErr == nil {
+		dc.introspectionErr = errors.New("introspection unavailable")
+	}
+
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+	return configPath, discoveryLogin(ctx, discoveryLoginInputs{
+		dc:          dc,
+		profileName: "DISCOVERY",
+		timeout:     time.Second,
+		browserFunc: func(string) error { return nil },
+		tokenStore:  tokenStore,
+		mode:        storage.StorageModePlaintext,
+	})
+}
+
+func runAccountTokenDiscoveryLogin(t *testing.T, dc *fakeDiscoveryClient, perAccountURL string) (*profile.Profile, *inMemoryStore) {
+	t.Helper()
+	tokenStore := &inMemoryStore{Tokens: map[string]*oauth2.Token{}}
+	_, err := startAccountTokenDiscoveryLogin(t, dc, perAccountURL, tokenStore)
+	require.NoError(t, err)
+
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+	savedProfile, err := loadProfileByName(ctx, "DISCOVERY", profile.DefaultProfiler)
+	require.NoError(t, err)
+	require.NotNil(t, savedProfile)
+	return savedProfile, tokenStore
+}
+
+// requireAccountTokenLoginFails checks that a login with an account-level token
+// but no usable SPOG host fails with the --host tip, and leaves the existing
+// profile and the token store untouched.
+func requireAccountTokenLoginFails(t *testing.T, dc *fakeDiscoveryClient, perAccountURL string) {
+	t.Helper()
+	tokenStore := &inMemoryStore{Tokens: map[string]*oauth2.Token{}}
+	configPath, err := startAccountTokenDiscoveryLogin(t, dc, perAccountURL, tokenStore)
+	require.ErrorContains(t, err, "could not find the SPOG host for workspace 123")
+	assert.ErrorContains(t, err, "databricks auth login --host")
+
+	config, readErr := os.ReadFile(configPath)
+	require.NoError(t, readErr)
+	assert.Equal(t, existingDiscoveryProfile, string(config))
+	assert.Empty(t, tokenStore.Tokens)
+}
+
+// spogHostClient returns a fake whose https://spog.example.test metadata names
+// account acc-1 as a SPOG host.
+func spogHostClient() *fakeDiscoveryClient {
+	return &fakeDiscoveryClient{hostAccounts: map[string][2]string{
+		"https://spog.example.test": {"acc-1", "https://spog.example.test/oidc/accounts/acc-1"},
+	}}
+}
+
+func TestDiscoveryLogin_AccountTokenSavesSPOGProfileFromPerAccountURL(t *testing.T) {
+	savedProfile, tokenStore := runAccountTokenDiscoveryLogin(t, spogHostClient(), "https://SPOG.example.test/")
+
+	assert.Equal(t, "https://spog.example.test", savedProfile.Host)
+	assert.Equal(t, "acc-1", savedProfile.AccountID, "account_id should come from the SPOG host's metadata")
+	assert.Equal(t, "123", savedProfile.WorkspaceID)
+	assert.Contains(t, tokenStore.Tokens, "DISCOVERY")
+	assert.Contains(t, tokenStore.Tokens, "https://spog.example.test/oidc/accounts/acc-1",
+		"the token should also be stored under the account-style host key a --host login uses")
+	assert.NotContains(t, tokenStore.Tokens, "https://accounts.example.test")
+}
+
+func TestDiscoveryLogin_AccountTokenSPOGProfileDoesNotDependOnIntrospection(t *testing.T) {
+	dc := spogHostClient()
+	dc.introspection = &auth.IntrospectionResult{AccountID: "acc-2"}
+	savedProfile, _ := runAccountTokenDiscoveryLogin(t, dc, "https://spog.example.test")
+
+	// As in any login.databricks.com login, introspection never rejects a profile.
+	assert.Equal(t, "https://spog.example.test", savedProfile.Host)
+	assert.Equal(t, "acc-1", savedProfile.AccountID)
+	assert.Equal(t, "123", savedProfile.WorkspaceID)
+	assert.Empty(t, dc.introspectHost, "the SPOG profile has every ID it needs without introspection")
+}
+
+func TestDiscoveryLogin_AccountTokenFailsWhenPerAccountURLIsNotSPOG(t *testing.T) {
+	requireAccountTokenLoginFails(t, &fakeDiscoveryClient{hostAccounts: map[string][2]string{
+		"https://spog.example.test": {"acc-1", "https://spog.example.test/oidc"},
+	}}, "https://spog.example.test")
+}
+
+func TestDiscoveryLogin_AccountTokenFailsWhenPerAccountURLHostHasNoSPOGMetadata(t *testing.T) {
+	requireAccountTokenLoginFails(t, spogHostClient(), "https://spog.attacker.invalid")
+}
+
+func TestDiscoveryLogin_AccountTokenFailsWithoutPerAccountURL(t *testing.T) {
+	dc := &fakeDiscoveryClient{introspection: &auth.IntrospectionResult{AccountID: "acc-1"}}
+	requireAccountTokenLoginFails(t, dc, "")
+	assert.Empty(t, dc.introspectHost, "a failed login doesn't introspect")
+}
+
 func TestDiscoveryLogin_IntrospectionFallsBackWhenDiscoveryFails(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, ".databrickscfg")
@@ -1670,4 +1788,33 @@ host = https://default.cloud.databricks.test
 	tm.Type(termtest.KeyCtrlC)
 	_, err := tm.Result()
 	assert.EqualError(t, err, "^C")
+}
+
+func TestValidatePerAccountURL(t *testing.T) {
+	accepted := []struct{ perAccountURL, issuerHost, want string }{
+		{"https://My-SPOG.example.test/", "https://accounts.example.test", "https://my-spog.example.test"},
+		// SPOG host suffixes from SpogDnsUtils against the canonical accounts issuers.
+		{"https://acme.databricks.com", "https://accounts.cloud.databricks.com", "https://acme.databricks.com"},
+		{"https://acme.staging.databricks.com", "https://accounts.staging.cloud.databricks.com", "https://acme.staging.databricks.com"},
+		{"https://acme.dev.databricks.com", "https://accounts.dev.databricks.com", "https://acme.dev.databricks.com"},
+		{"https://acme.azuredatabricks.net", "https://accounts.azuredatabricks.net", "https://acme.azuredatabricks.net"},
+		// A SPOG domain unrelated to the issuer's, so new SPOG domains need no CLI change.
+		{"https://acme.example.org", "https://accounts.example.test", "https://acme.example.org"},
+	}
+	for _, tc := range accepted {
+		host, err := validatePerAccountURL(tc.perAccountURL, tc.issuerHost)
+		require.NoError(t, err, tc.perAccountURL)
+		assert.Equal(t, tc.want, host)
+	}
+
+	for _, perAccountURL := range []string{
+		"",
+		"http://spog.example.test",
+		"spog.example.test",
+		"https://accounts.example.test",
+		"https://ACCOUNTS.example.test/",
+	} {
+		_, err := validatePerAccountURL(perAccountURL, "https://accounts.example.test")
+		assert.Error(t, err, perAccountURL)
+	}
 }

@@ -191,7 +191,7 @@ func TestBuildDiscoveryAuthorizeURL_HostOverride(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildDiscoveryAuthorizeURL(tc.host, "localhost:8020", "s", pkce, scopes, appClientID, "")
+			got := buildDiscoveryAuthorizeURL(tc.host, "localhost:8020", "s", pkce, scopes, appClientID, "", false)
 			u, err := url.Parse(got)
 			if err != nil {
 				t.Fatalf("parsing URL: %v", err)
@@ -220,7 +220,7 @@ func TestBuildDiscoveryAuthorizeURL_Target(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildDiscoveryAuthorizeURL(defaultLoginDatabricksHost, "localhost:8020", "s", pkce, scopes, appClientID, tc.target)
+			got := buildDiscoveryAuthorizeURL(defaultLoginDatabricksHost, "localhost:8020", "s", pkce, scopes, appClientID, tc.target, false)
 			u, err := url.Parse(got)
 			if err != nil {
 				t.Fatalf("parsing URL: %v", err)
@@ -358,6 +358,9 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 		if got := dest.Query().Get("client_id"); got != "custom-client-id" {
 			t.Errorf("authorize URL: client_id = %q, want %q", got, "custom-client-id")
 		}
+		if got := dest.Query().Get("accept_account_token"); got != "true" {
+			t.Errorf("authorize URL: accept_account_token = %q, want %q", got, "true")
+		}
 		state = dest.Query().Get("state")
 		if state == "" {
 			t.Fatal("state is empty in authorize URL")
@@ -367,8 +370,8 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	}
 
 	// Fire the callback with code, state, and iss.
-	callbackURL := fmt.Sprintf("http://%s?code=test-code&state=%s&iss=%s",
-		p.redirectAddr, url.QueryEscape(state), url.QueryEscape(issuer))
+	callbackURL := fmt.Sprintf("http://%s?code=test-code&state=%s&iss=%s&target_workspace_id=123&per_account_url=%s",
+		p.redirectAddr, url.QueryEscape(state), url.QueryEscape(issuer), url.QueryEscape("https://spog.example.test"))
 	resp, err := http.Get(callbackURL)
 	if err != nil {
 		t.Fatalf("callback GET: %v", err)
@@ -395,6 +398,12 @@ func TestDiscoveryTokenSource_Challenge(t *testing.T) {
 	}
 	if arg.GetDiscoveredHost() != expectedHost {
 		t.Errorf("discovered host = %q, want %q", arg.GetDiscoveredHost(), expectedHost)
+	}
+	if got := arg.GetTargetWorkspaceID(); got != "123" {
+		t.Errorf("target workspace ID = %q, want %q", got, "123")
+	}
+	if got := arg.GetPerAccountURL(); got != "https://spog.example.test" {
+		t.Errorf("per-account URL = %q, want %q", got, "https://spog.example.test")
 	}
 	if len(storedTokens) != 0 {
 		t.Fatalf("store count: want 0, got %d", len(storedTokens))
