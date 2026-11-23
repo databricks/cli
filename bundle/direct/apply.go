@@ -378,9 +378,11 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 }
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
-// (see PlanEntry.StateOnly). Two cases, which differ in what they keep:
-//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState,
-//     the config-derived state, is saved and the ID is recorded from the remote state.
+// (see PlanEntry.StateOnly). Three cases, which differ in what they keep:
+//   - The state has no entry for the resource, which a bind records. newState, the config-derived
+//     state, is saved, with the internal ID from the remote state.
+//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState
+//     is saved and the ID is recorded from the remote state.
 //   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
 //     the config does not, such as a dashboard's etag, and only the edges are saved. A planned
 //     action the deploy lowered to a skip once delayed references resolved is saved this way too.
@@ -391,20 +393,21 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	}
 
 	state := persisted
-	stale := false
-	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
+	_, saved := db.GetResourceEntry(d.ResourceKey)
+	fromConfig := !saved
+	if saved && d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
 		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
 		if err != nil {
 			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
 		}
-		stale, err = staleInternalID(d.Adapter, persisted, remote)
+		fromConfig, err = staleInternalID(d.Adapter, persisted, remote)
 		if err != nil {
 			return fmt.Errorf("checking internal id id=%s: %w", id, err)
 		}
 	}
 	// An edge-only update must keep the saved ID used to find moved resources.
 	var planRemote any
-	if stale {
+	if fromConfig {
 		state = newState
 		planRemote = planEntry.RemoteState
 	}

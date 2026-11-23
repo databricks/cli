@@ -237,6 +237,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		if action == deployplan.Skip {
 			// A skipped node changes nothing. Its dependents read the remote state planning made, without
 			// another request; for a field it lacks, they read the configured value (see resolveSkippedReferences).
+			// A bind plan relies on this: the dependencies it skips may be undeployed or deleted remotely.
 			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
 			if err := b.resolveSkippedReferences(ctx, resourceKey); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
@@ -251,12 +252,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		needRemoteState := hasReferringDependents(g, resourceKey)
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
-			if id == "" && action == deployplan.Skip {
-				// A skipped node that was never deployed has no remote state to read. Only a bind
-				// plan skips such a node (see calculateBindPlan); its dependents resolve no
-				// references to it.
-				return true
-			}
 			if id == "" {
 				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing entry in state after deploy", errorPrefix))
 				return false
