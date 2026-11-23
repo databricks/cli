@@ -141,6 +141,8 @@ type logRequest struct {
 	onStatusChange    func(current, previous string)
 	retryTracker      *retryTracker
 	preemptionTracker *logPreemptionTracker
+	// useAirTaskStatus gives air run --watch the same status projection as air get.
+	useAirTaskStatus bool
 }
 
 // logRunStatus is the subset of a run's state the log path needs, resolved once
@@ -149,6 +151,7 @@ type logRunStatus struct {
 	lifeCycleState           string
 	latestTaskLifeCycleState string
 	resultState              string
+	displayStatus            string
 	stateMessage             string
 	startTimeMs              int64
 	endTimeMs                int64
@@ -310,10 +313,20 @@ func (req logRequest) resolveStatus(ctx context.Context, w *databricks.Workspace
 	if err != nil {
 		return logRunStatus{}, err
 	}
+	return req.projectRunStatus(ctx, run), nil
+}
+
+func (req logRequest) projectRunStatus(ctx context.Context, run *jobs.Run) logRunStatus {
+	var status logRunStatus
 	if req.preemptionTracker != nil {
-		return req.preemptionTracker.project(ctx, run), nil
+		status = req.preemptionTracker.project(ctx, run)
+	} else {
+		status = projectRunStatus(run)
 	}
-	return projectRunStatus(run), nil
+	if req.useAirTaskStatus {
+		status.displayStatus = displayRunStatus(defaultTaskRun(run))
+	}
+	return status
 }
 
 // projectRunStatus extracts logRunStatus from a run. Split out so it can be
@@ -1057,8 +1070,12 @@ func (st *bricklensStreamer) noteSummaryTime(rec logRecord) {
 	}
 }
 
-// displayState is the result state, else the lifecycle state, else "UNKNOWN".
+// displayState uses the task-aware status for air run --watch and the raw
+// result and lifecycle fields for other log routes.
 func (s logRunStatus) displayState() string {
+	if s.displayStatus != "" {
+		return s.displayStatus
+	}
 	if s.resultState != "" {
 		return s.resultState
 	}

@@ -335,6 +335,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			maxRetries:        &maxRetries,
 			retryTracker:      newRetryTracker(logRunStatus{}),
 			preemptionTracker: newLogPreemptionTracker(w),
+			useAirTaskStatus: true,
 		}
 
 		watchCtx, stop := notifyInterrupt(ctx)

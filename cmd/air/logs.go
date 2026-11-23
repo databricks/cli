@@ -188,7 +188,7 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	if req.preemptionTracker == nil {
 		req.preemptionTracker = newLogPreemptionTracker(w)
 	}
-	status = req.preemptionTracker.project(ctx, run)
+	status = req.projectRunStatus(ctx, run)
 
 	// --download-to writes each node's logs to disk instead of streaming.
 	if req.downloadTo != "" {
