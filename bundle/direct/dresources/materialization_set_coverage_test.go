@@ -18,6 +18,12 @@ var setFieldsWithoutRules = map[string]bool{
 	"materialized_features": true,
 }
 
+// memberFieldsUpdatedInPlace are the member fields the set update applies to a member it keeps,
+// so a change plans an update rather than a recreate.
+var memberFieldsUpdatedInPlace = map[string]bool{
+	"notifications": true,
+}
+
 // classifiedFields collects the field patterns either lifecycle config mentions, from both the
 // hand-written and generated halves, since the planner consults them in sequence. Backend defaults
 // are returned apart: one absorbs a field the config leaves unset and says nothing about a value
@@ -71,12 +77,12 @@ func TestMaterializationSetAllMemberFieldsAreClassified(t *testing.T) {
 
 	for field := range reflect.TypeFor[ml.MaterializedFeature]().Fields() {
 		name, ok := jsonFieldName(field)
-		if !ok {
+		if !ok || memberFieldsUpdatedInPlace[name] {
 			continue
 		}
 		assert.Truef(t, onDeclaredValue["materialized_features[*]."+name],
 			"member field %q has no rule covering a value the config declares; the set update "+
-				"reconciles membership only, so add it to recreate_on_changes. A backend_defaults "+
+				"reconciles membership and notifications only, so add it to recreate_on_changes. A backend_defaults "+
 				"entry does not count: it fires only while the config leaves the field unset",
 			name,
 		)

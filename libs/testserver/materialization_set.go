@@ -687,6 +687,11 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 				stored.MaterializedFeatureId, "trigger")
 		}
 		requestedKeys[materializationSetMemberKey(member)] = true
+		// Notifications live on the jobs, so an update replaces them on every batch member it
+		// keeps, and a member that leaves them unset clears them. Streaming members carry none.
+		if stored.StreamingMode == nil {
+			stored.Notifications = member.Notifications
+		}
 		matched = append(matched, stored)
 	}
 
