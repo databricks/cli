@@ -718,9 +718,11 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 }
 
 // RecordState saves the resource's state at its ID without a backend call, for a state-only update
-// (see PlanEntry.StateOnly). Three cases, which differ in what they keep:
-//   - An adoption of a resource that already matches the config, or a saved state that lacks an
-//     internal ID or holds a stale one (see staleInternalID). newState, the config-derived state,
+// (see PlanEntry.StateOnly). Four cases, which differ in what they keep:
+//   - The state has no entry for the resource, which a bind records, or the entry adopts a resource
+//     that already matches the config. newState, the config-derived state, is saved, with the
+//     internal ID from the remote state.
+//   - The saved state lacks an internal ID or holds a stale one (see staleInternalID). newState
 //     is saved and the ID is recorded from the remote state.
 //   - The backend already has changes the saved state lacks (ChangeDesc.StateOnly), as after an
 //     update that applied but was not recorded. The saved state is kept with those changes copied
@@ -735,13 +737,14 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	}
 
 	state := persisted
-	stale := false
-	if d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
+	_, saved := db.GetResourceEntry(d.ResourceKey)
+	fromConfig := !saved
+	if saved && d.Adapter.HasInternalID() && planEntry.RemoteState != nil {
 		remote, err := d.Adapter.RemapState(planEntry.RemoteState)
 		if err != nil {
 			return fmt.Errorf("remapping remote state id=%s: %w", id, err)
 		}
-		stale, err = staleInternalID(d.Adapter, persisted, remote)
+		fromConfig, err = staleInternalID(d.Adapter, persisted, remote)
 		if err != nil {
 			return fmt.Errorf("checking internal id id=%s: %w", id, err)
 		}
@@ -750,7 +753,7 @@ func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentS
 	var planRemote any
 	// An adoption has no owned state to keep, only at most a pending observation.
 	switch {
-	case stale || planEntry.Import:
+	case fromConfig || planEntry.Import:
 		state = newState
 		planRemote = planEntry.RemoteState
 	case planEntry.Changes.IsStateOnly():
