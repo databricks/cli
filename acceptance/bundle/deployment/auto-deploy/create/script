@@ -1,0 +1,85 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+title "The current branch, as the caller"
+trace $CLI bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+
+title "Updating the trigger keeps its ID"
+trace $CLI bundle deployment auto-deploy create --branch release --deploy-as 692bc6d0-ffa3-11ed-be56-0242ac120002
+print_requests.py //git-webhooks
+
+title "As yourself, in JSON"
+trace $CLI bundle deployment auto-deploy create -t prod --deploy-as tester@databricks.com -o json
+print_requests.py //git-webhooks
+
+title "As a service principal, on a production target that a user could not deploy"
+trace $CLI bundle deployment auto-deploy create -t prod --deploy-as 692bc6d0-ffa3-11ed-be56-0242ac120002
+print_requests.py //git-webhooks
+
+title "An empty --deploy-as or --branch"
+trace musterr $CLI bundle deployment auto-deploy create --deploy-as ""
+trace musterr $CLI bundle deployment auto-deploy create -t unpinned --branch ""
+
+title "As another user"
+trace musterr $CLI bundle deployment auto-deploy create -t prod --deploy-as someone@example.com
+print_requests.py //git-webhooks
+
+title "A branch other than the target's git.branch"
+trace musterr $CLI bundle deployment auto-deploy create -t prod --branch release
+
+title "A git.branch from a variable"
+trace $CLI bundle deployment auto-deploy create -t staging
+print_requests.py //git-webhooks
+
+title "A git.branch that only the deploy can resolve"
+trace musterr $CLI bundle deployment auto-deploy create -t per_user
+
+title "A git.branch that resolves to empty leaves the current branch"
+trace $CLI bundle deployment auto-deploy create -t unpinned
+trace $CLI bundle deployment auto-deploy create -t unpinned --branch release
+print_requests.py //git-webhooks
+
+title "A bundle in a subdirectory of the repository"
+trace withdir sub $CLI bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+
+title "A detached HEAD without --branch"
+git checkout -q --detach
+trace musterr $CLI bundle deployment auto-deploy create
+git checkout -q main
+
+title "A host whose provider is not inferred"
+git remote set-url origin https://git.example.test/acme/repo
+trace musterr $CLI bundle deployment auto-deploy create
+trace musterr $CLI bundle deployment auto-deploy create --git-provider gitea
+trace $CLI bundle deployment auto-deploy create --git-provider gitlabenterpriseedition
+print_requests.py //git-webhooks
+git remote set-url origin https://github.com/acme/repo
+
+title "An SSH origin"
+git remote set-url origin git@github.com:acme/repo.git
+trace musterr $CLI bundle deployment auto-deploy create
+git remote set-url origin https://github.com/acme/repo
+
+title "Local variable values do not reach the deploys"
+trace musterr $CLI bundle deployment auto-deploy create --var release_branch=hotfix
+musterr trace BUNDLE_VAR_release_branch=hotfix $CLI bundle deployment auto-deploy create -t staging
+mkdir -p .databricks/bundle/staging
+cp overrides-ignored.json .databricks/bundle/staging/variable-overrides.json
+trace $CLI bundle deployment auto-deploy create -t staging
+cp overrides-release-branch.json .databricks/bundle/staging/variable-overrides.json
+trace musterr $CLI bundle deployment auto-deploy create -t staging
+rm -r .databricks/bundle/staging
+
+title "No origin remote"
+git remote remove origin
+trace musterr $CLI bundle deployment auto-deploy create
+
+title "Credentials in the configured origin URL"
+git remote add origin https://github.com/acme/repo
+trace musterr $CLI bundle deployment auto-deploy create -t credentials
+
+title "Outside a Git repository"
+rm -rf .git
+trace musterr $CLI bundle deployment auto-deploy create
