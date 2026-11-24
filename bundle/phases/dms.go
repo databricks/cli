@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dms"
@@ -239,6 +240,9 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			OriginUrl: git.OriginURL,
 		}
 	}
+	// Links the version to the auto-deploy attempt that ran it, passed through as is for the service
+	// to validate. Other deploys leave it unset, so their request doesn't change.
+	attempt, _ := env.AutoDeployAttempt(ctx)
 	w := b.WorkspaceClient(ctx)
 	req := bundledeployments.CreateVersionRequest{
 		Parent:    dms.DeploymentName(deploymentID),
@@ -249,6 +253,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			PreviousVersionId: previousVersionID,
 			GitInfo:           gitInfo,
 			Operations:        staged,
+			AutoDeployAttempt: attempt,
 		},
 	}
 	// A transient server or transport error (a 504, a response cut short) leaves open whether
