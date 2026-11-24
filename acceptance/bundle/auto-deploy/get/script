@@ -1,0 +1,34 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+title "A target without a trigger"
+trace musterr $CLI bundle auto-deploy get
+
+title "The suggested command quotes the profile"
+envsubst < .databrickscfg > LOG.databrickscfg && mv LOG.databrickscfg .databrickscfg
+trace musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_CONFIG_FILE=.databrickscfg $CLI bundle auto-deploy get -p 'my workspace'
+
+$CLI bundle auto-deploy create >> LOG.setup 2>&1
+$CLI bundle auto-deploy create -t prod --deploy-as 692bc6d0-ffa3-11ed-be56-0242ac120002 >> LOG.setup 2>&1
+rm "$OUT_REQUESTS"
+
+title "The target's trigger"
+trace $CLI bundle auto-deploy get
+trace $CLI bundle auto-deploy get -t prod
+trace $CLI bundle auto-deploy get -t prod -o json
+print_requests.py --get //git-webhooks
+
+title "Updating without --deploy-as keeps the service principal"
+trace $CLI bundle auto-deploy create -t prod
+print_requests.py --get //git-webhooks
+trace $CLI bundle auto-deploy get -t prod
+
+title "Another caller does not see the trigger"
+trace musterr as-test-sp $CLI bundle auto-deploy get
+
+title "Another caller cannot change the trigger"
+trace musterr as-test-sp $CLI bundle auto-deploy create
+
+title "A service principal reads its own trigger, which deploys as itself"
+as-test-sp $CLI bundle auto-deploy create -t sp --deploy-as aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee >> LOG.setup 2>&1
+trace as-test-sp $CLI bundle auto-deploy get -t sp

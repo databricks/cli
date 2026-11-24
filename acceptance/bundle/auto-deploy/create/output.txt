@@ -105,7 +105,7 @@ Trigger ID: [UUID][3]
 === An empty --deploy-as or --branch
 
 >>> musterr [CLI] bundle auto-deploy create --deploy-as 
-Error: --deploy-as is empty. Pass a service principal application ID or your own email, or omit the flag to deploy as you
+Error: --deploy-as is empty. Pass a service principal application ID, or your own email to deploy as you. Omit the flag to keep the trigger's service principal
 
 >>> musterr [CLI] bundle auto-deploy create -t unpinned --branch 
 Error: --branch is empty. Pass a branch name, or omit the flag to use git.branch or the current branch
