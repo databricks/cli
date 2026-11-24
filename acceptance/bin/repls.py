@@ -3,19 +3,23 @@
 Read the replacements applied to the test output from $ACC_REPLS.
 
 Every line is one replacement encoded as a JSON object: "Old" is a regular expression
-(written by the test harness), "Literal" is a value to replace verbatim (appended by
-add_repl.py). "New" is the replacement, "Order" defines the order they are applied in.
+(written by the test harness), "Literal" is a value to replace as a whole alphanumeric run
+(appended by add_repl.py). "New" is the replacement, "Order" defines the order they are applied in.
 """
 
 import json
 import os
 import re
+import string
 import sys
 from pathlib import Path
 
 # Order of the replacements added by the scripts, so that they are applied before the ones
 # from the harness: a job id must become [MY_JOB] even if a broader harness pattern matches it.
 USER_ORDER = -100
+
+# Must agree with isASCIIAlnum in libs/testdiff/replacement.go.
+ALNUM = frozenset(string.ascii_letters + string.digits)
 
 
 def read_entries():
@@ -29,15 +33,26 @@ def read_entries():
 
 
 def literal_pattern(value):
-    r"""Mirror appendLiteral in libs/testdiff: a short numeric id must not match inside UUIDs.
+    r"""Regex for value as a whole alphanumeric run: the same rule as SetWholeWordWithOrder in Go.
 
-    >>> literal_pattern("21")
-    '\\b21\\b'
-    >>> literal_pattern("a.1")
-    'a\\.1'
+    A side of the match where value starts or ends with an ASCII letter or digit must not be next
+    to another one. Other characters, including "_", are separators.
+
+    >>> re.search(literal_pattern("339"), "33939489e027 id=339,339").span()
+    (16, 19)
+    >>> re.search(literal_pattern("339"), "job_339") is not None
+    True
+    >>> re.search(literal_pattern("21"), "842521b7-a159-4c21-849b") is None
+    True
+    >>> re.search(literal_pattern("/tmp/x/"), "/tmp/x/abc") is not None
+    True
     """
     pattern = re.escape(value)
-    return rf"\b{pattern}\b" if re.fullmatch("[0-9]+", value) else pattern
+    if value[:1] in ALNUM:
+        pattern = r"(?<![0-9A-Za-z])" + pattern
+    if value[-1:] in ALNUM:
+        pattern = pattern + r"(?![0-9A-Za-z])"
+    return pattern
 
 
 def read_repls():
