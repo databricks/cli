@@ -1,0 +1,34 @@
+
+=== Duplicate key in an included file
+
+>>> [CLI] bundle deploy
+Warning: duplicate key "name" (first defined at line 4, column 7); the last value is used
+  in resources.yml:5:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+P   telemetry.yaml_duplicate_keys
+
+=== Duplicate key in databricks.yml
+
+>>> [CLI] bundle deploy
+Warning: duplicate key "name" (first defined at line 2, column 3); the last value is used
+  in databricks.yml:3:3
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+P   telemetry.yaml_duplicate_keys
+
+=== No duplicate keys: the bit is not set
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

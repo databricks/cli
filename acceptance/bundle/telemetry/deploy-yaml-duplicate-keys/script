@@ -1,0 +1,21 @@
+# A duplicate key in a loaded file sets the yaml_duplicate_keys telemetry bit.
+deploy_bits() {
+    cd $1
+    trace $CLI bundle deploy
+    print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' > ../LOG.bitmap
+    cd ..
+}
+
+title "Duplicate key in an included file"
+deploy_bits in_include
+$CLI bundle bitmap decode < LOG.bitmap | grep ' telemetry\.yaml'
+
+title "Duplicate key in databricks.yml"
+deploy_bits in_root
+$CLI bundle bitmap decode < LOG.bitmap | grep ' telemetry\.yaml'
+
+title "No duplicate keys: the bit is not set"
+deploy_bits none
+$CLI bundle bitmap decode < LOG.bitmap | musterr grep ' telemetry\.yaml'
+
+rm -r LOG.bitmap in_include/.databricks in_root/.databricks none/.databricks

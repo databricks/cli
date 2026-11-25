@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -292,4 +293,14 @@ func TestIsLegacyVariableOverrideDef(t *testing.T) {
 
 func TestVariableDefinitionKeys(t *testing.T) {
 	assert.ElementsMatch(t, []string{"type", "default", "description", "sensitive", "value", "lookup"}, variableDefinitionKeys())
+}
+
+func TestLoadFromBytesKeepsDuplicateKeyWarningOnScalarTargets(t *testing.T) {
+	_, diags := LoadFromBytes("databricks.yml", []byte("bundle:\n  name: a\n  name: b\ntargets: foo\n"))
+	require.True(t, diags.HasError())
+	ids := []diag.ID{}
+	for _, d := range diags {
+		ids = append(ids, d.ID)
+	}
+	assert.Contains(t, ids, diag.YAMLDuplicateKey)
 }

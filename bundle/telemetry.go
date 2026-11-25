@@ -159,6 +159,10 @@ type Telemetry struct {
 	HasServerlessCompute             *bool `metric:"has_serverless_compute"`
 	HasClassicJobCompute             *bool `metric:"has_classic_job_compute"`
 	HasClassicInteractiveCompute     *bool `metric:"has_classic_interactive_compute"`
+
+	// Whether a configuration file has a key repeated in a mapping. It is a
+	// warning for now; this measures how many deploys an error would break.
+	YAMLDuplicateKeys bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in
