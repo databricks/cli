@@ -9,7 +9,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
@@ -24,7 +23,6 @@ func PreDeployChecks(ctx context.Context, b *bundle.Bundle, isPlan bool) {
 		deploy.CheckDashboardsModifiedRemotely(isPlan),
 		deploy.CheckGenieAgentsModifiedRemotely(isPlan),
 		resourcemutator.SecretScopeFixups(),
-		validate.DependencyCycleAfterBuild(),
 		deploy.StatePull(),
 		mutator.ValidateGitDetails(),
 		statemgmt.CheckRunningResource(),
