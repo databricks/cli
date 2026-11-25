@@ -324,7 +324,7 @@ func (req logRequest) projectRunStatus(ctx context.Context, run *jobs.Run) logRu
 		status = projectRunStatus(run)
 	}
 	if req.useAirTaskStatus {
-		status.displayStatus = displayRunStatus(defaultTaskRun(run))
+		status.displayStatus = displayAirRunStatus(run)
 	}
 	return status
 }
