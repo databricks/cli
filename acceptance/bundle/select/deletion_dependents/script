@@ -32,8 +32,8 @@ rm plan.json
 # No delete request was sent by any of these commands.
 trace print_requests.py --sort //jobs/delete --keep
 
-# A full plan still works and shows producer as a pending delete.
-trace $CLI bundle plan -q
+# A full plan errors too: consumer would be updated with the ID of a deleted job.
+musterr trace $CLI bundle plan -q
 
 # --- success case: both producer and consumer are removed from config ---
 # Also remove consumer (producer is already gone); both are now planned for deletion.
