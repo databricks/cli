@@ -113,6 +113,24 @@ Import complete
 {"object_type":"NOTEBOOK"}
 "-- Databricks notebook source\nselect 2"
 
+=== export-dir reads every notebook back through the workspace filer
+--- pyNb
+"# Databricks notebook source\nprint('second upload')"
+--- pythonJupyterNb
+"# Databricks notebook source\nprint(2)"
+--- rJupyterNb
+"# Databricks notebook source\nprint(2)"
+--- rNb
+"# Databricks notebook source\nprint('second upload')"
+--- scalaJupyterNb
+"// Databricks notebook source\nprintln(2)"
+--- scalaNb
+"// Databricks notebook source\n println(\"second upload\")"
+--- sqlJupyterNotebook
+"-- Databricks notebook source\nselect 2"
+--- sqlNb
+"-- Databricks notebook source\n SELECT \"second upload\""
+
 === delete removes the test directory
 
 >>> [CLI] workspace delete --recursive /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]

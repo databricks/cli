@@ -1,12 +1,9 @@
 package filer_test
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"io/fs"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/filer"
@@ -18,18 +15,6 @@ func newLocalTestClient(t *testing.T) filer.Filer {
 	f, err := filer.NewLocalClient(t.TempDir())
 	require.NoError(t, err)
 	return f
-}
-
-func assertLocalContents(t *testing.T, f filer.Filer, name, contents string) {
-	t.Helper()
-	reader, err := f.Read(t.Context(), name)
-	require.NoError(t, err)
-	defer reader.Close()
-
-	var body bytes.Buffer
-	_, err = io.Copy(&body, reader)
-	require.NoError(t, err)
-	assert.Equal(t, contents, body.String())
 }
 
 func TestLocalClientReadWrite(t *testing.T) {
@@ -49,14 +34,14 @@ func TestLocalClientReadWrite(t *testing.T) {
 
 	err = f.Write(ctx, "/foo/bar", strings.NewReader(`hello world`), filer.CreateParentDirectories)
 	require.NoError(t, err)
-	assertLocalContents(t, f, "/foo/bar", `hello world`)
+	assert.Equal(t, `hello world`, readString(t, f, "/foo/bar"))
 
 	err = f.Write(ctx, "/foo/bar", strings.NewReader(`hello universe`))
 	assert.ErrorIs(t, err, fs.ErrExist)
 
 	err = f.Write(ctx, "/foo/bar", strings.NewReader(`hello universe`), filer.OverwriteIfExists)
 	require.NoError(t, err)
-	assertLocalContents(t, f, "/foo/bar", `hello universe`)
+	assert.Equal(t, `hello universe`, readString(t, f, "/foo/bar"))
 
 	err = f.Write(ctx, "/foo/qux", strings.NewReader(`hello universe`))
 	require.NoError(t, err)
@@ -167,7 +152,7 @@ func TestLocalClientRecursiveDelete(t *testing.T) {
 	} {
 		content := fmt.Sprintf("content%d", i+1)
 		require.NoError(t, f.Write(ctx, name, strings.NewReader(content), filer.CreateParentDirectories))
-		assertLocalContents(t, f, name, content)
+		assert.Equal(t, content, readString(t, f, name))
 	}
 
 	entries, err := f.ReadDir(ctx, "dir")
@@ -186,37 +171,6 @@ func TestLocalClientRecursiveDelete(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-// Concurrent writes without OverwriteIfExists must let exactly one writer
-// create the file. The lock file in libs/locker relies on this.
 func TestLocalClientConcurrentExclusiveWrite(t *testing.T) {
-	ctx := t.Context()
-	f := newLocalTestClient(t)
-
-	const writers = 8
-	var wg sync.WaitGroup
-	errs := make([]error, writers)
-	for i := range writers {
-		wg.Go(func() {
-			errs[i] = f.Write(ctx, "file", strings.NewReader(fmt.Sprintf("writer-%d", i)))
-		})
-	}
-	wg.Wait()
-
-	winner := -1
-	for i, err := range errs {
-		if err == nil {
-			assert.Equal(t, -1, winner, "more than one writer created the file")
-			winner = i
-			continue
-		}
-		assert.ErrorIs(t, err, fs.ErrExist)
-	}
-	require.NotEqual(t, -1, winner, "no writer created the file")
-	assertLocalContents(t, f, "file", fmt.Sprintf("writer-%d", winner))
-
-	// Writers that lost must not leave anything behind.
-	entries, err := f.ReadDir(ctx, ".")
-	require.NoError(t, err)
-	require.Len(t, entries, 1)
-	assert.Equal(t, "file", entries[0].Name())
+	assertConcurrentExclusiveWrite(t, newLocalTestClient(t))
 }

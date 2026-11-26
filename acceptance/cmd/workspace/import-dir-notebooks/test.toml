@@ -2,3 +2,6 @@
 Cloud = true
 
 Env.MSYS_NO_PATHCONV = "1"
+
+# export-dir writes the notebooks here; the script prints their contents.
+Ignore = ["export"]
