@@ -97,6 +97,12 @@ func TestSandboxClientConcurrentExclusiveWrite(t *testing.T) {
 	}
 	require.NotEqual(t, -1, winner, "no writer created the file")
 	assert.Equal(t, fmt.Sprintf("writer-%d", winner), readString(t, f, "file"))
+
+	// Writers that lost must not leave anything behind.
+	entries, err := f.ReadDir(ctx, ".")
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "file", entries[0].Name())
 }
 
 func TestSandboxClientWriteMissingParent(t *testing.T) {
