@@ -5,15 +5,14 @@
 ✨ Successfully initialized template
 
 >>> cat from-config/values.txt
-owner_email: 
+owner_email: owner@example.com
 retries: 5
 
 === integer with format: int32
 
->>> musterr [CLI] bundle init . --output-dir defaults
-Error: validation for template input parameters failed. incorrect type for property retries: expected type integer, but value is ""
+>>> [CLI] bundle init . --output-dir defaults
+✨ Successfully initialized template
 
 >>> cat defaults/values.txt
-cat: defaults/values.txt: No such file or directory
-
-Exit code: 1
+owner_email: owner@example.com
+retries: 3
