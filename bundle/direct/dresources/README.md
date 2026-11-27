@@ -126,6 +126,8 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. Resources that repeat their create with a token are listed in `createRepeatsWithToken`. A resource that can do none of these, e.g. because the backend assigns its ID and the request takes no token, is listed in `createRecoveryOptOut` with the reason.
 
+The create time alone does not tell a resource our request created from one that someone else created under the same name in the same minute. If the read response names the creator, or an owner that starts out as the creator, set `createdBy` so that only a resource the deploying principal created is used. `TestCreateRecoveryRejectsResourceOfAnotherPrincipal` creates each resource as another principal first; a resource that cannot check the creator is listed in `createRecoveryNoCreatorCheck` with the reason.
+
 ## Partial progress: Progress
 
 When DoCreate or DoUpdate makes more than one call, or waits for an operation, the resource is changed before the call ends. Report each step that may fail or take long with a direct call, before the step:

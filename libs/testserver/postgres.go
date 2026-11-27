@@ -129,7 +129,7 @@ func (s *FakeWorkspace) PostgresProjectCreate(req Request, projectID string) Res
 			HistoryRetentionDuration:    historyRetention,
 			EnablePgNativeLogin:         project.Spec.EnablePgNativeLogin,
 			CustomTags:                  project.Spec.CustomTags,
-			Owner:                       TestUser.UserName,
+			Owner:                       creatorOf(req),
 			BranchLogicalSizeLimitBytes: 8796093022208, // 8 TB (real API default)
 			SyntheticStorageSizeBytes:   0,
 			ForceSendFields:             []string{"EnablePgNativeLogin", "SyntheticStorageSizeBytes"},
@@ -1808,7 +1808,7 @@ func (s *FakeWorkspace) PostgresCatalogCreate(req Request, catalogID string) Res
 
 	s.PostgresCatalogs[name] = catalog
 
-	s.registerOnlineCatalogLocked(catalogID)
+	s.registerOnlineCatalogLocked(catalogID, creatorOf(req))
 
 	return Response{Body: s.createOperationLocked(name, catalog)}
 }

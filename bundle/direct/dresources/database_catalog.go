@@ -34,7 +34,7 @@ func (r *ResourceDatabaseCatalog) DoCreate(ctx context.Context, config *database
 		if err != nil {
 			return nil, err
 		}
-		return &foundDatabaseCatalog{catalog: result, createdAt: 0}, nil
+		return &foundDatabaseCatalog{catalog: result, createdAt: 0, createdBy: ""}, nil
 	}
 	start := time.Now()
 	found, err := create(ctx)
@@ -47,12 +47,13 @@ func (r *ResourceDatabaseCatalog) DoCreate(ctx context.Context, config *database
 	return found.catalog.Name, nil, nil
 }
 
-// foundDatabaseCatalog is a database catalog with the create time of the Unity Catalog catalog it
-// registers, which the Database API does not return. createdAt is only set on a catalog that the
-// lookup after a failed create found.
+// foundDatabaseCatalog is a database catalog with the create time and creator of the Unity Catalog
+// catalog it registers, which the Database API does not return. createdAt and createdBy are only
+// set on a catalog that the lookup after a failed create found.
 type foundDatabaseCatalog struct {
 	catalog   *database.DatabaseCatalog
 	createdAt int64
+	createdBy string
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Catalog creates
@@ -68,19 +69,17 @@ func (r *ResourceDatabaseCatalog) recoverFailedCreate(ctx context.Context, name 
 			if err != nil {
 				return nil, err
 			}
-			createdAt, _, err := onlineCatalogCreation(ctx, r.client, name)
+			createdAt, createdBy, err := onlineCatalogCreation(ctx, r.client, name)
 			if err != nil {
 				return nil, err
 			}
-			return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: createdAt}, nil
+			return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: createdAt, createdBy: createdBy}, nil
 		},
 		createTime:    func(found *foundDatabaseCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
 		alreadyExists: isAlreadyExists,
-		// The creator is not checked yet, unlike for postgres catalogs: a cloud test has not
-		// confirmed that the Unity Catalog catalog names the deployer for database catalogs.
-		createdBy: nil,
-		use:       useFound[foundDatabaseCatalog],
-		create:    repeatCreate(create),
+		createdBy:     func(found *foundDatabaseCatalog) string { return found.createdBy },
+		use:           useFound[foundDatabaseCatalog],
+		create:        repeatCreate(create),
 	}, createErr)
 }
 

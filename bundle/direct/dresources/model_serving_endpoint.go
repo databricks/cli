@@ -193,7 +193,7 @@ func (r *ResourceModelServingEndpoint) DoCreate(ctx context.Context, config *ser
 				return unixMilliTime(found.CreationTimestamp)
 			},
 			alreadyExists: isAlreadyExists,
-			createdBy:     nil,
+			createdBy:     func(found *serving.ServingEndpointDetailed) string { return found.Creator },
 			use:           useFound[serving.ServingEndpointDetailed],
 			create:        repeatCreate(create),
 		}, err)

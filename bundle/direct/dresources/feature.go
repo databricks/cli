@@ -47,7 +47,7 @@ func (r *ResourceFeature) DoCreate(ctx context.Context, config *ml.Feature) (str
 			},
 			createTime:    func(found *ml.Feature) (time.Time, bool) { return sdkTime(found.CreatedAt) },
 			alreadyExists: isAlreadyExists,
-			createdBy:     nil,
+			createdBy:     func(found *ml.Feature) string { return found.CreatedBy },
 			use:           useFound[ml.Feature],
 			create:        repeatCreate(create),
 		}, err)
