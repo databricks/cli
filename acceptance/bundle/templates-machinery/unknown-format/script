@@ -5,3 +5,6 @@ trace cat from-config/values.txt
 title "integer with format: int32"
 trace $CLI bundle init . --output-dir defaults
 trace cat defaults/values.txt
+
+title "string with format: email, no default"
+trace musterr $CLI bundle init no-default --output-dir no-default-out
