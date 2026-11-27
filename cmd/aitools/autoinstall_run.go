@@ -384,6 +384,7 @@ func consentExistingInstall(ctx context.Context, in *autoinstall.Inputs) {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 		return
 	}
+	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionExistingInstall, autoinstall.ConsentGiven, previous)
 	// An opt-out stored since the state was read stays, and the run settles
 	// the version for it.
 	if previous == autoinstall.ConsentOptedOut {

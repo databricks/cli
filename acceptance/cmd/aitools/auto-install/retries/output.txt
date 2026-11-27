@@ -5,6 +5,7 @@ Automatic installation of Databricks AI tools is enabled.
 === a failed attempt is silent, and the commands right after it do not retry
 
 >>> print_telemetry
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
 {"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"SKILLS_FETCH_FAILED","trigger":"AUTO_FIRST_RUN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"FAILED","holdout_arm":"TREATMENT","interactive":false,"error_category":"SKILLS_FETCH_FAILED"}}
 

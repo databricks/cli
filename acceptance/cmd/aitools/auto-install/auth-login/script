@@ -22,3 +22,13 @@ trace $CLI auth login --host $DATABRICKS_HOST --profile test --log-file LOG.prof
 contains.py "auto-install: skipped: no_consent" "!Using cached manifest" < LOG.profile > LOG.profile-checked
 trace auto_install_state
 trace cursor_skills
+
+# Only a login that showed the question uploads its telemetry, with the
+# profile it saved; the unit tests in cmd/aitools cover that upload.
+title "after the user agreed, the run after a login that asked nothing installs, and the login uploads no telemetry: it resolves no auth for it"
+trace $CLI aitools auto-install enable
+trace print_telemetry
+trace $CLI auth login --host $DATABRICKS_HOST --profile test --log-file LOG.consented --log-level debug
+contains.py "no auth config available; skipping telemetry upload" < LOG.consented > LOG.consented-checked
+trace print_telemetry
+trace cursor_skills

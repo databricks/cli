@@ -5,12 +5,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
@@ -153,8 +155,16 @@ func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
 	require.NoError(t, testIO.Stdin.Flush())
 
 	assert.NoError(t, <-errc)
-	// The prompt is logged when shown, so a declined prompt still counts.
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindAppsInitPrompt}, hintKinds(t, ctx))
+	// The prompt is logged when shown, so a declined prompt still counts; the
+	// "no" is logged as the answer to it.
+	assert.Equal(t, []protos.DatabricksCliLog{
+		{AitoolsHintEvent: &protos.AitoolsHintEvent{HintKind: protos.AitoolsHintKindAppsInitPrompt}},
+		{AitoolsConsentEvent: &protos.AitoolsConsentEvent{
+			Occasion: protos.AitoolsConsentOccasionAppsInitQuestion,
+			Answer:   protos.AitoolsConsentAnswerOptedOut,
+			Previous: protos.AitoolsStoredConsentUnknown,
+		}},
+	}, telemetry.BufferedEvents(ctx))
 	// The "no" also keeps the automatic install from installing.
 	state, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
@@ -220,6 +230,66 @@ func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
 			state, err := autoinstall.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, state.Consent())
+		})
+	}
+}
+
+// The prompt logs the consent event whatever the answer, with the consent
+// stored before. A "yes" never replaces an opt-out, so the event of a "yes"
+// over one leaves the machine opted out.
+func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		prior autoinstall.Consent
+		// input is what the user types; empty closes stdin unanswered.
+		input        string
+		wantAnswer   protos.AitoolsConsentAnswer
+		wantPrevious protos.AitoolsStoredConsent
+		wantStored   autoinstall.Consent
+	}{
+		{name: "yes", input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentGiven},
+		{name: "yes after a yes", prior: autoinstall.ConsentGiven, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentGiven},
+		{name: "yes keeps an opt-out", prior: autoinstall.ConsentOptedOut, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentOptedOut, wantStored: autoinstall.ConsentOptedOut},
+		{name: "no", input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentOptedOut},
+		{name: "no after a yes", prior: autoinstall.ConsentGiven, input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentOptedOut},
+		{name: "closed stdin", input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentUnknown},
+		{name: "closed stdin after a yes", prior: autoinstall.ConsentGiven, input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentGiven},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(autoinstall.ResetDeclined)
+			tmpDir := t.TempDir()
+			t.Setenv("HOME", tmpDir)
+			t.Setenv("USERPROFILE", tmpDir)
+			origRegistry := Registry
+			t.Cleanup(func() { Registry = origRegistry })
+			Registry = []*Agent{{
+				Name:        "test-agent",
+				DisplayName: "Test Agent",
+				ConfigDir:   func(_ context.Context) (string, error) { return tmpDir, nil },
+			}}
+			var stderr strings.Builder
+			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(strings.NewReader(tc.input)), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
+			ctx = telemetry.WithNewLogger(ctx)
+			if tc.prior != autoinstall.ConsentUnknown {
+				_, err := autoinstall.SetConsent(ctx, tc.prior)
+				require.NoError(t, err)
+			}
+
+			err := RecommendSkillsInstall(ctx, noInstalledPlugins, noopInstall)
+
+			assert.Equal(t, tc.input == "", err != nil, "an unanswered prompt fails: %v", err)
+			require.Contains(t, stderr.String(), "Install skills now?")
+			assert.Equal(t, []protos.DatabricksCliLog{
+				{AitoolsHintEvent: &protos.AitoolsHintEvent{HintKind: protos.AitoolsHintKindAppsInitPrompt}},
+				{AitoolsConsentEvent: &protos.AitoolsConsentEvent{
+					Occasion: protos.AitoolsConsentOccasionAppsInitQuestion,
+					Answer:   tc.wantAnswer,
+					Previous: tc.wantPrevious,
+				}},
+			}, telemetry.BufferedEvents(ctx))
+			state, err := autoinstall.Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantStored, state.Consent())
 		})
 	}
 }

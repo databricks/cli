@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -23,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -86,12 +88,23 @@ func runAutoInstallSignalHelper() os.Signal {
 }
 
 // runLoginSignalHelper runs a login that asks the question through the root
-// command, as main.go wires it, with stdin a pipe that nobody writes to. The
-// root command ends the process by the signal; returning fails the test.
+// command, as main.go wires it, with stdin a pipe that nobody writes to, and
+// with debug logs on stderr. It prints the consent events buffered when the
+// run after the login returns. The root command ends the process by the
+// signal; returning fails the test.
 func runLoginSignalHelper() {
 	// The helper is a new process: it has the real clock, not the test's.
 	now = func() time.Time { return autoInstallTestNow }
-	autoinstall.Run, autoinstall.AskAtLogin = AutoInstall, AskAtLogin
+	autoinstall.AskAtLogin = AskAtLogin
+	autoinstall.Run = func(cmd *cobra.Command) os.Signal {
+		sig := AutoInstall(cmd)
+		for _, e := range telemetry.BufferedEvents(cmd.Context()) {
+			if c := e.AitoolsConsentEvent; c != nil {
+				fmt.Fprintf(os.Stderr, "consent event: %s %s %s\n", c.Occasion, c.Answer, c.Previous)
+			}
+		}
+		return sig
+	}
 	// TestMain has no *testing.T, so t.Context() is unavailable here.
 	//nolint:gocritic
 	ctx := context.Background()
@@ -100,12 +113,14 @@ func runLoginSignalHelper() {
 	cli.SetIn(cmdio.FakeTTYReader(os.Stdin))
 	cli.SetOut(cmdio.FakeTTY(io.Discard))
 	cli.SetErr(cmdio.FakeTTY(os.Stderr))
-	_ = cli.Execute(ctx, []string{"auth", "login"})
+	_ = cli.Execute(ctx, []string{"auth", "login", "--log-level", "debug"})
 }
 
 // Ctrl+C at the question of the login ends the CLI by the signal, only after
 // the question was recorded as asked: the consent stays unknown and no later
-// login asks again. Nothing is installed.
+// login asks again. Nothing is installed. The question is logged as
+// unanswered and uploaded with the profile the login saved, before the
+// signal ends the CLI.
 func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	// The helper inherits a SIGINT ignored at start, as in a background job
 	// of a shell without job control, and the CLI then rightly does not end
@@ -114,8 +129,10 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 		t.Skip("SIGINT was ignored when the test started")
 	}
 	home := setupAutoInstallHome(t, unaskedState)
+	ws := newWorkspaceStandIn(t, map[string]string{}, http.StatusOK)
+	saveLoginProfile(t, "host = "+ws.server.URL+"\ntoken = dapi-login\n")
 	helper := exec.Command(os.Args[0])
-	helper.Env = append(os.Environ(), loginSignalHelperEnv+"=1")
+	helper.Env = append(os.Environ(), loginSignalHelperEnv+"=1", "DATABRICKS_CLI_DISABLE_TELEMETRY=")
 	stdin, err := helper.StdinPipe()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stdin.Close() })
@@ -125,6 +142,9 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 
 	output := waitForOutput(t, stderr, cursorQuestion)
 	require.NoError(t, helper.Process.Signal(syscall.SIGINT))
+	rest := waitForOutput(t, stderr, "logs uploaded successfully")
+	assert.Contains(t, rest, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
+	output += rest
 
 	waitErr := make(chan error, 1)
 	go func() { waitErr <- helper.Wait() }()
@@ -144,6 +164,7 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, state)
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
+	assert.Equal(t, []string{"consent AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN"}, eventKinds(ws.received()))
 }
 
 // A signal during the gate lookup ends the CLI by that signal, so that the

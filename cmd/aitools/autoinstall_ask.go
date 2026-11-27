@@ -7,8 +7,12 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
@@ -50,16 +54,52 @@ func loginAnswerOf(ctx context.Context) loginAnswer {
 // Ctrl+C at the question is recorded as an unanswered question, and
 // AutoInstall then returns the signal without installing, so the root command
 // ends the CLI by it.
-func AskAtLogin(cmd *cobra.Command) {
+//
+// profile is the profile that the login saved. A login whose question was
+// shown uploads its telemetry with it (see uploadsAtLogin): `auth login`
+// resolves no auth of its own, so its events would otherwise be dropped.
+func AskAtLogin(cmd *cobra.Command, profile string) {
 	ctx := cmd.Context()
 	defer func() {
 		if r := recover(); r != nil {
 			log.Debugf(ctx, "auto-install: panic at the question: %v", r)
 		}
 	}()
-	if a := askAtLogin(ctx, skipsAutoInstall(cmd)); a.asked {
+	a := askAtLogin(ctx, skipsAutoInstall(cmd))
+	if a.asked {
 		cmd.SetContext(context.WithValue(ctx, loginAnswerKey{}, a))
 	}
+	if uploadsAtLogin(a) {
+		setLoginUploadConfig(ctx, profile)
+	}
+}
+
+// uploadsAtLogin reports whether the login whose question got a uploads its
+// telemetry with the profile it saved. Only a login that showed the question
+// does, so a login that asked nothing sends nothing it did not send before.
+func uploadsAtLogin(a loginAnswer) bool {
+	return a.asked
+}
+
+// setLoginUploadConfig makes the run upload its telemetry with profile, the
+// profile that the login just saved, as `aitools mcp` uploads with the
+// profile it bound. The config never refreshes a token and makes no request
+// until the upload, except a host metadata lookup bounded by
+// telemetryAuthBudget, which the CLI usually has cached from the login. A
+// profile that does not resolve uploads nothing, and says so only in the
+// debug log.
+func setLoginUploadConfig(ctx context.Context, profile string) {
+	if telemetry.Disabled(ctx) {
+		return
+	}
+	// The login saves the profile to this file, or to ~/.databrickscfg when it
+	// is unset.
+	cfg, err := mcp.BoundUploadConfig(ctx, profile, env.Get(ctx, "DATABRICKS_CONFIG_FILE"), telemetryAuthBudget)
+	if err != nil {
+		log.Debugf(ctx, "telemetry: cannot resolve profile %s to upload with: %s", profile, err)
+		return
+	}
+	telemetry.SetUploadConfig(ctx, cfg)
 }
 
 // loginAnswer is what the question at login got.
@@ -78,6 +118,14 @@ type loginAnswer struct {
 	stored bool
 	// sig is the signal that ended the question, if one did.
 	sig os.Signal
+}
+
+// logLoginAnswer logs the consent event of the question that got a. A
+// question that got no answer leaves a.previous at its zero value,
+// ConsentUnknown, which is right: the question is shown only while the
+// consent is unknown (see autoinstall.MarkConsentAsked).
+func logLoginAnswer(ctx context.Context, a *loginAnswer) {
+	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.answer, a.previous)
 }
 
 // agreed reports whether the user agreed at the question and the consent was
@@ -183,6 +231,9 @@ func askConsent(ctx context.Context, names []string) loginAnswer {
 		return loginAnswer{}
 	}
 	a := loginAnswer{asked: true}
+	// However the question ends, also by a panic, it is logged with the answer
+	// it got by then.
+	defer logLoginAnswer(ctx, &a)
 	actx, cancel := context.WithTimeout(ctx, promptTimeout)
 	defer cancel()
 	// Ctrl+C ends the question. It stays unanswered, and the signal is

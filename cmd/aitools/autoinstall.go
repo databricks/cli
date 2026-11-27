@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
 
@@ -42,26 +43,28 @@ it off in that environment.`,
 // newAutoInstallToggleCmd returns `auto-install enable` or `auto-install disable`.
 func newAutoInstallToggleCmd(enable bool) *cobra.Command {
 	use, short := "disable", "Turn off the automatic installation of Databricks AI tools"
+	consent, occasion := autoinstall.ConsentOptedOut, protos.AitoolsConsentOccasionAutoInstallDisable
 	if enable {
 		use, short = "enable", "Turn on the automatic installation of Databricks AI tools"
+		consent, occasion = autoinstall.ConsentGiven, protos.AitoolsConsentOccasionAutoInstallEnable
 	}
-	return &cobra.Command{
+	return uploadsTelemetry(&cobra.Command{
 		Use:   use,
 		Short: short,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			consent := autoinstall.ConsentOptedOut
-			if enable {
-				consent = autoinstall.ConsentGiven
-			}
-			if _, err := autoinstall.SetConsent(ctx, consent); err != nil {
+			previous, err := autoinstall.SetConsent(ctx, consent)
+			if err != nil {
 				return fmt.Errorf("failed to save the auto-install setting: %w", err)
 			}
+			autoinstall.LogConsent(ctx, occasion, consent, previous)
+			// A run that logged nothing does not wait (see pendingAuth.apply).
+			waitForTelemetryAuth(ctx)
 			printAutoInstallSetting(ctx, enable)
 			return nil
 		},
-	}
+	})
 }
 
 // printAutoInstallSetting confirms the stored setting. An enable that the

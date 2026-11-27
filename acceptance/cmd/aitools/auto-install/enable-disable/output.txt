@@ -9,6 +9,9 @@
 >>> [CLI] aitools auto-install disable
 Automatic installation of Databricks AI tools is disabled.
 
+>>> print_consent_events
+{"command":"aitools_auto-install_disable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_DISABLE","answer":"OPTED_OUT","previous":"UNKNOWN"}}
+
 >>> auto_install_state
 {
   "opted_out": true
@@ -18,6 +21,9 @@ Automatic installation of Databricks AI tools is disabled.
 
 >>> [CLI] aitools auto-install enable
 Automatic installation of Databricks AI tools is enabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"OPTED_OUT"}}
 
 >>> auto_install_state
 {
@@ -30,10 +36,15 @@ Automatic installation of Databricks AI tools is enabled.
 Automatic installation of Databricks AI tools is enabled.
 DATABRICKS_AITOOLS_AUTO_INSTALL still disables it in this environment; unset it to let it run.
 
+>>> print_consent_events
+
 === disable replaces a state file it cannot read
 
 >>> [CLI] aitools auto-install disable
 Automatic installation of Databricks AI tools is disabled.
+
+>>> print_consent_events
+{"command":"aitools_auto-install_disable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_DISABLE","answer":"OPTED_OUT","previous":"UNKNOWN"}}
 
 >>> auto_install_state
 {
@@ -47,6 +58,8 @@ Error: no skills or plugins installed
 
 Exit code: 1
 
+>>> print_consent_events
+
 >>> auto_install_state
 {
   "consented": true
@@ -59,6 +72,8 @@ Error: skill "databricks-tset" is not installed
 
 Exit code: 1
 
+>>> print_consent_events
+
 >>> auto_install_state
 {
   "consented": true
@@ -68,6 +83,9 @@ Exit code: 1
 
 >>> [CLI] aitools uninstall --scope=global
 Uninstalled 1 skill.
+
+>>> print_consent_events
+{"command":"aitools_uninstall","exit_code":0,"aitools_consent_event":{"occasion":"UNINSTALL","answer":"OPTED_OUT","previous":"CONSENTED"}}
 
 >>> auto_install_state
 {
@@ -79,6 +97,8 @@ Uninstalled 1 skill.
 >>> [CLI] aitools uninstall --scope=project
 Uninstalled 1 skill.
 
+>>> print_consent_events
+
 >>> auto_install_state
 {
   "consented": true
@@ -86,10 +106,15 @@ Uninstalled 1 skill.
 
 === a project install stores no consent
 
+>>> print_consent_events
+
 >>> auto_install_state
 (no auto-install state)
 
 === a global install stores the consent
+
+>>> print_consent_events
+{"command":"aitools_install","exit_code":0,"aitools_consent_event":{"occasion":"INSTALL","answer":"CONSENTED","previous":"UNKNOWN"}}
 
 >>> auto_install_state
 {
@@ -97,6 +122,8 @@ Uninstalled 1 skill.
 }
 
 === a global install keeps an opt-out
+
+>>> print_consent_events
 
 >>> auto_install_state
 {

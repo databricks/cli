@@ -50,4 +50,32 @@ the version to a later run. An install with no tools installed yet also logs an
 `aitools_install_event` with `trigger` `AUTO_FIRST_RUN`; installs by `databricks aitools install`
 leave `trigger` unset. The holdout arm comes from a random machine id kept in
 `~/.databricks/aitools/auto-install.json`; the id itself is never sent. Like the other aitools
-events, these upload at exit only when the command resolved auth.
+events, these upload at exit only when the command resolved auth, or after the `auth login`
+question (see below).
+
+Auto-install runs only on a machine whose user agreed to it. The CLI logs an `aitools_consent_event`
+whenever it puts that question to the user or stores a different answer, with the `occasion`
+(`AUTH_LOGIN_QUESTION`, `APPS_INIT_QUESTION`, `INSTALL` for a global `databricks aitools install`
+that set an agent up, `AUTO_INSTALL_ENABLE`, `AUTO_INSTALL_DISABLE`, `UNINSTALL` for a global
+`databricks aitools uninstall` that removed something, `EXISTING_INSTALL` for a global installation
+that the CLI made, found on a machine whose user never answered), the `answer` (`CONSENTED`,
+`OPTED_OUT` or `UNANSWERED`) and the consent stored before (`previous`: `UNKNOWN`, `CONSENTED`,
+`OPTED_OUT`). The two questions log it whatever the answer. At the `auth login` question, which
+defaults to yes, `UNANSWERED` is a timeout (one minute), Ctrl+C, a closed stdin or a reply that is
+neither yes nor no. The `apps init` prompt defaults to no and has no timeout: any reply but yes,
+Enter included, is `OPTED_OUT`, `UNANSWERED` is only a failed read such as a closed stdin, and
+Ctrl+C ends the CLI before anything is logged. A question logs the user's answer also when storing
+it failed. Every other occasion logs it only when it changed the stored consent, so `databricks
+aitools auto-install enable` on a machine that already agreed logs nothing. A "yes" at a question, a
+global install and an existing installation never replace an opt-out: a `CONSENTED` answer with
+`previous` `OPTED_OUT` leaves the machine opted out. Its fields are enums only. It uploads at exit
+only when the command resolved auth: `aitools install`, `uninstall` and `auto-install enable` and
+`disable` resolve it in the background and wait for it up to 3 seconds from the start of the
+command, then upload within the upload timeout, `apps init` resolves it before it runs, and the
+existing-installation event uploads only if the command after which auto-install ran resolved auth.
+`databricks auth login` resolves no auth of its own: a login that showed the question uploads its
+events with the profile it just saved, as `databricks aitools mcp` uploads with the profile it
+bound. That covers the event of the question and the events of the auto-install run after the login:
+the install and auto-install events after a "yes", `SKIPPED_OPTOUT` after a "no". The upload never
+refreshes a token, and its host metadata lookup is bounded by the same 3 seconds before the upload
+timeout. A login that asked nothing uploads nothing, as before.
