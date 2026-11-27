@@ -54,7 +54,7 @@ func pipelineDeletionCascades(b *bundle.Bundle, action deployplan.Action) (bool,
 //
 // For a resource still in the configuration the configured value decides. A resource that was
 // removed from the configuration is protected by the value its last deployment recorded in the
-// state, which the plan carries; the configuration cannot be consulted for it anymore.
+// state. It is read from the state, not the plan: a plan saved by an older CLI lacks the flag.
 func checkForPreventDestroy(b *bundle.Bundle, actions []deployplan.Action) error {
 	root := b.Config.Value()
 	var errs []error
@@ -69,7 +69,7 @@ func checkForPreventDestroy(b *bundle.Bundle, actions []deployplan.Action) error
 		}
 
 		if _, err := dyn.GetByPath(root, path); err != nil {
-			if action.PreventDestroy {
+			if entry, ok := b.DeploymentBundle.StateDB.GetResourceEntry(action.ResourceKey); ok && entry.PreventDestroy {
 				errs = append(errs, fmt.Errorf("%s was removed from the configuration, but its last deployment has lifecycle.prevent_destroy set. To delete it, add it back with lifecycle.prevent_destroy: false and deploy, then remove it again", action.ResourceKey))
 			}
 			continue

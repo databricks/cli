@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
@@ -35,6 +36,11 @@ func TestApprovalForDestroyQuietWhilePrompting(t *testing.T) {
 
 	b := &bundle.Bundle{Quiet: bundle.QuietAll}
 	b.Config.Workspace.RootPath = "/Workspace/Users/me/.bundle/x"
+	// The plan comes from the state, which the prevent_destroy check reads for a resource the
+	// configuration does not declare.
+	data := dstate.NewDatabase("lineage", 1)
+	data.State["resources.jobs.my_job"] = dstate.ResourceEntry{ID: "1"}
+	b.DeploymentBundle.StateDB.OpenWithData(filepath.Join(t.TempDir(), "resources.json"), data)
 
 	approved, err := approvalForDestroy(ctx, b, plan)
 	require.NoError(t, err)

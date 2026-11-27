@@ -149,10 +149,9 @@ type PlanEntry struct {
 	//     before the ID was, or by bind): applying it records the ID from the remote state. It is
 	//     likewise left out of the textual plan and counted as unchanged.
 	StateOnly bool `json:"state_only,omitempty"`
-	// PreventDestroy is the resource's lifecycle.prevent_destroy: as configured, or for a Delete
-	// entry of a resource the configuration no longer declares, as its last deployment recorded
-	// it in the state. Applying the entry persists it with the resource state so that a later
-	// plan can still read it once the resource is removed from the configuration.
+	// PreventDestroy is the resource's lifecycle.prevent_destroy as configured. Applying the entry
+	// persists it with the resource state, which protects the resource once it is removed from the
+	// configuration. Delete entries leave it unset: that check reads the state, not the plan.
 	PreventDestroy bool `json:"prevent_destroy,omitempty"`
 	// PreventDestroyChanged is set on Skip entries whose recorded PreventDestroy differs from
 	// the configured one. The resource itself is unchanged, so applying the entry only rewrites
@@ -282,7 +281,6 @@ func (p *Plan) GetActions() []Action {
 			ActionType:            entry.Action,
 			Gone:                  entry.Gone,
 			StateOnly:             entry.StateOnly,
-			PreventDestroy:        entry.PreventDestroy,
 			PreventDestroyChanged: entry.PreventDestroyChanged,
 		})
 	}

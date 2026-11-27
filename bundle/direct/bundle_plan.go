@@ -1762,9 +1762,8 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		}
 
 		p.Plan[n] = &deployplan.PlanEntry{
-			Action:         deployplan.Delete,
-			DependsOn:      entry.DependsOn,
-			PreventDestroy: entry.PreventDestroy,
+			Action:    deployplan.Delete,
+			DependsOn: entry.DependsOn,
 		}
 	}
 
