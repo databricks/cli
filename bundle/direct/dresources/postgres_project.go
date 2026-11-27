@@ -187,7 +187,14 @@ func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req p
 		},
 		createTime:    func(found *postgres.Project) (time.Time, bool) { return sdkTime(found.CreateTime) },
 		alreadyExists: isAlreadyExistsOrBadRequest,
-		createdBy:     nil,
+		// A project does not name its creator. Its owner is the creator until someone changes it,
+		// which nobody has had the time to do for a project our request created.
+		createdBy: func(found *postgres.Project) string {
+			if found.Status == nil {
+				return ""
+			}
+			return found.Status.Owner
+		},
 		use: func(ctx context.Context, project *postgres.Project) (*PostgresProjectRemote, error) {
 			if err := r.waitDefaultBranchReady(ctx, project); err != nil {
 				return nil, err
