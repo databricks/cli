@@ -9,3 +9,4 @@ Existing profiles: logfood, dogfood
 
 >>> ls -A home
 .claude
+.databricks
