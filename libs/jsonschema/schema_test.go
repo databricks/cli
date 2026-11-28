@@ -3,6 +3,7 @@ package jsonschema
 import (
 	"os"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -306,6 +307,34 @@ func TestValidateSchemaSkippedPropertiesHaveDefaults(t *testing.T) {
 func TestSchema_LoadFS(t *testing.T) {
 	fsys := os.DirFS("./testdata/schema-load-int")
 	_, err := LoadFS(fsys, "schema-valid.json")
+	assert.NoError(t, err)
+}
+
+func TestSchemaLoadFSRejectsNullPropertySchema(t *testing.T) {
+	tests := []struct {
+		schema string
+		err    string
+	}{
+		{`{"properties": {"p": null}}`, "schema for property p is null"},
+		{`{"properties": {"p": {"type": "integer", "default": 1}, "q": null}}`, "schema for property q is null"},
+		{`{"properties": {"o": {"properties": {"p": null}}}}`, "schema for property o.p is null"},
+		{`{"properties": {"a": {"items": {"properties": {"p": null}}}}}`, "schema for property a.items.p is null"},
+		{`{"anyOf": [{}, {"properties": {"p": null}}]}`, "schema for property anyOf[1].p is null"},
+		{`{"oneOf": [{"properties": {"p": null}}]}`, "schema for property oneOf[0].p is null"},
+		{`{"properties": {"b": {"type": "string", "default": "x", "skip_prompt_if": {"properties": {"a": null}}}}}`, "schema for property b.skip_prompt_if.a is null"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.schema, func(t *testing.T) {
+			fsys := fstest.MapFS{"schema.json": {Data: []byte(tc.schema)}}
+			_, err := LoadFS(fsys, "schema.json")
+			assert.EqualError(t, err, tc.err)
+		})
+	}
+}
+
+func TestSchemaLoadFSAcceptsNullItemsAndSkipPromptIf(t *testing.T) {
+	fsys := fstest.MapFS{"schema.json": {Data: []byte(`{"properties": {"p": {"type": "string", "items": null, "skip_prompt_if": null}}}`)}}
+	_, err := LoadFS(fsys, "schema.json")
 	assert.NoError(t, err)
 }
 

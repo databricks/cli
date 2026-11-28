@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -317,6 +318,46 @@ func (s *Schema) validate() error {
 	return nil
 }
 
+// json.Unmarshal stores a property written as `"p": null` as a nil *Schema,
+// which the loader and the validators dereference.
+func validateNoNullPropertySchemas(s *Schema, prefix string) error {
+	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
+		property := s.Properties[name]
+		if property == nil {
+			return fmt.Errorf("schema for property %s%s is null", prefix, name)
+		}
+		err := validateNoNullPropertySchemas(property, prefix+name+".")
+		if err != nil {
+			return err
+		}
+	}
+	if s.Items != nil {
+		err := validateNoNullPropertySchemas(s.Items, prefix+"items.")
+		if err != nil {
+			return err
+		}
+	}
+	if s.SkipPromptIf != nil {
+		err := validateNoNullPropertySchemas(s.SkipPromptIf, prefix+"skip_prompt_if.")
+		if err != nil {
+			return err
+		}
+	}
+	for i := range s.AnyOf {
+		err := validateNoNullPropertySchemas(&s.AnyOf[i], fmt.Sprintf("%sanyOf[%d].", prefix, i))
+		if err != nil {
+			return err
+		}
+	}
+	for i := range s.OneOf {
+		err := validateNoNullPropertySchemas(&s.OneOf[i], fmt.Sprintf("%soneOf[%d].", prefix, i))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func Load(path string) (*Schema, error) {
 	dir, file := filepath.Split(path)
 	return LoadFS(os.DirFS(dir), file)
@@ -329,6 +370,10 @@ func LoadFS(fsys fs.FS, path string) (*Schema, error) {
 	}
 	schema := &Schema{}
 	err = json.Unmarshal(b, schema)
+	if err != nil {
+		return nil, err
+	}
+	err = validateNoNullPropertySchemas(schema, "")
 	if err != nil {
 		return nil, err
 	}

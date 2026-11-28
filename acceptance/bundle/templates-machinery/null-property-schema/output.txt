@@ -2,25 +2,9 @@
 === top-level property whose schema is null
 
 >>> musterr [CLI] bundle init ./top --output-dir rendered
-The Databricks CLI unexpectedly had a fatal error.
-Please report this issue to Databricks in the form of a GitHub issue at:
-https://github.com/databricks/cli
-
-CLI Version: [CLI_VERSION]
-
-Panic Payload: runtime error: invalid memory address or nil pointer dereference
-
-Stack Trace:
+Error: failed to load schema: schema for property p is null
 
 === property whose schema is null in a root anyOf branch
 
 >>> musterr [CLI] bundle init ./any-of --config-file q.json --output-dir rendered
-The Databricks CLI unexpectedly had a fatal error.
-Please report this issue to Databricks in the form of a GitHub issue at:
-https://github.com/databricks/cli
-
-CLI Version: [CLI_VERSION]
-
-Panic Payload: runtime error: invalid memory address or nil pointer dereference
-
-Stack Trace:
+Error: failed to load schema: schema for property anyOf[0].q is null
