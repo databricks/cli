@@ -78,7 +78,7 @@ func TestValidatorInt(t *testing.T) {
 	assert.NoError(t, err)
 
 	err = validateInteger(float64(1e20))
-	assert.NoError(t, err)
+	assert.EqualError(t, err, "expected type integer, but value is 1e+20")
 
 	err = validateInteger(float64(1.5))
 	assert.EqualError(t, err, "expected type integer, but value is 1.5")

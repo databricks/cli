@@ -26,3 +26,13 @@ Error: failed to load config from file extra-null.json: instance does not match 
 
 >>> cat rendered/values.txt
 name=x
+
+=== integer property set to an integer outside the int64 range in the config file
+
+>>> musterr [CLI] bundle init . --config-file count-1e20.json --output-dir rendered
+Error: failed to load config from file count-1e20.json: failed to parse property count: expected integer value, got: 1e+20
+
+=== integer property declared only in anyOf set to an integer outside the int64 range
+
+>>> musterr [CLI] bundle init ./any-of --config-file extra-1e20.json --output-dir rendered
+Error: failed to load config from file extra-1e20.json: instance does not match any of the schemas in anyOf

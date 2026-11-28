@@ -47,11 +47,10 @@ func validateInteger(v any) error {
 	if rv.CanInt() || rv.CanUint() {
 		return nil
 	}
-	if rv.CanFloat() {
-		f := rv.Float()
-		if f == math.Trunc(f) && !math.IsInf(f, 0) {
-			return nil
-		}
+	// Same rule as the int64 conversion of top-level properties, so a value
+	// gets the same answer wherever the schema declares its property.
+	if rv.CanFloat() && isIntegerValue(rv.Float()) {
+		return nil
 	}
 	return fmt.Errorf("expected type integer, but value is %#v", v)
 }
