@@ -28,18 +28,19 @@ func (f listFakeSource) ReadFile(context.Context, string, string) ([]byte, error
 	return nil, libskills.ErrUnknownFile
 }
 
-// listTestCmd returns a command with the root's output flag, whose context
-// captures stderr, and the buffer that captures stdout.
+// listTestCmd returns a command with the root's output flag. The same stdout
+// buffer receives cmdio's rendered output and what the command writes itself,
+// so a test sees both.
 func listTestCmd(t *testing.T, output flags.Output) (*cobra.Command, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), output, nil, &stdout, &stderr, "", ""))
 	cmd := &cobra.Command{}
 	cmd.SetContext(ctx)
 	out := output
 	cmd.Flags().Var(&out, "output", "")
-	var stdout bytes.Buffer
 	cmd.SetOut(&stdout)
-	return cmd, &stdout, stderr
+	return cmd, &stdout, &stderr
 }
 
 // longSkills returns n skills whose descriptions are far longer than the budget
