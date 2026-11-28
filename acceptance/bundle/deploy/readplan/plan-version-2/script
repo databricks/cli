@@ -1,0 +1,6 @@
+# A plan saved by an older CLI has plan version 2. It still loads, and the deploy applies it.
+trace $CLI bundle plan -o json | jq '.plan_version = 2' > tmp.plan_v2.json
+trace $CLI bundle deploy --plan tmp.plan_v2.json
+trace print_requests.py --get //jobs | nostamp | contains.py "POST"
+
+trace $CLI bundle destroy --auto-approve

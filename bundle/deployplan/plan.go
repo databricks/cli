@@ -18,7 +18,13 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+// currentPlanVersion is the version of plans this CLI writes. Version 3 carries redacted secrets, which
+// only a CLI that restores them from the config can apply, so older CLIs refuse it.
+const currentPlanVersion = 3
+
+// oldestReadablePlanVersion is the oldest plan version still loaded. Its plans may hold plaintext
+// secrets, which apply replaces with the values from the config.
+const oldestReadablePlanVersion = 2
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -111,7 +117,7 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	}
 
 	// Validate plan version
-	if plan.PlanVersion != currentPlanVersion {
+	if plan.PlanVersion < oldestReadablePlanVersion || plan.PlanVersion > currentPlanVersion {
 		return nil, fmt.Errorf("plan version mismatch: plan has version %d (generated with CLI %q), but current version is %d", plan.PlanVersion, plan.CLIVersion, currentPlanVersion)
 	}
 

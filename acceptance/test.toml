@@ -76,13 +76,22 @@ Order = 9
 Old = "deco-uc-prod-isolated-aws-us-east-1|metastore_azure_eastus2"
 New = "[METASTORE_NAME]"
 
-# Normalize plan_version so bumping it doesn't churn every recorded plan.
+# Normalize plan_version so bumping it doesn't churn every recorded plan. Version 2 is normalized too,
+# since a plan saved by an older CLI is still readable.
 [[Repls]]
 Old = '"plan_version": 2,'
 New = '"plan_version": [PLAN_VERSION],'
 
 [[Repls]]
+Old = '"plan_version": 3,'
+New = '"plan_version": [PLAN_VERSION],'
+
+[[Repls]]
 Old = 'json\.plan_version = 2;'
+New = 'json.plan_version = [PLAN_VERSION];'
+
+[[Repls]]
+Old = 'json\.plan_version = 3;'
 New = 'json.plan_version = [PLAN_VERSION];'
 
 # The lineage hash (libs/shortid) is not masked: fixture lineages hash to stable values, and
