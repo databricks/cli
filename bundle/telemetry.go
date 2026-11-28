@@ -167,8 +167,8 @@ type Telemetry struct {
 	//   - current_user_groups_from_scim_fallback: the groups came from the SCIM /Me response,
 	//     because identity/me or its parent-groups endpoint is not enabled. False when the
 	//     parent-groups endpoint served them, or when they could not be read.
-	CurrentUserFromSCIMFallback       *bool `metric:"current_user_from_scim_fallback"`
-	CurrentUserGroupsFromSCIMFallback *bool `metric:"current_user_groups_from_scim_fallback"`
+	CurrentUserFromSCIMFallback       *bool
+	CurrentUserGroupsFromSCIMFallback *bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in

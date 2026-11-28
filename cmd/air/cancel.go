@@ -91,7 +91,7 @@ any other task such as a notebook that prepares data.
 
 			me, err := iamutil.GetUserPrincipal(ctx, w)
 			if errors.Is(err, iamutil.ErrGroupPrincipal) {
-				return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false, err)
+				return renderGroupPrincipalError(ctx, cmd, err)
 			}
 			if err != nil {
 				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,

@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -125,7 +126,7 @@ func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error)
 		return err
 	case credentialsRejected || errors.Is(err, apierr.ErrUnauthenticated):
 		return authError(ctx, cmd, err)
-	case errors.Is(err, apierr.ErrPermissionDenied):
+	case errors.Is(err, iamutil.ErrGroupPrincipal), errors.Is(err, apierr.ErrPermissionDenied):
 		return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false, err)
 	}
 	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -282,7 +283,7 @@ databricks-ai-runtime skill:
 		w := cmdctx.WorkspaceClient(ctx)
 		runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, idempotencyKey, !jsonOut)
 		if err != nil {
-			return err
+			return renderGroupPrincipalError(ctx, cmd, err)
 		}
 
 		runIDStr := strconv.FormatInt(runID, 10)

@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,14 +24,16 @@ func TestPermissionDiagnosticsApplySuccess(t *testing.T) {
 
 // When the groups could not be read, a grant through a group may already apply, so the
 // recommendation to add the identity is withheld.
-func TestPermissionDiagnosticsSkipsRecommendationWhenGroupsUnknown(t *testing.T) {
+// No CAN_MANAGE entry names a group, so unknown groups cannot change the answer and the
+// recommendation to add the identity is still shown.
+func TestPermissionDiagnosticsShowsRecommendationWhenGroupsUnknownWithoutGroupEntries(t *testing.T) {
 	b := mockBundle(t, []resources.Permission{
 		{Level: "CAN_VIEW", UserName: "testuser@databricks.com"},
 	})
 	require.NotEmpty(t, bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics()))
 
 	b.CurrentUserGroupsUnknown = true
-	require.Empty(t, bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics()))
+	require.NotEmpty(t, bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics()))
 }
 
 func TestPermissionDiagnosticsEmpty(t *testing.T) {
@@ -149,4 +152,57 @@ func TestPermissionDiagnosticsNoGroupsMatchesNothing(t *testing.T) {
 
 	diags := permissions.ReportPossiblePermissionDenied(t.Context(), b, "testpath")
 	require.ErrorContains(t, diags.Error(), "may include: testgroup.")
+}
+
+// Without the groups, a CAN_MANAGE entry for a user only says nothing about the current user, so
+// the recommendation to list the current user is still shown.
+func TestPermissionDiagnosticsUserEntryWithUnknownGroupsRecommends(t *testing.T) {
+	b := mockBundleWithGroups(t, []resources.Permission{
+		{Level: "CAN_MANAGE", UserName: "someone-else@databricks.com"},
+	})
+	b.CurrentUserGroupsUnknown = true
+	b.Config.Workspace.CurrentUser.Groups = nil
+
+	diags := bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics())
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.PermissionNotIncluded, diags[0].ID)
+}
+
+// A CAN_MANAGE entry for a group could be granted through a group that was not read, so the
+// recommendation is withheld.
+func TestPermissionDiagnosticsGroupEntryWithUnknownGroupsWithheld(t *testing.T) {
+	b := mockBundleWithGroups(t, []resources.Permission{
+		{Level: "CAN_MANAGE", GroupName: "testgroup"},
+	})
+	b.CurrentUserGroupsUnknown = true
+	b.Config.Workspace.CurrentUser.Groups = nil
+
+	assert.Empty(t, bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics()))
+}
+
+// A member of a CAN_MANAGE group is not told to make sure they are listed.
+func TestPermissionDiagnosticsMemberOfGroupNoListedMessage(t *testing.T) {
+	b := mockBundleWithGroups(t, []resources.Permission{
+		{Level: "CAN_MANAGE", GroupName: "testgroup"},
+	}, "testgroup")
+
+	diags := permissions.ReportPossiblePermissionDenied(t.Context(), b, "testpath")
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.CannotChangePathPermissions, diags[0].ID)
+	assert.NotContains(t, diags[0].Summary, "make sure the current user")
+}
+
+// With unknown groups and a group entry, the failure says the groups could not be read, and does
+// not claim that the current user is not listed.
+func TestReportPossiblePermissionDeniedGroupsUnknownDoesNotClaimNotListed(t *testing.T) {
+	b := mockBundleWithGroups(t, []resources.Permission{
+		{Level: "CAN_MANAGE", GroupName: "testgroup"},
+	})
+	b.CurrentUserGroupsUnknown = true
+	b.Config.Workspace.CurrentUser.Groups = nil
+
+	diags := permissions.ReportPossiblePermissionDenied(t.Context(), b, "testpath")
+	require.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Summary, "could not be read")
+	assert.NotContains(t, diags[0].Summary, "Please make sure")
 }

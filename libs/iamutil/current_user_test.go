@@ -2,6 +2,7 @@ package iamutil
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -752,4 +753,90 @@ func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing
 	assert.Nil(t, res)
 	require.ErrorIs(t, err, ErrGroupPrincipal)
 	assert.NotContains(t, err.Error(), "groups denied")
+}
+
+// A workspace that does not serve identity/me is remembered for the process, so the next
+// lookup reads SCIM /Me without the 404 first. The memo is keyed by workspace, so another
+// workspace ID on the same host is read through identity/me again.
+func TestNotEnabledIsRememberedPerWorkspace(t *testing.T) {
+	var meCalls, scimCalls atomic.Int32
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		meCalls.Add(1)
+		return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+	})
+	server.Handle("GET", scimMePath, func(testserver.Request) any {
+		scimCalls.Add(1)
+		return scimUserBody
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	for range 2 {
+		user, err := GetCurrentUserOnce(t.Context(), w)
+		require.NoError(t, err)
+		assert.Equal(t, "scim-user@databricks.com", user.UserName)
+	}
+	assert.Equal(t, int32(1), meCalls.Load())
+	assert.Equal(t, int32(2), scimCalls.Load())
+
+	other, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "4242"})
+	require.NoError(t, err)
+	_, err = GetCurrentUserOnce(t.Context(), other)
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), meCalls.Load())
+}
+
+// Once the parent-groups endpoint is remembered as not enabled, the groups come from SCIM /Me
+// without asking the parent-groups endpoint again.
+func TestNotEnabledParentGroupsAreRemembered(t *testing.T) {
+	var parentCalls atomic.Int32
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
+	})
+	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
+		parentCalls.Add(1)
+		return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+	})
+	server.Handle("GET", scimMePath, func(testserver.Request) any { return scimUserBody })
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	for range 2 {
+		res, err := GetUserPrincipalAndGroups(t.Context(), w)
+		require.NoError(t, err)
+		assert.Equal(t, "test-user", res.User.UserName)
+		assert.True(t, res.GroupsFromSCIM)
+		assert.Equal(t, []string{"2 zeta", "1 alpha"}, groupPairs(res.Groups))
+	}
+	assert.Equal(t, int32(1), parentCalls.Load())
+}
+
+// Concurrent lookups share the memo safely and all return the user.
+func TestNotEnabledMemoIsSafeForConcurrentLookups(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+	})
+	server.Handle("GET", scimMePath, func(testserver.Request) any { return scimUserBody })
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	errs := make(chan error, 8)
+	for range 8 {
+		go func() {
+			user, err := GetCurrentUserOnce(t.Context(), w)
+			if err == nil && user.UserName != "scim-user@databricks.com" {
+				err = errors.New("unexpected user " + user.UserName)
+			}
+			errs <- err
+		}()
+	}
+	for range 8 {
+		require.NoError(t, <-errs)
+	}
 }

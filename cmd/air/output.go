@@ -2,11 +2,13 @@ package aircmd
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/spf13/cobra"
 )
 
@@ -79,4 +81,14 @@ func renderError(ctx context.Context, cmd *cobra.Command, code, kind string, ret
 		return rerr
 	}
 	return root.ErrAlreadyPrinted
+}
+
+// renderGroupPrincipalError renders the rejection of an assumed group as PERMISSION_DENIED.
+// The caller must act as a user, so a retry cannot succeed. Any other error is returned
+// unchanged, and text mode keeps the original error.
+func renderGroupPrincipalError(ctx context.Context, cmd *cobra.Command, err error) error {
+	if !errors.Is(err, iamutil.ErrGroupPrincipal) {
+		return err
+	}
+	return renderError(ctx, cmd, "PERMISSION_DENIED", "PERMANENT", false, err)
 }

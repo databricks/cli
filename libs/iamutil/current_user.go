@@ -41,6 +41,10 @@ const (
 	currentUserAPISCIMFallback = "scim-me-fallback"
 )
 
+// errParentGroupsRemembered stands in for the parent-groups read when the workspace is known not to
+// serve it, so the groups come from SCIM /Me without asking identity/me again.
+var errParentGroupsRemembered = &apierr.APIError{ErrorCode: "ENDPOINT_NOT_FOUND", Message: "identity/me parent groups are remembered as not enabled"}
+
 // meNotEnabledCodes are the error codes identity/me and its parent-groups endpoint return in a
 // workspace that does not serve them yet. The 404 and 501 statuses are matched through
 // apierr.ErrNotFound and ErrNotImplemented.
@@ -128,12 +132,15 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry boo
 // When identity/me is not enabled in the workspace it reads the user from SCIM /Me instead. Any
 // other error fails the read.
 func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attributes string) (*currentPrincipal, error) {
-	p, err := readIdentityMe(ctx, w, retry)
-	if err == nil {
-		return p, nil
-	}
-	if !meNotEnabled(err) {
-		return nil, err
+	if !isRememberedNotEnabled(w, apiIdentityMe) {
+		p, err := readIdentityMe(ctx, w, retry)
+		if err == nil {
+			return p, nil
+		}
+		if !meNotEnabled(err) {
+			return nil, err
+		}
+		rememberNotEnabled(w, apiIdentityMe)
 	}
 	log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")
 	u, err := scimMe(ctx, w, retry, attributes)
@@ -373,6 +380,10 @@ type CurrentUserAndGroups struct {
 // only the parent-groups endpoint is not enabled, the groups come from SCIM /Me. Neither
 // fallback can detect an assumed group, so the result is the SCIM user, as before identity/me.
 func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
+	if isRememberedNotEnabled(w, apiIdentityMe) {
+		log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")
+		return scimUserAndGroups(ctx, w)
+	}
 	g, gctx := errgroup.WithContext(ctx)
 
 	var principal *currentPrincipal
@@ -392,6 +403,10 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 	var groupsErr error
 	g.Go(func() error {
 		// Returns nil on purpose: a groups failure must neither cancel nor replace the identity/me result.
+		if isRememberedNotEnabled(w, apiParentGroups) {
+			groupsErr = errParentGroupsRemembered
+			return nil
+		}
 		gc, cancel := context.WithTimeout(gctx, groupsReadTimeout)
 		defer cancel()
 		parents, groupsErr = listCurrentUserParentGroups(gc, w)
@@ -402,12 +417,9 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		if !meNotEnabled(err) {
 			return nil, err
 		}
+		rememberNotEnabled(w, apiIdentityMe)
 		log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")
-		u, err := scimMe(ctx, w, true, "")
-		if err != nil {
-			return nil, err
-		}
-		return &CurrentUserAndGroups{User: u, Groups: u.Groups, UserFromSCIM: true, GroupsFromSCIM: true}, nil
+		return scimUserAndGroups(ctx, w)
 	}
 
 	res := &CurrentUserAndGroups{User: principal.user}
@@ -415,6 +427,7 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 	case groupsErr == nil:
 		res.Groups = groupValues(parents)
 	case meNotEnabled(groupsErr):
+		rememberNotEnabled(w, apiParentGroups)
 		log.Debugf(ctx, "the identity/me parent groups are not enabled in this workspace; reading the groups from SCIM /Me")
 		gc, cancel := context.WithTimeout(ctx, groupsReadTimeout)
 		defer cancel()
@@ -429,4 +442,14 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		res.GroupsErr = groupsErr
 	}
 	return res, nil
+}
+
+// scimUserAndGroups reads the user and the groups from one SCIM /Me call, the fallback for a
+// workspace that does not serve identity/me.
+func scimUserAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
+	u, err := scimMe(ctx, w, true, "")
+	if err != nil {
+		return nil, err
+	}
+	return &CurrentUserAndGroups{User: u, Groups: u.Groups, UserFromSCIM: true, GroupsFromSCIM: true}, nil
 }

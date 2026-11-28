@@ -2,7 +2,6 @@ package mutator
 
 import (
 	"context"
-	"errors"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -23,15 +22,19 @@ type currentUserCacheKey struct {
 	Version     int
 }
 
-const currentUserCacheVersion = 3
+// Version 4 adds GroupsUnknown: entries of version 3 cannot say that the groups were unread.
+const currentUserCacheVersion = 4
 
 // cachedCurrentUser is the principal with its groups, cached as one entry. The source flags
 // are cached too, so a cache hit records the same metrics as the read that filled the entry.
+// GroupsUnknown caches a groups read that failed, so the command that reads the user still
+// succeeds and is not re-read on every command while the groups are unavailable.
 type cachedCurrentUser struct {
 	User           *iam.User          `json:"user"`
 	Groups         []iam.ComplexValue `json:"groups"`
 	UserFromSCIM   bool               `json:"user_from_scim"`
 	GroupsFromSCIM bool               `json:"groups_from_scim"`
+	GroupsUnknown  bool               `json:"groups_unknown"`
 }
 
 // PopulateCurrentUser sets the `current_user` property on the workspace.
@@ -51,38 +54,34 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	key := currentUserCacheKey{Fingerprint: b.GetUserFingerprint(ctx), Version: currentUserCacheVersion}
 
 	// The groups are part of the cached value, so a cache hit makes no identity/me or
-	// parent-groups request. A failed groups read is not cached, so the next command reads
-	// them again; the read is kept for the fallback below.
-	var read *iamutil.CurrentUserAndGroups
+	// parent-groups request. A failed groups read is cached as unknown groups, not as an error:
+	// the command succeeds, and the groups are read again after the cache entry expires.
 	cached, err := cache.GetOrCompute(ctx, b.Cache, key, func(ctx context.Context) (cachedCurrentUser, error) {
 		r, err := iamutil.GetUserPrincipalAndGroups(ctx, w)
 		if err != nil {
 			return cachedCurrentUser{}, err
 		}
-		read = r
 		if r.GroupsErr != nil {
-			return cachedCurrentUser{}, r.GroupsErr
+			// Debug, not a warning: the user cannot act on it, and the permission recommendation is
+			// withheld through CurrentUserGroupsUnknown.
+			log.Debugf(ctx, "Could not read the groups of the current user: %v", r.GroupsErr)
 		}
-		return cachedCurrentUser{User: r.User, Groups: r.Groups, UserFromSCIM: r.UserFromSCIM, GroupsFromSCIM: r.GroupsFromSCIM}, nil
+		return cachedCurrentUser{
+			User:           r.User,
+			Groups:         r.Groups,
+			UserFromSCIM:   r.UserFromSCIM,
+			GroupsFromSCIM: r.GroupsFromSCIM,
+			GroupsUnknown:  r.GroupsErr != nil,
+		}, nil
 	})
-
-	var user *iam.User
-	var userFromSCIM, groupsFromSCIM bool
-	switch {
-	case err == nil:
-		user = cached.User
-		user.Groups = cached.Groups
-		userFromSCIM, groupsFromSCIM = cached.UserFromSCIM, cached.GroupsFromSCIM
-	case read != nil && read.GroupsErr != nil && errors.Is(err, read.GroupsErr):
-		// Debug, not a warning: the user cannot act on it, and the permission recommendation is
-		// withheld through CurrentUserGroupsUnknown.
-		log.Debugf(ctx, "Could not read the groups of the current user: %v", read.GroupsErr)
-		user = read.User
-		userFromSCIM = read.UserFromSCIM
-		b.CurrentUserGroupsUnknown = true
-	default:
+	if err != nil {
 		return diag.FromErr(err)
 	}
+
+	user := cached.User
+	user.Groups = cached.Groups
+	b.CurrentUserGroupsUnknown = cached.GroupsUnknown
+	userFromSCIM, groupsFromSCIM := cached.UserFromSCIM, cached.GroupsFromSCIM
 
 	b.Telemetry.CurrentUserFromSCIMFallback = new(userFromSCIM)
 	b.Telemetry.CurrentUserGroupsFromSCIMFallback = new(groupsFromSCIM)

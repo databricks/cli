@@ -242,3 +242,51 @@ func TestPopulateCurrentUserRejectsGroupPrincipalWhenGroupsReadFails(t *testing.
 	assert.False(t, b.CurrentUserGroupsUnknown)
 	assert.Nil(t, b.Config.Workspace.CurrentUser)
 }
+
+// A failed groups read does not fail the command or leave the user uncached: the user is cached
+// with the groups marked unknown, so the next command reads neither identity/me nor the groups.
+func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
+	server := testserver.New(t)
+	var meCalls, parentCalls atomic.Int32
+	server.Handle("GET", "/api/2.0/identity/me", func(req testserver.Request) any {
+		meCalls.Add(1)
+		return req.Workspace.IdentityMe(req.Token)
+	})
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
+		parentCalls.Add(1)
+		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "denied"}}
+	})
+	first := newPopulateBundle(t, server, "alpha")
+
+	diags := bundle.Apply(t.Context(), first, PopulateCurrentUser())
+	require.NoError(t, diags.Error())
+	assert.Empty(t, diags)
+	assert.True(t, first.CurrentUserGroupsUnknown)
+	assert.Nil(t, first.Config.Workspace.CurrentUser.Groups)
+
+	second := &bundle.Bundle{Config: config.Root{}}
+	second.Cache = first.Cache
+	second.SetWorkpaceClient(first.WorkspaceClient(t.Context()))
+	diags = bundle.Apply(t.Context(), second, PopulateCurrentUser())
+	require.NoError(t, diags.Error())
+	assert.True(t, second.CurrentUserGroupsUnknown)
+	assert.Equal(t, "tester@databricks.com", second.Config.Workspace.CurrentUser.UserName)
+	assert.Equal(t, int32(1), meCalls.Load())
+	assert.Equal(t, int32(1), parentCalls.Load())
+}
+
+// A groups read that fails with a server error is not retried, and the command still succeeds.
+func TestPopulateCurrentUserGroups500DoesNotFailCommand(t *testing.T) {
+	server := testserver.New(t)
+	var parentCalls atomic.Int32
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
+		parentCalls.Add(1)
+		return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "INTERNAL_ERROR"}}
+	})
+	b := newPopulateBundle(t, server, "alpha")
+
+	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
+	require.NoError(t, diags.Error())
+	assert.True(t, b.CurrentUserGroupsUnknown)
+	assert.Equal(t, int32(1), parentCalls.Load())
+}

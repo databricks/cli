@@ -35,14 +35,15 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 		return nil
 	}
 
-	canManageBundle, _ := analyzeBundlePermissions(b)
+	canManageBundle, _, groupsUnknown := analyzeBundlePermissions(b)
 	if canManageBundle {
 		return nil
 	}
 
-	// Without the groups, a grant through a group may already apply, so suggesting the
-	// identity could be wrong. The populate step has already logged that the groups could not be read.
-	if b.CurrentUserGroupsUnknown {
+	// A CAN_MANAGE grant to a group may apply through groups that could not be read, so
+	// suggesting the identity could be wrong. The populate step has already logged that the
+	// groups could not be read.
+	if groupsUnknown {
 		return nil
 	}
 
@@ -75,10 +76,12 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 // target workspace folder.
 //
 // Returns:
-// - canManageBundle: true if the current user or one of their groups can manage the bundle resources.
-// - assistance: advice on who to contact as to manage this project
-func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
-	canManageBundle := false
+//   - canManageBundle: true if the current user or one of their groups can manage the bundle resources.
+//   - assistance: advice on who to contact as to manage this project
+//   - groupsUnknown: true when canManageBundle is false only because a CAN_MANAGE entry names a
+//     group that could not be matched, since the current user's groups could not be read. The
+//     answer is then unknown, not "not listed".
+func analyzeBundlePermissions(b *bundle.Bundle) (canManageBundle bool, assistance string, groupsUnknown bool) {
 	otherManagers := set.NewSet[string]()
 	if b.Config.RunAs != nil && b.Config.RunAs.UserName != "" && b.Config.RunAs.UserName != b.Config.Workspace.CurrentUser.UserName {
 		// The run_as user is another human that could be contacted
@@ -101,6 +104,9 @@ func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
 			canManageBundle = true
 			continue
 		}
+		if p.GroupName != "" && b.CurrentUserGroupsUnknown {
+			groupsUnknown = true
+		}
 
 		// Permission doesn't apply to current user; add to otherManagers
 		otherManager := p.UserName
@@ -114,7 +120,10 @@ func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
 		otherManagers.Add(otherManager)
 	}
 
-	assistance := "For assistance, contact the owners of this project."
+	if canManageBundle {
+		groupsUnknown = false
+	}
+	assistance = "For assistance, contact the owners of this project."
 	if otherManagers.Size() > 0 {
 		list := otherManagers.Values()
 		slices.Sort(list)
@@ -123,7 +132,7 @@ func analyzeBundlePermissions(b *bundle.Bundle) (bool, string) {
 			strings.Join(list, ", "),
 		)
 	}
-	return canManageBundle, assistance
+	return canManageBundle, assistance, groupsUnknown
 }
 
 // isMemberOfGroup reports whether the current user belongs to the group named name,
