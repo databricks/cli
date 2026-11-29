@@ -286,7 +286,8 @@ func (f field) present() string {
 		return guarded(f.guards, f.expr+f.forcedCond()) + ref
 	case reflect.Struct:
 		// A struct whose fields are only references is zero, but set.
-		return guarded(f.guards, fmt.Sprintf("!walk.IsZeroStruct(&%s)", f.expr)+f.forcedCond()) + fmt.Sprintf(" || n.HasRefs(%q)", f.key)
+		// A written empty struct (e.g. `clients: {}`) is set too.
+		return guarded(f.guards, fmt.Sprintf("!walk.IsZeroStruct(&%s)", f.expr)+f.forcedCond()) + fmt.Sprintf(" || n.HasRefs(%q) || n.Written(%q)", f.key, f.key)
 	default:
 		return guarded(f.guards, f.expr+" != 0"+f.forcedCond()) + ref
 	}
@@ -349,7 +350,8 @@ func (g *gen) emitField(f field, child *tnode) {
 		}
 		fmt.Fprintf(&g.out, "\n")
 	case f.typ.Kind() == reflect.Struct:
-		fmt.Fprintf(&g.out, "\tif x := &%s; !walk.IsZeroStruct(x)%s || n.HasRefs(%q) {\n\t\tc := n.Child(%q)\n\t\t%s(w, &c, x)\n\t}\n", f.expr, f.forcedCond(), f.key, f.key, g.funcFor(child))
+		// A written empty struct (e.g. `clients: {}`) gets its defaults too.
+		fmt.Fprintf(&g.out, "\tif x := &%s; !walk.IsZeroStruct(x)%s || n.HasRefs(%q) || n.Written(%q) {\n\t\tc := n.Child(%q)\n\t\t%s(w, &c, x)\n\t}\n", f.expr, f.forcedCond(), f.key, f.key, f.key, g.funcFor(child))
 	case f.typ.Kind() == reflect.Slice || f.typ.Kind() == reflect.Map:
 		fmt.Fprintf(&g.out, "\tif len(%s) > 0 {\n\t\tc := n.Child(%q)\n", f.expr, f.key)
 		g.emitContainer("\t\t", f.expr, f.typ, child)
