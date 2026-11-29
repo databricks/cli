@@ -63,29 +63,27 @@ Example:
 			s := spin(ctx, "Starting "+sandboxID+"…")
 			defer s.Close()
 
-			updated, err := api.start(ctx, sandboxID)
+			updated, alreadyRunning, err := api.start(ctx, sandboxID)
 			if err != nil {
 				s.fail("Failed to start " + sandboxID)
 				return fmt.Errorf("failed to start sandbox %s: %w", sandboxID, err)
 			}
-
 			_ = upsertSandbox(ctx, profile, sandboxResourceID(updated), sandboxLabel(updated))
 
-			// Already up — short-circuit so we don't pretend to wait
-			// when there's nothing to wait for.
-			if strings.EqualFold(sandboxStatus(updated), "running") {
+			// A successful start can itself return Running synchronously.
+			if alreadyRunning {
 				s.ok("Already running " + cmdio.Bold(ctx, sandboxResourceID(updated)))
 				return nil
 			}
-
-			final, err := waitForRunning(ctx, api, s, sandboxResourceID(updated))
-			if err != nil {
-				s.fail("Failed to start " + sandboxID)
-				return err
+			if !strings.EqualFold(sandboxStatus(updated), "running") {
+				updated, err = waitForRunning(ctx, api, s, sandboxResourceID(updated))
+				if err != nil {
+					s.fail("Failed to start " + sandboxID)
+					return err
+				}
+				_ = upsertSandbox(ctx, profile, sandboxResourceID(updated), sandboxLabel(updated))
 			}
-			_ = upsertSandbox(ctx, profile, sandboxResourceID(final), sandboxLabel(final))
-
-			s.ok("Started " + cmdio.Bold(ctx, sandboxResourceID(final)))
+			s.ok("Started " + cmdio.Bold(ctx, sandboxResourceID(updated)))
 			return nil
 		},
 	}
@@ -158,7 +156,7 @@ func ensureRunning(ctx context.Context, api *sandboxAPI, id, currentStatus strin
 	}
 
 	if strings.EqualFold(currentStatus, "stopped") {
-		updated, err := api.start(ctx, id)
+		updated, _, err := api.start(ctx, id)
 		if err != nil {
 			s.fail("Failed to start " + id)
 			return nil, fmt.Errorf("failed to start sandbox %s: %w", id, err)

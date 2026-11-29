@@ -2,12 +2,14 @@ package sandbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
@@ -52,6 +54,41 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			},
 			wantStatus: "Running",
 			wantStarts: 1,
+		},
+		{
+			name:          "stopped starts synchronously",
+			initialStatus: "Stopped",
+			steps: []requestStep{
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
+				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id/start", status: "Running"},
+			},
+			wantStatus: "Running",
+			wantStarts: 1,
+		},
+		{
+			name:          "creating waits without another start",
+			initialStatus: "Creating",
+			steps: []requestStep{
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
+			},
+			wantStatus: "Running",
+		},
+		{
+			name:          "concurrent start is already running",
+			initialStatus: "Stopped",
+			steps: []requestStep{
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
+			},
+			wantStatus: "Running",
+		},
+		{
+			name:          "concurrent start is pending",
+			initialStatus: "Stopped",
+			steps: []requestStep{
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Pending"},
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
+			},
+			wantStatus: "Running",
 		},
 		{
 			name:          "running is a no-op",
@@ -118,6 +155,53 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			}
 			assert.Equal(t, int32(len(tc.steps)), requestCount.Load())
 			assert.Equal(t, tc.wantStarts, startCount.Load())
+		})
+	}
+}
+
+func TestStartReportsWhetherSandboxWasAlreadyRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name, initial, response, message string
+		requests                         []string
+	}{
+		{"synchronous start", "STOPPED", "RUNNING", "Started test-id", []string{"GET", "POST"}},
+		{"asynchronous start", "STOPPED", "PENDING", "Started test-id", []string{"GET", "POST", "GET"}},
+		{"already running", "RUNNING", "", "Already running test-id", []string{"GET"}},
+		{"already pending", "PENDING", "", "Started test-id", []string{"GET", "GET"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []string
+			api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+				path := "/api/2.0/sandboxes/test-id"
+				if r.Method == http.MethodPost {
+					path += "/start"
+				}
+				assert.Equal(t, path, r.URL.Path)
+				requests = append(requests, r.Method)
+				state := "RUNNING"
+				if len(requests) == 1 {
+					state = tc.initial
+				}
+				if r.Method == http.MethodPost {
+					state = tc.response
+				}
+				_, _ = fmt.Fprintf(w, `{"name":"sandboxes/test-id","display_name":"project","status":{"state":"SANDBOX_STATE_%s"}}`, state)
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: api.c.Config.Host, Token: api.c.Config.Token})
+			require.NoError(t, err)
+			ctx, _ := stateCtx(t)
+			ctx, stderr := cmdio.NewTestContextWithStderr(cmdctx.SetWorkspaceClient(ctx, w))
+			cmd := newStartCommand()
+			cmd.SetContext(ctx)
+			require.NoError(t, cmd.RunE(cmd, []string{"test-id"}))
+			assert.Contains(t, stderr.String(), tc.message)
+			assert.Equal(t, tc.requests, requests)
+			assert.Equal(t, []cachedSandbox{{ID: "test-id", Name: "project"}}, getSandboxes(ctx, w.Config.Host))
+			// A second invocation must observe Running and avoid another start request.
+			stderr.Reset()
+			require.NoError(t, cmd.RunE(cmd, []string{"test-id"}))
+			assert.Contains(t, stderr.String(), "Already running test-id")
+			assert.Equal(t, append(tc.requests, "GET"), requests)
 		})
 	}
 }

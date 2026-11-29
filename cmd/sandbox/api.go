@@ -239,23 +239,24 @@ func (a *sandboxAPI) stop(ctx context.Context, id string) (*sdk.Sandbox, error) 
 	return sb, nil
 }
 
-func (a *sandboxAPI) start(ctx context.Context, id string) (*sdk.Sandbox, error) {
+// The boolean distinguishes an already-running sandbox from a synchronous start.
+func (a *sandboxAPI) start(ctx context.Context, id string) (*sdk.Sandbox, bool, error) {
 	current, err := a.get(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// The public API rejects start on running or pending sandboxes; the CLI
 	// keeps start idempotent and lets its existing readiness poll finish.
 	if sandboxStatus(current) == "Running" || sandboxStatus(current) == "Creating" {
-		return current, nil
+		return current, sandboxStatus(current) == "Running", nil
 	}
 	name, err := sandboxName(id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	sb, err := a.sandboxes.StartSandbox(arm503Budget(ctx), sdk.StartSandboxRequest{Name: name})
 	if err != nil {
-		return nil, translateError(err)
+		return nil, false, translateError(err)
 	}
-	return sb, nil
+	return sb, false, nil
 }

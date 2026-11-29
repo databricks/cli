@@ -52,7 +52,7 @@ func TestSandboxRejectsUnsafeIDsBeforeRequests(t *testing.T) {
 		require.ErrorContains(t, err, "invalid sandbox ID")
 		_, err = api.update(t.Context(), id, nil, nil, nil)
 		require.ErrorContains(t, err, "invalid sandbox ID")
-		_, err = api.start(t.Context(), id)
+		_, _, err = api.start(t.Context(), id)
 		require.ErrorContains(t, err, "invalid sandbox ID")
 		_, err = api.stop(t.Context(), id)
 		require.ErrorContains(t, err, "invalid sandbox ID")
@@ -60,9 +60,8 @@ func TestSandboxRejectsUnsafeIDsBeforeRequests(t *testing.T) {
 	}
 }
 
-// Custom replies exercise creation uncertainty and provisioning cancellation,
-// which require control over in-flight requests rather than SDK serialization.
-func newCreateFaultAPI(t *testing.T, workspaceID string, handler http.HandlerFunc) *sandboxAPI {
+// Custom replies control in-flight failures and synchronous/asynchronous transitions.
+func newLifecycleFaultAPI(t *testing.T, workspaceID string, handler http.HandlerFunc) *sandboxAPI {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/databricks-config" {
@@ -88,7 +87,7 @@ func TestPublicSandboxCreateReadiness(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gets := 0
-			api := newCreateFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+			api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
 				state := "PENDING"
 				if r.Method == http.MethodGet {
 					gets++
@@ -117,7 +116,7 @@ func TestPublicSandboxCreateReadiness(t *testing.T) {
 func TestPublicSandboxCreateFailureIncludesGeneratedID(t *testing.T) {
 	var id string
 	calls := 0
-	api := newCreateFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+	api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		id = r.URL.Query().Get("sandbox_id")
 		w.WriteHeader(http.StatusConflict)
@@ -139,7 +138,7 @@ func TestPublicSandboxCancelledCreateIncludesRequestedID(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	var id string
-	api := newCreateFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+	api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
 		id = r.URL.Query().Get("sandbox_id")
 		cancel()
 		<-release
