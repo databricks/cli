@@ -120,7 +120,7 @@ func (s *schemaCreateScript) createSchema(t *testing.T) (*catalog.SchemaInfo, er
 	if s.currentUser != "" {
 		ctx = WithCurrentUser(ctx, s.currentUser)
 	}
-	_, remote, err := (*ResourceSchema)(nil).New(client).DoCreate(ctx, &SchemaState{
+	_, remote, err := createLikeDeploy[catalog.SchemaInfo](t, ctx, "schemas", client, &SchemaState{
 		CatalogName: "main", Name: "s",
 	})
 	return remote, err
@@ -137,7 +137,7 @@ func TestSchemaCreateRecoveryRejectsSchemaOfAnotherUser(t *testing.T) {
 		currentUser: testserver.TestUser.UserName,
 	}
 	_, err := s.createSchema(t)
-	require.EqualError(t, err, "schema main.s exists but was created by another user")
+	require.EqualError(t, err, "main.s exists but was created by another user")
 	requireStatus(t, err, 504)
 	assert.Equal(t, 1, s.createCount)
 }

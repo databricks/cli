@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 	"time"
 
@@ -77,12 +76,11 @@ func testRole(created time.Time) postgres.Role {
 	return postgres.Role{Name: testRoleName, RoleId: "owner", Parent: testRoleParent, CreateTime: sdktime.New(created)}
 }
 
-// createTestRole runs DoCreate with fast retries.
+// createTestRole creates a role as the deploy does, with fast retries.
 func createTestRole(t *testing.T, s *roleCreateScript, replaceExisting bool) (string, *PostgresRoleRemote, error) {
 	t.Helper()
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	r := (&ResourcePostgresRole{}).New(s.client())
-	return r.DoCreate(ctx, &PostgresRoleState{RoleId: "owner", Parent: testRoleParent, ReplaceExisting: &replaceExisting})
+	return createLikeDeploy[PostgresRoleRemote](t, ctx, "postgres_roles", s.client(), &PostgresRoleState{RoleId: "owner", Parent: testRoleParent, ReplaceExisting: &replaceExisting})
 }
 
 func TestPostgresRoleCreateUsesRoleCreatedDespiteError(t *testing.T) {
@@ -147,7 +145,7 @@ func TestPostgresRoleCreateDoesNotTakeOverOlderRole(t *testing.T) {
 	_, _, err := createTestRole(t, s, false)
 
 	require.ErrorContains(t, err, "The request could not be processed")
-	require.ErrorContains(t, err, "role "+testRoleName+" exists but was not created by this deployment")
+	require.ErrorContains(t, err, testRoleName+" exists but was not created by this deployment")
 	assert.Equal(t, 1, s.createCount)
 }
 
@@ -161,14 +159,14 @@ func TestPostgresRoleCreateFailsWhenRoleCannotBeRead(t *testing.T) {
 	assert.Equal(t, 1, s.getCount)
 }
 
-func TestPostgresRoleCreateLeavesReplaceToCallerRetry(t *testing.T) {
-	s := &roleCreateScript{t: t, creates: []any{roleInternalError}}
+func TestPostgresRoleCreateRepeatsReplaceWithoutReadingRole(t *testing.T) {
+	s := &roleCreateScript{t: t, creates: []any{roleInternalError, testRole(time.Now())}}
 
 	_, _, err := createTestRole(t, s, true)
 
-	// Marked safe to retry for DeploymentUnit.Create, without reading the role.
-	_, ok := errors.AsType[*RetrySafeError](err)
-	assert.True(t, ok, "want a RetrySafeError, got %v", err)
+	// A replace is safe to repeat, and a role found after one may predate it, so it is not read.
+	require.NoError(t, err)
+	assert.Equal(t, 2, s.createCount)
 	assert.Equal(t, 0, s.getCount)
 }
 

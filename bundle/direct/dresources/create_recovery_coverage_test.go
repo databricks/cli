@@ -1,7 +1,6 @@
 package dresources
 
 import (
-	"context"
 	"errors"
 	"io"
 	"math"
@@ -25,11 +24,12 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of two ways:
+// A resource recovers in one of two ways, both run by Adapter.Create:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
-//     with retrySafe and DeploymentUnit.Create repeats the request;
-//   - the bundle chooses its name and the API keeps it unique, so DoCreate calls recoverCreate,
-//     which looks the resource up by name and uses it if it was created after the first request.
+//     with retrySafe and the request is repeated;
+//   - the bundle chooses its name and the API keeps it unique, so the resource implements
+//     IDFromState (or FindID) and Creation, and the framework looks it up and uses it if it was
+//     created after the first request.
 //
 // Neither works for a resource whose id the backend assigns, unless the create request takes an
 // idempotency token, or for one whose read response has no create time: a resource found by name
@@ -156,21 +156,7 @@ func newFaultClient(t *testing.T) (*databricks.WorkspaceClient, *faultTransport)
 	return client, transport
 }
 
-// doCreateLikeApply calls DoCreate and, like DeploymentUnit.Create in bundle/direct/apply.go,
-// repeats it while IsRetrySafe. repeated reports whether it did.
-func doCreateLikeApply(ctx context.Context, adapter *Adapter, state any) (id string, repeated bool, err error) {
-	id, err = retry.With(ctx, func(ctx context.Context, err error) bool {
-		safe := IsRetrySafe(ctx, err)
-		repeated = repeated || safe
-		return safe
-	}, func() (string, error) {
-		id, _, err := adapter.DoCreate(ctx, state)
-		return id, err
-	})
-	return id, repeated, UnwrapRetrySafe(err)
-}
-
-// TestCreateRecoveryCoverage checks that every resource's DoCreate, run as the deploy runs it,
+// TestCreateRecoveryCoverage checks that every resource's create, run as the deploy runs it,
 // succeeds when its create request fails with a 504, both when the backend applied the request and
 // when it did not. A resource that cannot recover goes in createRecoveryOptOut with the reason.
 func TestCreateRecoveryCoverage(t *testing.T) {
@@ -211,7 +197,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NoError(t, err)
 					state := prepareTestState(t, resourceType, adapter, client)
 					transport.arm(failAt, applied)
-					id, repeated, err := doCreateLikeApply(ctx, adapter, state)
+					id, _, repeated, err := adapter.create(ctx, state)
 					require.NotNil(t, transport.injected, "DoCreate sent fewer mutating requests than on success")
 					require.Equal(t, createReq.withoutIDs(), transport.injected.withoutIDs(), "DoCreate sent other requests than on success")
 
@@ -221,7 +207,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 							"%s recovers from a failed %s %s or fails for another reason (%v); if it recovers, remove it from createRecoveryOptOut (%s)", resourceType, createReq.method, createReq.path, err, reason)
 						return
 					}
-					require.NoError(t, err, "%s does not recover from a failed %s %s; call recoverCreate in DoCreate, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
+					require.NoError(t, err, "%s does not recover from a failed %s %s; implement IDFromState (or FindID) and Creation, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
 					remote, err := adapter.DoRead(ctx, id)
 					require.NoError(t, err)
 					require.NotNil(t, remote)

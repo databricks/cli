@@ -32,7 +32,7 @@ func createTestPostgresCatalog(t *testing.T, created time.Time) (string, int, er
 	require.NoError(t, err)
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	id, _, err := (&ResourcePostgresCatalog{}).New(client).DoCreate(ctx, &PostgresCatalogState{CatalogId: "cat"})
+	id, _, err := createLikeDeploy[PostgresCatalogRemote](t, ctx, "postgres_catalogs", client, &PostgresCatalogState{CatalogId: "cat"})
 	return id, creates, err
 }
 
@@ -45,7 +45,7 @@ func TestPostgresCatalogCreateUsesCatalogCreatedDespiteError(t *testing.T) {
 
 func TestPostgresCatalogCreateRejectsCatalogThatPredatesRequest(t *testing.T) {
 	_, creates, err := createTestPostgresCatalog(t, time.Now().Add(-time.Hour))
-	require.ErrorContains(t, err, "catalog catalogs/cat exists but was not created by this deployment")
+	require.ErrorContains(t, err, "catalogs/cat exists but was not created by this deployment")
 	requireStatus(t, err, 500)
 	assert.Equal(t, 1, creates)
 }

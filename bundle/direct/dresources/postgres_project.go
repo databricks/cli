@@ -3,7 +3,6 @@ package dresources
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
@@ -122,10 +121,9 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 			ForceSendFields: nil,
 		},
 	}
-	start := time.Now()
 	waiter, err := r.client.Postgres.CreateProject(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return "", nil, err
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -143,65 +141,40 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 	return makePostgresProjectRemote(result), nil
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate. Repeating
-// the request without looking first fails with "already exists" when the failed request did create
-// the project, so look for it before repeating. Without a project_id there is no name to look up;
-// the API rejects such a request with 400 anyway.
-func (r *ResourcePostgresProject) recoverFailedCreate(ctx context.Context, req postgres.CreateProjectRequest, start time.Time, createErr error) (string, *PostgresProjectRemote, error) {
-	if req.ProjectId == "" {
-		return "", nil, createErr
+// IDFromState returns the resource name, which the bundle chooses (ProjectId under its parent) and
+// the API keeps unique. Without a ProjectId, the backend picks the name.
+func (*ResourcePostgresProject) IDFromState(config *PostgresProjectState) string {
+	if config.ProjectId == "" {
+		return ""
 	}
-
-	name := "projects/" + req.ProjectId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.Project, *PostgresProjectRemote]{
-		name:  "project " + name,
-		start: start,
-		get: func(ctx context.Context) (*postgres.Project, error) {
-			return r.client.Postgres.GetProject(ctx, postgres.GetProjectRequest{Name: name})
-		},
-		createTime:      func(found *postgres.Project) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
-		use: func(ctx context.Context, project *postgres.Project) (*PostgresProjectRemote, error) {
-			if err := r.waitDefaultBranchReady(ctx, project); err != nil {
-				return nil, err
-			}
-			return makePostgresProjectRemote(project), nil
-		},
-		create: func(ctx context.Context) (func() (*PostgresProjectRemote, error), error) {
-			waiter, err := r.client.Postgres.CreateProject(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			return func() (*PostgresProjectRemote, error) { return r.waitCreated(ctx, waiter) }, nil
-		},
-	}, createErr)
-	if err != nil {
-		return "", nil, err
-	}
-	return remote.Name, remote, nil
+	return "projects/" + config.ProjectId
 }
 
-// waitDefaultBranchReady stands in for the create operation that a recovered project's failed
-// request would have waited for: dependent resources are created on the default branch, so wait
-// for it to leave INIT. The project is ours either way, so a wait that ends early, or a default
-// branch that cannot be read, only warns: state still records the project, and the next deploy
-// does not fail with "already exists".
-func (r *ResourcePostgresProject) waitDefaultBranchReady(ctx context.Context, project *postgres.Project) error {
-	if project.Status == nil || project.Status.DefaultBranch == "" {
-		return nil
+// Creation reads the create time from the remote state.
+func (*ResourcePostgresProject) Creation(_ context.Context, _ string, remote *PostgresProjectRemote) (Creation, error) {
+	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
+}
+
+// UseFound stands in for the create operation that DoCreate waits on, which a project found after a
+// failed create request does not have: dependent resources are created on the default branch, so
+// wait for it to leave INIT. The project is ours either way, so a wait that ends early, or a
+// default branch that cannot be read, only warns: state still records the project, and the next
+// deploy does not fail with "already exists".
+func (r *ResourcePostgresProject) UseFound(ctx context.Context, _ string, _ *PostgresProjectState, remote *PostgresProjectRemote) (*PostgresProjectRemote, error) {
+	if remote.Status == nil || remote.Status.DefaultBranch == "" {
+		return nil, nil
 	}
-	name := project.Status.DefaultBranch
+	name := remote.Status.DefaultBranch
 	branch, err := readBranch(ctx, r.client, name)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 		log.Warnf(ctx, "waiting for branch %s to become ready: %s", name, err)
-		return nil
+		return nil, nil
 	}
 	_, err = waitBranchReady(ctx, r.client, branch)
-	return err
+	return nil, err
 }
 
 // The default endpoint settings carry the same suspension oneof as an endpoint does;

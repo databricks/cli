@@ -128,10 +128,13 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 		ReplaceExisting: config.ReplaceExisting != nil && *config.ReplaceExisting,
 		ForceSendFields: nil,
 	}
-	start := time.Now()
 	waiter, err := r.client.Postgres.CreateBranch(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		if req.ReplaceExisting {
+			// A resource found after a replace may predate it, and repeating a replace is safe.
+			return "", nil, retrySafe(err)
+		}
+		return "", nil, err
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -157,38 +160,18 @@ var (
 	branchReadyPollInterval = 5 * time.Second
 )
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req postgres.CreateBranchRequest, start time.Time, createErr error) (string, *PostgresBranchRemote, error) {
-	// A branch found after a replace may predate it, and repeating a replace is safe.
-	if req.ReplaceExisting {
-		return "", nil, retrySafe(createErr)
+// IDFromState returns the resource name, which the bundle chooses (BranchId under its parent) and
+// the API keeps unique. Without a BranchId, the backend picks the name.
+func (*ResourcePostgresBranch) IDFromState(config *PostgresBranchState) string {
+	if config.BranchId == "" {
+		return ""
 	}
+	return config.Parent + "/branches/" + config.BranchId
+}
 
-	name := req.Parent + "/branches/" + req.BranchId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.Branch, *PostgresBranchRemote]{
-		name:  "branch " + name,
-		start: start,
-		get: func(ctx context.Context) (*postgres.Branch, error) {
-			return r.client.Postgres.GetBranch(ctx, postgres.GetBranchRequest{Name: name})
-		},
-		createTime:      func(found *postgres.Branch) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
-		use: func(ctx context.Context, branch *postgres.Branch) (*PostgresBranchRemote, error) {
-			return r.useRecoveredBranch(ctx, branch, createErr)
-		},
-		create: func(ctx context.Context) (func() (*PostgresBranchRemote, error), error) {
-			waiter, err := r.client.Postgres.CreateBranch(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			return func() (*PostgresBranchRemote, error) { return r.waitCreated(ctx, waiter) }, nil
-		},
-	}, createErr)
-	if err != nil {
-		return "", nil, err
-	}
-	return remote.Name, remote, nil
+// Creation reads the create time from the remote state.
+func (*ResourcePostgresBranch) Creation(_ context.Context, _ string, remote *PostgresBranchRemote) (Creation, error) {
+	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
 }
 
 func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name string) (*postgres.Branch, error) {
@@ -197,21 +180,24 @@ func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name st
 	})
 }
 
-// useRecoveredBranch returns the branch recoverFailedCreate found, once it is READY.
+// UseFound waits for a branch found after a failed create request to become READY, as the create
+// operation DoCreate waits on does for a branch it creates.
 //
-// The wait is inline rather than in WaitAfterCreate, like the wait for the create operation on the
-// success path: a WaitAfterCreate would read every created branch once more. Once the branch is
-// known to be ours, it is returned even when the wait ends early, so that state records it and the
-// next deploy does not fail with ALREADY_EXISTS.
-func (r *ResourcePostgresBranch) useRecoveredBranch(ctx context.Context, branch *postgres.Branch, createErr error) (*PostgresBranchRemote, error) {
-	branch, err := waitBranchReady(ctx, r.client, branch)
+// Once the branch is known to be ours, it is returned even when the wait ends early, so that state
+// records it and the next deploy does not fail with ALREADY_EXISTS.
+func (r *ResourcePostgresBranch) UseFound(ctx context.Context, id string, _ *PostgresBranchState, remote *PostgresBranchRemote) (*PostgresBranchRemote, error) {
+	branch, err := waitBranchReady(ctx, r.client, &postgres.Branch{Name: id, Status: remote.Status})
 	if err != nil {
 		return nil, err
 	}
 
 	// Other states, such as DELETED or ARCHIVED, will not become READY.
 	if state := branchState(branch); state != postgres.BranchStatusStateReady && state != postgres.BranchStatusStateInit {
-		return nil, fmt.Errorf("%w; branch %s exists in state %q", createErr, branch.Name, state)
+		return nil, fmt.Errorf("branch %s exists in state %q", id, state)
+	}
+	if branch.Status == remote.Status {
+		// Not read again: the branch was not initializing.
+		return nil, nil
 	}
 	return makePostgresBranchRemote(branch), nil
 }

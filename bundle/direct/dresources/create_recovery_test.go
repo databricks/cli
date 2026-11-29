@@ -80,12 +80,23 @@ func testFeature(created time.Time) ml.Feature {
 	return ml.Feature{FullName: testFeatureName, Description: "d", CreatedAt: sdktime.New(created)}
 }
 
-// createTestFeature runs DoCreate with fast retries.
+// createLikeDeploy creates a resource of resourceType from state as the deploy does (see
+// Adapter.Create): it repeats a retrySafe create and recovers from a create request whose outcome
+// is unknown.
+func createLikeDeploy[R any](t *testing.T, ctx context.Context, resourceType string, client *databricks.WorkspaceClient, state any) (string, *R, error) {
+	t.Helper()
+	adapter, err := NewAdapter(SupportedResources[resourceType], resourceType, client)
+	require.NoError(t, err)
+	id, remote, err := adapter.Create(ctx, state)
+	typed, _ := remote.(*R)
+	return id, typed, err
+}
+
+// createTestFeature creates a feature as the deploy does, with fast retries.
 func createTestFeature(t *testing.T, s *featureCreateScript, ctx context.Context) (string, *ml.Feature, error) {
 	t.Helper()
 	ctx = env.Set(ctx, retry.IntervalMsVariable, "1")
-	r := (&ResourceFeature{}).New(s.client())
-	return r.DoCreate(ctx, &ml.Feature{FullName: testFeatureName, Description: "d"})
+	return createLikeDeploy[ml.Feature](t, ctx, "features", s.client(), &ml.Feature{FullName: testFeatureName, Description: "d"})
 }
 
 func TestCreateRecoveryUsesResourceCreatedDespiteTimeout(t *testing.T) {
@@ -102,7 +113,7 @@ func TestCreateRecoveryRejectsResourceThatPredatesRequest(t *testing.T) {
 	_, _, err := createTestFeature(t, s, t.Context())
 	// The 504 has an empty message, so nothing follows the explanation; the bundle error output
 	// appends the status code and details from the wrapped error.
-	require.EqualError(t, err, "feature main.default.feat exists but was not created by this deployment")
+	require.EqualError(t, err, "main.default.feat exists but was not created by this deployment")
 	requireStatus(t, err, 504)
 }
 
@@ -116,14 +127,14 @@ func TestCreateRecoveryKeepsCreateErrorMessage(t *testing.T) {
 	timeout := featureError(504, "DEADLINE_EXCEEDED", "The request timed out.")
 	s := &featureCreateScript{t: t, creates: []any{timeout}, gets: []any{testFeature(time.Now().Add(-time.Hour))}}
 	_, _, err := createTestFeature(t, s, t.Context())
-	require.EqualError(t, err, "feature main.default.feat exists but was not created by this deployment: The request timed out.")
+	require.EqualError(t, err, "main.default.feat exists but was not created by this deployment: The request timed out.")
 	requireStatus(t, err, 504)
 }
 
 func TestCreateRecoveryRejectsResourceWithoutCreateTime(t *testing.T) {
 	s := &featureCreateScript{t: t, creates: []any{featureTimeout}, gets: []any{ml.Feature{FullName: testFeatureName}}}
 	_, _, err := createTestFeature(t, s, t.Context())
-	require.EqualError(t, err, "feature main.default.feat exists but has no create time, so it is not known to be created by this deployment")
+	require.EqualError(t, err, "main.default.feat exists but has no create time, so it is not known to be created by this deployment")
 	requireStatus(t, err, 504)
 }
 
