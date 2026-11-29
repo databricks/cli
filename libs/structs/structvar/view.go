@@ -25,12 +25,12 @@ const (
 // View is a read-only view of a typed value with its references and locations, as the
 // configuration tree they describe.
 //
-// Presence is decided by the value and ForceSendFields only, never by locations: a
-// value is present if it is not zero, is listed in its struct's ForceSendFields, holds
+// A value is present if it is not zero, is listed in its struct's ForceSendFields, holds
 // a pure reference, or is behind a pointer, a map value or a slice element. Decoding
-// records an explicitly written zero value in ForceSendFields, so it stays present.
-// Unlike libs/dyn, a written zero value in a struct without ForceSendFields (e.g.
-// `level: ""` of a permission) and an empty struct value (e.g. `presets: {}`) are absent.
+// records an explicitly written zero value in ForceSendFields, so it stays present. A
+// written zero that ForceSendFields cannot record (e.g. `enabled: false` of a job queue,
+// `presets: {}`) is present only in a [View.Written] or [View.WrittenAll] view, which
+// also consult locations.
 //
 // The zero View is invalid and represents an absent value.
 type View struct {
