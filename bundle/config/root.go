@@ -136,7 +136,10 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	}
 
 	// Rewrite configuration tree where necessary.
-	node = rewriteShorthands(node)
+	node, err = rewriteShorthands(node)
+	if err != nil {
+		return nil, diag.Errorf("failed to rewrite %s: %v", path, err)
+	}
 
 	var r Root
 	sv, diags, err := structvar.DecodeYAMLNode(path, node, &r, nil)
@@ -455,14 +458,19 @@ func withMappingValue(node *yaml.Node, key string, value *yaml.Node) *yaml.Node 
 // rewriteShorthands performs lightweight rewriting of the configuration tree where we
 // allow users to write a shorthand and must rewrite to the full form: the value of a
 // variable in a target. It returns the rewritten tree, sharing what it did not change.
-func rewriteShorthands(root *yaml.Node) *yaml.Node {
+// Like the rewrite of the dynamic configuration it replaced, it rejects targets or a
+// target's variables written as a scalar.
+func rewriteShorthands(root *yaml.Node) (*yaml.Node, error) {
 	top := effectiveMapping(root)
 	if top == nil {
-		return root
+		return root, nil
+	}
+	if err := expectContainer(mappingValue(top, "targets")); err != nil {
+		return nil, err
 	}
 	targets := effectiveMapping(mappingValue(top, "targets"))
 	if targets == nil {
-		return root
+		return root, nil
 	}
 
 	// For each target, rewrite the variables block.
@@ -471,6 +479,9 @@ func rewriteShorthands(root *yaml.Node) *yaml.Node {
 		target := effectiveMapping(targets.Content[i])
 		if target == nil {
 			continue
+		}
+		if err := expectContainer(mappingValue(target, "variables")); err != nil {
+			return nil, err
 		}
 		variables := effectiveMapping(mappingValue(target, "variables"))
 		if variables == nil {
@@ -513,9 +524,31 @@ func rewriteShorthands(root *yaml.Node) *yaml.Node {
 		changed = true
 	}
 	if !changed {
-		return root
+		return root, nil
 	}
-	return withMappingValue(top, "targets", targets)
+	return withMappingValue(top, "targets", targets), nil
+}
+
+// scalarKinds names the kinds of YAML scalars as the configuration names them.
+var scalarKinds = map[string]string{
+	"!!str":       "string",
+	"!!bool":      "bool",
+	"!!int":       "int",
+	"!!float":     "float",
+	"!!timestamp": "time",
+}
+
+// expectContainer returns an error if node (following aliases) is a scalar other than null.
+func expectContainer(node *yaml.Node) error {
+	node = dealias(node)
+	if node == nil || node.Kind != yaml.ScalarNode {
+		return nil
+	}
+	kind, ok := scalarKinds[node.ShortTag()]
+	if !ok {
+		return nil
+	}
+	return fmt.Errorf("expected a map or sequence, found %s", kind)
 }
 
 // isShorthandScalar reports whether the scalar is a string, bool, int or float, the kinds a
@@ -752,13 +785,6 @@ func (r *Root) GetResourceConfig(path string) (any, error) {
 	}
 
 	return typedConfigPtr.Interface(), nil
-}
-
-// IsEmptyAt reports whether the map or slice at path was written as empty ({} or []): a
-// typed value cannot tell it from an unset one. It says nothing about a value that has
-// been filled in since: check that it is still empty.
-func (r Root) IsEmptyAt(path *structpath.PathNode) bool {
-	return r.locations.Sub(path).IsEmpty()
 }
 
 // IsReferenceAt is [Root.IsReference] for a path node.

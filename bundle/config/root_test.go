@@ -308,25 +308,17 @@ func TestSetReferenceAtPointerField(t *testing.T) {
 	assert.Equal(t, "${var.t}", s)
 }
 
-func TestRootEmpties(t *testing.T) {
-	r, diags := LoadFromBytes("databricks.yml", []byte(`
-resources:
-  jobs:
-    j:
-      name: x
-      permissions: []
-      tags: {}
-    k:
-      name: y
-`))
-	require.False(t, diags.HasError(), diags)
-
-	empty := func(name, field string) bool {
-		return r.IsEmptyAt(structpath.NewPath(nil, "resources", "jobs", name, field))
+func TestLoadRejectsScalarTargets(t *testing.T) {
+	for _, yml := range []string{
+		"targets: false\n",
+		"targets:\n  dev:\n    variables: 5\n",
+	} {
+		_, diags := LoadFromBytes("databricks.yml", []byte(yml))
+		require.True(t, diags.HasError(), yml)
+		assert.Contains(t, diags.Error().Error(), "failed to rewrite databricks.yml: expected a map or sequence, found ")
 	}
-	assert.True(t, empty("j", "permissions"))
-	assert.True(t, empty("j", "tags"))
-	assert.False(t, empty("k", "permissions"))
-	assert.Empty(t, r.Resources.Jobs["j"].Permissions)
-	assert.Empty(t, r.Resources.Jobs["k"].Permissions)
+	for _, yml := range []string{"targets: null\n", "targets:\n  dev:\n    variables: null\n"} {
+		_, diags := LoadFromBytes("databricks.yml", []byte(yml))
+		assert.False(t, diags.HasError(), yml)
+	}
 }
