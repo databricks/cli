@@ -507,7 +507,7 @@ func (d *decoder) decodeStruct(dst reflect.Value, src source, path *structpath.P
 	return n, true, nil
 }
 
-// isZeroValue mirrors dyn.Value.IsZero for the decoded value: nil, an empty map or
+// isZeroValue reports whether the decoded value is zero: nil, an empty map or
 // sequence, or a zero scalar (a pure reference is not zero).
 func (n *dnode) isZeroValue(v reflect.Value) bool {
 	switch n.kind {
