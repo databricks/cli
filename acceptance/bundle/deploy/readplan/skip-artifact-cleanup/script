@@ -1,0 +1,28 @@
+# With skip_artifact_cleanup, deploy --plan does not empty the upload directory, so
+# files from earlier deploys stay. A file the configuration names directly is not the
+# bundle's to upload, and a planned file the bundle uploaded earlier may still be there.
+trap "rm -fr target" EXIT
+mkdir target
+cp jars/app-1.0.jar target/
+$CLI bundle deploy > LOG.deploy 2>&1
+rm "$OUT_REQUESTS"
+
+title "A changed job: plan against app-1.0.jar, then replace it with app-1.1.jar"
+update_file.py databricks.yml "name: skip-artifact-cleanup-job" "name: skip-artifact-cleanup-job-renamed"
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+rm target/app-1.0.jar
+cp jars/app-1.1.jar target/
+trace $CLI bundle deploy --plan tmp.plan.json
+
+title "The upload directory is not emptied, and the job keeps the planned jar"
+trace print_requests.py --keep //workspace/delete //.internal/ | jq -c '[.method, .path, .body.path]'
+trace print_requests.py //api/2.2/jobs/reset | jq -c '.body.new_settings.tasks[].libraries[].jar'
+
+title "A planned jar that was never uploaded still fails before anything changes"
+rm target/app-1.1.jar
+cp jars/app-1.2.jar target/
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+rm target/app-1.2.jar
+cp jars/app-1.1.jar target/
+errcode trace $CLI bundle deploy --plan tmp.plan.json
+trace print_requests.py //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'

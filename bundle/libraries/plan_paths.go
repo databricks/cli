@@ -3,9 +3,12 @@ package libraries
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,7 +29,9 @@ import (
 // environment dependencies on a dynamic_version wheel). The upload step empties the
 // remote directory first, so a referenced file that is not uploaded is lost. If a file
 // the bundle itself uploads for a resource (see planUploadReferences) has no local
-// counterpart, it returns an error, before anything is cleaned up or uploaded.
+// counterpart, it returns an error, before anything is cleaned up or uploaded. With
+// skip_artifact_cleanup an earlier deploy may have left the file in the upload
+// directory, so a missing file is looked up there first.
 func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) ([]string, error) {
 	paths, err := LocalLibraryPaths(ctx, b)
 	if err != nil {
@@ -35,7 +40,7 @@ func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deploypl
 
 	// Without an upload path there is nothing to compare with; the upload step
 	// reports the same error if anything needs uploading.
-	_, uploadPath, diags := GetFilerForLibraries(ctx, b)
+	uploadFiler, uploadPath, diags := GetFilerForLibraries(ctx, b)
 	if diags.HasError() {
 		return paths, nil
 	}
@@ -47,7 +52,7 @@ func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deploypl
 	// Artifact cleanup empties the upload directory, so unchanged resources lose their
 	// files too unless they are uploaded again.
 	skipCleanup := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.SkipArtifactCleanup)
-	required, optional := planUploadReferences(plan, uploadPath, !skipCleanup, newUploadOwners(b))
+	required, optional := planUploadReferences(plan, uploadPath, !skipCleanup, newUploadOwners(ctx, b, uploadPath))
 	var missing []string
 	for _, name := range slices.Concat(required, optional) {
 		if !have[name] {
@@ -74,6 +79,18 @@ func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deploypl
 			notFound = append(notFound, name)
 		}
 	}
+	if skipCleanup && len(notFound) > 0 {
+		var stillMissing []string
+		for _, name := range notFound {
+			_, err := uploadFiler.Stat(ctx, name)
+			if errors.Is(err, fs.ErrNotExist) {
+				stillMissing = append(stillMissing, name)
+			} else if err != nil {
+				return nil, fmt.Errorf("checking %s in %s: %w", name, uploadPath, err)
+			}
+		}
+		notFound = stillMissing
+	}
 	if len(notFound) > 0 {
 		return nil, fmt.Errorf("the plan references %s, which no local file provides; the local files changed since the plan was created or the plan comes from another checkout, run 'bundle plan' again", strings.Join(notFound, ", "))
 	}
@@ -87,12 +104,13 @@ func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deploypl
 //
 // Required are the files the bundle itself uploads for a resource, as owners tells:
 //   - in the planned state of a resource the plan creates or updates, a reference
-//     anywhere to an artifact's output, or a value that is exactly the uploaded path of
-//     one of the resource's own local libraries, at the field where the configuration
-//     declares that library;
-//   - if requireUnchanged is set, the same library values in the remote state of a
-//     resource the plan leaves unchanged (its entry carries no planned state), because
-//     artifact cleanup deletes them too.
+//     anywhere to a file an artifact produced, a value that is exactly the uploaded path
+//     of one of the resource's own local libraries at the field (and task) where the
+//     configuration declares it, or the wheels a python_wheel_wrapper notebook installs
+//     when the resource runs that notebook;
+//   - if requireUnchanged is set, the same library and notebook references in the
+//     remote state of a resource the plan leaves unchanged (its entry carries no planned
+//     state), because artifact cleanup deletes them too.
 //
 // Optional are all other references, which can name files the bundle does not
 // produce: a path the configuration names directly, or the output of a job. Files that
@@ -129,6 +147,17 @@ func planUploadReferences(plan *deployplan.Plan, uploadPath string, requireUncha
 			undeclared = remoteOnlyUploadNames(entry.Changes, uploadPath)
 		}
 		forEachField(v, "", func(key, s string) {
+			// The wheel wrapper moves a task's wheels into a generated notebook, which
+			// deploy --plan syncs as "bundle plan" wrote it.
+			if strings.HasSuffix(key, "notebook_task.notebook_path") {
+				for _, name := range owners.wrapperWheels[s] {
+					if !fromRemote || requireUnchanged {
+						requiredNames[name] = true
+					} else {
+						optionalNames[name] = true
+					}
+				}
+			}
 			for _, name := range uploadNamesIn(s, uploadPath) {
 				ownLibrary := isUploadPathValue(s, uploadPath, name) && owners.isLibraryOf(resourceKey, key, name)
 				switch {
@@ -178,69 +207,195 @@ func remoteOnlyUploadNames(changes deployplan.Changes, uploadPath string) map[st
 	return names
 }
 
-// uploadOwners holds the base name patterns (paths or globs) of the local files the
-// bundle uploads: for local libraries per resource ("resources.jobs.my_job") and field
-// ("tasks.libraries.whl", without list indices), and for artifact outputs.
+// uploadOwners describes the local files the bundle uploads:
+//   - libraries: the base name patterns (paths or globs) of each resource's local
+//     libraries, per resource ("resources.jobs.my_job") and field location (see
+//     locationOf);
+//   - artifactFiles: the base names of the files the artifacts produced, including the
+//     patched copies of dynamic_version wheels left in the local cache;
+//   - wrapperWheels: per remote path of a python_wheel_wrapper notebook, the base names
+//     of the wheels in the upload directory that the local copy of the notebook installs.
 type uploadOwners struct {
-	libraries map[string]map[string][]string
-	artifacts []string
+	libraries     map[string]map[string][]string
+	artifactFiles map[string]bool
+	wrapperWheels map[string][]string
 }
 
-func newUploadOwners(b *bundle.Bundle) uploadOwners {
-	owners := uploadOwners{libraries: make(map[string]map[string][]string)}
-	libs, err := collectLocalLibraries(b)
-	if err != nil {
-		return owners
+func newUploadOwners(ctx context.Context, b *bundle.Bundle, uploadPath string) uploadOwners {
+	owners := uploadOwners{
+		libraries:     make(map[string]map[string][]string),
+		artifactFiles: make(map[string]bool),
+		wrapperWheels: make(map[string][]string),
 	}
-	for _, source := range slices.Sorted(maps.Keys(libs)) {
-		pattern := filepath.Base(source)
-		for _, loc := range libs[source] {
-			p := loc.configPath
-			switch {
-			case len(p) >= 1 && p[0].Key() == "artifacts":
-				owners.artifacts = append(owners.artifacts, pattern)
-			case len(p) >= 4 && p[0].Key() == "resources":
+	if libs, err := collectLocalLibraries(b); err == nil {
+		root := b.Config.Value()
+		for _, source := range slices.Sorted(maps.Keys(libs)) {
+			pattern := filepath.Base(source)
+			for _, loc := range libs[source] {
+				p := loc.configPath
+				if len(p) < 4 || p[0].Key() != "resources" {
+					continue
+				}
 				key := "resources." + p[1].Key() + "." + p[2].Key()
 				if owners.libraries[key] == nil {
 					owners.libraries[key] = make(map[string][]string)
 				}
-				field := fieldPath(p[3:])
+				field := configLocation(root, p[:3], p[3:])
 				owners.libraries[key][field] = append(owners.libraries[key][field], pattern)
+			}
+		}
+	}
+
+	cacheDir, _ := b.LocalStateDir(ctx)
+	for _, artifactName := range slices.Sorted(maps.Keys(b.Config.Artifacts)) {
+		artifact := b.Config.Artifacts[artifactName]
+		if artifact == nil {
+			continue
+		}
+		for _, f := range artifact.Files {
+			matches, _ := filepath.Glob(f.Source)
+			for _, m := range matches {
+				for _, form := range uploadNameForms(filepath.Base(m)) {
+					owners.artifactFiles[form] = true
+				}
+			}
+		}
+		for _, m := range cachedPatchedWheels(cacheDir, artifactName) {
+			for _, form := range uploadNameForms(filepath.Base(m)) {
+				owners.artifactFiles[form] = true
+			}
+		}
+	}
+
+	// The wrapper writes its notebooks to the internal directory and points the task at
+	// their synced paths (see trampoline.generateNotebookWrapper). File sync uploads them
+	// only from under the sync root.
+	if cacheDir != "" {
+		internalDir := filepath.Join(cacheDir, bundle.InternalDirName)
+		rel, err := filepath.Rel(b.SyncRootPath, internalDir)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			remoteDir := path.Join(b.Config.Workspace.FilePath, filepath.ToSlash(rel))
+			entries, _ := os.ReadDir(internalDir)
+			for _, e := range entries {
+				name := e.Name()
+				if e.IsDir() || !strings.HasPrefix(name, "notebook_") || !strings.HasSuffix(name, ".py") {
+					continue
+				}
+				content, err := os.ReadFile(filepath.Join(internalDir, name))
+				if err != nil {
+					continue
+				}
+				remote := path.Join(remoteDir, strings.TrimSuffix(name, ".py"))
+				owners.wrapperWheels[remote] = pipInstallUploads(string(content), uploadPath)
 			}
 		}
 	}
 	return owners
 }
 
-func (o uploadOwners) isLibraryOf(resourceKey, field, name string) bool {
-	return matchesUploadName(o.libraries[resourceKey][field], name)
-}
-
-// fieldPath joins the keys of p with dots, leaving out list indices.
-func fieldPath(p dyn.Path) string {
-	var keys []string
-	for _, c := range p {
-		if k := c.Key(); k != "" {
-			keys = append(keys, k)
+// pipInstallUploads returns the upload names in the "%pip install" lines of a wrapper
+// notebook. Its other lines, such as the task's parameters, are not the bundle's uploads.
+func pipInstallUploads(content, uploadPath string) []string {
+	var names []string
+	for line := range strings.SplitSeq(content, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "%pip install") {
+			names = append(names, uploadNamesIn(line, uploadPath)...)
 		}
 	}
-	return strings.Join(keys, ".")
+	return names
 }
 
+// cachedPatchedWheels returns the patched wheels in the local cache of the named
+// artifact (see patchwheel.CacheDir), for any distribution.
+func cachedPatchedWheels(cacheDir, artifactName string) []string {
+	if cacheDir == "" {
+		return nil
+	}
+	parent := filepath.Dir(patchwheel.CacheDir(cacheDir, artifactName, ""))
+	prefix := filepath.Base(patchwheel.CacheDir(cacheDir, artifactName, ""))
+	dirs, _ := os.ReadDir(parent)
+	var wheels []string
+	for _, d := range dirs {
+		if !d.IsDir() || !strings.HasPrefix(d.Name(), prefix) {
+			continue
+		}
+		files, _ := os.ReadDir(filepath.Join(parent, d.Name()))
+		for _, f := range files {
+			if !f.IsDir() && strings.HasSuffix(f.Name(), ".whl") {
+				wheels = append(wheels, filepath.Join(parent, d.Name(), f.Name()))
+			}
+		}
+	}
+	return wheels
+}
+
+func (o uploadOwners) isLibraryOf(resourceKey, location, name string) bool {
+	return matchesUploadName(o.libraries[resourceKey][location], name)
+}
+
+// isArtifactOutput reports whether name is a file an artifact produced, or the patched
+// copy of one ("pkg-1.0+<n>-..." for "pkg-1.0-...").
 func (o uploadOwners) isArtifactOutput(name string) bool {
-	return matchesUploadName(o.artifacts, name)
+	for _, c := range uploadNameForms(name) {
+		if o.artifactFiles[c] {
+			return true
+		}
+	}
+	return false
+}
+
+// List elements that carry one of these keys are identified by it rather than by their
+// position, so that a location in the configuration and in a resource's state agree.
+var listElementKeys = []string{"task_key", "environment_key"}
+
+// configLocation returns the location of the configuration value at prefix+rel in
+// the form forEachField reports for a resource's state (see locationOf).
+func configLocation(root dyn.Value, prefix, rel dyn.Path) string {
+	var parts []string
+	current := slices.Clone(prefix)
+	for _, c := range rel {
+		current = append(current, c)
+		if k := c.Key(); k != "" {
+			parts = append(parts, k)
+			continue
+		}
+		v, err := dyn.GetByPath(root, current)
+		if err != nil {
+			continue
+		}
+		if id := elementID(v.AsAny()); id != "" && len(parts) > 0 {
+			parts[len(parts)-1] += "[" + id + "]"
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+// elementID returns the identifying key of a list element (see listElementKeys).
+func elementID(v any) string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return ""
+	}
+	for _, k := range listElementKeys {
+		if s, ok := m[k].(string); ok && s != "" {
+			return k + "=" + s
+		}
+	}
+	return ""
 }
 
 // matchesUploadName reports whether name is a file one of the patterns matches, or the
 // patched copy of one ("pkg-1.0+<n>-..." for "pkg-1.0-...").
 func matchesUploadName(patterns []string, name string) bool {
-	candidates := []string{name}
-	if parts := strings.SplitN(name, "-", 3); len(parts) == 3 && strings.HasSuffix(name, ".whl") {
-		if version, _, ok := strings.Cut(parts[1], "+"); ok {
-			candidates = append(candidates, parts[0]+"-"+version+"-"+parts[2])
-		}
-	}
+	candidates := uploadNameForms(name)
 	for _, pattern := range patterns {
+		// A literal wheel name matches its patched copy, whose local version replaces
+		// any the wheel had ("pkg-1.0+cpu-..." is patched to "pkg-1.0+<n>-...").
+		if !strings.ContainsAny(pattern, "*?[") {
+			if forms := uploadNameForms(pattern); len(forms) > 1 && slices.Contains(candidates, forms[1]) {
+				return true
+			}
+		}
 		for _, c := range candidates {
 			if ok, _ := filepath.Match(pattern, c); ok {
 				return true
@@ -248,6 +403,18 @@ func matchesUploadName(patterns []string, name string) bool {
 		}
 	}
 	return false
+}
+
+// uploadNameForms returns name and, for a wheel with a local version ("pkg-1.0+<n>-..."),
+// its name without one ("pkg-1.0-...").
+func uploadNameForms(name string) []string {
+	forms := []string{name}
+	if parts := strings.SplitN(name, "-", 3); len(parts) == 3 && strings.HasSuffix(name, ".whl") {
+		if version, _, ok := strings.Cut(parts[1], "+"); ok {
+			forms = append(forms, parts[0]+"-"+version+"-"+parts[2])
+		}
+	}
+	return forms
 }
 
 // isUploadPathValue reports whether s is exactly the uploaded path of name, optionally
@@ -258,7 +425,7 @@ func isUploadPathValue(s, uploadPath, name string) bool {
 }
 
 // uploadNamesIn returns the base names of the files directly under uploadPath that s
-// mentions, without pip extras ("[train]") or anything after the path.
+// mentions, without pip extras ("[train]", "[a,b]") or anything after the path.
 func uploadNamesIn(s, uploadPath string) []string {
 	prefix := uploadPath + "/"
 	var names []string
@@ -268,16 +435,29 @@ func uploadNamesIn(s, uploadPath string) []string {
 			return names
 		}
 		s = s[i+len(prefix):]
-		end := strings.IndexAny(s, " \t\r\n\"'`,;()")
-		name := s
-		if end >= 0 {
-			name = s[:end]
-		}
+		name := s[:uploadNameEnd(s)]
 		name, _ = patchwheel.SplitWheelExtras(name)
 		if name != "" && !strings.Contains(name, "/") {
 			names = append(names, name)
 		}
 	}
+}
+
+// uploadNameEnd returns the length of the path at the start of s: up to a separator,
+// keeping a bracketed pip extras list such as "[a,b]" together.
+func uploadNameEnd(s string) int {
+	inBrackets := false
+	for i, r := range s {
+		switch {
+		case r == '[':
+			inBrackets = true
+		case r == ']':
+			inBrackets = false
+		case !inBrackets && strings.ContainsRune(" \t\r\n\"'`,;()", r):
+			return i
+		}
+	}
+	return len(s)
 }
 
 // hasPatchedName reports whether one of names could be the patched name of the wheel
@@ -312,15 +492,21 @@ func jsonValue(v any) any {
 	return out
 }
 
-// forEachField calls fn for every string in v with its field path: the map keys
-// leading to it joined with dots, without list indices.
+// forEachField calls fn for every string in v with its location: the map keys leading
+// to it joined with dots, where a list element that carries a task_key or
+// environment_key is marked with it ("tasks[task_key=main].libraries.whl") and other
+// list indices are left out.
 func forEachField(v any, path string, fn func(path, s string)) {
 	switch v := v.(type) {
 	case string:
 		fn(path, v)
 	case []any:
 		for _, x := range v {
-			forEachField(x, path, fn)
+			p := path
+			if id := elementID(x); id != "" {
+				p += "[" + id + "]"
+			}
+			forEachField(x, p, fn)
 		}
 	case map[string]any:
 		for k, x := range v {
@@ -352,10 +538,7 @@ func localUploadCandidates(ctx context.Context, b *bundle.Bundle, names []string
 	cacheDir, _ := b.LocalStateDir(ctx)
 	for _, artifactName := range slices.Sorted(maps.Keys(b.Config.Artifacts)) {
 		// Patched wheels left by "bundle plan" are exactly what it planned to upload.
-		if cacheDir != "" {
-			cached, _ := filepath.Glob(filepath.Join(patchwheel.CacheDir(cacheDir, artifactName, "*"), "*.whl"))
-			files = append(files, cached...)
-		}
+		files = append(files, cachedPatchedWheels(cacheDir, artifactName)...)
 	}
 	for _, artifactName := range slices.Sorted(maps.Keys(b.Config.Artifacts)) {
 		artifact := b.Config.Artifacts[artifactName]

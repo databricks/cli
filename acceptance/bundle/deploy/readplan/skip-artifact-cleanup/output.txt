@@ -1,0 +1,30 @@
+
+=== A changed job: plan against app-1.0.jar, then replace it with app-1.1.jar
+
+>>> [CLI] bundle deploy --plan tmp.plan.json
+Uploading target/app-1.1.jar...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/files...
+Updated jobs.my_job
+Files: 5 uploaded, 1 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== The upload directory is not emptied, and the job keeps the planned jar
+
+>>> print_requests.py --keep //workspace/delete //.internal/
+["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/artifacts/.internal/app-1.1.jar",null]
+["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/files/target/app-1.0.jar"]
+["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/state/deploy.lock"]
+
+>>> print_requests.py //api/2.2/jobs/reset
+"/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/artifacts/.internal/app-1.0.jar"
+"/Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/artifacts/.internal/shared.jar"
+
+=== A planned jar that was never uploaded still fails before anything changes
+
+>>> [CLI] bundle deploy --plan tmp.plan.json
+Error: the plan references app-1.2.jar, which no local file provides; the local files changed since the plan was created or the plan comes from another checkout, run 'bundle plan' again
+
+
+Exit code: 1
+
+>>> print_requests.py //.internal/ //api/2.2/jobs

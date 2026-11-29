@@ -1,0 +1,27 @@
+# With python_wheel_wrapper, the job installs its wheels from a generated notebook, so the
+# plan's job names no wheel. deploy --plan skips the build and syncs the notebook that
+# "bundle plan" wrote, so it must also upload the wheels that notebook installs.
+trap "rm -fr dist" EXIT
+mkdir dist
+cp $TESTDIR/../../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+
+title "Plan with my_test_code 0.0.1, then build 0.0.2"
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+# Not a dynamic_version wheel, so only the file name matters.
+cp dist/my_test_code-0.0.1-py3-none-any.whl dist/my_test_code-0.0.2-py3-none-any.whl
+trace $CLI bundle deploy --plan tmp.plan.json
+
+title "The wrapper notebook installs"
+trace grep -h '%pip install' .databricks/bundle/default/.internal/notebook_3_whl_test_task.py
+trace grep -c 'result.json' .databricks/bundle/default/.internal/notebook_3_whl_test_task.py
+
+title "Wheels uploaded"
+trace print_requests.py --sort //.internal/my_test_code | jq .path
+
+title "If the wheel the notebook installs is gone, deploy --plan fails before cleanup"
+# The new plan rewrites the notebook to install the latest wheel, 0.0.2.
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+trace grep -h '%pip install' .databricks/bundle/default/.internal/notebook_3_whl_test_task.py
+rm dist/my_test_code-0.0.2-py3-none-any.whl
+errcode trace $CLI bundle deploy --plan tmp.plan.json
+trace print_requests.py //workspace/delete //workspace/mkdirs //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'
