@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
@@ -170,7 +171,7 @@ func TestRenderTextMarksSkillThatNeedsNewerCLI(t *testing.T) {
 
 func TestRenderTextMarksNamesOnlyLineThatNeedsNewerCLI(t *testing.T) {
 	list := []libskills.Skill{{Name: "alpha"}, {Name: "future", MinCLIVer: "99.0.0"}}
-	assert.Equal(t, "alpha\nfuture (needs CLI 99.0.0 or newer)\n"+readHint+"\n", renderText("", list))
+	assert.Equal(t, "alpha\nfuture: (needs CLI 99.0.0 or newer)\n"+readHint+"\n", renderText("", list))
 }
 
 func TestRenderTextNoMarkWhenCLIIsNewEnough(t *testing.T) {

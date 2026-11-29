@@ -8,12 +8,10 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
-	"golang.org/x/mod/semver"
 )
 
 // textBudget is the most bytes the text output of `skills list` may have.
@@ -103,7 +101,11 @@ func renderText(rules string, list []libskills.Skill) string {
 	// A description only makes its line longer, and the search hint is the one
 	// line a wider width can leave out. So when the names do not fit even with
 	// the hint, no width does, and the names-only text is the answer.
-	names := layoutText(rules, list, 0)
+	notes := make([]string, len(list))
+	for i, s := range list {
+		notes[i] = newerCLINote(s)
+	}
+	names := layoutText(rules, list, notes, 0)
 	if len(names)-len(searchHint)-1 > textBudget {
 		return names
 	}
@@ -115,7 +117,7 @@ func renderText(rules string, list []libskills.Skill) string {
 	// hint, so a binary search could settle on a narrower width than one that
 	// fits. Try each width from the widest down and keep the first that fits.
 	for w := min(maxLen, textBudget); w > 0; w-- {
-		if out := layoutText(rules, list, w); len(out) <= textBudget {
+		if out := layoutText(rules, list, notes, w); len(out) <= textBudget {
 			return out
 		}
 	}
@@ -126,36 +128,35 @@ func renderText(rules string, list []libskills.Skill) string {
 // of 0 leaves every description out. A skill is listed by its name alone when
 // its description is left out or has no word boundary within width, so one
 // long description does not drop the others.
-func layoutText(rules string, list []libskills.Skill, width int) string {
+func layoutText(rules string, list []libskills.Skill, notes []string, width int) string {
 	var b strings.Builder
 	b.WriteString(withRules(rules))
 	dropped := false
-	for _, s := range list {
+	for i, s := range list {
 		desc := oneLine(s.Description)
 		cut := ""
 		if width > 0 {
 			cut = cutWords(desc, width)
 		}
-		note := newerCLINote(s)
-		if cut == "" {
-			b.WriteString(s.Name + note + "\n")
-			dropped = dropped || desc != ""
-		} else {
-			fmt.Fprintf(&b, "%s: %s%s\n", s.Name, cut, note)
+		note := notes[i]
+		switch {
+		case cut == "" && note == "":
+			b.WriteString(s.Name + "\n")
+		case cut == "":
+			// Keep the colon so the name is the text before it.
+			b.WriteString(s.Name + ": " + note + "\n")
+		case note == "":
+			fmt.Fprintf(&b, "%s: %s\n", s.Name, cut)
+		default:
+			fmt.Fprintf(&b, "%s: %s %s\n", s.Name, cut, note)
 		}
+		dropped = dropped || (cut == "" && desc != "")
 	}
 	if dropped {
 		b.WriteString(searchHint + "\n")
 	}
 	b.WriteString(readHint + "\n")
 	return b.String()
-}
-
-// needsNewerCLI reports whether the running CLI is older than the skill's
-// min_cli_version. `skills list` marks such a skill and `skills read` warns
-// about it, so both commands use this one check.
-func needsNewerCLI(s libskills.Skill) bool {
-	return s.MinCLIVer != "" && semver.Compare("v"+build.GetInfo().Version, "v"+s.MinCLIVer) < 0
 }
 
 // newerCLINote returns the note that marks a skill which needs a newer CLI than
@@ -165,7 +166,7 @@ func newerCLINote(s libskills.Skill) string {
 	if !needsNewerCLI(s) {
 		return ""
 	}
-	return fmt.Sprintf(" (needs CLI %s or newer)", s.MinCLIVer)
+	return fmt.Sprintf("(needs CLI %s or newer)", s.MinCLIVer)
 }
 
 // oneLine joins the words of s with single spaces, so a description takes
