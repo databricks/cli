@@ -6,7 +6,6 @@ import (
 	"io"
 
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -17,7 +16,6 @@ type pythonDiagnostic struct {
 	Detail   string                   `json:"detail,omitempty"`
 	Location pythonDiagnosticLocation `json:"location,omitempty"`
 	Path     string                   `json:"path,omitempty"`
-	PathKeys []string                 `json:"path_keys,omitempty"`
 }
 
 type pythonDiagnosticLocation struct {
@@ -53,10 +51,13 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 			return nil, fmt.Errorf("failed to parse severity: %w", err)
 		}
 
-		path := convertPythonPath(parsedLine.Path, parsedLine.PathKeys)
+		path, err := convertPythonPath(parsedLine.Path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse path: %w", err)
+		}
 		var paths []*structpath.PathNode
 		if path != nil {
-			paths = dyn.ToStructPaths(path)
+			paths = []*structpath.PathNode{path}
 		}
 
 		var locations []diag.Location
@@ -79,12 +80,12 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	return diags, nil
 }
 
-func convertPythonPath(path string, keys []string) dyn.Path {
+func convertPythonPath(path string) (*structpath.PathNode, error) {
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 
-	return parsePythonPath(path, keys)
+	return structpath.ParsePath(path)
 }
 
 func convertPythonSeverity(severity pythonSeverity) (diag.Severity, error) {

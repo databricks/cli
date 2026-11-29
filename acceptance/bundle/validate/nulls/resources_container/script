@@ -1,2 +1,2 @@
-# An empty (null) resources section is the same as an absent one.
+# resources: null is accepted.
 trace $CLI bundle validate

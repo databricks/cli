@@ -13,8 +13,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
@@ -49,10 +47,7 @@ func addPermissionsChanges(changes Changes, b *bundle.Bundle, plan *deployplan.P
 		if len(permissions) == 0 {
 			continue
 		}
-		value, err := normalizeValue(permissions)
-		if err != nil {
-			return fmt.Errorf("failed to compute config change for %s: %w", resourceKey, err)
-		}
+		value := normalizeValue(permissions)
 		changes.set(resourceKey, "permissions", &ConfigChangeDesc{
 			Operation: OperationAdd,
 			Value:     value,
@@ -85,21 +80,14 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 		if len(nodes) == 0 {
 			// The remote ACL has no direct entries left, so the change covers the whole list.
 			if changeDesc.CallsBackend() {
-				for _, selector := range declared {
+				for selector := range declared {
 					changes.set(parentKey, "permissions"+selector, &ConfigChangeDesc{Operation: OperationRemove})
 				}
 			}
 			continue
 		}
-		if _, _, ok := nodes[0].KeyValue(); !ok {
+		if _, _, ok := nodes[0].KeyValue(); !ok || (changeDesc.New != nil && !declared[nodes[0].String()]) {
 			continue
-		}
-		selector, isDeclared := declared[nodes[0].String()]
-		if changeDesc.New != nil && !isDeclared {
-			continue
-		}
-		if isDeclared {
-			path = selector + strings.TrimPrefix(path, nodes[0].String())
 		}
 
 		fieldPath := "permissions" + path
@@ -145,30 +133,22 @@ func addUndeployedPermissionsChanges(changes Changes, b *bundle.Bundle, resource
 	return addDeclaredPermissionsChanges(changes, b, permissionsKey, entry, false)
 }
 
-// declaredPrincipals maps plan selectors to selectors in the resource's config.
-// Entries added by mutators have no location.
-func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]string {
-	path, err := dyn.NewPathFromString(resourceKey)
+// declaredPrincipals returns the permissions written in the resource's config as the plan's
+// selectors, e.g. "[user_name='a']". Entries added by mutators have no location.
+func declaredPrincipals(b *bundle.Bundle, resourceKey string) map[string]bool {
+	path, err := structpath.ParsePathOrKey(resourceKey)
 	if err != nil {
 		return nil
 	}
-	permissions, _ := dyn.GetByPath(b.Config.Value(), path)
-	sequence, _ := permissions.AsSequence()
-	result := make(map[string]string)
-	for _, permission := range sequence {
+	permissions := b.Config.View().Lookup(path)
+	result := make(map[string]bool)
+	for _, permission := range permissions.Sequence() {
 		if permission.Location().File == "" {
 			continue
 		}
 		for _, key := range []string{"user_name", "service_principal_name", "group_name"} {
 			if value, ok := permission.Get(key).AsString(); ok && value != "" {
-				selector := structpath.NewKeyValue(nil, key, value).String()
-				planKey := key
-				// The plan keys a UUID user name under service_principal_name.
-				if key == "user_name" && iamutil.IsServicePrincipalName(value) {
-					planKey = "service_principal_name"
-				}
-				planSelector := structpath.NewKeyValue(nil, planKey, value).String()
-				result[planSelector] = selector
+				result[structpath.NewKeyValue(nil, key, value).String()] = true
 			}
 		}
 	}
