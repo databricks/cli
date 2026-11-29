@@ -167,16 +167,20 @@ func setYAMLChild(w yamlWalk, value any) error {
 	return nil
 }
 
-// keepYAMLComments gives replacement the comments of the node it replaces. A block
-// container cannot carry an inline comment itself, so that one moves to its key, or
-// above it in a sequence. An empty container is written in flow style and keeps it.
+// keepYAMLComments gives replacement the comments of the node it replaces. A scalar
+// or an empty container, which go-yaml writes in flow style, stays on its key's line
+// and carries that line's comments. A block container starts on the next line, so
+// the old inline comment moves to its key, or above it in a sequence.
 func keepYAMLComments(old, key, replacement *yaml.Node) {
 	replacement.HeadComment = old.HeadComment
 	replacement.FootComment = old.FootComment
 	switch {
-	case old.LineComment == "":
-	case replacement.Kind == yaml.ScalarNode || len(replacement.Content) == 0:
+	case len(replacement.Content) == 0 && key != nil:
+		replacement.LineComment = strings.TrimSpace(key.LineComment + "\n" + old.LineComment)
+		key.LineComment = ""
+	case len(replacement.Content) == 0:
 		replacement.LineComment = old.LineComment
+	case old.LineComment == "":
 	case key != nil:
 		key.LineComment = strings.TrimSpace(key.LineComment + "\n" + old.LineComment)
 	default:

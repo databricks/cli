@@ -73,10 +73,22 @@ func TestApplyChangesToYAMLEdits(t *testing.T) {
 			want:    "job:\n  tags: {} # tuned\n",
 		},
 		{
+			name:    "replace with an empty value under a commented key",
+			content: "job:\n  tags: # tuned\n    a: b\n",
+			changes: []FieldChange{change(OperationReplace, "job.tags", map[string]any{})},
+			want:    "job:\n  tags: {} # tuned\n",
+		},
+		{
 			name:    "replace element keeps its comments",
 			content: "tasks:\n  # first\n  - a # inline\n  - b\n",
 			changes: []FieldChange{change(OperationReplace, "tasks[0]", "c")},
 			want:    "tasks:\n  # first\n  - c # inline\n  - b\n",
+		},
+		{
+			name:    "replace mapping element keeps its head comment",
+			content: "tasks:\n  # first\n  - task_key: a\n",
+			changes: []FieldChange{change(OperationReplace, "tasks[0]", map[string]any{"task_key": "b"})},
+			want:    "tasks:\n  # first\n  - task_key: b\n",
 		},
 		{
 			name:    "replace element with a block one",
