@@ -115,6 +115,18 @@ func TestApplyChangesToYAMLEdits(t *testing.T) {
 			want:    "job:\n  tags:\n    b: 2\n",
 		},
 		{
+			name:    "line ending in a space",
+			content: "job:\n  name: a\n",
+			changes: []FieldChange{change(OperationAdd, "job.query", "SELECT 1 \nFROM t")},
+			want:    "job:\n  name: a\n  query: \"SELECT 1 \\nFROM t\"\n",
+		},
+		{
+			name:    "YAML 1.1 bool under a null parent",
+			content: "job:\n  tags: null\n",
+			changes: []FieldChange{change(OperationAdd, "job.tags.flag", "yes")},
+			want:    "job:\n  tags:\n    flag: \"yes\"\n",
+		},
+		{
 			name:    "blank lines",
 			content: "a: 1\n\nb:\n  c: 2\n\n  d: 3\n",
 			changes: []FieldChange{change(OperationReplace, "b.c", 4), change(OperationAdd, "b.e", 5)},

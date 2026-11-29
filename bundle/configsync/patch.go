@@ -146,8 +146,9 @@ func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) e
 	return fmt.Errorf("failed to apply change: %w", firstErr)
 }
 
-// quoteWhitespaceOnlyLines double-quotes strings with whitespace-only lines. yaml.v4 writes them as
-// block scalars, and preserveBlankLines empties such lines the next time the file is synced.
+// quoteWhitespaceOnlyLines double-quotes multi-line strings with whitespace-only lines or lines that
+// end in a space. yaml.v4 writes them as block scalars, where preserveBlankLines empties such lines
+// the next time the file is synced and editors strip trailing spaces.
 func quoteWhitespaceOnlyLines(node *yaml.Node) {
 	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!str" && hasWhitespaceOnlyLine(node.Value) {
 		node.Style = yaml.DoubleQuotedStyle
@@ -160,7 +161,7 @@ func quoteWhitespaceOnlyLines(node *yaml.Node) {
 func hasWhitespaceOnlyLine(s string) bool {
 	lines := strings.Split(s, "\n")
 	return len(lines) > 1 && slices.ContainsFunc(lines, func(line string) bool {
-		return line != "" && strings.TrimRight(line, " \t") == ""
+		return line != "" && strings.TrimRight(line, " \t") == "" || strings.HasSuffix(line, " ")
 	})
 }
 

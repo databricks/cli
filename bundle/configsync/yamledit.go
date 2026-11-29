@@ -97,14 +97,16 @@ func yamlKindName(node *yaml.Node) string {
 	return "mapping"
 }
 
-// yamlValue encodes value as a node with no style of its own, so the encoder writes it
-// as it writes any new value.
-func yamlValue(value any) (*yaml.Node, error) {
+// yamlValue encodes value as a node. With plain, the node has no style of its own, so the
+// encoder picks one where it lands; otherwise it keeps the styles go-yaml encoded it with.
+func yamlValue(value any, plain bool) (*yaml.Node, error) {
 	var node yaml.Node
 	if err := node.Encode(value); err != nil {
 		return nil, err
 	}
-	walkYAML(&node, func(n *yaml.Node) { n.Style = 0 })
+	if plain {
+		walkYAML(&node, func(n *yaml.Node) { n.Style = 0 })
+	}
 	quoteWhitespaceOnlyLines(&node)
 	return &node, nil
 }
@@ -129,7 +131,7 @@ func addYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error {
 	case w.stop != yamlMissing || w.depth < path.Len()-1:
 		return walkError(OperationAdd, path, w)
 	}
-	node, err := yamlValue(value)
+	node, err := yamlValue(value, true)
 	if err != nil {
 		return err
 	}
@@ -156,7 +158,7 @@ func addYAMLChild(container *yaml.Node, path *structpath.PatternNode, node *yaml
 }
 
 func setYAMLChild(container, child *yaml.Node, value any) error {
-	node, err := yamlValue(value)
+	node, err := yamlValue(value, true)
 	if err != nil {
 		return err
 	}
@@ -226,7 +228,7 @@ func addThroughNullAncestor(doc *yaml.Node, path *structpath.PatternNode, value 
 	if !ok {
 		return false, nil
 	}
-	replacement, err := yamlValue(nested)
+	replacement, err := yamlValue(nested, false)
 	if err != nil {
 		return false, err
 	}
@@ -255,7 +257,7 @@ func addMissingAncestors(doc *yaml.Node, path *structpath.PatternNode, value any
 	if !ok {
 		return false, nil
 	}
-	node, err := yamlValue(nested)
+	node, err := yamlValue(nested, true)
 	if err != nil {
 		return false, err
 	}
