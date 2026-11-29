@@ -1,10 +1,11 @@
 
 >>> [CLI] bundle validate
+Error: index out of bounds at "variables.c.value.l[5]"
+
 Name: complex-index-out-of-range
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/complex-index-out-of-range/default
 
-Validation OK!
-json.resources.jobs.my_job.description = "${var.c.l[5]}";
+Found 1 error
