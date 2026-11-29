@@ -122,7 +122,7 @@ func buildStructInfo(typ reflect.Type) *StructInfo {
 
 			// Recurse into anonymous fields.
 			if sf.Anonymous {
-				queue = append(queue, append(prefix, sf.Index...))
+				queue = append(queue, slices.Concat(prefix, sf.Index))
 				continue
 			}
 
@@ -139,7 +139,7 @@ func buildStructInfo(typ reflect.Type) *StructInfo {
 			}
 
 			out.FieldNames = append(out.FieldNames, name)
-			out.Fields[name] = append(prefix, sf.Index...)
+			out.Fields[name] = slices.Concat(prefix, sf.Index)
 			if !jtag.OmitEmpty() && !jtag.OmitZero() {
 				out.ForceEmpty[name] = true
 			}
