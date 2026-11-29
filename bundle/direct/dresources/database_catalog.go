@@ -48,10 +48,10 @@ func (*ResourceDatabaseCatalog) IDFromState(config *database.DatabaseCatalog) st
 func (r *ResourceDatabaseCatalog) Creation(ctx context.Context, id string, _ *database.DatabaseCatalog) (Creation, error) {
 	ucCatalog, err := r.client.Catalogs.GetByName(ctx, id)
 	if apierr.IsMissing(err) {
-		return Creation{}, nil
+		return unknownCreation, nil
 	}
 	if err != nil {
-		return Creation{}, err
+		return unknownCreation, err
 	}
 	return Creation{Time: unixMilliTime(ucCatalog.CreatedAt), By: ""}, nil
 }

@@ -28,6 +28,9 @@ type Creation struct {
 	By string
 }
 
+// unknownCreation is a Creation for a read response that says nothing about the creation.
+var unknownCreation = Creation{Time: time.Time{}, By: ""}
+
 // Create creates the resource from newState, as DeploymentUnit.Create does on deploy. A create
 // request that fails in a way that leaves its outcome unknown is repeated if the resource marked
 // the error retrySafe, and is otherwise recovered from (see recoverCreate).
@@ -194,10 +197,10 @@ func (a *Adapter) checkCreatedByUs(ctx context.Context, id string, remote any, s
 		return createErr
 	}
 	if creation.Time.IsZero() {
-		return &recoveryError{msg: id + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
+		return &recoveryError{msg: id + " exists but has no create time, so it is not known to be created by this deployment", err: createErr, cause: nil}
 	}
 	if creation.Time.Before(start.Add(-createTimeSkew)) {
-		return &recoveryError{msg: id + " exists but was not created by this deployment", err: createErr}
+		return &recoveryError{msg: id + " exists but was not created by this deployment", err: createErr, cause: nil}
 	}
 	if creation.By == "" {
 		return nil
@@ -208,7 +211,7 @@ func (a *Adapter) checkCreatedByUs(ctx context.Context, id string, remote any, s
 		return createErr
 	}
 	if creation.By != me {
-		return &recoveryError{msg: id + " exists but was created by another user", err: createErr}
+		return &recoveryError{msg: id + " exists but was created by another user", err: createErr, cause: nil}
 	}
 	return nil
 }

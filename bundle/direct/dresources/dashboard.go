@@ -317,7 +317,8 @@ func (r *ResourceDashboard) FindID(ctx context.Context, config *DashboardState) 
 func (*ResourceDashboard) Creation(_ context.Context, _ string, remote *DashboardState) (Creation, error) {
 	created, err := time.Parse(time.RFC3339, remote.CreateTime)
 	if err != nil {
-		return Creation{}, nil
+		// An unparseable create time is no create time, so the dashboard is not known to be ours.
+		created = time.Time{}
 	}
 	return Creation{Time: created, By: ""}, nil
 }
