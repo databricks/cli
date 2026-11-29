@@ -2,7 +2,10 @@ package testproxy
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 
@@ -52,6 +55,12 @@ func New(t testutil.TestingT, upstream *config.Config) *ProxyServer {
 	upstream.HTTPTransport = httptransport.HealthChecked(false)
 	clientCfg, err := config.HTTPClientConfigFromConfig(upstream)
 	require.NoError(t, err)
+	// Forward every failure instead of retrying it, so the CLI under test sees and handles the
+	// same failures as without the proxy. The SDK retries some connection errors by their
+	// message regardless of ErrorRetriable, so the transport also hides their message.
+	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
+	clientCfg.TransientErrors = nil
+	clientCfg.Transport = noRetryTransport{base: upstream.HTTPTransport}
 	s.apiClient = httpclient.NewApiClient(clientCfg)
 
 	// Set up the proxy handler as the default handler for all requests.
@@ -159,6 +168,22 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The upstream connection failed or its response was cut short. Fail the client's
+	// connection the same way.
+	if encodedResponse == nil && err != nil {
+		if _, ok := errors.AsType[*upstreamConnError](err); ok {
+			s.notifyNoResponse(&request)
+			s.resetConnection(w)
+			return
+		}
+		// The response body failed mid-read. A failure before the response is an upstreamConnError.
+		if _, isNetErr := errors.AsType[*net.OpError](err); isNetErr || errors.Is(err, io.ErrUnexpectedEOF) {
+			s.notifyNoResponse(&request)
+			s.truncateResponse(w)
+			return
+		}
+	}
+
 	// Something else went wrong.
 	if encodedResponse == nil && err != nil {
 		encodedResponse = &testserver.EncodedResponse{
@@ -190,4 +215,76 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	if s.ResponseCallback != nil {
 		s.ResponseCallback(&request, encodedResponse)
 	}
+}
+
+// noRetryTransport hides the message of a failed round trip, because the SDK retries a request
+// whose error says e.g. "connection reset by peer". Context errors pass through: the SDK
+// recognizes its inactivity timeout by them.
+type noRetryTransport struct {
+	base http.RoundTripper
+}
+
+func (t noRetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(r)
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return nil, &upstreamConnError{err: err}
+	}
+	return resp, err
+}
+
+type upstreamConnError struct {
+	err error
+}
+
+func (e *upstreamConnError) Error() string {
+	return "upstream connection failed"
+}
+
+func (e *upstreamConnError) Unwrap() error {
+	return e.err
+}
+
+// notifyNoResponse reports a request the client got no response to, as status 0.
+func (s *ProxyServer) notifyNoResponse(request *testserver.Request) {
+	if s.ResponseCallback != nil {
+		s.ResponseCallback(request, &testserver.EncodedResponse{})
+	}
+}
+
+// resetConnection closes the client connection with RST, so the client reads
+// "connection reset by peer".
+func (s *ProxyServer) resetConnection(w http.ResponseWriter) {
+	conn := s.hijack(w)
+	if conn == nil {
+		return
+	}
+	if tcp, ok := conn.(*net.TCPConn); ok {
+		_ = tcp.SetLinger(0)
+	}
+	_ = conn.Close()
+}
+
+// truncateResponse promises a body and closes the connection before sending it, so the client
+// reads "unexpected EOF".
+func (s *ProxyServer) truncateResponse(w http.ResponseWriter) {
+	conn := s.hijack(w)
+	if conn == nil {
+		return
+	}
+	_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n"))
+	_ = conn.Close()
+}
+
+func (s *ProxyServer) hijack(w http.ResponseWriter) net.Conn {
+	hijacker, ok := w.(http.Hijacker)
+	if !ok {
+		s.t.Errorf("testproxy: response writer does not support hijacking")
+		return nil
+	}
+	conn, _, err := hijacker.Hijack()
+	if err != nil {
+		s.t.Errorf("testproxy: hijack failed: %s", err)
+		return nil
+	}
+	return conn
 }
