@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -265,7 +264,7 @@ resources:
 					b := &bundle.Bundle{Config: *root}
 					diags = bundle.ApplySeq(t.Context(), b, mutator.SelectTarget("test"), ApplyBundlePermissions())
 					require.Empty(t, diags)
-					actual := b.Config.Value().Get("resources").Get(resourceType).Get("test").Get("permissions").AsAny()
+					actual := permissionsAsAny(&b.Config, resourceType, "test")
 					assert.Equal(t, []any{
 						map[string]any{"group_name": "principal", "level": lm[permissions.CAN_MANAGE]},
 						map[string]any{"user_name": "principal", "level": lm[permissions.CAN_MANAGE]},
@@ -377,8 +376,27 @@ func TestApplyBundlePermissionsEmpty(t *testing.T) {
 	// An empty list of permissions is dropped, an unset one stays unset.
 	for _, name := range []string{"empty", "unset"} {
 		require.Nil(t, b.Config.Resources.Jobs[name].Permissions)
-		v, err := dyn.GetByPath(b.Config.Value(), dyn.MustPathFromString("resources.jobs."+name))
-		require.NoError(t, err)
-		assert.False(t, v.Get("permissions").IsValid(), name)
 	}
+}
+
+// permissionsAsAny returns the permissions of a resource as a list of maps with the fields that are set.
+func permissionsAsAny(r *config.Root, resourceType, name string) []any {
+	var out []any
+	r.Resources.IterateAllPermissions(func(typ, n string, perms config.PermissionList) bool {
+		if typ != resourceType || n != name {
+			return true
+		}
+		for i := range perms.Len() {
+			p := perms.At(i)
+			m := map[string]any{"level": string(p.Level)}
+			for k, v := range map[string]string{"group_name": p.GroupName, "user_name": p.UserName, "service_principal_name": p.ServicePrincipalName} {
+				if v != "" {
+					m[k] = v
+				}
+			}
+			out = append(out, m)
+		}
+		return false
+	})
+	return out
 }

@@ -10,13 +10,19 @@ import (
 	"github.com/databricks/cli/bundle/render"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
 
 func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
+	return renderConfigJSON(cmd, b, false)
+}
+
+// renderConfigJSON writes the configuration as JSON. With withResources, an empty
+// resources section is written as {} rather than left out: loading the deployment state
+// (summary) adds the resources section even when there are none.
+func renderConfigJSON(cmd *cobra.Command, b *bundle.Bundle, withResources bool) error {
 	if b == nil {
 		return nil
 	}
@@ -24,11 +30,13 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	if err != nil {
 		return err
 	}
-	converted, err := convert.FromTyped(redactedRoot, b.Config.Value())
-	if err != nil {
-		return err
+	cfg := redactedRoot.View().AsAny()
+	if m, ok := cfg.(map[string]any); ok && withResources {
+		if _, ok := m["resources"]; !ok {
+			m["resources"] = map[string]any{}
+		}
 	}
-	buf, err := json.MarshalIndent(converted.AsAny(), "", "  ")
+	buf, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}

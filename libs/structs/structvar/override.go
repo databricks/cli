@@ -12,6 +12,10 @@ import (
 // deleted value.
 var ErrOverrideUndoDelete = errors.New("undo delete operation")
 
+// ErrOverrideKeepLeft can be returned by [OverrideVisitor.VisitUpdate] to keep the left
+// value, as if it had not changed.
+var ErrOverrideKeepLeft = errors.New("keep the left value")
+
 // OverrideVisitor is notified of the differences found by [PlanOverride].
 // Any error aborts the override.
 type OverrideVisitor struct {
@@ -48,7 +52,7 @@ func PlanOverride(dst, src View, visitor OverrideVisitor) (*OverridePlan, error)
 func (p *OverridePlan) override(path *structpath.PathNode, left, right View, visitor OverrideVisitor) (*Locations, error) {
 	lk, rk := left.Kind(), right.Kind()
 	if lk != rk {
-		return right.loc, visitor.VisitUpdate(path, left, right)
+		return p.update(path, left, right, visitor)
 	}
 
 	switch lk {
@@ -124,10 +128,20 @@ func (p *OverridePlan) override(path *structpath.PathNode, left, right View, vis
 		if left.AsAny() == right.AsAny() || sameNumber(left, right) {
 			return left.loc, nil
 		}
-		return right.loc, visitor.VisitUpdate(path, left, right)
+		return p.update(path, left, right, visitor)
 	default:
 		return nil, fmt.Errorf("unexpected kind %s at %s", lk, path)
 	}
+}
+
+// update reports the change of left to right; the visitor can keep left.
+func (p *OverridePlan) update(path *structpath.PathNode, left, right View, visitor OverrideVisitor) (*Locations, error) {
+	err := visitor.VisitUpdate(path, left, right)
+	if errors.Is(err, ErrOverrideKeepLeft) {
+		p.keep(path, left)
+		return left.loc, nil
+	}
+	return right.loc, err
 }
 
 func sameNumber(a, b View) bool {

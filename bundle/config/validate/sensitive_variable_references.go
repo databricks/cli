@@ -4,14 +4,13 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type sensitiveVariableReferences struct{}
@@ -34,18 +33,15 @@ func (m *sensitiveVariableReferences) Name() string {
 
 // variableReference is an unresolved reference to the variable name, found in value at path.
 type variableReference struct {
-	path  dyn.Path
+	path  *structpath.PathNode
 	name  string
-	value dyn.Value
+	value structvar.View
 }
 
 func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
-	refs := variableReferences(b.Config.Value())
+	refs := variableReferences(b.Config.View())
 
-	err := inferSensitiveVariables(b, refs)
-	if err != nil {
-		return diag.FromErr(err)
-	}
+	inferSensitiveVariables(b, refs)
 
 	var diags diag.Diagnostics
 	for _, r := range refs {
@@ -58,30 +54,34 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 			Detail: fmt.Sprintf(`The variable "%s" is sensitive, so its value must not appear in plain text.
 A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.`, r.name),
 			Locations: r.value.Locations(),
-			Paths:     dyn.ToStructPaths(r.path),
+			Paths:     []*structpath.PathNode{r.path},
 		})
 	}
 	return diags
 }
 
 // variableReferences collects the unresolved variable references in the config.
-func variableReferences(root dyn.Value) []variableReference {
+func variableReferences(root structvar.View) []variableReference {
 	var refs []variableReference
-	_ = dyn.WalkReadOnly(root, func(p dyn.Path, v dyn.Value) error {
+	_ = structvar.Walk(root, func(p *structpath.PathNode, v structvar.View) error {
 		// Target overrides are merged into the root before this runs; walking them
 		// too would report the same reference twice and flag targets not being deployed.
-		if len(p) == 1 && p[0].Key() == "targets" {
-			return dyn.ErrSkip
+		if p.Len() == 1 && p.KeyAt(0) == "targets" {
+			return structvar.ErrSkip
 		}
 		// SetVariables copies the default into the value; skip the copy so that a
 		// reference in the default is reported once.
-		if len(p) == 3 && p[0].Key() == "variables" && p[2].Key() == "value" {
-			d, err := dyn.GetByPath(root, dyn.NewPath(p[0], p[1], dyn.Key("default")))
-			if err == nil && reflect.DeepEqual(d.AsAny(), v.AsAny()) {
-				return dyn.ErrSkip
+		if p.Len() == 3 && p.KeyAt(0) == "variables" && p.KeyAt(2) == "value" {
+			d := root.Get("variables").Get(p.KeyAt(1)).Get("default")
+			if d.IsValid() && reflect.DeepEqual(d.AsAny(), v.AsAny()) {
+				return structvar.ErrSkip
 			}
 		}
-		ref, ok := dynvar.NewRef(v)
+		s, ok := v.AsString()
+		if !ok {
+			return nil
+		}
+		ref, ok := structvar.NewRef(s)
 		if !ok {
 			return nil
 		}
@@ -90,8 +90,7 @@ func variableReferences(root dyn.Value) []variableReference {
 			if !ok {
 				continue
 			}
-			// The walk reuses the path's backing array for sibling nodes.
-			refs = append(refs, variableReference{path: slices.Clone(p), name: name, value: v})
+			refs = append(refs, variableReference{path: p, name: name, value: v})
 		}
 		return nil
 	})
@@ -100,39 +99,32 @@ func variableReferences(root dyn.Value) []variableReference {
 
 // inferSensitiveVariables marks every variable referenced from a sensitive resource
 // field as sensitive, so the marker does not have to be repeated on such a variable.
-func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
-	return b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		for _, r := range refs {
-			// A reference to an undeclared variable is reported by variable resolution.
-			v, ok := b.Config.Variables[r.name]
-			if !ok || config.IsExplicitlyEnabled(v.Sensitive) || !dresources.IsSensitiveResourceField(r.path) {
-				continue
-			}
-			var err error
-			root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("variables"), dyn.Key(r.name), dyn.Key("sensitive")), dyn.V(true))
-			if err != nil {
-				return dyn.InvalidValue, err
-			}
+func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) {
+	for _, r := range refs {
+		// A reference to an undeclared variable is reported by variable resolution.
+		v, ok := b.Config.Variables[r.name]
+		if !ok || v == nil || config.IsExplicitlyEnabled(v.Sensitive) || !dresources.IsSensitiveResourceField(r.path) {
+			continue
 		}
-		return root, nil
-	})
+		v.Sensitive = new(true)
+	}
 }
 
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	v, ok := b.Config.Variables[name]
-	return ok && config.IsExplicitlyEnabled(v.Sensitive)
+	return ok && v != nil && config.IsExplicitlyEnabled(v.Sensitive)
 }
 
 // referencedVariable returns the variable a reference like "var.foo" or
 // "variables.foo.value" points to.
 func referencedVariable(ref string) (string, bool) {
-	p, err := dyn.NewPathFromString(ref)
-	if err != nil || len(p) < 2 {
+	p, err := structpath.ParsePath(ref)
+	if err != nil || p.Len() < 2 {
 		return "", false
 	}
-	switch p[0].Key() {
+	switch p.KeyAt(0) {
 	case "var", "variables":
-		return p[1].Key(), true
+		return p.KeyAt(1), p.KeyAt(1) != ""
 	default:
 		return "", false
 	}
@@ -140,9 +132,9 @@ func referencedVariable(ref string) (string, bool) {
 
 // isSensitiveLocation reports whether a value at path p may hold a secret: it is part
 // of the definition of a sensitive variable or a sensitive resource field.
-func isSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
-	if len(p) >= 2 && p[0].Key() == "variables" {
-		return isSensitiveVariable(b, p[1].Key())
+func isSensitiveLocation(b *bundle.Bundle, p *structpath.PathNode) bool {
+	if p.Len() >= 2 && p.KeyAt(0) == "variables" {
+		return isSensitiveVariable(b, p.KeyAt(1))
 	}
 	return dresources.IsSensitiveResourceField(p)
 }

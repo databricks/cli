@@ -20,10 +20,11 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -83,7 +84,7 @@ Examples:
 			skippedChanges []configsync.SkippedChange
 		)
 
-		var unresolvedLibraries []dyn.Path
+		var unresolvedLibraries []*structpath.PathNode
 		b, _, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
 			ReadState:  true,
 			AlwaysPull: true,
@@ -245,10 +246,14 @@ func (e *printedError) Unwrap() error { return root.ErrAlreadyPrinted }
 // artifact's build tool or prebuilt files are missing, so a failed build is logged as
 // warnings and undone, and the library fields left with a local path are returned for
 // ResolveChanges to skip.
-func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
+func buildForSync(ctx context.Context, b *bundle.Bundle) ([]*structpath.PathNode, error) {
 	buildCtx := logdiag.IsolatedContext(ctx)
 	logdiag.SetCollect(buildCtx, true)
-	before := b.Config.Value()
+	// A copy of the configuration as it is before the build, to undo a failed one.
+	var before config.Root
+	if err := before.Assign(nil, b.Config.View().WrittenAll()); err != nil {
+		return nil, err
+	}
 	phases.Build(buildCtx, b)
 	diags := logdiag.FlushCollected(buildCtx)
 
@@ -258,7 +263,7 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 	// resolved only by the build, so the plan cannot be computed without it.
 	failed := diags.HasError()
 	fatal := failed && (b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper) ||
-		refersToArtifacts(before))
+		refersToArtifacts(before.View()))
 	for _, d := range diags {
 		if !fatal && d.Severity == diag.Error {
 			d.Severity = diag.Warning
@@ -272,18 +277,15 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 		return nil, root.ErrAlreadyPrinted
 	}
 
-	err := b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
-		return before, nil
-	})
-	if err != nil {
+	if err := b.Config.Assign(nil, before.View().WrittenAll()); err != nil {
 		return nil, err
 	}
 	return configsync.LocalLibraryFields(b), nil
 }
 
-func refersToArtifacts(v dyn.Value) bool {
+func refersToArtifacts(v structvar.View) bool {
 	found := false
-	_ = dyn.WalkReadOnly(v.Get("resources"), func(_ dyn.Path, v dyn.Value) error {
+	_ = structvar.Walk(v.Get("resources"), func(_ *structpath.PathNode, v structvar.View) error {
 		s, ok := v.AsString()
 		found = found || ok && strings.Contains(s, "${artifacts.")
 		return nil

@@ -300,5 +300,5 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 
 	// Variables have their final values now; record them for the fields that
 	// were set through a ${var.*} reference.
-	b.Bitmap.ResolveVariables(b.Config.Value())
+	b.Bitmap.ResolveVariables(b.Config.View())
 }
