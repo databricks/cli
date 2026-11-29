@@ -69,40 +69,25 @@ func walkYAMLPath(root *yaml.Node, path *structpath.PatternNode) yamlWalk {
 
 // yamlPathError is an edit that the document does not allow at a path.
 type yamlPathError struct {
-	op     OperationType
-	path   string
-	reason string
+	msg string
 	// notFound marks a path that leads to nothing in the document.
 	notFound bool
 }
 
 func (e *yamlPathError) Error() string {
-	return fmt.Sprintf("op %s %s: %s", e.op, e.path, e.reason)
+	return e.msg
+}
+
+func pathError(op OperationType, path *structpath.PatternNode, notFound bool, format string, args ...any) error {
+	return &yamlPathError{fmt.Sprintf("op %s %s: ", op, path) + fmt.Sprintf(format, args...), notFound}
 }
 
 // walkError explains why a walk that did not reach the last part's container stopped.
 func walkError(op OperationType, path *structpath.PatternNode, w yamlWalk) error {
 	if w.stop == yamlMissing {
-		return &yamlPathError{op, path.String(), fmt.Sprintf("parent path %s does not exist", path.Prefix(w.depth+1)), true}
+		return pathError(op, path, true, "parent path %s does not exist", path.Prefix(w.depth+1))
 	}
-	return &yamlPathError{op, path.String(), "unexpected yaml node: scalar can not be a container", false}
-}
-
-// leafError explains why container has nothing at the last part of path.
-func leafError(op OperationType, path *structpath.PatternNode, container *yaml.Node) error {
-	verb, prefix := "replaced", "set"
-	if op == OperationRemove {
-		verb, prefix = "removed", "remove"
-	}
-	key, isKey := path.StringKey()
-	index, isIndex := path.Index()
-	switch {
-	case container.Kind == yaml.MappingNode && isKey:
-		return &yamlPathError{op, path.String(), fmt.Sprintf("key %s does not exist and can not be %s", key, verb), true}
-	case container.Kind == yaml.SequenceNode && isIndex:
-		return &yamlPathError{op, path.String(), fmt.Sprintf("%s index key out of bounds (idx %d, len %d)", prefix, index, len(container.Content)), false}
-	}
-	return &yamlPathError{op, path.String(), fmt.Sprintf("can not address %s in a %s", path, yamlKindName(container)), false}
+	return pathError(op, path, false, "unexpected yaml node: scalar can not be a container")
 }
 
 func yamlKindName(node *yaml.Node) string {
@@ -119,16 +104,9 @@ func yamlValue(value any) (*yaml.Node, error) {
 	if err := node.Encode(value); err != nil {
 		return nil, err
 	}
-	clearYAMLStyle(&node)
+	walkYAML(&node, func(n *yaml.Node) { n.Style = 0 })
 	quoteWhitespaceOnlyLines(&node)
 	return &node, nil
-}
-
-func clearYAMLStyle(node *yaml.Node) {
-	node.Style = 0
-	for _, child := range node.Content {
-		clearYAMLStyle(child)
-	}
 }
 
 // addYAML adds value at path as an RFC 6902 add does: it replaces a key the mapping
@@ -143,7 +121,7 @@ func addYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error {
 		// aliases dangling.
 		if hasAnchor(w.node) {
 			key, _ := path.StringKey()
-			return &yamlPathError{OperationAdd, path.String(), fmt.Sprintf("key %s already exists and can not be added", key), false}
+			return pathError(OperationAdd, path, false, "key %s already exists and can not be added", key)
 		}
 		return setYAMLChild(w.parent, w.node, value)
 	case w.stop == yamlFound:
@@ -155,14 +133,11 @@ func addYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error {
 	if err != nil {
 		return err
 	}
-	if reason := addYAMLChild(container, path, node); reason != "" {
-		return &yamlPathError{OperationAdd, path.String(), reason, false}
-	}
-	return nil
+	return addYAMLChild(container, path, node)
 }
 
-// addYAMLChild adds node to container at the last part of path, returning why it cannot.
-func addYAMLChild(container *yaml.Node, path *structpath.PatternNode, node *yaml.Node) string {
+// addYAMLChild adds node to container at the last part of path.
+func addYAMLChild(container *yaml.Node, path *structpath.PatternNode, node *yaml.Node) error {
 	key, isKey := path.StringKey()
 	index, isIndex := path.Index()
 	switch {
@@ -173,11 +148,11 @@ func addYAMLChild(container *yaml.Node, path *structpath.PatternNode, node *yaml
 	case container.Kind == yaml.SequenceNode && isIndex && index <= len(container.Content):
 		container.Content = slices.Insert(container.Content, index, node)
 	case container.Kind == yaml.SequenceNode && isIndex:
-		return fmt.Sprintf("add index key out of bounds (idx %d, len %d)", index, len(container.Content))
+		return pathError(OperationAdd, path, false, "add index key out of bounds (idx %d, len %d)", index, len(container.Content))
 	default:
-		return fmt.Sprintf("can not add %s to a %s", path, yamlKindName(container))
+		return pathError(OperationAdd, path, false, "can not add %s to a %s", path, yamlKindName(container))
 	}
-	return ""
+	return nil
 }
 
 func setYAMLChild(container, child *yaml.Node, value any) error {
@@ -189,15 +164,35 @@ func setYAMLChild(container, child *yaml.Node, value any) error {
 	return nil
 }
 
+// findYAMLNode walks to the node at path that a replace or remove drops.
+func findYAMLNode(doc *yaml.Node, path *structpath.PatternNode, op OperationType) (yamlWalk, error) {
+	w := walkYAMLPath(doc.Content[0], path)
+	if w.stop == yamlFound {
+		return w, nil
+	}
+	if w.stop != yamlMissing || w.depth < path.Len()-1 {
+		return w, walkError(op, path, w)
+	}
+	verb, prefix := "replaced", "set"
+	if op == OperationRemove {
+		verb, prefix = "removed", "remove"
+	}
+	key, isKey := path.StringKey()
+	index, isIndex := path.Index()
+	switch {
+	case w.node.Kind == yaml.MappingNode && isKey:
+		return w, pathError(op, path, true, "key %s does not exist and can not be %s", key, verb)
+	case w.node.Kind == yaml.SequenceNode && isIndex:
+		return w, pathError(op, path, false, "%s index key out of bounds (idx %d, len %d)", prefix, index, len(w.node.Content))
+	}
+	return w, pathError(op, path, false, "can not address %s in a %s", path, yamlKindName(w.node))
+}
+
 // replaceYAML replaces the node at path with value.
 func replaceYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error {
-	w := walkYAMLPath(doc.Content[0], path)
-	switch {
-	case w.stop == yamlFound:
-	case w.stop == yamlMissing && w.depth == path.Len()-1:
-		return leafError(OperationReplace, path, w.node)
-	default:
-		return walkError(OperationReplace, path, w)
+	w, err := findYAMLNode(doc, path, OperationReplace)
+	if err != nil {
+		return err
 	}
 	moveDroppedAnchors(doc, w.node, nil)
 	return setYAMLChild(w.parent, w.node, value)
@@ -205,21 +200,17 @@ func replaceYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error 
 
 // removeYAML removes the node at path, with its key in a mapping.
 func removeYAML(doc *yaml.Node, path *structpath.PatternNode) error {
-	w := walkYAMLPath(doc.Content[0], path)
-	switch {
-	case w.stop == yamlFound:
-	case w.stop == yamlMissing && w.depth == path.Len()-1:
-		return leafError(OperationRemove, path, w.node)
-	default:
-		return walkError(OperationRemove, path, w)
+	w, err := findYAMLNode(doc, path, OperationRemove)
+	if err != nil {
+		return err
 	}
 	moveDroppedAnchors(doc, w.node, w.key)
-	end := slices.Index(w.parent.Content, w.node) + 1
-	start := end - 1
+	i := slices.Index(w.parent.Content, w.node)
+	start := i
 	if w.key != nil {
 		start--
 	}
-	w.parent.Content = slices.Delete(w.parent.Content, start, end)
+	w.parent.Content = slices.Delete(w.parent.Content, start, i+1)
 	return nil
 }
 
@@ -268,7 +259,7 @@ func addMissingAncestors(doc *yaml.Node, path *structpath.PatternNode, value any
 	if err != nil {
 		return false, err
 	}
-	return addYAMLChild(w.node, path.Prefix(w.depth+1), node) == "", nil
+	return addYAMLChild(w.node, path.Prefix(w.depth+1), node) == nil, nil
 }
 
 // nestYAMLValue wraps value in the containers that the parts of path from depth on

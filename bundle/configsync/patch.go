@@ -502,7 +502,8 @@ func preserveBlankLines(content []byte) []byte {
 }
 
 // appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Only lines ending in a
-// tab are kept as is: yaml.v3 wrote a value with a space before a line break as a quoted string.
+// tab are kept as is.
+// TODO: go-yaml v4 keeps space-only lines of block scalars too, so those could be kept as well.
 func appendBlockScalarBlanks(result, blanks []string, keepTabLines bool) []string {
 	for _, blank := range blanks {
 		if !keepTabLines || !strings.HasSuffix(blank, "\t") {
