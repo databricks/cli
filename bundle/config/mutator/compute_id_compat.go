@@ -2,11 +2,13 @@ package mutator
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type computeIdToClusterId struct{}
@@ -22,96 +24,70 @@ func (m *computeIdToClusterId) Name() string {
 func (m *computeIdToClusterId) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	// The "compute_id" key is set; rewrite it to "cluster_id".
-	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		bundlePath := dyn.NewPath(dyn.Key("bundle"))
-		clusterIdSet := hasClusterId(v, bundlePath)
-		v, d := rewriteComputeIdToClusterId(v, bundlePath, nil)
-		if len(d) > 0 {
-			b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, "")
-		}
-		if clusterIdSet {
-			b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, "")
-		}
-		diags = diags.Extend(d)
+	// Skip if "compute_id" is not set anywhere.
+	if b.Config.Bundle.ComputeId == "" && !slices.ContainsFunc(slices.Collect(maps.Values(b.Config.Targets)), func(t *config.Target) bool {
+		return t != nil && t.ComputeId != ""
+	}) {
+		return nil
+	}
 
-		// Check if the "compute_id" key is set in any target overrides.
-		return dyn.MapByPattern(v, dyn.NewPattern(dyn.Key("targets"), dyn.AnyKey()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			clusterIdSet := hasClusterId(v, dyn.Path{})
-			v, d := rewriteComputeIdToClusterId(v, dyn.Path{}, p)
-			// Errors fail the load now; only the warning waits for target selection.
+	// The "compute_id" key is set; rewrite it to "cluster_id".
+	b2 := &b.Config.Bundle
+	diags = diags.Extend(rewriteScope(b, "", structpath.NewStringKey(nil, "bundle"), &b2.ComputeId, &b2.ClusterId))
+
+	// Check if the "compute_id" key is set in any target overrides.
+	// A target's deprecation warning waits for target selection: SelectTarget reports
+	// only the selected target's. Errors fail the load now.
+	for _, name := range slices.Sorted(maps.Keys(b.Config.Targets)) {
+		if t := b.Config.Targets[name]; t != nil {
+			d := rewriteScope(b, name, structpath.NewPath(nil, "targets", name), &t.ComputeId, &t.ClusterId)
 			if d.HasError() {
 				diags = diags.Extend(d)
-				return v, nil
+				continue
 			}
 			if len(d) > 0 {
-				b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, p[1].Key())
 				if b.TargetComputeIdWarnings == nil {
 					b.TargetComputeIdWarnings = make(map[string]diag.Diagnostics)
 				}
-				b.TargetComputeIdWarnings[p[1].Key()] = d
+				b.TargetComputeIdWarnings[name] = d
 			}
-			if clusterIdSet {
-				b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, p[1].Key())
-			}
-			return v, nil
-		})
-	})
-
-	diags = diags.Extend(diag.FromErr(err))
+		}
+	}
 	return diags
 }
 
-func hasClusterId(v dyn.Value, p dyn.Path) bool {
-	clusterId, err := dyn.GetByPath(v, p.Append(dyn.Key("cluster_id")))
-	return err == nil && clusterId.Kind() != dyn.KindInvalid
+// rewriteScope rewrites the compute_id of a scope (the bundle block, target "", or a
+// target override) and records in b which names the scope was written with.
+func rewriteScope(b *bundle.Bundle, target string, p *structpath.PathNode, computeId, clusterId *string) diag.Diagnostics {
+	if *clusterId != "" {
+		b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, target)
+	}
+	diags := rewriteComputeIdToClusterId(b, p, computeId, clusterId)
+	if len(diags) > 0 {
+		b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, target)
+	}
+	return diags
 }
 
-// rewriteComputeIdToClusterId rewrites p.compute_id to p.cluster_id in v; prefix is the
-// path of v in the configuration, used in the diagnostic.
-func rewriteComputeIdToClusterId(v dyn.Value, p, prefix dyn.Path) (dyn.Value, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	computeIdPath := p.Append(dyn.Key("compute_id"))
-	computeId, err := dyn.GetByPath(v, computeIdPath)
+// rewriteComputeIdToClusterId moves the compute_id of the value at p to its cluster_id,
+// with its locations.
+func rewriteComputeIdToClusterId(b *bundle.Bundle, p *structpath.PathNode, computeId, clusterId *string) diag.Diagnostics {
 	// If the "compute_id" key is not set, we don't need to do anything.
-	if err != nil {
-		return v, nil
+	if *computeId == "" {
+		return nil
 	}
 
-	if computeId.Kind() == dyn.KindInvalid {
-		return v, nil
-	}
-
-	diags = diags.Append(diag.Diagnostic{
+	computeIdPath := structpath.NewStringKey(p, "compute_id")
+	locs := b.Config.GetLocationsOfExact(computeIdPath)
+	diags := diag.Diagnostics{{
 		Severity:  diag.Warning,
 		Summary:   "compute_id is deprecated, please use cluster_id instead",
-		Locations: computeId.Locations(),
-		Paths:     dyn.ToStructPaths(slices.Concat(prefix, computeIdPath)),
-	})
+		Locations: locs,
+		Paths:     []*structpath.PathNode{computeIdPath},
+	}}
 
-	clusterIdPath := p.Append(dyn.Key("cluster_id"))
-	nv, err := dyn.SetByPath(v, clusterIdPath, computeId)
-	if err != nil {
-		return dyn.InvalidValue, diag.FromErr(err)
-	}
+	*clusterId = *computeId
+	b.Config.SetLocations(structpath.NewStringKey(p, "cluster_id"), locs)
 	// Drop the "compute_id" key.
-	vout, err := dyn.Walk(nv, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		switch len(p) {
-		case 0:
-			return v, nil
-		case 1:
-			if p[0] == dyn.Key("compute_id") {
-				return v, dyn.ErrDrop
-			}
-			return v, nil
-		case 2:
-			if p[1] == dyn.Key("compute_id") {
-				return v, dyn.ErrDrop
-			}
-		}
-		return v, dyn.ErrSkip
-	})
-
-	diags = diags.Extend(diag.FromErr(err))
-	return vout, diags
+	return diags.Extend(diag.FromErr(b.Config.Delete(computeIdPath)))
 }
