@@ -91,6 +91,13 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 		return errors.New("cannot delete the root")
 	}
 	parent, last := p[:len(p)-1], p[len(p)-1]
+	// Deleting below a value that is not there deletes nothing: walking to it must not
+	// create the values on the way.
+	if !exists(reflect.ValueOf(sv.Value), parent) {
+		sv.Refs = withoutRefs(sv.Refs, path)
+		sv.Locations = sv.Locations.With(path, nil)
+		return nil
+	}
 	shifted := false
 	err := walkTo(reflect.ValueOf(sv.Value), parent, func(v reflect.Value) error {
 		v = derefAlloc(v)
@@ -113,6 +120,13 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 			for i := last.index + 1; i < n; i++ {
 				sv.MoveMetadata(structpath.NewIndex(path.Parent(), i), structpath.NewIndex(path.Parent(), i-1))
 			}
+			// The sequence is one element shorter: drop the last element's (now moved)
+			// locations, so a later merge of the sequence lines up.
+			keep := make([][]int, n-1)
+			for i := range keep {
+				keep[i] = []int{i}
+			}
+			sv.Locations = sv.Locations.WithSequence(path.Parent(), keep)
 		case v.Kind() == reflect.Struct && last.isKey:
 			info := GetStructInfo(v.Type())
 			index, ok := info.Fields[last.key]
@@ -352,6 +366,53 @@ func derefAlloc(v reflect.Value) reflect.Value {
 		v = v.Elem()
 	}
 	return v
+}
+
+// exists reports whether the value at path is there, without creating anything: no nil
+// pointer, interface, map or embedded struct on the way, no missing map key and no index
+// out of range.
+func exists(v reflect.Value, path []pathComponent) bool {
+	for _, c := range path {
+		for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+			if v.IsNil() {
+				return false
+			}
+			v = v.Elem()
+		}
+		switch {
+		case c.isKey && v.Kind() == reflect.Struct:
+			index, ok := GetStructInfo(v.Type()).Fields[c.key]
+			if !ok {
+				return false
+			}
+			v = FieldByIndex(v, index)
+			if !v.IsValid() {
+				return false
+			}
+		case c.isKey && v.Kind() == reflect.Map:
+			if v.IsNil() {
+				return false
+			}
+			v = v.MapIndex(reflect.ValueOf(c.key).Convert(v.Type().Key()))
+			if !v.IsValid() {
+				return false
+			}
+		case !c.isKey && v.Kind() == reflect.Slice:
+			if c.index < 0 || c.index >= v.Len() {
+				return false
+			}
+			v = v.Index(c.index)
+		default:
+			return false
+		}
+	}
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return false
+		}
+		v = v.Elem()
+	}
+	return true
 }
 
 // walkTo calls fn with the settable value at path.

@@ -80,8 +80,8 @@ func (x View) LookupWithDefaults(path *structpath.PathNode) (View, error) {
 
 // withMissingFields returns x with the fields of every struct in it that are not set
 // filled in with their zero values, like convert.IncludeMissingFields: a reference to a
-// whole struct (e.g. ${bundle.git}) resolves to all its fields. The result has no
-// locations or references of its own.
+// whole struct (e.g. ${bundle.git}) resolves to all its fields. The values keep their
+// locations; references become the strings that hold them.
 func withMissingFields(x View) View {
 	if !x.IsValid() || x.Kind() != KindMap && x.Kind() != KindSequence {
 		return x
@@ -91,7 +91,7 @@ func withMissingFields(x View) View {
 		return x
 	}
 	filled := fillMissing(x.AsAny(), v.Type(), nil)
-	return NewView(&filled, nil, nil)
+	return NewView(&filled, nil, x.loc)
 }
 
 // hasStructs reports whether values of type t contain a struct.
