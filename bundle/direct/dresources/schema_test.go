@@ -91,12 +91,19 @@ type schemaCreateScript struct {
 	gets    []any
 	// currentUser is the deploying user the context carries; empty for none.
 	currentUser string
+	// name is the configured schema name; "s" if empty.
+	name string
 
 	createCount int
 	getCount    int
 }
 
 func (s *schemaCreateScript) createSchema(t *testing.T) (*catalog.SchemaInfo, error) {
+	_, remote, err := s.createSchemaWithID(t)
+	return remote, err
+}
+
+func (s *schemaCreateScript) createSchemaWithID(t *testing.T) (string, *catalog.SchemaInfo, error) {
 	server := testserver.New(t)
 	server.Handle("POST", "/api/2.1/unity-catalog/schemas", func(req testserver.Request) any {
 		s.createCount++
@@ -120,10 +127,13 @@ func (s *schemaCreateScript) createSchema(t *testing.T) (*catalog.SchemaInfo, er
 	if s.currentUser != "" {
 		ctx = WithCurrentUser(ctx, s.currentUser)
 	}
-	_, remote, err := createLikeDeploy[catalog.SchemaInfo](t, ctx, "schemas", client, &SchemaState{
-		CatalogName: "main", Name: "s",
+	name := s.name
+	if name == "" {
+		name = "s"
+	}
+	return createLikeDeploy[catalog.SchemaInfo](t, ctx, "schemas", client, &SchemaState{
+		CatalogName: "main", Name: name,
 	})
-	return remote, err
 }
 
 func testSchema(createdBy string) catalog.SchemaInfo {
@@ -172,4 +182,18 @@ func TestSchemaCreateRecoveryRequiresCurrentUser(t *testing.T) {
 	_, isRecoveryErr := errors.AsType[*recoveryError](err)
 	assert.False(t, isRecoveryErr, "want the create error itself, got %v", err)
 	assert.Equal(t, 1, s.createCount)
+}
+
+// UC lowercases names, so a schema configured with a mixed-case name is recorded under the
+// lowercase full name a successful create returns, which the next plan reads it at.
+func TestSchemaCreateRecoveryRecordsTheNameUCStores(t *testing.T) {
+	s := &schemaCreateScript{
+		creates:     []any{featureTimeout},
+		gets:        []any{testSchema(testserver.TestUser.UserName)},
+		currentUser: testserver.TestUser.UserName,
+		name:        "S",
+	}
+	id, _, err := s.createSchemaWithID(t)
+	require.NoError(t, err)
+	assert.Equal(t, "main.s", id)
 }

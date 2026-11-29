@@ -196,6 +196,16 @@ func TestPostgresProjectCreateWithoutProjectIdIsNotRepeated(t *testing.T) {
 	assert.Equal(t, 0, s.getCount)
 }
 
+func TestPostgresProjectCreateWithoutProjectIdRecordsTheNameTheBackendPicks(t *testing.T) {
+	// The state does not name the project, so the ID comes from the create response.
+	s := &projectCreateScript{t: t, creates: []any{testProject(time.Now())}}
+
+	id, _, err := createTestProject(t, s, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, testProjectName, id)
+}
+
 func TestPostgresProjectCreateWaitsForDefaultBranchOfRecoveredProject(t *testing.T) {
 	s := &projectCreateScript{
 		t:          t,
