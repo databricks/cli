@@ -70,10 +70,11 @@ func (x View) Written() View {
 	return x
 }
 
-// writtenZero reports whether the zero field f (value fv) of the struct x is a written
-// zero that the view makes present (see [View.Written]).
-func (x View) writtenZero(f *FieldInfo, fv reflect.Value) bool {
-	if fv.Kind() != reflect.Struct && !f.ForceEmpty {
+// writtenZero reports whether the zero field k (value fv; forceEmpty if it has no
+// omitempty) of the struct x is a written zero that the view makes present (see
+// [View.Written]).
+func (x View) writtenZero(k string, forceEmpty bool, fv reflect.Value) bool {
+	if !x.written || fv.Kind() != reflect.Struct && !forceEmpty {
 		return false
 	}
 	switch fv.Kind() {
@@ -84,7 +85,7 @@ func (x View) writtenZero(f *FieldInfo, fv reflect.Value) bool {
 		// A struct value (not a pointer) is always serialized; written empty or null
 		// (e.g. `bundle:`), it keeps its locations.
 		reflect.Struct:
-		return len(x.loc.Key(f.Key).Get()) > 0
+		return len(x.loc.Key(k).Get()) > 0
 	default:
 		return false
 	}
@@ -361,7 +362,7 @@ func (x View) eachField(v reflect.Value, fn func(string, bool, View) bool) bool 
 		if !fv.IsValid() {
 			continue
 		}
-		isForced := forced[i] || !fv.IsZero() || x.written && x.writtenZero(f, fv)
+		isForced := forced[i] || !fv.IsZero() || x.writtenZero(f.Key, f.ForceEmpty, fv)
 		if !isForced && x.isAbsentZeroField(fv, f.Key) {
 			continue
 		}
@@ -473,7 +474,8 @@ func (x View) Get(k string) View {
 		if !fv.IsValid() {
 			return View{}
 		}
-		isForced := !fv.IsZero() || info.IsForceSend(v, k)
+		// The same presence as [View.eachField].
+		isForced := !fv.IsZero() || info.IsForceSend(v, k) || x.writtenZero(k, info.ForceEmpty[k], fv)
 		child, ok := x.field(info, v, k, fv, isForced)
 		if !ok {
 			return View{}
