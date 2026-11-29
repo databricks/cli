@@ -2,6 +2,7 @@ package resourcemutator
 
 import (
 	"context"
+	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -9,6 +10,17 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
+
+// grantResourceTypes are the resource types whose grants are merged by principal.
+var grantResourceTypes = []string{
+	"catalogs",
+	"schemas",
+	"external_locations",
+	"secrets",
+	"volumes",
+	"registered_models",
+	"vector_search_indexes",
+}
 
 type mergeGrants struct{}
 
@@ -25,6 +37,9 @@ func (m *mergeGrants) Name() string {
 func (m *mergeGrants) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var err error
 	b.Config.Resources.IterateAllGrants(func(typ, name string, grants *[]catalog.PrivilegeAssignment) bool {
+		if !slices.Contains(grantResourceTypes, typ) {
+			return true
+		}
 		err = mergeGrantsOf(b, typ, name, grants)
 		return err == nil
 	})
