@@ -32,6 +32,7 @@ To read a skill, run: databricks skills read <name>
       "name": "-foo",
       "description": "A skill whose name starts with a hyphen.",
       "version": "0.0.1",
+      "experimental": false,
       "files": [
         "SKILL.md"
       ],
@@ -89,6 +90,7 @@ To read a skill, run: databricks skills read <name>
       "name": "-foo",
       "description": "A skill whose name starts with a hyphen.",
       "version": "0.0.1",
+      "experimental": false,
       "files": [
         "SKILL.md"
       ],
