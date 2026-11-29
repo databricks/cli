@@ -1,4 +1,6 @@
 Cloud = true
+# ESM-backed Sandbox is not available on GCP yet.
+CloudEnvs.gcp = false
 # Allow create/start readiness and bounded transition polling, including cleanup.
 TimeoutCloud = '40m'
 RecordRequests = true
