@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/mutator/paths"
-	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/libraries"
 
 	"github.com/databricks/cli/bundle"
@@ -357,14 +356,13 @@ func applyTranslations(ctx context.Context, b *bundle.Bundle, t *translateContex
 		// Reject an explicit workspace.file_path: immutable bundles set it
 		// automatically to the content-addressed snapshot location. A user-supplied
 		// value would be silently discarded during path translation, so we error early.
-		// DefineDefaultWorkspacePaths sets the snapshot location, or root/files if
-		// immutable_folder was a reference not resolved yet; any other value is the user's.
-		// Clean: the default is joined before root_path's references are resolved.
-		if fp := path.Clean(b.Config.Workspace.FilePath); fp != resources.SnapshotFullPathRef+"/files" && fp != path.Join(b.Config.Workspace.RootPath, "files") {
+		// Only a written value has a location; the default set by DefineDefaultWorkspacePaths
+		// does not.
+		if locs := b.Config.GetLocationsOfExact(structpath.NewPath(nil, "workspace", "file_path")); len(locs) > 0 {
 			return diag.Diagnostics{{
 				Severity:  diag.Error,
 				Summary:   "workspace.file_path cannot be configured when workspace.sync_mode is immutable",
-				Locations: b.Config.GetLocations("workspace.file_path"),
+				Locations: locs,
 			}}
 		}
 	}
