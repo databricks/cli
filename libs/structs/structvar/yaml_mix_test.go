@@ -25,7 +25,7 @@ func decodeFields[T any](t *testing.T, file string) []string {
 	return out
 }
 
-// The old tests checked dyn.Value.IsAnchor. The decoder exposes anchors only through
+// The decoder exposes anchors only through
 // the "unknown field" warning, which is not reported for anchors.
 func TestYAMLMix01(t *testing.T) {
 	file := "testdata/yaml/mix_01.yml"

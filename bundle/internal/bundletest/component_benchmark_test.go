@@ -16,9 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The benchmarks below run one mutator (or loading) on a bundle with 1000 jobs. They
-// only use APIs that also exist in the libs/dyn implementation, so the same file can
-// be run there to compare components one by one.
+// The benchmarks below run one mutator (or loading) on a bundle with 1000 jobs.
 
 const componentJobs = 1000
 
