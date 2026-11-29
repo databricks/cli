@@ -30,8 +30,7 @@ type Creation struct {
 
 // Create creates the resource from newState, as DeploymentUnit.Create does on deploy. A create
 // request that fails in a way that leaves its outcome unknown is repeated if the resource marked
-// the error retrySafe, and is otherwise recovered from (see recoverCreate). With IDFromState, the
-// resource is recorded under the ID its state gives it, whichever way it was created.
+// the error retrySafe, and is otherwise recovered from (see recoverCreate).
 func (a *Adapter) Create(ctx context.Context, newState any) (string, any, error) {
 	id, remote, _, err := a.create(ctx, newState)
 	return id, remote, err
@@ -60,17 +59,7 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 		id, remote, err = a.recoverCreate(ctx, newState, start, err)
 		return id, remote, repeated, err
 	}
-	id, err = a.createdID(newState, result.id)
-	return id, result.remote, repeated, err
-}
-
-// createdID is the ID to record for a resource created from newState: the one its state gives it,
-// if it has IDFromState, otherwise the one DoCreate returned.
-func (a *Adapter) createdID(newState any, doCreateID string) (string, error) {
-	if a.idFromState == nil {
-		return doCreateID, nil
-	}
-	return a.IDFromState(newState)
+	return result.id, result.remote, repeated, nil
 }
 
 // CanRecoverCreate reports whether the framework recovers from a create request of this resource
@@ -113,7 +102,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
 			log.Infof(ctx, "using %s, created despite the failed create request: %s", id, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
-			return id, remote, nil
+			return a.foundID(id, remote), remote, nil
 		}
 		if !apierr.IsMissing(err) {
 			log.Warnf(ctx, "checking whether %s was created: %s", nameOr(id, "the resource"), err)
@@ -125,10 +114,9 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		if err := retry.Pause(ctx, lastErr); err != nil {
 			return "", nil, err
 		}
-		doCreateID, remote, err := a.DoCreate(ctx, newState)
+		createdID, created, err := a.DoCreate(ctx, newState)
 		if err == nil {
-			id, err := a.createdID(newState, doCreateID)
-			return id, remote, err
+			return createdID, created, nil
 		}
 		err = UnwrapRetrySafe(err)
 		if !isUncertainCreateError(ctx, err) && !isAlreadyExists(err) {
@@ -136,6 +124,25 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		}
 		lastErr = err
 	}
+}
+
+// foundID is the ID to record for a resource found at id: the ID its state gives it as the backend
+// stored it, which is what DoCreate would have returned. Unity Catalog lowercases names, so a
+// config with a mixed-case name is found at its config ID but recorded under the lowercase one, as
+// a successful create records it; the next plan reads it there.
+func (a *Adapter) foundID(id string, remote any) string {
+	if a.idFromState == nil {
+		return id
+	}
+	remapped, err := a.RemapState(remote)
+	if err != nil {
+		return id
+	}
+	stored, err := a.IDFromState(remapped)
+	if err != nil || stored == "" {
+		return id
+	}
+	return stored
 }
 
 // errNoCreatedID is returned by lookUpCreated when the state does not name the resource, e.g. a

@@ -4,7 +4,7 @@
 
  - See adapter.go on what methods are needed and what constraints are present.
  - Return SDK errors directly, no need to wrap them. Things like current operation, resource key, id are already added by the caller and will be part of the error message.
- - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The exception is OverrideChangeDesc's remoteState, which is nil when the resource is in state but missing remotely (see adapter.go). The passed id argument is never empty string.
+ - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The passed id argument is never empty string.
  - When returning id from DoCreate() and from DoUpdateWithID() there is no need to check that returned id is non-empty, this will be done by the framework and converted to error.
    An exception could be made if default error message lacks the necessary context.
  - The arguments point to actual struct that will be persisted in state, any changes to it will affect what is stored in state. Usually there is no need to change it, but if there is, there should always be detailed explanation.
@@ -39,25 +39,21 @@ Do **not** derive update mask field names from `entry.Changes`. The paths in `en
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 
-## Failed create requests: recoverCreate and retrySafe
+## Failed create requests: IDFromState, Creation and retrySafe
 
-A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. Each DoCreate handles this in one of these ways:
+A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. The framework (`Adapter.Create` in create_recovery.go) handles this; a resource only says how:
 
  - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
- - If the bundle chooses the name and the API keeps it unique, call `recoverCreate` (create_recovery.go) on the error. It looks the resource up by name, uses it if it was created after the first request (the read response must carry a create time), and repeats the request while the resource is missing.
- - If the create request marks the resource as this deploy's, call `recoverStampedCreate`, which replaces the create-time window. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on, and when no other job (for a pipeline, no other pipeline) that the plan creates or updates has the same name. A name the plan cannot resolve yet turns recovery off for its whole type.
+ - If the bundle chooses the name and the API keeps it unique, implement `IDFromState` (or `FindID`, if the backend assigns the ID but the name is still unique, as a dashboard's path is) and `Creation`, which reads the create time, and for Unity Catalog the creator, from the remote state. The framework reads the resource, uses it if it was created after the first request (and by the deploying user, if `Creation` names one), and repeats the request while the resource is missing. Without a create time, a found resource could predate the deploy, so such a resource cannot recover this way.
+ - If DoCreate does more after its create request (a setting the API only accepts on update, a publish, a wait for readiness that DoCreate gets from the create operation), implement `UseFound` to do it for a resource the framework found.
 
-`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
+With `IDFromState`, the framework records the resource under `IDFromState(newState)` whichever way it was created.
+
+`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do neither, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
-
-If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
-
-## State recorded without a deploy: StateWithoutApply
-
-Bind and migrate record a resource without deploying it: they build its state from the config. For a field the API never returns (absent from `RemoteType`), the plan only compares that state with the config, so the field counts as applied even if the CLI never sent it. If such a field has an effect on the remote that a deploy must make, implement `StateWithoutApply` to leave it out of that state; the next deploy then applies it. Client-side fields with no remote effect (`cascade_on_destroy`) stay in. Example: `ResourceApp.StateWithoutApply` leaves out `thumbnail`, so the deploy after bind or migrate uploads the image.
 
 ## Slice ordering: KeyedSlices
 
