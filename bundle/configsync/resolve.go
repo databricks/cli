@@ -472,7 +472,7 @@ func leaveUnapplied(ctx context.Context, change *ConfigChangeDesc, fullPath, rea
 
 // writtenDestinations checks each destination against the file it is written to. The
 // merged config can locate a key the file does not write at that path, e.g. one
-// inherited through a merge key ('<<: *anchor'), which the patcher cannot reach. Such a
+// inherited through a merge key ('<<: *anchor'), which an edit cannot reach. Such a
 // replaced key can still be added next to the merge key: addPaths holds where, per
 // destination. Anything else unwritten makes written false. renameKey is the key field
 // a rename rewrites, empty for any other change.
