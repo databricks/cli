@@ -68,6 +68,7 @@ func (*ResourceSecretScopeAcls) PrepareInputConfig(inputConfig *[]resources.Secr
 			Acls:      acls,
 		},
 		Refs: refs,
+		Locations: nil,
 	}, nil
 }
 
