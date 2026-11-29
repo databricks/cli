@@ -1,1 +1,0 @@
-Badness = "Short-form target variable overrides under the deprecated 'environments' key (short and complex here) are dropped with a warning, so the root value is used instead of target_value. The same overrides under 'targets', or in the full form, work."

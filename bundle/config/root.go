@@ -504,8 +504,20 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 		return v, nil
 	}
 
-	// For each target, rewrite the variables block.
-	return dyn.Map(v, "targets", dyn.Foreach(func(_ dyn.Path, target dyn.Value) (dyn.Value, error) {
+	// For each target, rewrite the variables block. "environments" is the deprecated name of
+	// "targets"; it is renamed only after loading, so its variables need the same rewrite.
+	for _, key := range []string{"targets", "environments"} {
+		var err error
+		v, err = dyn.Map(v, key, rewriteTargetShorthands(v))
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+	}
+	return v, nil
+}
+
+func rewriteTargetShorthands(v dyn.Value) dyn.MapFunc {
+	return dyn.Foreach(func(_ dyn.Path, target dyn.Value) (dyn.Value, error) {
 		// Confirm it has a variables block.
 		if target.Get("variables").Kind() == dyn.KindInvalid {
 			return target, nil
@@ -550,7 +562,7 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 				return variable, nil
 			}
 		}))
-	}))
+	})
 }
 
 // validateVariableOverrides checks that all variables specified
