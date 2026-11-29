@@ -91,7 +91,8 @@ type nestedFieldFilter struct {
 // syncValue returns remote, the normalized remote value at path, as it is written back over
 // config, the normalized config value there. An ignored field keeps the config's value, or is
 // left out when the config does not set it. A backend default is left out unless the config
-// sets the field. A map left empty only by dropping fields becomes nil.
+// sets the field, and one the config sets but the remote leaves out keeps the config's value.
+// A map left empty only by dropping fields becomes nil.
 func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config any) any {
 	switch r := remote.(type) {
 	case map[string]any:
@@ -114,7 +115,13 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			}
 		}
 		for key, configVal := range c {
-			if _, ok := r[key]; !ok && f.isIgnored(structpath.NewStringKey(path, key), configVal) {
+			if _, ok := r[key]; ok {
+				continue
+			}
+			// The remote leaves out ignored fields it does not return and defaults it does not
+			// spell out, such as disabled: false.
+			child := structpath.NewStringKey(path, key)
+			if f.isIgnored(child, configVal) || (configVal != nil && f.defaults.IsBackendDefault(child, configVal)) {
 				result[key] = configVal
 			}
 		}
@@ -123,14 +130,22 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 		}
 		return result
 	case []any:
+		// An element pairs with a config element that matches it apart from ignored fields, not
+		// with the one at its index, so adding or removing one does not move values across.
 		c, _ := config.([]any)
+		paired := make([]bool, len(c))
 		result := make([]any, len(r))
 		for i, elem := range r {
+			child := structpath.NewIndex(path, i)
+			stripped := stripFields(child, elem, f.isIgnored)
 			var configElem any
-			if i < len(c) {
-				configElem = c[i]
+			for j, ce := range c {
+				if !paired[j] && reflect.DeepEqual(stripFields(child, ce, f.isIgnored), stripped) {
+					paired[j], configElem = true, ce
+					break
+				}
 			}
-			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, configElem)
+			result[i] = f.syncValue(child, elem, configElem)
 		}
 		return result
 	}

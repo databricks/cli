@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -332,6 +333,62 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			}},
 		},
 		{
+			name:        "whole task replaced keeps a default the config sets and the remote leaves out",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"task_key": "new", "disabled": false, "timeout_seconds": 0, "max_retries": 1},
+				Remote: map[string]any{"task_key": "new", "max_retries": 2},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
+				"task_key":        "new",
+				"disabled":        false,
+				"timeout_seconds": int64(0),
+				"max_retries":     int64(2),
+			}},
+		},
+		{
+			name:        "pipeline storage set locally before a deploy",
+			resourceKey: "resources.pipelines.my_pipeline",
+			path:        "storage",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Recreate, Old: "dbfs:/pipelines/generated", New: "dbfs:/custom", Remote: "dbfs:/pipelines/generated"},
+		},
+		{
+			name:        "experiment artifact_location removed locally before a deploy",
+			resourceKey: "resources.experiments.my_experiment",
+			path:        "artifact_location",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Recreate, Old: "dbfs:/custom", Remote: "dbfs:/custom"},
+		},
+		{
+			name:        "cluster enable_elastic_disk set in config and computed by the backend",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "enable_elastic_disk",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: false, New: false, Remote: true},
+		},
+		{
+			name:        "app env var removed in the UI keeps the other var's input-only value",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "B"}},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
+				map[string]any{"name": "B", "value_from": "secret"},
+			}},
+		},
+		{
+			name:        "volume storage_location the config does not set",
+			resourceKey: "resources.volumes.my_volume",
+			path:        "storage_location",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: "s3://bucket/volume"},
+		},
+		{
 			name:        "job performance_target default once the config drops it",
 			resourceKey: "resources.jobs.my_job",
 			path:        "performance_target",
@@ -416,11 +473,22 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 	}
 }
 
-func TestSyncRulesResourceTypes(t *testing.T) {
+// TestSyncRulesFields validates that every field pattern in defaults.yml exists in the
+// StateType of its resource, so a typo does not turn a rule off.
+func TestSyncRulesFields(t *testing.T) {
 	rules := loadSyncRules()
 	assert.NotEmpty(t, rules)
-	for resourceType := range rules {
-		assert.Contains(t, dresources.SupportedResources, resourceType)
+	for resourceType, rc := range rules {
+		resource, ok := dresources.SupportedResources[resourceType]
+		require.True(t, ok, "unknown resource type %s", resourceType)
+		adapter, err := dresources.NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		for _, rule := range rc.IgnoreRemoteChanges {
+			assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), rule.Field), "%s ignore_remote_changes: %s", resourceType, rule.Field)
+		}
+		for _, rule := range rc.BackendDefaults {
+			assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), rule.Field), "%s backend_defaults: %s", resourceType, rule.Field)
+		}
 	}
 }
 

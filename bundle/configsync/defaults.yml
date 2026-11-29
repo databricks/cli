@@ -13,7 +13,7 @@ resources:
       # config). Deploy still resets a remote change to them.
       - field: edit_mode
         reason: auto
-      - field: deployment.*
+      - field: deployment
         reason: auto
 
       # The backend fills in a user name for a single-user cluster.
@@ -75,11 +75,31 @@ resources:
       - field: job_clusters[*].new_cluster.data_security_mode
         values: [SINGLE_USER]
 
+  # Immutable storage paths: a change recreates the resource, so the UI cannot change them, and a
+  # remote value that differs is the backend's own or predates an undeployed local edit. Deploy
+  # must still see the difference, so the resource configs only list them in recreate_on_changes.
   pipelines:
     ignore_remote_changes:
+      - field: storage
+        reason: immutable
       # Set by the CLI on every deploy, as for jobs.
-      - field: deployment.*
+      - field: deployment
         reason: auto
+
+  experiments:
+    ignore_remote_changes:
+      - field: artifact_location
+        reason: immutable
+
+  registered_models:
+    ignore_remote_changes:
+      - field: storage_location
+        reason: immutable
+
+  volumes:
+    ignore_remote_changes:
+      - field: storage_location
+        reason: immutable
 
   dashboards:
     ignore_remote_changes:
@@ -93,6 +113,13 @@ resources:
         reason: output_only
 
   clusters:
+    ignore_remote_changes:
+      # As for job clusters: computed by the backend, and clusters.yml only skips them when the
+      # config does not set them.
+      - field: enable_elastic_disk
+        reason: managed
+      - field: single_user_name
+        reason: managed
     backend_defaults:
       # clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. As for job clusters,
       # only SINGLE_USER is known to be the backend's own.
