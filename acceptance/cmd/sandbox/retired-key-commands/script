@@ -22,9 +22,10 @@ trace $CLI sandbox ssh-setup --help
 trace $CLI help sandbox register
 trace $CLI help sandbox ssh-key
 title "Sandbox completion excludes retired commands"
-$CLI __complete sandbox "" | contains.py 'ssh-setup' '!register' '!ssh-key'
-trace $CLI __complete sandbox reg | contains.py '!register'
-trace $CLI __complete sandbox ssh- | contains.py 'ssh-setup' '!ssh-key'
+# Merge Cobra's stderr diagnostic before filtering so it cannot race with buffered stdout.
+$CLI __complete sandbox "" 2>&1 | contains.py 'ssh-setup' '!register' '!ssh-key'
+trace $CLI __complete sandbox reg 2>&1 | contains.py '!register'
+trace $CLI __complete sandbox ssh- 2>&1 | contains.py 'ssh-setup' '!ssh-key'
 
 title "Retired commands leave a fresh SSH directory absent"
 mkdir "$TEST_TMP_DIR/fresh-home"

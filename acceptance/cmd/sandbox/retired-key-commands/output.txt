@@ -218,7 +218,6 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 === Sandbox completion excludes retired commands
-Completion ended with directive: ShellCompDirectiveNoFileComp
 config	Configure a Sandbox's name and auto-stop policy
 create	Create a new Sandbox environment
 default	Set the default Sandbox for SSH
@@ -232,15 +231,16 @@ start	Start a stopped Sandbox environment
 status	Show Sandbox environment status
 stop	Stop a running Sandbox environment
 :4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
 >>> [CLI] __complete sandbox reg
-Completion ended with directive: ShellCompDirectiveNoFileComp
 :4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
 >>> [CLI] __complete sandbox ssh-
-Completion ended with directive: ShellCompDirectiveNoFileComp
 ssh-setup	Configure native SSH tools for a sandbox
 :4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
 === Retired commands leave a fresh SSH directory absent
 
