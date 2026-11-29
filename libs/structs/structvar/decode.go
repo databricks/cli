@@ -93,7 +93,8 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 // Assign sets the value described by src at path, replacing what was there, with the
 // references and locations of src. The value is converted to the type at path like
 // [DecodeYAML] converts values; the diagnostics explain values that were dropped. A
-// dropped slice element or map entry is removed, like [DecodeYAML] does.
+// dropped slice element or map entry is removed, like [DecodeYAML] does. src must not be
+// a view into sv.Value at or below path: the destination is cleared before src is read.
 func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnostics, error) {
 	var d decoder
 	var n *dnode
