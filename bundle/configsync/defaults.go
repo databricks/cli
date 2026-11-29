@@ -35,15 +35,17 @@ var serverSideDefaults = map[string]any{
 
 	// The backend fills in a user name. No value can be pinned in a backend default, so a
 	// rule could not leave it out of a cluster added in the UI.
-	"resources.jobs.*.tasks[*].new_cluster.single_user_name":        alwaysSkip,
-	"resources.jobs.*.job_clusters[*].new_cluster.single_user_name": alwaysSkip,
+	"resources.jobs.*.tasks[*].new_cluster.single_user_name":                    alwaysSkip,
+	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.single_user_name": alwaysSkip,
+	"resources.jobs.*.job_clusters[*].new_cluster.single_user_name":             alwaysSkip,
 
 	// The backend default depends on the workspace, so jobs.yml skips any value and
 	// clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. Only SINGLE_USER
 	// is known to be the backend's own.
-	"resources.jobs.*.tasks[*].new_cluster.data_security_mode":        "SINGLE_USER",
-	"resources.jobs.*.job_clusters[*].new_cluster.data_security_mode": "SINGLE_USER",
-	"resources.clusters.*.data_security_mode":                         "SINGLE_USER",
+	"resources.jobs.*.tasks[*].new_cluster.data_security_mode":                    "SINGLE_USER",
+	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.data_security_mode": "SINGLE_USER",
+	"resources.jobs.*.job_clusters[*].new_cluster.data_security_mode":             "SINGLE_USER",
+	"resources.clusters.*.data_security_mode":                                     "SINGLE_USER",
 }
 
 // shouldSkipField checks if a field should be skipped in change detection.

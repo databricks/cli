@@ -48,6 +48,14 @@ r["tasks"].append({
         "task": {
             "task_key": "loop_iteration",
             "notebook_task": {"notebook_path": "/Users/${CURRENT_USER_NAME}/loop", "source": "WORKSPACE"},
+            "new_cluster": {
+                "spark_version": "${DEFAULT_SPARK_VERSION}",
+                "node_type_id": "${NODE_TYPE_ID}",
+                "num_workers": 1,
+                "enable_elastic_disk": True,
+                "data_security_mode": "SINGLE_USER",
+                "single_user_name": "${CURRENT_USER_NAME}",
+            },
             **defaults,
         },
     },
