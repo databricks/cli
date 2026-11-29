@@ -2,136 +2,60 @@
 === Retired commands reject requests without touching existing SSH files
 
 >>> musterr [CLI] sandbox register
-Error: unknown command "register" for "databricks sandbox"
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+Error: sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
 >>> musterr [CLI] sandbox register --name test-machine
-Error: unknown flag: --name
+Error: sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
+>>> musterr [CLI] sandbox register --name=test-machine
+Error: sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+>>> musterr [CLI] sandbox register --help
+Error: sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
 >>> musterr [CLI] sandbox ssh-key list
-Error: unknown command "ssh-key" for "databricks sandbox"
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+>>> musterr [CLI] sandbox ssh-key list --json
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
 >>> musterr [CLI] sandbox ssh-key delete legacy-key-hash
-Error: unknown command "ssh-key" for "databricks sandbox"
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+>>> musterr [CLI] sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
 >>> cmp legacy-ssh/config [TEST_TMP_DIR]/.ssh/config
 
@@ -255,105 +179,103 @@ Global Flags:
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
 
+>>> [CLI] help sandbox register
+sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
+
+Usage:
+  databricks sandbox register [flags]
+
+Flags:
+  -h, --help[=true|false]   help for register
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+>>> [CLI] help sandbox ssh-key
+sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
+
+Usage:
+  databricks sandbox ssh-key [flags]
+
+Flags:
+  -h, --help[=true|false]   help for ssh-key
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== Sandbox completion excludes retired commands
+Completion ended with directive: ShellCompDirectiveNoFileComp
+config	Configure a Sandbox's name and auto-stop policy
+create	Create a new Sandbox environment
+default	Set the default Sandbox for SSH
+delete	Delete a Sandbox environment
+forward	Forward local ports to apps in a Sandbox environment
+fs	Filesystem related commands
+list	List your Sandbox environments
+ssh	SSH into a Sandbox environment
+ssh-setup	Configure native SSH tools for a sandbox
+start	Start a stopped Sandbox environment
+status	Show Sandbox environment status
+stop	Stop a running Sandbox environment
+:4
+
+>>> [CLI] __complete sandbox reg
+Completion ended with directive: ShellCompDirectiveNoFileComp
+:4
+
+>>> [CLI] __complete sandbox ssh-
+Completion ended with directive: ShellCompDirectiveNoFileComp
+ssh-setup	Configure native SSH tools for a sandbox
+:4
+
 === Retired commands leave a fresh SSH directory absent
 
 >>> musterr [CLI] sandbox register
-Error: unknown command "register" for "databricks sandbox"
+Error: sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
+>>> musterr [CLI] sandbox register --name fresh-machine
+Error: sandbox register has been retired; separate gateway key registration is no longer required.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
-
->>> musterr [CLI] sandbox ssh-key list
-Error: unknown command "ssh-key" for "databricks sandbox"
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+>>> musterr [CLI] sandbox ssh-key list --json
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
 >>> musterr [CLI] sandbox ssh-key delete legacy-key-hash
-Error: unknown command "ssh-key" for "databricks sandbox"
-
-Usage:
-  databricks sandbox [flags]
-  databricks sandbox [command]
-
-Available Commands:
-  config      Configure a Sandbox's name and auto-stop policy
-  create      Create a new Sandbox environment
-  default     Set the default Sandbox for SSH
-  delete      Delete a Sandbox environment
-  forward     Forward local ports to apps in a Sandbox environment
-  fs          Filesystem related commands
-  list        List your Sandbox environments
-  ssh         SSH into a Sandbox environment
-  ssh-setup   Configure native SSH tools for a sandbox
-  start       Start a stopped Sandbox environment
-  status      Show Sandbox environment status
-  stop        Stop a running Sandbox environment
-
-Flags:
-  -h, --help[=true|false]   help for sandbox
-
-Global Flags:
-      --debug[=true|false]   enable debug logging
-  -o, --output type          output type: text or json (default text)
-  -p, --profile string       ~/.databrickscfg profile
-  -t, --target string        bundle target to use (if applicable)
-
-Use "databricks sandbox [command] --help" for more information about a command.
-
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+No SSH keys, configuration, or server registrations were changed
 
 >>> test ! -e [TEST_TMP_DIR]/fresh-home/.ssh
+
+>>> test ! -e [TEST_TMP_DIR]/fresh-home/.databrickscfg
+
+>>> test ! -e [TEST_TMP_DIR]/fresh-home/.databricks
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

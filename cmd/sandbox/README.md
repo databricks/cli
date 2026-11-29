@@ -53,6 +53,10 @@ and `databricks sandbox ssh-key delete` commands have been removed. SSH now uses
 workspace OAuth authentication and sandbox port forwarding; separate registration
 with the gateway key registry is no longer needed.
 
+Invoking the retired commands, including their old flags, returns an error with
+migration instructions. These hidden entrypoints perform no authentication,
+key registration, key revocation, or SSH configuration changes.
+
 Authenticate with `databricks auth login --host https://<workspace-host>`, then use
 `databricks sandbox ssh SANDBOX_ID`. For editor Remote-SSH, `ssh`, `scp`, or `sftp`,
 run `databricks sandbox ssh-setup SANDBOX_ID --name my-sandbox --profile PROFILE`
