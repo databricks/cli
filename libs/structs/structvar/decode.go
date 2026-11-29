@@ -101,7 +101,7 @@ func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnosti
 	err := update(reflect.ValueOf(sv.Value), components(path), func(dst reflect.Value) (bool, error) {
 		var ok bool
 		var err error
-		n, ok, err = d.decode(dst, viewSource{src.writtenForMerge()}, path)
+		n, ok, err = d.decode(dst, viewSource{src.Written()}, path)
 		if !ok {
 			dst.SetZero()
 			dropped = err == nil

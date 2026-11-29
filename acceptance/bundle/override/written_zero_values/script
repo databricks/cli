@@ -1,0 +1,8 @@
+title "Base values"
+trace $CLI bundle validate -o json | jq '{git_branch: .bundle.git.branch, job: .resources.jobs.my_job | {max_concurrent_runs, queue, health, tasks: [.tasks[] | {task_key, timeout_seconds, run_job_task}]}}'
+
+title "Zero values set by the target replace the base values"
+trace $CLI bundle validate -o json -t zeros | jq '{git_branch: .bundle.git.branch, job: .resources.jobs.my_job | {max_concurrent_runs, queue, health, tasks: [.tasks[] | {task_key, timeout_seconds, run_job_task}]}}'
+
+title "Zero values written in the configuration are not reported as missing"
+trace $CLI bundle validate -t zeros

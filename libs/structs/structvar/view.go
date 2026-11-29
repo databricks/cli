@@ -47,11 +47,8 @@ type View struct {
 	opts  option
 	valid bool
 
-	// written makes zero values that have locations present (see [View.Written]);
-	// writtenAll also those of omitempty fields that ForceSendFields cannot record
-	// (see [View.writtenForMerge]).
-	written    bool
-	writtenAll bool
+	// written makes zero values that have locations present (see [View.Written]).
+	written bool
 }
 
 // NewView returns the view of the typed value v (typically a pointer to a struct)
@@ -64,28 +61,19 @@ func NewView(v any, refs map[string]string, locs *Locations) View {
 // configuration (it has locations) is also present if it is sent anyway: a scalar field
 // without omitempty (e.g. `enabled: false` of a job queue) or a struct value (e.g. a
 // null `bundle:`). Such a field is serialized the same either way, so presence only
-// matters to readers of the configuration, such as JSON output and telemetry of what the
-// user wrote. A written zero of an omitempty field is present only if ForceSendFields
-// records it.
+// matters to readers of the configuration: merges and target overrides (a written zero
+// replaces the value it is merged into), JSON output and telemetry of what the user
+// wrote. A written zero of an omitempty field is present only if ForceSendFields records
+// it; otherwise (e.g. `branch: ""` of bundle.git) it is the same as not writing it.
 func (x View) Written() View {
 	x.written = true
 	return x
 }
 
-// writtenForMerge is [View.Written] where a written zero of an omitempty field that
-// ForceSendFields cannot record (e.g. `branch: ""` of bundle.git) is also present: as a
-// merge or copy source, it replaces the value it is merged into, like merging the
-// configuration trees did.
-func (x View) writtenForMerge() View {
-	x.written = true
-	x.writtenAll = true
-	return x
-}
-
 // writtenZero reports whether the zero field f (value fv) of the struct x is a written
-// zero that the view makes present (see [View.Written] and [View.writtenForMerge]).
+// zero that the view makes present (see [View.Written]).
 func (x View) writtenZero(f *FieldInfo, fv reflect.Value) bool {
-	if fv.Kind() != reflect.Struct && !f.ForceEmpty && (!x.writtenAll || f.ForceSendGroup >= 0) {
+	if fv.Kind() != reflect.Struct && !f.ForceEmpty {
 		return false
 	}
 	switch fv.Kind() {
@@ -117,7 +105,7 @@ func (x View) ref() string {
 
 // child returns a view of the child value v at key k (or index i).
 func (x View) childKey(v reflect.Value, k string, opts option) View {
-	c := View{v: v, loc: x.loc.Key(k), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
+	c := View{v: v, loc: x.loc.Key(k), refs: x.refs, opts: opts, valid: true, written: x.written}
 	if len(x.refs) > 0 {
 		c.path = structpath.NewStringKey(x.path, k)
 	}
@@ -125,7 +113,7 @@ func (x View) childKey(v reflect.Value, k string, opts option) View {
 }
 
 func (x View) childIndex(v reflect.Value, i int, opts option) View {
-	c := View{v: v, loc: x.loc.Index(i), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
+	c := View{v: v, loc: x.loc.Index(i), refs: x.refs, opts: opts, valid: true, written: x.written}
 	if len(x.refs) > 0 {
 		c.path = structpath.NewIndex(x.path, i)
 	}
