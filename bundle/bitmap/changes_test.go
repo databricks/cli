@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -87,8 +87,8 @@ func TestBuilderMarkChanges(t *testing.T) {
 
 	// A field written out as null is not set.
 	before := loadValue(t, `resources: {jobs: {a: {name: x}}}`)
-	after, err := dyn.SetByPath(before, dyn.MustPathFromString("resources.jobs.a.description"), dyn.NilValue)
-	require.NoError(t, err)
+	root, _ := config.LoadFromBytes("databricks.yml", []byte(`resources: {jobs: {a: {name: x, description: null}}}`))
+	after := root.View()
 	b := NewBuilder(schema)
 	b.MarkChanges(before, after)
 	bits, err := b.Bits(struct{}{})

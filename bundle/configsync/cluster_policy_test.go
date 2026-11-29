@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	bundleconfig "github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
@@ -379,11 +379,7 @@ func TestFilterClusterPolicyValuesSkipsResourceWhenPolicyIsMissing(t *testing.T)
 	b := policyTestBundle(t, "resources.clusters.test", map[string]any{
 		"policy_id": "policy", "cluster_name": "before",
 	})
-	require.NoError(t, b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		return dyn.SetByPath(v, dyn.MustPathFromString("resources.clusters.other"), dyn.V(map[string]dyn.Value{
-			"cluster_name": dyn.V("other-before"),
-		}))
-	}))
+	b.Config.Resources.Clusters["other"] = &resources.Cluster{ClusterName: "other-before"}
 	client := mocks.NewMockWorkspaceClient(t)
 	b.SetWorkpaceClient(client.WorkspaceClient)
 	// Looked up once for the resource even though two additions depend on it.
@@ -691,13 +687,9 @@ func policyTestBundle(t *testing.T, resourceKey string, config map[string]any) *
 		parts[1]: map[string]any{parts[2]: config},
 	}})
 	require.NoError(t, err)
-	value, err := jsonloader.LoadJSON(data, "test config")
-	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(_ dyn.Value) (dyn.Value, error) {
-		return value, nil
-	}))
-	return b
+	root, diags := bundleconfig.LoadFromBytes("test config", data)
+	require.NoError(t, diags.Error())
+	return &bundle.Bundle{Config: *root}
 }
 
 func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Plan) (configsync.Changes, []configsync.SkippedChange, error) {

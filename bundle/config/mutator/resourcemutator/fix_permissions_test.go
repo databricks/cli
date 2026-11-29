@@ -4,10 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestGetLevelScore(t *testing.T) {
@@ -32,19 +29,14 @@ func TestGetMaxLevel(t *testing.T) {
 	assert.Equal(t, "UNKNOWN_B", resources.GetMaxLevel("UNKNOWN_B", "UNKNOWN_A"))
 }
 
-func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
-	viewerLoc := []diag.Location{{File: "databricks.yml", Line: 10}}
-	managerLoc := []diag.Location{{File: "databricks.yml", Line: 14}}
-	viewer := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V("viewer@example.com")}, viewerLoc)
-	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
-	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
+func TestProcessPermissionsKeepsDeclaredEntries(t *testing.T) {
+	viewer := permission{level: "CAN_VIEW", userName: "viewer@example.com"}
+	lower := permission{level: "CAN_VIEW", groupName: "users"}
+	higher := permission{level: "CAN_MANAGE", groupName: "users"}
 
-	result, err := useMaximumLevel(dyn.V([]dyn.Value{viewer, lower, higher}), "jobs")
-	require.NoError(t, err)
+	result, sources := processPermissions("me@example.com", "jobs", []permission{viewer, lower, higher})
 
-	permissions := result.MustSequence()
-	require.Len(t, permissions, 2)
-	assert.Equal(t, viewerLoc, permissions[0].Locations())
-	assert.Equal(t, managerLoc, permissions[1].Locations())
-	assert.Equal(t, "CAN_MANAGE", permissions[1].Get("level").MustString())
+	assert.Equal(t, []permission{viewer, higher, {level: isOwner, userName: "me@example.com"}}, result)
+	// The kept entries come from inputs 0 and 2; the added owner is new.
+	assert.Equal(t, []int{0, 2, -1}, sources)
 }
