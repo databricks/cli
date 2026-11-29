@@ -6,8 +6,8 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// Walk calls fn for x and every value below it, parents before children, like
-// [dyn.WalkReadOnly] visits a tree. Maps are visited in [View.MapItems] order.
+// Walk calls fn for x and every value below it, parents before children, read-only.
+// Maps are visited in [View.MapItems] order.
 // fn may return [ErrSkip] to skip the subtree of the visited value.
 //
 // fn may change the configuration at or below the visited path (e.g. with [Set]),
