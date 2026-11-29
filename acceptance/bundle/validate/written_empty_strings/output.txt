@@ -1,0 +1,21 @@
+
+>>> [CLI] bundle validate
+Warning: required field "default" is not set
+  at resources.jobs.my_job.parameters[0]
+  in databricks.yml:12:11
+
+Warning: invalid value "" for enum field. Valid values are [GREATER_THAN]
+  at resources.jobs.my_job.health.rules[0].op
+  in databricks.yml:18:17
+
+Warning: invalid value "" for enum field. Valid values are [RUN_DURATION_SECONDS STREAMING_BACKLOG_BYTES STREAMING_BACKLOG_FILES STREAMING_BACKLOG_RECORDS STREAMING_BACKLOG_SECONDS]
+  at resources.jobs.my_job.health.rules[0].metric
+  in databricks.yml:17:21
+
+Name: written-empty-strings
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/written-empty-strings/default
+
+Found 3 warnings

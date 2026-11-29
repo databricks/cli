@@ -1,0 +1,13 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "git": {
+    "bundle_root_path": "."
+  },
+  "root_path": "/Workspace/Users/[USERNAME]/.bundle/written-zero-values/default",
+  "file_path": "/Workspace/Users/[USERNAME]/.bundle/written-zero-values/default/files",
+  "artifact": {
+    "path": "[TEST_TMP_DIR]",
+    "build": "python3 setup.py bdist_wheel"
+  }
+}
