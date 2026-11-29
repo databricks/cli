@@ -33,13 +33,26 @@ func (m *computeIdToClusterId) Apply(ctx context.Context, b *bundle.Bundle) diag
 
 	// The "compute_id" key is set; rewrite it to "cluster_id".
 	b2 := &b.Config.Bundle
-	diags = diags.Extend(rewriteComputeIdToClusterId(b, structpath.NewStringKey(nil, "bundle"), &b2.ComputeId, &b2.ClusterId))
+	diags = diags.Extend(rewriteScope(b, "", structpath.NewStringKey(nil, "bundle"), &b2.ComputeId, &b2.ClusterId))
 
 	// Check if the "compute_id" key is set in any target overrides.
 	for _, name := range slices.Sorted(maps.Keys(b.Config.Targets)) {
 		if t := b.Config.Targets[name]; t != nil {
-			diags = diags.Extend(rewriteComputeIdToClusterId(b, structpath.NewPath(nil, "targets", name), &t.ComputeId, &t.ClusterId))
+			diags = diags.Extend(rewriteScope(b, name, structpath.NewPath(nil, "targets", name), &t.ComputeId, &t.ClusterId))
 		}
+	}
+	return diags
+}
+
+// rewriteScope rewrites the compute_id of a scope (the bundle block, target "", or a
+// target override) and records in b which names the scope was written with.
+func rewriteScope(b *bundle.Bundle, target string, p *structpath.PathNode, computeId, clusterId *string) diag.Diagnostics {
+	if *clusterId != "" {
+		b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, target)
+	}
+	diags := rewriteComputeIdToClusterId(b, p, computeId, clusterId)
+	if len(diags) > 0 {
+		b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, target)
 	}
 	return diags
 }

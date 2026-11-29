@@ -16,6 +16,13 @@ import (
 )
 
 func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
+	return renderConfigJSON(cmd, b, false)
+}
+
+// renderConfigJSON writes the configuration as JSON. With withResources, an empty
+// resources section is written as {} rather than left out: loading the deployment state
+// (summary) adds the resources section even when there are none.
+func renderConfigJSON(cmd *cobra.Command, b *bundle.Bundle, withResources bool) error {
 	if b == nil {
 		return nil
 	}
@@ -23,7 +30,13 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	if err != nil {
 		return err
 	}
-	buf, err := json.MarshalIndent(redactedRoot.View().AsAny(), "", "  ")
+	cfg := redactedRoot.View().AsAny()
+	if m, ok := cfg.(map[string]any); ok && withResources {
+		if _, ok := m["resources"]; !ok {
+			m["resources"] = map[string]any{}
+		}
+	}
+	buf, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
@@ -119,6 +120,13 @@ workspace: { current_user: { userName: test }}`)
 	if pipeline0, ok := b.Config.Resources.Jobs["pipeline0"]; ok {
 		assert.Equal(t, "pipeline_0", pipeline0.Name)
 	}
+
+	// The added resources are recorded in the bitmap; pipelines exist only in Python.
+	bits, err := b.Bitmap.Bits(struct{}{})
+	require.NoError(t, err)
+	text := bitmap.Text(bitmap.EmbeddedSchema(), bits, bitmap.ContextFullBundle)
+	assert.Contains(t, text, "P   resources.pipelines")
+	assert.Contains(t, text, "P   resources.pipelines.*.name")
 
 	// output of locations.json should be applied to underlying configuration
 	{
@@ -230,6 +238,11 @@ resources:
 		assert.Equal(t, expectedVirtualPath, description.Location().File)
 
 	}
+
+	// The field the mutator set on a YAML resource is recorded in the bitmap.
+	bits, err := b.Bitmap.Bits(struct{}{})
+	require.NoError(t, err)
+	assert.Contains(t, bitmap.Text(bitmap.EmbeddedSchema(), bits, bitmap.ContextFullBundle), "P   resources.jobs.*.description")
 }
 
 func TestPythonConfigSection(t *testing.T) {
@@ -604,9 +617,13 @@ func loadYaml(name, content string) *bundle.Bundle {
 		panic(diag.Error())
 	}
 
-	return &bundle.Bundle{
+	// Initialize records the loaded config in the bitmap before the Python mutator runs.
+	b := &bundle.Bundle{
 		Config: *v,
+		Bitmap: bitmap.NewBuilder(bitmap.EmbeddedSchema()),
 	}
+	b.Bitmap.Mark(v.View())
+	return b
 }
 
 func withFakeVEnv(t *testing.T, venvPath string) {

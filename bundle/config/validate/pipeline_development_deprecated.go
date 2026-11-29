@@ -43,17 +43,11 @@ func (v *pipelineDevelopmentDeprecated) Apply(_ context.Context, b *bundle.Bundl
 
 		p := structpath.NewPath(nil, "resources", "pipelines", key, "development")
 
-		// The property is set if it is forced (an explicit value: decoding records a
-		// written false, and the preset keeps the record when it sets true), a
-		// reference, or true without the preset. A true from the preset
-		// ("mode: development") is not reported; a "development: true" written in the
-		// configuration is then indistinguishable from it.
-		development := pipeline.Development //nolint:staticcheck // SA1019: see apply_presets.go
-		forced := slices.Contains(pipeline.ForceSendFields, "Development")
-		if !forced && !b.Config.IsReferenceAt(p) && (!development || presetEnabled) {
+		// Only user-written values have a location; the value set by "mode: development" does not.
+		locs := b.Config.GetLocationsOfExact(p)
+		if len(locs) == 0 {
 			continue
 		}
-		locs := b.Config.GetLocationsOfExact(p)
 
 		diags = append(diags, diag.Diagnostic{
 			Severity:  diag.Warning,
@@ -64,7 +58,7 @@ func (v *pipelineDevelopmentDeprecated) Apply(_ context.Context, b *bundle.Bundl
 
 		// The preset overwrites YAML values with true, so a false here was set by a Python
 		// mutator after the preset ran. "bundle run" still sends development: true.
-		if presetEnabled && !pipeline.Development { //nolint:staticcheck // SA1019: see above
+		if presetEnabled && !pipeline.Development { //nolint:staticcheck // SA1019: deprecated, still read here
 			diags = append(diags, diag.Diagnostic{
 				Severity:  diag.Warning,
 				Summary:   pipelineDevelopmentIgnoredSummary,

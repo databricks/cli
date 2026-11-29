@@ -842,9 +842,11 @@ func (r *Root) LocationTree() *structvar.Locations {
 	return r.locations
 }
 
-// View returns the read-only view of the configuration tree.
+// View returns the read-only view of the configuration tree as it was written: a zero
+// value written in a field that ForceSendFields cannot record (e.g. `enabled: false` of
+// a job queue) is present (see [structvar.View.Written]).
 func (r *Root) View() structvar.View {
-	return structvar.NewView(r, r.refs, r.locations)
+	return structvar.NewView(r, r.refs, r.locations).Written()
 }
 
 // Override replaces the configuration with the result of plan (see [structvar.PlanOverride]).

@@ -205,7 +205,7 @@ func (m *resolveVariableReferences) Apply(ctx context.Context, b *bundle.Bundle)
 	// reference would be resolved.
 	if !m.hasReferencesToResolve(b, prefixes, varPath) {
 		if m.artifactsReferenceUsed {
-			b.Metrics.SetBoolValue("artifacts_reference_used", true)
+			b.Telemetry.ArtifactsReferenceUsed = true
 		}
 		return diags
 	}
@@ -240,7 +240,7 @@ func (m *resolveVariableReferences) Apply(ctx context.Context, b *bundle.Bundle)
 	}
 
 	if m.artifactsReferenceUsed {
-		b.Metrics.SetBoolValue("artifacts_reference_used", true)
+		b.Telemetry.ArtifactsReferenceUsed = true
 	}
 
 	return diags

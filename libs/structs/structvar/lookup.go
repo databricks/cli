@@ -75,7 +75,124 @@ func (x View) LookupWithDefaults(path *structpath.PathNode) (View, error) {
 		}
 		x = child
 	}
-	return x, nil
+	return withMissingFields(x), nil
+}
+
+// withMissingFields returns x with the fields of every struct in it that are not set
+// filled in with their zero values, like convert.IncludeMissingFields: a reference to a
+// whole struct (e.g. ${bundle.git}) resolves to all its fields. The result has no
+// locations or references of its own.
+func withMissingFields(x View) View {
+	if !x.IsValid() || x.Kind() != KindMap && x.Kind() != KindSequence {
+		return x
+	}
+	v, _ := x.deref()
+	if !v.IsValid() || !hasStructs(v.Type(), nil) {
+		return x
+	}
+	filled := fillMissing(x.AsAny(), v.Type(), nil)
+	return NewView(&filled, nil, nil)
+}
+
+// hasStructs reports whether values of type t contain a struct.
+func hasStructs(t reflect.Type, seen []reflect.Type) bool {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if slices.Contains(seen, t) {
+		return false
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		return !IsSDKNativeType(t)
+	case reflect.Map, reflect.Slice:
+		return hasStructs(t.Elem(), append(seen, t))
+	default:
+		return false
+	}
+}
+
+// fillMissing fills in the fields that v, the configuration tree of a value of type t,
+// does not have, with their zero values (see [withMissingFields]). seen holds the struct
+// types being filled, to stop at recursive types.
+func fillMissing(v any, t reflect.Type, seen []reflect.Type) any {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		if IsSDKNativeType(t) {
+			return v
+		}
+		m, ok := v.(map[string]any)
+		if !ok {
+			if v != nil {
+				return v // a reference
+			}
+			m = map[string]any{}
+		}
+		seen = append(seen, t)
+		info := GetStructInfo(t)
+		for _, k := range info.FieldNames {
+			ft := t.FieldByIndex(info.Fields[k]).Type
+			if c, ok := m[k]; ok {
+				m[k] = fillMissing(c, ft, seen)
+				continue
+			}
+			for ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if slices.Contains(seen, ft) {
+				continue
+			}
+			if zero, ok := zeroTree(ft, seen); ok {
+				m[k] = zero
+			}
+		}
+		return m
+	case reflect.Map:
+		if m, ok := v.(map[string]any); ok {
+			for k, c := range m {
+				m[k] = fillMissing(c, t.Elem(), seen)
+			}
+		}
+		return v
+	case reflect.Slice:
+		if s, ok := v.([]any); ok {
+			for i, c := range s {
+				s[i] = fillMissing(c, t.Elem(), seen)
+			}
+		}
+		return v
+	default:
+		return v
+	}
+}
+
+// zeroTree returns the configuration tree of the zero value of t, the way
+// convert.IncludeMissingFields fills in a missing field, and false for types it skips.
+func zeroTree(t reflect.Type, seen []reflect.Type) (any, bool) {
+	switch t.Kind() {
+	case reflect.Struct:
+		if IsSDKNativeType(t) {
+			return "", true
+		}
+		return fillMissing(nil, t, seen), true
+	case reflect.Map:
+		return fillMissing(map[string]any{}, t, seen), true
+	case reflect.Slice:
+		return []any{}, true
+	case reflect.String:
+		return "", true
+	case reflect.Bool:
+		return false, true
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return int64(0), true
+	case reflect.Float32, reflect.Float64:
+		return float64(0), true
+	default:
+		return nil, false
+	}
 }
 
 // structType returns the struct type of the value, if it is a struct.

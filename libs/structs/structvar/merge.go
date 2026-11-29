@@ -14,7 +14,13 @@ import (
 // values are replaced, and a nil value on either side yields the other one.
 // Locations accumulate like merge.Merge accumulates them. A failed merge changes nothing.
 func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
-	dstView := sv.View().Lookup(path)
+	// Merging nothing changes nothing.
+	if !src.IsValid() {
+		return nil
+	}
+	// A written zero replaces the value it is merged into (see [View.writtenForMerge]).
+	src = src.writtenForMerge()
+	dstView := sv.View().writtenForMerge().Lookup(path)
 	if err := CheckMerge(dstView, src); err != nil {
 		return err
 	}
@@ -173,7 +179,7 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 // key (in order), the key field of every element is set to its key, and the keys are
 // sorted if sortKeys is set.
 func (sv *StructVar) MergeElementsByKey(path *structpath.PathNode, keyField string, keyFn func(View) string, sortKeys bool) error {
-	seq := sv.View().Lookup(path)
+	seq := sv.View().writtenForMerge().Lookup(path)
 	if seq.Kind() != KindSequence {
 		return nil
 	}

@@ -101,7 +101,7 @@ func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnosti
 	err := update(reflect.ValueOf(sv.Value), components(path), func(dst reflect.Value) (bool, error) {
 		var ok bool
 		var err error
-		n, ok, err = d.decode(dst, viewSource{src}, path)
+		n, ok, err = d.decode(dst, viewSource{src.writtenForMerge()}, path)
 		if !ok {
 			dst.SetZero()
 			dropped = err == nil
@@ -561,19 +561,26 @@ func toInt64(v any) int64 {
 	}
 }
 
+// ParseBool returns the bool a string field holds when it is decoded into a bool field
+// (see https://yaml.org/type/bool.html), and false if it holds none.
+func ParseBool(s string) (value, ok bool) {
+	switch s {
+	case "true", "True", "TRUE", "y", "Y", "yes", "Yes", "YES", "on", "On", "ON":
+		return true, true
+	case "false", "False", "FALSE", "n", "N", "no", "No", "NO", "off", "Off", "OFF":
+		return false, true
+	}
+	return false, false
+}
+
 func (d *decoder) decodeBool(dst reflect.Value, src source, path *structpath.PathNode, n *dnode, ref string) (*dnode, bool, error) {
 	switch src.kind() {
 	case KindBool:
 		dst.SetBool(src.scalar().(bool))
 		return n, true, nil
 	case KindString:
-		// See https://yaml.org/type/bool.html.
-		switch src.scalar().(string) {
-		case "true", "True", "TRUE", "y", "Y", "yes", "Yes", "YES", "on", "On", "ON":
-			dst.SetBool(true)
-		case "false", "False", "FALSE", "n", "N", "no", "No", "NO", "off", "Off", "OFF":
-			dst.SetBool(false)
-		default:
+		b, ok := ParseBool(src.scalar().(string))
+		if !ok {
 			if ref != "" {
 				n.ref = ref
 				dst.SetZero()
@@ -582,6 +589,7 @@ func (d *decoder) decodeBool(dst reflect.Value, src source, path *structpath.Pat
 			d.typeMismatch(KindBool, src, path)
 			return nil, false, nil
 		}
+		dst.SetBool(b)
 		n.kind = KindBool
 		return n, true, nil
 	case KindNil:

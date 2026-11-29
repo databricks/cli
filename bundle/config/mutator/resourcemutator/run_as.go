@@ -214,10 +214,10 @@ func setPipelineOwnersToRunAsIdentity(b *bundle.Bundle) {
 
 func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// Track the use of the legacy run_as mode.
-	b.Metrics.AddBoolValue("experimental.use_legacy_run_as", b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs))
+	b.Telemetry.UseLegacyRunAs = new(b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs))
 
 	// Track whether top level run_as is set.
-	b.Metrics.AddBoolValue("run_as_set", b.Config.RunAs != nil)
+	b.Telemetry.RunAsSet = new(b.Config.RunAs != nil)
 
 	// Mutator is a no-op if run_as is not specified in the bundle
 	if b.Config.RunAs == nil {

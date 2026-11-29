@@ -139,7 +139,8 @@ func (e *ruleWalk) strct(t *structinfo.Type, n *Node, p unsafe.Pointer) {
 }
 
 // present reports whether the required field f of the struct at p counts as set.
-// Presence comes from the value and ForceSendFields only, never from locations: a scalar
+// Presence comes from the value and ForceSendFields, and for a scalar without omitempty,
+// from its locations (it was written): a scalar
 // or a struct is set if it is not zero or is in ForceSendFields; a pointer, slice, map
 // or interface if it is not nil. A value that cannot hold a string can also be replaced
 // by a pure reference.
@@ -150,15 +151,24 @@ func (e *ruleWalk) present(t *structinfo.Type, n *Node, p unsafe.Pointer, f *str
 	}
 	switch f.Kind {
 	case structinfo.KindString:
-		return *(*string)(fp) != "" || t.Forced(p, f)
+		return *(*string)(fp) != "" || t.Forced(p, f) || writtenZero(n, f)
 	case structinfo.KindPtr, structinfo.KindSlice, structinfo.KindMap, structinfo.KindInterface:
 		return !isNil(f.Kind, fp) || n.IsRef(f.Key)
 	case structinfo.KindStruct:
 		// A struct whose fields are only references is zero, but set.
 		return !isZero(f, fp) || t.Forced(p, f) || n.HasRefs(f.Key)
 	default:
-		return !isZero(f, fp) || t.Forced(p, f) || n.IsRef(f.Key)
+		return !isZero(f, fp) || t.Forced(p, f) || n.IsRef(f.Key) || writtenZero(n, f)
 	}
+}
+
+// writtenZero reports whether the zero scalar field f of the struct at n, a field
+// without omitempty, was written in the configuration, e.g. `enabled: false` of a job
+// queue: it is set, and it is sent. A written zero of an omitempty field that
+// ForceSendFields cannot record (`job_id: 0` of a run_job_task) is not sent, so it is
+// not set.
+func writtenZero(n *Node, f *structinfo.Field) bool {
+	return f.Required && len(n.locs.Key(f.Key).Get()) > 0
 }
 
 func isNil(k structinfo.Kind, p unsafe.Pointer) bool {

@@ -246,6 +246,14 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 		return diag.FromErr(err)
 	}
 
+	// Snapshot the config Python receives, to record what Python wrote below.
+	var before config.Root
+	if b.Bitmap != nil {
+		if err := before.Assign(nil, b.Config.View().Written()); err != nil {
+			return diag.FromErr(err)
+		}
+	}
+
 	result, diags := m.run(ctx, b, opts, authEnv)
 	// we can precisely track resources that are added/updated, so sum doesn't double-count
 	b.Metrics.PythonUpdatedResources = addResourceCounts(b.Metrics.PythonUpdatedResources, result.UpdatedResources)
@@ -254,6 +262,13 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	if diags.HasError() {
 		return diags
 	}
+
+	// Record what Python wrote, before the defaults of added resources are filled in
+	// and before sensitive variables are inferred:
+	// the resources it added, and the fields it set or changed on existing ones.
+	// Comparing with the config Python received leaves out the defaults those
+	// already had.
+	b.Bitmap.MarkChanges(before.View(), b.Config.View())
 
 	// Resources added or updated by Python were not loaded when the initialize phase
 	// checked sensitive variable references. Check them on the full config: normalization

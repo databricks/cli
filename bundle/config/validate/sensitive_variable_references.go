@@ -103,7 +103,7 @@ func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) {
 	for _, r := range refs {
 		// A reference to an undeclared variable is reported by variable resolution.
 		v, ok := b.Config.Variables[r.name]
-		if !ok || v == nil || config.IsExplicitlyEnabled(v.Sensitive) || !isSensitiveResourceField(r.path) {
+		if !ok || v == nil || config.IsExplicitlyEnabled(v.Sensitive) || !dresources.IsSensitiveResourceField(r.path) {
 			continue
 		}
 		v.Sensitive = new(true)
@@ -136,20 +136,5 @@ func isSensitiveLocation(b *bundle.Bundle, p *structpath.PathNode) bool {
 	if p.Len() >= 2 && p.KeyAt(0) == "variables" {
 		return isSensitiveVariable(b, p.KeyAt(1))
 	}
-	return isSensitiveResourceField(p)
-}
-
-// isSensitiveResourceField reports whether p is a field under resources.<type>.<key>
-// that the resource type declares as sensitive.
-func isSensitiveResourceField(p *structpath.PathNode) bool {
-	if p.Len() < 4 || p.KeyAt(0) != "resources" {
-		return false
-	}
-	field := p.SkipPrefix(3)
-	for _, rule := range dresources.GetResourceConfig(p.KeyAt(1)).SensitiveFields {
-		if field.HasPatternPrefix(rule.Field) {
-			return true
-		}
-	}
-	return false
+	return dresources.IsSensitiveResourceField(p)
 }

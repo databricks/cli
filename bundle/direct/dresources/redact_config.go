@@ -72,3 +72,18 @@ func getSensitiveFields() map[string][]FieldRule {
 	}
 	return fields
 }
+
+// IsSensitiveResourceField reports whether p is a field under resources.<type>.<key>
+// that the resource type declares as sensitive.
+func IsSensitiveResourceField(p *structpath.PathNode) bool {
+	if p.Len() < 4 || p.KeyAt(0) != "resources" {
+		return false
+	}
+	field := p.SkipPrefix(3)
+	for _, rule := range GetResourceConfig(p.KeyAt(1)).SensitiveFields {
+		if field.HasPatternPrefix(rule.Field) {
+			return true
+		}
+	}
+	return false
+}
