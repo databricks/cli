@@ -113,12 +113,11 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 			ForceSendFields: nil,
 		},
 	}
-	start := time.Now()
 	waiter, err := r.client.Postgres.CreateSyncedTable(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, config, start, err)
+		return "", nil, err
 	}
-	remote, err := r.waitCreated(ctx, req, config, waiter)
+	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -126,46 +125,26 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 }
 
 // waitCreated waits for the create operation of a synced table that a create request returned.
-func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, req postgres.CreateSyncedTableRequest, config *PostgresSyncedTableState, waiter postgres.CreateSyncedTableOperationInterface) (*PostgresSyncedTableRemote, error) {
+func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, waiter postgres.CreateSyncedTableOperationInterface) (*PostgresSyncedTableRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.SyncedTableId, "synced_tables/"+req.SyncedTableId, config, err)
+		return nil, err
 	}
 	return makePostgresSyncedTableRemote(result), nil
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate. A synced table that
-// is still being deleted (see WaitAfterDelete) predates the request, so it is not taken over.
-func (r *ResourcePostgresSyncedTable) recoverFailedCreate(ctx context.Context, req postgres.CreateSyncedTableRequest, config *PostgresSyncedTableState, start time.Time, createErr error) (string, *PostgresSyncedTableRemote, error) {
-	if req.SyncedTableId == "" {
-		return "", nil, createErr
+// IDFromState returns the resource name, which the bundle chooses (SyncedTableId under its parent) and
+// the API keeps unique. Without a SyncedTableId, the backend picks the name.
+func (*ResourcePostgresSyncedTable) IDFromState(config *PostgresSyncedTableState) string {
+	if config.SyncedTableId == "" {
+		return ""
 	}
+	return "synced_tables/" + config.SyncedTableId
+}
 
-	name := "synced_tables/" + req.SyncedTableId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.SyncedTable, *PostgresSyncedTableRemote]{
-		name:  "synced table " + name,
-		start: start,
-		get: func(ctx context.Context) (*postgres.SyncedTable, error) {
-			return r.client.Postgres.GetSyncedTable(ctx, postgres.GetSyncedTableRequest{Name: name})
-		},
-		createTime:      func(found *postgres.SyncedTable) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: nil,
-		use: func(_ context.Context, found *postgres.SyncedTable) (*PostgresSyncedTableRemote, error) {
-			return makePostgresSyncedTableRemote(found), nil
-		},
-		create: func(ctx context.Context) (func() (*PostgresSyncedTableRemote, error), error) {
-			waiter, err := r.client.Postgres.CreateSyncedTable(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			return func() (*PostgresSyncedTableRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
-		},
-	}, createErr)
-	if err != nil {
-		return "", nil, err
-	}
-	return remote.Name, remote, nil
+// Creation reads the create time from the remote state.
+func (*ResourcePostgresSyncedTable) Creation(_ context.Context, _ string, remote *PostgresSyncedTableRemote) (Creation, error) {
+	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
 }
 
 func (r *ResourcePostgresSyncedTable) DoDelete(ctx context.Context, id string, _ *PostgresSyncedTableState) error {

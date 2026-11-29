@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
@@ -117,12 +116,15 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 		ReplaceExisting: config.ReplaceExisting != nil && *config.ReplaceExisting,
 		ForceSendFields: nil,
 	}
-	start := time.Now()
 	waiter, err := r.client.Postgres.CreateDatabase(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, config, start, err)
+		if req.ReplaceExisting {
+			// A resource found after a replace may predate it, and repeating a replace is safe.
+			return "", nil, retrySafe(err)
+		}
+		return "", nil, err
 	}
-	remote, err := r.waitCreated(ctx, req, config, waiter)
+	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -130,49 +132,26 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 }
 
 // waitCreated waits for the create operation of a database that a create request returned.
-func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, req postgres.CreateDatabaseRequest, config *PostgresDatabaseState, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, waiter postgres.CreateDatabaseOperationInterface) (*PostgresDatabaseRemote, error) {
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
-		return nil, acceptedCreateFailed(req.DatabaseId, req.Parent+"/databases/"+req.DatabaseId, config, err)
+		return nil, err
 	}
 	return makePostgresDatabaseRemote(result), nil
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req postgres.CreateDatabaseRequest, config *PostgresDatabaseState, start time.Time, createErr error) (string, *PostgresDatabaseRemote, error) {
-	if req.DatabaseId == "" {
-		return "", nil, createErr
+// IDFromState returns the resource name, which the bundle chooses (DatabaseId under its parent) and
+// the API keeps unique. Without a DatabaseId, the backend picks the name.
+func (*ResourcePostgresDatabase) IDFromState(config *PostgresDatabaseState) string {
+	if config.DatabaseId == "" {
+		return ""
 	}
-	// A database found after a replace may predate it, and repeating a replace is safe.
-	if req.ReplaceExisting {
-		return "", nil, retrySafe(createErr)
-	}
+	return config.Parent + "/databases/" + config.DatabaseId
+}
 
-	name := req.Parent + "/databases/" + req.DatabaseId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.Database, *PostgresDatabaseRemote]{
-		name:  "database " + name,
-		start: start,
-		get: func(ctx context.Context) (*postgres.Database, error) {
-			return r.client.Postgres.GetDatabase(ctx, postgres.GetDatabaseRequest{Name: name})
-		},
-		createTime:      func(found *postgres.Database) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isAlreadyExistsOrBadRequest,
-		createdByCaller: nil,
-		use: func(_ context.Context, found *postgres.Database) (*PostgresDatabaseRemote, error) {
-			return makePostgresDatabaseRemote(found), nil
-		},
-		create: func(ctx context.Context) (func() (*PostgresDatabaseRemote, error), error) {
-			waiter, err := r.client.Postgres.CreateDatabase(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			return func() (*PostgresDatabaseRemote, error) { return r.waitCreated(ctx, req, config, waiter) }, nil
-		},
-	}, createErr)
-	if err != nil {
-		return "", nil, err
-	}
-	return remote.Name, remote, nil
+// Creation reads the create time from the remote state.
+func (*ResourcePostgresDatabase) Creation(_ context.Context, _ string, remote *PostgresDatabaseRemote) (Creation, error) {
+	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
 }
 
 func (r *ResourcePostgresDatabase) DoUpdate(ctx context.Context, id string, config *PostgresDatabaseState, entry *PlanEntry) (*PostgresDatabaseRemote, error) {

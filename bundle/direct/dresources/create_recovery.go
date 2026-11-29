@@ -19,51 +19,65 @@ import (
 // may be, to allow for clock skew, and still count as created by that request.
 const createTimeSkew = time.Minute
 
-// createRecovery describes a create request that failed, for a resource whose name the bundle
-// chooses and the API keeps unique, or whose create request marks it as this deploy's (see
-// recoverStampedCreate). T is the SDK type the lookup returns and R the result of
-// DoCreate's create step; for most resources R is *T (see useFound and repeatCreate).
-type createRecovery[T, R any] struct {
-	// name identifies the resource in messages, e.g. the endpoint name or the dashboard path.
-	name string
-	// start is when the first create request was sent.
-	start time.Time
-	// get looks the resource up by name. It must fail with a 404 when the resource is missing.
-	get func(ctx context.Context) (*T, error)
-	// createTime returns when the found resource was created, or false if the response omits it.
-	// Unused by recoverStampedCreate.
-	createTime func(found *T) (time.Time, bool)
-	// use turns a found resource that this deployment created into the result, e.g. by waiting for
-	// it to become ready.
-	use func(ctx context.Context, found *T) (R, error)
-	// alreadyExists reports whether a repeated create request failed because the name is taken:
-	// isAlreadyExists, or isAlreadyExistsOrBadRequest for the Lakebase resources and cluster
-	// policies, which answer with a 400.
-	alreadyExists func(err error) bool
-	// createdByCaller, if set, reports whether the found resource was created by the deploying
-	// user. Within the create-time window, it tells our resource apart from one another user
-	// created under the same name.
-	createdByCaller func(ctx context.Context, found *T) (bool, error)
-	// create repeats the create request. On success it returns finish, which completes the create,
-	// e.g. by waiting for the operation the request started. An error from finish is not a failed
-	// create request, so it is returned as is.
-	create func(ctx context.Context) (finish func() (R, error), err error)
+// Creation is what a resource's read response says about its creation; see IResource.Creation.
+type Creation struct {
+	// Time is when the resource was created; zero if the response omits it.
+	Time time.Time
+	// By is the principal that created the resource, if the response names one (Unity Catalog's
+	// created_by): a user name, or a service principal's application id.
+	By string
 }
 
-// useFound is createRecovery.use for a create whose result is the resource the lookup returns.
-func useFound[T any](_ context.Context, found *T) (*T, error) {
-	return found, nil
+// Create creates the resource from newState, as DeploymentUnit.Create does on deploy. A create
+// request that fails in a way that leaves its outcome unknown is repeated if the resource marked
+// the error retrySafe, and is otherwise recovered from (see recoverCreate). With IDFromState, the
+// resource is recorded under the ID its state gives it, whichever way it was created.
+func (a *Adapter) Create(ctx context.Context, newState any) (string, any, error) {
+	id, remote, _, err := a.create(ctx, newState)
+	return id, remote, err
 }
 
-// repeatCreate is createRecovery.create for a create request that returns the result itself.
-func repeatCreate[R any](create func(ctx context.Context) (R, error)) func(ctx context.Context) (func() (R, error), error) {
-	return func(ctx context.Context) (func() (R, error), error) {
-		created, err := create(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return func() (R, error) { return created, nil }, nil
+// create is Create; repeated reports whether it repeated a retrySafe create.
+func (a *Adapter) create(ctx context.Context, newState any) (id string, remote any, repeated bool, err error) {
+	type created struct {
+		id     string
+		remote any
 	}
+	start := time.Now()
+	result, err := retry.With(ctx, func(ctx context.Context, err error) bool {
+		safe := IsRetrySafe(ctx, err)
+		repeated = repeated || safe
+		return safe
+	}, func(context.Context) (created, error) {
+		id, remote, err := a.DoCreate(ctx, newState)
+		return created{id, remote}, err
+	})
+	if err != nil {
+		// A retrySafe create was repeated as long as that could help; there is nothing to look up.
+		if _, ok := errors.AsType[*RetrySafeError](err); ok {
+			return "", nil, repeated, UnwrapRetrySafe(err)
+		}
+		id, remote, err = a.recoverCreate(ctx, newState, start, err)
+		return id, remote, repeated, err
+	}
+	id, err = a.createdID(newState, result.id)
+	return id, result.remote, repeated, err
+}
+
+// createdID is the ID to record for a resource created from newState: the one its state gives it,
+// if it has IDFromState, otherwise the one DoCreate returned.
+func (a *Adapter) createdID(newState any, doCreateID string) (string, error) {
+	if a.idFromState == nil {
+		return doCreateID, nil
+	}
+	return a.IDFromState(newState)
+}
+
+// CanRecoverCreate reports whether the framework recovers from a create request of this resource
+// type whose outcome is unknown: it can find the resource (IDFromState or FindID) and tell when it
+// was created (Creation).
+func (a *Adapter) CanRecoverCreate() bool {
+	return a.creation != nil && (a.idFromState != nil || a.findID != nil)
 }
 
 // recoverCreate handles a create request that failed with createErr. A slow create is answered
@@ -73,170 +87,137 @@ func repeatCreate[R any](create func(ctx context.Context) (R, error)) func(ctx c
 // repeat the request while it is missing. A repeat that fails because the resource exists means an
 // earlier request has landed in the meantime, so the next look finds it.
 //
-// Errors that leave no doubt about the outcome, and a done context, are returned as is.
-//
-// This is the one implementation of this recovery; TestCreateRecoveryCoverage checks that every
-// resource either uses it, marks an idempotent create retrySafe, repeats a create that carries an
-// idempotency token with repeatTokenCreate, or is listed in createRecoveryOptOut.
-func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, false, createErr)
-}
-
-// recoverStampedCreate is recoverCreate for a resource whose create request marks it as this
-// deploy's, such as a job or pipeline stamped with its deployment history version. rc.get must
-// return only a resource with that mark, so the found resource is used as is: the create-time window
-// and createdByCaller, which cannot tell this deploy from another bundle with the same source (a
-// clone deployed by the same user at the same time), are not checked, and rc.start,
-// rc.createTime and rc.createdByCaller are ignored.
-//
-// repeatMayDuplicate is set when a repeated create request is not rejected for a resource that
-// exists, as for jobs, whose names are not unique. A repeat after a lookup that missed the resource
-// then makes a second one, so the request is repeated at most once, and only after a lookup made
-// after a pause, when a create behind a gateway timeout has had time to land. What is left: a create
-// that lands after the last lookup is in no state; when that is the repeat, the failed deploy leaves
-// both resources behind.
-func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], repeatMayDuplicate bool, createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, func(context.Context, *T, error) error { return nil }, repeatMayDuplicate, createErr)
-}
-
-// recoverCreateChecked implements recoverCreate. check returns nil if the found resource was
-// created by this deployment, and otherwise the error to return instead of using it. The create
-// request is repeated once when repeatMayDuplicate is set (see recoverStampedCreate), and otherwise
-// up to retry.MaxRetries times.
-func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, repeatMayDuplicate bool, createErr error) (R, error) {
-	var zero R
-	if ctx.Err() != nil {
-		return zero, createErr
-	}
-	// "Already exists" after an attempt the SDK retried on its own, such as one whose connection was
-	// reset while waiting for the response, may be about the resource that attempt created.
-	sdkRetried := rc.alreadyExists(createErr) && httptransport.WriteMayHaveApplied(ctx)
-	if !sdkRetried && !isUncertainCreateError(ctx, createErr) {
-		return zero, createErr
+// Errors that leave no doubt about the outcome, a done context, and a resource type that cannot
+// recover (CanRecoverCreate) return createErr as is.
+func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Time, createErr error) (string, any, error) {
+	if ctx.Err() != nil || !isUncertainCreateError(ctx, createErr) || !a.CanRecoverCreate() {
+		return "", nil, createErr
 	}
 
-	// look returns done with the result or error to return, or not done when the resource is missing.
-	look := func() (R, bool, error) {
-		found, err := retry.With(ctx, isUncertainCreateError, func(ctx context.Context) (*T, error) {
-			return rc.get(ctx)
-		})
+	lastErr := createErr
+	for attempt := 1; ; attempt++ {
+		id, remote, err := a.lookUpCreated(ctx, newState)
+		if errors.Is(err, errNoCreatedID) {
+			return "", nil, createErr
+		}
 		if ctx.Err() != nil {
-			return zero, true, ctx.Err()
+			return "", nil, ctx.Err()
 		}
 		if err == nil {
-			if err := check(ctx, found, createErr); err != nil {
-				return zero, true, err
+			if err := a.checkCreatedByUs(ctx, id, remote, start, createErr); err != nil {
+				return "", nil, err
 			}
-			result, err := rc.use(ctx, found)
+			remote, err = a.UseFound(ctx, id, newState, remote)
 			if err != nil {
-				return zero, true, err
+				return "", nil, &recoveryError{msg: err.Error(), err: createErr, cause: err}
 			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
-			log.Infof(ctx, "using %s, created despite the failed create request: %s", rc.name, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
-			return result, true, nil
+			log.Infof(ctx, "using %s, created despite the failed create request: %s", id, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
+			return id, remote, nil
 		}
 		if !apierr.IsMissing(err) {
-			log.Warnf(ctx, "checking whether %s was created: %s", rc.name, err)
-			return zero, true, createErr
+			log.Warnf(ctx, "checking whether %s was created: %s", nameOr(id, "the resource"), err)
+			return "", nil, createErr
 		}
-		return zero, false, nil
-	}
-	// repeat sends the create request again. It returns done with the result or error to return, or
-	// not done with an error that leaves it unknown whether the resource exists.
-	repeat := func() (R, bool, error) {
-		finish, err := rc.create(ctx)
+		if attempt > retry.MaxRetries {
+			return "", nil, lastErr
+		}
+		if err := retry.Pause(ctx, lastErr); err != nil {
+			return "", nil, err
+		}
+		doCreateID, remote, err := a.DoCreate(ctx, newState)
 		if err == nil {
-			result, err := finish()
-			return result, true, err
+			id, err := a.createdID(newState, doCreateID)
+			return id, remote, err
 		}
-		if !isUncertainCreateError(ctx, err) && !rc.alreadyExists(err) {
-			return zero, true, err
-		}
-		return zero, false, err
-	}
-
-	if result, done, err := look(); done {
-		return result, err
-	}
-	lastErr := createErr
-	if repeatMayDuplicate {
-		// A create behind a gateway timeout tends to land within a pause, so look again after one
-		// before the single repeat, and a last time after another before giving up.
-		if err := retry.Pause(ctx, lastErr); err != nil {
-			return zero, err
-		}
-		if result, done, err := look(); done {
-			return result, err
-		}
-		result, done, err := repeat()
-		if done {
-			return result, err
+		err = UnwrapRetrySafe(err)
+		if !isUncertainCreateError(ctx, err) && !isAlreadyExists(err) {
+			return "", nil, err
 		}
 		lastErr = err
-		if err := retry.Pause(ctx, lastErr); err != nil {
-			return zero, err
-		}
-		if result, done, err := look(); done {
-			return result, err
-		}
-		return zero, lastErr
 	}
-	for range retry.MaxRetries {
-		if err := retry.Pause(ctx, lastErr); err != nil {
-			return zero, err
-		}
-		result, done, err := repeat()
-		if done {
-			return result, err
-		}
-		lastErr = err
-		if result, done, err := look(); done {
-			return result, err
-		}
-	}
-	return zero, lastErr
 }
 
-// checkCreatedInWindow is recoverCreate's check: found was created no earlier than the first
-// request, allowing for clock skew, and by the deploying user when createdByCaller says so.
-func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *T, createErr error) error {
-	// Without the time check, a resource that existed before the deploy would be taken over:
-	// our request would have failed with "already exists" only if it reached that check.
-	created, ok := rc.createTime(found)
-	if !ok {
-		return &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
+// errNoCreatedID is returned by lookUpCreated when the state does not name the resource, e.g. a
+// Lakebase id left to the backend, so there is nothing to look up.
+var errNoCreatedID = errors.New("the state does not name the resource")
+
+// lookUpCreated reads the resource a create of newState makes, at the ID its state gives it or the
+// one FindID finds. A missing resource fails with a 404, as DoRead does.
+func (a *Adapter) lookUpCreated(ctx context.Context, newState any) (string, any, error) {
+	var id string
+	var err error
+	if a.idFromState != nil {
+		id, err = a.IDFromState(newState)
+	} else {
+		id, err = retry.With(ctx, isUncertainRead, func(ctx context.Context) (string, error) {
+			return a.FindID(ctx, newState)
+		})
 	}
-	if created.Before(rc.start.Add(-createTimeSkew)) {
-		return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
+	if err != nil {
+		return "", nil, err
 	}
-	if rc.createdByCaller != nil {
-		ours, err := rc.createdByCaller(ctx, found)
-		if err != nil {
-			log.Warnf(ctx, "checking who created %s: %s", rc.name, err)
-			return createErr
-		}
-		if !ours {
-			return &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}
-		}
+	if id == "" {
+		return "", nil, errNoCreatedID
+	}
+	remote, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (any, error) {
+		return a.DoRead(ctx, id)
+	})
+	return id, remote, err
+}
+
+func nameOr(name, fallback string) string {
+	if name == "" {
+		return fallback
+	}
+	return name
+}
+
+// checkCreatedByUs returns nil if the found resource was created by the create request that failed
+// with createErr: after it was first sent (allowing for clock skew) and, where the read response
+// names the creator, by the deploying user. Otherwise it explains why the resource is not used.
+//
+// Without the time check, a resource that existed before the deploy would be taken over: our
+// request would have failed with "already exists" only if it reached that check. Within the time
+// window, the creator tells our resource apart from one another user created under the same name.
+func (a *Adapter) checkCreatedByUs(ctx context.Context, id string, remote any, start time.Time, createErr error) error {
+	creation, err := a.Creation(ctx, id, remote)
+	if err != nil {
+		log.Warnf(ctx, "checking when %s was created: %s", id, err)
+		return createErr
+	}
+	if creation.Time.IsZero() {
+		return &recoveryError{msg: id + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
+	}
+	if creation.Time.Before(start.Add(-createTimeSkew)) {
+		return &recoveryError{msg: id + " exists but was not created by this deployment", err: createErr}
+	}
+	if creation.By == "" {
+		return nil
+	}
+	me := currentUser(ctx)
+	if me == "" {
+		log.Warnf(ctx, "checking who created %s: the deploying user is not known", id)
+		return createErr
+	}
+	if creation.By != me {
+		return &recoveryError{msg: id + " exists but was created by another user", err: createErr}
 	}
 	return nil
 }
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
-// whether the resource was created. Besides the transient errors retry.IsTransientRead covers,
-// including a response cut off after the request was handled (observed on AI Gateway creates as
-// "response body: stream error: stream ID N; INTERNAL_ERROR", 2026-11), these are:
+// whether the resource was created. Besides the transient errors retry.IsTransient covers, these are:
 //   - 499 CANCELLED: the backend canceled its own handling of the request (observed on model
 //     provider service creates, 2026-11), possibly after the resource was written;
-//   - an HTTP/2 stream reset before any response, e.g. `Post "https://...": stream error: stream
-//     ID N; INTERNAL_ERROR`. It may come before or after the request was handled.
+//   - an HTTP/2 stream reset, e.g. "response body: stream error: stream ID N; INTERNAL_ERROR"
+//     (observed on AI Gateway creates, 2026-11). It may come before or after the request was
+//     handled.
 //
-// recoverCreate looks the resource up right before repeating the request, so treating these as
-// uncertain makes a duplicate only when the earlier request lands after that lookup, and not at all
-// for a resource whose name the API keeps unique. repeatTokenCreate repeats the request with the
-// same idempotency token, which the backend answers with what the first request created.
+// Recovery looks the resource up before repeating the request, so treating these as uncertain
+// cannot create a duplicate.
 func isUncertainCreateError(ctx context.Context, err error) bool {
-	if retry.IsTransientRead(ctx, err) {
+	if retry.IsTransient(ctx, err) {
 		return true
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
@@ -249,25 +230,26 @@ func isUncertainCreateError(ctx context.Context, err error) bool {
 // statusCanceled is the non-standard status the API uses for CANCELLED.
 const statusCanceled = 499
 
-// sdkTime converts a create time from an SDK response for createRecovery.createTime.
-func sdkTime(t *sdktime.Time) (time.Time, bool) {
+// isUncertainRead reports whether the lookup after a failed create is worth repeating.
+func isUncertainRead(ctx context.Context, err error) bool {
+	return retry.IsTransientRead(ctx, err) || isUncertainCreateError(ctx, err)
+}
+
+// sdkTime converts a create time from an SDK response for Creation.Time; nil is the zero time.
+func sdkTime(t *sdktime.Time) time.Time {
 	if t == nil {
-		return time.Time{}, false
+		return time.Time{}
 	}
-	return t.AsTime(), true
+	return t.AsTime()
 }
 
-// rfc3339Time converts a create time the API sends as an RFC 3339 string for
-// createRecovery.createTime. An empty or unparsable value means the response omits it.
-func rfc3339Time(s string) (time.Time, bool) {
-	t, err := time.Parse(time.RFC3339, s)
-	return t, err == nil
-}
-
-// unixMilliTime converts a create time in Unix milliseconds for createRecovery.createTime. Zero
-// means the response omits it.
-func unixMilliTime(ms int64) (time.Time, bool) {
-	return time.UnixMilli(ms), ms != 0
+// unixMilliTime converts a create time in Unix milliseconds for Creation.Time. Zero means the
+// response omits it.
+func unixMilliTime(ms int64) time.Time {
+	if ms == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
 }
 
 // recoveryError says why a resource found after a failed create request is not used, and wraps
@@ -276,6 +258,8 @@ func unixMilliTime(ms int64) (time.Time, bool) {
 type recoveryError struct {
 	msg string
 	err error
+	// cause, if set, is the error msg comes from, e.g. a failed UseFound.
+	cause error
 }
 
 func (e *recoveryError) Error() string {
@@ -285,47 +269,35 @@ func (e *recoveryError) Error() string {
 	return e.msg
 }
 
-func (e *recoveryError) Unwrap() error { return e.err }
+func (e *recoveryError) Unwrap() []error {
+	if e.cause == nil {
+		return []error{e.err}
+	}
+	return []error{e.cause, e.err}
+}
 
-// isAlreadyExists reports whether a create request failed because the resource exists. Features,
-// dashboards, vector search endpoints, AI Gateway services (checked for model provider services),
-// Lakebase branches, apps and database instances answer with 409 ALREADY_EXISTS (apps observed on
-// AWS, Azure and GCP, 2026-12; database instances per the backend's CreateDatabaseInstance handler,
-// not observed on a workspace); serving endpoints,
-// Unity Catalog volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs
-// and Unity Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
-// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11).
+// isAlreadyExists reports whether a repeated create request failed because the resource exists.
+// Features, dashboards, vector search endpoints, AI Gateway services (checked for model provider
+// services) and Lakebase branches answer with 409 ALREADY_EXISTS; serving endpoints, Unity Catalog
+// volumes and registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs and Unity
+// Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
+// SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11). Lakebase projects, databases and roles answer
+// with 400 BAD_REQUEST, e.g. "A project with this resource name already exists in the workspace.";
+// the API has no error code for it, so match the message.
+//
+// A match only leads to another lookup and the create-time check, so matching too much cannot take
+// over a resource; matching too little fails a deploy that could have recovered.
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && (apiErr.ErrorCode == "CATALOG_ALREADY_EXISTS" || apiErr.ErrorCode == "SCHEMA_ALREADY_EXISTS")
-}
-
-// createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
-// the principal that created them: a user name, or the application id of a service principal, as
-// Unity Catalog's created_by, a cluster policy's creator_user_name and a database instance's
-// creator do. It compares createdBy with the user name attached by
-// [WithCurrentUser]; without one it returns an error, so recoverCreate returns the create error
-// instead of taking the resource over.
-func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
-	me := currentUser(ctx)
-	if me == "" {
-		return false, errors.New("the deploying user is not known")
+	if !ok {
+		return false
 	}
-	return createdBy == me, nil
-}
-
-// isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing
-// name with a 400 whose error code they use for other invalid requests too, so the message is
-// matched. Lakebase projects, databases and roles send 400 BAD_REQUEST, e.g. "A project with this
-// resource name already exists in the workspace."; cluster policies send 400
-// INVALID_PARAMETER_VALUE, "Cluster Policy with name `NAME` already exists".
-func isAlreadyExistsOrBadRequest(err error) bool {
-	if isAlreadyExists(err) {
+	switch apiErr.ErrorCode {
+	case "CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS":
 		return true
 	}
-	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, "already exists")
+	return apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, "already exists")
 }

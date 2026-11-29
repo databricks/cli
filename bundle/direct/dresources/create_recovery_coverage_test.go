@@ -1,7 +1,6 @@
 package dresources
 
 import (
-	"context"
 	"errors"
 	"io"
 	"math"
@@ -17,7 +16,6 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,21 +24,19 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of four ways:
+// A resource recovers in one of two ways, both run by Adapter.Create:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
-//     with retrySafe and DeploymentUnit.Create repeats the request;
-//   - its create request carries an idempotency token, so DoCreate repeats it with the same token
-//     (repeatTokenCreate, createRepeatsWithToken);
-//   - the bundle chooses its name and the API keeps it unique, so DoCreate calls recoverCreate,
-//     which looks the resource up by name and uses it if it was created after the first request;
-//   - the create request marks the resource as this deploy's (jobs and pipelines carry the
-//     deployment history version), so DoCreate calls recoverStampedCreate, which looks it up by name
-//     and that mark.
+//     with retrySafe and the request is repeated;
+//   - the bundle chooses its name and the API keeps it unique, so the resource implements
+//     IDFromState (or FindID) and Creation, and the framework looks it up and uses it if it was
+//     created after the first request.
 //
-// None works for an unstamped resource whose id the backend assigns, unless the create request
-// takes an idempotency token, or for one whose read response has no create time: a resource found
-// by name could then predate the deploy, and taking it over would let two bundles share it.
+// Neither works for a resource whose id the backend assigns, unless the create request takes an
+// idempotency token, or for one whose read response has no create time: a resource found by name
+// could then predate the deploy, and taking it over would let two bundles share it.
 var createRecoveryOptOut = map[string]string{
+	"jobs":             "the backend assigns the job id, names are not unique, and the create request takes no idempotency token",
+	"pipelines":        "the backend assigns the pipeline id, names are not unique, and the create request takes no idempotency token",
 	"clusters":         "the backend assigns the cluster id, names are not unique, and the create request takes no idempotency token",
 	"sql_warehouses":   "the backend assigns the warehouse id, and the create request takes no idempotency token",
 	"instance_pools":   "the backend assigns the pool id, and the create request takes no idempotency token",
@@ -57,20 +53,13 @@ var createRecoveryOptOut = map[string]string{
 	"internal_immutable_snapshots": "the snapshot is an immutable upload, and it is not known whether a second upload to the same path is accepted",
 
 	// Candidates: these could recover, each with a change of its own.
-	"genie_agents":       "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
-	"apps":               "candidate: app names are unique and the read response has create_time, but DoCreate already handles an app that is being deleted, and recovery has to fit with that",
-	"experiments":        "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
-	"models":             "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
-	"postgres_data_apis": "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
-}
-
-// createRepeatsWithToken lists the resources whose create request carries an idempotency token
-// minted once per DoCreate (repeatTokenCreate). They recover by sending the request again with the
-// same token, which the backend answers with what the first request created, so a resend is not a
-// second resource. Their own tests check that one run or set results.
-var createRepeatsWithToken = map[string]bool{
-	"job_runs":             true,
-	"materialization_sets": true,
+	"job_runs":             "candidate: DoCreate mints the run-now idempotency token per request; repeating the request with the same token would return the run it started",
+	"genie_agents":         "candidate: the backend assigns the agent id when omitted; recovery with an explicitly supplied id is not implemented",
+	"materialization_sets": "candidate: DoCreate mints the request_id per request; repeating the request with the same request_id would return the set it created",
+	"apps":                 "candidate: app names are unique and the read response has create_time, but DoCreate already handles an app that is being deleted, and recovery has to fit with that",
+	"experiments":          "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
+	"models":               "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
+	"postgres_data_apis":   "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
 }
 
 // mutatingRequest is the method and path of a request that is not a read.
@@ -97,8 +86,6 @@ type faultTransport struct {
 	failAt   int
 	applied  bool
 	injected *mutatingRequest
-	// lost is the response body the server sent to the injected request when it was applied.
-	lost     []byte
 	requests []mutatingRequest
 }
 
@@ -124,14 +111,8 @@ func (f *faultTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		body, err := io.ReadAll(resp.Body)
+		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
-		if err != nil {
-			return nil, err
-		}
-		f.mu.Lock()
-		f.lost = body
-		f.mu.Unlock()
 	}
 	return &http.Response{
 		StatusCode: http.StatusGatewayTimeout,
@@ -173,34 +154,7 @@ func newFaultClient(t *testing.T) (*databricks.WorkspaceClient, *faultTransport)
 	return client, transport
 }
 
-// doCreateLikeApply calls DoCreate and, like DeploymentUnit.Create in bundle/direct/apply.go,
-// repeats it while IsRetrySafe. repeated reports whether it did.
-func doCreateLikeApply(ctx context.Context, adapter *Adapter, state any) (id string, repeated bool, err error) {
-	id, err = retry.With(ctx, func(ctx context.Context, err error) bool {
-		safe := IsRetrySafe(ctx, err)
-		repeated = repeated || safe
-		return safe
-	}, func(ctx context.Context) (string, error) {
-		id, _, err := adapter.DoCreate(ctx, state)
-		return id, err
-	})
-	return id, repeated, UnwrapRetrySafe(err)
-}
-
-// withPlannedName attaches state's name to ctx as the one job or pipeline of the plan, as
-// DeploymentBundle.Apply does for a deploy.
-func withPlannedName(ctx context.Context, state any) context.Context {
-	names := NewPlannedNames()
-	switch v := state.(type) {
-	case *jobs.JobSettings:
-		names.Add("jobs", v.Name, true)
-	case *PipelineState:
-		names.Add("pipelines", v.Name, true)
-	}
-	return WithPlannedNames(ctx, names)
-}
-
-// TestCreateRecoveryCoverage checks that every resource's DoCreate, run as the deploy runs it,
+// TestCreateRecoveryCoverage checks that every resource's create, run as the deploy runs it,
 // succeeds when its create request fails with a 504, both when the backend applied the request and
 // when it did not. A resource that cannot recover goes in createRecoveryOptOut with the reason.
 func TestCreateRecoveryCoverage(t *testing.T) {
@@ -216,7 +170,6 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 			adapter, err := NewAdapter(resource, resourceType, client)
 			require.NoError(t, err)
 			state := prepareTestState(t, resourceType, adapter, client)
-			ctx = withPlannedName(ctx, state)
 			transport.arm(-1, false)
 			_, _, err = adapter.DoCreate(ctx, state)
 			require.NoError(t, err)
@@ -242,7 +195,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 					require.NoError(t, err)
 					state := prepareTestState(t, resourceType, adapter, client)
 					transport.arm(failAt, applied)
-					id, repeated, err := doCreateLikeApply(ctx, adapter, state)
+					id, _, repeated, err := adapter.create(ctx, state)
 					require.NotNil(t, transport.injected, "DoCreate sent fewer mutating requests than on success")
 					require.Equal(t, createReq.withoutIDs(), transport.injected.withoutIDs(), "DoCreate sent other requests than on success")
 
@@ -252,12 +205,12 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 							"%s recovers from a failed %s %s or fails for another reason (%v); if it recovers, remove it from createRecoveryOptOut (%s)", resourceType, createReq.method, createReq.path, err, reason)
 						return
 					}
-					require.NoError(t, err, "%s does not recover from a failed %s %s; call recoverCreate in DoCreate, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
+					require.NoError(t, err, "%s does not recover from a failed %s %s; implement IDFromState (or FindID) and Creation, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
 					remote, err := adapter.DoRead(ctx, id)
 					require.NoError(t, err)
 					require.NotNil(t, remote)
 
-					if applied && !repeated && !createRepeatsWithToken[resourceType] {
+					if applied && !repeated {
 						// The resource exists, so the recovery must find it rather than send the request
 						// again, which for a backend-assigned id would create a second one.
 						sent := 0

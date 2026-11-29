@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -72,17 +71,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 
 // Create creates the resource and records its state.
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
-	var newID string
-	var remoteState any
-	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
-	_, err := retry.With(ctx, dresources.IsRetrySafe, func(context.Context) (struct{}, error) {
-		var e error
-		// Tracked per attempt, so that DoCreate's create recovery knows of the attempts the SDK
-		// repeated on its own (see httptransport.WriteMayHaveApplied).
-		newID, remoteState, e = d.Adapter.DoCreate(httptransport.WithWriteTracking(ctx), newState)
-		return struct{}{}, e
-	})
-	err = dresources.UnwrapRetrySafe(err)
+	// Repeats an idempotent create, and recovers from a create request whose outcome is unknown.
+	newID, remoteState, err := d.Adapter.Create(ctx, newState)
 	if err != nil {
 		// No need to prefix error, there is no ambiguity (only one operation - DoCreate) and no additional context (like id)
 		return d.savePartialState(ctx, db, "", err, nil)
