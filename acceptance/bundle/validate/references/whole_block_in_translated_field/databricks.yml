@@ -1,5 +1,6 @@
 # A task's notebook_task is a pure reference to another job's notebook_task, whose path
-# is relative.
+# is relative. The referenced path is translated where it is written, and the reference
+# resolves to the translated block.
 bundle:
   name: whole-block-reference
 
