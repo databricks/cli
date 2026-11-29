@@ -854,3 +854,45 @@ targets:
 	assert.True(t, key)
 	assert.Empty(t, addPath)
 }
+
+func TestSourceDocsAddsOnlyKey(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "databricks.yml")
+	require.NoError(t, os.WriteFile(file, []byte(`base: &base
+  a: 1
+  nested:
+    x: 1
+alias: *base
+merged:
+  <<: *base
+  b: 2
+anchored: &anchored
+  <<: *base
+chained:
+  <<: [*anchored]
+empty:
+targets:
+  dev:
+    merged:
+      b: 2
+`), 0o644))
+
+	for _, tc := range []struct {
+		name, path, altPath string
+		want                bool
+	}{
+		{"own mapping", "merged.c", "", true},
+		{"inherited parent", "merged.nested.y", "", false},
+		{"new parent", "merged.other.y", "", true},
+		{"inherited through a merged anchor", "chained.nested.y", "", false},
+		{"through alias", "alias.c", "", false},
+		{"under anchor", "anchored.c", "", false},
+		{"null parent", "empty.c", "", true},
+		{"alternative over inherited parent", "merged.nested.y", "targets.dev.merged.c", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, sourceDocs{}.addsOnlyKey(file, tc.path, tc.altPath))
+		})
+	}
+
+	assert.True(t, sourceDocs{}.addsOnlyKey(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
+}
