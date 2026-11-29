@@ -8,10 +8,10 @@ Created dashboards.dashboard1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //lakeview
-POST /api/2.0/lakeview/dashboards
-POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
-POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+>>> show_requests
+POST /api/2.0/lakeview/dashboards warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -33,13 +33,64 @@ Created dashboards.dashboard1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py --get //lakeview
-POST /api/2.0/lakeview/dashboards
-POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
-POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+>>> show_requests
+POST /api/2.0/lakeview/dashboards warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dashboard1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+=== Every publish attempt times out and so does the first cleanup: deploy trashes the dashboard and fails
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (504 DEADLINE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+HTTP Status: 504 Gateway Timeout
+API error_code: DEADLINE_EXCEEDED
+API message: Fault injected by test.
+
+Files: 2 uploaded, 0 deleted
+
+Exit code: 1
+
+>>> show_requests
+POST /api/2.0/lakeview/dashboards warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+
+>>> [CLI] bundle plan
+create dashboards.dashboard1
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== The next deploy creates the dashboard again
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created dashboards.dashboard1
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> show_requests
+POST /api/2.0/lakeview/dashboards warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
