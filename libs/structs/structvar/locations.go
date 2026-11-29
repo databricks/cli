@@ -28,7 +28,9 @@ type pathComponent struct {
 	isKey bool
 }
 
-// components returns the keys and indices of p.
+// components returns the keys and indices of p. Paths here have only keys and indices:
+// a key-value selector such as tasks[task_key='x'] has no position in a value and is
+// skipped, so resolve selectors to indices first.
 func components(p *structpath.PathNode) []pathComponent {
 	var out []pathComponent
 	for _, n := range p.AsSlice() {
