@@ -270,7 +270,6 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 			ForceSendFields: nil,
 		})
 	}
-	start := time.Now()
 	createResp, err := create(ctx)
 
 	// The API returns 404 if the parent directory doesn't exist.
@@ -282,9 +281,6 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		}
 		createResp, err = create(ctx)
 	}
-	if err != nil && config.ParentPath != "" {
-		createResp, err = r.recoverFailedCreate(ctx, config, start, create, err)
-	}
 	if err != nil {
 		return "", nil, err
 	}
@@ -292,68 +288,90 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	// Persist the etag in state.
 	config.Etag = createResp.Etag
 
-	var publishResp *dashboards.PublishedDashboard
-	// Note, today config.Published is always true (we do not have this field in input config).
-	if config.Published {
-		// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
-		// publish here instead of trashing the new dashboard. Publishing the same draft again is
-		// harmless, so a publish that landed despite the error can be repeated.
-		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
-			return r.publishDashboard(ctx, createResp.DashboardId, config)
-		})
-		if err != nil {
-			// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
-			// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
-			// would fail with ALREADY_EXISTS on its path.
-			deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
-				return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
-					DashboardId: createResp.DashboardId,
-				})
-			})
-			if deleteErr != nil {
-				// Gateway 504s carry an empty message, so the summary adds the status and error code.
-				deleteSummary := strings.TrimSpace(diag.FormatAPIErrorSummary(deleteErr))
-				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %s", createResp.DashboardId, deleteSummary)
-				// Only the publish error is wrapped: it is the cause, and the error output shows the first API
-				// error it finds.
-				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, createResp.DashboardId, deleteSummary)
-			}
-			return "", nil, err
-			// QQQ: instead, we could store partial state with published=false
-		}
+	publishResp, err := r.publishNew(ctx, createResp.DashboardId, config)
+	if err != nil {
+		return "", nil, err
 	}
-
 	return createResp.DashboardId, responseToState(createResp, publishResp, dashboard.SerializedDashboard, config.Published), nil
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate. A dashboard is
-// stored as the workspace file <parent_path>/<display_name>.lvdash.json, so the API rejects a
-// second dashboard with the same display name in the same folder, and the file names the
-// dashboard to look up.
-func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *DashboardState, start time.Time, create func(context.Context) (*dashboards.Dashboard, error), createErr error) (*dashboards.Dashboard, error) {
+// FindID looks up the dashboard a create of config makes. A dashboard is stored as the workspace
+// file <parent_path>/<display_name>.lvdash.json, so the API rejects a second dashboard with the
+// same display name in the same folder, and the file names the dashboard to look up.
+func (r *ResourceDashboard) FindID(ctx context.Context, config *DashboardState) (string, error) {
+	if config.ParentPath == "" {
+		return "", nil
+	}
 	filePath := path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
-	return recoverCreate(ctx, createRecovery[dashboards.Dashboard, *dashboards.Dashboard]{
-		name:  "dashboard " + filePath,
-		start: start,
-		get: func(ctx context.Context) (*dashboards.Dashboard, error) {
-			info, err := r.client.Workspace.GetStatusByPath(ctx, filePath)
-			if err != nil {
-				return nil, err
-			}
-			if info.ObjectType != workspace.ObjectTypeDashboard || info.ResourceId == "" {
-				return nil, fmt.Errorf("%s is a %s, not a dashboard", filePath, info.ObjectType)
-			}
-			return r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
-		},
-		createTime: func(found *dashboards.Dashboard) (time.Time, bool) {
-			created, err := time.Parse(time.RFC3339, found.CreateTime)
-			return created, err == nil
-		},
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: nil,
-		use:             useFound[dashboards.Dashboard],
-		create:          repeatCreate(create),
-	}, createErr)
+	info, err := r.client.Workspace.GetStatusByPath(ctx, filePath)
+	if err != nil {
+		return "", err
+	}
+	if info.ObjectType != workspace.ObjectTypeDashboard || info.ResourceId == "" {
+		return "", fmt.Errorf("%s is a %s, not a dashboard", filePath, info.ObjectType)
+	}
+	return info.ResourceId, nil
+}
+
+// Creation reads the create time from the dashboard.
+func (*ResourceDashboard) Creation(_ context.Context, _ string, remote *DashboardState) (Creation, error) {
+	created, err := time.Parse(time.RFC3339, remote.CreateTime)
+	if err != nil {
+		return Creation{}, nil
+	}
+	return Creation{Time: created, By: ""}, nil
+}
+
+// UseFound records the etag of a dashboard found after a failed create request and publishes it,
+// as DoCreate does after its create request.
+func (r *ResourceDashboard) UseFound(ctx context.Context, id string, config, remote *DashboardState) (*DashboardState, error) {
+	config.Etag = remote.Etag
+	publishResp, err := r.publishNew(ctx, id, config)
+	if err != nil {
+		return nil, err
+	}
+	used := *remote
+	used.Published = config.Published
+	if publishResp != nil {
+		used.EmbedCredentials = publishResp.EmbedCredentials
+	}
+	return &used, nil
+}
+
+// publishNew publishes a dashboard just created, if config says to. If publishing fails, the draft
+// is deleted so it is not left behind unpublished and untracked.
+func (r *ResourceDashboard) publishNew(ctx context.Context, id string, config *DashboardState) (*dashboards.PublishedDashboard, error) {
+	// Note, today config.Published is always true (we do not have this field in input config).
+	if !config.Published {
+		return nil, nil
+	}
+	// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
+	// publish here instead of trashing the new dashboard. Publishing the same draft again is
+	// harmless, so a publish that landed despite the error can be repeated.
+	publishResp, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
+		return r.publishDashboard(ctx, id, config)
+	})
+	if err == nil {
+		return publishResp, nil
+	}
+	// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
+	// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
+	// would fail with ALREADY_EXISTS on its path.
+	deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
+		return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
+			DashboardId: id,
+		})
+	})
+	if deleteErr != nil {
+		// Gateway 504s carry an empty message, so the summary adds the status and error code.
+		deleteSummary := strings.TrimSpace(diag.FormatAPIErrorSummary(deleteErr))
+		log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %s", id, deleteSummary)
+		// Only the publish error is wrapped: it is the cause, and the error output shows the first API
+		// error it finds.
+		return nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, id, deleteSummary)
+	}
+	return nil, err
+	// QQQ: instead, we could store partial state with published=false
 }
 
 func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, _ *PlanEntry) (*DashboardState, error) {

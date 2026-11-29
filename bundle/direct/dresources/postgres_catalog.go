@@ -3,7 +3,6 @@ package dresources
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
@@ -108,10 +107,9 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 			ForceSendFields: nil,
 		},
 	}
-	start := time.Now()
 	waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return "", nil, err
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -129,39 +127,18 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 	return makePostgresCatalogRemote(result), nil
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate. Catalog
-// creates are answered with 500 INTERNAL_ERROR now and then (observed on AWS and GCP, 2026-11),
-// and the request may have created the catalog anyway, so look for it before repeating the request.
-func (r *ResourcePostgresCatalog) recoverFailedCreate(ctx context.Context, req postgres.CreateCatalogRequest, start time.Time, createErr error) (string, *PostgresCatalogRemote, error) {
-	if req.CatalogId == "" {
-		return "", nil, createErr
+// IDFromState returns the resource name, which the bundle chooses (CatalogId under its parent) and
+// the API keeps unique. Without a CatalogId, the backend picks the name.
+func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string {
+	if config.CatalogId == "" {
+		return ""
 	}
+	return "catalogs/" + config.CatalogId
+}
 
-	name := "catalogs/" + req.CatalogId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.Catalog, *PostgresCatalogRemote]{
-		name:  "catalog " + name,
-		start: start,
-		get: func(ctx context.Context) (*postgres.Catalog, error) {
-			return r.client.Postgres.GetCatalog(ctx, postgres.GetCatalogRequest{Name: name})
-		},
-		createTime:      func(found *postgres.Catalog) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isPostgresAlreadyExists,
-		createdByCaller: nil,
-		use: func(_ context.Context, found *postgres.Catalog) (*PostgresCatalogRemote, error) {
-			return makePostgresCatalogRemote(found), nil
-		},
-		create: func(ctx context.Context) (func() (*PostgresCatalogRemote, error), error) {
-			waiter, err := r.client.Postgres.CreateCatalog(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			return func() (*PostgresCatalogRemote, error) { return r.waitCreated(ctx, waiter) }, nil
-		},
-	}, createErr)
-	if err != nil {
-		return "", nil, err
-	}
-	return remote.Name, remote, nil
+// Creation reads the create time from the remote state.
+func (*ResourcePostgresCatalog) Creation(_ context.Context, _ string, remote *PostgresCatalogRemote) (Creation, error) {
+	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
 }
 
 func (r *ResourcePostgresCatalog) DoDelete(ctx context.Context, id string, _ *PostgresCatalogState) error {

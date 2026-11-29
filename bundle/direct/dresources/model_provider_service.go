@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
@@ -91,39 +90,34 @@ func (r *ResourceModelProviderService) DoRead(ctx context.Context, id string) (*
 }
 
 func (r *ResourceModelProviderService) DoCreate(ctx context.Context, config *resources.ModelProviderServiceConfig) (string, *resources.ModelProviderServiceConfig, error) {
-	create := func(ctx context.Context) (*catalog.ModelProviderService, error) {
-		return r.client.AiGateway.CreateModelProviderService(ctx, catalog.CreateModelProviderServiceRequest{
-			Parent:                 config.Parent,
-			ModelProviderServiceId: config.ModelProviderServiceId,
-			ModelProviderService:   modelProviderServiceBody(config),
-		})
-	}
-	start := time.Now()
-	resp, err := create(ctx)
+	resp, err := r.client.AiGateway.CreateModelProviderService(ctx, catalog.CreateModelProviderServiceRequest{
+		Parent:                 config.Parent,
+		ModelProviderServiceId: config.ModelProviderServiceId,
+		ModelProviderService:   modelProviderServiceBody(config),
+	})
 	if err != nil {
-		// The bundle chooses the full name (parent and model_provider_service_id), and it is unique in the metastore.
-		id := strings.TrimPrefix(config.Parent, "schemas/") + "." + config.ModelProviderServiceId
-		resp, err = recoverCreate(ctx, createRecovery[catalog.ModelProviderService, *catalog.ModelProviderService]{
-			name:  "model provider service " + id,
-			start: start,
-			get: func(ctx context.Context) (*catalog.ModelProviderService, error) {
-				return r.client.AiGateway.GetModelProviderService(ctx, catalog.GetModelProviderServiceRequest{Name: modelProviderServiceNamePrefix + id})
-			},
-			createTime:      func(found *catalog.ModelProviderService) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists:   isAlreadyExists,
-			createdByCaller: nil,
-			use:             useFound[catalog.ModelProviderService],
-			create:          repeatCreate(create),
-		}, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
 	state, err := responseToModelProviderServiceConfig(resp)
 	if err != nil {
 		return "", nil, err
 	}
 	return strings.TrimPrefix(resp.Name, modelProviderServiceNamePrefix), state, nil
+}
+
+// IDFromState returns the full name, catalog.schema.id, which the bundle chooses and is unique in
+// the metastore.
+func (*ResourceModelProviderService) IDFromState(config *resources.ModelProviderServiceConfig) string {
+	return strings.TrimPrefix(config.Parent, "schemas/") + "." + config.ModelProviderServiceId
+}
+
+// Creation reads the model provider service again for its create time, which the remote state leaves out.
+func (r *ResourceModelProviderService) Creation(ctx context.Context, id string, _ *resources.ModelProviderServiceConfig) (Creation, error) {
+	found, err := r.client.AiGateway.GetModelProviderService(ctx, catalog.GetModelProviderServiceRequest{Name: modelProviderServiceNamePrefix + id})
+	if err != nil {
+		return Creation{}, err
+	}
+	return Creation{Time: sdkTime(found.CreateTime), By: ""}, nil
 }
 
 // DoUpdate sends update_mask "*" on every update. name, parent and
