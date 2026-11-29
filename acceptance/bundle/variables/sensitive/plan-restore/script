@@ -22,3 +22,86 @@ tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/s
 title "create requests of the plain deploy and the saved plan match"
 cat .databricks/plain.json
 diff .databricks/plain.json .databricks/saved.json
+
+# The config changes between bundle plan and deploy --plan. The plan was made with the reference in
+# ref_secret, and the config then has the literal variable value instead. The literal is sent, as a plain
+# deploy of the changed config sends it.
+cp databricks.yml .databricks/base.yml
+cat > .databricks/literal.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    ref_secret:
+      name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+    escaped_secret:
+      name: escaped_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF
+
+# The id of a catalog that is created in the same deploy is not known at plan time, so the reference stays in
+# the plan: it is the case where a changed reference matters.
+cat > .databricks/id.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    ref_secret:
+      name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.catalogs.source_catalog.id}
+    escaped_secret:
+      name: escaped_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF
+
+title "a reference that becomes a literal after planning: the literal is sent"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/id.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref.json
+trace jq -S '.plan["resources.secrets.ref_secret"].new_state' .databricks/plan-ref.json
+cp .databricks/literal.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-ref.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/ref-to-literal-plan.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/ref-to-literal-plain.json
+diff .databricks/ref-to-literal-plain.json .databricks/ref-to-literal-plan.json
+cat .databricks/ref-to-literal-plan.json
+
+title "a literal that becomes a reference after planning: the saved plan is refused"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-literal.json
+cp .databricks/base.yml databricks.yml
+musterr trace $CLI bundle deploy --plan .databricks/plan-literal.json
+
+title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference"
+trace env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' $CLI bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'

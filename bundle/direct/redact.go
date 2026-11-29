@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -28,6 +30,16 @@ func sensitivePaths(rules []dresources.FieldRule) ([]*structpath.PathNode, error
 		paths = append(paths, path)
 	}
 	return paths, nil
+}
+
+// isSensitivePath reports whether path is a field, or inside a field, that the rules mark as sensitive.
+func isSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bool {
+	for _, rule := range rules {
+		if path.HasPatternPrefix(rule.Field) {
+			return true
+		}
+	}
+	return false
 }
 
 // redactSensitiveFields replaces (or zeros) scalar fields in s (a pointer to a typed struct)
@@ -92,6 +104,26 @@ func redactChanges(adapter *dresources.Adapter, changes deployplan.Changes) erro
 	return nil
 }
 
+// withoutSensitiveRefs returns a copy of refs without the references of sensitive fields. The map is
+// shared with the state cache that a plain deploy applies, so it is not changed. A reference left in a
+// sensitive field would show its template in the plan, and apply takes that value from the config.
+func withoutSensitiveRefs(rules []dresources.FieldRule, refs map[string]string) (map[string]string, error) {
+	if refs == nil {
+		return nil, nil
+	}
+	out := maps.Clone(refs)
+	for key := range refs {
+		path, err := structpath.ParsePath(key)
+		if err != nil {
+			return nil, fmt.Errorf("parsing reference path %q: %w", key, err)
+		}
+		if isSensitivePath(rules, path) {
+			delete(out, key)
+		}
+	}
+	return out, nil
+}
+
 // redactPlanEntry redacts new_state, remote_state and changes of a plan entry. It runs once planning
 // is done: the plan must not be serialized before this, and apply reads the unredacted cache, not
 // new_state, so nothing after this point re-serializes the values into the entry.
@@ -109,6 +141,10 @@ func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) e
 			return fmt.Errorf("redacting new_state: %w", err)
 		}
 		redacted, err := sv.ToJSON()
+		if err != nil {
+			return fmt.Errorf("redacting new_state: %w", err)
+		}
+		redacted.Refs, err = withoutSensitiveRefs(adapter.ResourceConfig().SensitiveFields, redacted.Refs)
 		if err != nil {
 			return fmt.Errorf("redacting new_state: %w", err)
 		}
@@ -130,11 +166,11 @@ func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) e
 	return nil
 }
 
-// restoreSensitiveFields restores the sensitive fields of a saved plan's state, planned, from the
-// config. The values are built the way makePlan builds them, so a deploy from the plan sends what a
-// plain deploy sends: a reference stays in the refs and is resolved at apply, and an escaped "$${...}"
-// is sent as the literal "${...}". A field the plan holds non-zero must have a config value.
-func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, planned *structvar.StructVar, root *config.Root) error {
+// restoreSensitiveFields restores the sensitive fields of a saved plan's state, planned, from the config.
+// The values and their references come from buildPlannedState, as makePlan builds them. A reference
+// to a resource the plan does not depend on is an error, since apply would not order the resource
+// before this one. The references are resolved before deploy by resolveSensitiveRefs, as planning does.
+func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dependsOn []deployplan.DependsOnEntry, planned *structvar.StructVar, root *config.Root) error {
 	rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
 	if len(rules) == 0 {
 		return nil
@@ -158,67 +194,107 @@ func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, pla
 		return nil
 	}
 
-	inputStructVar, err := adapter.PrepareInputConfig(inputConfig, resourceKey)
+	state, err := buildPlannedState(adapter, resourceKey, inputConfig, root)
 	if err != nil {
-		return fmt.Errorf("resource %s: %w", resourceKey, err)
-	}
-	built, err := adapter.PrepareState(inputStructVar.Value)
-	if err != nil {
-		return fmt.Errorf("resource %s: %w", resourceKey, err)
-	}
-
-	// The references are the same ones makePlan records for the resource.
-	refs, err := extractReferences(root.Value(), resourceKey, adapter.StateType())
-	if err != nil {
-		return fmt.Errorf("resource %s: reading references: %w", resourceKey, err)
-	}
-	maps.Copy(refs, inputStructVar.Refs)
-
-	// Checked before unescaping: an escaped "$${...}" is a literal, but an unescaped reference
-	// without a recorded ref would be sent as it is.
-	for _, path := range paths {
-		raw, err := structaccess.Get(built, path)
-		if err != nil {
-			continue
-		}
-		if s, _ := raw.(string); dynvar.ContainsVariableReference(s) && refs[path.String()] == "" {
-			return fmt.Errorf("resource %s: sensitive field %s holds an unresolved reference %q", resourceKey, path, s)
-		}
-	}
-
-	if err := unescapeRefs(built); err != nil {
 		return fmt.Errorf("resource %s: %w", resourceKey, err)
 	}
 
 	for _, path := range paths {
-		v, err := structaccess.Get(built, path)
-		if err != nil {
-			continue
-		}
-		value, _ := v.(string)
 		plannedValue, err := structaccess.Get(planned.Value, path)
 		if err != nil {
 			continue
 		}
+		v, err := structaccess.Get(state.Value, path)
+		if err != nil {
+			continue
+		}
+		value, _ := v.(string)
 		if value == "" {
 			if !isZeroValue(plannedValue) {
 				return fmt.Errorf("resource %s: the config has no value for sensitive field %s; set the variable it uses with --var or BUNDLE_VAR_<name>", resourceKey, path)
 			}
-			continue
-		}
-		if err := structaccess.Set(planned.Value, path, value); err != nil {
+		} else if err := structaccess.Set(planned.Value, path, value); err != nil {
 			return fmt.Errorf("resource %s: restoring sensitive field %s: %w", resourceKey, path, err)
 		}
-		if ref, ok := refs[path.String()]; ok {
-			if planned.Refs == nil {
-				planned.Refs = make(map[string]string)
+
+		key := path.String()
+		ref, ok := state.Refs[key]
+		if !ok {
+			delete(planned.Refs, key)
+			continue
+		}
+		if target, ok := unplannedReference(dependsOn, ref); ok {
+			return fmt.Errorf("resource %s: sensitive field %s now references %s, which the saved plan does not depend on; run 'bundle plan' again", resourceKey, path, target)
+		}
+		if planned.Refs == nil {
+			planned.Refs = make(map[string]string)
+		}
+		planned.Refs[key] = ref
+	}
+	return nil
+}
+
+// unplannedReference returns a resource that ref refers to and dependsOn does not list, if there is one.
+func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (string, bool) {
+	r, ok := dynvar.NewRef(dyn.V(ref))
+	if !ok {
+		return "", false
+	}
+	for _, target := range r.References() {
+		p, err := dyn.NewPathFromString(target)
+		if err != nil {
+			return target, true
+		}
+		node, _ := config.GetNodeAndType(p)
+		nodeKey := node.String()
+		if !slices.ContainsFunc(dependsOn, func(d deployplan.DependsOnEntry) bool { return d.Node == nodeKey }) {
+			return nodeKey, true
+		}
+	}
+	return "", false
+}
+
+// resolveSensitiveRefs resolves the references of sensitive fields that planning resolves before deploy,
+// from the local config of their targets (LookupReferencePreDeploy), so the values match a plain deploy.
+// A reference that cannot be resolved this way is left in place: apply resolves it after the target is
+// deployed, from the remote state, which can differ from the local config for a field the backend
+// normalizes.
+func (b *DeploymentBundle) resolveSensitiveRefs(ctx context.Context, rules []dresources.FieldRule, sv *structvar.StructVar) error {
+	resolved := make(map[string]bool)
+	for _, key := range slices.Sorted(maps.Keys(sv.Refs)) {
+		path, err := structpath.ParsePath(key)
+		if err != nil {
+			return fmt.Errorf("parsing reference path %q: %w", key, err)
+		}
+		if !isSensitivePath(rules, path) {
+			continue
+		}
+		r, ok := dynvar.NewRef(dyn.V(sv.Refs[key]))
+		if !ok {
+			continue
+		}
+		for _, target := range r.References() {
+			if resolved[target] {
+				continue
 			}
-			planned.Refs[path.String()] = ref
+			targetPath, err := structpath.ParsePath(target)
+			if err != nil {
+				return fmt.Errorf("parsing reference %q: %w", target, err)
+			}
+			value, err := b.LookupReferencePreDeploy(ctx, targetPath)
+			if err != nil {
+				continue
+			}
+			if err := sv.ResolveRef("${"+target+"}", value); err != nil {
+				return fmt.Errorf("resolving %q in %s: %w", target, key, err)
+			}
+			resolved[target] = true
 		}
 	}
 	return nil
 }
 
+// isZeroValue reports whether a field of a saved plan's state holds no value.
 func isZeroValue(v any) bool {
 	return v == nil || v == ""
 }

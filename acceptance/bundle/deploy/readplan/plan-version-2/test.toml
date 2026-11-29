@@ -1,2 +1,3 @@
 RecordRequests = true
 Ignore = ["tmp.plan_*.json"]
+Env.BUNDLE_VAR_api_secret = "dummy-config"

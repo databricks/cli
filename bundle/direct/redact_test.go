@@ -92,6 +92,7 @@ func secretRoot(t *testing.T, value string, variables map[string]*variable.Varia
 const (
 	msgValueMissing = "resource resources.secrets.s: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>"
 	msgNotInConfig  = "resource resources.secrets.gone is not in the config; run 'bundle plan' again"
+	msgUnplannedRef = "resource resources.secrets.s: sensitive field value now references resources.catalogs.c, which the saved plan does not depend on; run 'bundle plan' again"
 )
 
 // TestRestoreSensitiveFields checks the value a saved plan's sensitive field is restored to: what a
@@ -107,6 +108,8 @@ func TestRestoreSensitiveFields(t *testing.T) {
 		configValue string
 		wantValue   string
 		wantRefs    map[string]string
+		plannedRefs map[string]string
+		dependsOn   []deployplan.DependsOnEntry
 		wantErr     string
 	}{
 		{
@@ -158,6 +161,23 @@ func TestRestoreSensitiveFields(t *testing.T) {
 			configValue: "${resources.catalogs.c.name}",
 			wantValue:   "${resources.catalogs.c.name}",
 			wantRefs:    map[string]string{"value": "${resources.catalogs.c.name}"},
+			dependsOn:   []deployplan.DependsOnEntry{{Node: "resources.catalogs.c", Label: "${resources.catalogs.c.name}"}},
+		},
+		{
+			name:        "a reference the plan does not depend on is an error",
+			resourceKey: "resources.secrets.s",
+			planned:     sensitiveRedactedValue,
+			configValue: "${resources.catalogs.c.name}",
+			wantErr:     msgUnplannedRef,
+		},
+		{
+			name:        "a reference the plan had is dropped when the config has a literal",
+			resourceKey: "resources.secrets.s",
+			planned:     sensitiveRedactedValue,
+			plannedRefs: map[string]string{"value": "${resources.catalogs.c.name}"},
+			configValue: secretLiteral,
+			wantValue:   secretLiteral,
+			dependsOn:   []deployplan.DependsOnEntry{{Node: "resources.catalogs.c", Label: "${resources.catalogs.c.name}"}},
 		},
 		{
 			name:        "an escaped reference is sent as the literal it escapes",
@@ -171,8 +191,8 @@ func TestRestoreSensitiveFields(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			root := secretRoot(t, tc.configValue, nil)
-			planned := &structvar.StructVar{Value: &catalog.Secret{Name: "s", Value: tc.planned}}
-			err := restoreSensitiveFields(adapter, tc.resourceKey, planned, root)
+			planned := &structvar.StructVar{Value: &catalog.Secret{Name: "s", Value: tc.planned}, Refs: tc.plannedRefs}
+			err := restoreSensitiveFields(adapter, tc.resourceKey, tc.dependsOn, planned, root)
 			if tc.wantErr != "" {
 				assert.EqualError(t, err, tc.wantErr)
 				return
@@ -181,7 +201,11 @@ func TestRestoreSensitiveFields(t *testing.T) {
 			secret := planned.Value.(*catalog.Secret)
 			assert.Equal(t, tc.wantValue, secret.Value)
 			assert.Empty(t, secret.EffectiveValue)
-			assert.Equal(t, tc.wantRefs, planned.Refs)
+			if tc.wantRefs == nil {
+				assert.Empty(t, planned.Refs)
+			} else {
+				assert.Equal(t, tc.wantRefs, planned.Refs)
+			}
 		})
 	}
 }
@@ -264,6 +288,29 @@ func TestCheckSensitivePlanValuesOneErrorPerResource(t *testing.T) {
 	assert.EqualError(t, errs[0], "resource resources.secrets.a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
 	assert.EqualError(t, errs[1], "resource resources.secrets.b: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
 	assert.EqualError(t, errs[2], msgNotInConfig)
+}
+
+// TestRedactPlanEntryDropsSensitiveRefs checks that a reference left in a sensitive field is not written
+// to the plan, since its template would show the secret, and that the state cache's map keeps it.
+func TestRedactPlanEntryDropsSensitiveRefs(t *testing.T) {
+	adapter := secretAdapter(t)
+	refs := map[string]string{"value": "dummy-credential-${resources.catalogs.c.id}"}
+
+	entry := &deployplan.PlanEntry{
+		Action: deployplan.Create,
+		NewState: &structvar.StructVarJSON{
+			Value: []byte(`{"name":"s","value":"dummy-credential-${resources.catalogs.c.id}"}`),
+			Refs:  refs,
+		},
+	}
+
+	require.NoError(t, redactPlanEntry(adapter, entry))
+
+	out, err := json.Marshal(entry)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "dummy-credential")
+	assert.Empty(t, entry.NewState.Refs)
+	assert.Equal(t, "dummy-credential-${resources.catalogs.c.id}", refs["value"])
 }
 
 // TestResolveReferencesAfterApplyKeepsRedactedEntry checks that apply resolving a reference does not write

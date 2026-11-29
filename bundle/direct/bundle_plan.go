@@ -74,19 +74,13 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 // It runs the same restore as InitForApply, so the check and the apply cannot disagree. The config
 // holds the values from --var, BUNDLE_VAR_, defaults, targets and the variable-overrides file alike.
 func CheckSensitivePlanValues(root *config.Root, plan *deployplan.Plan) []error {
-	_, errs := restoreSavedPlanStates(root, plan, newAdapterForKey)
-	return errs
-}
-
-// newAdapterForKey returns an adapter for a plan entry without a client, for the checks that run
-// before the bundle is initialized for apply.
-func newAdapterForKey(resourceKey string) (*dresources.Adapter, error) {
-	resourceType := config.GetResourceTypeFromKey(resourceKey)
-	typedNil, ok := dresources.SupportedResources[resourceType]
-	if !ok {
-		return nil, fmt.Errorf("unknown resource type %q", resourceType)
+	adapters, err := dresources.InitAll(nil)
+	if err != nil {
+		return []error{err}
 	}
-	return dresources.NewAdapter(typedNil, resourceType, nil)
+	b := DeploymentBundle{Adapters: adapters}
+	_, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
+	return errs
 }
 
 // restoreSavedPlanStates returns the typed state that apply deploys for each plan entry with a new
@@ -110,7 +104,7 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 			errs = append(errs, fmt.Errorf("loading plan entry %s: %w", resourceKey, err))
 			continue
 		}
-		if err := restoreSensitiveFields(adapter, resourceKey, sv, root); err != nil {
+		if err := restoreSensitiveFields(adapter, resourceKey, entry.DependsOn, sv, root); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -136,6 +130,13 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 	}
 	for resourceKey, sv := range states {
 		b.StateCache.Store(resourceKey, sv)
+	}
+	b.Plan = plan
+	for _, resourceKey := range slices.Sorted(maps.Keys(states)) {
+		rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
+		if err := b.resolveSensitiveRefs(ctx, rules, states[resourceKey]); err != nil {
+			return err
+		}
 	}
 
 	// Eagerly parse remote state loaded from JSON:
@@ -164,7 +165,6 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		}
 	}
 
-	b.Plan = plan
 	return nil
 }
 
@@ -1594,6 +1594,59 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 	return true
 }
 
+// buildPlannedState builds the typed state of a resource from its input config, with the references it
+// still holds. makePlan and the restore of a saved plan's sensitive fields both call it, so a deploy
+// from a saved plan builds the values the same way a plain deploy does.
+func buildPlannedState(adapter *dresources.Adapter, resourceKey string, inputConfig any, root *config.Root) (*structvar.StructVar, error) {
+	inputStructVar, err := adapter.PrepareInputConfig(inputConfig, resourceKey)
+	if err != nil {
+		return nil, err
+	}
+
+	newStateConfig, err := adapter.PrepareState(inputStructVar.Value)
+	if err != nil {
+		return nil, err
+	}
+
+	// Note, we're extracting references in input config but resolving them in newState.Config which is PrepareState(inputConfig)
+	// This means input and state must be compatible: input can have more fields, but existing fields should not be moved
+	// This means one cannot refer to fields not present in state (e.g. ${resources.jobs.foo.permissions})
+	refs, err := extractReferences(root.Value(), resourceKey, adapter.StateType())
+	if err != nil {
+		return nil, fmt.Errorf("failed to read references from config for %s: %w", resourceKey, err)
+	}
+	maps.Copy(refs, inputStructVar.Refs)
+
+	// A sensitive field is checked before unescaping. An escaped "$${...}" is a literal, but an
+	// unescaped reference without a recorded ref would be sent as it is. The value is left out of
+	// the message, since it may be a secret.
+	paths, err := sensitivePaths(adapter.ResourceConfig().SensitiveFields)
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range paths {
+		raw, err := structaccess.Get(newStateConfig, path)
+		if err != nil {
+			continue
+		}
+		if s, _ := raw.(string); dynvar.ContainsVariableReference(s) && refs[path.String()] == "" {
+			return nil, fmt.Errorf("sensitive field %s of %s holds a reference that is not resolved", path, resourceKey)
+		}
+	}
+
+	// Unescape "$${...}" to a literal "${...}" in the typed state, which is what
+	// gets deployed and saved.
+	//
+	// This runs on the typed state rather than the dynamic config so that
+	// extractReferences above still sees the escaped form and does not mistake
+	// these placeholders for bundle references.
+	if err := unescapeRefs(newStateConfig); err != nil {
+		return nil, err
+	}
+
+	return &structvar.StructVar{Value: newStateConfig, Refs: refs}, nil
+}
+
 func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root, db *dstate.Database) (*deployplan.Plan, error) {
 	p := deployplan.NewPlanDirect()
 
@@ -1654,25 +1707,11 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
 
-		inputStructVar, err := adapter.PrepareInputConfig(inputConfig, node)
+		state, err := buildPlannedState(adapter, node, inputConfig, configRoot)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", prefix, err)
 		}
-
-		newStateConfig, err := adapter.PrepareState(inputStructVar.Value)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
-		}
-
-		// Unescape "$${...}" to a literal "${...}" in the typed state, which is what
-		// gets deployed and saved.
-		//
-		// This runs on the typed state rather than the dynamic config so that
-		// extractReferences below still sees the escaped form and does not mistake
-		// these placeholders for bundle references.
-		if err := unescapeRefs(newStateConfig); err != nil {
-			return nil, fmt.Errorf("%s: %w", prefix, err)
-		}
+		newStateConfig := state.Value
 
 		// New nodes only: a node with state must stay in the plan, otherwise emptying it plans nothing.
 		// Apply drops the state entry once the node is empty, so it is skipped from then on.
@@ -1686,16 +1725,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			}
 		}
 
-		// Note, we're extracting references in input config but resolving them in newState.Config which is PrepareState(inputConfig)
-		// This means input and state must be compatible: input can have more fields, but existing fields should not be moved
-		// This means one cannot refer to fields not present in state (e.g. ${resources.jobs.foo.permissions})
-
-		refs, err := extractReferences(configRoot.Value(), node, adapter.StateType())
-		if err != nil {
-			return nil, fmt.Errorf("failed to read references from config for %s: %w", node, err)
-		}
-
-		maps.Copy(refs, inputStructVar.Refs)
+		refs := state.Refs
 
 		var dependsOn []deployplan.DependsOnEntry
 		for _, reference := range refs {

@@ -1,7 +1,18 @@
 bundle:
   name: test-bundle
 
+variables:
+  api_secret:
+    description: Sensitive value supplied with BUNDLE_VAR_api_secret.
+    sensitive: true
+
 resources:
   jobs:
     job:
       name: test-job
+  secrets:
+    secret:
+      name: test-secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_secret}
