@@ -177,7 +177,8 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 // MergeElementsByKey merges the elements of the sequence at path that have the same
 // key, like merge.ElementsByKey: elements are merged into the first one with the same
 // key (in order), the key field of every element is set to its key, and the keys are
-// sorted if sortKeys is set.
+// sorted if sortKeys is set. An empty key set in an omitempty field of a struct without
+// ForceSendFields stays unset.
 func (sv *StructVar) MergeElementsByKey(path *structpath.PathNode, keyField string, keyFn func(View) string, sortKeys bool) error {
 	seq := sv.View().Written().Lookup(path)
 	if seq.Kind() != KindSequence {
