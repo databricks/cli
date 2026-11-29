@@ -19,9 +19,9 @@ import (
 // A remote value under ignore_remote_changes (output-only, input-only or backend-managed)
 // is never written back, and neither is a backend default the config does not set. When
 // the plan reports a whole object (one side is nil), these fields are left out of it, and
-// the change is skipped if nothing else differs. Inside a remote-only object, only
-// defaults pinned to allowed values are left out: a field like node_type_id may be what
-// the user picked in the UI.
+// the change is skipped if nothing else differs. Inside such an object, only defaults
+// pinned to allowed values are left out, and only when the config does not set them: a
+// field like node_type_id may be what the user picked in the UI.
 func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
@@ -46,11 +46,9 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 		if backendDefault && rc.IsBackendDefault(path, cd.Remote) {
 			return nil, nil
 		}
-		if cd.New == nil {
-			for _, rule := range rc.BackendDefaults {
-				if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
-					f.defaults.BackendDefaults = append(f.defaults.BackendDefaults, rule)
-				}
+		for _, rule := range rc.BackendDefaults {
+			if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
+				f.defaults.BackendDefaults = append(f.defaults.BackendDefaults, rule)
 			}
 		}
 	}
@@ -66,6 +64,8 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 	if err != nil {
 		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
 	}
+	f.configured = make(map[string]bool)
+	collectPaths(path, newValue, f.configured)
 	newValue = stripFields(path, newValue, f.dropFromConfig)
 	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
 	if reflect.DeepEqual(newValue, remoteValue) {
@@ -83,10 +83,12 @@ func isNestedPattern(path *structpath.PathNode, pattern *structpath.PatternNode)
 	return pattern.Len() > path.Len() && path.HasPatternPrefix(pattern.Prefix(path.Len()))
 }
 
-// nestedFieldFilter holds the lifecycle rules that name fields inside a whole-object change.
+// nestedFieldFilter holds the lifecycle rules that name fields inside a whole-object change,
+// and the paths the config sets in it.
 type nestedFieldFilter struct {
-	ignored  []*structpath.PatternNode
-	defaults dresources.ResourceLifecycleConfig
+	ignored    []*structpath.PatternNode
+	defaults   dresources.ResourceLifecycleConfig
+	configured map[string]bool
 }
 
 func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) bool {
@@ -94,7 +96,22 @@ func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) boo
 }
 
 func (f *nestedFieldFilter) dropFromRemote(path *structpath.PathNode, value any) bool {
-	return f.dropFromConfig(path, value) || f.defaults.IsBackendDefault(path, value)
+	return f.dropFromConfig(path, value) || (f.defaults.IsBackendDefault(path, value) && !f.configured[path.String()])
+}
+
+// collectPaths records the path of value, the normalized value at path, and of every field in it.
+func collectPaths(path *structpath.PathNode, value any, paths map[string]bool) {
+	paths[path.String()] = true
+	switch v := value.(type) {
+	case map[string]any:
+		for key, val := range v {
+			collectPaths(structpath.NewStringKey(path, key), val, paths)
+		}
+	case []any:
+		for i, elem := range v {
+			collectPaths(structpath.NewIndex(path, i), elem, paths)
+		}
+	}
 }
 
 // stripFields drops the fields of value, the normalized value at path, for which drop

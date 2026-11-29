@@ -79,9 +79,13 @@ ignore_remote_additions:
 backend_defaults:
   # Same as clusters.enable_elastic_disk — see clusters/resource_cluster.go#L331
   # s.SchemaPath("enable_elastic_disk").SetComputed()
+  # Both values are listed so that config-remote-sync also leaves it out of a cluster added in the UI.
   - field: tasks[*].new_cluster.enable_elastic_disk
+    values: [true, false]
   - field: tasks[*].for_each_task.task.new_cluster.enable_elastic_disk
+    values: [true, false]
   - field: job_clusters[*].new_cluster.enable_elastic_disk
+    values: [true, false]
 
   # Same as clusters.enable_local_disk_encryption — see clusters/resource_cluster.go#L332
   # s.SchemaPath("enable_local_disk_encryption").SetComputed()
@@ -122,6 +126,34 @@ backend_defaults:
   - field: "tasks[*].for_each_task.task.run_if"
     values: ["ALL_SUCCESS"]
 
+  # The Jobs API fills these in when the config leaves them unset.
+  - field: timeout_seconds
+    values: [0]
+  - field: email_notifications
+    values: [{}, {no_alert_for_skipped_runs: false}]
+  - field: webhook_notifications
+    values: [{}]
+  - field: performance_target
+    values: ["PERFORMANCE_OPTIMIZED"]
+  - field: tasks[*].timeout_seconds
+    values: [0]
+  - field: tasks[*].for_each_task.task.timeout_seconds
+    values: [0]
+  - field: tasks[*].email_notifications
+    values: [{}, {no_alert_for_skipped_runs: false}]
+  - field: tasks[*].for_each_task.task.email_notifications
+    values: [{}, {no_alert_for_skipped_runs: false}]
+  - field: tasks[*].webhook_notifications
+    values: [{}]
+  - field: tasks[*].for_each_task.task.webhook_notifications
+    values: [{}]
+  - field: tasks[*].disabled
+    values: [false]
+  - field: tasks[*].for_each_task.task.disabled
+    values: [false]
+  - field: tasks[*].pipeline_task.full_refresh
+    values: [false]
+
   # https://github.com/databricks/terraform-provider-databricks/blob/4eba541abe1a9f50993ea7b9dd83874207e224a1/jobs/resource_job.go#L527
   # s.SchemaPath("run_as").SetComputed()
   - field: run_as
@@ -131,8 +163,12 @@ backend_defaults:
   # s.SchemaPath("task", "spark_python_task", "source").SetSuppressDiff()
   # s.SchemaPath("task", "sql_task", "file", "source").SetSuppressDiff()
   # s.SchemaPath("task", "dbt_task", "source").SetSuppressDiff()
+  # An unset notebook source is GIT when the job has git_source and WORKSPACE otherwise. Both values
+  # are listed so that config-remote-sync also leaves it out of a notebook task added in the UI.
   - field: tasks[*].notebook_task.source
+    values: ["WORKSPACE", "GIT"]
   - field: tasks[*].for_each_task.task.notebook_task.source
+    values: ["WORKSPACE", "GIT"]
   - field: tasks[*].spark_python_task.source
   - field: tasks[*].for_each_task.task.spark_python_task.source
   - field: tasks[*].sql_task.file.source

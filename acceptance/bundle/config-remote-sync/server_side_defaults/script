@@ -1,0 +1,64 @@
+#!/bin/bash
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+pipeline_id="$(read_id.py my_pipeline)"
+
+title "Change max_concurrent_runs and add tasks with the values the backend fills in"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 3
+r["edit_mode"] = "EDITABLE"
+r["performance_target"] = "PERFORMANCE_OPTIMIZED"
+defaults = {
+    "run_if": "ALL_SUCCESS",
+    "disabled": False,
+    "timeout_seconds": 0,
+    "email_notifications": {"no_alert_for_skipped_runs": False},
+    "webhook_notifications": {},
+}
+r["tasks"].append({
+    "task_key": "refresh",
+    "pipeline_task": {"pipeline_id": "${pipeline_id}", "full_refresh": False},
+    **defaults,
+})
+r["tasks"].append({
+    "task_key": "cluster_task",
+    "notebook_task": {"notebook_path": "/Users/${CURRENT_USER_NAME}/cluster_task", "source": "WORKSPACE"},
+    "new_cluster": {
+        "spark_version": "${DEFAULT_SPARK_VERSION}",
+        "node_type_id": "${NODE_TYPE_ID}",
+        "num_workers": 1,
+        "enable_elastic_disk": True,
+        "data_security_mode": "SINGLE_USER",
+        "single_user_name": "${CURRENT_USER_NAME}",
+    },
+    **defaults,
+})
+r["tasks"].append({
+    "task_key": "loop",
+    "for_each_task": {
+        "inputs": "[1, 2]",
+        "task": {
+            "task_key": "loop_iteration",
+            "notebook_task": {"notebook_path": "/Users/${CURRENT_USER_NAME}/loop", "source": "WORKSPACE"},
+            **defaults,
+        },
+    },
+    **defaults,
+})
+EOF2
+
+title "Detect and save changes"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

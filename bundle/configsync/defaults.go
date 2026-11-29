@@ -5,111 +5,45 @@ import (
 	"strings"
 )
 
-type (
-	skipAlways           struct{}
-	skipIfZeroOrNil      struct{}
-	skipIfEmptyOrDefault struct {
-		defaults map[string]any
-	}
-)
+type skipAlways struct{}
 
-var (
-	alwaysSkip              = skipAlways{}
-	zeroOrNil               = skipIfZeroOrNil{}
-	emptyEmailNotifications = skipIfEmptyOrDefault{defaults: map[string]any{"no_alert_for_skipped_runs": false}}
-)
+var alwaysSkip = skipAlways{}
 
-// serverSideDefaults contains all hardcoded server-side defaults.
-// This is a temporary solution until the bundle plan issue is resolved.
-// Fields mapped to alwaysSkip are always considered defaults regardless of value.
-// Other fields are compared using reflect.DeepEqual.
+// serverSideDefaults lists the fields config-remote-sync never writes back that the
+// resource configs in bundle/direct/dresources/configs do not cover, because a rule there
+// would also change what deploy does. Fields mapped to alwaysSkip are skipped whatever
+// their value; the others only when the config does not set them and the remote value
+// equals the one given.
 var serverSideDefaults = map[string]any{
-	// Job-level fields
-	"resources.jobs.*.timeout_seconds":       zeroOrNil,
-	"resources.jobs.*.email_notifications":   emptyEmailNotifications,
-	"resources.jobs.*.webhook_notifications": map[string]any{},
-	"resources.jobs.*.edit_mode":             alwaysSkip, // set by CLI
-	"resources.jobs.*.performance_target":    "PERFORMANCE_OPTIMIZED",
-
-	// Task-level fields
-	"resources.jobs.*.tasks[*].run_if":                     "ALL_SUCCESS",
-	"resources.jobs.*.tasks[*].disabled":                   false,
-	"resources.jobs.*.tasks[*].timeout_seconds":            zeroOrNil,
-	"resources.jobs.*.tasks[*].notebook_task.source":       "WORKSPACE",
-	"resources.jobs.*.tasks[*].email_notifications":        emptyEmailNotifications,
-	"resources.jobs.*.tasks[*].webhook_notifications":      map[string]any{},
-	"resources.jobs.*.tasks[*].pipeline_task.full_refresh": false,
-
-	"resources.jobs.*.tasks[*].for_each_task.task.run_if":                "ALL_SUCCESS",
-	"resources.jobs.*.tasks[*].for_each_task.task.disabled":              false,
-	"resources.jobs.*.tasks[*].for_each_task.task.timeout_seconds":       zeroOrNil,
-	"resources.jobs.*.tasks[*].for_each_task.task.notebook_task.source":  "WORKSPACE",
-	"resources.jobs.*.tasks[*].for_each_task.task.email_notifications":   emptyEmailNotifications,
-	"resources.jobs.*.tasks[*].for_each_task.task.webhook_notifications": map[string]any{},
-
-	// Cluster fields (tasks)
-	"resources.jobs.*.tasks[*].new_cluster.aws_attributes":      alwaysSkip,
-	"resources.jobs.*.tasks[*].new_cluster.azure_attributes":    alwaysSkip,
-	"resources.jobs.*.tasks[*].new_cluster.gcp_attributes":      alwaysSkip,
-	"resources.jobs.*.tasks[*].new_cluster.data_security_mode":  "SINGLE_USER", // TODO this field is computed on some workspaces in integration tests, check why and if we can skip it
-	"resources.jobs.*.tasks[*].new_cluster.enable_elastic_disk": alwaysSkip,    // deprecated field
-	"resources.jobs.*.tasks[*].new_cluster.single_user_name":    alwaysSkip,
-
-	// Cluster fields (job_clusters)
-	"resources.jobs.*.job_clusters[*].new_cluster.aws_attributes":      alwaysSkip,
-	"resources.jobs.*.job_clusters[*].new_cluster.azure_attributes":    alwaysSkip,
-	"resources.jobs.*.job_clusters[*].new_cluster.gcp_attributes":      alwaysSkip,
-	"resources.jobs.*.job_clusters[*].new_cluster.data_security_mode":  "SINGLE_USER", // TODO this field is computed on some workspaces in integration tests, check why and if we can skip it
-	"resources.jobs.*.job_clusters[*].new_cluster.enable_elastic_disk": alwaysSkip,    // deprecated field
-	"resources.jobs.*.job_clusters[*].new_cluster.single_user_name":    alwaysSkip,
-
-	// Standalone cluster fields
-	"resources.clusters.*.aws_attributes":      alwaysSkip,
-	"resources.clusters.*.azure_attributes":    alwaysSkip,
-	"resources.clusters.*.gcp_attributes":      alwaysSkip,
-	"resources.clusters.*.data_security_mode":  "SINGLE_USER",
-	"resources.clusters.*.driver_node_type_id": alwaysSkip,
-	"resources.clusters.*.enable_elastic_disk": alwaysSkip,
-	"resources.clusters.*.single_user_name":    alwaysSkip,
-
-	// Experiment fields
-	"resources.experiments.*.artifact_location": alwaysSkip,
-
-	// Registered model fields
-	"resources.registered_models.*.full_name":        alwaysSkip,
-	"resources.registered_models.*.metastore_id":     alwaysSkip,
-	"resources.registered_models.*.owner":            alwaysSkip,
-	"resources.registered_models.*.storage_location": alwaysSkip,
-
-	// Volume fields
-	"resources.volumes.*.storage_location": alwaysSkip,
-	"resources.volumes.*.volume_path":      alwaysSkip,
-
-	// SQL warehouse fields
-	"resources.sql_warehouses.*.creator_name":     alwaysSkip,
-	"resources.sql_warehouses.*.min_num_clusters": int64(1),
-	"resources.sql_warehouses.*.warehouse_type":   "CLASSIC",
-
-	// deployment.* is CLI-managed: metadata.AnnotateJobs / AnnotatePipelines write
-	// kind + metadata_file_path on every deploy, and the Deployment Metadata Service
-	// sets deployment_id + version_id. None is user-authored (validate.ValidateDeploymentFields
-	// even rejects deployment_id / version_id in config), so no subfield is synced back.
+	// Set by the CLI on every deploy, not by the user: metadata.AnnotateJobs and
+	// AnnotatePipelines write edit_mode and deployment kind + metadata_file_path, and the
+	// Deployment Metadata Service sets deployment_id + version_id (validate.ValidateDeploymentFields
+	// rejects those two in config). Deploy still resets a remote change to them, so they
+	// cannot be ignore_remote_changes.
+	"resources.jobs.*.edit_mode":         alwaysSkip,
 	"resources.jobs.*.deployment.*":      alwaysSkip,
 	"resources.pipelines.*.deployment.*": alwaysSkip,
 
-	// Pipeline fields
-	"resources.pipelines.*.storage":    alwaysSkip,
-	"resources.pipelines.*.continuous": false,
-
-	// Dashboard fields
-	// etag is output-only and never present in config. The plan re-promotes etag
-	// drift to Update via ResourceDashboard.OverrideChangeDesc (needed for deploy's
-	// modified-remotely detection), so configsync cannot rely on the plan's Skip
-	// action and must exclude the field explicitly.
+	// etag is output-only, but deploy detects remote edits by it: OverrideChangeDesc turns
+	// etag drift into an update. An ignore_remote_changes rule would not stop that, and it
+	// would change how the plan labels the change.
 	"resources.dashboards.*.etag": alwaysSkip,
-	// published is an internal state field (not part of the user config): DoRead
-	// derives it from the publish lifecycle, so it must never be synced into config.
+
+	// published is a state-only field: DoRead derives it from the publish lifecycle, and
+	// deploy republishes when it reads false.
 	"resources.dashboards.*.published": alwaysSkip,
+
+	// The backend fills in a user name. No value can be pinned in a backend default, so a
+	// rule could not leave it out of a cluster added in the UI.
+	"resources.jobs.*.tasks[*].new_cluster.single_user_name":        alwaysSkip,
+	"resources.jobs.*.job_clusters[*].new_cluster.single_user_name": alwaysSkip,
+
+	// The backend default depends on the workspace, so jobs.yml skips any value and
+	// clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. Only SINGLE_USER
+	// is known to be the backend's own.
+	"resources.jobs.*.tasks[*].new_cluster.data_security_mode":        "SINGLE_USER",
+	"resources.jobs.*.job_clusters[*].new_cluster.data_security_mode": "SINGLE_USER",
+	"resources.clusters.*.data_security_mode":                         "SINGLE_USER",
 }
 
 // shouldSkipField checks if a field should be skipped in change detection.
@@ -125,19 +59,6 @@ func shouldSkipField(path string, value any, hasConfigValue bool) bool {
 			}
 			if hasConfigValue {
 				return false
-			}
-			if _, ok := expected.(skipIfZeroOrNil); ok {
-				return value == nil || value == int64(0)
-			}
-			if marker, ok := expected.(skipIfEmptyOrDefault); ok {
-				m, ok := value.(map[string]any)
-				if !ok {
-					return false
-				}
-				if len(m) == 0 {
-					return true
-				}
-				return reflect.DeepEqual(m, marker.defaults)
 			}
 			return reflect.DeepEqual(value, expected)
 		}
