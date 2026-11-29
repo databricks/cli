@@ -57,7 +57,7 @@ Example:
 			if jsonOutput(cmd, outputJSON) {
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")
-				return enc.Encode(sandboxJSON(entry))
+				return enc.Encode(entry)
 			}
 
 			out := cmd.OutOrStdout()

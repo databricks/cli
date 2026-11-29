@@ -1,9 +1,32 @@
 [
   {
-    "sandboxId": "happy-panda-1234",
-    "status": "Running",
-    "name": "my-project",
-    "idleTimeout": "900s",
-    "noAutostop": false
+    "create_time": "[TIMESTAMP]",
+    "display_name": "my-project",
+    "metadata": {
+      "custom_tags": {
+        "project": "my-project"
+      }
+    },
+    "name": "sandboxes/happy-panda-1234",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "900s"
+      }
+    },
+    "status": {
+      "state": "SANDBOX_STATE_RUNNING"
+    },
+    "update_time": "[TIMESTAMP]"
+  },
+  {
+    "name": "sandboxes/unnamed-otter-5678",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "0s"
+      }
+    },
+    "status": {
+      "state": "SANDBOX_STATE_STOPPED"
+    }
   }
 ]

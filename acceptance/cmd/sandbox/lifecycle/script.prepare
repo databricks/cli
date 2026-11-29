@@ -1,12 +1,12 @@
-# Project the CLI contract rather than backend fields that may be added later.
+# Keep the native SDK paths while excluding volatile backend fields.
 sandbox_fields() {
-  jq '{sandboxId, status, name, idleTimeout, noAutostop}'
+  jq 'pick(.name, .display_name, .status.state, .spec.compute.inactivity_timeout)'
 }
 
 owned_sandboxes() {
-  jq --arg id "$id" '(. // []) | map(select(.sandboxId == $id) | {sandboxId, status, name, idleTimeout, noAutostop})'
+  jq --arg name "sandboxes/$id" '(. // []) | map(select(.name == $name) | pick(.name, .display_name, .status.state, .spec.compute.inactivity_timeout))'
 }
 
 created_sandbox_id() {
-  jq -r --arg name "$label" '[(. // [])[] | select(.name == $name) | .sandboxId] | if length > 1 then error("ambiguous test sandbox label") else .[0] // "" end'
+  jq -r --arg label "$label" '[(. // [])[] | select(.display_name == $label) | .name | ltrimstr("sandboxes/")] | if length > 1 then error("ambiguous test sandbox label") else .[0] // "" end'
 }

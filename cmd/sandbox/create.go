@@ -91,7 +91,7 @@ Examples:
 			if wantJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")
-				return enc.Encode(createJSONOutput{SandboxID: sandboxResourceID(result), Status: sandboxStatus(result)})
+				return enc.Encode(result)
 			}
 
 			blank(cmd.ErrOrStderr())

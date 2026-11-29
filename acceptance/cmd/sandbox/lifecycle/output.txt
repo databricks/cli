@@ -1,11 +1,16 @@
 
 >>> [CLI] sandbox status [SANDBOX_ID] --json
 {
-  "sandboxId": "[SANDBOX_ID]",
-  "status": "Running",
-  "name": "my-project-[UNIQUE_NAME]",
-  "idleTimeout": "600s",
-  "noAutostop": false
+  "name": "sandboxes/[SANDBOX_ID]",
+  "display_name": "my-project-[UNIQUE_NAME]",
+  "status": {
+    "state": "SANDBOX_STATE_RUNNING"
+  },
+  "spec": {
+    "compute": {
+      "inactivity_timeout": "600s"
+    }
+  }
 }
 
 >>> [CLI] sandbox config [SANDBOX_ID] --idle-timeout 15m
@@ -39,11 +44,16 @@
 >>> [CLI] sandbox stop [SANDBOX_ID]
   ✓ Stopped [SANDBOX_ID]
 {
-  "sandboxId": "[SANDBOX_ID]",
-  "status": "Stopped",
-  "name": "renamed-project-[UNIQUE_NAME]",
-  "idleTimeout": "600s",
-  "noAutostop": false
+  "name": "sandboxes/[SANDBOX_ID]",
+  "display_name": "renamed-project-[UNIQUE_NAME]",
+  "status": {
+    "state": "SANDBOX_STATE_STOPPED"
+  },
+  "spec": {
+    "compute": {
+      "inactivity_timeout": "600s"
+    }
+  }
 }
 
 >>> [CLI] sandbox start [SANDBOX_ID]
@@ -52,21 +62,26 @@
 >>> [CLI] sandbox start [SANDBOX_ID]
   ✓ Already running [SANDBOX_ID]
 
->>> retry --until [SANDBOX_ID] [CLI] sandbox list --json
+>>> retry --until "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
 [
   {
-    "sandboxId": "[SANDBOX_ID]",
-    "status": "Running",
-    "name": "renamed-project-[UNIQUE_NAME]",
-    "idleTimeout": "600s",
-    "noAutostop": false
+    "name": "sandboxes/[SANDBOX_ID]",
+    "display_name": "renamed-project-[UNIQUE_NAME]",
+    "status": {
+      "state": "SANDBOX_STATE_RUNNING"
+    },
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
+    }
   }
 ]
 
 >>> [CLI] sandbox delete [SANDBOX_ID] --auto-approve
   ✓ Removed [SANDBOX_ID] (default cleared)
 
->>> retry --until-not [SANDBOX_ID] [CLI] sandbox list --json
+>>> retry --until-not "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
 []
 
 >>> musterr [CLI] sandbox status [SANDBOX_ID]

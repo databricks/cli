@@ -1,0 +1,24 @@
+{
+  "display_name": "my-project",
+  "name": "sandboxes/[SANDBOX_ID]",
+  "spec": {
+    "compute": {
+      "inactivity_timeout": "600s"
+    }
+  },
+  "status": {
+    "state": "SANDBOX_STATE_RUNNING"
+  }
+}
+
+=== JSON creation retains text output, short default IDs and cached labels
+
+>>> [CLI] sandbox list
+
+>>> [CLI] sandbox status my-project
+
+  id         [SANDBOX_ID]
+  name       my-project
+  status     running
+  autostop   10m
+

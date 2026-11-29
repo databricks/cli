@@ -33,15 +33,15 @@ trace $CLI sandbox config "$id" --no-autostop
 trace $CLI sandbox config "$id" --no-autostop=false
 trace $CLI sandbox stop "$id"
 # Stop accepts an asynchronous transition; start requires teardown to finish.
-retry --until '"status": "Stopped"' $CLI sandbox status "$id" --json > LOG.stopped
+retry --until '"state": "SANDBOX_STATE_STOPPED"' $CLI sandbox status "$id" --json > LOG.stopped
 sandbox_fields < LOG.stopped
 trace $CLI sandbox start "$id"
 trace $CLI sandbox start "$id"
-trace retry --until "$id" $CLI sandbox list --json > LOG.list
+trace retry --until "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list
 owned_sandboxes < LOG.list
 trace $CLI sandbox delete "$id" --auto-approve
 deleted=true
-trace retry --until-not "$id" $CLI sandbox list --json > LOG.list-after-delete
+trace retry --until-not "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list-after-delete
 owned_sandboxes < LOG.list-after-delete
 trace musterr $CLI sandbox status "$id"
 

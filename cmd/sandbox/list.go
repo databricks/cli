@@ -73,11 +73,7 @@ Example:
 			if jsonOutput(cmd, outputJSON) {
 				enc := json.NewEncoder(cmd.OutOrStdout())
 				enc.SetIndent("", "  ")
-				var output []*sandboxJSONOutput
-				for i := range entries {
-					output = append(output, sandboxJSON(&entries[i]))
-				}
-				return enc.Encode(output)
+				return enc.Encode(entries)
 			}
 
 			if len(entries) == 0 {

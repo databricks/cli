@@ -164,7 +164,8 @@ func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, err
 }
 
 func (a *sandboxAPI) list(ctx context.Context) ([]sdk.Sandbox, error) {
-	var all []sdk.Sandbox
+	// Keep an empty JSON listing as [] instead of null.
+	all := make([]sdk.Sandbox, 0, listPageSize)
 	iterator := a.sandboxes.ListSandboxes(ctx, sdk.ListSandboxesRequest{PageSize: listPageSize})
 	for iterator.HasNext(arm503Budget(ctx)) {
 		sb, err := iterator.Next(ctx)
