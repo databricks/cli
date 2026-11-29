@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -293,7 +294,12 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		publishResp, err = r.publishDashboard(ctx, createResp.DashboardId, config)
+		// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
+		// publish here instead of trashing the new dashboard. Publishing the same draft again is
+		// harmless, so a publish that landed despite the error can be repeated.
+		publishResp, err = retry.With(ctx, retry.IsTransient, func() (*dashboards.PublishedDashboard, error) {
+			return r.publishDashboard(ctx, createResp.DashboardId, config)
+		})
 		if err != nil {
 			// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
 			deleteErr := r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
