@@ -1,7 +1,5 @@
-# The panic's stack trace depends on the build, so keep it in LOG.* (shown by
-# go test -v, not diffed) and drop its frames from the output.
 title "top-level property whose schema is null"
-trace musterr $CLI bundle init ./top --output-dir rendered 2>&1 | tee LOG.top | sed '/^goroutine /,$d'
+trace musterr $CLI bundle init ./top --output-dir rendered
 
 title "property whose schema is null in a root anyOf branch"
-trace musterr $CLI bundle init ./any-of --config-file q.json --output-dir rendered 2>&1 | tee LOG.any-of | sed '/^goroutine /,$d'
+trace musterr $CLI bundle init ./any-of --config-file q.json --output-dir rendered
