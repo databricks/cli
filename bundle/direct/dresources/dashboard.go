@@ -303,18 +303,11 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		if err != nil {
 			// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
 			// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
-			// would fail with ALREADY_EXISTS on its path. A retry that finds it gone is done, since
-			// an earlier attempt may have trashed it despite its error.
-			retried := false
-			_, deleteErr := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
-				err := r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
+			// would fail with ALREADY_EXISTS on its path.
+			deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
+				return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
 					DashboardId: createResp.DashboardId,
 				})
-				if retried && apierr.IsMissing(err) {
-					return struct{}{}, nil
-				}
-				retried = true
-				return struct{}{}, err
 			})
 			if deleteErr != nil {
 				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %v", createResp.DashboardId, deleteErr)

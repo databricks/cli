@@ -140,16 +140,9 @@ func recoverCreatedDeployment(ctx context.Context, b *bundle.Bundle, createErr e
 // deleteDeployment deletes the deployment record. A retry that finds it missing succeeds: the
 // earlier attempt may have deleted it before its response was lost.
 func deleteDeployment(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string) error {
-	retried := false
-	_, err := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
-		err := w.BundleDeployments.DeleteDeployment(ctx, bundledeployments.DeleteDeploymentRequest{Name: dms.DeploymentName(deploymentID)})
-		if retried && apierr.IsMissing(err) {
-			return struct{}{}, nil
-		}
-		retried = true
-		return struct{}{}, err
+	return retry.Delete(ctx, apierr.IsMissing, func() error {
+		return w.BundleDeployments.DeleteDeployment(ctx, bundledeployments.DeleteDeploymentRequest{Name: dms.DeploymentName(deploymentID)})
 	})
-	return err
 }
 
 // prepareDeploymentHistory creates history metadata and a version after approval.
