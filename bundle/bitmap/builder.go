@@ -4,9 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // Builder computes the config bits of a bundle as the user wrote it. Mark runs
@@ -33,8 +32,8 @@ type varRef struct {
 // varPrefix and variablesPrefix start the two spellings of a variable
 // reference: ${var.name} and ${variables.name.value} (or .default).
 var (
-	varPrefix       = dyn.NewPath(dyn.Key("var"))
-	variablesPrefix = dyn.NewPath(dyn.Key("variables"))
+	varPrefix       = structpath.NewPath(nil, "var")
+	variablesPrefix = structpath.NewPath(nil, "variables")
 )
 
 // NewBuilder returns a Builder for schema with no bits set.
@@ -47,15 +46,14 @@ func NewBuilder(schema []string) *Builder {
 }
 
 // Mark sets the bits of the fields present in cfg, a configuration tree rooted
-// at the configuration root. The config is walked as its dyn.Value rather than
-// the typed struct so that presence is exactly what the config holds: an
-// interface-typed field (variables.*.default) or an empty container ({} or [])
-// counts, and a zero value counts only when it is written out.
-func (b *Builder) Mark(cfg dyn.Value) {
+// at the configuration root. The config is walked as its view rather than the
+// typed struct so that presence is what the config holds: a zero value counts
+// only when it is written out, and a reference counts in any field.
+func (b *Builder) Mark(cfg structvar.View) {
 	if b == nil {
 		return
 	}
-	b.markChildren(cfg, "", false)
+	b.markChildren(cfg.Written(), "", false)
 }
 
 // ResolveVariables marks the values of the fields Mark found holding a
@@ -63,17 +61,18 @@ func (b *Builder) Mark(cfg dyn.Value) {
 // configuration. The values are the ones the user supplied (default, --var,
 // environment or file), whatever mutators later do to the field. A reference
 // that does not resolve keeps only the presence bit Mark set.
-func (b *Builder) ResolveVariables(cfg dyn.Value) {
+func (b *Builder) ResolveVariables(cfg structvar.View) {
 	if b == nil {
 		return
 	}
 	refs := b.refs
 	b.refs = map[varRef]struct{}{}
 	for ref := range refs {
-		v, err := dynvar.Resolve(dyn.V(ref.reference), func(p dyn.Path) (dyn.Value, error) {
+		resolved, err := structvar.Resolve(map[string]structvar.Template{"": {Value: ref.reference}}, func(p *structpath.PathNode) (structvar.View, error) {
 			return variableValue(cfg, p)
 		})
-		if err != nil {
+		v, ok := resolved[""]
+		if err != nil || !ok {
 			continue
 		}
 		// Variable values are not normalized against the fields they end up in:
@@ -86,30 +85,43 @@ func (b *Builder) ResolveVariables(cfg dyn.Value) {
 
 // coerceBool returns v as a bool when pattern is a bool field and v is a string
 // the loader would read as one ("true", "false", ...), and v unchanged otherwise.
-func coerceBool(v dyn.Value, index map[string]int, pattern string) dyn.Value {
-	if _, isBool := index[pattern+trueSuffix]; !isBool || v.Kind() != dyn.KindString {
+func coerceBool(v structvar.View, index map[string]int, pattern string) structvar.View {
+	if _, isBool := index[pattern+trueSuffix]; !isBool {
 		return v
 	}
-	normalized, diags := convert.Normalize(false, v)
-	if diags.HasError() {
+	s, ok := v.AsString()
+	if !ok {
 		return v
 	}
-	return normalized
+	value, ok := structvar.ParseBool(s)
+	if !ok {
+		return v
+	}
+	return structvar.NewView(&value, nil, nil)
 }
 
 // variableValue looks up the value of a variable reference in cfg. cfg keeps
 // ${var.name...} under variables.name.value; ${variables.name...} is a path into
 // cfg as written.
-func variableValue(cfg dyn.Value, p dyn.Path) (dyn.Value, error) {
+func variableValue(cfg structvar.View, p *structpath.PathNode) (structvar.View, error) {
 	switch {
-	case len(p) >= 2 && p.HasPrefix(varPrefix):
-		path := append(dyn.NewPath(dyn.Key("variables"), p[1], dyn.Key("value")), p[2:]...)
-		return dyn.GetByPath(cfg, path)
-	case len(p) >= 3 && p.HasPrefix(variablesPrefix):
-		return dyn.GetByPath(cfg, p)
+	case p.Len() >= 2 && p.HasPrefix(varPrefix):
+		path := structpath.Join(structpath.NewPath(nil, "variables", p.KeyAt(1), "value"), p.SkipPrefix(2).AsSlice()...)
+		return lookupValue(cfg, path)
+	case p.Len() >= 3 && p.HasPrefix(variablesPrefix):
+		return lookupValue(cfg, p)
 	default:
-		return dyn.InvalidValue, dynvar.ErrSkipResolution
+		return structvar.View{}, structvar.ErrSkipResolution
 	}
+}
+
+// lookupValue returns the value at path in cfg, or a reference error.
+func lookupValue(cfg structvar.View, path *structpath.PathNode) (structvar.View, error) {
+	v := cfg.Lookup(path)
+	if !v.IsValid() {
+		return structvar.View{}, &structvar.ReferenceError{Reference: path.String()}
+	}
+	return v, nil
 }
 
 // Bits returns a bit per schema entry: the bits Mark and ResolveVariables set,
@@ -126,16 +138,17 @@ func (b *Builder) Bits(telemetry any) ([]bool, error) {
 // markChildren marks every child of v whose schema pattern is known. A map key
 // resolves to the struct field of that name when the schema has one and to the
 // ".*" wildcard otherwise; a sequence element resolves to "[*]".
-func (b *Builder) markChildren(v dyn.Value, pattern string, coerce bool) {
-	if m, ok := v.AsMap(); ok {
-		for _, pair := range m.Pairs() {
-			b.mark(pair.Value, b.childPattern(pattern, pair.Key.MustString()), coerce)
+func (b *Builder) markChildren(v structvar.View, pattern string, coerce bool) {
+	switch v.Kind() {
+	case structvar.KindMap:
+		for key, child := range v.MapItems() {
+			b.mark(child, b.childPattern(pattern, key), coerce)
 		}
-	}
-	if s, ok := v.AsSequence(); ok {
-		for _, elem := range s {
+	case structvar.KindSequence:
+		for _, elem := range v.Sequence() {
 			b.mark(elem, pattern+listSuffix, coerce)
 		}
+	default:
 	}
 }
 
@@ -156,9 +169,9 @@ func (b *Builder) childPattern(pattern, key string) string {
 // mark sets the bit for a present (non-null) value and recurses into it. A
 // pattern outside the schema is not descended into: that covers the pruned
 // subtrees and the contents of interface-typed fields, whose own bit is set.
-func (b *Builder) mark(v dyn.Value, pattern string, coerce bool) {
+func (b *Builder) mark(v structvar.View, pattern string, coerce bool) {
 	i, ok := b.index[pattern]
-	if !ok || v.Kind() == dyn.KindNil {
+	if !ok || !v.IsValid() || v.Kind() == structvar.KindNil {
 		return
 	}
 	b.bits[i] = true
@@ -177,6 +190,6 @@ func (b *Builder) mark(v dyn.Value, pattern string, coerce bool) {
 // isVariableReference reports whether s is exactly one variable reference,
 // ${var.*} or ${variables.*}.
 func isVariableReference(s string) bool {
-	p, ok := dynvar.PureReferenceToPath(s)
+	p, ok := structvar.PureReferenceToPath(s)
 	return ok && (p.HasPrefix(varPrefix) || p.HasPrefix(variablesPrefix))
 }

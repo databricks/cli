@@ -4,7 +4,6 @@ import (
 	"reflect"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
@@ -76,15 +75,12 @@ func getSensitiveFields() map[string][]FieldRule {
 
 // IsSensitiveResourceField reports whether p is a field under resources.<type>.<key>
 // that the resource type declares as sensitive.
-func IsSensitiveResourceField(p dyn.Path) bool {
-	if len(p) < 4 || p[0].Key() != "resources" {
+func IsSensitiveResourceField(p *structpath.PathNode) bool {
+	if p.Len() < 4 || p.KeyAt(0) != "resources" {
 		return false
 	}
-	field, err := structpath.ParsePath(p[3:].String())
-	if err != nil {
-		return false
-	}
-	for _, rule := range GetResourceConfig(p[1].Key()).SensitiveFields {
+	field := p.SkipPrefix(3)
+	for _, rule := range GetResourceConfig(p.KeyAt(1)).SensitiveFields {
 		if field.HasPatternPrefix(rule.Field) {
 			return true
 		}

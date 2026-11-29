@@ -9,10 +9,10 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type validateJobRunTriggers struct{}
@@ -96,7 +96,7 @@ type resourceFieldTypes map[string]*dresources.Adapter
 // cannot become a string; reject it here rather than fail planning for the whole
 // bundle. A reference whose field type is unknown is left to the planner.
 func (f resourceFieldTypes) composite(expr string) []string {
-	ref, ok := dynvar.NewRef(dyn.V(expr))
+	ref, ok := structvar.NewRef(expr)
 	if !ok {
 		return nil
 	}

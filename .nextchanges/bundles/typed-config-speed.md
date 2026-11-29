@@ -1,0 +1,1 @@
+* Speed up bundle commands on large bundles: the configuration is kept as typed structs instead of being converted to and from a dynamic tree after every step (`bundle validate` and `bundle plan` on a bundle with 1000 jobs are about 20x faster and use about 3.5x less memory).

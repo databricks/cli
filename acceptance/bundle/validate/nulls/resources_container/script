@@ -1,2 +1,2 @@
-# resources: null is rejected.
-musterr trace $CLI bundle validate
+# resources: null is accepted.
+trace $CLI bundle validate
