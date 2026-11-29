@@ -1,6 +1,13 @@
 
 >>> [CLI] bundle validate
-Error: failed to rewrite [TEST_TMP_DIR]/databricks.yml: expected a map or sequence, found bool
+Warning: expected map, found bool
+  at targets
+  in databricks.yml:4:10
 
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Found 1 error
+Found 1 warning

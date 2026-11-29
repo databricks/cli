@@ -497,6 +497,10 @@ func isFullVariableOverrideDef(v dyn.Value) bool {
 	return false
 }
 
+func hasDefaultOrLookup(v dyn.Value) bool {
+	return v.Get("default").IsValid() || v.Get("lookup").IsValid()
+}
+
 // rewriteShorthands performs lightweight rewriting of the configuration
 // tree where we allow users to write a shorthand and must rewrite to the full form.
 func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
@@ -507,8 +511,12 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 	// For each target, rewrite the variables block. "environments" is the deprecated name of
 	// "targets"; it is renamed only after loading, so its variables need the same rewrite.
 	for _, key := range []string{"targets", "environments"} {
+		// Other shapes are left to normalization, which reports them at their location.
+		if v.Get(key).Kind() != dyn.KindMap {
+			continue
+		}
 		var err error
-		v, err = dyn.Map(v, key, rewriteTargetShorthands(v))
+		v, err = dyn.Map(v, key, rewriteTargetShorthands(v, key == "environments"))
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
@@ -516,10 +524,15 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 	return v, nil
 }
 
-func rewriteTargetShorthands(v dyn.Value) dyn.MapFunc {
+// rewriteTargetShorthands rewrites the variables of each target. "environments" was not rewritten
+// at all before, so with legacy only what normalization used to drop is rewritten: scalars, and maps
+// without "default" or "lookup" that are values of a complex variable. Everything else is left to
+// normalization, as before.
+func rewriteTargetShorthands(v dyn.Value, legacy bool) dyn.MapFunc {
 	return dyn.Foreach(func(_ dyn.Path, target dyn.Value) (dyn.Value, error) {
 		// Confirm it has a variables block.
-		if target.Get("variables").Kind() == dyn.KindInvalid {
+		vars := target.Get("variables")
+		if vars.Kind() == dyn.KindInvalid || (legacy && vars.Kind() != dyn.KindMap) {
 			return target, nil
 		}
 
@@ -527,7 +540,7 @@ func rewriteTargetShorthands(v dyn.Value) dyn.MapFunc {
 		return dyn.Map(target, "variables", dyn.Foreach(func(p dyn.Path, variable dyn.Value) (dyn.Value, error) {
 			switch variable.Kind() {
 
-			case dyn.KindString, dyn.KindBool, dyn.KindFloat, dyn.KindInt:
+			case dyn.KindString, dyn.KindBool, dyn.KindFloat, dyn.KindInt, dyn.KindTime:
 				// Rewrite the variable to a map with a single key called "default".
 				// This conforms to the variable type. Normalization back to the typed
 				// configuration will convert this to a string if necessary.
@@ -537,7 +550,7 @@ func rewriteTargetShorthands(v dyn.Value) dyn.MapFunc {
 
 			case dyn.KindMap, dyn.KindSequence:
 				// If it's a full variable definition, leave it as is.
-				if isFullVariableOverrideDef(variable) {
+				if isFullVariableOverrideDef(variable) || (legacy && hasDefaultOrLookup(variable)) {
 					return variable, nil
 				}
 
@@ -546,11 +559,15 @@ func rewriteTargetShorthands(v dyn.Value) dyn.MapFunc {
 				// Type might not be found if the variable overridden in a separate file
 				// and configuration is not merged yet.
 				typeV, err := dyn.GetByPath(v, p.Append(dyn.Key("type")))
-				if err == nil && typeV.MustString() == "complex" {
+				if typ, ok := typeV.AsString(); err == nil && ok && typ == "complex" {
 					return dyn.NewValue(map[string]dyn.Value{
 						"type":    typeV,
 						"default": variable,
 					}, variable.Locations()), nil
+				}
+
+				if legacy {
+					return variable, nil
 				}
 
 				// If it's a shorthand, rewrite it to a full variable definition.

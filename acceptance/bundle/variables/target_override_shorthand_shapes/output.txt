@@ -1,0 +1,71 @@
+
+=== Unquoted date in short form
+# targets
+
+>>> errcode [CLI] bundle validate -o json -t dev
+{"d":"2024-01-01"}
+# environments
+
+>>> errcode [CLI] bundle validate -o json -t dev
+{"d":"2024-01-01"}
+
+=== Non-string variable type
+# targets
+
+>>> errcode [CLI] bundle validate -o json -t dev
+Warning: invalid value "5" for enum field. Valid values are [complex]
+  at variables.x.type
+  in databricks.yml:2:23
+
+{"x":{"a":2}}
+# environments
+
+>>> errcode [CLI] bundle validate -o json -t dev
+Warning: unknown field: a
+  at environments.dev.variables.x
+  in databricks.yml:3:38
+
+Warning: invalid value "5" for enum field. Valid values are [complex]
+  at variables.x.type
+  in databricks.yml:2:23
+
+{"x":{"a":1}}
+
+=== Malformed variables block in another target: an error under targets, a warning under environments (as before)
+# targets
+
+>>> errcode [CLI] bundle validate -t dev
+Error: failed to rewrite [TEST_TMP_DIR]/malformed-targets/databricks.yml: expected a map or sequence, found string
+
+
+Found 1 error
+
+Exit code: 1
+# environments
+
+>>> errcode [CLI] bundle validate -t dev
+Warning: expected map, found string
+  at environments.old.variables
+  in databricks.yml:2:42
+
+Name: shapes
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/shapes/dev
+
+Found 1 warning
+
+=== environments that is not a map, next to targets
+
+>>> errcode [CLI] bundle validate -o json -t dev
+Warning: expected map, found bool
+  at environments
+  in databricks.yml:3:15
+
+{"x":"target_value"}
+
+=== environments keeps maps that it applied before
+
+>>> errcode [CLI] bundle validate -o json -t dev
+{"complex_with_sensitive":{"workers":2},"metadata_only":"root_value","with_sensitive":"target_value"}
