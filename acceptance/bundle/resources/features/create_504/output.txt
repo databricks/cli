@@ -29,7 +29,7 @@ POST /api/2.0/feature-engineering/features
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Warn: deploying resources.features.feature1: checking whether feature main.myschema.myfeature was created: Fault injected by test.
+Warn: deploying resources.features.feature1: checking whether main.myschema.myfeature was created: Fault injected by test.
 Error: cannot create resources.features.feature1: Fault injected by test. (504 DEADLINE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/feature-engineering/features

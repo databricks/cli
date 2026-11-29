@@ -10,6 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --get //mcp-services
 POST /api/2.1/unity-catalog/mcp-services
 GET /api/2.1/unity-catalog/mcp-services/main.myschema.myservice
+GET /api/2.1/unity-catalog/mcp-services/main.myschema.myservice
 
 === The create request is canceled and the service was not created: deploy repeats the create
 
@@ -38,4 +39,5 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 POST /api/2.1/unity-catalog/mcp-services
 GET /api/2.1/unity-catalog/mcp-services/main.myschema.myservice
 POST /api/2.1/unity-catalog/mcp-services
+GET /api/2.1/unity-catalog/mcp-services/main.myschema.myservice
 GET /api/2.1/unity-catalog/mcp-services/main.myschema.myservice

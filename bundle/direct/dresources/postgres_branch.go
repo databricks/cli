@@ -154,9 +154,9 @@ func (r *ResourcePostgresBranch) waitCreated(ctx context.Context, waiter postgre
 
 // Tuning for waitBranchReady, variables so that tests can shorten them.
 var (
-	// branchReadyTimeout bounds the wait for a recovered branch that is still in INIT.
+	// branchReadyTimeout bounds the wait for a branch found after a failed create that is still in INIT.
 	branchReadyTimeout = 10 * time.Minute
-	// branchReadyPollInterval is the pause between reads of a recovered branch in INIT.
+	// branchReadyPollInterval is the pause between reads of a found branch in INIT.
 	branchReadyPollInterval = 5 * time.Second
 )
 

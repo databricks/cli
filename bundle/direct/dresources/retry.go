@@ -24,7 +24,7 @@ func retrySafe(err error) error {
 
 // IsRetrySafe reports whether a failed DoCreate may be repeated: the resource marked the error
 // retrySafe, and the error leaves it unknown whether the request was applied (the errors
-// recoverCreate handles).
+// Adapter.recoverCreate handles).
 func IsRetrySafe(ctx context.Context, err error) bool {
 	_, ok := errors.AsType[*RetrySafeError](err)
 	return ok && isUncertainCreateError(ctx, err)
