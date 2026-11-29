@@ -161,7 +161,7 @@ func quoteWhitespaceOnlyLines(node *yaml.Node) {
 func hasWhitespaceOnlyLine(s string) bool {
 	lines := strings.Split(s, "\n")
 	return len(lines) > 1 && slices.ContainsFunc(lines, func(line string) bool {
-		return line != "" && strings.TrimRight(line, " \t") == "" || strings.HasSuffix(line, " ")
+		return (line != "" && strings.TrimRight(line, " \t") == "") || strings.HasSuffix(line, " ")
 	})
 }
 
