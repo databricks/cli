@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -41,7 +40,7 @@ type renameSet struct {
 // placed somewhere, and for an element defined in several blocks there is no
 // single right place. Recognizing the pair turns it into a key rewrite, which
 // every defining block can apply to its own part.
-func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, unresolvedLibraries []dyn.Path) renameSet {
+func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, unresolvedLibraries []*structpath.PathNode) renameSet {
 	set := renameSet{
 		byRemovePath:  map[string]renamedElement{},
 		addPaths:      map[string]struct{}{},
@@ -139,7 +138,7 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 		if len(unresolved) > 0 {
 			couldBeEdited = func(oldFields map[string]any, add keyedElement) bool {
 				return sameFieldsApartFromKey(oldFields, add) ||
-					slices.ContainsFunc(unresolved, func(field dyn.Path) bool { return valueAt(add.value, field) != nil })
+					slices.ContainsFunc(unresolved, func(field *structpath.PathNode) bool { return valueAt(add.value, field) != nil })
 			}
 		}
 		var edited []keyedElement
@@ -251,32 +250,32 @@ func addPaths(adds []keyedElement) []string {
 }
 
 // fieldsUnder returns the fields under path, a merged-index path, relative to it.
-func fieldsUnder(fields []dyn.Path, path *structpath.PatternNode) []dyn.Path {
-	prefix, wildcard := dynPrefix(path)
+func fieldsUnder(fields []*structpath.PathNode, path *structpath.PatternNode) []*structpath.PathNode {
+	prefix, wildcard := concretePrefix(path)
 	if wildcard {
 		return nil
 	}
-	var out []dyn.Path
+	var out []*structpath.PathNode
 	for _, field := range fields {
-		if len(field) > len(prefix) && field.HasPrefix(prefix) {
-			out = append(out, field[len(prefix):])
+		if field.Len() > prefix.Len() && field.HasPrefix(prefix) {
+			out = append(out, field.SkipPrefix(prefix.Len()))
 		}
 	}
 	return out
 }
 
 // valueAt returns the value at path in a normalized remote value, or nil.
-func valueAt(value any, path dyn.Path) any {
-	for _, c := range path {
-		if key := c.Key(); key != "" {
+func valueAt(value any, path *structpath.PathNode) any {
+	for _, c := range path.AsSlice() {
+		if key, ok := c.StringKey(); ok {
 			m, _ := value.(map[string]any)
 			value = m[key]
-		} else {
+		} else if index, ok := c.Index(); ok {
 			s, _ := value.([]any)
-			if c.Index() >= len(s) {
+			if index >= len(s) {
 				return nil
 			}
-			value = s[c.Index()]
+			value = s[index]
 		}
 	}
 	return value

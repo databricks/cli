@@ -16,8 +16,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/patchwheel"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // PlanLocalLibraryPaths returns the local files to upload when applying a saved plan.
@@ -231,19 +232,19 @@ func newUploadOwners(ctx context.Context, b *bundle.Bundle, uploadPath string) u
 		wrapperWheels: make(map[string][]string),
 	}
 	if libs, err := collectLocalLibraries(b); err == nil {
-		root := b.Config.Value()
+		root := b.Config.View()
 		for _, source := range slices.Sorted(maps.Keys(libs)) {
 			pattern := filepath.Base(source)
 			for _, loc := range libs[source] {
 				p := loc.configPath
-				if len(p) < 4 || p[0].Key() != "resources" {
+				if p.Len() < 4 || p.KeyAt(0) != "resources" {
 					continue
 				}
-				key := "resources." + p[1].Key() + "." + p[2].Key()
+				key := p.Prefix(3).KeyString()
 				if owners.libraries[key] == nil {
 					owners.libraries[key] = make(map[string][]string)
 				}
-				field := configLocation(root, p[:3], p[3:])
+				field := configLocation(root, p.Prefix(3), p.SkipPrefix(3))
 				owners.libraries[key][field] = append(owners.libraries[key][field], pattern)
 			}
 		}
@@ -353,17 +354,22 @@ var listElementKeys = []string{"task_key", "environment_key"}
 
 // configLocation returns the location of the configuration value at prefix+rel in
 // the form forEachField reports for a resource's state (see locationOf).
-func configLocation(root dyn.Value, prefix, rel dyn.Path) string {
+func configLocation(root structvar.View, prefix, rel *structpath.PathNode) string {
 	var parts []string
-	current := slices.Clone(prefix)
-	for _, c := range rel {
-		current = append(current, c)
-		if k := c.Key(); k != "" {
+	current := prefix
+	for _, c := range rel.AsSlice() {
+		if k, ok := c.StringKey(); ok {
+			current = structpath.NewStringKey(current, k)
 			parts = append(parts, k)
 			continue
 		}
-		v, err := dyn.GetByPath(root, current)
-		if err != nil {
+		i, ok := c.Index()
+		if !ok {
+			continue
+		}
+		current = structpath.NewIndex(current, i)
+		v := root.Lookup(current)
+		if !v.IsValid() {
 			continue
 		}
 		if id := elementID(v.AsAny()); id != "" && len(parts) > 0 {

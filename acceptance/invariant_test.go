@@ -38,10 +38,10 @@ import (
 
 	"github.com/databricks/cli/acceptance/fixtures/oldcli"
 	"github.com/databricks/cli/acceptance/internal"
-	"github.com/databricks/cli/acceptance/internal/selection"
-	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 const invariantRootDir = invariant.RootDir
@@ -64,32 +64,90 @@ func expandInvariantVariants(t *testing.T, onCloud, liteboxConfigured bool) []st
 	if onCloud {
 		extraVars = append(extraVars, "CONFIG_Cloud=true")
 	}
-	var variants []string
-	for _, dir := range discoverInvariantDirs(t) {
-		cfg, cfgPath := internal.LoadConfig(t, dir)
-		if onCloud {
-			cloudEnvBase := getCloudEnvBase(os.Getenv("CLOUD_ENV"))
-			if enabled, ok := cfg.CloudEnvs[cloudEnvBase]; ok && !enabled {
-				continue
-			}
-			if !isTruePtr(cfg.Cloud) {
-				continue
-			}
-		} else {
-			if enabled, ok := cfg.GOOS[runtime.GOOS]; ok && !enabled {
-				continue
-			}
-			if liteboxConfigured && cfg.Litebox != nil && !*cfg.Litebox {
-				continue
-			}
+	slices.Sort(keys)
+
+	for _, key := range keys {
+		var covered bool
+		var hint string
+		switch {
+		case strings.HasSuffix(key, ".permissions"):
+			group := strings.TrimSuffix(key, ".permissions")
+			covered = withPermissions[group]
+			hint = "attaches permissions to a " + group + " resource"
+		case strings.HasSuffix(key, ".grants"):
+			group := strings.TrimSuffix(key, ".grants")
+			covered = withGrants[group]
+			hint = "attaches grants to a " + group + " resource"
+		default:
+			covered = present[key]
+			hint = "defines a " + key + " resource"
 		}
-		_ = cfgPath
-		expanded := internal.ExpandEnvMatrix(cfg.EnvMatrix, cfg.EnvMatrixExclude, extraVars)
-		for _, envset := range expanded {
-			if len(envset) == 0 {
-				variants = append(variants, dir)
-			} else {
-				variants = append(variants, dir+"/"+strings.Join(envset, "/"))
+
+		if LackingInvariantTest[key] {
+			assert.False(t, covered,
+				"%q is covered by a config in %s; remove it from LackingInvariantTest", key, invariantConfigsDir)
+			continue
+		}
+		assert.True(t, covered,
+			"no config in %s %s; add one or allowlist %q", invariantConfigsDir, hint, key)
+	}
+}
+
+// TestInvariantConfigsListed ensures every template in invariantConfigsDir is run by the
+// invariant matrix, and that every matrix entry names an existing template. A template
+// missing from the matrix is silently never run.
+func TestInvariantConfigsListed(t *testing.T) {
+	matrix := internal.DoLoadConfig(t, invariantTestConfig).EnvMatrix["INPUT_CONFIG"]
+	listed := make(map[string]bool, len(matrix))
+	for _, name := range matrix {
+		listed[name] = true
+	}
+
+	existing := map[string]bool{}
+	for _, name := range invariantConfigNames(t) {
+		existing[name] = true
+
+		assert.True(t, listed[name],
+			"%q in %s is not in INPUT_CONFIG of %s, so it never runs; add it there",
+			name, invariantConfigsDir, invariantTestConfig)
+	}
+
+	for _, name := range matrix {
+		assert.True(t, existing[name], "INPUT_CONFIG entry %q has no template in %s", name, invariantConfigsDir)
+	}
+}
+
+// scanInvariantConfigs parses every config in the invariant configs directory and
+// returns the set of resource groups present, the groups with at least one resource
+// carrying permissions, and the groups with at least one resource carrying grants.
+func scanInvariantConfigs(t *testing.T) (present, withPermissions, withGrants map[string]bool) {
+	present = map[string]bool{}
+	withPermissions = map[string]bool{}
+	withGrants = map[string]bool{}
+
+	for _, name := range invariantConfigNames(t) {
+		path := filepath.Join(invariantConfigsDir, name)
+		contents, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		var doc struct {
+			Resources map[string]any `yaml:"resources"`
+		}
+		require.NoError(t, yaml.Unmarshal(contents, &doc), "failed to parse %s", path)
+
+		// Some configs (e.g. PyDABs) declare resources outside of YAML.
+		for groupName, group := range doc.Resources {
+			present[groupName] = true
+
+			resources, _ := group.(map[string]any)
+			for _, resource := range resources {
+				cfg, _ := resource.(map[string]any)
+				if _, ok := cfg["permissions"]; ok {
+					withPermissions[groupName] = true
+				}
+				if _, ok := cfg["grants"]; ok {
+					withGrants[groupName] = true
+				}
 			}
 		}
 	}

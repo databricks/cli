@@ -4,10 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestGetLevelScore(t *testing.T) {
@@ -34,33 +31,14 @@ func TestGetMaxLevel(t *testing.T) {
 	assert.Equal(t, "UNKNOWN_B", resources.GetMaxLevel("UNKNOWN_B", "UNKNOWN_A"))
 }
 
-func TestFixPermissionsZeroOpsAgentKeepsDeployerAccess(t *testing.T) {
-	const user = "deployer@example.com"
-	path := dyn.NewPath(dyn.Key("resources"), dyn.Key("zero_ops_agents"), dyn.Key("agent"), dyn.Key("permissions"))
-	permissions := dyn.V([]dyn.Value{
-		dyn.V(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE_INSIGHTS"), "user_name": dyn.V(user)}),
-	})
+func TestProcessPermissionsKeepsDeclaredEntries(t *testing.T) {
+	viewer := permission{level: "CAN_VIEW", userName: "viewer@example.com"}
+	lower := permission{level: "CAN_VIEW", groupName: "users"}
+	higher := permission{level: "CAN_MANAGE", groupName: "users"}
 
-	var diags diag.Diagnostics
-	result, err := processPermissions(user, &diags)(path, permissions)
-	require.NoError(t, err)
-	require.Empty(t, diags)
-	assert.Equal(t, []any{map[string]any{"level": "CAN_MANAGE", "user_name": user}}, result.AsAny())
-}
+	result, sources := processPermissions("me@example.com", "jobs", []permission{viewer, lower, higher})
 
-func TestUseMaximumLevelKeepsDeclaredEntries(t *testing.T) {
-	viewerLoc := []diag.Location{{File: "databricks.yml", Line: 10}}
-	managerLoc := []diag.Location{{File: "databricks.yml", Line: 14}}
-	viewer := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "user_name": dyn.V("viewer@example.com")}, viewerLoc)
-	lower := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_VIEW"), "group_name": dyn.V("users")}, viewerLoc)
-	higher := dyn.NewValue(map[string]dyn.Value{"level": dyn.V("CAN_MANAGE"), "group_name": dyn.V("users")}, managerLoc)
-
-	result, diags := useMaximumLevel(dyn.NewPath(), dyn.V([]dyn.Value{viewer, lower, higher}))
-	require.Empty(t, diags)
-
-	permissions := result.MustSequence()
-	require.Len(t, permissions, 2)
-	assert.Equal(t, viewerLoc, permissions[0].Locations())
-	assert.Equal(t, managerLoc, permissions[1].Locations())
-	assert.Equal(t, "CAN_MANAGE", permissions[1].Get("level").MustString())
+	assert.Equal(t, []permission{viewer, higher, {level: isOwner, userName: "me@example.com"}}, result)
+	// The kept entries come from inputs 0 and 2; the added owner is new.
+	assert.Equal(t, []int{0, 2, -1}, sources)
 }
