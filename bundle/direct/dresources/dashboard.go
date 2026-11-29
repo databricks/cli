@@ -318,8 +318,9 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 			})
 			if deleteErr != nil {
 				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %v", createResp.DashboardId, deleteErr)
-				// %v, not %w: the publish error is the cause, and the error output shows the first API error it finds.
-				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %v)", err, createResp.DashboardId, deleteErr)
+				// Only the publish error is wrapped: it is the cause, and the error output shows the first API
+				// error it finds.
+				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, createResp.DashboardId, deleteErr.Error())
 			}
 			return "", nil, err
 			// QQQ: instead, we could store partial state with published=false
