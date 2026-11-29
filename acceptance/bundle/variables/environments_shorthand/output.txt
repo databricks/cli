@@ -1,0 +1,11 @@
+
+>>> [CLI] bundle validate -o json -t dev
+Warning: expected map, found string
+  at environments.dev.variables.short
+  in databricks.yml:18:14
+
+Warning: unknown field: key
+  at environments.dev.variables.complex
+  in databricks.yml:22:9
+
+{"complex":{"key":"root_value"},"full":"target_value","short":"root_value"}
