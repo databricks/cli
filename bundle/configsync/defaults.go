@@ -41,7 +41,8 @@ var serverSideDefaults = map[string]any{
 
 	// The backend default depends on the workspace, so jobs.yml skips any value and
 	// clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. Only SINGLE_USER
-	// is known to be the backend's own.
+	// is known to be the backend's own: other modes, such as USER_ISOLATION, are picked in
+	// the UI's access mode field, so they are written back.
 	"resources.jobs.*.tasks[*].new_cluster.data_security_mode":                    "SINGLE_USER",
 	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.data_security_mode": "SINGLE_USER",
 	"resources.jobs.*.job_clusters[*].new_cluster.data_security_mode":             "SINGLE_USER",
