@@ -1,0 +1,1 @@
+trace $CLI bundle validate -o json | jq '{git: .bundle.git, root_path: .workspace.root_path, file_path: .workspace.file_path, artifact: .artifacts.my_wheel | {path, build}}'
