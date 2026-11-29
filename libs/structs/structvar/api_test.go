@@ -243,3 +243,17 @@ func TestReplaceKey(t *testing.T) {
 	assert.Equal(t, "var.baz.bar", structvar.ReplaceKey("var.foo.bar", "foo", "baz"))
 	assert.Equal(t, "fallback", structvar.ReplaceKey("var.foo", "nope", "fallback"))
 }
+
+func TestWrittenAllMergesAZeroThatForceSendFieldsCannotRecord(t *testing.T) {
+	c, sv := decodeAPI(t, "git:\n  branch: main\n  origin_url: o\n")
+	_, src := decodeAPI(t, "git:\n  branch: \"\"\n")
+
+	// Written: an omitempty zero in a struct without ForceSendFields is not there.
+	require.NoError(t, sv.Merge(nil, src.View().Written()))
+	assert.Equal(t, "main", c.Git.Branch)
+
+	// WrittenAll: it replaces the value, as merging the written files did.
+	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
+	assert.Empty(t, c.Git.Branch)
+	assert.Equal(t, "o", c.Git.Origin)
+}
