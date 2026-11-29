@@ -5,6 +5,7 @@
 {
   "git_branch": "main",
   "job": {
+    "description": "base description",
     "max_concurrent_runs": 5,
     "queue": {
       "enabled": true
@@ -21,6 +22,7 @@
     "tasks": [
       {
         "task_key": "main",
+        "description": "base task description",
         "timeout_seconds": 60,
         "run_job_task": {
           "job_id": 0
@@ -30,12 +32,13 @@
   }
 }
 
-=== Zero values set by the target replace the base values
+=== Values after the target writes zeros over them
 
 >>> [CLI] bundle validate -o json -t zeros
 {
   "git_branch": "main",
   "job": {
+    "description": null,
     "max_concurrent_runs": 0,
     "queue": {
       "enabled": false
@@ -52,6 +55,7 @@
     "tasks": [
       {
         "task_key": "main",
+        "description": null,
         "timeout_seconds": 0,
         "run_job_task": {
           "job_id": 0
