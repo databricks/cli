@@ -1,17 +1,48 @@
-id=$($CLI sandbox create --name my-project 2> LOG.create)
+id=""
+label="my-project-$UNIQUE_NAME"
+deleted=false
+export RETRY_MAX_ATTEMPTS=150 RETRY_INTERVAL_MS=2000
+
+# The harness's script.cleanup is skipped on failure. Recover a create whose
+# readiness failed by its unique label, and never clean up another test's sandbox.
+cleanup() {
+  local result=$?
+  if [ "$deleted" = false ]; then
+    if [ -z "$id" ]; then
+      $CLI sandbox list --json > LOG.cleanup-list || return 1
+      id=$(created_sandbox_id < LOG.cleanup-list) || return 1
+    fi
+    if [ -n "$id" ]; then
+      if ! $CLI sandbox delete "$id" --auto-approve > LOG.cleanup 2>&1; then
+        cat LOG.cleanup >&2
+        return 1
+      fi
+    fi
+  fi
+  return "$result"
+}
+trap cleanup EXIT
+
+id=$($CLI sandbox create --name "$label" 2> LOG.create)
 add_repl "$id" SANDBOX_ID
 
-trace $CLI sandbox status "$id" --json
+trace $CLI sandbox status "$id" --json | sandbox_fields
 trace $CLI sandbox config "$id" --idle-timeout 15m
-trace $CLI sandbox config "$id" --name renamed-project
+trace $CLI sandbox config "$id" --name "renamed-project-$UNIQUE_NAME"
 trace $CLI sandbox config "$id" --no-autostop
 trace $CLI sandbox config "$id" --no-autostop=false
 trace $CLI sandbox stop "$id"
+# Stop accepts an asynchronous transition; start requires teardown to finish.
+retry --until '"status": "Stopped"' $CLI sandbox status "$id" --json > LOG.stopped
+sandbox_fields < LOG.stopped
 trace $CLI sandbox start "$id"
 trace $CLI sandbox start "$id"
-trace $CLI sandbox list --json
+trace retry --until "$id" $CLI sandbox list --json > LOG.list
+owned_sandboxes < LOG.list
 trace $CLI sandbox delete "$id" --auto-approve
-trace $CLI sandbox list
+deleted=true
+trace retry --until-not "$id" $CLI sandbox list --json > LOG.list-after-delete
+owned_sandboxes < LOG.list-after-delete
 trace musterr $CLI sandbox status "$id"
 
 trace print_requests.py //sandboxes

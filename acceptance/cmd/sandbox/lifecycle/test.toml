@@ -1,1 +1,5 @@
+Cloud = true
+# Allow create/start readiness and bounded transition polling, including cleanup.
+TimeoutCloud = '40m'
 RecordRequests = true
+Proxy = true

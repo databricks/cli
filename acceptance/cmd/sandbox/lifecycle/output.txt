@@ -3,7 +3,7 @@
 {
   "sandboxId": "[SANDBOX_ID]",
   "status": "Running",
-  "name": "my-project",
+  "name": "my-project-[UNIQUE_NAME]",
   "idleTimeout": "600s",
   "noAutostop": false
 }
@@ -11,33 +11,40 @@
 >>> [CLI] sandbox config [SANDBOX_ID] --idle-timeout 15m
 
   id         [SANDBOX_ID]
-  name       my-project
+  name       my-project-[UNIQUE_NAME]
   autostop   15m
 
 
->>> [CLI] sandbox config [SANDBOX_ID] --name renamed-project
+>>> [CLI] sandbox config [SANDBOX_ID] --name renamed-project-[UNIQUE_NAME]
 
   id         [SANDBOX_ID]
-  name       renamed-project
+  name       renamed-project-[UNIQUE_NAME]
   autostop   15m
 
 
 >>> [CLI] sandbox config [SANDBOX_ID] --no-autostop
 
   id         [SANDBOX_ID]
-  name       renamed-project
+  name       renamed-project-[UNIQUE_NAME]
   autostop   never
 
 
 >>> [CLI] sandbox config [SANDBOX_ID] --no-autostop=false
 
   id         [SANDBOX_ID]
-  name       renamed-project
+  name       renamed-project-[UNIQUE_NAME]
   autostop   10m
 
 
 >>> [CLI] sandbox stop [SANDBOX_ID]
   ✓ Stopped [SANDBOX_ID]
+{
+  "sandboxId": "[SANDBOX_ID]",
+  "status": "Stopped",
+  "name": "renamed-project-[UNIQUE_NAME]",
+  "idleTimeout": "600s",
+  "noAutostop": false
+}
 
 >>> [CLI] sandbox start [SANDBOX_ID]
   ✓ Started [SANDBOX_ID]
@@ -45,12 +52,12 @@
 >>> [CLI] sandbox start [SANDBOX_ID]
   ✓ Already running [SANDBOX_ID]
 
->>> [CLI] sandbox list --json
+>>> retry --until [SANDBOX_ID] [CLI] sandbox list --json
 [
   {
     "sandboxId": "[SANDBOX_ID]",
     "status": "Running",
-    "name": "renamed-project",
+    "name": "renamed-project-[UNIQUE_NAME]",
     "idleTimeout": "600s",
     "noAutostop": false
   }
@@ -59,8 +66,8 @@
 >>> [CLI] sandbox delete [SANDBOX_ID] --auto-approve
   ✓ Removed [SANDBOX_ID] (default cleared)
 
->>> [CLI] sandbox list
-  No sandboxes found.
+>>> retry --until-not [SANDBOX_ID] [CLI] sandbox list --json
+[]
 
 >>> musterr [CLI] sandbox status [SANDBOX_ID]
 Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows available IDs
@@ -73,7 +80,7 @@ Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows avail
     "sandbox_id": "[SANDBOX_ID]"
   },
   "body": {
-    "display_name": "my-project",
+    "display_name": "my-project-[UNIQUE_NAME]",
     "spec": {
       "compute": {
         "inactivity_timeout": "600s"
@@ -102,7 +109,7 @@ Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows avail
     "update_mask": "display_name"
   },
   "body": {
-    "display_name": "renamed-project"
+    "display_name": "renamed-project-[UNIQUE_NAME]"
   }
 }
 {
