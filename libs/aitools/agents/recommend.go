@@ -70,7 +70,7 @@ func noInstalledPlugins(context.Context) []string { return nil }
 // In interactive mode, prompts the user to install now using installFn; a "no" also turns
 // auto-install off, and a "yes" stores the consent to keep the tools up to date unless the
 // user answered before. In non-interactive mode, prints a hint. It does nothing at all when
-// DATABRICKS_AGENT_FEATURES_DISABLED is set: no hint, no prompt, no install and no consent.
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set: no hint, no prompt, no install and no consent.
 func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.Context) []string, installFn func(context.Context) error) error {
 	if skills.AgentFeaturesDisabled(ctx) {
 		return nil

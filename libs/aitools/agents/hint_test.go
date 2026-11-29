@@ -98,7 +98,7 @@ func TestMaybeHint_ClaudeNotInstalledHints(t *testing.T) {
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
 }
 
-// DATABRICKS_AGENT_FEATURES_DISABLED turns the hint off whatever the skills
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns the hint off whatever the skills
 // switches say: nothing prints and no event is logged. Unset, or a value that
 // is not true, leaves the hint as it was.
 func TestMaybeHint_AgentFeaturesDisabled(t *testing.T) {
@@ -123,7 +123,7 @@ func TestMaybeHint_AgentFeaturesDisabled(t *testing.T) {
 			ctx = telemetry.WithNewLogger(ctx)
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-			ctx = env.Set(ctx, "DATABRICKS_AGENT_FEATURES_DISABLED", tc.disabled)
+			ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", tc.disabled)
 
 			MaybeHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Equal(t, tc.want, stderr.String())

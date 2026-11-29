@@ -209,7 +209,7 @@ func (h *agentHint) nativeLine(ctx context.Context) string {
 }
 
 // MaybeHint nudges a supported agent toward Databricks AI tooling when it drives
-// the CLI without it installed. It is a no-op when DATABRICKS_AGENT_FEATURES_DISABLED
+// the CLI without it installed. It is a no-op when DATABRICKS_CLI_DISABLE_AGENT_FEATURES
 // is set, and for human callers,
 // unsupported agents, hint-exempt commands (isHintExemptCommand), the
 // `databricks skills` commands when skills.HintsEnabled is true, the `auth

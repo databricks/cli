@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// enable says when DATABRICKS_AGENT_FEATURES_DISABLED still turns auto-install
+// enable says when DATABRICKS_CLI_DISABLE_AGENT_FEATURES still turns auto-install
 // off, as it does for DATABRICKS_AITOOLS_AUTO_INSTALL; unset, it says nothing
 // about it.
 func TestPrintAutoInstallSettingAgentFeaturesDisabled(t *testing.T) {
-	const warning = "DATABRICKS_AGENT_FEATURES_DISABLED still disables it in this environment; unset it to let it run."
+	const warning = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES still disables it in this environment; unset it to let it run."
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, "")

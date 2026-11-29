@@ -592,7 +592,7 @@ func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the version is not settled")
 }
 
-// DATABRICKS_AGENT_FEATURES_DISABLED turns auto-install off: no gate lookup, no install.
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns auto-install off: no gate lookup, no install.
 func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -600,7 +600,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 		install  bool
 	}{
 		{name: "unset", install: true},
-		{name: "true", disabled: []string{"DATABRICKS_AGENT_FEATURES_DISABLED", "1"}},
+		{name: "true", disabled: []string{"DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			agentEnv := append([]string{"CLAUDECODE", "1"}, tc.disabled...)

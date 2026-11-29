@@ -20,6 +20,9 @@ title "version --check with a coding agent and no Databricks tooling"
 sethome ./codex-home
 trace $CLI version --check
 
+title "version --check with the agent features switch prints no tip"
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI version --check
+
 title "version --check --output json with a coding agent prints no tip"
 trace $CLI version --check --output json
 

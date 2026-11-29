@@ -20,7 +20,7 @@ import (
 // install gives tools to the agents its plan names; an update gives skills to
 // every agent with a config directory when a skill changed, which is only
 // known after the manifest is fetched, so it counts as installing for each of
-// them. It reports false while DATABRICKS_AGENT_FEATURES_DISABLED is set, as AutoInstall does.
+// them. It reports false while DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set, as AutoInstall does.
 func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
 	ctx := cmd.Context()
 	if skills.AgentFeaturesDisabled(ctx) {

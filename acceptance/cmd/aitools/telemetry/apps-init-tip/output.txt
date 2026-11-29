@@ -41,3 +41,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 
 
 >>> print_telemetry
+
+=== agent features switch: no tip, no event
+
+>>> print_telemetry

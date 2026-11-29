@@ -298,13 +298,13 @@ func TestMaybeVersionCheckTip(t *testing.T) {
 	}
 }
 
-// withAgentFeaturesDisabled sets DATABRICKS_AGENT_FEATURES_DISABLED on ctx to
+// withAgentFeaturesDisabled sets DATABRICKS_CLI_DISABLE_AGENT_FEATURES on ctx to
 // value. TestMain's hostenv.Isolate already unsets the host's DATABRICKS_* variables.
 func withAgentFeaturesDisabled(ctx context.Context, value string) context.Context {
 	return env.Set(ctx, skills.AgentFeaturesDisabledEnv, value)
 }
 
-// DATABRICKS_AGENT_FEATURES_DISABLED turns the apps init tip off with the rest
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns the apps init tip off with the rest
 // of the agent features: no tip, no event, and nothing installed. Unset, the
 // same call prints the tip.
 func TestRecommendSkillsInstallAgentFeaturesDisabled(t *testing.T) {
@@ -347,7 +347,7 @@ func TestRecommendSkillsInstallAgentFeaturesDisabled(t *testing.T) {
 	}
 }
 
-// With DATABRICKS_AGENT_FEATURES_DISABLED set, an interactive run does not
+// With DATABRICKS_CLI_DISABLE_AGENT_FEATURES set, an interactive run does not
 // prompt: the call returns at once, installs nothing and stores no consent.
 func TestRecommendSkillsInstallAgentFeaturesDisabledDoesNotPrompt(t *testing.T) {
 	home := t.TempDir()
@@ -395,7 +395,7 @@ func TestRecommendSkillsInstallAgentFeaturesDisabledDoesNotPrompt(t *testing.T) 
 }
 
 // PrintSkillsTip prints nothing and logs no event while
-// DATABRICKS_AGENT_FEATURES_DISABLED is set; unset, it prints the tip.
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set; unset, it prints the tip.
 func TestPrintSkillsTipAgentFeaturesDisabled(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -418,38 +418,6 @@ func TestPrintSkillsTipAgentFeaturesDisabled(t *testing.T) {
 			}
 			assert.Empty(t, stderr.String())
 			assert.Empty(t, hintKinds(t, ctx))
-		})
-	}
-}
-
-// `databricks version --check` prints no tip while DATABRICKS_AGENT_FEATURES_DISABLED
-// is set, though the same coding agent without tooling gets one when it is unset.
-func TestMaybeVersionCheckTipAgentFeaturesDisabled(t *testing.T) {
-	noPlugins := func(context.Context) []string { return nil }
-	for _, tc := range []struct {
-		name     string
-		disabled string
-		wantTip  bool
-	}{
-		{name: "unset", wantTip: true},
-		{name: "set", disabled: "1"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
-			testutil.SetAgentEnv(t, "HOME", home, "USERPROFILE", home)
-			t.Chdir(t.TempDir())
-			require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
-
-			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = withAgentFeaturesDisabled(ctx, tc.disabled)
-
-			MaybeVersionCheckTip(ctx, noPlugins)
-			if tc.wantTip {
-				assert.Equal(t, skillsTipText+"\n", stderr.String())
-				return
-			}
-			assert.Empty(t, stderr.String())
 		})
 	}
 }

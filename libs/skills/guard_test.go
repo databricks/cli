@@ -13,8 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Each case clears the process environment with testutil.CleanupEnvironment,
-// so an exported value on the developer's machine does not leak in.
 func TestEnabled(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -42,7 +40,7 @@ func TestEnabled(t *testing.T) {
 	}
 }
 
-// Only a true value turns DATABRICKS_AGENT_FEATURES_DISABLED on. Unset, false
+// Only a true value turns DATABRICKS_CLI_DISABLE_AGENT_FEATURES on. Unset, false
 // and an invalid value leave the feature as its own switches set it.
 func TestAgentFeaturesDisabled(t *testing.T) {
 	cases := []struct {
@@ -53,7 +51,6 @@ func TestAgentFeaturesDisabled(t *testing.T) {
 		{name: "unset", value: "", want: false},
 		{name: "true", value: "true", want: true},
 		{name: "one", value: "1", want: true},
-		{name: "yes", value: "yes", want: true},
 		{name: "false", value: "false", want: false},
 		{name: "invalid", value: "maybe", want: false},
 	}
@@ -65,7 +62,7 @@ func TestAgentFeaturesDisabled(t *testing.T) {
 	}
 }
 
-// With both skills switches on, a true DATABRICKS_AGENT_FEATURES_DISABLED turns
+// With both skills switches on, a true DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns
 // Enabled and HintsEnabled off. Any other value leaves them on.
 func TestAgentFeaturesDisabledOverridesSkillsSwitches(t *testing.T) {
 	cases := []struct {

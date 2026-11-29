@@ -30,3 +30,10 @@ unset CLAUDECODE
 trace $CLI apps init --template ./template --skip-install --name app-recorded > LOG.apps-init-recorded
 trace print_telemetry
 rm -rf app-recorded
+
+title "agent features switch: no tip, no event"
+sethome home
+export CLAUDECODE=1
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI apps init --template ./template --skip-install --name app-disabled 2>&1 | contains.py "!Tip:" "!aitools install" > LOG.apps-init-disabled
+trace print_telemetry
+rm -rf app-disabled

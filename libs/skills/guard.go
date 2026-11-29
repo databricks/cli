@@ -21,7 +21,7 @@ const (
 
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
 	// and the aitools hints and auto-install. It wins over previewEnv and hintsEnv.
-	AgentFeaturesDisabledEnv = "DATABRICKS_AGENT_FEATURES_DISABLED"
+	AgentFeaturesDisabledEnv = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES"
 )
 
 // hintsMemoKey is the context key of the *hintsMemo that WithHintsMemo sets.
@@ -34,7 +34,7 @@ type hintsMemo struct {
 	on       bool
 }
 
-// AgentFeaturesDisabled reports whether DATABRICKS_AGENT_FEATURES_DISABLED is
+// AgentFeaturesDisabled reports whether DATABRICKS_CLI_DISABLE_AGENT_FEATURES is
 // set to a true value. The aitools hints and auto-install check it too. The
 // explicit `databricks aitools` commands still work.
 func AgentFeaturesDisabled(ctx context.Context) bool {

@@ -56,7 +56,7 @@ terminal (for example, when a coding agent runs the command), it prints a
 denser, agent-oriented version instead.`
 
 	skillsVariant := skills.Enabled(ctx)
-	// With DATABRICKS_AGENT_FEATURES_DISABLED set, the agent text names no
+	// With DATABRICKS_CLI_DISABLE_AGENT_FEATURES set, the agent text names no
 	// aitools install either: it is one of the agent nudges that switch turns off.
 	aitoolsNudge := !skills.AgentFeaturesDisabled(ctx)
 	var printSkill bool
