@@ -1,0 +1,100 @@
+# Rules config-remote-sync applies on top of the resource configs in
+# bundle/direct/dresources/configs, in the same format. They cover fields it must not write
+# back that those configs leave alone, because a rule there would also change deploy.
+# A remote value under ignore_remote_changes is never written back; a config that sets the
+# field keeps its value. One under backend_defaults is left out only when the config does not
+# set the field, and only if it is one of the values given.
+resources:
+  jobs:
+    ignore_remote_changes:
+      # Set by the CLI on every deploy, not by the user: metadata.AnnotateJobs writes edit_mode
+      # and deployment kind + metadata_file_path, and the Deployment Metadata Service sets
+      # deployment_id + version_id (validate.ValidateDeploymentFields rejects those two in
+      # config). Deploy still resets a remote change to them.
+      - field: edit_mode
+        reason: auto
+      - field: deployment.*
+        reason: auto
+
+      # The backend fills in a user name for a single-user cluster.
+      - field: tasks[*].new_cluster.single_user_name
+        reason: managed
+      - field: job_clusters[*].new_cluster.single_user_name
+        reason: managed
+
+      # Deprecated field the backend computes.
+      - field: tasks[*].new_cluster.enable_elastic_disk
+        reason: managed
+      - field: job_clusters[*].new_cluster.enable_elastic_disk
+        reason: managed
+
+    backend_defaults:
+      # Jobs API defaults. The deploy planner does not treat all of them as empty, so a rule in
+      # jobs.yml would stop deploy from reporting them.
+      - field: timeout_seconds
+        values: [0]
+      - field: email_notifications
+        values: [{}, {no_alert_for_skipped_runs: false}]
+      - field: webhook_notifications
+        values: [{}]
+      - field: performance_target
+        values: [PERFORMANCE_OPTIMIZED]
+
+      - field: tasks[*].disabled
+        values: [false]
+      - field: tasks[*].timeout_seconds
+        values: [0]
+      - field: tasks[*].email_notifications
+        values: [{}, {no_alert_for_skipped_runs: false}]
+      - field: tasks[*].webhook_notifications
+        values: [{}]
+      - field: tasks[*].pipeline_task.full_refresh
+        values: [false]
+
+      - field: tasks[*].for_each_task.task.disabled
+        values: [false]
+      - field: tasks[*].for_each_task.task.timeout_seconds
+        values: [0]
+      - field: tasks[*].for_each_task.task.email_notifications
+        values: [{}, {no_alert_for_skipped_runs: false}]
+      - field: tasks[*].for_each_task.task.webhook_notifications
+        values: [{}]
+
+      # An unset notebook source is WORKSPACE, or GIT when the job has git_source
+      # (ApplyDefaultTaskSource). Not applied to jobs with git_source.
+      - field: tasks[*].notebook_task.source
+        values: [WORKSPACE]
+      - field: tasks[*].for_each_task.task.notebook_task.source
+        values: [WORKSPACE]
+
+      # jobs.yml skips any value the config does not set, since the backend default depends on
+      # the workspace. Only SINGLE_USER is known to be the backend's own: other modes, such as
+      # USER_ISOLATION, are picked in the UI's access mode field, so they are written back.
+      - field: tasks[*].new_cluster.data_security_mode
+        values: [SINGLE_USER]
+      - field: job_clusters[*].new_cluster.data_security_mode
+        values: [SINGLE_USER]
+
+  pipelines:
+    ignore_remote_changes:
+      # Set by the CLI on every deploy, as for jobs.
+      - field: deployment.*
+        reason: auto
+
+  dashboards:
+    ignore_remote_changes:
+      # etag is output-only, but deploy detects remote edits by it: OverrideChangeDesc turns
+      # etag drift into an update, so dashboards.yml cannot ignore it.
+      - field: etag
+        reason: output_only
+      # A state-only field: DoRead derives it from the publish lifecycle, and deploy
+      # republishes when it reads false.
+      - field: published
+        reason: output_only
+
+  clusters:
+    backend_defaults:
+      # clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. As for job clusters,
+      # only SINGLE_USER is known to be the backend's own.
+      - field: data_security_mode
+        values: [SINGLE_USER]

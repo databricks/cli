@@ -1,0 +1,56 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# What the workspace runs for each task: the fields whose defaults config-remote-sync leaves out.
+remote_tasks() {
+  $CLI jobs get $job_id -o json | jq -c '.settings.tasks | sort_by(.task_key)[] | {task_key, disabled, max_retries, source: .notebook_task.source, cluster: (.new_cluster // {} | {data_security_mode, enable_elastic_disk}), loop_source: .for_each_task.task.notebook_task.source, loop_cluster: (.for_each_task.task.new_cluster // {} | {enable_elastic_disk})}'
+}
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Add a Workspace notebook task and a for-each task, and rename k to z with a retry, in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["tasks"].append({
+    "task_key": "from_workspace",
+    "notebook_task": {"notebook_path": "/Users/${CURRENT_USER_NAME}/ws", "source": "WORKSPACE"},
+})
+r["tasks"].append({
+    "task_key": "loop",
+    "for_each_task": {
+        "inputs": "[1, 2]",
+        "task": {
+            "task_key": "loop_iteration",
+            "notebook_task": {"notebook_path": "/Users/${CURRENT_USER_NAME}/loop", "source": "WORKSPACE"},
+            "new_cluster": {
+                "spark_version": "${DEFAULT_SPARK_VERSION}",
+                "node_type_id": "${NODE_TYPE_ID}",
+                "num_workers": 1,
+                "enable_elastic_disk": False,
+            },
+        },
+    },
+})
+for task in r["tasks"]:
+    if task["task_key"] == "k":
+        task["task_key"] = "z"
+        task["max_retries"] = 2
+EOF2
+
+title "Rename k to z in the config too, without deploying, so z is replaced as a whole"
+update_file.py databricks.yml "- task_key: k" "- task_key: z"
+
+title "Sync"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Redeploy and check that the workspace keeps the settings from the UI"
+$CLI bundle deploy
+remote_tasks
+trace $CLI bundle plan

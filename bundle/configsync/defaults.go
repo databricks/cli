@@ -1,95 +1,37 @@
 package configsync
 
 import (
-	"reflect"
+	_ "embed"
+	"fmt"
+	"slices"
 	"strings"
+	"sync"
+
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"go.yaml.in/yaml/v4"
 )
 
-type skipAlways struct{}
+//go:embed defaults.yml
+var syncRulesYAML []byte
 
-var (
-	alwaysSkip            = skipAlways{}
-	noAlertForSkippedRuns = map[string]any{"no_alert_for_skipped_runs": false}
-)
-
-// serverSideDefaults lists the fields config-remote-sync never writes back that the
-// resource configs in bundle/direct/dresources/configs do not cover, because a rule there
-// would also change what deploy does. Fields mapped to alwaysSkip are skipped whatever
-// their value; the others only when the config does not set them and the remote value
-// equals the one given.
-var serverSideDefaults = map[string]any{
-	// Set by the CLI on every deploy, not by the user: metadata.AnnotateJobs and
-	// AnnotatePipelines write edit_mode and deployment kind + metadata_file_path, and the
-	// Deployment Metadata Service sets deployment_id + version_id (validate.ValidateDeploymentFields
-	// rejects those two in config). Deploy still resets a remote change to them, so they
-	// cannot be ignore_remote_changes.
-	"resources.jobs.*.edit_mode":         alwaysSkip,
-	"resources.jobs.*.deployment.*":      alwaysSkip,
-	"resources.pipelines.*.deployment.*": alwaysSkip,
-
-	// etag is output-only, but deploy detects remote edits by it: OverrideChangeDesc turns
-	// etag drift into an update. An ignore_remote_changes rule would not stop that, and it
-	// would change how the plan labels the change.
-	"resources.dashboards.*.etag": alwaysSkip,
-
-	// published is a state-only field: DoRead derives it from the publish lifecycle, and
-	// deploy republishes when it reads false.
-	"resources.dashboards.*.published": alwaysSkip,
-
-	// Jobs API defaults. Unlike the empty and zero values in jobs.yml, the deploy planner
-	// does not treat these as empty, so a rule there would stop deploy from reporting them.
-	"resources.jobs.*.performance_target":                              "PERFORMANCE_OPTIMIZED",
-	"resources.jobs.*.email_notifications":                             noAlertForSkippedRuns,
-	"resources.jobs.*.tasks[*].email_notifications":                    noAlertForSkippedRuns,
-	"resources.jobs.*.tasks[*].for_each_task.task.email_notifications": noAlertForSkippedRuns,
-
-	// The backend fills in a user name. No value can be pinned in a backend default, so a
-	// rule could not leave it out of a cluster added in the UI.
-	"resources.jobs.*.tasks[*].new_cluster.single_user_name":                    alwaysSkip,
-	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.single_user_name": alwaysSkip,
-	"resources.jobs.*.job_clusters[*].new_cluster.single_user_name":             alwaysSkip,
-
-	// The backend default depends on the workspace, so jobs.yml skips any value and
-	// clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. Only SINGLE_USER
-	// is known to be the backend's own: other modes, such as USER_ISOLATION, are picked in
-	// the UI's access mode field, so they are written back.
-	"resources.jobs.*.tasks[*].new_cluster.data_security_mode":                    "SINGLE_USER",
-	"resources.jobs.*.tasks[*].for_each_task.task.new_cluster.data_security_mode": "SINGLE_USER",
-	"resources.jobs.*.job_clusters[*].new_cluster.data_security_mode":             "SINGLE_USER",
-	"resources.clusters.*.data_security_mode":                                     "SINGLE_USER",
-}
-
-// shouldSkipField checks if a field should be skipped in change detection.
-// When hasConfigValue is true (field is set in config or saved state), only
-// "always skip" fields are skipped. Backend defaults are only skipped when the
-// field is not in config/state, matching the behavior of shouldSkipBackendDefault
-// in the direct deployment engine.
-func shouldSkipField(path string, value any, hasConfigValue bool) bool {
-	for pattern, expected := range serverSideDefaults {
-		if matchPattern(pattern, path) {
-			if _, ok := expected.(skipAlways); ok {
-				return true
-			}
-			if hasConfigValue {
-				return false
-			}
-			return reflect.DeepEqual(value, expected)
-		}
+var loadSyncRules = sync.OnceValue(func() map[string]dresources.ResourceLifecycleConfig {
+	var cfg dresources.Config
+	if err := yaml.Unmarshal(syncRulesYAML, &cfg); err != nil {
+		panic(fmt.Errorf("defaults.yml: %w", err))
 	}
-	return false
-}
+	return cfg.Resources
+})
 
-// hasNestedServerSideDefault reports whether a serverSideDefaults entry names a field
-// inside the value at path.
-func hasNestedServerSideDefault(path string) bool {
-	pathParts := strings.Split(path, ".")
-	for pattern := range serverSideDefaults {
-		patternParts := strings.Split(pattern, ".")
-		if len(patternParts) > len(pathParts) && matchParts(patternParts[:len(pathParts)], pathParts) {
-			return true
-		}
+// syncRules returns the rules in defaults.yml for a resource type. In a job with git_source an
+// unset notebook source is GIT, so WORKSPACE is the user's pick there and is kept.
+func syncRules(resourceType string, gitSource bool) *dresources.ResourceLifecycleConfig {
+	rc := loadSyncRules()[resourceType]
+	if gitSource {
+		rc.BackendDefaults = slices.DeleteFunc(slices.Clone(rc.BackendDefaults), func(rule dresources.BackendDefaultRule) bool {
+			return strings.HasSuffix(rule.Field.String(), "notebook_task.source")
+		})
 	}
-	return false
+	return &rc
 }
 
 func matchPattern(pattern, path string) bool {

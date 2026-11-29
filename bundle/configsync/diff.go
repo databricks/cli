@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
@@ -50,43 +51,6 @@ func normalizeValue(v any) (any, error) {
 	return dynValue.AsAny(), nil
 }
 
-func filterEntityDefaults(basePath string, value any) any {
-	if value == nil {
-		return nil
-	}
-
-	if arr, ok := value.([]any); ok {
-		result := make([]any, 0, len(arr))
-		for i, elem := range arr {
-			elementPath := fmt.Sprintf("%s[%d]", basePath, i)
-			result = append(result, filterEntityDefaults(elementPath, elem))
-		}
-		return result
-	}
-
-	m, ok := value.(map[string]any)
-	if !ok {
-		return value
-	}
-
-	result := make(map[string]any)
-	for key, val := range m {
-		fieldPath := basePath + "." + key
-
-		if shouldSkipField(fieldPath, val, false) {
-			continue
-		}
-
-		if nestedMap, ok := val.(map[string]any); ok {
-			result[key] = filterEntityDefaults(fieldPath, nestedMap)
-		} else {
-			result[key] = val
-		}
-	}
-
-	return result
-}
-
 func convertChangeDesc(path string, cd *deployplan.ChangeDesc) (*ConfigChangeDesc, error) {
 	// Use cd.New (current config) to decide whether the field exists "on the config side".
 	// cd.Old (saved state) must not be considered: when the user has already synced a rename
@@ -99,13 +63,6 @@ func convertChangeDesc(path string, cd *deployplan.ChangeDesc) (*ConfigChangeDes
 		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
 	}
 
-	if shouldSkipField(path, normalizedValue, hasConfigValue) {
-		return &ConfigChangeDesc{
-			Operation: OperationSkip,
-		}, nil
-	}
-
-	normalizedValue = filterEntityDefaults(path, normalizedValue)
 	normalizedValue = resetValueIfNeeded(path, normalizedValue)
 
 	var op OperationType
@@ -159,10 +116,12 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		}
 
 		resourceChanges := make(ResourceChanges)
+		job, _ := entry.RemoteState.(*dresources.JobRemote)
+		gitSource := job != nil && job.GitSource != nil
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix)
+				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
@@ -187,8 +146,9 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 }
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
-// nothing to write back. owner is the principal the resource runs as by default, if it is a job.
-func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string) (*ConfigChangeDesc, error) {
+// nothing to write back. owner is the principal the resource runs as by default, if it is a job,
+// and gitSource reports whether that job has git_source.
+func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) (*ConfigChangeDesc, error) {
 	fullPath := resourceKey + "." + path
 	if changeDesc.Action == deployplan.Skip && changeDesc.Reason != deployplan.ReasonRemoteAddition &&
 		!keepSkippedRunAsChange(fullPath, changeDesc) {
@@ -198,7 +158,7 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if skipJobRunAs(fullPath, changeDesc, owner) {
 		return nil, nil
 	}
-	synced, err := applyLifecycle(resourceKey, path, changeDesc)
+	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
 	}

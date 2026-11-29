@@ -1,0 +1,84 @@
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a Workspace notebook task and a for-each task, and rename k to z with a retry, in the UI
+
+=== Rename k to z in the config too, without deploying, so z is replaced as a whole
+
+=== Sync
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  tasks[task_key='from_workspace']: add
+  tasks[task_key='loop']: add
+  tasks[task_key='z']: replace
+  tasks[task_key='z'].max_retries: add
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -14,13 +14,31 @@
+             notebook_path: notebooks/main
+
+-        - task_key: z
+-          disabled: false
++        - disabled: false
++          max_retries: 2
++          new_cluster:
++            data_security_mode: SINGLE_USER
++            enable_elastic_disk: false
++            node_type_id: [NODE_TYPE_ID]
++            num_workers: 1
++            spark_version: 13.3.x-snapshot-scala2.12
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/k
+             source: WORKSPACE
+-          new_cluster:
+-            spark_version: 13.3.x-snapshot-scala2.12
+-            node_type_id: [NODE_TYPE_ID]
+-            num_workers: 1
+-            data_security_mode: SINGLE_USER
+-            enable_elastic_disk: false
++          task_key: z
++        - notebook_task:
++            notebook_path: /Users/[USERNAME]/ws
++            source: WORKSPACE
++          task_key: from_workspace
++        - for_each_task:
++            inputs: '[1, 2]'
++            task:
++              new_cluster:
++                enable_elastic_disk: false
++                node_type_id: [NODE_TYPE_ID]
++                num_workers: 1
++                spark_version: 13.3.x-snapshot-scala2.12
++              notebook_task:
++                notebook_path: /Users/[USERNAME]/loop
++                source: WORKSPACE
++              task_key: loop_iteration
++          task_key: loop
+
+=== Redeploy and check that the workspace keeps the settings from the UI
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+{"task_key":"from_git","disabled":null,"max_retries":null,"source":"GIT","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
+{"task_key":"from_workspace","disabled":null,"max_retries":null,"source":"WORKSPACE","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
+{"task_key":"loop","disabled":null,"max_retries":null,"source":null,"cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":"WORKSPACE","loop_cluster":{"enable_elastic_disk":false}}
+{"task_key":"z","disabled":false,"max_retries":2,"source":"WORKSPACE","cluster":{"data_security_mode":"SINGLE_USER","enable_elastic_disk":false},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

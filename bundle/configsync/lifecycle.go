@@ -11,30 +11,36 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// applyLifecycle applies the direct engine's lifecycle metadata to a change, whatever
-// action the plan gave it, and returns nil when nothing is left to sync. The plan action
-// is not enough on its own: it is still an update when the config has an undeployed edit
-// to such a field, or when a resource's OverrideChangeDesc promotes it (a genie space etag).
+// applyLifecycle applies the direct engine's lifecycle metadata, and config-remote-sync's own
+// rules in defaults.yml, to a change, whatever action the plan gave it, and returns nil when
+// nothing is left to sync. The plan action is not enough on its own: it is still an update when
+// the config has an undeployed edit to such a field, or when a resource's OverrideChangeDesc
+// promotes it (a genie space etag). gitSource reports whether the job has git_source.
 //
 // A remote value under ignore_remote_changes (output-only, input-only or backend-managed)
 // is never written back, and neither is a backend default the config does not set. When
-// the plan reports a whole object (one side is nil), these fields are left out of it, and
-// the change is skipped if nothing else differs. Inside such an object, only defaults
-// pinned to allowed values and the serverSideDefaults entries are left out, and only when
-// the config does not set them: a field like node_type_id may be what the user picked in
-// the UI.
-func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*deployplan.ChangeDesc, error) {
+// the plan reports a whole object, such as a task added in the UI, these fields are left out
+// of it, and the change is skipped if nothing else differs. Inside such an object, only
+// defaults pinned to allowed values are left out, and only when the config does not set them:
+// a field like node_type_id may be what the user picked in the UI. A field the config sets
+// keeps its config value when it is ignored, so replacing the whole object does not drop it.
+func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
 		return nil, err
 	}
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
 	backendDefault := cd.New == nil && cd.Remote != nil && !isJobRunAsPath(resourceKey+"."+fieldPath)
+	remoteValue, err := normalizeValue(cd.Remote)
+	if err != nil {
+		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
+	}
 
-	f := nestedFieldFilter{resourceKey: resourceKey}
+	var f nestedFieldFilter
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
 		dresources.GetGeneratedResourceConfig(resourceType),
+		syncRules(resourceType, gitSource),
 	} {
 		for _, rule := range rc.IgnoreRemoteChanges {
 			if path.HasPatternPrefix(rule.Field) {
@@ -44,7 +50,7 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 				f.ignored = append(f.ignored, rule.Field)
 			}
 		}
-		if backendDefault && rc.IsBackendDefault(path, cd.Remote) {
+		if backendDefault && remoteValue != nil && rc.IsBackendDefault(path, remoteValue) {
 			return nil, nil
 		}
 		for _, rule := range rc.BackendDefaults {
@@ -53,7 +59,7 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 			}
 		}
 	}
-	if len(f.ignored) == 0 && len(f.defaults.BackendDefaults) == 0 && !hasNestedServerSideDefault(resourceKey+"."+fieldPath) {
+	if len(f.ignored) == 0 && len(f.defaults.BackendDefaults) == 0 {
 		return cd, nil
 	}
 
@@ -61,22 +67,14 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 	if err != nil {
 		return nil, fmt.Errorf("failed to normalize config value: %w", err)
 	}
-	remoteValue, err := normalizeValue(cd.Remote)
-	if err != nil {
-		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
-	}
-	f.configured = make(map[string]bool)
-	collectPaths(path, newValue, f.configured)
-	newValue = stripFields(path, newValue, f.dropFromConfig)
-	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
-	if reflect.DeepEqual(newValue, remoteValue) {
+	remoteValue = f.syncValue(path, remoteValue, newValue)
+	if reflect.DeepEqual(stripFields(path, newValue, f.isIgnored), stripFields(path, remoteValue, f.isIgnored)) {
 		return nil, nil
 	}
 
-	stripped := *cd
-	stripped.New = newValue
-	stripped.Remote = remoteValue
-	return &stripped, nil
+	synced := *cd
+	synced.Remote = remoteValue
+	return &synced, nil
 }
 
 // isNestedPattern reports whether pattern names a field inside the value at path.
@@ -84,37 +82,63 @@ func isNestedPattern(path *structpath.PathNode, pattern *structpath.PatternNode)
 	return pattern.Len() > path.Len() && path.HasPatternPrefix(pattern.Prefix(path.Len()))
 }
 
-// nestedFieldFilter holds the lifecycle rules that name fields inside a whole-object change,
-// and the paths the config sets in it.
+// nestedFieldFilter holds the lifecycle rules that name fields inside a whole-object change.
 type nestedFieldFilter struct {
-	resourceKey string
-	ignored     []*structpath.PatternNode
-	defaults    dresources.ResourceLifecycleConfig
-	configured  map[string]bool
+	ignored  []*structpath.PatternNode
+	defaults dresources.ResourceLifecycleConfig
 }
 
-func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) bool {
-	return slices.ContainsFunc(f.ignored, path.HasPatternPrefix)
-}
-
-func (f *nestedFieldFilter) dropFromRemote(path *structpath.PathNode, value any) bool {
-	return f.dropFromConfig(path, value) || (!f.configured[path.String()] &&
-		(f.defaults.IsBackendDefault(path, value) || shouldSkipField(f.resourceKey+"."+path.String(), value, false)))
-}
-
-// collectPaths records the path of value, the normalized value at path, and of every field in it.
-func collectPaths(path *structpath.PathNode, value any, paths map[string]bool) {
-	paths[path.String()] = true
-	switch v := value.(type) {
+// syncValue returns remote, the normalized remote value at path, as it is written back over
+// config, the normalized config value there. An ignored field keeps the config's value, or is
+// left out when the config does not set it. A backend default is left out unless the config
+// sets the field. A map left empty only by dropping fields becomes nil.
+func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config any) any {
+	switch r := remote.(type) {
 	case map[string]any:
-		for key, val := range v {
-			collectPaths(structpath.NewStringKey(path, key), val, paths)
+		c, _ := config.(map[string]any)
+		result := make(map[string]any, len(r))
+		for key, val := range r {
+			child := structpath.NewStringKey(path, key)
+			configVal, configured := c[key]
+			if f.isIgnored(child, val) {
+				if configured {
+					result[key] = configVal
+				}
+				continue
+			}
+			if !configured && val != nil && f.defaults.IsBackendDefault(child, val) {
+				continue
+			}
+			if s := f.syncValue(child, val, configVal); s != nil || val == nil {
+				result[key] = s
+			}
 		}
+		for key, configVal := range c {
+			if _, ok := r[key]; !ok && f.isIgnored(structpath.NewStringKey(path, key), configVal) {
+				result[key] = configVal
+			}
+		}
+		if len(result) == 0 && len(r) > 0 {
+			return nil
+		}
+		return result
 	case []any:
-		for i, elem := range v {
-			collectPaths(structpath.NewIndex(path, i), elem, paths)
+		c, _ := config.([]any)
+		result := make([]any, len(r))
+		for i, elem := range r {
+			var configElem any
+			if i < len(c) {
+				configElem = c[i]
+			}
+			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, configElem)
 		}
+		return result
 	}
+	return remote
+}
+
+func (f *nestedFieldFilter) isIgnored(path *structpath.PathNode, _ any) bool {
+	return slices.ContainsFunc(f.ignored, path.HasPatternPrefix)
 }
 
 // stripFields drops the fields of value, the normalized value at path, for which drop

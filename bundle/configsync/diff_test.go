@@ -96,12 +96,13 @@ func TestConvertChangeDesc(t *testing.T) {
 }
 
 // TestConvertPlanChangeServerSideDefaults covers the fields config-remote-sync must not write
-// back, whether the resource configs or serverSideDefaults cover them, as the plan reports them.
+// back, whether the resource configs or defaults.yml cover them, as the plan reports them.
 func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 	tests := []struct {
 		name        string
 		resourceKey string
 		path        string
+		gitSource   bool
 		cd          *deployplan.ChangeDesc
 		want        *ConfigChangeDesc
 	}{
@@ -201,9 +202,81 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				"pipeline_task": map[string]any{"pipeline_id": "123"},
 				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
 					"task_key":      "inner",
-					"notebook_task": map[string]any{"notebook_path": "nb"},
-					"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12"},
+					"notebook_task": map[string]any{"notebook_path": "nb", "source": "GIT"},
+					"new_cluster": map[string]any{
+						"spark_version":       "16.4.x-scala2.12",
+						"enable_elastic_disk": false,
+						"data_security_mode":  "SINGLE_USER",
+						"single_user_name":    "user@example.com",
+					},
 				}},
+			}},
+		},
+		{
+			name:        "workspace notebook task added in the UI to a job with git_source",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			gitSource:   true,
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"task_key":      "new",
+				"notebook_task": map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
+					"task_key":      "inner",
+					"notebook_task": map[string]any{"notebook_path": "/inner", "source": "WORKSPACE"},
+				}},
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
+				"task_key":      "new",
+				"notebook_task": map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
+					"task_key":      "inner",
+					"notebook_task": map[string]any{"notebook_path": "/inner", "source": "WORKSPACE"},
+				}},
+			}},
+		},
+		{
+			name:        "whole task replaced keeps the defaults and ignored fields the config sets",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: map[string]any{
+					"task_key":        "new",
+					"timeout_seconds": 60,
+					"notebook_task":   map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+					"new_cluster": map[string]any{
+						"spark_version":       "16.4.x-scala2.12",
+						"enable_elastic_disk": false,
+						"data_security_mode":  "SINGLE_USER",
+						"aws_attributes":      map[string]any{"availability": "ON_DEMAND"},
+					},
+				},
+				Remote: map[string]any{
+					"task_key":        "new",
+					"max_retries":     2,
+					"timeout_seconds": 60,
+					"disabled":        false,
+					"notebook_task":   map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+					"new_cluster": map[string]any{
+						"spark_version":       "16.4.x-scala2.12",
+						"enable_elastic_disk": true,
+						"data_security_mode":  "SINGLE_USER",
+						"single_user_name":    "user@example.com",
+						"aws_attributes":      map[string]any{"availability": "SPOT_WITH_FALLBACK"},
+					},
+				},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
+				"task_key":        "new",
+				"max_retries":     int64(2),
+				"timeout_seconds": int64(60),
+				"notebook_task":   map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				"new_cluster": map[string]any{
+					"spark_version":       "16.4.x-scala2.12",
+					"enable_elastic_disk": false,
+					"data_security_mode":  "SINGLE_USER",
+					"aws_attributes":      map[string]any{"availability": "ON_DEMAND"},
+				},
 			}},
 		},
 		{
@@ -333,13 +406,21 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "")
+			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource)
 			require.NoError(t, err)
 			if got != nil {
 				got.LocalEdit = false
 			}
 			assert.Equal(t, tt.want, got)
 		})
+	}
+}
+
+func TestSyncRulesResourceTypes(t *testing.T) {
+	rules := loadSyncRules()
+	assert.NotEmpty(t, rules)
+	for resourceType := range rules {
+		assert.Contains(t, dresources.SupportedResources, resourceType)
 	}
 }
 
