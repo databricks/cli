@@ -65,6 +65,12 @@ func (n *Node) Path() *structpath.PathNode {
 	}
 }
 
+// Written reports whether the child k of n was written in the configuration (it has
+// locations), e.g. an empty mapping `clients: {}`.
+func (n *Node) Written(k string) bool {
+	return len(n.locs.Key(k).Get()) > 0
+}
+
 // Locations returns the locations of the value at n.
 func (n *Node) Locations() *structvar.Locations {
 	return n.locs

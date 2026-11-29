@@ -155,8 +155,9 @@ func (e *ruleWalk) present(t *structinfo.Type, n *Node, p unsafe.Pointer, f *str
 	case structinfo.KindPtr, structinfo.KindSlice, structinfo.KindMap, structinfo.KindInterface:
 		return !isNil(f.Kind, fp) || n.IsRef(f.Key)
 	case structinfo.KindStruct:
-		// A struct whose fields are only references is zero, but set.
-		return !isZero(f, fp) || t.Forced(p, f) || n.HasRefs(f.Key)
+		// A struct whose fields are only references is zero, but set, and so is a written
+		// empty struct (e.g. `clients: {}`).
+		return !isZero(f, fp) || t.Forced(p, f) || n.HasRefs(f.Key) || n.Written(f.Key)
 	default:
 		return !isZero(f, fp) || t.Forced(p, f) || n.IsRef(f.Key) || writtenZero(n, f)
 	}
@@ -223,7 +224,7 @@ func (e *ruleWalk) field(t *structinfo.Type, n *Node, p unsafe.Pointer, op *stru
 	case op.Kind == structinfo.KindStruct:
 		f := &t.Fields[op.Idx]
 		// A zero struct has nothing to report to the enum rule.
-		if e.rule == 1 || !isZero(f, fp) || t.ForcedOp(p, op) || n.HasRefs(f.Key) {
+		if e.rule == 1 || !isZero(f, fp) || t.ForcedOp(p, op) || n.HasRefs(f.Key) || n.Written(f.Key) {
 			c := e.child(n, f.Key)
 			e.strct(ft, c, fp)
 			e.pop()
