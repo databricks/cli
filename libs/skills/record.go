@@ -2,7 +2,6 @@ package skills
 
 import (
 	"context"
-	"slices"
 
 	"github.com/databricks/cli/libs/env"
 )
@@ -74,8 +73,9 @@ func (r *recordingSource) ReadFile(ctx context.Context, skill, file string) ([]b
 	if err != nil {
 		return data, err
 	}
-	// The catalog gives the version, and says whether it lists the skill. A failed read asks for neither.
-	if catalog, cerr := r.catalogOnce(ctx); cerr == nil && r.namesArePublished(ctx) && listsSkill(catalog, skill) {
+	// A source reads a file only for a skill its catalog lists, so a successful read names a listed skill. The catalog
+	// still gives the version, which the source's read does not return.
+	if _, cerr := r.catalogOnce(ctx); cerr == nil && r.namesArePublished(ctx) {
 		r.rec.SkillName = skill
 	}
 	return data, nil
@@ -93,10 +93,6 @@ func (r *recordingSource) catalogOnce(ctx context.Context) (*Catalog, error) {
 		return r.catalog, nil
 	}
 	return r.Catalog(ctx)
-}
-
-func listsSkill(catalog *Catalog, skill string) bool {
-	return slices.ContainsFunc(catalog.Skills, func(s Skill) bool { return s.Name == skill })
 }
 
 // recordingSizer is a recordingSource over a source that sizes its files, so that list-files still finds a FileSizer.

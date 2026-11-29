@@ -39,7 +39,7 @@ func TestSkillsEventFailedReadSendsNoName(t *testing.T) {
 func TestReleaseVersion(t *testing.T) {
 	for in, want := range map[string]string{
 		"1.4.0": "1.4.0", "10.0.12": "10.0.12",
-		"v1.4.0": "", "1.4": "", "1.4.0-rc1": "", "1..0": "", "1.4.x": "", "": "",
+		"v1.4.0": "", "1.4": "", "1.4.0-rc1": "", "1..0": "", "1.4.x": "", "01.2.3": "", "": "",
 	} {
 		assert.Equal(t, want, releaseVersion(in), in)
 	}
@@ -51,14 +51,15 @@ func TestErrorCategory(t *testing.T) {
 		err  error
 		want protos.SkillsErrorCategory
 	}{
-		"unknown skill":   {fmt.Errorf("%w", libskills.ErrUnknownSkill), protos.SkillsErrorCategorySkillNotFound},
-		"unknown file":    {libskills.ErrUnknownFile, protos.SkillsErrorCategoryFileNotFound},
-		"unreachable":     {fmt.Errorf("%w: %w", libskills.ErrSourceUnreachable, errors.New("dial")), protos.SkillsErrorCategorySourceUnavailable},
-		"manifest syntax": {json.Unmarshal([]byte("{"), &v), protos.SkillsErrorCategoryCatalogInvalid},
-		"manifest large":  {libskills.ErrManifestTooLarge, protos.SkillsErrorCategoryCatalogInvalid},
-		"permission":      {fmt.Errorf("read: %w", fs.ErrPermission), protos.SkillsErrorCategoryPermissionDenied},
-		"filesystem":      {&fs.PathError{Op: "open", Path: "x", Err: errors.New("i/o")}, protos.SkillsErrorCategoryFilesystem},
-		"anything else":   {errors.New("something else"), protos.SkillsErrorCategoryUncategorized},
+		"unknown skill":       {fmt.Errorf("%w", libskills.ErrUnknownSkill), protos.SkillsErrorCategorySkillNotFound},
+		"unknown file":        {libskills.ErrUnknownFile, protos.SkillsErrorCategoryFileNotFound},
+		"unreachable":         {fmt.Errorf("%w: %w", libskills.ErrSourceUnreachable, errors.New("dial")), protos.SkillsErrorCategorySourceUnavailable},
+		"manifest syntax":     {json.Unmarshal([]byte("{"), &v), protos.SkillsErrorCategoryCatalogInvalid},
+		"manifest large":      {libskills.ErrManifestTooLarge, protos.SkillsErrorCategoryCatalogInvalid},
+		"permission":          {fmt.Errorf("read: %w", fs.ErrPermission), protos.SkillsErrorCategoryPermissionDenied},
+		"unreadable manifest": {fmt.Errorf("%w: %w", libskills.ErrSourceUnreachable, &fs.PathError{Op: "open", Path: "manifest.json", Err: fs.ErrPermission}), protos.SkillsErrorCategoryPermissionDenied},
+		"filesystem":          {&fs.PathError{Op: "open", Path: "x", Err: errors.New("i/o")}, protos.SkillsErrorCategoryFilesystem},
+		"anything else":       {errors.New("something else"), protos.SkillsErrorCategoryUncategorized},
 	}
 	for name, tc := range tests {
 		assert.Equal(t, tc.want, errorCategory(tc.err), name)
