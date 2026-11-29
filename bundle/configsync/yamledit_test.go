@@ -55,6 +55,42 @@ func TestApplyChangesToYAMLEdits(t *testing.T) {
 			want:    "tasks:\n  - a\n  - c\n",
 		},
 		{
+			name:    "replace keeps the line comment",
+			content: "job:\n  timeout_seconds: 3600 # one hour\n",
+			changes: []FieldChange{change(OperationReplace, "job.timeout_seconds", 7200)},
+			want:    "job:\n  timeout_seconds: 7200 # one hour\n",
+		},
+		{
+			name:    "replace flow value with a block one",
+			content: "job:\n  tags: {a: b} # tuned\n",
+			changes: []FieldChange{change(OperationReplace, "job.tags", map[string]any{"a": "c"})},
+			want:    "job:\n  tags: # tuned\n    a: c\n",
+		},
+		{
+			name:    "replace with an empty value",
+			content: "job:\n  tags: {a: b} # tuned\n",
+			changes: []FieldChange{change(OperationReplace, "job.tags", map[string]any{})},
+			want:    "job:\n  tags: {} # tuned\n",
+		},
+		{
+			name:    "replace element keeps its comments",
+			content: "tasks:\n  # first\n  - a # inline\n  - b\n",
+			changes: []FieldChange{change(OperationReplace, "tasks[0]", "c")},
+			want:    "tasks:\n  # first\n  - c # inline\n  - b\n",
+		},
+		{
+			name:    "replace element with a block one",
+			content: "tasks:\n  - a # inline\n",
+			changes: []FieldChange{change(OperationReplace, "tasks[0]", map[string]any{"task_key": "b"})},
+			want:    "tasks:\n  # inline\n  - task_key: b\n",
+		},
+		{
+			name:    "add replaces a null value",
+			content: "job:\n  name: null # set later\n",
+			changes: []FieldChange{change(OperationAdd, "job.name", "a")},
+			want:    "job:\n  name: a # set later\n",
+		},
+		{
 			name:    "remove element",
 			content: "tasks:\n  - a\n  - b\n",
 			changes: []FieldChange{change(OperationRemove, "tasks[0]", nil)},

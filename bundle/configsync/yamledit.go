@@ -125,7 +125,7 @@ func addYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error {
 			key, _ := path.StringKey()
 			return pathError(OperationAdd, path, false, "key %s already exists and can not be added", key)
 		}
-		return setYAMLChild(w.parent, w.node, value)
+		return setYAMLChild(w, value)
 	case w.stop == yamlFound:
 		container = w.parent
 	case w.stop != yamlMissing || w.depth < path.Len()-1:
@@ -157,13 +157,31 @@ func addYAMLChild(container *yaml.Node, path *structpath.PatternNode, node *yaml
 	return nil
 }
 
-func setYAMLChild(container, child *yaml.Node, value any) error {
+func setYAMLChild(w yamlWalk, value any) error {
 	node, err := yamlValue(value, true)
 	if err != nil {
 		return err
 	}
-	container.Content[slices.Index(container.Content, child)] = node
+	keepYAMLComments(w.node, w.key, node)
+	w.parent.Content[slices.Index(w.parent.Content, w.node)] = node
 	return nil
+}
+
+// keepYAMLComments gives replacement the comments of the node it replaces. A block
+// container cannot carry an inline comment itself, so that one moves to its key, or
+// above it in a sequence. An empty container is written in flow style and keeps it.
+func keepYAMLComments(old, key, replacement *yaml.Node) {
+	replacement.HeadComment = old.HeadComment
+	replacement.FootComment = old.FootComment
+	switch {
+	case old.LineComment == "":
+	case replacement.Kind == yaml.ScalarNode || len(replacement.Content) == 0:
+		replacement.LineComment = old.LineComment
+	case key != nil:
+		key.LineComment = strings.TrimSpace(key.LineComment + "\n" + old.LineComment)
+	default:
+		replacement.HeadComment = strings.TrimSpace(replacement.HeadComment + "\n" + old.LineComment)
+	}
 }
 
 // findYAMLNode walks to the node at path that a replace or remove drops.
@@ -197,7 +215,7 @@ func replaceYAML(doc *yaml.Node, path *structpath.PatternNode, value any) error 
 		return err
 	}
 	moveDroppedAnchors(doc, w.node, nil)
-	return setYAMLChild(w.parent, w.node, value)
+	return setYAMLChild(w, value)
 }
 
 // removeYAML removes the node at path, with its key in a mapping.
@@ -232,18 +250,8 @@ func addThroughNullAncestor(doc *yaml.Node, path *structpath.PatternNode, value 
 	if err != nil {
 		return false, err
 	}
-	current := w.node
-	replacement.HeadComment = current.HeadComment
-	replacement.FootComment = current.FootComment
-	// Block containers cannot carry the scalar's inline comment themselves.
-	if current.LineComment != "" {
-		if w.key != nil {
-			w.key.LineComment = strings.TrimSpace(w.key.LineComment + "\n" + current.LineComment)
-		} else {
-			replacement.HeadComment = strings.TrimSpace(replacement.HeadComment + "\n" + current.LineComment)
-		}
-	}
-	*current = *replacement
+	keepYAMLComments(w.node, w.key, replacement)
+	*w.node = *replacement
 	return true, nil
 }
 
