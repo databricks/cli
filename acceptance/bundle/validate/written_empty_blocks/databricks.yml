@@ -1,0 +1,33 @@
+# An empty block written in the configuration still gets its defaults
+# (workload_type.clients is filled in with jobs and notebooks), and the grants of a
+# resource type whose grants are not merged by principal keep one entry each.
+bundle:
+  name: written-empty-blocks
+
+resources:
+  clusters:
+    my_cluster:
+      cluster_name: my cluster
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
+      workload_type:
+        clients: {}
+  jobs:
+    my_job:
+      name: my job
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            num_workers: 1
+            workload_type:
+              clients: {}
+  model_services:
+    my_service:
+      model_service_id: my-service
+      parent: catalogs/main
+      grants:
+        - principal: users
+          privileges: [USE_SCHEMA]
+        - principal: users
+          privileges: [SELECT]
