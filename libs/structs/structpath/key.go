@@ -38,32 +38,41 @@ func ParsePathOrKey(s string) (*PathNode, error) {
 }
 
 // ParseKey parses a resource key written by [PathNode.KeyString]: keys may hold any
-// character except dots and brackets, so a key with spaces or quotes needs no quoting.
+// character except dots, so a key with spaces, quotes or brackets needs no quoting. A
+// component that ends in one or more [N] (N digits) is a key followed by indices; a key
+// that itself ends in such a suffix (a resource named "foo[0]") cannot be told apart, as
+// in the dyn path format these keys come from.
 func ParseKey(s string) (*PathNode, error) {
 	var p *PathNode
 	for i, part := range strings.Split(s, ".") {
-		key, rest, _ := strings.Cut(part, "[")
-		if key == "" && (i > 0 || rest == "") {
+		key, indices := splitIndices(part)
+		if key == "" && (i > 0 || len(indices) == 0) {
 			return nil, fmt.Errorf("invalid key %q: empty component", s)
 		}
 		if key != "" {
 			p = NewStringKey(p, key)
 		}
-		for rest != "" {
-			num, after, ok := strings.Cut(rest, "]")
-			idx, err := strconv.Atoi(num)
-			if !ok || err != nil || idx < 0 {
-				return nil, fmt.Errorf("invalid key %q: bad index", s)
-			}
+		for _, idx := range indices {
 			p = NewIndex(p, idx)
-			if after == "" {
-				break
-			}
-			if !strings.HasPrefix(after, "[") {
-				return nil, fmt.Errorf("invalid key %q: unexpected %q after index", s, after)
-			}
-			rest = after[1:]
 		}
 	}
 	return p, nil
+}
+
+// splitIndices splits the trailing [N] indices off a key component.
+func splitIndices(part string) (string, []int) {
+	var indices []int
+	for strings.HasSuffix(part, "]") {
+		open := strings.LastIndex(part, "[")
+		if open < 0 {
+			break
+		}
+		idx, err := strconv.Atoi(part[open+1 : len(part)-1])
+		if err != nil || idx < 0 || part[open+1] == '+' || part[open+1] == '-' {
+			break
+		}
+		indices = append([]int{idx}, indices...)
+		part = part[:open]
+	}
+	return part, indices
 }
