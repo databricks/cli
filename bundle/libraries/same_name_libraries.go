@@ -10,93 +10,67 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-type libraryPattern struct {
-	pattern dyn.Pattern
-	isLocal func(string) bool
-}
+type checkForSameNameLibraries struct{}
 
-var patterns = []libraryPattern{
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-	{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-	{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-	// The AI Runtime task's code_source_path is a local archive (typically an
-	// artifact-built .tar.gz) that must be uploaded and referenced by its remote
-	// path, exactly like a wheel or jar library.
-	{aiRuntimeCodeSourcePattern, IsLibraryLocal},
-	{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
-}
-
-// CheckSameNameUploads rejects the libraries that the upload would write to the same
-// remote path. The build checks the same right after it chooses the files; the deploy
-// checks again before it cleans up the remote directory, because a predeploy script, or
-// the time between "bundle plan" and "bundle deploy --plan", can change which files the
-// paths name.
-func CheckSameNameUploads(libs map[string][]LocationToUpdate) bundle.Mutator {
-	return &checkSameNameUploadsMutator{libs: libs}
+type libData struct {
+	fullPath   string
+	locations  []diag.Location
+	paths      []*structpath.PathNode
+	otherPaths []string
 }
 
 type checkSameNameUploadsMutator struct {
 	libs map[string][]LocationToUpdate
 }
 
-func (m *checkSameNameUploadsMutator) Name() string {
-	return "libraries.CheckSameNameUploads"
-}
+	err := visitLibraryValues(&b.Config.Resources, false, func(p *structpath.PathNode, s *string) error {
+		libPath := *s
 
-func (m *checkSameNameUploadsMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
-	return checkSameNameUploads(b, m.libs, patchedWheelSources(ctx, b))
-}
-
-// sameNameSource is one distinct local file that is uploaded to a given remote path.
-type sameNameSource struct {
-	path      string
-	locations []LocationToUpdate
-}
-
-// checkSameNameUploads reports the local files that the upload would write to the same
-// remote path. Every file goes to <upload path>/<file name>, so two different files with
-// one name overwrite each other and the resources that use them get the wrong one.
-//
-// libs is the upload list: it is checked after glob expansion and the switch to patched
-// wheels, so it holds the files the upload writes, including artifact files that no
-// resource references. A patched dynamic_version wheel stands for the wheels it was
-// patched from (patched, from [patchedWheelSources]): one wheel patched for two
-// artifacts is one file, and two wheels patched to one name are two. Two paths that are
-// the same file (one reached through a symlink, or spelled in another case on a
-// case-insensitive file system) are uploaded once and are not a duplicate.
-func checkSameNameUploads(b *bundle.Bundle, libs map[string][]LocationToUpdate, patched map[string][]string) diag.Diagnostics {
-	byName := make(map[string][]*sameNameSource)
-	for _, key := range slices.Sorted(maps.Keys(libs)) {
-		sources := patched[key]
-		if len(sources) == 0 {
-			sources = []string{key}
+		// If not local library, skip the check
+		if !IsLibraryLocal(libPath) {
+			return nil
 		}
-		// After the switch to patched wheels, a key patched from several wheels holds the
-		// references to all of them, in no order that tells them apart, so each of its
-		// sources gets all of them. Otherwise the first reference is enough to find it.
-		locations := libs[key]
-		if len(sources) == 1 && len(locations) > 1 {
-			locations = locations[:1]
-		}
-		name := filepath.Base(key)
-		for _, source := range sources {
-			i := slices.IndexFunc(byName[name], func(s *sameNameSource) bool { return sameFile(s.path, source) })
-			if i < 0 {
-				byName[name] = append(byName[name], &sameNameSource{path: source, locations: locations})
-			} else if len(byName[name][i].locations) == 0 {
-				byName[name][i].locations = locations
+
+		lib := filepath.Base(libPath)
+		loc := b.Config.GetLocationOfExact(p)
+		// If the same basename was seen already but full path is different
+		// then it's a duplicate. Add the location to the location list.
+		lp, ok := libs[lib]
+		if !ok {
+			libs[lib] = &libData{
+				fullPath:   libPath,
+				locations:  []diag.Location{loc},
+				paths:      []*structpath.PathNode{p},
+				otherPaths: []string{},
 			}
+		} else if lp.fullPath != libPath {
+			lp.locations = append(lp.locations, loc)
+			lp.paths = append(lp.paths, p)
+			lp.otherPaths = append(lp.otherPaths, libPath)
 		}
+
+		return nil
+	})
+
+	// Iterate over all the libraries and check if there are any duplicates.
+	// Duplicates will have more than one location.
+	// If there are duplicates, add a diagnostic.
+	for lib, lv := range libs {
+		if len(lv.locations) > 1 {
+			diags = append(diags, diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "Duplicate local library names: " + lib,
+				Detail:    "Local library names must be unique but found libraries with the same name: " + filepath.ToSlash(lv.fullPath) + ", " + filepath.ToSlash(strings.Join(lv.otherPaths, ", ")),
+				Locations: lv.locations,
+				Paths:     lv.paths,
+			})
+		}
+	}
+	if err != nil {
+		diags = diags.Extend(diag.FromErr(err))
 	}
 
 	var diags diag.Diagnostics

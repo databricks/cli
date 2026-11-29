@@ -13,11 +13,10 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 type FieldChange struct {
@@ -60,7 +59,7 @@ type resolvedChange struct {
 	path  *structpath.PatternNode
 	steps []sequenceStep
 	// leaf is the merged value the change addresses, invalid for a new field.
-	leaf dyn.Value
+	leaf structvar.View
 	// operation decides how many destinations the change needs: a removal has to
 	// reach every definition, an edit only the one that wins the merge.
 	operation OperationType
@@ -80,28 +79,23 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 	nodes := node.AsSlice()
 	var result *structpath.PatternNode
 	var steps []sequenceStep
-	var currentPath dyn.Path
-	currentValue := b.Config.Value()
+	var currentPath *structpath.PathNode
+	currentValue := b.Config.View()
 
 	for component, n := range nodes {
 		if key, ok := n.StringKey(); ok {
 			result = structpath.NewPatternStringKey(result, key)
-			currentPath = append(currentPath, dyn.Key(key))
-			if currentValue.IsValid() {
-				currentValue, _ = dyn.GetByPath(currentValue, dyn.Path{dyn.Key(key)})
-			}
+			currentPath = structpath.NewStringKey(currentPath, key)
+			currentValue = currentValue.Get(key)
 			continue
 		}
 
 		if idx, ok := n.Index(); ok {
-			sequencePath := slices.Clone(currentPath)
+			sequencePath := currentPath
 			result = structpath.NewPatternIndex(result, idx)
-			currentPath = append(currentPath, dyn.Index(idx))
-			var element dyn.Value
-			if currentValue.IsValid() {
-				element, _ = dyn.GetByPath(currentValue, dyn.Path{dyn.Index(idx)})
-				currentValue = element
-			}
+			currentPath = structpath.NewIndex(currentPath, idx)
+			element := currentValue.Index(idx)
+			currentValue = element
 			step := sequenceStep{
 				component:    component,
 				sequencePath: sequencePath,
@@ -113,8 +107,8 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 			}
 			// An add at a position inserts a new element before the one there.
 			if operation == OperationAdd && component == len(nodes)-1 {
-				step.before, step.element, step.newElement = element, dyn.Value{}, true
-				currentValue = dyn.Value{}
+				step.before, step.element, step.newElement = element, structvar.View{}, true
+				currentValue = structvar.View{}
 			}
 			steps = append(steps, step)
 			continue
@@ -122,26 +116,22 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 
 		// Check for key-value selector: [key='value']
 		if key, value, ok := n.KeyValue(); ok {
-			if !currentValue.IsValid() || currentValue.Kind() != dyn.KindSequence {
+			if !currentValue.IsValid() || currentValue.Kind() != structvar.KindSequence {
 				return resolvedChange{}, fmt.Errorf("cannot apply [%s='%s'] selector to non-array value in path %s", key, value, pathStr)
 			}
 
-			seq, _ := currentValue.AsSequence()
 			foundIndex := -1
+			var foundElement structvar.View
 
-			for i, elem := range seq {
-				keyValue, err := dyn.GetByPath(elem, dyn.Path{dyn.Key(key)})
-				if err != nil {
-					continue
-				}
-
-				if keyValue.Kind() == dyn.KindString && keyValue.MustString() == value {
+			for i, elem := range currentValue.Sequence() {
+				if keyValue, ok := elem.Get(key).AsString(); ok && keyValue == value {
 					foundIndex = i
+					foundElement = elem
 					break
 				}
 			}
 
-			sequencePath := slices.Clone(currentPath)
+			sequencePath := currentPath
 
 			if foundIndex == -1 {
 				if operation == OperationAdd {
@@ -152,20 +142,20 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 						newElement:   true,
 					})
 					// Can't navigate further into non-existent element
-					currentValue = dyn.Value{}
+					currentValue = structvar.View{}
 					continue
 				}
 				return resolvedChange{}, fmt.Errorf("no array element found with %s='%s' in path %s", key, value, pathStr)
 			}
 
 			result = structpath.NewPatternIndex(result, foundIndex)
-			currentPath = append(currentPath, dyn.Index(foundIndex))
+			currentPath = structpath.NewIndex(currentPath, foundIndex)
 			steps = append(steps, sequenceStep{
 				component:    component,
 				sequencePath: sequencePath,
-				element:      seq[foundIndex],
+				element:      foundElement,
 			})
-			currentValue = seq[foundIndex]
+			currentValue = foundElement
 			continue
 		}
 	}
@@ -234,7 +224,7 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.
-func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value, unresolvedLibraries []dyn.Path) ([]FieldChange, []SkippedChange, int, error) {
+func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved structvar.View, unresolvedLibraries []*structpath.PathNode) ([]FieldChange, []SkippedChange, int, error) {
 	var result []FieldChange
 	var skippedResources []SkippedChange
 	skipped := 0
@@ -388,7 +378,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// __generated_by_python__.yml, and Python sets it again on the next load. Editing
 			// that file as YAML would fail the whole sync, and writing the value into a YAML
 			// block would not take effect, so the change is left unapplied.
-			if definedOutsideConfig(b.Config.Value(), mergedIndexPath, configChange.Operation, configFiles) {
+			if definedOutsideConfig(b.Config.View(), mergedIndexPath, configChange.Operation, configFiles) {
 				leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
 				skipped++
 				continue
@@ -405,7 +395,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				if declared, ok := preResolvedValueAt(preResolved, mergedIndexPath.String()); ok {
 					// A complex variable (new_cluster: ${var.cluster}) cannot take the remote
 					// map or list without losing its reference, so it is left unapplied too.
-					if ref, isString := declared.AsString(); isString && dynvar.ContainsVariableReference(ref) && isContainer(configChange.Value) {
+					if ref, isString := declared.AsString(); isString && structvar.ContainsVariableReference(ref) && isContainer(configChange.Value) {
 						leaveUnapplied(ctx, configChange, fullPath, "the field is a variable reference")
 						skipped++
 						continue
@@ -710,27 +700,30 @@ const unresolvedLibraryReason = "the bundle build failed, so library paths in it
 // touchesFields reports whether a change at path, a merged-index path, writes into one of
 // fields or replaces a value that contains one. Removing such a value writes nothing back,
 // and a new element is not one of them, so neither counts.
-func touchesFields(fields []dyn.Path, path *structpath.PatternNode, operation OperationType) bool {
-	prefix, wildcard := dynPrefix(path)
-	return slices.ContainsFunc(fields, func(field dyn.Path) bool {
+func touchesFields(fields []*structpath.PathNode, path *structpath.PatternNode, operation OperationType) bool {
+	prefix, wildcard := concretePrefix(path)
+	return slices.ContainsFunc(fields, func(field *structpath.PathNode) bool {
 		return prefix.HasPrefix(field) || !wildcard && operation != OperationRemove && field.HasPrefix(prefix)
 	})
 }
 
-// dynPrefix returns the keys and indices path starts with, and whether a wildcard follows them.
-func dynPrefix(path *structpath.PatternNode) (dyn.Path, bool) {
+// concretePrefix returns the keys and indices path starts with, and whether a wildcard
+// or selector follows them.
+func concretePrefix(path *structpath.PatternNode) (*structpath.PathNode, bool) {
 	nodes := path.AsSlice()
-	var prefix dyn.Path
-	for _, n := range nodes {
-		if key, ok := n.StringKey(); ok {
-			prefix = append(prefix, dyn.Key(key))
-		} else if index, ok := n.Index(); ok {
-			prefix = append(prefix, dyn.Index(index))
+	var prefix *structpath.PathNode
+	n := 0
+	for _, node := range nodes {
+		if key, ok := node.StringKey(); ok {
+			prefix = structpath.NewStringKey(prefix, key)
+		} else if index, ok := node.Index(); ok {
+			prefix = structpath.NewIndex(prefix, index)
 		} else {
 			break
 		}
+		n++
 	}
-	return prefix, len(prefix) < len(nodes)
+	return prefix, n < len(nodes)
 }
 
 // leaveUnapplied marks a change that is left for a later run as skip, so the output
@@ -913,7 +906,7 @@ func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 // would have changed. Locations cannot tell that from a value the mutator sets again
 // whatever YAML holds, such as a list it always replaces; removing that one is written
 // too, and the next deploy brings the value back.
-func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operation OperationType, configFiles map[string]bool) bool {
+func definedOutsideConfig(root structvar.View, path *structpath.PatternNode, operation OperationType, configFiles map[string]bool) bool {
 	if file := sourceFile(root, path, operation); file != "" && !configFiles[file] {
 		return true
 	}
@@ -925,7 +918,7 @@ func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operatio
 		return false
 	}
 	outside := false
-	_ = dyn.WalkReadOnly(value, func(_ dyn.Path, v dyn.Value) error {
+	_ = structvar.Walk(value, func(_ *structpath.PathNode, v structvar.View) error {
 		if file := v.Location().File; file != "" && !configFiles[file] {
 			outside = true
 		}
@@ -938,7 +931,7 @@ func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operatio
 // a value no file writes, such as a field or element the change adds, that of the nearest
 // ancestor that has one. A removal of a value no file writes, such as a CLI default,
 // writes nothing, so it has no source file.
-func sourceFile(root dyn.Value, path *structpath.PatternNode, operation OperationType) string {
+func sourceFile(root structvar.View, path *structpath.PatternNode, operation OperationType) string {
 	for node := path; node != nil; node = node.Parent() {
 		if value, ok := preResolvedValueAt(root, node.String()); ok {
 			if file := value.Location().File; file != "" {

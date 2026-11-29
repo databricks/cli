@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -210,9 +209,9 @@ func TestResolveSelectors_WildcardNotSupported(t *testing.T) {
 }
 
 func TestTouchesFields(t *testing.T) {
-	fields := []dyn.Path{
-		dyn.MustPathFromString("resources.jobs.job.tasks[0].libraries"),
-		dyn.MustPathFromString("resources.clusters.cluster.libraries"),
+	fields := []*structpath.PathNode{
+		structpath.MustParsePath("resources.jobs.job.tasks[0].libraries"),
+		structpath.MustParsePath("resources.clusters.cluster.libraries"),
 	}
 
 	tests := []struct {
