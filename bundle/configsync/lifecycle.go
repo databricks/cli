@@ -20,8 +20,9 @@ import (
 // is never written back, and neither is a backend default the config does not set. When
 // the plan reports a whole object (one side is nil), these fields are left out of it, and
 // the change is skipped if nothing else differs. Inside such an object, only defaults
-// pinned to allowed values are left out, and only when the config does not set them: a
-// field like node_type_id may be what the user picked in the UI.
+// pinned to allowed values and the serverSideDefaults entries are left out, and only when
+// the config does not set them: a field like node_type_id may be what the user picked in
+// the UI.
 func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
@@ -30,7 +31,7 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
 	backendDefault := cd.New == nil && cd.Remote != nil && !isJobRunAsPath(resourceKey+"."+fieldPath)
 
-	var f nestedFieldFilter
+	f := nestedFieldFilter{resourceKey: resourceKey}
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
 		dresources.GetGeneratedResourceConfig(resourceType),
@@ -52,7 +53,7 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 			}
 		}
 	}
-	if len(f.ignored) == 0 && len(f.defaults.BackendDefaults) == 0 {
+	if len(f.ignored) == 0 && len(f.defaults.BackendDefaults) == 0 && !hasNestedServerSideDefault(resourceKey+"."+fieldPath) {
 		return cd, nil
 	}
 
@@ -86,9 +87,10 @@ func isNestedPattern(path *structpath.PathNode, pattern *structpath.PatternNode)
 // nestedFieldFilter holds the lifecycle rules that name fields inside a whole-object change,
 // and the paths the config sets in it.
 type nestedFieldFilter struct {
-	ignored    []*structpath.PatternNode
-	defaults   dresources.ResourceLifecycleConfig
-	configured map[string]bool
+	resourceKey string
+	ignored     []*structpath.PatternNode
+	defaults    dresources.ResourceLifecycleConfig
+	configured  map[string]bool
 }
 
 func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) bool {
@@ -96,7 +98,8 @@ func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) boo
 }
 
 func (f *nestedFieldFilter) dropFromRemote(path *structpath.PathNode, value any) bool {
-	return f.dropFromConfig(path, value) || (f.defaults.IsBackendDefault(path, value) && !f.configured[path.String()])
+	return f.dropFromConfig(path, value) || (!f.configured[path.String()] &&
+		(f.defaults.IsBackendDefault(path, value) || shouldSkipField(f.resourceKey+"."+path.String(), value, false)))
 }
 
 // collectPaths records the path of value, the normalized value at path, and of every field in it.

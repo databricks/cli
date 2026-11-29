@@ -79,6 +79,19 @@ func shouldSkipField(path string, value any, hasConfigValue bool) bool {
 	return false
 }
 
+// hasNestedServerSideDefault reports whether a serverSideDefaults entry names a field
+// inside the value at path.
+func hasNestedServerSideDefault(path string) bool {
+	pathParts := strings.Split(path, ".")
+	for pattern := range serverSideDefaults {
+		patternParts := strings.Split(pattern, ".")
+		if len(patternParts) > len(pathParts) && matchParts(patternParts[:len(pathParts)], pathParts) {
+			return true
+		}
+	}
+	return false
+}
+
 func matchPattern(pattern, path string) bool {
 	patternParts := strings.Split(pattern, ".")
 	pathParts := strings.Split(path, ".")

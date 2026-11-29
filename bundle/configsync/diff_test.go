@@ -223,6 +223,27 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			name:        "task with a cluster added by an earlier sync and not deployed yet",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: map[string]any{
+					"task_key":    "new",
+					"new_cluster": map[string]any{"spark_version": "16.4.x-scala2.12"},
+				},
+				Remote: map[string]any{
+					"task_key":            "new",
+					"email_notifications": map[string]any{"no_alert_for_skipped_runs": false},
+					"new_cluster": map[string]any{
+						"spark_version":      "16.4.x-scala2.12",
+						"data_security_mode": "SINGLE_USER",
+						"single_user_name":   "user@example.com",
+					},
+				},
+			},
+		},
+		{
 			name:        "default set in the config of a task changed in the UI",
 			resourceKey: "resources.jobs.my_job",
 			path:        "tasks[task_key='new']",
