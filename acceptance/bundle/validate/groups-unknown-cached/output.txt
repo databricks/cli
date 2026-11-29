@@ -1,0 +1,27 @@
+
+>>> [CLI] bundle validate
+Name: groups-unknown-cached
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/groups-unknown-cached/default
+
+Validation OK!
+
+>>> print_requests.py --get --keep //identity/me/transitive-parent-groups
+{
+  "method": "GET",
+  "path": "/api/2.0/identity/me/transitive-parent-groups"
+}
+
+>>> [CLI] bundle validate
+Name: groups-unknown-cached
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/groups-unknown-cached/default
+
+Validation OK!
+
+>>> print_requests.py --get //identity/me/transitive-parent-groups
+0

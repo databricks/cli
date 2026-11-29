@@ -1,6 +1,7 @@
 package iamutil
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/databricks/databricks-sdk-go"
@@ -21,9 +22,12 @@ const (
 	apiParentGroups notEnabledAPI = "parent-groups"
 )
 
-// notEnabledKey keys the memo by host and workspace ID, the two values that pick a workspace.
+// notEnabledKey keys the memo by the workspace and by the profile that authenticates to it: the
+// host and workspace ID that pick the workspace, and the profile name and auth type. A profile
+// is one principal, so another profile on the same host (auth profiles checks them all in one
+// process) is read through identity/me again. No token is part of the key.
 func notEnabledKey(w *databricks.WorkspaceClient, api notEnabledAPI) string {
-	return w.Config.Host + "\x00" + w.Config.WorkspaceID + "\x00" + string(api)
+	return strings.Join([]string{w.Config.Host, w.Config.WorkspaceID, w.Config.Profile, w.Config.AuthType, string(api)}, "\x00")
 }
 
 // rememberNotEnabled records that api is not enabled in w's workspace.

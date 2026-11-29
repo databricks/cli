@@ -1,0 +1,8 @@
+# The groups are unknown, so the recommendation is withheld for the CAN_MANAGE group entry.
+trace $CLI bundle validate
+trace print_requests.py --get --keep //identity/me/transitive-parent-groups
+rm -f "$OUT_REQUESTS"
+
+# The unknown groups are cached with the user, so the second command makes no parent-groups request.
+trace $CLI bundle validate
+trace print_requests.py --get //identity/me/transitive-parent-groups | grep -c transitive-parent-groups || true

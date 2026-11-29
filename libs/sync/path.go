@@ -39,15 +39,6 @@ func repoPathForPath(me *iam.User, remotePath string) string {
 func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string, me *iam.User, dryRun bool) error {
 	var err error
 
-	// TODO: we should cache CurrentUser.Me at the SDK level
-	//      for now we let clients pass in any existing user they might already have
-	if me == nil {
-		me, err = iamutil.GetUserPrincipal(ctx, wsc)
-		if err != nil {
-			return err
-		}
-	}
-
 	// Ensure that the remote path exists.
 	// If it is a repo, it has to exist.
 	// If it is a workspace path, it may not exist.
@@ -60,6 +51,15 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 
 		// If the path is nested under a repo, the repo has to exist.
 		if strings.HasPrefix(remotePath, "/Repos/") {
+			// The user folder is derived only here, so the current user is read only here. A
+			// caller that already has the user passes it in (bundle sync does).
+			// TODO: we should cache CurrentUser.Me at the SDK level
+			if me == nil {
+				me, err = iamutil.GetUserPrincipal(ctx, wsc)
+				if err != nil {
+					return err
+				}
+			}
 			repoPath := repoPathForPath(me, remotePath)
 			_, err = getStatusWithRetry(ctx, wsc, repoPath)
 			if err != nil && apierr.IsMissing(err) {

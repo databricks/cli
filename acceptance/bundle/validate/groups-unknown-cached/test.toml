@@ -1,0 +1,12 @@
+RecordRequests = true
+
+# The parent-groups endpoint refuses the read, so the groups of the current user are unknown.
+[[Server]]
+Pattern = "GET /api/2.0/identity/me/transitive-parent-groups"
+Response.Body = '''
+{
+    "error_code": "PERMISSION_DENIED",
+    "message": "Parent groups are not readable."
+}
+'''
+Response.StatusCode = 403

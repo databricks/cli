@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ func newIdentityMeWorkspace(t *testing.T, handler func(req testserver.Request) t
 }
 
 func TestMeToUser(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	tests := []struct {
 		name    string
 		me      identityMe
@@ -114,6 +116,7 @@ func TestMeToUser(t *testing.T) {
 }
 
 func TestGetCurrentUserRetriesOn500(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
 	w := newIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
 		if calls.Add(1) == 1 {
@@ -129,6 +132,7 @@ func TestGetCurrentUserRetriesOn500(t *testing.T) {
 }
 
 func TestGetCurrentUserDoesNotRetryOn403(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
 	w := newIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
 		calls.Add(1)
@@ -144,6 +148,7 @@ func TestGetCurrentUserDoesNotRetryOn403(t *testing.T) {
 }
 
 func TestListCurrentUserParentGroupsFollowsPages(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var pages []string
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -184,6 +189,7 @@ func currentUserGroups(ctx context.Context, w *databricks.WorkspaceClient) ([]ia
 }
 
 func TestCurrentUserGroupsResolvesNamesSorted(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
@@ -202,6 +208,7 @@ func TestCurrentUserGroupsResolvesNamesSorted(t *testing.T) {
 // Workspace-local groups such as admins and users are named by the parent-groups
 // response itself, so they resolve without any account group read.
 func TestCurrentUserGroupsIncludesWorkspaceLocalGroups(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
@@ -226,6 +233,7 @@ func TestCurrentUserGroupsIncludesWorkspaceLocalGroups(t *testing.T) {
 // A failed parent-groups read fails the lookup, so no partial list is returned as the
 // complete membership.
 func TestCurrentUserGroupsFailsWhenParentGroupsFail(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
@@ -242,6 +250,7 @@ func TestCurrentUserGroupsFailsWhenParentGroupsFail(t *testing.T) {
 // The groups read is advisory and makes one attempt: a 500 is not retried, so a failing
 // endpoint cannot stall a command for the 500 retry window. The groups become unknown.
 func TestCurrentUserGroupsReadsOnceOn500(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -261,6 +270,7 @@ func TestCurrentUserGroupsReadsOnceOn500(t *testing.T) {
 // Every request of the current-user read carries the workspace routing header when the
 // profile sets a workspace ID, on identity/me, the parent groups and the SCIM fallback.
 func TestCurrentUserRequestsCarryWorkspaceIDHeader(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	const wsID = "4242"
 	newServer := func(me, parents, scim func(testserver.Request) any) *databricks.WorkspaceClient {
 		server := testserver.New(t)
@@ -280,44 +290,50 @@ func TestCurrentUserRequestsCarryWorkspaceIDHeader(t *testing.T) {
 		return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
 	}
 
-	t.Run("identity/me", func(t *testing.T) {
-		var seen []string
-		record := func(h func(testserver.Request) any) func(testserver.Request) any {
-			return func(req testserver.Request) any {
-				seen = append(seen, req.Headers.Get(auth.WorkspaceIDHeader))
-				return h(req)
-			}
+	// Handlers run on the server's goroutines, so the headers they see are collected under a lock.
+	var mu sync.Mutex
+	var seen []string
+	record := func(h func(testserver.Request) any) func(testserver.Request) any {
+		return func(req testserver.Request) any {
+			mu.Lock()
+			seen = append(seen, req.Headers.Get(auth.WorkspaceIDHeader))
+			mu.Unlock()
+			return h(req)
 		}
-		w := newServer(record(okUser), record(emptyParents), func(testserver.Request) any { return scimUserBody })
+	}
+	headers := func(t *testing.T) []string {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		got := seen
+		seen = nil
+		return got
+	}
+
+	t.Run("identity/me", func(t *testing.T) {
+		w := newServer(record(okUser), record(emptyParents), record(func(testserver.Request) any { return scimUserBody }))
 		_, err := GetUserPrincipalAndGroups(t.Context(), w)
 		require.NoError(t, err)
-		assert.Equal(t, []string{wsID, wsID}, seen)
+		assert.Equal(t, []string{wsID, wsID}, headers(t))
 	})
 
 	t.Run("SCIM fallback", func(t *testing.T) {
-		var seen []string
-		w := newServer(notEnabled, notEnabled, func(req testserver.Request) any {
-			seen = append(seen, req.Headers.Get(auth.WorkspaceIDHeader))
-			return scimUserBody
-		})
+		w := newServer(notEnabled, notEnabled, record(func(testserver.Request) any { return scimUserBody }))
 		_, err := GetUserPrincipalAndGroups(t.Context(), w)
 		require.NoError(t, err)
-		assert.Equal(t, []string{wsID}, seen)
+		assert.Equal(t, []string{wsID}, headers(t))
 	})
 
 	t.Run("SCIM groups fallback", func(t *testing.T) {
-		var seen []string
-		w := newServer(okUser, notEnabled, func(req testserver.Request) any {
-			seen = append(seen, req.Headers.Get(auth.WorkspaceIDHeader))
-			return scimUserBody
-		})
+		w := newServer(okUser, notEnabled, record(func(testserver.Request) any { return scimUserBody }))
 		_, err := GetUserPrincipalAndGroups(t.Context(), w)
 		require.NoError(t, err)
-		assert.Equal(t, []string{wsID}, seen)
+		assert.Equal(t, []string{wsID}, headers(t))
 	})
 }
 
 func TestGetUserPrincipalRejectsAssumedGroup(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	w := newIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
 		return testserver.Response{Body: map[string]any{"group": map[string]any{"group_id": "3000033333", "group_name": "data-engineers"}}}
 	})
@@ -333,6 +349,7 @@ func TestGetUserPrincipalRejectsAssumedGroup(t *testing.T) {
 }
 
 func TestGetUserPrincipalReturnsUser(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	w := newIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
 		return testserver.Response{Body: map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}}
 	})
@@ -344,6 +361,7 @@ func TestGetUserPrincipalReturnsUser(t *testing.T) {
 
 // GetCurrentUserOnce makes a single attempt, so a probe fails fast on a transient 500.
 func TestGetCurrentUserOnceDoesNotRetryOn500(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
 	w := newIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
 		calls.Add(1)
@@ -395,6 +413,7 @@ func newWorkspaceWithSCIM(t *testing.T, me, parents, scim func(testserver.Reques
 // Only the not-enabled answers fall back to SCIM /Me. A not-enabled identity/me is the whole
 // trigger, so the user comes from SCIM as it did before identity/me.
 func TestGetCurrentUserFallsBackToSCIMWhenIdentityMeNotEnabled(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	tests := []struct {
 		name      string
 		status    int
@@ -427,6 +446,7 @@ func TestGetCurrentUserFallsBackToSCIMWhenIdentityMeNotEnabled(t *testing.T) {
 // Any other identity/me error fails the read as before and never falls back, so a
 // permission problem or a server fault is not hidden behind SCIM.
 func TestGetCurrentUserDoesNotFallBackOnOtherErrors(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	tests := []struct {
 		name      string
 		status    int
@@ -464,6 +484,7 @@ func TestGetCurrentUserDoesNotFallBackOnOtherErrors(t *testing.T) {
 // The assumed-group check does not run on the SCIM fallback, which cannot report a group.
 // Without identity/me the caller is the SCIM user, as it was before identity/me.
 func TestGetUserPrincipalFallbackHasNoAssumedGroupCheck(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") },
 		func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") },
@@ -477,6 +498,7 @@ func TestGetUserPrincipalFallbackHasNoAssumedGroupCheck(t *testing.T) {
 // Every request that reads the current user names the API that served it in the user agent,
 // so request logs show the path taken. The SCIM call the CLI makes by design carries no tag.
 func TestCurrentUserRequestsAreTaggedWithTheirAPI(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var identityUA, scimUA string
 	w := newWorkspaceWithSCIM(t,
 		func(req testserver.Request) any {
@@ -511,6 +533,7 @@ func TestCurrentUserRequestsAreTaggedWithTheirAPI(t *testing.T) {
 }
 
 func TestListCurrentUserParentGroupsRejectsRepeatedPageToken(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -576,6 +599,7 @@ func blockUntilCancelled(req testserver.Request) {
 // Both reads are in flight at once: each handler waits for the other's request to arrive,
 // so a serial implementation times out here. The order of arrival is not asserted.
 func TestGetUserPrincipalAndGroupsRunsBothReadsConcurrently(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	meSeen := make(chan struct{})
 	groupsSeen := make(chan struct{})
 	server := testserver.New(t)
@@ -615,6 +639,7 @@ func TestGetUserPrincipalAndGroupsRunsBothReadsConcurrently(t *testing.T) {
 // identity/me not enabled wins over the groups read, which is cancelled and waited for rather
 // than left running. The user and groups then come from one SCIM /Me call.
 func TestGetUserPrincipalAndGroupsFallbackCancelsGroupsRead(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	groupsSeen := make(chan struct{})
 	var scimCalls atomic.Int32
 	server := testserver.New(t)
@@ -650,6 +675,7 @@ func TestGetUserPrincipalAndGroupsFallbackCancelsGroupsRead(t *testing.T) {
 // The bundle path reads the user and the groups from one SCIM /Me call when identity/me is
 // not enabled, and passes the groups on as SCIM returns them.
 func TestGetUserPrincipalAndGroupsFallsBackToSCIMForUserAndGroups(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var scimCalls atomic.Int32
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") },
@@ -672,6 +698,7 @@ func TestGetUserPrincipalAndGroupsFallsBackToSCIMForUserAndGroups(t *testing.T) 
 // Only the parent-groups endpoint not enabled: the user stays from identity/me and the groups
 // come from SCIM /Me.
 func TestGetUserPrincipalAndGroupsFallsBackToSCIMForGroupsOnly(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any {
 			return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
@@ -689,6 +716,7 @@ func TestGetUserPrincipalAndGroupsFallsBackToSCIMForGroupsOnly(t *testing.T) {
 
 // A failed SCIM read of the groups is a groups failure, not an error of the whole read.
 func TestGetUserPrincipalAndGroupsSCIMGroupsFailureIsGroupsError(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any {
 			return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
@@ -709,6 +737,7 @@ func TestGetUserPrincipalAndGroupsSCIMGroupsFailureIsGroupsError(t *testing.T) {
 // A groups failure is reported beside the user, never as the error, so the caller can fall
 // back to the principal.
 func TestGetUserPrincipalAndGroupsReportsGroupsErrorSeparately(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", identityMePath, func(testserver.Request) any {
@@ -730,6 +759,7 @@ func TestGetUserPrincipalAndGroupsReportsGroupsErrorSeparately(t *testing.T) {
 // An assumed group is rejected even when the groups read fails, and the groups read is
 // cancelled rather than left running.
 func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	groupsSeen := make(chan struct{})
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -759,6 +789,7 @@ func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing
 // lookup reads SCIM /Me without the 404 first. The memo is keyed by workspace, so another
 // workspace ID on the same host is read through identity/me again.
 func TestNotEnabledIsRememberedPerWorkspace(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var meCalls, scimCalls atomic.Int32
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -791,6 +822,7 @@ func TestNotEnabledIsRememberedPerWorkspace(t *testing.T) {
 // Once the parent-groups endpoint is remembered as not enabled, the groups come from SCIM /Me
 // without asking the parent-groups endpoint again.
 func TestNotEnabledParentGroupsAreRemembered(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	var parentCalls atomic.Int32
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
@@ -817,6 +849,7 @@ func TestNotEnabledParentGroupsAreRemembered(t *testing.T) {
 
 // Concurrent lookups share the memo safely and all return the user.
 func TestNotEnabledMemoIsSafeForConcurrentLookups(t *testing.T) {
+	IsolateNotEnabledMemo(t)
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	server.Handle("GET", identityMePath, func(testserver.Request) any {

@@ -21,6 +21,11 @@ import (
 // membership in the groups named by groups. The handlers registered on server before
 // this call take precedence, so a test can override one endpoint.
 func newPopulateBundle(t *testing.T, server *testserver.Server, groups ...string) *bundle.Bundle {
+	// The user cache and the not-enabled memo are per test, so no test reads another's answers.
+	// The cache tests assert cache hits, so the cache is on whatever the environment says.
+	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+	iamutil.IsolateNotEnabledMemo(t)
 	testserver.AddDefaultHandlers(server)
 	server.AddGroups("test-token", groups, nil)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
