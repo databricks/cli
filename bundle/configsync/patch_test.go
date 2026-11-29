@@ -260,7 +260,17 @@ next: value
 		{
 			name:     "tab lines ending a block scalar",
 			input:    "key: |\n  line1\n      \n  \t\n\n  \nnext: value\n",
-			expected: "key: |\n  line1\n\n  \t\n# __YAMLPATCH_BLANK_LINE__\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+			expected: "key: |\n  line1\n      \n  \t\n# __YAMLPATCH_BLANK_LINE__\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "space-only lines indented past a block scalar's content",
+			input:    "key: >-\n  line1\n      \n\n  line2\n    \n  \nnext: value\n",
+			expected: "key: >-\n  line1\n      \n\n  line2\n    \n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "space-only line before the first content line",
+			input:    "a: |\n  \n  line1\nb: |2\n      \n  line1\n",
+			expected: "a: |\n\n  line1\nb: |2\n      \n  line1\n",
 		},
 		{
 			name:     "tab line before the first content line",
@@ -625,8 +635,8 @@ func TestApplyChangeKeepsWhitespaceOnlyLines(t *testing.T) {
 		{"spaces under null parent", "tags: null\n", "one\n    \nthree", `tags: {key: "one\n    \nthree"}`},
 		{"tab under null parent", "tags: null\n", "one\n\t\nthree", `tags: {key: "one\n\t\nthree"}`},
 		{"tab under existing parent", "tags:\n  other: x\n", "one\n\t\nthree", `tags: {other: x, key: "one\n\t\nthree"}`},
-		// Space-only lines of untouched block scalars are emptied, and the blocks keep their style.
-		{"untouched block scalar", "script: |-\n  one\n      \n  \t\n  three\ntags: null\n", "value", `{script: "one\n\n\t\nthree", tags: {key: value}}`},
+		// Untouched block scalars keep their whitespace-only lines and their style.
+		{"untouched block scalar", "script: |-\n  one\n      \n  \t\n  three\ntags: null\n", "value", `{script: "one\n    \n\t\nthree", tags: {key: value}}`},
 		{"untouched keep block scalar", "script: |+\n  one\n\ntags: null\n", "value", `{script: "one\n\n", tags: {key: value}}`},
 		{"untouched block scalar at end of file", "tags: null\nscript: |\n  one\n  \t\n", "value", `{script: "one\n\t\n", tags: {key: value}}`},
 		{"untouched keep block scalars under list item keys", "items:\n  - script: >+\n      one\n\n    other: x\n  - script: |+\n\n    other: x\ntags: null\n", "value", `{items: [{script: "one\n\n", other: x}, {script: "\n", other: x}], tags: {key: value}}`},
@@ -638,6 +648,20 @@ func TestApplyChangeKeepsWhitespaceOnlyLines(t *testing.T) {
 				assert.Contains(t, out, "script: |")
 			}
 		})
+	}
+}
+
+func TestApplyChangeKeepsSpaceOnlyLinesOfUntouchedBlockScalars(t *testing.T) {
+	for _, script := range []string{
+		"script: |\n  one\n      \n\n  three\n",
+		"script: >-\n  one\n      \n  three\n    \n",
+		"script: |2\n      \n  one\n",
+		"items:\n  - script: |+\n      one\n        \n\n    other: x\n",
+		"items:\n  - |2\n      one\n        \n  - script: >2-\n        one\n          \n",
+	} {
+		out := syncField(t, script+"tags: null\n", "tags.key", "value")
+		assert.Equal(t, script+"tags:\n  key: value\n", out)
+		assert.Equal(t, out, syncField(t, out, "tags.key", "value"))
 	}
 }
 

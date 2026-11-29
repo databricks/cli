@@ -147,8 +147,7 @@ func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) e
 }
 
 // quoteWhitespaceOnlyLines double-quotes multi-line strings with whitespace-only lines or lines that
-// end in a space. yaml.v4 writes them as block scalars, where preserveBlankLines empties such lines
-// the next time the file is synced and editors strip trailing spaces.
+// end in a space. yaml.v4 writes them as block scalars, where editors strip trailing spaces.
 func quoteWhitespaceOnlyLines(node *yaml.Node) {
 	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!str" && hasWhitespaceOnlyLine(node.Value) {
 		node.Style = yaml.DoubleQuotedStyle
@@ -441,6 +440,8 @@ func preserveBlankLines(content []byte) []byte {
 
 	inBlockScalar := false
 	blockScalarIndent := 0
+	// contentIndent is the block scalar's content indentation, -1 until known.
+	contentIndent := -1
 	literalBlock := false
 	keepsTabLines := false
 	keepsTrailingLines := false
@@ -460,25 +461,31 @@ func preserveBlankLines(content []byte) []byte {
 		// Exit block scalar when indentation decreases.
 		if inBlockScalar && indent <= blockScalarIndent {
 			inBlockScalar = false
-			// Trailing lines up to the last tab line still belong to the scalar,
-			// and keep chomping (+) keeps all of them.
+			// Trailing lines up to the last tab line or space-only line indented past the
+			// content still belong to the scalar, and keep chomping (+) keeps all of them.
 			n := 0
 			for j, blank := range pendingBlanks {
-				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") {
+				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") ||
+					contentIndent >= 0 && len(blank) > contentIndent && !strings.Contains(blank, "\t") {
 					n = j + 1
 				}
 			}
-			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines)
+			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines, contentIndent >= 0)
 			pendingBlanks = pendingBlanks[n:]
 		}
 
 		// Flush buffered blank lines: keep them inside block scalars,
 		// replace with markers otherwise.
 		if inBlockScalar {
-			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines)
+			// A space-only line before the first content line could set the indentation,
+			// so those are emptied unless an indicator sets it.
+			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines, contentIndent >= 0)
 			// Folding would change tab lines of folded scalars, and go-yaml rejects
 			// a tab before the first content line, so those are emptied.
 			keepsTabLines = literalBlock
+			if contentIndent < 0 {
+				contentIndent = indent
+			}
 		} else {
 			for range pendingBlanks {
 				result = append(result, blankLineMarker)
@@ -493,6 +500,10 @@ func preserveBlankLines(content []byte) []byte {
 				literalBlock = m[1] == "|"
 				keepsTabLines = false
 				keepsTrailingLines = strings.Contains(m[2], "+")
+				contentIndent = -1
+				if i := strings.IndexAny(m[2], "123456789"); i >= 0 {
+					contentIndent = blockScalarIndent + int(m[2][i]-'0')
+				}
 			}
 		}
 
@@ -502,12 +513,12 @@ func preserveBlankLines(content []byte) []byte {
 	return []byte(strings.Join(result, "\n"))
 }
 
-// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Only lines ending in a
-// tab are kept as is.
-// TODO: go-yaml v4 keeps space-only lines of block scalars too, so those could be kept as well.
-func appendBlockScalarBlanks(result, blanks []string, keepTabLines bool) []string {
+// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab
+// are kept as is when keepTabLines is set, and space-only lines when keepSpaceLines is.
+func appendBlockScalarBlanks(result, blanks []string, keepTabLines, keepSpaceLines bool) []string {
 	for _, blank := range blanks {
-		if !keepTabLines || !strings.HasSuffix(blank, "\t") {
+		tabs := strings.Contains(blank, "\t")
+		if tabs && (!keepTabLines || !strings.HasSuffix(blank, "\t")) || !tabs && !keepSpaceLines {
 			blank = ""
 		}
 		result = append(result, blank)

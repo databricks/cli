@@ -1,4 +1,6 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+# The whitespace check rejects space-only lines in the template, so the description gets its one here.
+update_file.py databricks.yml "        SPACE_ONLY_LINE" "          "
 
 cleanup() {
     trace $CLI bundle destroy --auto-approve
@@ -18,8 +20,9 @@ trace $CLI bundle config-remote-sync --save
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-# diff.py trims trailing spaces, so print the saved value too.
-trace $CLI bundle validate -o json | gron.py | grep BANNER
+# diff.py trims trailing spaces, so print the saved values too. The untouched description stays a block scalar.
+trace $CLI bundle validate -o json | gron.py | grep -E 'BANNER|description'
+trace grep 'description:' databricks.yml
 
 trace $CLI bundle config-remote-sync --save
 
@@ -29,4 +32,4 @@ r["job_clusters"][0]["new_cluster"]["num_workers"] = 2
 PY
 
 trace $CLI bundle config-remote-sync --save
-trace $CLI bundle validate -o json | gron.py | grep BANNER
+trace $CLI bundle validate -o json | gron.py | grep -E 'BANNER|description'
