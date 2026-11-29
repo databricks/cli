@@ -85,7 +85,7 @@ func (x View) writtenForMerge() View {
 // writtenZero reports whether the zero field f (value fv) of the struct x is a written
 // zero that the view makes present (see [View.Written] and [View.writtenForMerge]).
 func (x View) writtenZero(f *FieldInfo, fv reflect.Value) bool {
-	if fv.Kind() != reflect.Struct && !f.ForceEmpty && !(x.writtenAll && f.ForceSendGroup < 0) {
+	if fv.Kind() != reflect.Struct && !f.ForceEmpty && (!x.writtenAll || f.ForceSendGroup >= 0) {
 		return false
 	}
 	switch fv.Kind() {
