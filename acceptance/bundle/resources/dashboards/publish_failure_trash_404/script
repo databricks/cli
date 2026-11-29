@@ -1,0 +1,21 @@
+# dashboards/test.toml sets MSYS_NO_PATHCONV, which keeps Python from finding these helpers on
+# Windows; see the same workaround in acceptance/script.prepare.
+fault.py() { env -u MSYS_NO_PATHCONV "$(type -P fault.py)" "$@"; }
+print_requests.py() { env -u MSYS_NO_PATHCONV "$(type -P print_requests.py)" "$@"; }
+update_file.py() { env -u MSYS_NO_PATHCONV "$(type -P update_file.py)" "$@"; }
+
+title "The first cleanup trash times out and its retry gets a 404: the trash counts as done"
+# The 404 stands for an earlier attempt that trashed the dashboard despite its error.
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1 INVALID_PARAMETER_VALUE
+fault.py "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
+errcode trace $CLI bundle deploy
+trace print_requests.py --get //lakeview | jq -r '.method + " " + .path'
+rm -f "$OUT_REQUESTS"
+
+title "The first cleanup trash gets a 404: deploy reports the publish error and the failed trash"
+# Another display name, since the stubbed trash left the first dashboard in place.
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-2"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1 INVALID_PARAMETER_VALUE
+errcode trace $CLI bundle deploy
+trace print_requests.py --get //lakeview | jq -r '.method + " " + .path'
+rm -f "$OUT_REQUESTS"

@@ -1,0 +1,43 @@
+
+=== The first cleanup trash times out and its retry gets a 404: the trash counts as done
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 2 uploaded, 0 deleted
+
+Exit code: 1
+
+>>> print_requests.py --get //lakeview
+POST /api/2.0/lakeview/dashboards
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+
+=== The first cleanup trash gets a 404: deploy reports the publish error and the failed trash
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.dashboards.dashboard1: failed to delete draft dashboard [DASHBOARD_ID] after publish failed: Dashboard not found.
+Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (deleting dashboard [DASHBOARD_ID] after the failed publish also failed: Dashboard not found.) (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+
+Exit code: 1
+
+>>> print_requests.py --get //lakeview
+POST /api/2.0/lakeview/dashboards
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
