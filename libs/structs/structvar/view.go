@@ -47,8 +47,10 @@ type View struct {
 	opts  option
 	valid bool
 
-	// written makes zero values that have locations present (see [View.Written]).
-	written bool
+	// written makes zero values that have locations present (see [View.Written]);
+	// writtenAll also those that ForceSendFields cannot record (see [View.WrittenAll]).
+	written    bool
+	writtenAll bool
 }
 
 // NewView returns the view of the typed value v (typically a pointer to a struct)
@@ -70,11 +72,21 @@ func (x View) Written() View {
 	return x
 }
 
+// WrittenAll is [View.Written] where every written zero scalar is present, also one of
+// an omitempty field that ForceSendFields cannot record (e.g. `branch: ""` of
+// bundle.git). Use it as the source of a merge that must see the files as written, such
+// as merging an included file: there such a zero replaces the value it is merged into.
+func (x View) WrittenAll() View {
+	x.written = true
+	x.writtenAll = true
+	return x
+}
+
 // writtenZero reports whether the zero field k (value fv; forceEmpty if it has no
 // omitempty) of the struct x is a written zero that the view makes present (see
 // [View.Written]).
 func (x View) writtenZero(k string, forceEmpty bool, fv reflect.Value) bool {
-	if !x.written || fv.Kind() != reflect.Struct && !forceEmpty {
+	if !x.written || fv.Kind() != reflect.Struct && !forceEmpty && !x.writtenAll {
 		return false
 	}
 	switch fv.Kind() {
@@ -106,7 +118,7 @@ func (x View) ref() string {
 
 // child returns a view of the child value v at key k (or index i).
 func (x View) childKey(v reflect.Value, k string, opts option) View {
-	c := View{v: v, loc: x.loc.Key(k), refs: x.refs, opts: opts, valid: true, written: x.written}
+	c := View{v: v, loc: x.loc.Key(k), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
 	if len(x.refs) > 0 {
 		c.path = structpath.NewStringKey(x.path, k)
 	}
@@ -114,7 +126,7 @@ func (x View) childKey(v reflect.Value, k string, opts option) View {
 }
 
 func (x View) childIndex(v reflect.Value, i int, opts option) View {
-	c := View{v: v, loc: x.loc.Index(i), refs: x.refs, opts: opts, valid: true, written: x.written}
+	c := View{v: v, loc: x.loc.Index(i), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
 	if len(x.refs) > 0 {
 		c.path = structpath.NewIndex(x.path, i)
 	}
