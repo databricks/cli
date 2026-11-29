@@ -870,6 +870,8 @@ anchored: &anchored
 chained:
   <<: [*anchored]
 empty:
+pinned:
+  c: &pin null
 targets:
   dev:
     merged:
@@ -888,6 +890,8 @@ targets:
 		{"under anchor", "anchored.c", "", false},
 		{"null parent", "empty.c", "", true},
 		{"alternative over inherited parent", "merged.nested.y", "targets.dev.merged.c", true},
+		{"anchored key over shared alternative", "pinned.c", "alias.c", false},
+		{"shared null parent", "pinned.c.x", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, sourceDocs{}.addsOnlyKey(file, tc.path, tc.altPath))

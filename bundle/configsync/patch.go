@@ -361,8 +361,9 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 // existing mapping, else through a null, else in ancestors it creates. A mapping shared
 // through an anchor or alias would change everything that shares it, and an ancestor
 // created next to a merge key ('<<: *anchor') that supplies it would hide every key
-// inherited under it. An unreadable file counts as changing nothing else, leaving the
-// outcome to the edit.
+// inherited under it. An add no path can take, such as one under a shared null, would
+// fail the edit and is reported as not. An unreadable file counts as changing nothing
+// else, leaving the outcome to the edit.
 func (d sourceDocs) addsOnlyKey(file, writePath, altWritePath string) bool {
 	doc := d.doc(file)
 	if doc == nil {
@@ -379,7 +380,7 @@ func (d sourceDocs) addsOnlyKey(file, writePath, altWritePath string) bool {
 		w := walkYAMLPath(doc.Content[0], path)
 		var t int
 		switch {
-		case w.stop == yamlFound, w.stop == yamlMissing && w.depth == path.Len()-1:
+		case w.stop == yamlFound && !hasAnchor(w.node), w.stop == yamlMissing && w.depth == path.Len()-1 && w.node.Kind == yaml.MappingNode:
 			t = 0
 		case w.stop == yamlNull && !w.shared:
 			t = 1
@@ -393,7 +394,7 @@ func (d sourceDocs) addsOnlyKey(file, writePath, altWritePath string) bool {
 		}
 	}
 	if landingPath == nil {
-		return true
+		return false
 	}
 	return !landing.shared && (tier < 2 || !mergeSupplies(landing.node, (*structpath.PathNode)(landingPath.AsSlice()[landing.depth])))
 }

@@ -14,7 +14,7 @@ Detected changes in 3 resource(s):
 Resource: resources.jobs.my_job
   job_clusters[job_cluster_key='derived'].new_cluster.autoscale: add
   job_clusters[job_cluster_key='derived'].new_cluster.num_workers: skip (the file does not write it where it is defined)
-  tasks[task_key='a_task'].timeout_seconds: skip (the file does not write it where it is defined)
+  tasks[task_key='a_task'].timeout_seconds: skip (the mapping it would be added to is shared or inherited through a YAML anchor)
   tasks[task_key='b_task'].depends_on[task_key='a_task']: skip (the file does not write it where it is defined)
   tasks[task_key='b_task'].depends_on[task_key='prep']: skip (the file does not write it where it is defined)
   tasks[task_key='b_task'].max_retries: skip (the file does not write it where it is defined)
@@ -23,7 +23,7 @@ Resource: resources.jobs.my_job
   tasks[task_key='b_task'].notebook_task.base_parameters['input_file_name']: add
   tasks[task_key='c_task'].depends_on[task_key='a_task']: skip (the file does not write it where it is defined)
   tasks[task_key='c_task'].depends_on[task_key='setup']: skip (the file does not write it where it is defined)
-  tasks[task_key='c_task'].notebook_task.base_parameters['added']: skip (the file does not write it where it is defined)
+  tasks[task_key='c_task'].notebook_task.base_parameters['added']: skip (the mapping it would be added to is shared or inherited through a YAML anchor)
   tasks[task_key='prep']: skip (the file does not write it where it is defined)
   tasks[task_key='setup']: remove
   timeout_seconds: add
