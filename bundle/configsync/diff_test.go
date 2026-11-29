@@ -157,6 +157,24 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			}},
 		},
 		{
+			name:        "job cluster added in the UI keeps only what the user set",
+			resourceKey: "resources.jobs.my_job",
+			path:        "job_clusters[job_cluster_key='shared']",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"job_cluster_key": "shared",
+				"new_cluster": map[string]any{
+					"spark_version":       "16.4.x-scala2.12",
+					"enable_elastic_disk": true,
+					"data_security_mode":  "SINGLE_USER",
+					"single_user_name":    "user@example.com",
+				},
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
+				"job_cluster_key": "shared",
+				"new_cluster":     map[string]any{"spark_version": "16.4.x-scala2.12"},
+			}},
+		},
+		{
 			name:        "for_each task and pipeline task added in the UI",
 			resourceKey: "resources.jobs.my_job",
 			path:        "tasks[task_key='loop']",

@@ -7,7 +7,10 @@ import (
 
 type skipAlways struct{}
 
-var alwaysSkip = skipAlways{}
+var (
+	alwaysSkip            = skipAlways{}
+	noAlertForSkippedRuns = map[string]any{"no_alert_for_skipped_runs": false}
+)
 
 // serverSideDefaults lists the fields config-remote-sync never writes back that the
 // resource configs in bundle/direct/dresources/configs do not cover, because a rule there
@@ -32,6 +35,13 @@ var serverSideDefaults = map[string]any{
 	// published is a state-only field: DoRead derives it from the publish lifecycle, and
 	// deploy republishes when it reads false.
 	"resources.dashboards.*.published": alwaysSkip,
+
+	// Jobs API defaults. Unlike the empty and zero values in jobs.yml, the deploy planner
+	// does not treat these as empty, so a rule there would stop deploy from reporting them.
+	"resources.jobs.*.performance_target":                              "PERFORMANCE_OPTIMIZED",
+	"resources.jobs.*.email_notifications":                             noAlertForSkippedRuns,
+	"resources.jobs.*.tasks[*].email_notifications":                    noAlertForSkippedRuns,
+	"resources.jobs.*.tasks[*].for_each_task.task.email_notifications": noAlertForSkippedRuns,
 
 	// The backend fills in a user name. No value can be pinned in a backend default, so a
 	// rule could not leave it out of a cluster added in the UI.

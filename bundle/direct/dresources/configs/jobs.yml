@@ -130,19 +130,17 @@ backend_defaults:
   - field: timeout_seconds
     values: [0]
   - field: email_notifications
-    values: [{}, {no_alert_for_skipped_runs: false}]
+    values: [{}]
   - field: webhook_notifications
     values: [{}]
-  - field: performance_target
-    values: ["PERFORMANCE_OPTIMIZED"]
   - field: tasks[*].timeout_seconds
     values: [0]
   - field: tasks[*].for_each_task.task.timeout_seconds
     values: [0]
   - field: tasks[*].email_notifications
-    values: [{}, {no_alert_for_skipped_runs: false}]
+    values: [{}]
   - field: tasks[*].for_each_task.task.email_notifications
-    values: [{}, {no_alert_for_skipped_runs: false}]
+    values: [{}]
   - field: tasks[*].webhook_notifications
     values: [{}]
   - field: tasks[*].for_each_task.task.webhook_notifications
