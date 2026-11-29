@@ -7,8 +7,3 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Validation OK!
-
->>> [CLI] bundle validate -o json | gron.py | grep variables.payload
-json.variables.payload.default.created = "2020-01-02";
-json.variables.payload.type = "complex";
-json.variables.payload.value.created = "2020-01-02";

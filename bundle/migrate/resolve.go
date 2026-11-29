@@ -6,10 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 )
 
 // evaluateTemplate evaluates a template string like "${resources.pipelines.bar.cluster[0].label}"
@@ -18,7 +17,7 @@ import (
 // returned only after every reference was checked, so an invalid reference later in the template
 // is reported instead.
 func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNull bool, err error) {
-	ref, ok := dynvar.NewRef(dyn.V(template))
+	ref, ok := structvar.NewRef(template)
 	if !ok {
 		return template, false, nil
 	}

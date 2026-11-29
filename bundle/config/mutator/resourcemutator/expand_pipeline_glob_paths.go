@@ -5,7 +5,8 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"strings"
+
+	"github.com/databricks/cli/libs/structs/structpath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/libraries"
@@ -103,24 +104,35 @@ func (m *expandPipelineGlobPaths) Apply(ctx context.Context, b *bundle.Bundle) d
 	var diags diag.Diagnostics
 
 	// Visit each pipeline's "libraries" field and expand any glob patterns.
-	// Sorted so that warnings come in a stable order.
-	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.Pipelines)) {
-		pipeline := b.Config.Resources.Pipelines[key]
+	for name, pipeline := range b.Config.Resources.Pipelines {
 		if len(pipeline.Libraries) == 0 {
 			continue
 		}
 
 		var expanded []pipelines.PipelineLibrary
+		// origin[i] is the index of the library that expanded[i] comes from.
+		var origin []int
 		for i, lib := range pipeline.Libraries {
-			libPath := structpath.NewPath(nil, "resources", "pipelines", key, "libraries", i)
-			libs, libDiags, err := m.expandLibrary(ctx, b, libPath, lib)
-			diags = diags.Extend(libDiags)
+			libs, err := m.expandLibrary(ctx, b.BundleRootPath, lib)
 			if err != nil {
 				return diags.Extend(diag.FromErr(err))
 			}
 			expanded = append(expanded, libs...)
+			for range libs {
+				origin = append(origin, i)
+			}
 		}
 		pipeline.Libraries = expanded
+
+		// An expanded library has the locations of the library it comes from, e.g. the
+		// location of the glob. A library never moves to a lower index, so going from the
+		// last one down copies from locations that are not overwritten yet.
+		libraries := structpath.NewPath(nil, "resources", "pipelines", name, "libraries")
+		for i, o := range slices.Backward(origin) {
+			if o != i {
+				b.Config.CopyMetadataAt(structpath.NewIndex(libraries, o), structpath.NewIndex(libraries, i))
+			}
+		}
 	}
 
 	return diags
