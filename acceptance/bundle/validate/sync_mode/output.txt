@@ -130,3 +130,17 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/immutable_file_path
 
 Found 1 error
+
+=== target immutable_default_file_path
+
+>>> [CLI] bundle validate -t immutable_default_file_path
+Error: workspace.file_path cannot be configured when workspace.sync_mode is immutable
+  in databricks.yml:55:18
+
+Name: test-bundle
+Target: immutable_default_file_path
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/immutable_default_file_path
+
+Found 1 error
