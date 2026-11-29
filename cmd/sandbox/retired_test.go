@@ -18,11 +18,11 @@ func TestRetiredCommandsReturnMigrationErrorsWithoutConfiguration(t *testing.T) 
 		args []string
 		want []string
 	}{
-		{"register", []string{"register"}, []string{"sandbox register has been retired", "databricks sandbox ssh <sandbox>", "databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE"}},
-		{"register name flag", []string{"register", "--name", "laptop"}, []string{"sandbox register has been retired"}},
-		{"register equals flag", []string{"register", "--name=laptop"}, []string{"sandbox register has been retired"}},
-		{"register help", []string{"register", "--help"}, []string{"sandbox register has been retired"}},
-		{"register extra arguments", []string{"register", "old-argument", "--unknown"}, []string{"sandbox register has been retired"}},
+		{"register", []string{"register"}, []string{"sandbox register command has been retired, and is no longer required for sandbox SSH connection.", "databricks sandbox ssh <sandbox>", "databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE"}},
+		{"register name flag", []string{"register", "--name", "laptop"}, []string{"sandbox register command has been retired, and is no longer required for sandbox SSH connection."}},
+		{"register equals flag", []string{"register", "--name=laptop"}, []string{"sandbox register command has been retired, and is no longer required for sandbox SSH connection."}},
+		{"register help", []string{"register", "--help"}, []string{"sandbox register command has been retired, and is no longer required for sandbox SSH connection."}},
+		{"register extra arguments", []string{"register", "old-argument", "--unknown"}, []string{"sandbox register command has been retired, and is no longer required for sandbox SSH connection."}},
 		{"ssh-key", []string{"ssh-key"}, []string{"sandbox ssh-key list/delete have been retired"}},
 		{"ssh-key list json", []string{"ssh-key", "list", "--json"}, []string{"databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE"}},
 		{"ssh-key delete", []string{"ssh-key", "delete", "old-key-hash"}, []string{"databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE", "selected existing key"}},
@@ -46,7 +46,7 @@ func TestRetiredCommandsReturnMigrationErrorsWithoutConfiguration(t *testing.T) 
 			for _, text := range tc.want {
 				assert.ErrorContains(t, err, text)
 			}
-			assert.ErrorContains(t, err, "No SSH keys, configuration, or server registrations were changed")
+			assert.NotContains(t, err.Error(), "No SSH keys, configuration, or server registrations were changed")
 			entries, readErr := os.ReadDir(homeDir)
 			require.NoError(t, readErr)
 			assert.Empty(t, entries)
