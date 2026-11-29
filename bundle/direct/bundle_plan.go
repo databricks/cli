@@ -270,8 +270,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 					return false
 				}
 				if message != "" {
-					logdiag.LogDiag(ctx, diag.Warningf("%s: %s, so no delete is sent for it, and %s is dropped from the deployment state. %s",
-						resourceKey, message, resourceKey, otherObjectDeleteAdvice)[0])
+					logdiag.LogDiag(ctx, diag.Warningf("%s: %s, so no delete is sent for it, and its entry is dropped from the deployment state. %s",
+						resourceKey, message, otherObjectDeleteAdvice)[0])
 					entry.Gone = true
 					remoteState = nil
 				}
@@ -900,8 +900,8 @@ func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) boo
 }
 
 // otherInternalID returns the internal ID of remote, read at the recorded ID, if it is another
-// object than the one savedState records: ours was renamed away and another one created under its
-// old name. It is "" when the resource is ours, or when either side has no internal ID to compare.
+// object than the one savedState records: someone else's, created under the name ours had after
+// ours was renamed away, or ours deleted and created again outside the bundle. It is "" when the resource is ours, or when either side has no internal ID to compare.
 func otherInternalID(adapter *dresources.Adapter, savedState, remote any) (string, error) {
 	if !adapter.HasInternalID() || remote == nil {
 		return "", nil
@@ -936,8 +936,9 @@ func otherObjectMessage(adapter *dresources.Adapter, id string, savedState any, 
 const otherObjectDeployAdvice = "If the bundle's was renamed outside the bundle, set its name in the config to the new one. If this object is the bundle's (deleted and created again outside the bundle), run 'bundle deployment unbind' and then 'bundle deployment bind' to manage it again."
 
 // otherObjectDeleteAdvice follows otherObjectMessage for a resource being deleted: its state entry
-// is dropped, and it may no longer be in the config, so binding it is not an option.
-const otherObjectDeleteAdvice = "If it is the bundle's (deleted and created again outside the bundle), delete it outside the bundle."
+// is dropped, and it may no longer be in the config, so binding it is not an option. The bundle's
+// own, if renamed outside the bundle, is not looked for, so the user has to delete it.
+const otherObjectDeleteAdvice = "If the bundle's was renamed outside the bundle, it is left in place under its new name: delete it outside the bundle. If this object is the bundle's (deleted and created again outside the bundle), delete it outside the bundle."
 
 // otherObjectAtRecordedID returns, for a resource to be deleted, what otherObjectMessage says when
 // remote, read at its recorded ID id, is another object than the one the state records; "" when it
