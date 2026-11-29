@@ -317,17 +317,33 @@ func TestSchemaLoadFSRejectsNullPropertySchema(t *testing.T) {
 	}{
 		{`{"properties": {"p": null}}`, "schema for property p is null"},
 		{`{"properties": {"p": {"type": "integer", "default": 1}, "q": null}}`, "schema for property q is null"},
-		{`{"properties": {"o": {"properties": {"p": null}}}}`, "schema for property o.p is null"},
-		{`{"properties": {"a": {"items": {"properties": {"p": null}}}}}`, "schema for property a.items.p is null"},
 		{`{"anyOf": [{}, {"properties": {"p": null}}]}`, "schema for property anyOf[1].p is null"},
-		{`{"oneOf": [{"properties": {"p": null}}]}`, "schema for property oneOf[0].p is null"},
+		{`{"anyOf": [{"anyOf": [{"properties": {"p": null}}]}]}`, "schema for property anyOf[0].anyOf[0].p is null"},
 		{`{"properties": {"b": {"type": "string", "default": "x", "skip_prompt_if": {"properties": {"a": null}}}}}`, "schema for property b.skip_prompt_if.a is null"},
+		{`{"properties": {"b": {"type": "string", "default": "x", "skip_prompt_if": {"anyOf": [{"properties": {"a": null}}]}}}}`, "schema for property b.skip_prompt_if.anyOf[0].a is null"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.schema, func(t *testing.T) {
 			fsys := fstest.MapFS{"schema.json": {Data: []byte(tc.schema)}}
 			_, err := LoadFS(fsys, "schema.json")
 			assert.EqualError(t, err, tc.err)
+		})
+	}
+}
+
+// Nothing reads these schemas, so templates that have a null in them load as before.
+func TestSchemaLoadFSAcceptsNullPropertySchemaInUnreadSchemas(t *testing.T) {
+	tests := []string{
+		`{"properties": {"o": {"type": "string", "properties": {"p": null}}}}`,
+		`{"properties": {"a": {"type": "string", "items": {"properties": {"p": null}}}}}`,
+		`{"oneOf": [{"properties": {"p": null}}]}`,
+		`{"anyOf": [{"properties": {"o": {"skip_prompt_if": {"properties": {"p": null}}}}}]}`,
+	}
+	for _, schema := range tests {
+		t.Run(schema, func(t *testing.T) {
+			fsys := fstest.MapFS{"schema.json": {Data: []byte(schema)}}
+			_, err := LoadFS(fsys, "schema.json")
+			assert.NoError(t, err)
 		})
 	}
 }

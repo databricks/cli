@@ -318,39 +318,39 @@ func (s *Schema) validate() error {
 	return nil
 }
 
-// json.Unmarshal stores a property written as `"p": null` as a nil *Schema,
-// which the loader and the validators dereference.
-func validateNoNullPropertySchemas(s *Schema, prefix string) error {
+// json.Unmarshal stores a property written as `"p": null` as a nil *Schema.
+// Reject it where the loader and the template code dereference it: the root
+// schema and each top-level property's skip_prompt_if, both validated as
+// instances. Nested properties, items and oneOf are never read, so a null
+// there is left alone and such templates keep loading.
+func validateNoNullPropertySchemas(s *Schema) error {
+	err := validateNoNullInstanceSchemas(s, "")
+	if err != nil {
+		return err
+	}
 	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
-		property := s.Properties[name]
-		if property == nil {
+		skip := s.Properties[name].SkipPromptIf
+		if skip == nil {
+			continue
+		}
+		err := validateNoNullInstanceSchemas(skip, name+".skip_prompt_if.")
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateNoNullInstanceSchemas covers what ValidateInstance dereferences:
+// the schemas in s.Properties and, recursively, the branches of s.AnyOf.
+func validateNoNullInstanceSchemas(s *Schema, prefix string) error {
+	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
+		if s.Properties[name] == nil {
 			return fmt.Errorf("schema for property %s%s is null", prefix, name)
-		}
-		err := validateNoNullPropertySchemas(property, prefix+name+".")
-		if err != nil {
-			return err
-		}
-	}
-	if s.Items != nil {
-		err := validateNoNullPropertySchemas(s.Items, prefix+"items.")
-		if err != nil {
-			return err
-		}
-	}
-	if s.SkipPromptIf != nil {
-		err := validateNoNullPropertySchemas(s.SkipPromptIf, prefix+"skip_prompt_if.")
-		if err != nil {
-			return err
 		}
 	}
 	for i := range s.AnyOf {
-		err := validateNoNullPropertySchemas(&s.AnyOf[i], fmt.Sprintf("%sanyOf[%d].", prefix, i))
-		if err != nil {
-			return err
-		}
-	}
-	for i := range s.OneOf {
-		err := validateNoNullPropertySchemas(&s.OneOf[i], fmt.Sprintf("%soneOf[%d].", prefix, i))
+		err := validateNoNullInstanceSchemas(&s.AnyOf[i], fmt.Sprintf("%sanyOf[%d].", prefix, i))
 		if err != nil {
 			return err
 		}
@@ -373,7 +373,7 @@ func LoadFS(fsys fs.FS, path string) (*Schema, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = validateNoNullPropertySchemas(schema, "")
+	err = validateNoNullPropertySchemas(schema)
 	if err != nil {
 		return nil, err
 	}
