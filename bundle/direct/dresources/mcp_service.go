@@ -115,7 +115,7 @@ func (*ResourceMcpService) IDFromState(config *resources.McpServiceConfig) strin
 func (r *ResourceMcpService) Creation(ctx context.Context, id string, _ *resources.McpServiceConfig) (Creation, error) {
 	found, err := r.client.AiGateway.GetMcpService(ctx, catalog.GetMcpServiceRequest{Name: mcpServiceNamePrefix + id})
 	if err != nil {
-		return Creation{}, err
+		return unknownCreation, err
 	}
 	return Creation{Time: sdkTime(found.CreateTime), By: ""}, nil
 }
