@@ -501,8 +501,8 @@ func preserveBlankLines(content []byte) []byte {
 				keepsTabLines = false
 				keepsTrailingLines = strings.Contains(m[2], "+")
 				contentIndent = -1
-				if i := strings.IndexAny(m[2], "123456789"); i >= 0 {
-					contentIndent = blockScalarIndent + int(m[2][i]-'0')
+				if d := strings.IndexAny(m[2], "123456789"); d >= 0 {
+					contentIndent = blockScalarIndent + int(m[2][d]-'0')
 				}
 			}
 		}

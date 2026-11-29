@@ -48,6 +48,9 @@ Resource: resources.jobs.my_job
 json.resources.jobs.my_job.description = "line one\n  \nline three\n";
 json.resources.jobs.my_job.job_clusters[0].new_cluster.spark_env_vars.BANNER = "line one\n    \nline three";
 
+>>> grep description: databricks.yml
+      description: |
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job

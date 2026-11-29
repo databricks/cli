@@ -33,3 +33,4 @@ PY
 
 trace $CLI bundle config-remote-sync --save
 trace $CLI bundle validate -o json | gron.py | grep -E 'BANNER|description'
+trace grep 'description:' databricks.yml
