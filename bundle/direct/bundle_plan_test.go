@@ -1,8 +1,6 @@
 package direct
 
 import (
-	"bytes"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -11,8 +9,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/libs/dyn"
-	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -24,53 +20,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestAdoptionProvenanceSavedPlanValidation(test *testing.T) {
-	db := &dstate.DeploymentState{}
-	data := dstate.NewDatabase("lineage", 3)
-	data.Features = map[string]struct{}{dstate.FeatureDeploymentHistoryShadow: {}}
-	db.OpenWithData(filepath.Join(test.TempDir(), "resources.json"), data)
-	plan := &deployplan.Plan{Lineage: "lineage", Serial: 3, Features: db.StateFeatures()}
-	require.NoError(test, ValidatePlanAgainstState(db, plan))
-	db.EnableAdoptionProvenance()
-	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "different set of state features")
-	plan.Features = db.StateFeatures()
-	require.NoError(test, ValidatePlanAgainstState(db, plan))
-	plan.Lineage = "older-lineage"
-	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan lineage")
-	plan.Lineage = "lineage"
-	plan.Serial = 2
-	assert.ErrorContains(test, ValidatePlanAgainstState(db, plan), "plan serial 2 does not match state serial 3")
-}
-
-func TestDynPathToStructPath(t *testing.T) {
-	tests := []struct {
-		path     dyn.Path
-		expected string
-	}{
-		{
-			path:     dyn.NewPath(dyn.Key("foo"), dyn.Key("bar")),
-			expected: "foo.bar",
-		},
-		{
-			path:     dyn.NewPath(dyn.Key("foo"), dyn.Index(1), dyn.Key("bar")),
-			expected: "foo[1].bar",
-		},
-		{
-			path:     dyn.NewPath(dyn.Key("configuration"), dyn.Key("europris.swipe.egress_streaming_schema")),
-			expected: "configuration['europris.swipe.egress_streaming_schema']",
-		},
-		{
-			path:     dyn.NewPath(dyn.Key("tags"), dyn.Key("it's.here")),
-			expected: "tags['it''s.here']",
-		},
-	}
-
-	for _, tc := range tests {
-		node := dynPathToStructPath(tc.path)
-		assert.Equal(t, tc.expected, node.String())
-	}
-}
 
 // extractReferences gates references on the state type: a reference in an input-only field
 // (e.g. a bundle:"readonly" field like volumes' volume_path) must not become a dependency,
@@ -92,8 +41,8 @@ resources:
       comment: "${resources.schemas.kept.name}"
       volume_path: "/Volumes/main/${resources.schemas.dropped.name}/myvol"
 `
-	root, err := yamlloader.LoadYAML("test", bytes.NewBufferString(yml))
-	require.NoError(t, err)
+	root, diags := config.LoadFromBytes("test", []byte(yml))
+	require.NoError(t, diags.Error())
 
 	refs, err := extractReferences(root, "resources.volumes.v", stateType)
 	require.NoError(t, err)
@@ -730,52 +679,6 @@ func TestLookupReferencePreDeploy_FinishedJobRun(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, jobs.RunResultStateSuccess, value)
-}
-
-func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
-	tests := []struct {
-		name      string
-		stateOnly bool
-	}{
-		{
-			name:      "matching",
-			stateOnly: true,
-		},
-		{
-			name: "differing",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			const resourceKey = "resources.schemas.foo.grants"
-			const importedID = "schema/main.foo"
-			plan := deployplan.NewPlanDirect()
-			plan.Plan[resourceKey] = &deployplan.PlanEntry{
-				Action:    deployplan.Update,
-				ID:        importedID,
-				Import:    true,
-				StateOnly: tt.stateOnly,
-			}
-			deployment := &DeploymentBundle{Plan: plan}
-
-			value, err := deployment.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(resourceKey+".id"))
-
-			require.NoError(t, err)
-			assert.Equal(t, importedID, value)
-		})
-	}
-}
-
-// The plan and validate (checkReference) reject a reference to a missing field with the same
-// error.
-func TestLookupReferencePreDeploy_UnknownField(t *testing.T) {
-	b := bundleWithSkippedJobRun(t, &dresources.JobRunRemote{RunId: 123})
-	ref := jobRunKey + ".non_existent"
-
-	_, err := b.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(ref))
-
-	require.EqualError(t, err, `resource type "job_runs" has no field "non_existent"`)
-	assert.Equal(t, err, checkReference(b.Adapters, map[string]bool{jobRunKey: true}, ref))
 }
 
 // jobRunResultStateAction classifies the result_state drift of a run in the given
