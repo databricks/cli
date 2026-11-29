@@ -36,7 +36,7 @@ type Template struct {
 type Lookup func(path *structpath.PathNode) (View, error)
 
 // Resolve resolves the references in templates (keyed by path; the keys appear in
-// cycle errors) using lookup, with the semantics of dynvar.Resolve: a referenced value
+// cycle errors) using lookup, with these semantics: a referenced value
 // that is a reference itself is resolved first, cycles are an error, a pure reference
 // is replaced by the referenced value (with the location of the reference), and other
 // references are interpolated into the string. It returns the views of the resolved
