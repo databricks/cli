@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go"
@@ -27,77 +26,34 @@ func (r *ResourceDatabaseCatalog) DoRead(ctx context.Context, id string) (*datab
 }
 
 func (r *ResourceDatabaseCatalog) DoCreate(ctx context.Context, config *database.DatabaseCatalog) (string, *database.DatabaseCatalog, error) {
-	create := func(ctx context.Context) (*foundDatabaseCatalog, error) {
-		result, err := r.client.Database.CreateDatabaseCatalog(ctx, database.CreateDatabaseCatalogRequest{
-			Catalog: *config,
-		})
-		if err != nil {
-			return nil, err
-		}
-		return &foundDatabaseCatalog{catalog: result, createdAt: 0}, nil
-	}
-	start := time.Now()
-	found, err := create(ctx)
+	result, err := r.client.Database.CreateDatabaseCatalog(ctx, database.CreateDatabaseCatalogRequest{
+		Catalog: *config,
+	})
 	if err != nil {
-		found, err = r.recoverFailedCreate(ctx, config.Name, start, create, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
-	return found.catalog.Name, nil, nil
+	return result.Name, nil, nil
 }
 
-// foundDatabaseCatalog is a database catalog with the create time of the Unity Catalog catalog it
-// registers, which the Database API does not return. createdAt is only set on a catalog that the
-// lookup after a failed create found.
-type foundDatabaseCatalog struct {
-	catalog   *database.DatabaseCatalog
-	createdAt int64
+// IDFromState returns the name, which is the ID and unique in the metastore. Creates are answered
+// with 504 DEADLINE_EXCEEDED now and then (observed on Azure, 2026-11), and the request may have
+// created the catalog anyway; the name lets the framework find it.
+func (*ResourceDatabaseCatalog) IDFromState(config *database.DatabaseCatalog) string {
+	return config.Name
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate. Catalog creates
-// are answered with 504 DEADLINE_EXCEEDED now and then (observed on Azure, 2026-11), and the
-// request may have created the catalog anyway. The catalog name is unique in the metastore, so it
-// names the catalog to look up.
-func (r *ResourceDatabaseCatalog) recoverFailedCreate(ctx context.Context, name string, start time.Time, create func(context.Context) (*foundDatabaseCatalog, error), createErr error) (*foundDatabaseCatalog, error) {
-	return recoverCreate(ctx, createRecovery[foundDatabaseCatalog, *foundDatabaseCatalog]{
-		name:  "database catalog " + name,
-		start: start,
-		get: func(ctx context.Context) (*foundDatabaseCatalog, error) {
-			dbCatalog, err := r.client.Database.GetDatabaseCatalogByName(ctx, name)
-			if err != nil {
-				return nil, err
-			}
-			createdAt, _, err := onlineCatalogCreation(ctx, r.client, name)
-			if err != nil {
-				return nil, err
-			}
-			return &foundDatabaseCatalog{catalog: dbCatalog, createdAt: createdAt}, nil
-		},
-		createTime:    func(found *foundDatabaseCatalog) (time.Time, bool) { return unixMilliTime(found.createdAt) },
-		alreadyExists: isAlreadyExists,
-		// The creator is not checked yet, unlike for postgres catalogs: a cloud test has not
-		// confirmed that the Unity Catalog catalog names the deployer for database catalogs.
-		createdByCaller: nil,
-		use:             useFound[foundDatabaseCatalog],
-		create:          repeatCreate(create),
-	}, createErr)
-}
-
-// onlineCatalogCreation returns the create time (Unix milliseconds) and creator of the Unity
-// Catalog catalog name, which a database or postgres catalog registers; their own APIs return
-// neither. A missing Unity Catalog catalog gives zero values: the online catalog exists, so
-// repeating the create would only fail, and without a create time recoverCreate reports that it is
+// Creation reads the create time of the Unity Catalog catalog the database catalog registers: the
+// database catalog's own read response has none. Without that catalog, the database catalog is
 // not known to be ours.
-func onlineCatalogCreation(ctx context.Context, client *databricks.WorkspaceClient, name string) (int64, string, error) {
-	ucCatalog, err := client.Catalogs.GetByName(ctx, name)
+func (r *ResourceDatabaseCatalog) Creation(ctx context.Context, id string, _ *database.DatabaseCatalog) (Creation, error) {
+	ucCatalog, err := r.client.Catalogs.GetByName(ctx, id)
 	if apierr.IsMissing(err) {
-		return 0, "", nil
+		return Creation{}, nil
 	}
 	if err != nil {
-		return 0, "", err
+		return Creation{}, err
 	}
-	return ucCatalog.CreatedAt, ucCatalog.CreatedBy, nil
+	return Creation{Time: unixMilliTime(ucCatalog.CreatedAt), By: ""}, nil
 }
 
 func (r *ResourceDatabaseCatalog) DoDelete(ctx context.Context, id string, _ *database.DatabaseCatalog) error {

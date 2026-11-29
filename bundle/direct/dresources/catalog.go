@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -67,43 +66,49 @@ func (r *ResourceCatalog) DoRead(ctx context.Context, id string) (*catalog.Catal
 }
 
 func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (string, *catalog.CatalogInfo, error) {
-	create := func(ctx context.Context) (*catalog.CatalogInfo, error) {
-		return r.client.Catalogs.Create(ctx, config.CreateCatalog)
-	}
-	start := time.Now()
-	response, err := create(ctx)
+	response, err := r.client.Catalogs.Create(ctx, config.CreateCatalog)
 	if err != nil {
-		// The name is chosen by the bundle and unique in the metastore.
-		response, err = recoverCreate(ctx, createRecovery[catalog.CatalogInfo, *catalog.CatalogInfo]{
-			name:  "catalog " + config.Name,
-			start: start,
-			get: func(ctx context.Context) (*catalog.CatalogInfo, error) {
-				return r.client.Catalogs.GetByName(ctx, config.Name)
-			},
-			createTime:    func(found *catalog.CatalogInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.CatalogInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.CatalogInfo],
-			create: repeatCreate(create),
-		}, err)
-	}
-	if err != nil || response == nil {
 		return "", nil, err
 	}
 	if config.IsolationMode == "" {
 		return response.Name, response, nil
 	}
+	response, err = r.setIsolationMode(ctx, response.Name, config.IsolationMode)
+	if err != nil {
+		return "", nil, err
+	}
+	return response.Name, response, nil
+}
 
-	// UC only accepts isolation_mode on update, so a configured value takes a second call.
-	response, err = r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
+// IDFromState returns the name, which is the ID and unique in the metastore.
+func (*ResourceCatalog) IDFromState(config *CatalogState) string {
+	return config.Name
+}
+
+// Creation reads the create time and creator from the catalog.
+func (*ResourceCatalog) Creation(_ context.Context, _ string, remote *catalog.CatalogInfo) (Creation, error) {
+	return Creation{Time: unixMilliTime(remote.CreatedAt), By: remote.CreatedBy}, nil
+}
+
+// UseFound sets isolation_mode on a catalog found after a failed create request, as DoCreate does
+// after its create request.
+func (r *ResourceCatalog) UseFound(ctx context.Context, id string, config *CatalogState, _ *catalog.CatalogInfo) (*catalog.CatalogInfo, error) {
+	if config.IsolationMode == "" {
+		return nil, nil
+	}
+	return r.setIsolationMode(ctx, id, config.IsolationMode)
+}
+
+// setIsolationMode sets isolation_mode on a new catalog: UC only accepts it on update, so a
+// configured value takes a second call.
+func (r *ResourceCatalog) setIsolationMode(ctx context.Context, name string, mode catalog.CatalogIsolationMode) (*catalog.CatalogInfo, error) {
+	response, err := r.client.Catalogs.Update(ctx, catalog.UpdateCatalog{
 		Comment:                      "",
 		CustomMaxRetentionHours:      0,
 		EnablePredictiveOptimization: "",
-		IsolationMode:                config.IsolationMode,
+		IsolationMode:                mode,
 		ManagedEncryptionSettings:    nil,
-		Name:                         response.Name,
+		Name:                         name,
 		NewName:                      "",
 		Options:                      nil,
 		Owner:                        "",
@@ -113,9 +118,9 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 	if err != nil {
 		// The catalog exists but is not in state, so the next deploy fails with "already
 		// exists"; name the cause here since the caller only knows a create failed.
-		return "", nil, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", config.Name, err)
+		return nil, fmt.Errorf("catalog %s was created but setting isolation_mode failed: %w", name, err)
 	}
-	return response.Name, response, nil
+	return response, nil
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.

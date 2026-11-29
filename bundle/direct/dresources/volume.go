@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/log"
@@ -64,33 +63,17 @@ func (r *ResourceVolume) DoRead(ctx context.Context, id string) (*catalog.Volume
 }
 
 func (r *ResourceVolume) DoCreate(ctx context.Context, config *VolumeState) (string, *catalog.VolumeInfo, error) {
-	create := func(ctx context.Context) (*catalog.VolumeInfo, error) {
-		return r.client.Volumes.Create(ctx, config.CreateVolumeRequestContent)
-	}
-	start := time.Now()
-	response, err := create(ctx)
+	response, err := r.client.Volumes.Create(ctx, config.CreateVolumeRequestContent)
 	if err != nil {
-		// The full name is chosen by the bundle and unique in the metastore.
-		fullName := config.CatalogName + "." + config.SchemaName + "." + config.Name
-		response, err = recoverCreate(ctx, createRecovery[catalog.VolumeInfo, *catalog.VolumeInfo]{
-			name:  "volume " + fullName,
-			start: start,
-			get: func(ctx context.Context) (*catalog.VolumeInfo, error) {
-				return r.client.Volumes.ReadByName(ctx, fullName)
-			},
-			createTime:    func(found *catalog.VolumeInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.VolumeInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.VolumeInfo],
-			create: repeatCreate(create),
-		}, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
 	return response.FullName, response, nil
+}
+
+// Creation reads the create time and creator from the volume; its full name is unique in the
+// metastore.
+func (*ResourceVolume) Creation(_ context.Context, _ string, remote *catalog.VolumeInfo) (Creation, error) {
+	return Creation{Time: unixMilliTime(remote.CreatedAt), By: remote.CreatedBy}, nil
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.

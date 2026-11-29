@@ -76,6 +76,12 @@ type IResource interface {
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.
 	// If remote state is available as part of the operation, return it; otherwise return nil.
+	// With IDFromState, the framework records the resource under IDFromState(newState) instead of the returned id.
+	//
+	// When the create request's outcome is unknown, the framework may find the resource it created instead (see
+	// Creation), and what DoCreate does after the request does not run; UseFound does it for a found resource.
+	// If the create is idempotent (a PUT, or a set of the desired value), wrap the error with retrySafe(err):
+	// the framework then repeats the request instead.
 	// Example: func (r *ResourceVolume) DoCreate(ctx context.Context, newState *VolumeState) (string, *catalog.VolumeInfo, error)
 	DoCreate(ctx context.Context, newState any) (id string, remoteState any, e error)
 
@@ -94,7 +100,8 @@ type IResource interface {
 	// Example: func (r *ResourceCatalog) DoUpdateWithID(ctx context.Context, id string, newState *catalog.CreateCatalog, entry *PlanEntry) (string, *catalog.CatalogInfo, error)
 	DoUpdateWithID(ctx context.Context, id string, newState any, entry *PlanEntry) (newID string, remoteState any, e error)
 
-	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
+	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. It runs for a resource
+	// the framework found after a create request with an unknown outcome too. Returns optionally updated remote state.
 	// TODO: wait status should be persisted in the state.
 	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
 
@@ -136,7 +143,32 @@ type IResource interface {
 	// is built from their own fields (a UC full name). With it, an update that changes the ID only to
 	// follow a parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
+	//
+	// It also names the resource a create request makes, which lets the framework find it when the request's
+	// outcome is unknown (see Creation). Return "" if the state does not name it (an id left to the backend).
 	IDFromState(state any) string
+
+	// [Optional] FindID looks up the ID of the resource a create of state makes, for a resource whose ID the
+	// backend assigns but whose name the bundle chooses and the API keeps unique (a dashboard's workspace path).
+	// Fails with a 404 if there is none. Resources with IDFromState do not need it.
+	// Example: func (r *ResourceDashboard) FindID(ctx context.Context, state *DashboardState) (string, error)
+	FindID(ctx context.Context, state any) (string, error)
+
+	// [Optional] Creation reports when, and by whom, the resource read as remoteState was created. With
+	// IDFromState or FindID, it lets the framework recover from a create request whose outcome is unknown
+	// (a timeout, a 5xx): the framework reads the resource and uses it if it was created after the request was
+	// first sent and, if Creation names the creator, by the deploying user; while it is missing, the framework
+	// repeats the request. Leave the creator empty unless the API reports it reliably (Unity Catalog's
+	// created_by). Without a create time, a found resource could predate the deploy, so do not implement it.
+	// Example: func (*ResourceSchema) Creation(_ context.Context, _ string, remote *catalog.SchemaInfo) (Creation, error)
+	Creation(ctx context.Context, id string, remoteState any) (Creation, error)
+
+	// [Optional] UseFound does for a resource the framework found after a create request with an unknown outcome
+	// (see Creation) what DoCreate does after its create request: a setting the API only accepts on update, a
+	// publish, a wait that DoCreate does on the create operation, which recovery does not have. Returns the remote
+	// state to use, or nil to use remoteState as read. Without it, the found resource is used as read.
+	// Example: func (r *ResourceCatalog) UseFound(ctx context.Context, id string, newState *CatalogState, remoteState *catalog.CatalogInfo) (*catalog.CatalogInfo, error)
+	UseFound(ctx context.Context, id string, newState, remoteState any) (any, error)
 }
 
 // Adapter wraps resource implementation, validates signatures and type consistency across methods
@@ -162,6 +194,9 @@ type Adapter struct {
 	overrideChangeDesc *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
+	findID             *calladapt.BoundCaller
+	creation           *calladapt.BoundCaller
+	useFound           *calladapt.BoundCaller
 
 	resourceConfig          *ResourceLifecycleConfig
 	generatedResourceConfig *ResourceLifecycleConfig
@@ -200,6 +235,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		isEmptyState:            nil,
 		doUpdate:                nil,
 		doUpdateWithID:          nil,
+		useFound:                nil,
 		waitAfterCreate:         nil,
 		stateBeforeWait:         nil,
 		stateWithoutApply:       nil,
@@ -208,6 +244,8 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		overrideChangeDesc:      nil,
 		isGone:                  nil,
 		idFromState:             nil,
+		findID:                  nil,
+		creation:                nil,
 		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
 		generatedResourceConfig: GetGeneratedResourceConfig(resourceType),
@@ -345,6 +383,21 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
+	a.findID, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "FindID")
+	if err != nil {
+		return err
+	}
+
+	a.creation, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "Creation")
+	if err != nil {
+		return err
+	}
+
+	a.useFound, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "UseFound")
+	if err != nil {
+		return err
+	}
+
 	keyedSlicesCall, err := calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "KeyedSlices")
 	if err != nil {
 		return err
@@ -437,6 +490,31 @@ func (a *Adapter) validate() error {
 
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
+	}
+
+	if a.findID != nil {
+		if a.idFromState != nil {
+			return errors.New("FindID is not needed with IDFromState")
+		}
+		validations = append(validations, "FindID state", a.findID.InTypes[1], stateType)
+	}
+
+	if a.creation != nil {
+		if a.idFromState == nil && a.findID == nil {
+			return errors.New("Creation requires IDFromState or FindID")
+		}
+		validations = append(validations, "Creation remoteState", a.creation.InTypes[2], remoteType)
+	}
+
+	if a.useFound != nil {
+		if a.creation == nil {
+			return errors.New("UseFound requires Creation")
+		}
+		validations = append(validations,
+			"UseFound newState", a.useFound.InTypes[2], stateType,
+			"UseFound remoteState", a.useFound.InTypes[3], remoteType,
+			"UseFound remoteState return", a.useFound.OutTypes[0], remoteType,
+		)
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
@@ -712,6 +790,22 @@ func (a *Adapter) DoUpdateWithID(ctx context.Context, oldID string, newState any
 	return id, remoteState, nil
 }
 
+// UseFound prepares a resource found after a create request with an unknown outcome; see
+// IResource.UseFound. Without UseFound, or if it returns no remote state, remoteState is used.
+func (a *Adapter) UseFound(ctx context.Context, id string, newState, remoteState any) (any, error) {
+	if a.useFound == nil {
+		return remoteState, nil
+	}
+	outs, err := a.useFound.Call(ctx, id, newState, remoteState)
+	if err != nil {
+		return nil, err
+	}
+	if used := normalizeNilPointer(outs[0]); used != nil {
+		return used, nil
+	}
+	return remoteState, nil
+}
+
 // WaitAfterCreate waits for the resource to become ready after creation.
 // If the resource doesn't implement this method, this is a no-op.
 // Returns the updated remoteState if available, otherwise returns nil
@@ -837,6 +931,24 @@ func (a *Adapter) IDFromState(state any) (string, error) {
 		return "", err
 	}
 	return outs[0].(string), nil
+}
+
+// FindID looks up the ID of the resource a create of state makes; see IResource.FindID.
+func (a *Adapter) FindID(ctx context.Context, state any) (string, error) {
+	outs, err := a.findID.Call(ctx, state)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
+}
+
+// Creation reports when and by whom the resource was created; see IResource.Creation.
+func (a *Adapter) Creation(ctx context.Context, id string, remoteState any) (Creation, error) {
+	outs, err := a.creation.Call(ctx, id, remoteState)
+	if err != nil {
+		return Creation{}, err
+	}
+	return outs[0].(Creation), nil
 }
 
 // InternalID returns the internal ID recorded in state (see InternalIDField).
