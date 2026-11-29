@@ -218,7 +218,9 @@ func (r *Root) InitializeVariables(vars []string) error {
 // Merge merges the other configurations into this one, in order.
 func (r *Root) Merge(others ...*Root) error {
 	for _, other := range others {
-		if err := r.MergeAt(nil, other.View()); err != nil {
+		// Files merge as written: a zero in a field that ForceSendFields cannot record
+		// (e.g. `root_path: ""`) replaces the value of an earlier file.
+		if err := r.MergeAt(nil, other.View().WrittenAll()); err != nil {
 			return err
 		}
 	}

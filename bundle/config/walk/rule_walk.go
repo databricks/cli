@@ -7,7 +7,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/structs/structinfo"
-	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
 // Possible optimizations, in the order to try them. The enum walk is 1.5x slower than
@@ -94,15 +93,6 @@ func Enums(root *config.Root, enum func(n *Node, s string, valid []string)) {
 	e.strct(rootInfo(), n, unsafe.Pointer(root))
 }
 
-// zeroIsValid lists the required fields (by struct type) whose zero value is a valid
-// value, so it is not reported as missing. Presence comes from ForceSendFields only, and
-// these structs have none to record an explicit zero value.
-var zeroIsValidType = reflect.TypeFor[jobs.JobParameterDefinition]()
-
-// zeroIsValidKey is the field of zeroIsValidType; an empty default is a common, valid
-// job parameter default.
-const zeroIsValidKey = "default"
-
 // strct walks the struct t at p, which is nil for a node without fields (a forced nil
 // value or a pure reference).
 func (e *ruleWalk) strct(t *structinfo.Type, n *Node, p unsafe.Pointer) {
@@ -113,13 +103,9 @@ func (e *ruleWalk) strct(t *structinfo.Type, n *Node, p unsafe.Pointer) {
 			}
 			return
 		}
-		skip := ""
-		if t.Typ == zeroIsValidType {
-			skip = zeroIsValidKey
-		}
 		for _, i := range t.Required {
 			f := &t.Fields[i]
-			if f.Key != skip && !e.present(t, n, p, f) {
+			if !e.present(t, n, p, f) {
 				e.missing(n, f.Key)
 			}
 		}
@@ -216,7 +202,8 @@ func (e *ruleWalk) field(t *structinfo.Type, n *Node, p unsafe.Pointer, op *stru
 			e.pop()
 		}
 	case op.Enum:
-		if s := *(*string)(fp); s != "" || t.ForcedOp(p, op) {
+		// A written "" of an enum without omitempty is sent, so it is checked too.
+		if s := *(*string)(fp); s != "" || t.ForcedOp(p, op) || writtenZero(n, &t.Fields[op.Idx]) {
 			c := e.child(n, t.Fields[op.Idx].Key)
 			e.enum(c, s, ft.Enum)
 			e.pop()
