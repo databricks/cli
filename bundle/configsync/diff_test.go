@@ -383,6 +383,25 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			}},
 		},
 		{
+			name:        "served entity changed while another is added keeps its input-only value",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": false},
+				},
+				Remote: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+				},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
+				map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium", "burst_scaling_enabled": false},
+			}},
+		},
+		{
 			name:        "volume storage_location the config does not set",
 			resourceKey: "resources.volumes.my_volume",
 			path:        "storage_location",

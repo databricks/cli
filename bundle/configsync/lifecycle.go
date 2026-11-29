@@ -130,26 +130,47 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 		}
 		return result
 	case []any:
-		// An element pairs with a config element that matches it apart from ignored fields, not
-		// with the one at its index, so adding or removing one does not move values across.
 		c, _ := config.([]any)
-		paired := make([]bool, len(c))
+		pairs := f.pairElements(path, r, c)
 		result := make([]any, len(r))
 		for i, elem := range r {
-			child := structpath.NewIndex(path, i)
-			stripped := stripFields(child, elem, f.isIgnored)
-			var configElem any
-			for j, ce := range c {
-				if !paired[j] && reflect.DeepEqual(stripFields(child, ce, f.isIgnored), stripped) {
-					paired[j], configElem = true, ce
-					break
-				}
-			}
-			result[i] = f.syncValue(child, elem, configElem)
+			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, pairs[i])
 		}
 		return result
 	}
 	return remote
+}
+
+// pairElements returns, for each remote element of the list at path, the config element it
+// stands for: one that matches it apart from ignored fields, else one with the same name. Pairing
+// by index would move config values to another element once one is added or removed.
+func (f *nestedFieldFilter) pairElements(path *structpath.PathNode, remote, config []any) []any {
+	pairs := make([]any, len(remote))
+	paired := make([]bool, len(config))
+	match := func(same func(i, j int) bool) {
+		for i := range remote {
+			if pairs[i] != nil {
+				continue
+			}
+			for j := range config {
+				if !paired[j] && same(i, j) {
+					pairs[i], paired[j] = config[j], true
+					break
+				}
+			}
+		}
+	}
+	match(func(i, j int) bool {
+		child := structpath.NewIndex(path, i)
+		return reflect.DeepEqual(stripFields(child, config[j], f.isIgnored), stripFields(child, remote[i], f.isIgnored))
+	})
+	match(func(i, j int) bool {
+		r, _ := remote[i].(map[string]any)
+		c, _ := config[j].(map[string]any)
+		name, ok := r["name"].(string)
+		return ok && name != "" && c["name"] == name
+	})
+	return pairs
 }
 
 func (f *nestedFieldFilter) isIgnored(path *structpath.PathNode, _ any) bool {
