@@ -1,0 +1,10 @@
+uv venv -q .venv
+uv pip install -q --python .venv/bin/python "$(cat requirements-latest.txt)"
+
+trace $CLI bundle validate -o json | jq .python
+
+cd src
+errcode trace $CLI bundle validate
+cd ..
+
+rm -fr .databricks __pycache__ .venv
