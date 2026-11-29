@@ -187,7 +187,7 @@ func (*ResourceModelServingEndpoint) IDFromState(config *serving.CreateServingEn
 // after a failed create request as it does for one the request created.
 func (*ResourceModelServingEndpoint) Creation(_ context.Context, _ string, remote *ModelServingEndpointRemote) (Creation, error) {
 	if remote.EndpointDetails == nil {
-		return Creation{}, nil
+		return unknownCreation, nil
 	}
 	return Creation{Time: unixMilliTime(remote.EndpointDetails.CreationTimestamp), By: ""}, nil
 }

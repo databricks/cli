@@ -121,7 +121,7 @@ func (*ResourceModelService) IDFromState(config *resources.ModelServiceConfig) s
 func (r *ResourceModelService) Creation(ctx context.Context, id string, _ *resources.ModelServiceConfig) (Creation, error) {
 	found, err := r.client.AiGateway.GetModelService(ctx, catalog.GetModelServiceRequest{Name: modelServiceNamePrefix + id})
 	if err != nil {
-		return Creation{}, err
+		return unknownCreation, err
 	}
 	return Creation{Time: sdkTime(found.CreateTime), By: ""}, nil
 }
