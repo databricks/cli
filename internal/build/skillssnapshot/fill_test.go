@@ -274,3 +274,35 @@ func TestRunWithoutSkipFillsSnapshot(t *testing.T) {
 		assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
 	}
 }
+
+func TestFillSnapshotRefusesFilesGoEmbedWouldDrop(t *testing.T) {
+	cases := map[string][2]string{
+		"go.mod":         {"examples/go.mod", "go.mod"},
+		"root go.mod":    {"go.mod", "go.mod"},
+		"vcs folder":     {"refs/.git/config", ".git"},
+		"bad characters": {"refs/a:b.md", "a:b.md"},
+	}
+	for name, c := range cases {
+		file, named := c[0], c[1]
+		t.Run(name, func(t *testing.T) {
+			files := releaseV12()
+			files["v1.2.0/skills/alpha/"+file] = "x"
+			files["v1.2.0/manifest.json"] = `{
+  "catalog_rules": "RULES.md",
+  "skills": {"alpha": {"files": ["SKILL.md", "` + file + `"]}}
+}`
+			newRelease(t, "v1.2.0", files)
+			dir := placeholderDir(t)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "marker"), []byte("keep"), 0o644))
+
+			_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
+			require.ErrorContains(t, err, "cannot be embedded")
+			require.ErrorContains(t, err, named)
+
+			assert.FileExists(t, filepath.Join(dir, "marker"))
+			entries, err := os.ReadDir(filepath.Dir(dir))
+			require.NoError(t, err)
+			require.Len(t, entries, 1, "no staging folder is left beside the snapshot")
+		})
+	}
+}

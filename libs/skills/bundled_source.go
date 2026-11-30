@@ -10,8 +10,8 @@ import (
 
 // bundledSnapshot is a skills release compiled into the binary. It is the
 // fallback for when the published release cannot be reached and nothing is
-// cached. The repo holds only an empty manifest; a later change fills the
-// snapshot when release binaries are built.
+// cached. The repo holds only an empty manifest; the release build fills
+// the snapshot with the latest skills release.
 //
 // The all: prefix embeds files whose names start with "." or "_" too. Without
 // it the compiler drops them silently, and a skill file such as

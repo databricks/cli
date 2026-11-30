@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/libs/skills"
+	"golang.org/x/mod/module"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -64,6 +66,11 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 		return "", err
 	}
 
+	// The readback below uses os.DirFS, which sees files go:embed would drop.
+	if err := checkEmbeddable(stage); err != nil {
+		return "", err
+	}
+
 	// Read the staged manifest and rules the way the bundled source does at run time.
 	catalog, err := skills.NewFSSource(os.DirFS(stage), skills.BundledLabel).Catalog(ctx)
 	if err != nil {
@@ -92,6 +99,38 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 		return "", fmt.Errorf("snapshot filled with release %s, but removing the old snapshot failed: %w", ref, err)
 	}
 	return ref, nil
+}
+
+// checkEmbeddable fails when go:embed would leave out part of the staged tree.
+// The compiler silently skips a directory that holds a go.mod and any name that
+// is not a valid module file path or is a version-control folder, so the binary
+// would list files in its catalog that it does not contain.
+func checkEmbeddable(root string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		name := d.Name()
+		switch name {
+		case "", ".git", ".hg", ".svn", ".bzr":
+			return fmt.Errorf("skills release file %q cannot be embedded: %q is not allowed in a path", rel, name)
+		}
+		if err := module.CheckFilePath(rel); err != nil {
+			return fmt.Errorf("skills release file %q cannot be embedded: %w", rel, err)
+		}
+		if !d.IsDir() && name == "go.mod" {
+			return fmt.Errorf("skills release file %q cannot be embedded: go:embed skips a directory that contains go.mod", rel)
+		}
+		return nil
+	})
 }
 
 // releaseFiles lists the files a snapshot needs, relative to the release root:
