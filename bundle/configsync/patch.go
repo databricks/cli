@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/log"
@@ -426,12 +427,45 @@ func clearFlowStyleNodes(node *yaml.Node) {
 
 const blankLineMarker = "# __YAMLPATCH_BLANK_LINE__"
 
+// nodeProperties matches the anchor and tag a block scalar can have before its indicator.
+const nodeProperties = `(?:[&!]\S*\s+)*`
+
 // blockScalarRe matches YAML lines that start a block scalar (| or >).
+// (.*?) — what comes before the indicator, which must not start a comment
 // [-:]  — colon (mapping value) or dash (sequence item)
 // [|>]  — literal or folded block scalar indicator
 // [-+0-9]* — optional chomp (+/-) and indent indicators
 // (?:#.*)? — optional comment
-var blockScalarRe = regexp.MustCompile(`[-:]\s+([|>])([-+0-9]*)\s*(?:#.*)?$`)
+var blockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^(.*?)[-:]\s+` + nodeProperties + `([|>])([-+0-9]*)\s*(?:#.*)?$`)
+})
+
+// itemBlockScalarRe matches a sequence item's content that is a block scalar.
+var itemBlockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + nodeProperties + `[|>]`)
+})
+
+// hasComment reports whether a comment starts in s: a # at its start or after a space or tab, outside
+// quoted strings.
+func hasComment(s string) bool {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == '"' && c == '\\', quote == '\'' && c == '\'' && i+1 < len(s) && s[i+1] == '\'':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
+			return true
+		case (c == '"' || c == '\'') && (i == 0 || strings.IndexByte(" \t[{,", s[i-1]) >= 0):
+			quote = c
+		}
+	}
+	return false
+}
 
 // preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
 func preserveBlankLines(content []byte) []byte {
@@ -494,15 +528,15 @@ func preserveBlankLines(content []byte) []byte {
 		pendingBlanks = nil
 
 		if !inBlockScalar {
-			if m := blockScalarRe.FindStringSubmatch(trimmed); m != nil {
+			if m := blockScalarRe().FindStringSubmatch(trimmed); m != nil && !hasComment(m[1]) {
 				inBlockScalar = true
 				blockScalarIndent = blockScalarParentIndent(line)
-				literalBlock = m[1] == "|"
+				literalBlock = m[2] == "|"
 				keepsTabLines = false
-				keepsTrailingLines = strings.Contains(m[2], "+")
+				keepsTrailingLines = strings.Contains(m[3], "+")
 				contentIndent = -1
-				if d := strings.IndexAny(m[2], "123456789"); d >= 0 {
-					contentIndent = blockScalarIndent + int(m[2][d]-'0')
+				if d := strings.IndexAny(m[3], "123456789"); d >= 0 {
+					contentIndent = blockScalarIndent + int(m[3][d]-'0')
 				}
 			}
 		}
@@ -533,7 +567,7 @@ func blockScalarParentIndent(line string) int {
 	rest := line[indent:]
 	for strings.HasPrefix(rest, "- ") {
 		item := strings.TrimLeft(rest[1:], " ")
-		if strings.HasPrefix(item, "|") || strings.HasPrefix(item, ">") {
+		if itemBlockScalarRe().MatchString(item) {
 			break
 		}
 		indent += len(rest) - len(item)

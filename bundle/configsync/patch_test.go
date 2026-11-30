@@ -268,6 +268,16 @@ next: value
 			expected: "key: >-\n  line1\n      \n\n  line2\n    \n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
 		},
 		{
+			name:     "block scalar indicators inside comments",
+			input:    "a: # usage: |\n  x: 1\n\n  y: 2\n    \n\"b\": # usage: |\n  x: 1\n    \nc:\t# usage: >\n  x: 1\n    \nnext: value\n",
+			expected: "a: # usage: |\n  x: 1\n# __YAMLPATCH_BLANK_LINE__\n  y: 2\n# __YAMLPATCH_BLANK_LINE__\n\"b\": # usage: |\n  x: 1\n# __YAMLPATCH_BLANK_LINE__\nc:\t# usage: >\n  x: 1\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "quoted keys with a # before a block scalar indicator",
+			input:    "\"a #b\": |\n  one\n    \n'c '' #d': |\n  one\n    \nnext: value\n",
+			expected: "\"a #b\": |\n  one\n    \n'c '' #d': |\n  one\n    \nnext: value\n",
+		},
+		{
 			name:     "space-only line before the first content line",
 			input:    "a: |\n  \n  line1\nb: |2\n      \n  line1\n",
 			expected: "a: |\n\n  line1\nb: |2\n      \n  line1\n",
@@ -658,10 +668,20 @@ func TestApplyChangeKeepsSpaceOnlyLinesOfUntouchedBlockScalars(t *testing.T) {
 		"script: |2\n      \n  one\n",
 		"items:\n  - script: |+\n      one\n        \n\n    other: x\n",
 		"items:\n  - |2\n      one\n        \n  - script: >2-\n        one\n          \n",
+		"\"a #b\": |\n  one\n    \n'c '' #d': |\n  one\n    \n",
+		"script: &s !!str |\n  one\n    \n\n  two\nother: *s\n",
+		"items:\n  - &t >-\n    one\n      \n\n    two\n",
 	} {
 		out := syncField(t, script+"tags: null\n", "tags.key", "value")
 		assert.Equal(t, script+"tags:\n  key: value\n", out)
 		assert.Equal(t, out, syncField(t, out, "tags.key", "value"))
+	}
+}
+
+func TestApplyChangeKeepsBlankLinesAfterIndicatorsInComments(t *testing.T) {
+	for _, header := range []string{"job: # usage: |", "\"job\": # usage: |", "job:\t# usage: |"} {
+		out := syncField(t, header+"\n  name: x\n    \nnext: y\ntags: null\n", "tags.key", "value")
+		assert.Contains(t, out, "  name: x\n\nnext: y\n")
 	}
 }
 
