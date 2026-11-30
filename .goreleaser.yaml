@@ -26,6 +26,12 @@ builds:
       - '-s -w'
       - -X github.com/databricks/cli/internal/build.buildProjectName={{ .ProjectName }}
       - -X github.com/databricks/cli/internal/build.buildVersion={{ .Version }}
+      # The skills release that was the latest at build time, resolved by the
+      # release-build workflow; empty when it could not be resolved and for
+      # rebuilds of older tags. The variable comes with #8202. The linker
+      # ignores -X for a variable the built source does not declare, so this is
+      # a no-op before then; the workflow checks that the source declares it.
+      - -X github.com/databricks/cli/internal/build.agentSkillsFallbackVersion={{ envOrDefault "DATABRICKS_SKILLS_FALLBACK_VERSION" "" }}
 
       # Git information
       - -X github.com/databricks/cli/internal/build.buildBranch={{ .Branch }}

@@ -88,8 +88,8 @@ func readState(t *testing.T, home string) string {
 // The question at login, in a terminal on a release build of a version whose
 // gate is on, with Cursor's config dir present. Each case that does not ask
 // stores nothing and leaves the state file as it was; only a stored ID decides
-// the holdout before the gate lookup (see TestAskAtLoginSavesTheID). The
-// question sends no telemetry.
+// the holdout before the gate lookup (see TestAskAtLoginSavesTheID). A shown
+// question logs the consent event with its answer.
 func TestAskAtLogin(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -215,7 +215,7 @@ func TestAskAtLogin(t *testing.T) {
 			lookups := stubGate(t, !tc.gateOff, tc.gateErr)
 			ctx, stdout, stderr := loginContext(t, strings.NewReader(tc.input), tc.term)
 
-			got := askAtLogin(ctx, false)
+			got := askAtLogin(ctx, false, "test")
 
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
@@ -237,13 +237,26 @@ func TestAskAtLogin(t *testing.T) {
 				assert.Equal(t, state, readState(t, home), "the state file is unchanged")
 			}
 			assert.Equal(t, tc.wantAnswer == autoinstall.ConsentOptedOut, autoinstall.Declined(), "this process honors a no")
-			// A first install by the run after the question reports the
-			// auto-install event; the question reports nothing.
-			assert.Empty(t, telemetry.BufferedEvents(ctx))
+			// The question logs its answer when it was shown. A first install
+			// by the run after it reports the auto-install event.
+			var wantEvents []protos.DatabricksCliLog
+			if asked {
+				wantEvents = []protos.DatabricksCliLog{consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, loginAnswerType[tc.wantAnswer], protos.AitoolsStoredConsentUnknown)}
+			}
+			assert.Equal(t, wantEvents, consentEvents(ctx))
+			assert.Len(t, telemetry.BufferedEvents(ctx), len(wantEvents), "the question logs no other event")
 			_, err := os.Stat(filepath.Join(home, ".cursor", "skills"))
 			assert.ErrorIs(t, err, os.ErrNotExist, "the question installs nothing")
 		})
 	}
+}
+
+// loginAnswerType is the answer that the consent event of the question reports
+// for each answer it got.
+var loginAnswerType = map[autoinstall.Consent]protos.AitoolsConsentAnswer{
+	autoinstall.ConsentGiven:    protos.AitoolsConsentAnswerConsented,
+	autoinstall.ConsentOptedOut: protos.AitoolsConsentAnswerOptedOut,
+	autoinstall.ConsentUnknown:  protos.AitoolsConsentAnswerUnanswered,
 }
 
 // A machine without a stored ID draws one only once the gate is known to be
@@ -283,7 +296,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 			newID = func() string { return tc.drawn }
 			ctx, _, stderr := loginContext(t, strings.NewReader("\n"), loginTerminal{})
 
-			got := askAtLogin(ctx, false)
+			got := askAtLogin(ctx, false, "test")
 
 			assert.Equal(t, tc.wantAsked, got.asked)
 			assert.Equal(t, tc.wantAsked, strings.Contains(stderr.String(), cursorQuestion))
@@ -313,7 +326,7 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 		return origNotify(ctx, sigs...)
 	}
 
-	got := askConsent(ctx, []string{"Cursor"})
+	got := askConsent(ctx, []string{"Cursor"}, "test")
 
 	assert.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentGiven, got.answer)
@@ -322,6 +335,10 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
+	// The "yes" is reported with the opt-out it found, which stays.
+	assert.Equal(t, []protos.DatabricksCliLog{
+		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentOptedOut),
+	}, telemetry.BufferedEvents(ctx))
 }
 
 // What was typed before the question is discarded before it is shown. Where
@@ -340,7 +357,7 @@ func TestAskAtLoginWhenPendingInputCannotBeDiscarded(t *testing.T) {
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(r, io.Discard, &stderr))
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 
-	got := askAtLogin(ctx, false)
+	got := askAtLogin(ctx, false, "test")
 
 	assert.False(t, got.asked)
 	assert.NotContains(t, stderr.String(), cursorQuestion)
@@ -381,9 +398,9 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	// mcp_serve_test.go).
 	var stderr lockedBuffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(stdin), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
-	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
+	ctx = telemetry.WithNewLogger(dbr.MockRuntime(ctx, dbr.Environment{}))
 
-	got := askAtLogin(ctx, false)
+	got := askAtLogin(ctx, false, "test")
 
 	assert.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
@@ -397,6 +414,9 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, []protos.DatabricksCliLog{
+		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
+	}, telemetry.BufferedEvents(ctx))
 }
 
 // Two logins that would ask at once: only the first asks.
@@ -408,7 +428,7 @@ func TestAskAtLoginAsksOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, marked)
 
-	assert.False(t, askConsent(ctx, []string{"Cursor"}).asked)
+	assert.False(t, askConsent(ctx, []string{"Cursor"}, "test").asked)
 	assert.NotContains(t, stderr.String(), "Install Databricks AI tools")
 }
 
@@ -422,7 +442,7 @@ func newLoginStandIn() root.CommandSpec {
 		Build: func(ctx context.Context, cmd *cobra.Command) {
 			cmd.AddCommand(&cobra.Command{Use: "login", RunE: func(cmd *cobra.Command, args []string) error {
 				cmdio.LogString(cmd.Context(), "Profile test was successfully saved")
-				autoinstall.AskAtLogin(cmd)
+				autoinstall.AskAtLogin(cmd, "test")
 				return nil
 			}})
 		},
@@ -615,7 +635,7 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 	cmd := &cobra.Command{Use: "login"}
 	cmd.SetContext(ctx)
 
-	AskAtLogin(cmd)
+	AskAtLogin(cmd, "test")
 	sig := AutoInstall(cmd)
 
 	assert.Equal(t, []os.Signal{os.Interrupt}, caught)
@@ -625,7 +645,11 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
-	assert.Empty(t, telemetry.BufferedEvents(ctx))
+	// The run after the login reports nothing; the question reports that it
+	// got no answer.
+	assert.Equal(t, []protos.DatabricksCliLog{
+		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
+	}, telemetry.BufferedEvents(ctx))
 }
 
 // A panic in the question is recovered: the login goes on as if it was not
@@ -638,10 +662,36 @@ func TestAskAtLoginRecoversFromAPanic(t *testing.T) {
 	cmd := &cobra.Command{Use: "login"}
 	cmd.SetContext(ctx)
 
-	assert.NotPanics(t, func() { AskAtLogin(cmd) })
+	assert.NotPanics(t, func() { AskAtLogin(cmd, "test") })
 	assert.Empty(t, stdout.String())
 	assert.Empty(t, stderr.String())
 	assert.Equal(t, unaskedState, readState(t, home))
+}
+
+// A panic once the question is shown is recovered too, and the question is
+// logged as unanswered. The run still uploads it with the saved profile.
+func TestAskAtLoginLogsAPanicAfterTheQuestionWasShown(t *testing.T) {
+	setupAutoInstallHome(t, unaskedState)
+	stubGate(t, true, nil)
+	resolved, _ := stubBoundUploadConfig(t, nil)
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	// The question starts catching Ctrl+C after it recorded that it asks.
+	notifyInterrupt = func(context.Context, ...os.Signal) (context.Context, func() os.Signal) { panic("boom") }
+	ctx, _, _ := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
+	cmd := &cobra.Command{Use: "login"}
+	cmd.SetContext(ctx)
+
+	assert.NotPanics(t, func() { AskAtLogin(cmd, "test") })
+	s, err := autoinstall.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+	assert.Equal(t, []protos.DatabricksCliLog{
+		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
+	}, telemetry.BufferedEvents(ctx))
+	cfg, ok := telemetry.UploadConfig(ctx)
+	require.True(t, ok, "the run uploads the event")
+	assert.Same(t, resolved, cfg)
 }
 
 func TestParseConsentAnswer(t *testing.T) {
