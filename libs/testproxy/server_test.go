@@ -105,3 +105,19 @@ func TestProxyForwardsTruncatedBodyWithoutRetrying(t *testing.T) {
 	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	assert.Equal(t, int32(1), calls.Load())
 }
+
+func TestProxyTruncatedBodyKeepsUpstreamStatus(t *testing.T) {
+	upstream, calls := newCountingUpstream(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error_code":`))
+	})
+	proxy := New(t, upstream)
+
+	got, err := callThroughProxy(proxy)
+	require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Equal(t, http.StatusServiceUnavailable, got)
+	assert.Equal(t, int32(1), calls.Load())
+}

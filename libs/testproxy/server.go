@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -168,18 +169,19 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// The upstream connection failed or its response was cut short. Fail the client's
-	// connection the same way.
+	// The upstream connection failed before a response, or the response body failed mid-read.
+	// Fail the client's connection or cut its body short the same way.
 	if encodedResponse == nil && err != nil {
 		if _, ok := errors.AsType[*upstreamConnError](err); ok {
+			s.t.Logf("testproxy: upstream connection failed, resetting the client connection: %s", err)
 			s.notifyNoResponse(&request)
 			s.resetConnection(w)
 			return
 		}
-		// The response body failed mid-read. A failure before the response is an upstreamConnError.
-		if _, isNetErr := errors.AsType[*net.OpError](err); isNetErr || errors.Is(err, io.ErrUnexpectedEOF) {
+		if bodyErr, ok := errors.AsType[*upstreamBodyError](err); ok {
+			s.t.Logf("testproxy: upstream response body cut short, truncating the client response: %s", err)
 			s.notifyNoResponse(&request)
-			s.truncateResponse(w)
+			s.truncateResponse(w, bodyErr.status)
 			return
 		}
 	}
@@ -217,19 +219,27 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// noRetryTransport hides the message of a failed round trip, because the SDK retries a request
-// whose error says e.g. "connection reset by peer". Context errors pass through: the SDK
-// recognizes its inactivity timeout by them.
+// noRetryTransport hides the message of a connection failure, because the SDK retries a request
+// whose error says e.g. "connection reset by peer". Other errors pass through, so the client sees
+// them as upstream returned them, e.g. an HTTP/2 stream error on a create that the CLI recovers from.
 type noRetryTransport struct {
 	base http.RoundTripper
 }
 
 func (t noRetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(r)
-	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-		return nil, &upstreamConnError{err: err}
+	if err != nil {
+		if _, ok := errors.AsType[*net.OpError](err); ok && !isContextError(err) {
+			return nil, &upstreamConnError{err: err}
+		}
+		return resp, err
 	}
-	return resp, err
+	resp.Body = &upstreamBody{ReadCloser: resp.Body, status: resp.StatusCode}
+	return resp, nil
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 type upstreamConnError struct {
@@ -241,6 +251,34 @@ func (e *upstreamConnError) Error() string {
 }
 
 func (e *upstreamConnError) Unwrap() error {
+	return e.err
+}
+
+// upstreamBody reports a failed body read as upstreamBodyError, which keeps the upstream status
+// so the truncated client response can repeat it.
+type upstreamBody struct {
+	io.ReadCloser
+	status int
+}
+
+func (b *upstreamBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || errors.Is(err, io.EOF) || isContextError(err) {
+		return n, err
+	}
+	return n, &upstreamBodyError{status: b.status, err: err}
+}
+
+type upstreamBodyError struct {
+	status int
+	err    error
+}
+
+func (e *upstreamBodyError) Error() string {
+	return "upstream response body cut short"
+}
+
+func (e *upstreamBodyError) Unwrap() error {
 	return e.err
 }
 
@@ -258,33 +296,28 @@ func (s *ProxyServer) resetConnection(w http.ResponseWriter) {
 	if conn == nil {
 		return
 	}
-	if tcp, ok := conn.(*net.TCPConn); ok {
-		_ = tcp.SetLinger(0)
-	}
+	_ = conn.SetLinger(0)
 	_ = conn.Close()
 }
 
-// truncateResponse promises a body and closes the connection before sending it, so the client
-// reads "unexpected EOF".
-func (s *ProxyServer) truncateResponse(w http.ResponseWriter) {
+// truncateResponse promises a body with the upstream status and closes the connection before
+// sending it, so the client reads "unexpected EOF".
+func (s *ProxyServer) truncateResponse(w http.ResponseWriter, status int) {
 	conn := s.hijack(w)
 	if conn == nil {
 		return
 	}
-	_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n"))
+	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n", status, http.StatusText(status))
 	_ = conn.Close()
 }
 
-func (s *ProxyServer) hijack(w http.ResponseWriter) net.Conn {
-	hijacker, ok := w.(http.Hijacker)
-	if !ok {
-		s.t.Errorf("testproxy: response writer does not support hijacking")
-		return nil
-	}
-	conn, _, err := hijacker.Hijack()
+// hijack takes over the client connection. httptest serves plain HTTP/1.1 over TCP, so the
+// writer is always an http.Hijacker and the connection is always a *net.TCPConn.
+func (s *ProxyServer) hijack(w http.ResponseWriter) *net.TCPConn {
+	conn, _, err := w.(http.Hijacker).Hijack()
 	if err != nil {
 		s.t.Errorf("testproxy: hijack failed: %s", err)
 		return nil
 	}
-	return conn
+	return conn.(*net.TCPConn)
 }
