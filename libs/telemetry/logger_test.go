@@ -484,9 +484,9 @@ func TestWithinReturnsPanicAsError(t *testing.T) {
 	assert.Zero(t, running.Load())
 }
 
-// TestWithinStopsCountingBeforeReturning checks that within no longer counts a goroutine that returned its result, so
-// that an Upload right after a finished one is not skipped as if the first were still running. The race is short, so
-// the test repeats it often enough to fail without the fix on nearly every run, with or without -race.
+// TestWithinStopsCountingBeforeReturning checks that within stops counting its goroutine before returning the result, so
+// that an Upload right after a finished one is not skipped as if the first were still running. The window is short, so
+// the test repeats the call often enough to catch a goroutine still counted on nearly every run, with or without -race.
 func TestWithinStopsCountingBeforeReturning(t *testing.T) {
 	var running atomic.Int32
 	for range 1000000 {
