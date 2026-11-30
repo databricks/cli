@@ -1,0 +1,11 @@
+# What --debug prints for a request: the resolved configuration, the outgoing
+# request and the response, including bodies.
+
+title "GET with --json"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
+
+title "POST with --json"
+MSYS_NO_PATHCONV=1 trace $CLI api post /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1
+
+title "Error response"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/err404 --debug 2>&1

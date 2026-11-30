@@ -1,0 +1,68 @@
+
+=== GET with --json
+
+>>> [CLI] api get /api/2.0/test/echo --json {"id": 7} --debug
+HH:MM:SS Info: start pid=PID version=[CLI_VERSION] args="[CLI], api, get, /api/2.0/test/echo, --json, {\"id\": 7}, --debug"
+HH:MM:SS Debug: [Local Cache] using cache key: [SHA256_HASH] pid=PID
+HH:MM:SS Debug: [Local Cache] cache miss, computing pid=PID
+HH:MM:SS Debug: GET /.well-known/databricks-config
+< HTTP/1.1 200 OK
+< {
+<   "oidc_endpoint": "[DATABRICKS_URL]/oidc",
+<   "workspace_id": "[WORKSPACE_ID]"
+< } pid=PID sdk=true
+HH:MM:SS Debug: [Local Cache] computed and stored result pid=PID
+HH:MM:SS Debug: Resolved workspace_id from host metadata: "[WORKSPACE_ID]" pid=PID sdk=true
+HH:MM:SS Debug: Resolved cloud from hostname: "AWS" pid=PID sdk=true
+HH:MM:SS Debug: Resolved discovery_url from host metadata: "[DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server" pid=PID sdk=true
+HH:MM:SS Debug: GET /api/2.0/test/echo?id=7
+< HTTP/1.1 200 OK
+< {
+<   "ok": true
+< } pid=PID sdk=true
+{
+  "ok": true
+}
+HH:MM:SS Info: completed execution pid=PID exit_code=0
+HH:MM:SS Debug: no telemetry logs to upload pid=PID
+
+=== POST with --json
+
+>>> [CLI] api post /api/2.0/test/echo --json {"id": 7} --debug
+HH:MM:SS Info: start pid=PID version=[CLI_VERSION] args="[CLI], api, post, /api/2.0/test/echo, --json, {\"id\": 7}, --debug"
+HH:MM:SS Debug: [Local Cache] using cache key: [SHA256_HASH] pid=PID
+HH:MM:SS Debug: [Local Cache] cache hit pid=PID
+HH:MM:SS Debug: Resolved workspace_id from host metadata: "[WORKSPACE_ID]" pid=PID sdk=true
+HH:MM:SS Debug: Resolved cloud from hostname: "AWS" pid=PID sdk=true
+HH:MM:SS Debug: Resolved discovery_url from host metadata: "[DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server" pid=PID sdk=true
+HH:MM:SS Debug: POST /api/2.0/test/echo
+> {
+>   "id": 7
+> }
+< HTTP/1.1 200 OK
+< {
+<   "ok": true
+< } pid=PID sdk=true
+{
+  "ok": true
+}
+HH:MM:SS Info: completed execution pid=PID exit_code=0
+HH:MM:SS Debug: no telemetry logs to upload pid=PID
+
+=== Error response
+HH:MM:SS Info: start pid=PID version=[CLI_VERSION] args="[CLI], api, get, /api/2.0/test/err404, --debug"
+HH:MM:SS Debug: [Local Cache] using cache key: [SHA256_HASH] pid=PID
+HH:MM:SS Debug: [Local Cache] cache hit pid=PID
+HH:MM:SS Debug: Resolved workspace_id from host metadata: "[WORKSPACE_ID]" pid=PID sdk=true
+HH:MM:SS Debug: Resolved cloud from hostname: "AWS" pid=PID sdk=true
+HH:MM:SS Debug: Resolved discovery_url from host metadata: "[DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server" pid=PID sdk=true
+HH:MM:SS Debug: GET /api/2.0/test/err404
+< HTTP/1.1 404 Not Found
+< {
+<   "error_code": "RESOURCE_DOES_NOT_EXIST",
+<   "message": "Not found"
+< } pid=PID sdk=true
+HH:MM:SS Debug: non-retriable error: Not found pid=PID sdk=true
+Error: Not found
+HH:MM:SS Info: failed execution pid=PID exit_code=1 error="Not found"
+HH:MM:SS Debug: no telemetry logs to upload pid=PID

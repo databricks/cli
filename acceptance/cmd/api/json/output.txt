@@ -28,3 +28,103 @@ OK: Accept header present
 
 === Malformed --json is rejected client-side with a positioned error
 Error: error decoding JSON at (inline):1:8: invalid character ',' looking for beginning of value
+
+=== --json @file is the body of a POST
+
+>>> [CLI] api post /api/2.0/test/echo --json @body.json
+{
+  "ok": true
+}
+
+>>> print_requests.py //test/echo --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": {
+    "name": "from-file",
+    "tags": [
+      "x",
+      "y"
+    ],
+    "nested": {
+      "k": true
+    }
+  }
+}
+
+=== --json @file on a GET is serialized into the query string, arrays and objects with Go's %v
+
+>>> [CLI] api get /api/2.0/test/echo --json @body.json
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "name": "from-file",
+    "nested": "map[k:true]",
+    "tags": "[x y]"
+  }
+}
+
+=== --json @- is not stdin; it is read as a file named '-'
+
+OK: '-' was opened as a file
+
+=== --json on a GET whose path already has a query string
+
+>>> [CLI] api get /api/2.0/test/echo?a=1 --json {"b": 2}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "a": "1?b=2"
+  }
+}
+
+=== --json scalars on a GET: null is dropped, other zero values are kept
+
+>>> [CLI] api get /api/2.0/test/echo --json {"flag": true, "off": false, "n": 0, "empty": "", "none": null}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "empty": "",
+    "flag": "true",
+    "n": "0",
+    "off": "false"
+  }
+}
+
+=== --json that is not an object is sent verbatim on a POST
+
+>>> [CLI] api post /api/2.0/test/echo --json [1, 2]
+{
+  "ok": true
+}
+
+>>> print_requests.py //test/echo --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": [
+    1,
+    2
+  ]
+}
+
+=== --json that is not an object is rejected on a GET
+Error: request marshal: unsupported query string data: []interface {}{"1", "2"}

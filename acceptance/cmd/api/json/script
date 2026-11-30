@@ -15,3 +15,31 @@ trace print_requests.py //test/req --del-field headers
 
 title "Malformed --json is rejected client-side with a positioned error"
 MSYS_NO_PATHCONV=1 musterr $CLI api post /api/2.0/test/req --json '{"a": 1,}'
+
+title "--json @file is the body of a POST"
+MSYS_NO_PATHCONV=1 trace $CLI api post /api/2.0/test/echo --json @body.json
+trace print_requests.py //test/echo --del-field headers
+
+title "--json @file on a GET is serialized into the query string, arrays and objects with Go's %v"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo --json @body.json
+trace print_requests.py --get //test/echo --del-field headers
+
+title "--json @- is not stdin; it is read as a file named '-'"
+echo '{"a": 1}' | MSYS_NO_PATHCONV=1 musterr $CLI api post /api/2.0/test/echo --json @- &> LOG.stdin
+contains.py "open -" < LOG.stdin > /dev/null
+printf '\n%s\n' "OK: '-' was opened as a file"
+
+title "--json on a GET whose path already has a query string"
+MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/test/echo?a=1" --json '{"b": 2}'
+trace print_requests.py --get //test/echo --del-field headers
+
+title "--json scalars on a GET: null is dropped, other zero values are kept"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo --json '{"flag": true, "off": false, "n": 0, "empty": "", "none": null}'
+trace print_requests.py --get //test/echo --del-field headers
+
+title "--json that is not an object is sent verbatim on a POST"
+MSYS_NO_PATHCONV=1 trace $CLI api post /api/2.0/test/echo --json '[1, 2]'
+trace print_requests.py //test/echo --del-field headers
+
+title "--json that is not an object is rejected on a GET"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo --json '[1, 2]'
