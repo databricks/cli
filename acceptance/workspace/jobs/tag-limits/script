@@ -47,7 +47,7 @@ job_json() {
 touch created_jobs.txt
 cleanup() {
     while read -r id; do
-        errcode $CLI jobs delete "$id"
+        $CLI jobs delete "$id" || true
     done < created_jobs.txt
     rm -f created_jobs.txt job.json create.json
 }
