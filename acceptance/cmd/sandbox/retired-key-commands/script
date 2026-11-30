@@ -37,8 +37,10 @@ trace musterr $CLI sandbox ssh-key delete legacy-key-hash
 trace musterr $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
 
 title "Retired commands return the standard error exit status"
-trace errcode $CLI sandbox register
-trace errcode $CLI sandbox ssh-key
+trace musterr $CLI sandbox register
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace musterr $CLI sandbox ssh-key
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "Sandbox help describes the supported connection path"
 trace $CLI sandbox --help | contains.py 'ssh-setup' 'no separate SSH key registration is required' '!  register ' '!  ssh-key '
