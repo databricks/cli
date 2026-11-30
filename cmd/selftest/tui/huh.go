@@ -77,22 +77,20 @@ so this checks the theme, not the production prompt flows.`,
 			}
 			cmdio.LogString(ctx, "answer: "+answer)
 
-			r, _ := cmdio.NewRenderer(ctx, cmd.ErrOrStderr())
-			cmdio.LogString(ctx, fmt.Sprintf("dark_background=%t", r.HasDarkBackground()))
-
-			// The blurred button colour is an AdaptiveColor, which hides the choice
-			// behind one value. lipgloss resolves it with the default renderer, the
-			// one the theme's styles render with, so print the side it picks.
-			fg := theme.Focused.BlurredButton.GetForeground()
-			if adaptive, ok := fg.(lipgloss.AdaptiveColor); ok {
+			// Only the confirm field draws the theme's AdaptiveColor (the blurred
+			// button), so only there did the form resolve the background. For the
+			// other fields a query here would be the probe's own, so none is sent.
+			if field == "confirm" {
+				// The form resolved the color against the default renderer's
+				// background while it drew; lipgloss caches that answer.
 				dark := lipgloss.HasDarkBackground()
+				cmdio.LogString(ctx, fmt.Sprintf("dark_background=%t (as the form resolved it)", dark))
+				adaptive := theme.Focused.BlurredButton.GetForeground().(lipgloss.AdaptiveColor)
 				resolved := adaptive.Light
 				if dark {
 					resolved = adaptive.Dark
 				}
-				cmdio.LogString(ctx, fmt.Sprintf("blurred_button=%s (resolved, default renderer dark_background=%t)", resolved, dark))
-			} else {
-				cmdio.LogString(ctx, fmt.Sprintf("blurred_button=%+v (not an AdaptiveColor, not resolved)", fg))
+				cmdio.LogString(ctx, "blurred_button="+resolved+" (resolved)")
 			}
 			return nil
 		},
