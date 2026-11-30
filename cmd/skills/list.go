@@ -86,7 +86,7 @@ func provenanceLine(catalog *libskills.Catalog) string {
 			label, catalog.Version)
 	}
 	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the list may be out of date.",
-		label, catalog.Version, catalog.FetchedAt.Format(time.RFC3339))
+		label, catalog.Version, catalog.FetchedAt.UTC().Format(time.RFC3339))
 }
 
 // renderText returns the text output of `skills list`: the catalog rules, then

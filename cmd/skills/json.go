@@ -43,7 +43,7 @@ func newCatalogJSON(catalog *libskills.Catalog, list []libskills.Skill) catalogJ
 		Skills:         make([]catalogJSONSkill, 0, len(list)),
 	}
 	if !catalog.FetchedAt.IsZero() {
-		out.FetchedAt = catalog.FetchedAt.Format(time.RFC3339)
+		out.FetchedAt = catalog.FetchedAt.UTC().Format(time.RFC3339)
 	}
 	for _, s := range list {
 		out.Skills = append(out.Skills, catalogJSONSkill{
