@@ -4,6 +4,7 @@
   "experimental": {
     "python": {
       "mutators": [
+        "mutators:clear_external_trigger",
         "mutators:update_materialization_set"
       ],
       "resources": [
@@ -39,6 +40,19 @@
               "catalog_name": "main",
               "schema_name": "default",
               "table_name_prefix": "my_feature_2_off"
+            }
+          }
+        ]
+      },
+      "python_cleared_external_trigger": {
+        "materialized_features": [
+          {
+            "external_trigger": {},
+            "feature_name": "main.default.python_cleared_external_feature_updated",
+            "offline_store_config": {
+              "catalog_name": "main",
+              "schema_name": "default",
+              "table_name_prefix": "python_cleared_external_feature_off"
             }
           }
         ]

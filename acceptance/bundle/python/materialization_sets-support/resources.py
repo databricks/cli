@@ -82,4 +82,21 @@ def load_resources() -> Resources:
         ),
     )
 
+    resources.add_materialization_set(
+        "python_cleared_external_trigger",
+        MaterializationSet(
+            materialized_features=[
+                MaterializedFeature(
+                    feature_name="main.default.python_cleared_external_feature",
+                    offline_store_config=OfflineStoreConfig(
+                        catalog_name="main",
+                        schema_name="default",
+                        table_name_prefix="python_cleared_external_feature_off",
+                    ),
+                    external_trigger=ExternalTrigger(),
+                ),
+            ],
+        ),
+    )
+
     return resources

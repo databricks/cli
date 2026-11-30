@@ -7,6 +7,7 @@ python:
   resources:
     - "resources:load_resources"
   mutators:
+    - "mutators:clear_external_trigger"
     - "mutators:update_materialization_set"
 
 resources:
