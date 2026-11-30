@@ -1,21 +1,22 @@
 
->>> [CLI] bundle validate -o json
-{
-  "resources": [
-    "resources:load_resources"
-  ],
-  "venv_path": ".venv"
-}
+=== from the bundle root
 
->>> [CLI] bundle validate
-Error: failed to get Python interpreter path: can't find ".venv/bin/python3", check if virtualenv is created
-
+>>> [CLI] bundle summary
 Name: my_project
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Resources:
+  Jobs:
+    my_job:
+      Name: My Job
+      URL:  (not deployed)
 
-Found 1 error
+=== from a subdirectory
+
+>>> withdir src [CLI] bundle summary
+Error: failed to get Python interpreter path: can't find "[VENV_PYTHON]", check if virtualenv is created
+
 
 Exit code: 1
