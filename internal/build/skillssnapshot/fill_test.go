@@ -280,7 +280,7 @@ func TestFillSnapshotRefusesFilesGoEmbedWouldDrop(t *testing.T) {
 		"go.mod":         {"examples/go.mod", "go.mod"},
 		"root go.mod":    {"go.mod", "go.mod"},
 		"vcs folder":     {"refs/.git/config", ".git"},
-		"bad characters": {"refs/a:b.md", "a:b.md"},
+		"bad characters": {"refs/a;b.md", "a;b.md"}, // not ":", which Windows reads as an alternate data stream
 	}
 	for name, c := range cases {
 		file, named := c[0], c[1]
