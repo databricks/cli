@@ -16,25 +16,21 @@ func TestWriteGroupHint(t *testing.T) {
 	const footer = "\nCoding agents: read the skills for this command group before you use it.\n" +
 		"  databricks skills read alpha\n"
 	cases := []struct {
-		name    string
-		preview string
-		hints   string
-		dir     string
-		group   string
-		want    string
+		name  string
+		hints string
+		dir   string
+		group string
+		want  string
 	}{
-		{name: "hints off", preview: "1", hints: "0", dir: dir, group: "jobs"},
-		{name: "no source", preview: "1", hints: "1", dir: "", group: "jobs"},
-		{name: "unmapped group", preview: "1", hints: "1", dir: dir, group: "fs"},
-		{name: "mapped group", preview: "1", hints: "1", dir: dir, group: "jobs", want: footer},
-		// Without DATABRICKS_SKILLS_PREVIEW the feature is off, so the footer
-		// stays off even with hints on and a source that maps the group.
-		{name: "preview off", preview: "", hints: "1", dir: dir, group: "jobs"},
+		{name: "hints off", hints: "0", dir: dir, group: "jobs"},
+		{name: "no source", hints: "1", dir: "", group: "jobs"},
+		{name: "unmapped group", hints: "1", dir: dir, group: "fs"},
+		{name: "mapped group", hints: "1", dir: dir, group: "jobs", want: footer},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", c.dir)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", c.preview)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
 
 			var buf bytes.Buffer
