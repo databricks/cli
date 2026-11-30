@@ -1,4 +1,4 @@
 # Windows prints the config path with backslashes in the rewrite error.
 [[Repls]]
-Old = '\\\\'
+Old = '\\'
 New = '/'
