@@ -14,6 +14,7 @@ import (
 
 	browserpkg "github.com/pkg/browser"
 
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
@@ -105,12 +106,9 @@ func TestOpenerSleeper(t *testing.T) {
 		t.Skip("runs only as the child of the browser command")
 	}
 	time.Sleep(openerSleepTime)
-	// Write a temporary file and rename it, so that the file appears only once it is closed, and the cleanup that waits
-	// for it can remove the directory (Windows does not remove a directory with an open file in it).
-	tmp := file + ".tmp"
-	if os.WriteFile(tmp, nil, 0o600) == nil {
-		_ = os.Rename(tmp, file)
-	}
+	// Write atomically, so that the file appears only once it is closed, and the cleanup that waits for it can remove the
+	// directory (Windows does not remove a directory with an open file in it).
+	_ = atomicfile.Write(file, nil, 0o600)
 }
 
 // runOpener calls open with this test binary as the browser command, and returns what the command wrote to stdout and
