@@ -55,7 +55,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === state keys each value by its expression, including watches the mutator added and shifted
 
->>> uv run [UV_ARGS] -q print_state.py
+>>> print_state.py --no-dms
 {
   "resources.job_runs.py_run": {
     "on_value_change": {
