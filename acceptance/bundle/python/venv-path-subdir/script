@@ -2,9 +2,9 @@ uv venv -q .venv
 uv pip install -q --python .venv "$(cat requirements-latest.txt)"
 
 title "from the bundle root"
-errcode trace $CLI bundle summary
+trace $CLI bundle summary
 
 title "from a subdirectory"
-errcode trace withdir src $CLI bundle summary
+musterr trace withdir src $CLI bundle summary
 
 rm -fr .databricks __pycache__ .venv

@@ -18,5 +18,3 @@ Resources:
 >>> withdir src [CLI] bundle summary
 Error: failed to get Python interpreter path: can't find "[VENV_PYTHON]", check if virtualenv is created
 
-
-Exit code: 1
