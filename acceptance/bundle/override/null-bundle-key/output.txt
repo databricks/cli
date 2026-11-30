@@ -1,0 +1,27 @@
+
+>>> errcode [CLI] bundle validate -o json -t with_mode
+Warning: required field "name" is not set
+  at bundle
+  in databricks.yml:3:8
+
+json.bundle.mode = "development";
+
+>>> errcode [CLI] bundle validate -o json -t with_cluster_id
+Warning: required field "name" is not set
+  at bundle
+  in databricks.yml:3:8
+
+json.bundle.cluster_id = "0123-456789-abcdef";
+
+>>> errcode [CLI] bundle validate -o json -t with_git
+Warning: required field "name" is not set
+  at bundle
+  in databricks.yml:3:8
+
+json.bundle.git.branch = "main";
+
+>>> errcode [CLI] bundle validate -o json -t without_overrides
+Warning: required field "name" is not set
+  at bundle
+  in databricks.yml:3:8
+
