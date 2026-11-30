@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
-
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
