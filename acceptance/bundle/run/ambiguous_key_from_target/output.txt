@@ -33,5 +33,3 @@ Resources:
 
 >>> [CLI] bundle run foo
 Error: multiple resources with key "foo" found
-
-Exit code: 1

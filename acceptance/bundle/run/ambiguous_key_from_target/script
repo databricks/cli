@@ -3,4 +3,4 @@ trace $CLI bundle validate
 trace $CLI bundle deploy
 replace_ids.py
 trace $CLI bundle summary
-errcode trace $CLI bundle run foo
+musterr trace $CLI bundle run foo

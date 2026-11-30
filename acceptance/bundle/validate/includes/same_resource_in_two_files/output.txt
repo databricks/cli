@@ -5,8 +5,6 @@ Error: multiple resources or scripts have been defined with the same key: foo
   in a.yml:4:7
      b.yml:4:7
 
-
-Exit code: 1
 {
   "jobs": {
     "foo": {
