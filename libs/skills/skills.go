@@ -60,8 +60,10 @@ type Catalog struct {
 	Skills []Skill
 
 	// Version is the release version: the release tag without its leading "v"
-	// for the published release, and the manifest's version field for a local
-	// folder, which has no release tag.
+	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
+	// branch or commit is reported as given, minus a leading "v"). A local
+	// folder and the bundled copy have no release tag here and report the
+	// manifest's version field.
 	Version string
 
 	// Label says where the catalog came from.

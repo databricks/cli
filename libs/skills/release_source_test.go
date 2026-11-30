@@ -276,7 +276,11 @@ func TestReleaseSourceVersionIsReleaseTagNotManifestVersion(t *testing.T) {
 }
 
 func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
-	serveReleases(t, map[string]fs.FS{"v1.2.0": os.DirFS("testdata/release"), "1.2.0": os.DirFS("testdata/release")})
+	release := fstest.MapFS{
+		"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)},
+		"skills/a/SKILL.md": {Data: []byte("# A\n")},
+	}
+	serveReleases(t, map[string]fs.FS{"v1.2.0": release, "1.2.0": release})
 
 	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "1.2.0": "1.2.0"} {
 		t.Setenv("DATABRICKS_SKILLS_REF", ref)
