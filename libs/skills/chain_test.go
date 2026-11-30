@@ -323,7 +323,7 @@ func TestChainClockMovedBackKeepsNewestRelease(t *testing.T) {
 }
 
 func TestChainClockMovedBackKeepsNewestReleaseWhenVersionsSortAsStrings(t *testing.T) {
-	// As strings "0.2.9" sorts above "0.2.10", so a tie on FetchedAt would keep the older release.
+	// The write after the clock moved back must stay the newest entry, whichever release version sorts higher.
 	live := &fakeSource{catalog: release("0.2.9")}
 	c, now := newTestChain(t, live, &fakeSource{})
 

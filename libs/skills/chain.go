@@ -99,9 +99,10 @@ func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, err
 }
 
 // storedCopy returns the copy of live to cache. When a clock moved back has
-// stamped the newest cached catalog at or after live, the copy is stamped one
-// nanosecond after it, so Latest keeps the newest write whatever the release
-// versions are (the cache breaks ties by version as a string).
+// stamped the newest cached catalog after live, the copy is stamped one
+// nanosecond after it, so Latest keeps the newest write. A tie on the stamp
+// would be broken by release version, which would keep the older release if the
+// live one were older than the cached one.
 func storedCopy(newest, live *Catalog) *Catalog {
 	cp := *live
 	if newest != nil && !cp.FetchedAt.After(newest.FetchedAt) {
