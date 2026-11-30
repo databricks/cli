@@ -239,11 +239,13 @@ func TestRenderTextFourHundredLongDescriptionsFitsBudget(t *testing.T) {
 	out := renderText("Pick the skill whose description matches the task.", fourHundredLongSkills())
 	assert.LessOrEqual(t, len(out), textBudget)
 	assert.Contains(t, out, "s399")
+	// Names alone would also fit, so check that descriptions are kept.
+	assert.Contains(t, out, "s000: word0")
 }
 
 // BenchmarkRenderTextFourHundredLongDescriptions measures the width search on
 // a 400-skill catalog with long descriptions. The time per op is the figure to
-// compare against the 50 ms the search must stay under.
+// watch; the full width scan takes seconds on the same catalog.
 func BenchmarkRenderTextFourHundredLongDescriptions(b *testing.B) {
 	list := fourHundredLongSkills()
 	const rules = "Pick the skill whose description matches the task."

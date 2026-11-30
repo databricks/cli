@@ -116,16 +116,16 @@ func renderText(rules string, list []libskills.Skill) string {
 	// the smaller of maxLen and the budget.
 	top := min(maxLen, textBudget)
 	fits := func(w int) bool { return len(layoutText(rules, list, w)) <= textBudget }
-	// The length is not monotonic in width: once every description is cut, the
+	// The length is not monotonic in width: once no description is left out, the
 	// search hint goes away, so a wider width can be shorter. Below the first
-	// width that cuts every description the hint is always there, and from that
-	// width on it never is, so the length only grows within each part. The
+	// width at which no description is left out the hint is always there, and from
+	// that width on it never is, so the length only grows within each part. The
 	// widest fitting width is searched in the upper part first, then the lower.
 	complete := 1 + sort.Search(top, func(i int) bool { return !dropsAny(list, i+1) })
 	if w := widestFitIn(complete, top, fits); w > 0 {
 		return layoutText(rules, list, w)
 	}
-	if w := widestFitIn(1, min(complete-1, top), fits); w > 0 {
+	if w := widestFitIn(1, complete-1, fits); w > 0 {
 		return layoutText(rules, list, w)
 	}
 	return names
@@ -142,7 +142,8 @@ func widestFitIn(lo, hi int, fits func(int) bool) int {
 }
 
 // dropsAny reports whether layoutText at width leaves some description out.
-// It goes false once the width cuts every description, and stays false above it.
+// It goes false once no description is left out, and stays false above it. It
+// must match the dropped rule in layoutText.
 func dropsAny(list []libskills.Skill, width int) bool {
 	for _, s := range list {
 		if desc := s.Description; desc != "" && cutWords(desc, width) == "" {
@@ -156,6 +157,8 @@ func dropsAny(list []libskills.Skill, width int) bool {
 // of 0 leaves every description out. A skill is listed by its name alone when
 // its description is left out or has no word boundary within width, so one
 // long description does not drop the others. Descriptions must be one line.
+// The search hint must stay the only line a wider width can leave out: the
+// width search in renderText relies on it, together with dropsAny.
 func layoutText(rules string, list []libskills.Skill, width int) string {
 	var b strings.Builder
 	b.WriteString(withRules(rules))
