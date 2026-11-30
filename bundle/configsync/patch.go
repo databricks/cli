@@ -413,6 +413,17 @@ func (d sourceDocs) addSkipReason(file, writePath, altWritePath string) string {
 	return ""
 }
 
+// aliased reports whether an alias in the file refers to the node at writePath or to one
+// on its path. An unreadable file gets false, leaving the outcome to the edit.
+func (d sourceDocs) aliased(file, writePath string) bool {
+	doc := d.doc(file)
+	path, err := structpath.ParsePattern(writePath)
+	if doc == nil || err != nil {
+		return false
+	}
+	return aliasedAlong(doc.Content[0], path, path.Len())
+}
+
 // aliasedAlong reports whether an alias in root refers to a node that the first depth
 // parts of path lead through, so an add under it shows up wherever the alias is used.
 // An anchor that nothing refers to shares nothing.

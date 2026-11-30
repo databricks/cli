@@ -9,7 +9,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 === Edit fields inherited through YAML merge keys
 
 === Detect and save changes
-Detected changes in 3 resource(s):
+Detected changes in 4 resource(s):
 
 Resource: resources.jobs.my_job
   job_clusters[job_cluster_key='derived'].new_cluster.autoscale: add
@@ -27,6 +27,10 @@ Resource: resources.jobs.my_job
   tasks[task_key='prep']: skip (the file does not write it where it is defined)
   tasks[task_key='setup']: remove
   timeout_seconds: add
+
+Resource: resources.jobs.other_job
+  max_concurrent_runs: skip (the mapping it would be added to is shared or inherited through a YAML anchor)
+  tasks[task_key='extra']: skip (the list it would be added to is shared through a YAML anchor)
 
 Resource: resources.jobs.rename_job
   tasks[task_key='main']: skip (the file does not write it where it is defined)
@@ -79,6 +83,13 @@ Resource: resources.pipelines.my_pipeline
 === Effective configuration after the sync
 {
   "timeout_seconds": 1200,
+  "max_concurrent_runs": 4,
+  "task_keys": [
+    "a_task",
+    "b_task",
+    "c_task",
+    "prep"
+  ],
   "b_task": {
     "max_retries": 2,
     "min_retry_interval_millis": 5000,

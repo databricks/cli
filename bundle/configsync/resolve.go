@@ -474,8 +474,8 @@ func leaveUnapplied(ctx context.Context, change *ConfigChangeDesc, fullPath, rea
 // merged config can locate a key the file does not write at that path, e.g. one
 // inherited through a merge key ('<<: *anchor'), which an edit cannot reach. Such a
 // replaced key can still be added next to the merge key: addPaths holds where, per
-// destination. Anything else unwritten, or a new key whose add would change more than
-// the key, returns why the change is skipped instead. renameKey is the key field a rename
+// destination. Anything else unwritten, or an add that would change more than what it
+// adds, returns why the change is skipped instead. renameKey is the key field a rename
 // rewrites, empty for any other change. resourceFile is where an unrouted new key is added.
 func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, operation OperationType, renameKey, resourceFile string, destinations []routeDestination) (addPaths []string, skipReason string) {
 	addPaths = make([]string, len(destinations))
@@ -512,6 +512,10 @@ func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, 
 			path = path.Parent()
 		}
 		writePath, altWritePath := writeAddress(blocks, block, target, path)
+		if !isDefinedInConfig && !addressesKey && docs.aliased(file, writePath) {
+			// A new element would show up wherever an alias shares its sequence.
+			return nil, "the list it would be added to is shared through a YAML anchor"
+		}
 		// The target override wins the target merge, so a top-level key it also supplies
 		// would not take effect.
 		shadowed := addressesKey && operation == OperationReplace && (block == nil || !block.override) &&
