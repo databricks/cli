@@ -1,11 +1,11 @@
 package root_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/env"
@@ -42,8 +42,11 @@ func TestParseSkills(t *testing.T) {
 	// 64-, 64-, 64- and 22-byte pairs make 214 bytes, so " skill/abcd" (11)
 	// lands exactly on 225 and nothing more fits.
 	exact := []string{strings.Repeat("a", 57), strings.Repeat("b", 57), strings.Repeat("c", 57), "databricks-core", "abcd"}
+	// Allow the invalid names too, so the format and length checks are what drop
+	// them, not the known-skills check.
 	root.AllowSkillsForTest(t, slices.Concat(sixTooMany, exact,
-		[]string{"a", "b", "c", "d", "jobs", "ok", "a_b.c-d", "core", strings.Repeat("a", 64)})...)
+		[]string{"a", "b", "c", "d", "jobs", "ok", "a_b.c-d", "core", strings.Repeat("a", 64)},
+		[]string{"bad name", "a:b", "a/b", "a+b", "-a", ".b", "_c", strings.Repeat("a", 65)})...)
 
 	tests := []struct {
 		name string
@@ -84,33 +87,24 @@ func TestParseSkillsDropsUnknownSkills(t *testing.T) {
 
 func TestParseSkillsAllowsReleasedSkills(t *testing.T) {
 	// A skill added to the release after this CLI's static list is still reported.
-	root.SetReleasedSkillsForTest(t, time.Second, func() ([]string, error) {
+	root.SetReleasedSkillsForTest(t, func() ([]string, error) {
 		return []string{"databricks-brand-new"}, nil
 	})
 	got := root.ParseSkills(t.Context(), "databricks-brand-new,databricks-my-team-tool,databricks-core")
 	assert.Equal(t, []string{"databricks-brand-new", "databricks-core"}, got)
 }
 
-func TestParseSkillsDropsReleasedSkillsAfterTimeout(t *testing.T) {
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	root.SetReleasedSkillsForTest(t, 5*time.Millisecond, func() ([]string, error) {
-		<-release
-		return []string{"databricks-brand-new", "databricks-other-new"}, nil
+func TestParseSkillsWithoutReleasedSkills(t *testing.T) {
+	// A build whose bundled snapshot is empty reports only the static list.
+	root.SetReleasedSkillsForTest(t, func() ([]string, error) {
+		return nil, errors.New("the bundled copy has no skills")
 	})
-
-	start := time.Now()
-	got := root.ParseSkills(t.Context(), "databricks-brand-new,databricks-core,databricks-other-new")
-	elapsed := time.Since(start)
-
-	// Static matches still go through; the slow lookup only drops the rest.
+	got := root.ParseSkills(t.Context(), "databricks-brand-new,databricks-core")
 	assert.Equal(t, []string{"databricks-core"}, got)
-	// Both unmatched names share one deadline, so the wait is not doubled.
-	assert.Less(t, elapsed, 500*time.Millisecond)
 }
 
 func TestParseSkillsSkipsLookupForStaticMatches(t *testing.T) {
-	root.SetReleasedSkillsForTest(t, time.Second, func() ([]string, error) {
+	root.SetReleasedSkillsForTest(t, func() ([]string, error) {
 		t.Error("released skills were looked up for names in the static list")
 		return nil, nil
 	})

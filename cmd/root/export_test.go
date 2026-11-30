@@ -3,8 +3,8 @@ package root
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -18,12 +18,11 @@ var (
 	MaxSkillsUserAgentLength = maxSkillsUserAgentLength
 )
 
-// SetReleasedSkillsForTest replaces the released skills loader and timeout
-// until the test ends.
-func SetReleasedSkillsForTest(t *testing.T, timeout time.Duration, load func() ([]string, error)) {
-	origSkills, origTimeout := releasedSkills, releasedSkillsTimeout
-	releasedSkills, releasedSkillsTimeout = newReleasedSkills(load), timeout
-	t.Cleanup(func() { releasedSkills, releasedSkillsTimeout = origSkills, origTimeout })
+// SetReleasedSkillsForTest replaces the released skills loader until the test ends.
+func SetReleasedSkillsForTest(t *testing.T, load func() ([]string, error)) {
+	orig := releasedSkillNames
+	releasedSkillNames = sync.OnceValues(load)
+	t.Cleanup(func() { releasedSkillNames = orig })
 }
 
 // KnownSkills returns the known skill names.
