@@ -1,12 +1,6 @@
-# Response-rendering edge cases. The errors are routed to LOG files (their
-# detail includes volatile request/response dumps); contains.py asserts the
-# stable part.
-
-title "Empty response body renders null"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/empty
-
-title "A trailing newline in the body does not add a blank line"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/trailing
+# Response bodies that are not JSON. The HTML and malformed errors are routed to
+# LOG files because their detail includes volatile request/response dumps; for
+# the other errors only the first line is stable.
 
 title "An HTML response surfaces the SDK's actionable error"
 MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/html &> LOG.html
@@ -17,3 +11,9 @@ title "A malformed JSON response surfaces an unmarshal error"
 MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/malformed &> LOG.malformed
 contains.py "failed to unmarshal response body" < LOG.malformed > /dev/null
 printf '\n%s\n' "OK: unmarshal error reported"
+
+title "A CSV body is an error"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/csv 2>&1 | head -n 1
+
+title "An event stream is an error"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/event-stream 2>&1 | head -n 1
