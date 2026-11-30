@@ -23,14 +23,23 @@ func main() {
 	flag.Parse()
 
 	ctx := context.Background()
-	if *skip {
-		fmt.Fprintln(os.Stderr, "Snapshot build: keeping the placeholder skills snapshot")
-		return
-	}
-	bundled, err := fillSnapshot(ctx, snapshotDir, *ref, env.Get(ctx, "GITHUB_TOKEN"))
-	if err != nil {
+	if err := run(ctx, snapshotDir, *ref, env.Get(ctx, "GITHUB_TOKEN"), *skip); err != nil {
 		fmt.Fprintln(os.Stderr, "fill skills snapshot:", err)
 		os.Exit(1)
 	}
-	fmt.Fprintf(os.Stderr, "Bundled skills release %s in %s\n", bundled, snapshotDir)
+}
+
+// run fills dir unless skip is set. A skipped run makes no request and does not
+// touch dir.
+func run(ctx context.Context, dir, ref, token string, skip bool) error {
+	if skip {
+		fmt.Fprintln(os.Stderr, "Snapshot build: keeping the placeholder skills snapshot")
+		return nil
+	}
+	bundled, err := fillSnapshot(ctx, dir, ref, token)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "Bundled skills release %s in %s\n", bundled, dir)
+	return nil
 }

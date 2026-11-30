@@ -221,3 +221,38 @@ func TestFillSnapshotFailsWithoutManifest(t *testing.T) {
 	_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
 	require.ErrorContains(t, err, "HTTP 404")
 }
+
+func TestRunSkipMakesNoRequestAndKeepsSnapshot(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request to %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", srv.URL)
+	dir := placeholderDir(t)
+
+	require.NoError(t, run(t.Context(), dir, "", "token", true))
+
+	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	require.NoError(t, err)
+	assert.Equal(t, `{"skills": {}}`, string(data))
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
+	siblings, err := os.ReadDir(filepath.Dir(dir))
+	require.NoError(t, err)
+	assert.Len(t, siblings, 1)
+}
+
+func TestRunWithoutSkipFillsSnapshot(t *testing.T) {
+	newRelease(t, "v1.2.0", releaseV12())
+	dir := placeholderDir(t)
+
+	require.NoError(t, run(t.Context(), dir, "v1.2.0", "", false))
+
+	assert.FileExists(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"))
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+}

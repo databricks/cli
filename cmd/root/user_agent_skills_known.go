@@ -26,10 +26,9 @@ import (
 //   - The databricks-quickstart skill printed by `databricks quickstart --skill`.
 //
 // A skill that is not listed here is still reported when it is in the skills
-// release bundled with the binary (see isKnownSkill). That only works once the
-// release build fills the bundled snapshot
-// (https://github.com/databricks/cli/pull/8075). Until then the snapshot is
-// empty, so add every new skill here. Retired and renamed names must always
+// release bundled with the binary (see isKnownSkill). Release builds fill the
+// bundled snapshot, but development builds keep it empty, so add every new
+// skill here. Retired and renamed names must always
 // stay, because no current release lists them. It is a slice, not a map, so it
 // costs nothing at startup.
 var knownSkills = []string{

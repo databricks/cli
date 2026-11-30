@@ -100,8 +100,9 @@ func CheckManifestPaths(m *Manifest) error {
 
 // CheckManifest fails a manifest that names a path outside the release: a skill
 // or file as CheckManifestPaths reports, or a repo_dir or catalog_rules that
-// escapes it. Every source checks a manifest this way before it reads the
-// release, and the release build checks it before it downloads any file. It
+// escapes it. The folder source (bundled snapshot and DATABRICKS_SKILLS_DIR)
+// checks a manifest this way before it reads the release, and the release build
+// checks it before it downloads any file. It
 // expects NormalizeManifest to have run, and it cleans catalog_rules the way
 // the source reads it.
 func CheckManifest(m *Manifest) error {

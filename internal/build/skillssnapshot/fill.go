@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -63,16 +64,26 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 		return "", err
 	}
 
-	// Read the staged release the way the bundled source will at run time.
+	// Read the staged manifest and rules the way the bundled source does at run time.
 	if _, err := skills.NewFSSource(os.DirFS(stage), skills.BundledLabel).Catalog(ctx); err != nil {
 		return "", err
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	// MkdirTemp creates the folder 0700; the snapshot is a source folder.
+	if err := os.Chmod(stage, 0o755); err != nil {
+		return "", err
+	}
+	// Move the old snapshot aside so a failed rename can put it back.
+	old := stage + ".old"
+	if err := os.Rename(dir, old); err != nil {
 		return "", err
 	}
 	if err := os.Rename(stage, dir); err != nil {
+		if restoreErr := os.Rename(old, dir); restoreErr != nil {
+			return "", errors.Join(err, restoreErr)
+		}
 		return "", err
 	}
+	_ = os.RemoveAll(old)
 	return ref, nil
 }
 
