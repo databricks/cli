@@ -122,6 +122,10 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		}
 		// Keep the history marker, but leave the recorder detached until approval.
 		b.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
+	} else {
+		// An explicit false stops recording, as it does for deploy; the marker alone would
+		// keep this bind recording history.
+		delete(b.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		os.Remove(tmpStatePath)
