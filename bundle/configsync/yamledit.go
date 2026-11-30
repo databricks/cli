@@ -34,6 +34,8 @@ type yamlWalk struct {
 	node *yaml.Node
 	// parent is the container holding node and key its mapping key, if any.
 	parent, key *yaml.Node
+	// containers are the containers the walk went through, root first.
+	containers []*yaml.Node
 	// shared reports an alias or an anchored node among the containers the walk went
 	// through, or at node if it stopped there: content other places reuse.
 	shared bool
@@ -65,6 +67,7 @@ func walkYAMLPath(root *yaml.Node, path *structpath.PatternNode) yamlWalk {
 			w.stop = yamlMissing
 			return w
 		}
+		w.containers = append(w.containers, w.node)
 		w.parent, w.key, w.node = w.node, key, child
 		w.depth++
 	}
@@ -175,14 +178,24 @@ func setYAMLChild(w yamlWalk, value any) error {
 // empty container, which go-yaml writes in flow style, stays on its key's line and
 // carries that line's comments. A block container starts on the next line, so the old
 // inline comment moves to its key, or above it in a sequence. A container in a flow
-// container past an alias, which keeps its flow style, drops it: go-yaml writes it
-// before the comma after the container, which breaks a nested flow mapping.
+// container makes the walk's containers block style first, as clearFlowStyleAlongPath
+// does after all changes, at indices that removing an earlier element can shift. Past
+// an alias, where that stops and the flow style stays, it drops the inline comment:
+// go-yaml writes it before the comma after the container, which breaks a nested flow
+// mapping.
 func keepYAMLComments(w yamlWalk, replacement *yaml.Node) {
 	old, key := w.node, w.key
 	replacement.HeadComment = old.HeadComment
 	replacement.FootComment = old.FootComment
+	if w.parent != nil && w.parent.Style&yaml.FlowStyle != 0 && replacement.Kind != yaml.ScalarNode {
+		if w.aliased {
+			return
+		}
+		for _, container := range w.containers {
+			container.Style &^= yaml.FlowStyle
+		}
+	}
 	switch {
-	case w.aliased && w.parent.Style&yaml.FlowStyle != 0 && replacement.Kind != yaml.ScalarNode:
 	case len(replacement.Content) == 0 && key != nil:
 		replacement.LineComment = strings.TrimSpace(key.LineComment + "\n" + old.LineComment)
 		key.LineComment = ""

@@ -73,6 +73,12 @@ func TestApplyChangesToYAMLEdits(t *testing.T) {
 			want:    "jobs:\n  base: &base {tags: {a: c}, name: x}\n  job: *base\n",
 		},
 		{
+			name:    "replace in a flow mapping after removing an earlier element",
+			content: "tasks:\n  - a\n  - b\n  - {\n    tags: {a: b}, # tuned\n    name: x\n  }\n",
+			changes: []FieldChange{change(OperationReplace, "tasks[2].tags", map[string]any{"a": "c"}), change(OperationRemove, "tasks[0]", nil)},
+			want:    "tasks:\n  - b\n  - tags: # tuned\n      a: c\n    name: x\n",
+		},
+		{
 			name:    "replace with an empty value",
 			content: "job:\n  tags: {a: b} # tuned\n",
 			changes: []FieldChange{change(OperationReplace, "job.tags", map[string]any{})},
