@@ -528,15 +528,16 @@ func isLegacyVariableOverrideDef(v dyn.Value) bool {
 func scalarTargetsError(v dyn.Value) diag.Diagnostics {
 	t := v.Get("targets")
 	switch t.Kind() {
+	case dyn.KindString, dyn.KindBool, dyn.KindInt, dyn.KindFloat, dyn.KindTime:
+		return diag.Diagnostics{{
+			Severity:  diag.Error,
+			Summary:   fmt.Sprintf("expected %s, found %s", dyn.KindMap, t.Kind()),
+			Locations: t.Locations(),
+			Paths:     dyn.ToStructPaths(dyn.NewPath(dyn.Key("targets"))),
+		}}
 	case dyn.KindInvalid, dyn.KindNil, dyn.KindMap, dyn.KindSequence:
-		return nil
 	}
-	return diag.Diagnostics{{
-		Severity:  diag.Error,
-		Summary:   fmt.Sprintf("expected %s, found %s", dyn.KindMap, t.Kind()),
-		Locations: t.Locations(),
-		Paths:     dyn.ToStructPaths(dyn.NewPath(dyn.Key("targets"))),
-	}}
+	return nil
 }
 
 // rewriteShorthands performs lightweight rewriting of the configuration
