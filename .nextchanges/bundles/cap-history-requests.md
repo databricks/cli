@@ -1,0 +1,1 @@
+* Cap the deployment history requests `bundle deployment bind` and `unbind` make at 30 seconds each, instead of retrying a throttled service for up to 15 minutes. ([#8212](https://github.com/databricks/cli/pull/8212))
