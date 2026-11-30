@@ -184,7 +184,8 @@ def main():
 
     # A real terraform deploy leaves its state both on disk and in the workspace; push the remote
     # copy too so a later migrate has a remote state to back up and tests that inspect the remote
-    # state dir see it. workspace import does not create parents, so mkdirs first.
+    # state dir see it. workspace import does not create parents, so mkdirs first. This is test setup,
+    # not the CLI under test, so it calls the API directly rather than `$CLI workspace`.
     state_dir = print_state.get_remote_state_path(args.target)
     api("POST", "/api/2.0/workspace/mkdirs", {"path": state_dir})
     with open(local_path, "rb") as f:
