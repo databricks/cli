@@ -72,10 +72,22 @@ func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
 	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	require.NoError(t, os.Unsetenv("DATABRICKS_SKILLS_PREVIEW"))
 
 	assert.Nil(t, GroupSkills(ctx, "jobs"))
 	var buf bytes.Buffer
 	WriteGroupHint(ctx, &buf, "jobs")
 	assert.Empty(t, buf.String())
+}
+
+// With the preview and hints on, a non-empty bundled copy produces the footer.
+func TestHintsShowForBundledCopyWithPreviewOn(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+
+	var buf bytes.Buffer
+	WriteGroupHint(ctx, &buf, "jobs")
+	assert.Contains(t, buf.String(), "databricks skills read alpha")
 }

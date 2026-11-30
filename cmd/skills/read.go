@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
@@ -54,7 +55,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return err
 	}
 	if catalog.Stale {
-		cmdio.LogString(ctx, provenanceLine(catalog))
+		cmdio.LogString(ctx, readProvenance(catalog))
 	}
 
 	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
@@ -131,4 +132,14 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// readProvenance says where a stale catalog came from. A stale catalog is a
+// cached copy the live source could not refresh, or the bundled copy.
+func readProvenance(catalog *libskills.Catalog) string {
+	if catalog.Label == libskills.BundledLabel {
+		return provenanceLine(catalog)
+	}
+	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the content may be out of date.",
+		catalog.Label, catalog.Version, catalog.FetchedAt.Format(time.RFC3339))
 }

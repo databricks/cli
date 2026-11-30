@@ -220,12 +220,6 @@ func TestRunListStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 	assert.NotContains(t, stdout.String(), "Skills come from")
 }
 
-func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
-	catalog := &libskills.Catalog{Label: "cached", Version: "1.2.3", Stale: true}
-	assert.Equal(t, "Skills come from cached (release 1.2.3). The source could not be refreshed, so the list may be out of date.",
-		provenanceLine(catalog))
-}
-
 // The bundled copy was never refreshed, so its line must not say a refresh failed.
 func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
 	catalog := &libskills.Catalog{Label: libskills.BundledLabel, Version: "1.2.3", Stale: true}

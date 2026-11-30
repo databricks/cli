@@ -110,7 +110,7 @@ func TestRunReadStaleCatalogWritesProvenanceToStderr(t *testing.T) {
 
 	assert.Equal(t, "# Demo\n", stdout.String())
 	assert.Equal(t, "Skills come from release cache (release 0.0.1, fetched 2026-11-26T10:00:00Z). "+
-		"The source could not be refreshed, so the list may be out of date.\n", stderr.String())
+		"The source could not be refreshed, so the content may be out of date.\n", stderr.String())
 }
 
 func TestRunReadNamesReleaseWhenSkillHasNoSkillFile(t *testing.T) {
