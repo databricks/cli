@@ -855,7 +855,7 @@ targets:
 	assert.Empty(t, addPath)
 }
 
-func TestSourceDocsAddsOnlyKey(t *testing.T) {
+func TestSourceDocsAddSkipReason(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "databricks.yml")
 	require.NoError(t, os.WriteFile(file, []byte(`base: &base
   a: 1
@@ -869,34 +869,40 @@ anchored: &anchored
   <<: *base
 chained:
   <<: [*anchored]
+lonely: &lonely
+  d: 1
 empty:
 pinned:
   c: &pin null
+scalar: ${var.value}
 targets:
   dev:
     merged:
       b: 2
 `), 0o644))
 
+	scalarReason := "the file sets a parent of it to a scalar"
 	for _, tc := range []struct {
 		name, path, altPath string
-		want                bool
+		want                string
 	}{
-		{"own mapping", "merged.c", "", true},
-		{"inherited parent", "merged.nested.y", "", false},
-		{"new parent", "merged.other.y", "", true},
-		{"inherited through a merged anchor", "chained.nested.y", "", false},
-		{"through alias", "alias.c", "", false},
-		{"under anchor", "anchored.c", "", false},
-		{"null parent", "empty.c", "", true},
-		{"alternative over inherited parent", "merged.nested.y", "targets.dev.merged.c", true},
-		{"anchored key over shared alternative", "pinned.c", "alias.c", false},
-		{"shared null parent", "pinned.c.x", "", false},
+		{"own mapping", "merged.c", "", ""},
+		{"inherited parent", "merged.nested.y", "", sharedAddReason},
+		{"new parent", "merged.other.y", "", ""},
+		{"inherited through a merged anchor", "chained.nested.y", "", sharedAddReason},
+		{"through alias", "alias.c", "", sharedAddReason},
+		{"under aliased anchor", "anchored.c", "", sharedAddReason},
+		{"under anchor nothing aliases", "lonely.e", "", ""},
+		{"null parent", "empty.c", "", ""},
+		{"alternative over inherited parent", "merged.nested.y", "targets.dev.merged.c", ""},
+		{"anchored key over shared alternative", "pinned.c", "alias.c", sharedAddReason},
+		{"anchored null parent", "pinned.c.x", "", sharedAddReason},
+		{"scalar parent", "scalar.c", "", scalarReason},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, sourceDocs{}.addsOnlyKey(file, tc.path, tc.altPath))
+			assert.Equal(t, tc.want, sourceDocs{}.addSkipReason(file, tc.path, tc.altPath))
 		})
 	}
 
-	assert.True(t, sourceDocs{}.addsOnlyKey(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
+	assert.Empty(t, sourceDocs{}.addSkipReason(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
 }

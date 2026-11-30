@@ -500,8 +500,8 @@ func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, 
 				file = block.file
 			}
 			writePath, altWritePath := writeAddress(blocks, block, target, path)
-			if !docs.addsOnlyKey(file, writePath, altWritePath) {
-				return nil, "the mapping it would be added to is shared or inherited through a YAML anchor"
+			if reason := docs.addSkipReason(file, writePath, altWritePath); reason != "" {
+				return nil, reason
 			}
 			continue
 		default:
