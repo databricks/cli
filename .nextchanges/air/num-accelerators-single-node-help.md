@@ -1,0 +1,1 @@
+* `databricks air run -h config.compute.num_accelerators` now says that accelerator types that run on a single node accept only their per-node GPU count. ([#8206](https://github.com/databricks/cli/pull/8206))
