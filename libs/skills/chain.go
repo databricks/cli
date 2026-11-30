@@ -79,8 +79,11 @@ func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, err
 	live, liveErr := c.live.Catalog(ctx)
 	if liveErr == nil {
 		live.FetchedAt = c.now()
-		if err := c.cache.putCatalog(storedCopy(cached, live)); err != nil {
-			log.Debugf(ctx, "[skills] cache catalog: %v", err)
+		// A live source that itself served stale data must not be cached as fresh.
+		if !live.Stale {
+			if err := c.cache.putCatalog(storedCopy(cached, live)); err != nil {
+				log.Debugf(ctx, "[skills] cache catalog: %v", err)
+			}
 		}
 		return &catalogRead{cat: live}, nil
 	}

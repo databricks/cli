@@ -349,6 +349,21 @@ func TestChainLiveStaleCatalogStillReadsFileLive(t *testing.T) {
 	assert.Equal(t, "live body", string(data))
 }
 
+func TestChainLiveStaleCatalogIsNotCached(t *testing.T) {
+	live := &fakeSource{catalog: &Catalog{Version: "1.0.0", Stale: true}}
+	c, _ := newTestChain(t, live, &fakeSource{})
+
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.True(t, cat.Stale)
+	cached, _ := c.cache.Latest()
+	assert.Nil(t, cached, "a stale live catalog is not stored")
+
+	_, err = c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 2, live.calls, "a stale live catalog is not served as fresh from the cache")
+}
+
 func TestChainNilCacheReadsLive(t *testing.T) {
 	live := &fakeSource{catalog: release("1.0.0"), files: map[string]string{"alpha/SKILL.md": "live body"}}
 	c := newChain(live, nil, &fakeSource{}, func() time.Time { return t0 })
