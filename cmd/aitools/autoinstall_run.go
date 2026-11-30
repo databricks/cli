@@ -112,10 +112,11 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 //
 // It returns the signal that stopped it, if one did: Ctrl+C, a request to
 // terminate or the terminal closing during the gate lookup or during the
-// install after a yes at login. It records what it must first. It also returns the Ctrl+C that ended the question of the
-// command (see AskAtLogin), and then does nothing else. The root command then
-// ends the CLI by the signal, so that the shell stops the script, loop or
-// command list that ran the command, as it would have without auto-install.
+// install after a yes at login. It records what it must first. It also
+// returns the Ctrl+C that ended the question of the command (see AskAtLogin),
+// and then does nothing else. The root command then ends the CLI by the
+// signal, so that the shell stops the script, loop or command list that ran
+// the command, as it would have without auto-install.
 func AutoInstall(cmd *cobra.Command) os.Signal {
 	ctx := cmd.Context()
 	if sig := loginAnswerOf(ctx).sig; sig != nil {
@@ -346,6 +347,13 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 			sigCtx, stop := notifyInterrupt(ctx, process.InterruptSignals()...)
 			result, err = tools.install(sigCtx)
 			sig = stop()
+			if sig != nil && err == nil {
+				// The install reports a plugin install the signal stopped as
+				// that agent's failure, and the agents that got their tools
+				// before it as installed. The install did not finish all the
+				// same, so the version is not settled.
+				err = withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+			}
 		} else {
 			runCtx, cancel := context.WithTimeout(qctx, installTimeout)
 			result, err = tools.install(runCtx)
@@ -648,6 +656,11 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 			return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent got its tools before the install stopped"}, nil
 		}
 	}
+	// Without plugins an agent that has the plugin is skipped, so a plan with
+	// no skills agent changes nothing.
+	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
+		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin"}, nil
+	}
 	return toolsPlan{globalDir: globalDir, plan: plan, plugins: plugins}, nil
 }
 
@@ -748,22 +761,17 @@ func updateTools(ctx context.Context, globalDir string, before *installer.Instal
 }
 
 // changedAgents names the agents an update changed: those with skills when a
-// skill version changed, and those whose plugin version changed, which the
-// update of auto-install never does. The release is not compared: it advances
-// even when every outdated skill was kept.
+// skill version changed. The update of auto-install updates no plugin (see
+// updateFlags.keepModified), so an agent with a plugin is not named. The
+// release is not compared: it advances even when every outdated skill was
+// kept.
 func changedAgents(ctx context.Context, before, after *installer.InstallState) []string {
-	skillsChanged := !maps.Equal(before.Skills, after.Skills)
+	if maps.Equal(before.Skills, after.Skills) {
+		return nil
+	}
 	var names []string
 	for _, e := range buildAgentEntries(ctx, map[string]*installer.InstallState{installer.ScopeGlobal: after}) {
-		info, ok := e.Installed[installer.ScopeGlobal]
-		if !ok {
-			continue
-		}
-		changed := skillsChanged
-		if info.Delivery == deliveryPlugin.String() {
-			changed = before.Plugins[e.Name].Version != after.Plugins[e.Name].Version
-		}
-		if changed {
+		if info, ok := e.Installed[installer.ScopeGlobal]; ok && info.Delivery == deliverySkills.String() {
 			names = append(names, e.DisplayName)
 		}
 	}

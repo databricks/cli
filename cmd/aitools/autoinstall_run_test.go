@@ -589,45 +589,6 @@ func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []p
 	return sig, outcomes, state
 }
 
-// A run that follows a command the user ran for something else has
-// installTimeout, which one plugin install does not fit, so it runs no agent
-// CLI: Claude Code gets skill files, as Cursor does. The user did not choose
-// skill files over the plugin, so that choice is not recorded.
-func TestAutoInstallGivesAPluginAgentSkillFiles(t *testing.T) {
-	home, pluginInstalls := claudeAndCursorHome(t)
-	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
-
-	_, outcomes, state := runAutoInstallAfterLogin(t, ctx)
-
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Consented: true, ID: "treatment-machine"}, state)
-	assert.Zero(t, *pluginInstalls)
-	assert.FileExists(t, filepath.Join(home, ".claude", "skills", "databricks-test", "SKILL.md"))
-	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
-	assert.Equal(t, "Installed Databricks AI tools for Claude Code, Cursor. "+autoInstallNoticeCommands+"\n", stderr.String())
-	installState, err := installer.LoadState(filepath.Join(home, ".databricks", "aitools", "skills"))
-	require.NoError(t, err)
-	require.NotNil(t, installState)
-	assert.Empty(t, installState.Plugins)
-	assert.Empty(t, installState.SkillsOnlyAgents)
-}
-
-// An agent that has the plugin is left alone by such a run: it gets no skill
-// files next to the plugin, and its CLI is not run.
-func TestAutoInstallLeavesAnAgentWithThePluginAlone(t *testing.T) {
-	home, pluginInstalls := claudeAndCursorHome(t)
-	stubPluginAlreadyInstalled(t, true)
-	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
-
-	_, outcomes, _ := runAutoInstallAfterLogin(t, ctx)
-
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Zero(t, *pluginInstalls)
-	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
-	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
-	assert.Equal(t, "Installed Databricks AI tools for Cursor. "+autoInstallNoticeCommands+"\n", stderr.String())
-}
-
 // The run after a yes at login installs as `databricks aitools install` does:
 // Claude Code gets the plugin through its CLI, without a time limit, and the
 // run shows what it does.
@@ -684,6 +645,42 @@ func TestAutoInstallAfterAYesStopsWhenInterrupted(t *testing.T) {
 	assert.NotContains(t, stderr.String(), notInstalledAfterYes)
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
 	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, ID: "treatment-machine"}, state)
+}
+
+// Ctrl+C during the plugin install, after Cursor got its skills, still leaves
+// the install unfinished: the version is not settled, so a later run gives
+// Claude Code its plugin.
+func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
+	_, pluginInstalls := claudeAndCursorHome(t)
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	var interrupt context.CancelFunc
+	calls := 0
+	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
+		calls++
+		if calls == 1 {
+			// The gate lookup.
+			return ctx, func() os.Signal { return nil }
+		}
+		ctx, interrupt = context.WithCancel(ctx)
+		return ctx, func() os.Signal { return os.Interrupt }
+	}
+	installPlugin := installPluginForAgentFn
+	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		// Ctrl+C arrives while the agent CLI runs.
+		interrupt()
+		return installPlugin(ctx, a, scope, ref)
+	}
+	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
+
+	sig, outcomes, state := runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Equal(t, os.Interrupt, sig)
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	assert.Equal(t, 1, *pluginInstalls)
+	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
+	assert.Equal(t, 1, state.Attempts)
+	assert.True(t, state.Installing)
 }
 
 // runAutoInstallAt runs the hook at autoInstallTestNow plus elapsed and returns

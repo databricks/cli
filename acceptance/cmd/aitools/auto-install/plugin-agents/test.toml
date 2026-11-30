@@ -1,1 +1,33 @@
-Ignore = ["plugin-home"]
+Ignore = ["plugin-home", "all-plugins-home", "state.tmp"]
+
+[[Server]]
+Pattern = "GET /newer-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-02-01T00:00:00Z",
+  "skills": {
+    "databricks-test": {
+      "version": "1.0.0",
+      "description": "Test skill",
+      "files": ["SKILL.md"],
+      "repo_dir": "skills"
+    },
+    "databricks-new": {
+      "version": "1.0.0",
+      "description": "New skill",
+      "files": ["SKILL.md"],
+      "repo_dir": "skills"
+    }
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /newer-ref/skills/databricks-new/SKILL.md"
+Response.Body = '''---
+name: databricks-new
+---
+
+# New skill
+'''

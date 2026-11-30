@@ -237,6 +237,18 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			}
 
 			fileAgents, manifestPlugins := excludePluginAgents(ctx, scope, targetAgents, state)
+			// The first install of auto-install gives no skill files to an
+			// agent that has the plugin, and records no plugin for it (see
+			// planTools), so its update leaves such an agent out too, unless
+			// the agent already has skill files of ours.
+			if f.keepModified {
+				var kept []*agents.Agent
+				fileAgents, kept, err = excludeUnrecordedPluginAgents(ctx, scope, fileAgents)
+				if err != nil {
+					return err
+				}
+				manifestPlugins = append(manifestPlugins, kept...)
+			}
 			// Raw skills an earlier install gave an agent that now has the
 			// plugin would show every skill twice, so remove them as
 			// install does when it keeps the plugin. Auto-install leaves
@@ -447,6 +459,28 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 		fileAgents = append(fileAgents, a)
 	}
 	return fileAgents, manifestPlugins
+}
+
+// excludeUnrecordedPluginAgents splits off the agents that have the plugin in
+// this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
+// the update of auto-install writes no skill files next to a plugin. kept
+// lists the agents split off.
+func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent) (rest, kept []*agents.Agent, err error) {
+	rest = make([]*agents.Agent, 0, len(fileAgents))
+	for _, a := range fileAgents {
+		if a.Plugin != nil && pluginAlreadyInstalledFn(ctx, a, scope) {
+			hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, a, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !hasRawSkills {
+				kept = append(kept, a)
+				continue
+			}
+		}
+		rest = append(rest, a)
+	}
+	return rest, kept, nil
 }
 
 // hasKnownPluginRecord reports whether state records a plugin for an agent this

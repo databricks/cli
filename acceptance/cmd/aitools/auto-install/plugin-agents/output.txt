@@ -12,7 +12,7 @@ Installed Databricks AI tools for Claude Code, Cursor. Turn off: databricks aito
 {"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CLAUDE_CODE","CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
 
->>> claude_skills
+>>> agent_skills .claude
 databricks-test
 
 >>> cursor_skills
@@ -24,7 +24,7 @@ databricks-test
 >>> jq -c {plugins, skills_only_agents} [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
 {"plugins":null,"skills_only_agents":null}
 
-=== the next version updates the installation: no agent CLI runs
+=== the next version updates the installation: no agent CLI runs, the recorded plugin is not updated
 
 >>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 [CLI] jobs list
 
@@ -33,6 +33,9 @@ databricks-test
 
 >>> agent_cli_calls
 (no agent CLI ran)
+
+>>> jq -c .plugins [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+{"claude-code":{"marketplace":"databricks-agent-skills","plugin":"databricks","scope":"user","version":"0.2.6"}}
 
 >>> [CLI] aitools auto-install enable
 Automatic installation of Databricks AI tools is enabled.
@@ -47,11 +50,46 @@ Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-inst
 {"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CLAUDE_CODE","CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","agent_results":[{"agent":"CLAUDE_CODE","error_category":"UNCATEGORIZED"}],"trigger":"AUTO_FIRST_RUN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
 
->>> claude_skills
+>>> agent_skills .claude
 (no skills)
 
 >>> cursor_skills
 databricks-test
+
+>>> agent_cli_calls
+(no agent CLI ran)
+
+=== the next version with a new skill: Cursor gets it, Claude Code still gets no skill files next to its plugin
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_REF=newer-ref [CLI] jobs list
+Updated Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> agent_skills .claude
+(no skills)
+
+>>> cursor_skills
+databricks-new
+databricks-test
+
+>>> agent_cli_calls
+(no agent CLI ran)
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+=== first run, the only agent has the plugin: up to date, nothing installed
+
+>>> [CLI] jobs list
+
+>>> print_telemetry
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"UP_TO_DATE","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> agent_skills .claude
+(no skills)
 
 >>> agent_cli_calls
 (no agent CLI ran)

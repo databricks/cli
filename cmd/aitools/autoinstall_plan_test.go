@@ -3,7 +3,6 @@ package aitools
 import (
 	"context"
 	"errors"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -245,16 +244,17 @@ enabled = true
 			// The plan is the agent whose CLI is not on PATH.
 			require.NoError(t, os.RemoveAll(filepath.Join(home, ".claude")))
 
-			// A run that is not the one after a yes leaves the agent alone.
+			// A run that is not the one after a yes leaves the agent alone:
+			// it is up to date.
 			forbidSkillsInstall(t)
 			tools, err := planTools(t.Context(), autoinstall.State{}, false)
 			require.NoError(t, err)
-			require.Len(t, tools.plan, 1)
-			assert.Equal(t, deliverySkip, tools.plan[0].delivery)
+			assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, tools.skip)
+			assert.False(t, tools.fresh())
 			assert.Empty(t, tools.newAgents())
 			result, err := tools.install(cmdio.MockDiscard(t.Context()))
 			require.NoError(t, err)
-			assert.Equal(t, protos.AitoolsAutoInstallOutcomeInstalled, result.outcome)
+			assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
 			assert.Empty(t, result.agents)
 
 			tools, err = planTools(t.Context(), autoinstall.State{}, true)
@@ -392,9 +392,10 @@ func TestPlanToolsFinishesAnUnfinishedInstallThatGaveEveryPlugin(t *testing.T) {
 }
 
 func TestChangedAgents(t *testing.T) {
-	autoInstallHome(t)
+	home := autoInstallHome(t)
 	dir := saveGlobalState(t, map[string]string{"databricks-sql": "0.1.0"})
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "databricks-sql"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-sql"), 0o755))
 	before, err := installer.LoadState(dir)
 	require.NoError(t, err)
 
@@ -403,12 +404,10 @@ func TestChangedAgents(t *testing.T) {
 	after.Release = "v0.3.0"
 	assert.Empty(t, changedAgents(t.Context(), before, &after))
 
-	// Only the agent whose plugin was updated changed.
-	after.Plugins = maps.Clone(before.Plugins)
-	rec := after.Plugins[agents.NameClaudeCode]
-	rec.Version = "0.3.0"
-	after.Plugins[agents.NameClaudeCode] = rec
-	assert.Equal(t, []string{"Claude Code"}, changedAgents(t.Context(), before, &after))
+	// A changed skill names the agents with skills, not Claude Code, which
+	// has the plugin.
+	after.Skills = map[string]string{"databricks-sql": "0.2.0"}
+	assert.Equal(t, []string{"Cursor"}, changedAgents(t.Context(), before, &after))
 }
 
 func TestSkipsAutoInstall(t *testing.T) {
