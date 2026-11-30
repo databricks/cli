@@ -27,7 +27,7 @@ var TelemetryAuthResolver = func(cmd *cobra.Command, args []string) error {
 
 // TelemetryAuth is the best-effort auth resolution of one command run.
 type TelemetryAuth struct {
-	pending *pendingAuth
+	pending *PendingAuth
 
 	// WaitAtExit is whether the end of the run waits for an unfinished
 	// resolution (within TelemetryAuthBudget). False by default: the
@@ -58,11 +58,11 @@ func WithTelemetryAuth(cmd *cobra.Command) *TelemetryAuth {
 	return auth
 }
 
-// pendingAuth is a background auth resolution started by startTelemetryAuth.
-type pendingAuth struct {
-	done     chan struct{}
-	deadline time.Time
-	cfg      *config.Config
+// PendingAuth is a background auth resolution started by startTelemetryAuth.
+type PendingAuth struct {
+	Done     chan struct{}
+	Deadline time.Time
+	Cfg      *config.Config
 }
 
 // startTelemetryAuth resolves auth in the background on a shadow command. The
@@ -72,7 +72,7 @@ type pendingAuth struct {
 // output and prompts. It never refreshes an OAuth token (SkipTokenRefresh),
 // as the command may exit before a refresh finishes; an expired cached token
 // fails the resolution and drops the events.
-func startTelemetryAuth(cmd *cobra.Command, args []string) *pendingAuth {
+func startTelemetryAuth(cmd *cobra.Command, args []string) *PendingAuth {
 	ctx := cmd.Context()
 	if telemetry.Disabled(ctx) {
 		return nil
@@ -82,10 +82,10 @@ func startTelemetryAuth(cmd *cobra.Command, args []string) *pendingAuth {
 	shadow.Flags().AddFlagSet(cmd.Flags())
 	shadow.SetContext(SkipTokenRefresh(SkipLoadBundle(SkipPrompt(sctx))))
 
-	p := &pendingAuth{done: make(chan struct{}), deadline: time.Now().Add(TelemetryAuthBudget)}
+	p := &PendingAuth{Done: make(chan struct{}), Deadline: time.Now().Add(TelemetryAuthBudget)}
 	resolve := TelemetryAuthResolver
 	go func() {
-		defer close(p.done)
+		defer close(p.Done)
 		defer func() {
 			if r := recover(); r != nil {
 				log.Debugf(sctx, "auth for telemetry panicked: %v", r)
@@ -96,7 +96,7 @@ func startTelemetryAuth(cmd *cobra.Command, args []string) *pendingAuth {
 			return
 		}
 		if resolved := shadow.Context(); cmdctx.HasConfigUsed(resolved) {
-			p.cfg = cmdctx.ConfigUsed(resolved)
+			p.Cfg = cmdctx.ConfigUsed(resolved)
 		}
 	}()
 	return p
@@ -107,47 +107,47 @@ func startTelemetryAuth(cmd *cobra.Command, args []string) *pendingAuth {
 // A run that logged no event has nothing to upload, so it does not wait. Only
 // the config is copied: the upload needs nothing else, and a workspace client
 // on the context would change how root decorates the command's own errors.
-func (p *pendingAuth) apply(cmd *cobra.Command, wait bool) {
+func (p *PendingAuth) apply(cmd *cobra.Command, wait bool) {
 	if p == nil {
 		return
 	}
 	if len(telemetry.BufferedEvents(cmd.Context())) == 0 {
 		return
 	}
-	if !wait && !p.finished() {
+	if !wait && !p.Finished() {
 		log.Debugf(cmd.Context(), "auth for telemetry not resolved yet; not uploading telemetry")
 		return
 	}
-	if wait && !p.wait() {
+	if wait && !p.Wait() {
 		log.Debugf(cmd.Context(), "auth for telemetry not resolved within %s; not uploading telemetry", TelemetryAuthBudget)
 		return
 	}
-	if p.cfg != nil {
-		cmd.SetContext(cmdctx.SetConfigUsed(cmd.Context(), p.cfg))
+	if p.Cfg != nil {
+		cmd.SetContext(cmdctx.SetConfigUsed(cmd.Context(), p.Cfg))
 	}
 }
 
-// wait reports whether the resolution finished by the deadline. A resolution
+// Wait reports whether the resolution finished by the deadline. A resolution
 // that finished before the wait starts always counts: once a command outlasts
 // the budget, a select on both channels would pick between them at random.
-func (p *pendingAuth) wait() bool {
-	if p.finished() {
+func (p *PendingAuth) Wait() bool {
+	if p.Finished() {
 		return true
 	}
-	timer := time.NewTimer(time.Until(p.deadline))
+	timer := time.NewTimer(time.Until(p.Deadline))
 	defer timer.Stop()
 	select {
-	case <-p.done:
+	case <-p.Done:
 		return true
 	case <-timer.C:
 		return false
 	}
 }
 
-// finished reports whether the resolution has finished, without waiting.
-func (p *pendingAuth) finished() bool {
+// Finished reports whether the resolution has finished, without waiting.
+func (p *PendingAuth) Finished() bool {
 	select {
-	case <-p.done:
+	case <-p.Done:
 		return true
 	default:
 		return false

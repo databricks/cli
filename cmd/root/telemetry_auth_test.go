@@ -52,7 +52,7 @@ func TestTelemetryAuthFinishedResolutionSurvivesAnExpiredBudget(t *testing.T) {
 	for range 50 {
 		cmd, _ := authTestCmd(t)
 		p := startTelemetryAuth(cmd, nil)
-		<-p.done
+		<-p.Done
 		telemetry.Log(cmd.Context(), protos.DatabricksCliLog{AitoolsInstallEvent: &protos.AitoolsInstallEvent{}})
 		p.apply(cmd, true)
 		require.True(t, cmdctx.HasConfigUsed(cmd.Context()))
@@ -69,7 +69,7 @@ func TestTelemetryAuthNoWaitUsesFinishedResolution(t *testing.T) {
 	for range 50 {
 		cmd, _ := authTestCmd(t)
 		p := startTelemetryAuth(cmd, nil)
-		<-p.done
+		<-p.Done
 		telemetry.Log(cmd.Context(), protos.DatabricksCliLog{AitoolsInstallEvent: &protos.AitoolsInstallEvent{}})
 		p.apply(cmd, false)
 		require.True(t, cmdctx.HasConfigUsed(cmd.Context()))
