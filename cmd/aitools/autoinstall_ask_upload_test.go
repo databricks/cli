@@ -218,7 +218,7 @@ func TestAskAtLoginUploadsWithTheSavedProfile(t *testing.T) {
 
 			input, wantEvents := tc.input, tc.wantEvents
 			if input == "" {
-				input = "\n"
+				input = "y\n"
 				wantEvents = []string{"consent AUTH_LOGIN_QUESTION CONSENTED UNKNOWN", "install AUTO_FIRST_RUN", "auto-install INSTALLED"}
 			}
 
