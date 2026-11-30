@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
@@ -279,37 +280,60 @@ func (result *BindResult) Cancel() {
 
 // Unbind removes a resource from direct engine state without deleting
 // the workspace resource. Also removes associated permissions/grants entries.
-func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string) error {
+func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string) (*DMSUnbindMetadata, error) {
 	if err := b.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
-		return err
+		return nil, err
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
-		return err
+		return nil, err
 	}
 
-	// Delete the main resource
-	err := b.StateDB.DeleteState(ctx, resourceKey, false)
-	if err != nil {
-		return err
-	}
-
-	log.Infof(ctx, "Unbound %s", resourceKey)
-
-	// Also delete associated permissions/grants if they exist
-	// These are stored as "resources.jobs.foo.permissions" or "resources.schemas.bar.grants"
-	permissionsKey := resourceKey + ".permissions"
-	grantsKey := resourceKey + ".grants"
-
+	// The resource and its permissions/grants entries, which are stored as
+	// "resources.jobs.foo.permissions" or "resources.schemas.bar.grants". Sorted so the
+	// recorded operations come out in a stable order.
+	var keys []string
 	for key := range b.StateDB.Data.State {
-		if key == permissionsKey || key == grantsKey || strings.HasPrefix(key, resourceKey+".") {
-			err = b.StateDB.DeleteState(ctx, key, false)
-			if err != nil {
-				return err
-			}
-			log.Infof(ctx, "Unbound %s", key)
+		if key == resourceKey || strings.HasPrefix(key, resourceKey+".") {
+			keys = append(keys, key)
 		}
 	}
+	slices.Sort(keys)
 
-	_, err = b.StateDB.Finalize(ctx)
-	return err
+	var removed []RemovedResource
+	for _, key := range keys {
+		removed = append(removed, RemovedResource{Key: key, ID: b.StateDB.GetResourceID(key)})
+		if err := b.StateDB.DeleteState(ctx, key, false); err != nil {
+			return nil, err
+		}
+		log.Infof(ctx, "Unbound %s", key)
+	}
+	if len(keys) == 0 {
+		// Nothing to remove; still write the state so the serial moves, as it always has.
+		if err := b.StateDB.DeleteState(ctx, resourceKey, false); err != nil {
+			return nil, err
+		}
+		log.Infof(ctx, "Unbound %s", resourceKey)
+	}
+
+	var dmsMetadata *DMSUnbindMetadata
+	if b.StateDB.RecordsHistory() && len(removed) > 0 {
+		dmsMetadata = &DMSUnbindMetadata{Serial: b.StateDB.Data.Serial, Removed: removed}
+	}
+	if _, err := b.StateDB.Finalize(ctx); err != nil {
+		return nil, err
+	}
+	return dmsMetadata, nil
+}
+
+// RemovedResource is a state entry an unbind dropped, by key and workspace id.
+type RemovedResource struct {
+	Key string
+	ID  string
+}
+
+// DMSUnbindMetadata holds unbinding data to publish after the unbind commits. It is nil when
+// deployment history is disabled or nothing was removed.
+type DMSUnbindMetadata struct {
+	Serial  int
+	Removed []RemovedResource
 }
