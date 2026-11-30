@@ -153,8 +153,9 @@ func TestRenderTextKeepsWidestFittingWidth(t *testing.T) {
 	assert.NotContains(t, out, "databricks skills search")
 }
 
-// renderTextScan is renderText before the width search was bounded: it tries
-// every width from the widest down and keeps the first that fits.
+// renderTextScan is a brute-force reference for the width search: it tries
+// every width from the widest down and keeps the first that fits. It shares
+// oneLineSkills and layoutText with renderText, so it checks the search only.
 func renderTextScan(rules string, list []libskills.Skill) string {
 	if len(list) == 0 {
 		return withRules(rules) + "No skills found.\n"
