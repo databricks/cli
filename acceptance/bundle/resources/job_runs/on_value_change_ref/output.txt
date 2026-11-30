@@ -1,5 +1,6 @@
 
 === plan depends on both jobs in the expressions
+
 >>> jq .plan["resources.job_runs.my_run"].depends_on tmp.plan.json
 [
   {
@@ -17,7 +18,9 @@
 ]
 
 === first deploy triggers a run
+
 === bundle deploy
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref/default/files...
 Created jobs.extra
 Created jobs.my_job
@@ -42,12 +45,13 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][0]",
     "job_id": [MY_JOB_ID]
   }
 }
 
 === state records resolved values for pure and mixed references
+
 >>> print_state.py
 [
   "[OTHER_ID]",
@@ -55,6 +59,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 ]
 
 === redeploy with unchanged ids plans nothing
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
@@ -66,6 +71,7 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 >>> print_requests.py //jobs/run-now
 
 === updating a referenced job in place does not re-fire the run
+
 >>> [CLI] bundle plan
 update jobs.other
 
@@ -80,6 +86,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 >>> print_requests.py //jobs/run-now
 
 === replacing a referenced job re-fires the run
+
 >>> [CLI] jobs delete [OTHER_ID]
 
 >>> [CLI] bundle plan
@@ -105,7 +112,7 @@ Resources: 2 created, 0 changed, 1 deleted, 2 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID]
   }
 }

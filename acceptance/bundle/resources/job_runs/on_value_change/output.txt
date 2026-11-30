@@ -1,5 +1,6 @@
 
 === first deploy triggers a run
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default/files...
 Created jobs.my_job
@@ -17,12 +18,13 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][0]",
     "job_id": [MY_JOB_ID]
   }
 }
 
 === resolved values are stored in state in trigger order
+
 >>> print_state.py
 {
   "on_file_change": {
@@ -37,6 +39,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === redeploy with unchanged values plans nothing
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -48,6 +51,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> print_requests.py //jobs/run-now
 
 === changing one value re-fires
+
 >>> changes
 {
   "lifecycle.triggers_state.on_value_change[0]": {
@@ -79,12 +83,13 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID]
   }
 }
 
 === removing the last on_value_change through a saved plan does not run
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -96,6 +101,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> print_requests.py //jobs/run-now
 
 === re-adding it with an unchanged value does not re-fire
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -107,6 +113,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> print_requests.py //jobs/run-now
 
 === removing an on_value_change that is not the last shifts the rest and re-fires
+
 >>> changes
 {
   "lifecycle.triggers_state.on_value_change": {
@@ -145,12 +152,13 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][2]",
     "job_id": [MY_JOB_ID]
   }
 }
 
 === removing the remaining on_value_change entries does not run
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
@@ -162,6 +170,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 >>> print_requests.py //jobs/run-now
 
 === file changes still re-fire after value triggers are removed
+
 >>> changes
 {
   "lifecycle.triggers_state.on_file_change['watched.txt']": {
@@ -191,7 +200,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][3]",
     "job_id": [MY_JOB_ID]
   }
 }

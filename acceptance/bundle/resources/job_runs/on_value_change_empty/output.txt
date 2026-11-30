@@ -1,5 +1,6 @@
 
 === validate keeps the empty value
+
 >>> [CLI] bundle validate -o json
 {
   "triggers": [
@@ -15,6 +16,7 @@
 }
 
 === a watch on an empty value deploys and records it
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.my_job
@@ -29,7 +31,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][0]",
     "job_id": [MY_JOB_ID]
   }
 }
@@ -44,10 +46,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === redeploy with the value still empty plans nothing
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === setting the value re-fires
+
 >>> [CLI] bundle plan
 recreate job_runs.my_run
 
@@ -66,12 +70,13 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID]
   }
 }
 
 === clearing the value again re-fires
+
 >>> [CLI] bundle plan
 recreate job_runs.my_run
 
@@ -90,7 +95,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID]",
+    "idempotency_token": "[UUID][2]",
     "job_id": [MY_JOB_ID]
   }
 }
