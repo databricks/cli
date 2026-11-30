@@ -351,7 +351,8 @@ func (r *requestRecorder) forgetCreateLookups(create string) {
 // isTransientStatus reports whether a response status is one the CLI may repeat a request after
 // (see libs/retry and the SDK's own retries).
 func isTransientStatus(status int) bool {
-	return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
+	// 0: the proxy got no response from upstream and failed the client's connection.
+	return status == 0 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
 }
 
 // noteResponse remembers a request answered with a transient error, so that if the CLI repeats
