@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -72,7 +73,8 @@ func checkScopeBackend(ctx context.Context, client *databricks.WorkspaceClient, 
 // checkScopeOwnership returns an error unless userName is the only principal with access
 // to an existing keys scope: its ACL must have exactly one entry, MANAGE for userName, as the
 // service grants to the creator of a scope the CLI creates (CreateScope sets no
-// initial_manage_principal). This keeps other principals from reading or replacing keys while
+// initial_manage_principal). The principal is compared case-insensitively, so a difference in
+// case between the stored principal and the user name does not refuse the user's own scope. This keeps other principals from reading or replacing keys while
 // the scope is in use. It does not prove who created the scope or wrote its secrets: another
 // principal can write keys, grant userName MANAGE and then remove its own entry, and the
 // client and server still use the keys the scope holds.
@@ -85,7 +87,7 @@ func checkScopeOwnership(ctx context.Context, client *databricks.WorkspaceClient
 	if err != nil {
 		return fmt.Errorf("failed to list ACLs of secret scope %s: %w", scope, err)
 	}
-	if len(acls) != 1 || acls[0].Principal != userName || acls[0].Permission != workspace.AclPermissionManage {
+	if len(acls) != 1 || !strings.EqualFold(acls[0].Principal, userName) || acls[0].Permission != workspace.AclPermissionManage {
 		return scopeNotOwnedError(scope, userName, serverless)
 	}
 	return nil

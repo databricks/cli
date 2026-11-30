@@ -49,14 +49,31 @@ func TestCreateKeysSecretScopeCreatesMissingScope(t *testing.T) {
 }
 
 func TestCreateKeysSecretScopeReusesOwnScope(t *testing.T) {
-	m := newScopeMock(t)
-	expectExistingScope(t, m, []workspace.AclItem{
-		{Principal: testUserName, Permission: workspace.AclPermissionManage},
-	}, nil)
+	tests := []struct {
+		name      string
+		principal string
+	}{
+		{
+			name:      "principal equals the user name",
+			principal: testUserName,
+		},
+		{
+			name:      "principal differs from the user name only by case",
+			principal: "Me@Example.TEST",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newScopeMock(t)
+			expectExistingScope(t, m, []workspace.AclItem{
+				{Principal: tc.principal, Permission: workspace.AclPermissionManage},
+			}, nil)
 
-	scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
-	require.NoError(t, err)
-	assert.Equal(t, testScopeName, scope)
+			scope, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
+			require.NoError(t, err)
+			assert.Equal(t, testScopeName, scope)
+		})
+	}
 }
 
 func TestCreateKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
