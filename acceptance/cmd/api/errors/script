@@ -1,0 +1,32 @@
+# How HTTP error responses are rendered, their exit codes, and which are retried.
+
+title "400 with a standard error body"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/err400
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "403 with a plain-text body"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/err403
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "404 with a standard error body"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/err404
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "409 on a POST"
+MSYS_NO_PATHCONV=1 musterr $CLI api post /api/2.0/test/err409 --json '{"spec": {}}'
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "500 with an HTML body is not retried"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/err500
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace print_requests.py --get //test/err500 --del-field headers
+
+title "429 is retried"
+fault.py "GET /api/2.0/test/echo" 429 0 1
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo
+trace print_requests.py --get //test/echo --del-field headers
+
+title "503 is retried"
+fault.py "GET /api/2.0/test/echo" 503 0 1
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo
+trace print_requests.py --get //test/echo --del-field headers
