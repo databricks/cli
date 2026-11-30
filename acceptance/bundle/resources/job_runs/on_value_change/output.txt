@@ -23,19 +23,20 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== resolved values are stored in state in trigger order
+=== resolved values are stored in state under their expressions; a map is stored as JSON
 
 >>> print_state.py
 {
   "on_file_change": {
     "watched.txt": "[FILE_HASH][0]"
   },
-  "on_value_change": [
-    "v1",
-    "a1",
-    "42",
-    "/Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default"
-  ]
+  "on_value_change": {
+    "${var.config}": "{\"a\":[\"x\",\"y\"],\"b\":1}",
+    "${var.number}": "42",
+    "${var.other}": "a1",
+    "${var.stamp}": "v1",
+    "${workspace.root_path}": "/Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default"
+  }
 }
 
 === redeploy with unchanged values plans nothing
@@ -54,7 +55,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> changes
 {
-  "lifecycle.triggers_state.on_value_change[0]": {
+  "lifecycle.triggers_state.on_value_change['${var.stamp}']": {
     "action": "recreate",
     "reason": "immutable",
     "old": "v1",
@@ -88,7 +89,7 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
   }
 }
 
-=== removing the last on_value_change through a saved plan does not run
+=== removing a watch through a saved plan does not run
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -112,24 +113,25 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
 
-=== removing an on_value_change that is not the last shifts the rest and re-fires
+=== reordering watches does not re-fire
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== reordering the keys of a watched map does not re-fire
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== changing a value inside a watched map re-fires
 
 >>> changes
 {
-  "lifecycle.triggers_state.on_value_change": {
+  "lifecycle.triggers_state.on_value_change['${var.config}']": {
     "action": "recreate",
     "reason": "immutable",
-    "old": [
-      "v2",
-      "a1",
-      "42",
-      "/Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default"
-    ],
-    "new": [
-      "v2",
-      "42",
-      "/Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default"
-    ]
+    "old": "{\"a\":[\"x\",\"y\"],\"b\":1}",
+    "new": "{\"a\":[\"x\",\"z\"],\"b\":1}"
   },
   "result_state": {
     "action": "skip",

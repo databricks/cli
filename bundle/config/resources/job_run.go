@@ -45,7 +45,7 @@ type JobRunLifecycle struct {
 type JobRunTrigger struct {
 	OnBundleDeploy *bool   `json:"on_bundle_deploy,omitempty"`
 	OnFileChange   *string `json:"on_file_change,omitempty"`  // path or glob relative to the defining YAML file; must resolve under the sync root
-	OnValueChange  *string `json:"on_value_change,omitempty"` // expression whose resolved value re-fires the run when changed
+	OnValueChange  any     `json:"on_value_change,omitempty"` // expression whose resolved value re-fires the run when changed; a map or a list is compared as JSON
 }
 
 // ArmedCount returns how many trigger fields this entry sets.
@@ -67,7 +67,7 @@ func (t JobRunTrigger) ArmedCount() int {
 type JobRunTriggersState struct {
 	OnBundleDeploy string            `json:"on_bundle_deploy,omitempty"`
 	OnFileChange   map[string]string `json:"on_file_change,omitempty"`
-	OnValueChange  []string          `json:"on_value_change,omitempty"` // in lifecycle.triggers order
+	OnValueChange  map[string]string `json:"on_value_change,omitempty"` // resolved value by unresolved expression
 }
 
 // IsEmpty reports whether no trigger is armed. An empty state is left off the

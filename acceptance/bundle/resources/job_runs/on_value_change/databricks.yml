@@ -8,6 +8,9 @@ variables:
     default: a1
   number:
     default: 42
+  config:
+    type: complex
+    default: {b: 1, a: [x, y]}
 
 resources:
   jobs:
@@ -22,4 +25,4 @@ resources:
     my_run:
       job_id: ${resources.jobs.my_job.id}
       lifecycle:
-        triggers: [{on_file_change: watched.txt}, {on_value_change: "${var.stamp}"}, {on_value_change: "${var.other}"}, {on_value_change: "${var.number}"}, {on_value_change: "${workspace.root_path}"}]
+        triggers: [{on_file_change: watched.txt}, {on_value_change: "${var.stamp}"}, {on_value_change: "${var.other}"}, {on_value_change: "${var.number}"}, {on_value_change: "${var.config}"}, {on_value_change: "${workspace.root_path}"}]

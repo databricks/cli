@@ -1,8 +1,11 @@
-title "validate resolves watches from YAML, from Python and from a Python mutator"
+title "validate resolves watches from YAML, from Python and from a Python mutator, which prepends one"
 trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq .resources.job_runs
 
 title "first deploy runs both"
 trace uv run $UV_ARGS -q $CLI bundle deploy
+
+title "state keys each value by its expression, including watches the mutator added and shifted"
+trace uv run $UV_ARGS -q print_state.py | jq '.state | with_entries(select(.key | startswith("resources.job_runs.")) | .value |= .state.lifecycle.triggers_state)'
 
 title "redeploy with unchanged values plans nothing"
 trace uv run $UV_ARGS -q $CLI bundle plan

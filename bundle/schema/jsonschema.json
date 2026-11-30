@@ -1839,8 +1839,8 @@
                         "$ref": "#/$defs/string"
                       },
                       "on_value_change": {
-                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. Values are compared by position among the on_value_change entries: adding one re-fires the run, removing the last ones does not, and removing or reordering any other one does. Resource references in the expression become deployment dependencies.",
-                        "$ref": "#/$defs/string"
+                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.",
+                        "$ref": "#/$defs/interface"
                       }
                     },
                     "additionalProperties": false

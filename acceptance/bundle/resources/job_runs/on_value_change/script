@@ -8,13 +8,20 @@ changes() {
     $CLI bundle plan -o json | jq '.plan["resources.job_runs.my_run"].changes'
 }
 
+# Replaces the lifecycle.triggers line of databricks.yml.
+triggers='[{on_file_change: watched.txt}, {on_value_change: "${var.stamp}"}, {on_value_change: "${var.other}"}, {on_value_change: "${var.number}"}, {on_value_change: "${var.config}"}, {on_value_change: "${workspace.root_path}"}]'
+set_triggers() {
+    update_file.py databricks.yml "triggers: $triggers" "triggers: $1"
+    triggers=$1
+}
+
 title "first deploy triggers a run"
 trace $CLI bundle deploy
 trace read_id.py my_job
 read_id.py my_run > /dev/null
 trace print_requests.py //jobs/run-now
 
-title "resolved values are stored in state in trigger order"
+title "resolved values are stored in state under their expressions; a map is stored as JSON"
 trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state'
 
 title "redeploy with unchanged values plans nothing"
@@ -30,28 +37,36 @@ read_id.py my_run > /dev/null
 trace print_requests.py --keep //jobs/runs/delete
 trace print_requests.py //jobs/run-now
 
-title "removing the last on_value_change through a saved plan does not run"
-update_file.py databricks.yml ', {on_value_change: "${workspace.root_path}"}' ''
+title "removing a watch through a saved plan does not run"
+set_triggers '[{on_file_change: watched.txt}, {on_value_change: "${var.stamp}"}, {on_value_change: "${var.number}"}, {on_value_change: "${var.config}"}, {on_value_change: "${workspace.root_path}"}]'
 trace $CLI bundle plan
 $CLI bundle plan -o json > tmp.plan.json
 trace $CLI bundle deploy --plan tmp.plan.json
 trace print_requests.py //jobs/run-now
 
 title "re-adding it with an unchanged value does not re-fire"
-update_file.py databricks.yml '{on_value_change: "${var.number}"}' '{on_value_change: "${var.number}"}, {on_value_change: "${workspace.root_path}"}'
+set_triggers '[{on_file_change: watched.txt}, {on_value_change: "${var.stamp}"}, {on_value_change: "${var.other}"}, {on_value_change: "${var.number}"}, {on_value_change: "${var.config}"}, {on_value_change: "${workspace.root_path}"}]'
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_requests.py //jobs/run-now
 
-title "removing an on_value_change that is not the last shifts the rest and re-fires"
-update_file.py databricks.yml ', {on_value_change: "${var.other}"}' ''
+title "reordering watches does not re-fire"
+set_triggers '[{on_value_change: "${workspace.root_path}"}, {on_value_change: "${var.config}"}, {on_value_change: "${var.number}"}, {on_value_change: "${var.other}"}, {on_value_change: "${var.stamp}"}, {on_file_change: watched.txt}]'
+trace $CLI bundle plan
+
+title "reordering the keys of a watched map does not re-fire"
+update_file.py databricks.yml "{b: 1, a: [x, y]}" "{a: [x, y], b: 1}"
+trace $CLI bundle plan
+
+title "changing a value inside a watched map re-fires"
+update_file.py databricks.yml "[x, y]" "[x, z]"
 trace changes
 trace $CLI bundle deploy
 read_id.py my_run > /dev/null
 trace print_requests.py //jobs/run-now
 
 title "removing the remaining on_value_change entries does not run"
-update_file.py databricks.yml ', {on_value_change: "${var.stamp}"}, {on_value_change: "${var.number}"}, {on_value_change: "${workspace.root_path}"}' ''
+set_triggers '[{on_file_change: watched.txt}]'
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_requests.py //jobs/run-now
