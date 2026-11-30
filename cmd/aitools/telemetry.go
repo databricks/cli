@@ -65,7 +65,8 @@ func withTelemetryAuth(cmd *cobra.Command) *telemetryAuth {
 	return auth
 }
 
-// pendingAuth is a background auth resolution started by startTelemetryAuth.
+// pendingAuth is a background auth resolution started by startTelemetryAuth
+// or startLoginUpload.
 type pendingAuth struct {
 	done     chan struct{}
 	deadline time.Time

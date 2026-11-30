@@ -2,7 +2,10 @@ package aitools
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +20,10 @@ import (
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -293,9 +299,128 @@ func TestAskAtLoginUploadFailureIsQuiet(t *testing.T) {
 	assert.Equal(t, "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", after)
 }
 
-// A workspace that never answers holds the login up at most for the host
-// metadata lookup, bounded by telemetryAuthBudget, and the upload, bounded by
-// the upload timeout: the limits of the other aitools uploads.
+// stubBoundUploadConfig replaces the resolution of the config that the login
+// uploads with: it resolves the returned config for the profile "test", once
+// release is closed, or at once when release is nil. It also returns a
+// channel that is closed when the resolution starts.
+func stubBoundUploadConfig(t *testing.T, release <-chan struct{}) (*config.Config, <-chan struct{}) {
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "")
+	cfg := &config.Config{Host: "https://login.test"}
+	started := make(chan struct{})
+	markStarted := sync.OnceFunc(func() { close(started) })
+	orig := boundUploadConfig
+	t.Cleanup(func() { boundUploadConfig = orig })
+	boundUploadConfig = func(_ context.Context, profile, _ string, _ time.Duration) (*config.Config, error) {
+		markStarted()
+		if release != nil {
+			<-release
+		}
+		if profile != "test" {
+			return nil, fmt.Errorf("resolved the profile %q, not the one the login saved", profile)
+		}
+		return cfg, nil
+	}
+	return cfg, started
+}
+
+// gatedStdin is a stdin whose reply arrives only once ready is closed.
+type gatedStdin struct {
+	io.Reader
+	ready <-chan struct{}
+}
+
+func (g gatedStdin) Read(p []byte) (int, error) {
+	<-g.ready
+	return g.Reader.Read(p)
+}
+
+// The config that the login uploads with resolves while the question waits
+// for its answer, so a resolution that takes as long as the user does adds no
+// wait. Here the user answers only once the resolution has started: an answer
+// that the resolution waited for would never come.
+func TestAskAtLoginResolvesTheUploadConfigWhileTheQuestionWaits(t *testing.T) {
+	setupAutoInstallHome(t, unaskedState)
+	stubGate(t, true, nil)
+	resolved, started := stubBoundUploadConfig(t, nil)
+	stdin := gatedStdin{Reader: strings.NewReader("y\n"), ready: started}
+	ctx, _, _ := loginContext(t, stdin, loginTerminal{})
+	cmd := &cobra.Command{Use: "login"}
+	cmd.SetContext(ctx)
+
+	AskAtLogin(cmd, "test")
+
+	assert.True(t, loginAnswerOf(cmd.Context()).agreed())
+	cfg, ok := telemetry.UploadConfig(ctx)
+	require.True(t, ok, "the run uploads the event")
+	assert.Same(t, resolved, cfg)
+}
+
+// Ctrl+C at the question does not wait for the config that the login uploads
+// with: a config still resolving then uploads nothing.
+func TestAskAtLoginInterruptedDoesNotWaitForTheUploadConfig(t *testing.T) {
+	setupAutoInstallHome(t, unaskedState)
+	stubGate(t, true, nil)
+	// A wait for the resolution would outlast the test.
+	setTelemetryAuth(t, time.Hour, resolveTelemetryAuthFn)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	stubBoundUploadConfig(t, release)
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	notifyInterrupt = func(ctx context.Context, _ ...os.Signal) (context.Context, func() os.Signal) {
+		return ctx, func() os.Signal { return os.Interrupt }
+	}
+	ctx, _, _ := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
+	cmd := &cobra.Command{Use: "login"}
+	cmd.SetContext(ctx)
+
+	AskAtLogin(cmd, "test")
+
+	assert.Equal(t, os.Interrupt, loginAnswerOf(cmd.Context()).sig)
+	assert.Equal(t, []protos.DatabricksCliLog{
+		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
+	}, telemetry.BufferedEvents(ctx))
+	_, ok := telemetry.UploadConfig(ctx)
+	assert.False(t, ok)
+}
+
+// The config that resolved by the end of the question is the one the run
+// uploads with. One still resolving is waited for until its deadline, or not
+// at all after Ctrl+C.
+func TestPendingAuthSetUpload(t *testing.T) {
+	resolved := &config.Config{Host: "https://login.test"}
+	finished := make(chan struct{})
+	close(finished)
+	for _, tc := range []struct {
+		name    string
+		pending *pendingAuth
+		wait    bool
+		want    *config.Config
+	}{
+		{name: "resolved", pending: &pendingAuth{done: finished, cfg: resolved}, wait: true, want: resolved},
+		{name: "resolved after its deadline", pending: &pendingAuth{done: finished, cfg: resolved, deadline: time.Now().Add(-time.Hour)}, wait: true, want: resolved},
+		{name: "resolved before Ctrl+C", pending: &pendingAuth{done: finished, cfg: resolved}, want: resolved},
+		{name: "did not resolve", pending: &pendingAuth{done: finished}, wait: true},
+		{name: "still resolving at its deadline", pending: &pendingAuth{done: make(chan struct{}), deadline: time.Now()}, wait: true},
+		{name: "still resolving at Ctrl+C", pending: &pendingAuth{done: make(chan struct{}), deadline: time.Now().Add(time.Hour)}},
+		{name: "telemetry turned off"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := telemetry.WithNewLogger(t.Context())
+
+			tc.pending.setUpload(ctx, tc.wait)
+
+			cfg, ok := telemetry.UploadConfig(ctx)
+			assert.Equal(t, tc.want != nil, ok)
+			assert.Same(t, tc.want, cfg)
+		})
+	}
+}
+
+// A workspace that never answers holds the login up at most until
+// telemetryAuthBudget after the question was shown, for the host metadata
+// lookup that runs while the question waits, and then for the upload, bounded
+// by the upload timeout: the limits of the other aitools uploads.
 func TestAskAtLoginUploadToAStalledWorkspaceIsBounded(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	release := make(chan struct{})

@@ -65,7 +65,8 @@ defaults to yes, `UNANSWERED` is a timeout (one minute), Ctrl+C, a closed stdin 
 neither yes nor no. The `apps init` prompt defaults to no and has no timeout: any reply but yes,
 Enter included, is `OPTED_OUT`, `UNANSWERED` is only a failed read such as a closed stdin, and
 Ctrl+C ends the CLI before anything is logged. A question logs the user's answer also when storing
-it failed. Every other occasion logs it only when it changed the stored consent, so `databricks
+it failed; `previous` is then `UNKNOWN` if the stored consent could not be read either (the state
+was locked or unreadable). Every other occasion logs it only when it changed the stored consent, so `databricks
 aitools auto-install enable` on a machine that already agreed logs nothing. A "yes" at a question, a
 global install and an existing installation never replace an opt-out: a `CONSENTED` answer with
 `previous` `OPTED_OUT` leaves the machine opted out. Its fields are enums only. It uploads at exit
@@ -77,5 +78,8 @@ existing-installation event uploads only if the command after which auto-install
 events with the profile it just saved, as `databricks aitools mcp` uploads with the profile it
 bound. That covers the event of the question and the events of the auto-install run after the login:
 the install and auto-install events after a "yes", `SKIPPED_OPTOUT` after a "no". The upload never
-refreshes a token, and its host metadata lookup is bounded by the same 3 seconds before the upload
-timeout. A login that asked nothing uploads nothing, as before.
+refreshes a token. Its host metadata lookup runs while the question waits for the answer: once the
+question has ended, the login waits for the lookup at most until 3 seconds after the question was
+shown, then uploads within the upload timeout. After Ctrl+C it does not wait for the lookup at all,
+so the `UNANSWERED` event of a Ctrl+C uploads only if the lookup has finished by then. A login that
+asked nothing uploads nothing, as before.

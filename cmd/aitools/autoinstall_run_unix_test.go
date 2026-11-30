@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -141,6 +142,11 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	require.NoError(t, helper.Start())
 
 	output := waitForOutput(t, stderr, cursorQuestion)
+	// Ctrl+C does not wait for the config that the login uploads with, which
+	// resolves while the question waits, so the signal is sent once it has.
+	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {
+		output += waitForOutput(t, stderr, resolved)
+	}
 	require.NoError(t, helper.Process.Signal(syscall.SIGINT))
 	rest := waitForOutput(t, stderr, "logs uploaded successfully")
 	assert.Contains(t, rest, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")

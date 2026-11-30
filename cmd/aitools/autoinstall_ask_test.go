@@ -215,7 +215,7 @@ func TestAskAtLogin(t *testing.T) {
 			lookups := stubGate(t, !tc.gateOff, tc.gateErr)
 			ctx, stdout, stderr := loginContext(t, strings.NewReader(tc.input), tc.term)
 
-			got := askAtLogin(ctx, false)
+			got := askAtLogin(ctx, false, "test")
 
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
@@ -296,7 +296,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 			newID = func() string { return tc.drawn }
 			ctx, _, stderr := loginContext(t, strings.NewReader("\n"), loginTerminal{})
 
-			got := askAtLogin(ctx, false)
+			got := askAtLogin(ctx, false, "test")
 
 			assert.Equal(t, tc.wantAsked, got.asked)
 			assert.Equal(t, tc.wantAsked, strings.Contains(stderr.String(), cursorQuestion))
@@ -326,7 +326,7 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 		return origNotify(ctx, sigs...)
 	}
 
-	got := askConsent(ctx, []string{"Cursor"})
+	got := askConsent(ctx, []string{"Cursor"}, "test")
 
 	assert.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentGiven, got.answer)
@@ -357,7 +357,7 @@ func TestAskAtLoginWhenPendingInputCannotBeDiscarded(t *testing.T) {
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(r, io.Discard, &stderr))
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 
-	got := askAtLogin(ctx, false)
+	got := askAtLogin(ctx, false, "test")
 
 	assert.False(t, got.asked)
 	assert.NotContains(t, stderr.String(), cursorQuestion)
@@ -400,7 +400,7 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(stdin), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
 	ctx = telemetry.WithNewLogger(dbr.MockRuntime(ctx, dbr.Environment{}))
 
-	got := askAtLogin(ctx, false)
+	got := askAtLogin(ctx, false, "test")
 
 	assert.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
@@ -428,7 +428,7 @@ func TestAskAtLoginAsksOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, marked)
 
-	assert.False(t, askConsent(ctx, []string{"Cursor"}).asked)
+	assert.False(t, askConsent(ctx, []string{"Cursor"}, "test").asked)
 	assert.NotContains(t, stderr.String(), "Install Databricks AI tools")
 }
 
@@ -669,10 +669,11 @@ func TestAskAtLoginRecoversFromAPanic(t *testing.T) {
 }
 
 // A panic once the question is shown is recovered too, and the question is
-// logged as unanswered.
+// logged as unanswered. The run still uploads it with the saved profile.
 func TestAskAtLoginLogsAPanicAfterTheQuestionWasShown(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	stubGate(t, true, nil)
+	resolved, _ := stubBoundUploadConfig(t, nil)
 	origNotify := notifyInterrupt
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	// The question starts catching Ctrl+C after it recorded that it asks.
@@ -688,6 +689,9 @@ func TestAskAtLoginLogsAPanicAfterTheQuestionWasShown(t *testing.T) {
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
 	}, telemetry.BufferedEvents(ctx))
+	cfg, ok := telemetry.UploadConfig(ctx)
+	require.True(t, ok, "the run uploads the event")
+	assert.Same(t, resolved, cfg)
 }
 
 func TestParseConsentAnswer(t *testing.T) {
