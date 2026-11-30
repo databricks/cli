@@ -94,14 +94,28 @@ func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 			return
 		}
 		defer conn.Close()
+		// Read every frame the client sends before closing. Closing a socket with unread data
+		// makes the OS reset the connection, and on Windows the reset discards what the client
+		// had not read yet, so the frames written here could be lost and the test would see an
+		// extra drop.
+		assert.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 		if !reattach {
 			assert.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("before")))
+			// Drop the connection only once the client has acknowledged "before".
+			waitForDelivered(t, conn, 6)
 			return
 		}
 		assert.Equal(t, "6", r.URL.Query().Get("delivered"))
 		assert.NoError(t, conn.WriteJSON(map[string]int{"delivered": 0}))
 		assert.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("after")))
 		assert.NoError(t, conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "finished")))
+		// Wait for the client's close frame, discarding its acknowledgments.
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				assert.True(t, websocket.IsCloseError(err, websocket.CloseNormalClosure), "unexpected read error: %v", err)
+				return
+			}
+		}
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -120,6 +134,21 @@ func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 	assert.NoError(t, ctx.Err())
 	assert.Equal(t, int32(2), reattachments.Load())
 	assert.Equal(t, "beforeafter", output.String())
+}
+
+// waitForDelivered reads the client's acknowledgments until one reports delivered bytes.
+func waitForDelivered(t *testing.T, conn *websocket.Conn, delivered int) {
+	for {
+		var msg struct {
+			Delivered int `json:"delivered"`
+		}
+		if err := conn.ReadJSON(&msg); !assert.NoError(t, err) {
+			return
+		}
+		if msg.Delivered == delivered {
+			return
+		}
+	}
 }
 
 func TestBuildProxyWebsocketURL(t *testing.T) {
