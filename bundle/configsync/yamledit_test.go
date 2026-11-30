@@ -67,6 +67,12 @@ func TestApplyChangesToYAMLEdits(t *testing.T) {
 			want:    "job:\n  tags: # tuned\n    a: c\n",
 		},
 		{
+			name:    "replace in an anchored flow mapping through an alias",
+			content: "jobs:\n  base: &base {\n    tags: {a: b}, # tuned\n    name: x\n  }\n  job: *base\n",
+			changes: []FieldChange{change(OperationReplace, "jobs.job.tags", map[string]any{"a": "c"})},
+			want:    "jobs:\n  base: &base {tags: {a: c}, name: x}\n  job: *base\n",
+		},
+		{
 			name:    "replace with an empty value",
 			content: "job:\n  tags: {a: b} # tuned\n",
 			changes: []FieldChange{change(OperationReplace, "job.tags", map[string]any{})},

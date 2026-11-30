@@ -37,6 +37,9 @@ type yamlWalk struct {
 	// shared reports an alias or an anchored node among the containers the walk went
 	// through, or at node if it stopped there: content other places reuse.
 	shared bool
+	// aliased reports an alias among them. Flow style is cleared along a path only up
+	// to its first alias, so the containers past one keep their style.
+	aliased bool
 }
 
 func walkYAMLPath(root *yaml.Node, path *structpath.PatternNode) yamlWalk {
@@ -45,6 +48,7 @@ func walkYAMLPath(root *yaml.Node, path *structpath.PatternNode) yamlWalk {
 		if w.node.Kind == yaml.AliasNode {
 			w.node = w.node.Alias
 			w.shared = true
+			w.aliased = true
 		}
 		if w.node.Anchor != "" {
 			w.shared = true
@@ -162,19 +166,23 @@ func setYAMLChild(w yamlWalk, value any) error {
 	if err != nil {
 		return err
 	}
-	keepYAMLComments(w.node, w.key, node)
+	keepYAMLComments(w, node)
 	w.parent.Content[slices.Index(w.parent.Content, w.node)] = node
 	return nil
 }
 
-// keepYAMLComments gives replacement the comments of the node it replaces. A scalar
-// or an empty container, which go-yaml writes in flow style, stays on its key's line
-// and carries that line's comments. A block container starts on the next line, so
-// the old inline comment moves to its key, or above it in a sequence.
-func keepYAMLComments(old, key, replacement *yaml.Node) {
+// keepYAMLComments gives replacement the comments of the node w found. A scalar or an
+// empty container, which go-yaml writes in flow style, stays on its key's line and
+// carries that line's comments. A block container starts on the next line, so the old
+// inline comment moves to its key, or above it in a sequence. A container in a flow
+// container past an alias, which keeps its flow style, drops it: go-yaml writes it
+// before the comma after the container, which breaks a nested flow mapping.
+func keepYAMLComments(w yamlWalk, replacement *yaml.Node) {
+	old, key := w.node, w.key
 	replacement.HeadComment = old.HeadComment
 	replacement.FootComment = old.FootComment
 	switch {
+	case w.aliased && w.parent.Style&yaml.FlowStyle != 0 && replacement.Kind != yaml.ScalarNode:
 	case len(replacement.Content) == 0 && key != nil:
 		replacement.LineComment = strings.TrimSpace(key.LineComment + "\n" + old.LineComment)
 		key.LineComment = ""
@@ -254,7 +262,7 @@ func addThroughNullAncestor(doc *yaml.Node, path *structpath.PatternNode, value 
 	if err != nil {
 		return false, err
 	}
-	keepYAMLComments(w.node, w.key, replacement)
+	keepYAMLComments(w, replacement)
 	*w.node = *replacement
 	return true, nil
 }
