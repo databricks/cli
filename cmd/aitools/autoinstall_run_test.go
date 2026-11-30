@@ -713,7 +713,8 @@ func TestUninstallFailsWhileAnAutoInstallRuns(t *testing.T) {
 
 // A global installation the CLI made counts as the user's consent on a run
 // that could auto-install. The machine settled the version already, so the
-// runs install nothing and only the consent changes.
+// runs install nothing and only the consent changes. Only a run that stores
+// the consent logs the consent event.
 func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 	const settled = `{"id": "treatment-machine", "last_version": "1.30.0"}`
 	tests := []struct {
@@ -728,13 +729,17 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 		untracked bool
 		env       []string
 		want      autoinstall.Consent
+		// wantEvent is set when the run stores the consent, the only case
+		// that logs the consent event.
+		wantEvent bool
 	}{
-		{name: "global install state", global: true, want: autoinstall.ConsentGiven},
+		{name: "global install state", global: true, want: autoinstall.ConsentGiven, wantEvent: true},
 		{name: "no installation", want: autoinstall.ConsentUnknown},
 		{name: "skills without install state", untracked: true, want: autoinstall.ConsentUnknown},
 		{name: "a project installation", project: true, want: autoinstall.ConsentUnknown},
 		{name: "global install state of MCP servers only", mcpOnly: true, want: autoinstall.ConsentUnknown},
 		{name: "an opt-out stays", state: `{"id": "treatment-machine", "last_version": "1.30.0", "opted_out": true}`, global: true, want: autoinstall.ConsentOptedOut},
+		{name: "a consent stays", state: `{"id": "treatment-machine", "last_version": "1.30.0", "consented": true}`, global: true, want: autoinstall.ConsentGiven},
 		{name: "not in CI", global: true, env: []string{"CI", "true"}, want: autoinstall.ConsentUnknown},
 		{name: "not with the environment opt-out", global: true, env: []string{autoinstall.EnvVar, "false"}, want: autoinstall.ConsentUnknown},
 		{name: "not on a development build", global: true, env: []string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0-dev+abcdef123456"}, want: autoinstall.ConsentUnknown},
@@ -779,7 +784,12 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(state), &seeded))
 			got.OptedOut, got.Consented = seeded.OptedOut, seeded.Consented
 			assert.Equal(t, seeded, got, "nothing else changes")
-			assert.Empty(t, telemetry.BufferedEvents(ctx))
+			var wantEvents []protos.DatabricksCliLog
+			if tc.wantEvent {
+				wantEvents = append(wantEvents, consentEvent(protos.AitoolsConsentOccasionExistingInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
+			}
+			assert.Equal(t, wantEvents, consentEvents(ctx))
+			assert.Len(t, telemetry.BufferedEvents(ctx), len(wantEvents), "the run logs no other event")
 		})
 	}
 }
