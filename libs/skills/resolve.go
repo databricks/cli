@@ -42,8 +42,8 @@ func Resolve(ctx context.Context) (Source, error) {
 
 // LocalCatalog returns the freshest catalog that needs no network call: the
 // folder in DATABRICKS_SKILLS_DIR when it is set, otherwise the bundled copy.
-// It returns nil when no folder is set and the bundled copy has no skills. It follows Resolve, so the two agree
-// on which source is read.
+// It returns nil when no folder is set and the bundled copy has no skills. It
+// follows Resolve, so the two agree on which source is read.
 func LocalCatalog(ctx context.Context) (*Catalog, error) {
 	src, err := Resolve(ctx)
 	if errors.Is(err, ErrNoSource) {

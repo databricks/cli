@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// bundledSnapshot is a skills release compiled into the binary. It is the
-// fallback for when the published release cannot be reached and nothing is
-// cached. The repo holds only an empty manifest; a later change fills the
-// snapshot when release binaries are built.
+// bundledSnapshot is a skills release compiled into the binary. Resolve serves
+// it today when no skills folder is set; once the live release and the cache
+// exist it stays the last fallback. The repo holds only an empty manifest; a
+// later change fills the snapshot when release binaries are built.
 //
 // The all: prefix embeds files whose names start with "." or "_" too. Without
 // it the compiler drops them silently, and a skill file such as
@@ -63,8 +63,8 @@ type bundledSource struct {
 }
 
 // Catalog reports the snapshot as a stale copy with no fetch time. The binary
-// does not record when the snapshot was built, and the snapshot is only used
-// when the release cannot be reached, so it is never current.
+// does not record when the snapshot was built, so it is never reported as
+// current.
 func (s *bundledSource) Catalog(ctx context.Context) (*Catalog, error) {
 	catalog, err := s.src.Catalog(ctx)
 	if err != nil {
