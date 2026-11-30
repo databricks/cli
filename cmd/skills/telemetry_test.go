@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSkillsEventSuccessfulRead(t *testing.T) {
@@ -64,6 +65,41 @@ func TestErrorCategory(t *testing.T) {
 	for name, tc := range tests {
 		assert.Equal(t, tc.want, errorCategory(tc.err), name)
 	}
+}
+
+// Every subcommand of the group has a command value, so a new or renamed subcommand cannot silently report
+// TYPE_UNSPECIFIED.
+func TestEverySubcommandHasCommandType(t *testing.T) {
+	group := &cobra.Command{Use: "skills"}
+	buildCommand(t.Context(), group)
+	require.NotEmpty(t, group.Commands())
+	for _, c := range group.Commands() {
+		assert.NotEqual(t, protos.SkillsCommandUnspecified, commandType(c.Name()), c.Name())
+	}
+}
+
+// The origin names are the proto's source names by convention only; pin each one.
+func TestOriginsMatchProtoSources(t *testing.T) {
+	for origin, want := range map[libskills.Origin]protos.SkillsSource{
+		libskills.OriginLive:    protos.SkillsSourceLive,
+		libskills.OriginCache:   protos.SkillsSourceCache,
+		libskills.OriginBundled: protos.SkillsSourceBundled,
+		libskills.OriginFolder:  protos.SkillsSourceFolder,
+	} {
+		assert.Equal(t, want, protos.SkillsSource(origin))
+	}
+}
+
+func TestRecordRunsEnabledLogsEvent(t *testing.T) {
+	group := &cobra.Command{Use: "skills"}
+	group.AddCommand(&cobra.Command{Use: "list", RunE: func(*cobra.Command, []string) error { return nil }})
+	recordRuns(group)
+	group.SetArgs([]string{"list"})
+	ctx := telemetry.WithNewLogger(t.Context())
+	require.NoError(t, group.ExecuteContext(ctx))
+	events := telemetry.BufferedEvents(ctx)
+	require.Len(t, events, 1)
+	assert.Equal(t, protos.SkillsCommandList, events[0].SkillsCommandEvent.Command)
 }
 
 func TestRecordRunsDisabledLogsNothing(t *testing.T) {
