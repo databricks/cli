@@ -12,7 +12,7 @@ trap cleanup EXIT
 step() {
     local name=$1
     $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_roles.my_role" | {action, changes}' > out.plan.$name.json
-    errcode $CLI bundle deploy &> out.deploy.$name.txt
+    musterr $CLI bundle deploy &> out.deploy.$name.txt
     print_requests.py --del-body project_id,branch_id,endpoint_id,role_id //postgres --method PATCH > out.requests.$name.json
     $CLI postgres get-role "projects/test-pg-proj-${UNIQUE_NAME}/branches/main/roles/test-role" | jq '.status | {attributes}' > out.get.$name.json
     $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_roles.my_role" | {action, changes}' > out.plan.after_$name.json
