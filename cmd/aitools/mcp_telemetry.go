@@ -112,11 +112,6 @@ func mcpServiceType(fullName string) protos.AitoolsMcpService {
 // CallingAgentType returns the agent that drives the CLI, Unspecified when none is detected. The skills commands
 // report it as their calling agent too.
 func CallingAgentType() protos.AitoolsAgentType {
-	return callingAgentType()
-}
-
-// callingAgentType returns the agent that drives the CLI, Unspecified when none is detected.
-func callingAgentType() protos.AitoolsAgentType {
 	a := agents.CallingAgent()
 	if a == nil {
 		return protos.AitoolsAgentTypeUnspecified
@@ -128,7 +123,7 @@ func callingAgentType() protos.AitoolsAgentType {
 // detected agent.
 func proxyAgentType(flag string) protos.AitoolsAgentType {
 	if flag == "" {
-		return callingAgentType()
+		return CallingAgentType()
 	}
 	return agentType(flag)
 }
@@ -252,7 +247,7 @@ func signInServerResult(service, state string, alreadySignedIn bool, err error) 
 // already signed in is UNCHANGED.
 func signInEventOf(service, state string, alreadySignedIn bool, err error) protos.AitoolsMcpEvent {
 	return protos.AitoolsMcpEvent{
-		CallingAgent: callingAgentType(),
+		CallingAgent: CallingAgentType(),
 		Operation:    protos.AitoolsMcpOperationSignIn,
 		Servers:      []protos.AitoolsMcpServerResult{signInServerResult(service, state, alreadySignedIn, err)},
 	}

@@ -719,6 +719,7 @@ tasks:
       #   cmd/apps          `apps init` prints the aitools skills tip.
       #   cmd/experimental  registers the experimental aitools command.
       #   cmd/root          runs aitools hooks on every command.
+      #   cmd/skills        uploads its telemetry through aitools auth.
       #   cmd/version       prints the aitools install tip.
       # cmd/air is left out: its only aitools call is covered by the
       # air/image-push golden below, and its unit tests take over a minute
@@ -730,7 +731,7 @@ tasks:
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
-          --packages "./cmd/aitools/... ./libs/aitools/... ./experimental/aitools/... ./internal/testutil/hostenv/... ./cmd ./cmd/apps ./cmd/experimental ./cmd/root ./cmd/version ." \
+          --packages "./cmd/aitools/... ./libs/aitools/... ./experimental/aitools/... ./internal/testutil/hostenv/... ./cmd ./cmd/apps ./cmd/experimental ./cmd/root ./cmd/skills ./cmd/version ." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
       # The help golden prints the aitools command summary, cmd/version prints the
       # aitools install tip, and air/image-push runs a child process with the
@@ -741,7 +742,7 @@ tasks:
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
 
   test-exp-ssh:
     desc: Run experimental SSH unit and acceptance tests

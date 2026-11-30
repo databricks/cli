@@ -19,6 +19,7 @@ func recordRuns(group *cobra.Command) {
 	for _, c := range group.Commands() {
 		command := commandType(c.Name())
 		run := c.RunE
+		var auth *aitools.TelemetryAuth
 		c.RunE = func(cmd *cobra.Command, args []string) error {
 			if telemetry.Disabled(cmd.Context()) {
 				return run(cmd, args)
@@ -27,10 +28,13 @@ func recordRuns(group *cobra.Command) {
 			cmd.SetContext(ctx)
 			err := run(cmd, args)
 			logEvent(cmd, command, rec, err)
+			// Only a run whose source resolved waits up to the auth budget for the upload's auth, as install
+			// does. A run that failed before any source (no source, blank word) exits at once.
+			auth.WaitAtExit = rec.Origin != ""
 			return err
 		}
-		// A run that logged its event waits up to the auth budget for the upload's auth, as install does.
-		aitools.WithTelemetryAuth(c).WaitAtExit = true
+		// Wrapped last, so its wrapper runs outside ours and sees WaitAtExit after the run.
+		auth = aitools.WithTelemetryAuth(c)
 	}
 }
 
