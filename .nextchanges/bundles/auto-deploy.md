@@ -1,1 +1,1 @@
-* Add `databricks bundle deployment auto-deploy` commands, which deploy a bundle target on every push to a Git branch and show its deploy attempts.
+* Add `databricks bundle deployment auto-deploy` commands, which deploy a bundle target on every push to a Git branch and show its deploy attempts. ([#8185](https://github.com/databricks/cli/pull/8185), [#8186](https://github.com/databricks/cli/pull/8186), [#8187](https://github.com/databricks/cli/pull/8187), [#8188](https://github.com/databricks/cli/pull/8188), [#8189](https://github.com/databricks/cli/pull/8189))
