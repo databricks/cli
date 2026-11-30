@@ -2,7 +2,7 @@
 === dry-run (text)
 
 >>> [CLI] air run -f valid.yaml --dry-run
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: valid.yaml passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === dry-run (json)
 
@@ -12,7 +12,8 @@ Dry run: configuration for "smoke-test" is valid; not submitting.
   "ts": "[TIMESTAMP]",
   "data": {
     "status": "DRY_RUN_OK",
-    "dry_run": true
+    "dry_run": true,
+    "note": "valid.yaml passed static and workspace validation; dependencies were not installed and code was not run."
   }
 }
 
@@ -21,7 +22,7 @@ Dry run: configuration for "smoke-test" is valid; not submitting.
 >>> [CLI] air run -f valid.yaml --dry-run --override compute.num_accelerators=2 --override timeout_minutes=45
 Override: changing compute.num_accelerators from 1 to 2
 Override: setting timeout_minutes to 45
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: valid.yaml (with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === override of an unknown field is rejected
 
@@ -43,13 +44,13 @@ Tip: use the --debug flag to see more details and a trace of this error:
 === watch is ignored with dry-run (nothing is submitted)
 
 >>> [CLI] air run -f valid.yaml --dry-run --watch
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: valid.yaml passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === code_source config passes validation and reports the selected files
 
 >>> [CLI] air run -f with-code-source.yaml --dry-run
 Dry run: code_source snapshot would include 1 file(s).
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: with-code-source.yaml passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === include_paths entry that selects no files is rejected
 
@@ -93,20 +94,20 @@ Tip: use the --debug flag to see more details and a trace of this error:
 
 >>> [CLI] air run -f workload.yaml --dry-run
 Dry run: code_source snapshot would include 2 file(s).
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: workload.yaml passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === torch import on the Standard environment warns before submitting
 
 >>> [CLI] air run -f torch-standard.yaml --dry-run
 Warning: train.py contains a torch import, but Standard environment 6 does not include PyTorch and no torch dependency was detected, so this code path may fail. Consider using databricks_ai_v6 or adding torch to dependencies.
 Dry run: code_source snapshot would include 1 file(s).
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: torch-standard.yaml passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === the Databricks AI environment provides torch, so no warning
 
 >>> [CLI] air run -f torch-databricks-ai.yaml --dry-run
 Dry run: code_source snapshot would include 1 file(s).
-Dry run: configuration for "smoke-test" is valid; not submitting.
+Dry run: torch-databricks-ai.yaml passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === git.remote is rejected
 
