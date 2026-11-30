@@ -21,8 +21,6 @@ Error: multiple resources or scripts have been defined with the same key: bar
   in databricks.yml:34:7
      override.yml:23:10
 
-
-Exit code: 1
 {
   "cluster_id": "base-cluster",
   "presets": {
