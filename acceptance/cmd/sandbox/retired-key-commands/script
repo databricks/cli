@@ -5,8 +5,11 @@ trace musterr $CLI sandbox register
 trace musterr $CLI sandbox register --name test-machine
 trace musterr $CLI sandbox register --name=test-machine
 trace musterr $CLI sandbox register --help
+trace musterr $CLI sandbox register old-argument --unknown
+trace musterr $CLI sandbox ssh-key
 trace musterr $CLI sandbox ssh-key list
 trace musterr $CLI sandbox ssh-key list --json
+trace musterr $CLI sandbox ssh-key list --help
 trace musterr $CLI sandbox ssh-key delete legacy-key-hash
 trace musterr $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
 for file in config databricks-sandbox sandbox_ed25519 sandbox_ed25519.pub; do
@@ -14,6 +17,28 @@ for file in config databricks-sandbox sandbox_ed25519 sandbox_ed25519.pub; do
 done
 
 trace test ! -s "$OUT_REQUESTS"
+
+title "Retired commands leave a fresh SSH directory absent"
+mkdir "$TEST_TMP_DIR/fresh-home"
+sethome "$TEST_TMP_DIR/fresh-home"
+unset DATABRICKS_HOST DATABRICKS_TOKEN DATABRICKS_CONFIG_PROFILE DATABRICKS_CONFIG_FILE
+export DATABRICKS_CONFIG_FILE="$TEST_TMP_DIR/fresh-home/missing-config"
+export DATABRICKS_CONFIG_PROFILE=missing-profile
+trace musterr $CLI sandbox register
+trace musterr $CLI sandbox register --name fresh-machine
+trace musterr $CLI sandbox register --name=fresh-machine
+trace musterr $CLI sandbox register --help
+trace musterr $CLI sandbox register old-argument --unknown
+trace musterr $CLI sandbox ssh-key
+trace musterr $CLI sandbox ssh-key list
+trace musterr $CLI sandbox ssh-key list --json
+trace musterr $CLI sandbox ssh-key list --help
+trace musterr $CLI sandbox ssh-key delete legacy-key-hash
+trace musterr $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
+
+title "Retired commands return the standard error exit status"
+trace errcode $CLI sandbox register
+trace errcode $CLI sandbox ssh-key
 
 title "Sandbox help describes the supported connection path"
 trace $CLI sandbox --help | contains.py 'ssh-setup' 'no separate SSH key registration is required' '!  register ' '!  ssh-key '
@@ -23,19 +48,16 @@ trace $CLI help sandbox register
 trace $CLI help sandbox ssh-key
 title "Sandbox completion excludes retired commands"
 # Merge Cobra's stderr diagnostic before filtering so it cannot race with buffered stdout.
-$CLI __complete sandbox "" 2>&1 | contains.py 'ssh-setup' '!register' '!ssh-key'
+# bash -c keeps the empty argument visible in trace without trailing whitespace.
+trace bash -c '"$CLI" __complete sandbox ""' 2>&1 | contains.py 'ssh-setup' '!register' '!ssh-key'
 trace $CLI __complete sandbox reg 2>&1 | contains.py '!register'
 trace $CLI __complete sandbox ssh- 2>&1 | contains.py 'ssh-setup' '!ssh-key'
+trace bash -c '"$CLI" __complete sandbox register ""' 2>&1 | contains.py ':4' 'ShellCompDirectiveNoFileComp'
+trace bash -c '"$CLI" __complete sandbox ssh-key ""' 2>&1 | contains.py ':4' 'ShellCompDirectiveNoFileComp'
 
-title "Retired commands leave a fresh SSH directory absent"
-mkdir "$TEST_TMP_DIR/fresh-home"
-sethome "$TEST_TMP_DIR/fresh-home"
-unset DATABRICKS_HOST DATABRICKS_TOKEN DATABRICKS_CONFIG_PROFILE DATABRICKS_CONFIG_FILE
-trace musterr $CLI sandbox register
-trace musterr $CLI sandbox register --name fresh-machine
-trace musterr $CLI sandbox ssh-key list --json
-trace musterr $CLI sandbox ssh-key delete legacy-key-hash
+title "Commands leave the fresh home and request log unchanged"
 trace test ! -e "$TEST_TMP_DIR/fresh-home/.ssh"
 trace test ! -e "$TEST_TMP_DIR/fresh-home/.databrickscfg"
 trace test ! -e "$TEST_TMP_DIR/fresh-home/.databricks"
+trace ls -A "$TEST_TMP_DIR/fresh-home"
 trace test ! -s "$OUT_REQUESTS"

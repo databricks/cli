@@ -21,6 +21,18 @@ Error: sandbox register command has been retired, and is no longer required for 
 To connect, use: databricks sandbox ssh <sandbox>
 For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
 
+>>> musterr [CLI] sandbox register old-argument --unknown
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
 >>> musterr [CLI] sandbox ssh-key list
 Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
 While the legacy registry remains available, list existing keys using the original workspace profile:
@@ -29,6 +41,13 @@ To deliberately revoke a selected existing key, replace KEY_HASH with its keyHas
   databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
 
 >>> musterr [CLI] sandbox ssh-key list --json
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key list --help
 Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
 While the legacy registry remains available, list existing keys using the original workspace profile:
   databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
@@ -58,6 +77,93 @@ To deliberately revoke a selected existing key, replace KEY_HASH with its keyHas
 >>> cmp legacy-ssh/sandbox_ed25519.pub [TEST_TMP_DIR]/.ssh/sandbox_ed25519.pub
 
 >>> test ! -s [OUTPUT_DIR]/out.requests.txt
+
+=== Retired commands leave a fresh SSH directory absent
+
+>>> musterr [CLI] sandbox register
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+>>> musterr [CLI] sandbox register --name fresh-machine
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+>>> musterr [CLI] sandbox register --name=fresh-machine
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+>>> musterr [CLI] sandbox register --help
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+>>> musterr [CLI] sandbox register old-argument --unknown
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key list
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key list --json
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key list --help
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key delete legacy-key-hash
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+>>> musterr [CLI] sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+=== Retired commands return the standard error exit status
+
+>>> errcode [CLI] sandbox register
+Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
+To connect, use: databricks sandbox ssh <sandbox>
+For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+
+Exit code: 1
+
+>>> errcode [CLI] sandbox ssh-key
+Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
+While the legacy registry remains available, list existing keys using the original workspace profile:
+  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
+To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
+  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+
+Exit code: 1
 
 === Sandbox help describes the supported connection path
 
@@ -208,6 +314,8 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 === Sandbox completion excludes retired commands
+
+>>> bash -c "$CLI" __complete sandbox ""
 config	Configure a Sandbox's name and auto-stop policy
 create	Create a new Sandbox environment
 default	Set the default Sandbox for SSH
@@ -232,36 +340,22 @@ ssh-setup	Configure native SSH tools for a sandbox
 :4
 Completion ended with directive: ShellCompDirectiveNoFileComp
 
-=== Retired commands leave a fresh SSH directory absent
+>>> bash -c "$CLI" __complete sandbox register ""
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> musterr [CLI] sandbox register
-Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
-To connect, use: databricks sandbox ssh <sandbox>
-For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
+>>> bash -c "$CLI" __complete sandbox ssh-key ""
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
 
->>> musterr [CLI] sandbox register --name fresh-machine
-Error: sandbox register command has been retired, and is no longer required for sandbox SSH connection.
-To connect, use: databricks sandbox ssh <sandbox>
-For native SSH or editor setup, use: databricks sandbox ssh-setup <sandbox> --name ALIAS --profile PROFILE
-
->>> musterr [CLI] sandbox ssh-key list --json
-Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
-While the legacy registry remains available, list existing keys using the original workspace profile:
-  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
-To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
-  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
-
->>> musterr [CLI] sandbox ssh-key delete legacy-key-hash
-Error: sandbox ssh-key list/delete have been retired; these commands no longer manage the legacy gateway key registry.
-While the legacy registry remains available, list existing keys using the original workspace profile:
-  databricks api get /api/2.0/lakebox/ssh-keys --profile PROFILE
-To deliberately revoke a selected existing key, replace KEY_HASH with its keyHash and use:
-  databricks api delete /api/2.0/lakebox/ssh-keys/KEY_HASH --profile PROFILE
+=== Commands leave the fresh home and request log unchanged
 
 >>> test ! -e [TEST_TMP_DIR]/fresh-home/.ssh
 
 >>> test ! -e [TEST_TMP_DIR]/fresh-home/.databrickscfg
 
 >>> test ! -e [TEST_TMP_DIR]/fresh-home/.databricks
+
+>>> ls -A [TEST_TMP_DIR]/fresh-home
 
 >>> test ! -s [OUTPUT_DIR]/out.requests.txt
