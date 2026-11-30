@@ -38,10 +38,7 @@ func parseListFilters(raw []string) (listFilters, error) {
 		if !ok || key == "" {
 			return listFilters{}, fmt.Errorf("invalid --filter %q: expected KEY=VALUE", item)
 		}
-		if key == "experiment_name" {
-			key = "experiment"
-		}
-		if !slices.Contains(supportedFilterKeys, key) {
+		if key != "experiment_name" && !slices.Contains(supportedFilterKeys, key) {
 			return listFilters{}, fmt.Errorf("unsupported --filter key %q: supported keys are %s", key, strings.Join(supportedFilterKeys, ", "))
 		}
 		value = strings.TrimSpace(value)
@@ -51,9 +48,9 @@ func parseListFilters(raw []string) (listFilters, error) {
 		switch key {
 		case "user":
 			f.User = value
-		case "experiment":
+		case "experiment", "experiment_name":
 			if _, err := path.Match(value, ""); err != nil {
-				return listFilters{}, fmt.Errorf("invalid --filter experiment=%q: invalid glob pattern: %w", value, err)
+				return listFilters{}, fmt.Errorf("invalid --filter %s=%q: invalid glob pattern: %w", key, value, err)
 			}
 			f.Experiment = value
 		case "accelerator_type":

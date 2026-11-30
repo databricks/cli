@@ -163,3 +163,37 @@ Error: unsupported --filter key "bogus": supported keys are accelerator_type, ex
     "retryable": false
   }
 }
+
+=== invalid experiment_name filter (text)
+
+>>> musterr [CLI] air list --filter experiment_name=
+Error: invalid --filter experiment_name="": value cannot be empty
+
+>>> musterr [CLI] air list --filter experiment_name=[
+Error: invalid --filter experiment_name="[": invalid glob pattern: syntax error in pattern
+
+=== invalid experiment_name filter (json)
+
+>>> musterr [CLI] air list --filter experiment_name= -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid --filter experiment_name=\"\": value cannot be empty",
+    "retryable": false
+  }
+}
+
+>>> musterr [CLI] air list --filter experiment_name=[ -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid --filter experiment_name=\"[\": invalid glob pattern: syntax error in pattern",
+    "retryable": false
+  }
+}
