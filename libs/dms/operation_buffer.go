@@ -12,6 +12,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/log"
 	databricksclient "github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
@@ -53,8 +54,9 @@ type BufferOptions struct {
 
 // OperationBufferStats describes one deployment version's history uploads.
 type OperationBufferStats struct {
-	StagedOperationCount         int
-	PeakPendingUpdateCount       int
+	StagedOperationCount   int
+	PeakPendingUpdateCount int
+	// Updates still queued when the drain timed out, not counting the batch being sent.
 	QueuedUpdateCountAtTimeout   int
 	RecordingAttemptFailureCount int
 	// Successful history uploads. Intermediate and repeated updates count separately.
@@ -271,7 +273,7 @@ func (b *OperationBuffer) run(ctx context.Context) {
 
 		// Keep going after a failure, so one bad write does not drop everything behind it.
 		if err := b.write(ctx, batch); err != nil {
-			b.setErr(fmt.Errorf("recording operation for %s: %w", batchKeys(batch), err))
+			b.setErr(err)
 		}
 	}
 }
@@ -353,8 +355,9 @@ func (b *OperationBuffer) encode(w queuedWrite) (json.RawMessage, error) {
 	})
 }
 
-// write sends one batch. The service applies all of it or none of it, so every update in the
-// batch shares the outcome.
+// write sends one batch and returns the first update that could not be recorded. The service
+// applies a batch all or none, so a rejected batch is resent one update per request: one bad
+// update, or a service without the batch endpoint, then costs only its own resource.
 func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	if len(batch) == 0 {
 		return nil
@@ -367,10 +370,11 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	if err == nil && len(result.Operations) != len(batch) {
 		err = fmt.Errorf("the service returned %d operations for %d updates", len(result.Operations), len(batch))
 	}
-	b.finish(batch, err)
 	if err != nil {
-		return err
+		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(batch), err)
+		return b.writeEach(ctx, batch)
 	}
+	b.finish(batch, nil)
 
 	// The next write for each resource echoes the sequence id this one earned. Results come back
 	// in request order.
@@ -378,6 +382,29 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		b.sequenceIDs[e.key] = result.Operations[i].SequenceId
 	}
 	return nil
+}
+
+// writeEach sends each update of a rejected batch in its own UpdateOperation request.
+func (b *OperationBuffer) writeEach(ctx context.Context, batch []batchEntry) error {
+	w := cmdctx.WorkspaceClient(ctx)
+	var firstErr error
+	for _, e := range batch {
+		name := OperationName(b.deploymentID, b.versionNum, e.key)
+		result, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
+			Name:       name,
+			Operation:  e.entry.update.operation(name, b.sequenceIDs[e.key]),
+			UpdateMask: e.entry.update.Fields.Mask(),
+		})
+		b.finish([]batchEntry{e}, err)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("recording operation for %s: %w", e.key, err)
+			}
+			continue
+		}
+		b.sequenceIDs[e.key] = result.SequenceId
+	}
+	return firstErr
 }
 
 // send posts batch through a raw client, since the SDK leaves BatchUpdateOperations out while

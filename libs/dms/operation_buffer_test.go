@@ -101,16 +101,21 @@ func TestBatchLeavesARepeatedResourceForTheNextBatch(t *testing.T) {
 	assert.Len(t, s.queue, 1, "bar waits behind it")
 }
 
-func TestBatchTracksSequenceIDsPerResource(t *testing.T) {
+const (
+	batchFoo = "resources.jobs.foo"
+	batchBar = "resources.jobs.bar"
+)
+
+// statefulBuffer returns a buffer for dep-1 version 1, whose staged creates of batchFoo and
+// batchBar live on a stateful DMS test server, and the deployment that server holds.
+func statefulBuffer(t *testing.T) (context.Context, *OperationBuffer, *testserver.DmsDeployment) {
 	server := testserver.New(t)
 	workspace := testserver.NewFakeWorkspace(server.URL, "token")
 	deployment := &testserver.DmsDeployment{
 		Resources:  make(map[string]bundledeployments.Resource),
 		Operations: make(map[string]*bundledeployments.Operation),
 	}
-	const foo = "resources.jobs.foo"
-	const bar = "resources.jobs.bar"
-	for _, key := range []string{foo, bar} {
+	for _, key := range []string{batchFoo, batchBar} {
 		name := OperationName("dep-1", 1, key)
 		deployment.Operations[name] = &bundledeployments.Operation{
 			Name:        name,
@@ -123,26 +128,55 @@ func TestBatchTracksSequenceIDsPerResource(t *testing.T) {
 	server.Handle("POST", "/api/2.0/bundle/deployments/dep-1/versions/1/operations:batchUpdate", func(req testserver.Request) any {
 		return workspace.BatchUpdateOperations(req, "dep-1", "1")
 	})
+	server.Handle("PATCH", "/api/2.0/bundle/deployments/dep-1/versions/1/operations/{resource_key}", func(req testserver.Request) any {
+		return workspace.UpdateOperation(req, "dep-1", "1", req.Vars["resource_key"])
+	})
 	ctx := cmdctx.SetWorkspaceClient(t.Context(), enrollmentsClient(t, server))
 	b := queued()
 	b.deploymentID = "dep-1"
 	b.versionNum = 1
 	b.sequenceIDs = make(map[string]int64)
 	b.heartbeat = startVersionHeartbeat(ctx, b.deploymentID, b.versionNum)
-	defer b.heartbeat.Stop()
+	t.Cleanup(b.heartbeat.Stop)
+	return ctx, b, deployment
+}
 
-	for _, keys := range [][]string{{foo}, {foo, bar}, {bar, foo}} {
-		for _, key := range keys {
-			b.record(key, stateUpdate(t, "v1"), false, nil)
-		}
-		first, ok := b.next(ctx, false)
-		require.True(t, ok)
-		batch, carried := b.collect(ctx, first)
-		require.Len(t, batch, len(keys))
-		require.Nil(t, carried)
-		require.NoError(t, b.write(ctx, batch))
+// queuedBatch records a write for each key and collects them into one batch.
+func queuedBatch(t *testing.T, ctx context.Context, b *OperationBuffer, keys ...string) []batchEntry {
+	for _, key := range keys {
+		b.record(key, stateUpdate(t, "v1"), false, nil)
 	}
-	assert.Equal(t, map[string]int64{foo: 3, bar: 2}, b.sequenceIDs)
+	first, ok := b.next(ctx, false)
+	require.True(t, ok)
+	batch, carried := b.collect(ctx, first)
+	require.Len(t, batch, len(keys))
+	require.Nil(t, carried)
+	return batch
+}
+
+func TestBatchTracksSequenceIDsPerResource(t *testing.T) {
+	ctx, b, _ := statefulBuffer(t)
+
+	for _, keys := range [][]string{{batchFoo}, {batchFoo, batchBar}, {batchBar, batchFoo}} {
+		require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, keys...)))
+	}
+	assert.Equal(t, map[string]int64{batchFoo: 3, batchBar: 2}, b.sequenceIDs)
+}
+
+func TestRejectedBatchRecordsEachUpdateOnItsOwn(t *testing.T) {
+	ctx, b, deployment := statefulBuffer(t)
+	// foo's last write was applied but reported as failed, so the buffer still holds the
+	// sequence id staging left and the service rejects any batch that carries foo.
+	deployment.Operations[OperationName("dep-1", 1, batchFoo)].SequenceId = 1
+
+	err := b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar))
+
+	assert.ErrorContains(t, err, "recording operation for "+batchFoo)
+	assert.NotContains(t, err.Error(), batchBar)
+	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
+	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
+	assert.Equal(t, int64(1), b.sequenceIDs[batchBar])
+	assert.Contains(t, deployment.Resources, strings.TrimPrefix(batchBar, StatePrefix))
 }
 
 func TestBatchStaysUnderTheSizeCap(t *testing.T) {
