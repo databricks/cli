@@ -101,6 +101,11 @@ type logStreamer struct {
 	formatter        *logFormatter
 }
 
+// logWriteError distinguishes an output failure from a connection failure.
+type logWriteError struct {
+	error
+}
+
 // Run establishes the websocket connection and manages reconnections.
 // It is not safe to call Run concurrently on the same logStreamer instance.
 func (s *logStreamer) Run(ctx context.Context) error {
@@ -114,6 +119,10 @@ func (s *logStreamer) Run(ctx context.Context) error {
 		shouldContinue, err := func() (bool, error) {
 			respStatusCode, err := s.connectAndConsume(ctx)
 			if err != nil {
+				if writeErr, ok := err.(logWriteError); ok {
+					return false, writeErr.error
+				}
+
 				if ctx.Err() != nil {
 					return false, ctx.Err()
 				}
@@ -207,8 +216,11 @@ func (s *logStreamer) consume(ctx context.Context, conn *websocket.Conn) (retErr
 
 	state := newConsumeState(s.tail, s.follow, s.prefetch, s.writer, s.tailFlushed)
 	defer func() {
-		if err := state.FlushRemaining(); err != nil && retErr == nil {
-			retErr = err
+		if _, writeFailed := retErr.(logWriteError); writeFailed {
+			return
+		}
+		if err := state.FlushRemaining(); err != nil && (retErr == nil || s.follow) {
+			retErr = logWriteError{err}
 		}
 		s.tailFlushed = state.IsFlushed()
 	}()
@@ -229,7 +241,7 @@ func (s *logStreamer) consume(ctx context.Context, conn *websocket.Conn) (retErr
 				if state.HasPendingFlushDeadline() {
 					shouldContinue, flushErr := state.HandleFlushTimeout()
 					if flushErr != nil {
-						return flushErr
+						return logWriteError{flushErr}
 					}
 					if shouldContinue {
 						continue
@@ -255,7 +267,7 @@ func (s *logStreamer) consume(ctx context.Context, conn *websocket.Conn) (retErr
 			continue
 		}
 		if err := state.ProcessLine(line); err != nil {
-			return err
+			return logWriteError{err}
 		}
 	}
 }
