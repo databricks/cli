@@ -25,6 +25,30 @@ func TestParseListFilters(t *testing.T) {
 		assert.Equal(t, 8, *f.NumAccelerators)
 	})
 
+	for _, value := range []string{"QWEN*", " qwen* ", "", "["} {
+		t.Run("experiment name alias "+value, func(t *testing.T) {
+			want, wantErr := parseListFilters([]string{"experiment=" + value})
+			got, err := parseListFilters([]string{"experiment_name=" + value})
+			if wantErr != nil {
+				require.EqualError(t, err, wantErr.Error())
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		})
+	}
+
+	for _, filters := range [][]string{
+		{"experiment=first", "experiment_name=last"},
+		{"experiment_name=first", "experiment=last"},
+	} {
+		t.Run("experiment alias last value wins "+strings.Join(filters, " "), func(t *testing.T) {
+			f, err := parseListFilters(filters)
+			require.NoError(t, err)
+			assert.Equal(t, "last", f.Experiment)
+		})
+	}
+
 	t.Run("unknown key", func(t *testing.T) {
 		_, err := parseListFilters([]string{"region=us"})
 		require.Error(t, err)

@@ -7,6 +7,9 @@ trace $CLI air list -o json
 title "list (json): no matching runs is an empty array"
 trace $CLI air list --filter 'experiment=no-such-experiment' -o json
 
+title "list (json): experiment_name alias matches a case-insensitive glob"
+trace $CLI air list --filter 'experiment_name=QWEN*' -o json
+
 title "list --all-status (text, via AiTrainingService index)"
 trace $CLI air list --all-status
 

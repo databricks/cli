@@ -38,6 +38,9 @@ func parseListFilters(raw []string) (listFilters, error) {
 		if !ok || key == "" {
 			return listFilters{}, fmt.Errorf("invalid --filter %q: expected KEY=VALUE", item)
 		}
+		if key == "experiment_name" {
+			key = "experiment"
+		}
 		if !slices.Contains(supportedFilterKeys, key) {
 			return listFilters{}, fmt.Errorf("unsupported --filter key %q: supported keys are %s", key, strings.Join(supportedFilterKeys, ", "))
 		}
