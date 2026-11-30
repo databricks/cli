@@ -68,4 +68,4 @@ Warning: expected map, found bool
 === environments keeps maps that it applied before
 
 >>> errcode [CLI] bundle validate -o json -t dev
-{"complex_with_sensitive":{"workers":2},"metadata_only":"root_value","with_sensitive":"target_value"}
+{"complex_metadata_only":{"workers":1},"complex_with_sensitive":{"workers":2},"metadata_only":"root_value","with_sensitive":"target_value"}

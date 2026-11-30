@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -497,8 +498,25 @@ func isFullVariableOverrideDef(v dyn.Value) bool {
 	return false
 }
 
-func hasDefaultOrLookup(v dyn.Value) bool {
-	return v.Get("default").IsValid() || v.Get("lookup").IsValid()
+// variableDefinitionKeys are the keys a variable definition can have in configuration.
+var variableDefinitionKeys = []string{"default", "lookup", "description", "sensitive", "type"}
+
+// isLegacyVariableOverrideDef reports whether normalization already applied v as a variable
+// definition: it has "default" or "lookup", or it only has definition keys (e.g. {sensitive: false}).
+func isLegacyVariableOverrideDef(v dyn.Value) bool {
+	mv, ok := v.AsMap()
+	if !ok {
+		return false
+	}
+	if v.Get("default").IsValid() || v.Get("lookup").IsValid() {
+		return true
+	}
+	for _, pair := range mv.Pairs() {
+		if !slices.Contains(variableDefinitionKeys, pair.Key.MustString()) {
+			return false
+		}
+	}
+	return true
 }
 
 // rewriteShorthands performs lightweight rewriting of the configuration
@@ -526,7 +544,7 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 
 // rewriteTargetShorthands rewrites the variables of each target. "environments" was not rewritten
 // at all before, so with legacy only what normalization used to drop is rewritten: scalars, and maps
-// without "default" or "lookup" that are values of a complex variable. Everything else is left to
+// that are not variable definitions and are values of a complex variable. Everything else is left to
 // normalization, as before.
 func rewriteTargetShorthands(v dyn.Value, legacy bool) dyn.MapFunc {
 	return dyn.Foreach(func(_ dyn.Path, target dyn.Value) (dyn.Value, error) {
@@ -550,7 +568,7 @@ func rewriteTargetShorthands(v dyn.Value, legacy bool) dyn.MapFunc {
 
 			case dyn.KindMap, dyn.KindSequence:
 				// If it's a full variable definition, leave it as is.
-				if isFullVariableOverrideDef(variable) || (legacy && hasDefaultOrLookup(variable)) {
+				if isFullVariableOverrideDef(variable) || (legacy && isLegacyVariableOverrideDef(variable)) {
 					return variable, nil
 				}
 
