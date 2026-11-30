@@ -472,18 +472,21 @@ func TestManifestLocalPath(t *testing.T) {
 
 func TestReadWriteLocalManifest(t *testing.T) {
 	ctx := testContext(t)
-	m := Manifest{
-		"0.300.0": {AppKit: "0.50.0", AgentSkills: "0.5.0", SkillsHints: true},
-	}
+	data := []byte(`{"0.300.0": {"appkit": "0.50.0", "skills": "0.5.0", "skills_hints": true, "field_of_a_newer_cli": true}}`)
 
 	path := manifestLocalPath(ctx)
-	writeLocalManifest(ctx, path, m)
+	writeLocalManifest(ctx, path, data)
 
 	cached, err := readLocalManifest(path)
 	require.NoError(t, err)
 	assert.Equal(t, "0.50.0", cached.manifest["0.300.0"].AppKit)
 	assert.True(t, cached.manifest["0.300.0"].SkillsHints)
 	assert.True(t, cached.isFresh(cacheTTL), "just-written file should be fresh")
+	// Every CLI version on a machine shares the cache, so a field this CLI
+	// does not know must survive for a newer CLI that reads it.
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, data, raw, "the cache keeps the manifest as fetched")
 }
 
 // --- IsNotFoundError tests ---
