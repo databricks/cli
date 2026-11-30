@@ -1,5 +1,10 @@
-# What --debug prints for a request: the resolved configuration, the outgoing
-# request and the response, including bodies.
+# What --debug prints for a request: the outgoing request and the response,
+# including bodies. The lines around the dump are moved to the test log (see
+# test.toml).
+
+# Warm the host-metadata cache so the /.well-known/databricks-config exchange
+# does not show up in the first case only.
+MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/test/echo > /dev/null
 
 title "GET with --json"
 MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo --json '{"id": 7}' --debug 2>&1

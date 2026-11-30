@@ -4,6 +4,7 @@
 Pattern = "GET /api/2.0/test/err400"
 Response.StatusCode = 400
 Response.Body = '{"error_code": "INVALID_PARAMETER_VALUE", "message": "Cluster abc does not exist", "details": [{"@type": "type.googleapis.com/google.rpc.RequestInfo", "request_id": "req-1", "serving_data": ""}]}'
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/err403"
@@ -19,3 +20,4 @@ Response.Body = '<html><body>Internal Server Error</body></html>'
 Pattern = "POST /api/2.0/test/err409"
 Response.StatusCode = 409
 Response.Body = '{"error_code": "RESOURCE_CONFLICT", "message": "Branch exists"}'
+Response.Headers = { "Content-Type" = ["application/json"] }

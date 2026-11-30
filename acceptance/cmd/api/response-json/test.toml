@@ -6,27 +6,33 @@ Response.Body = ''
 [[Server]]
 Pattern = "GET /api/2.0/test/trailing"
 Response.Body = "{\"ok\": true}\n"
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/array"
 Response.Body = '[{"id": 1}, {"id": 2}]'
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/string"
 Response.Body = '"hello"'
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/number"
 Response.Body = '42'
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/null"
 Response.Body = 'null'
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/created"
 Response.StatusCode = 201
 Response.Body = '{"id": 1}'
+Response.Headers = { "Content-Type" = ["application/json"] }
 
 [[Server]]
 Pattern = "GET /api/2.0/test/nocontent"

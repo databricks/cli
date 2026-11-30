@@ -1,3 +1,12 @@
+# Only the request and response dump is about `databricks api`; the lines the
+# CLI root and the SDK log around it (start/completed, local cache, resolved
+# config, telemetry) are moved to the test log so an SDK bump that rewords them
+# does not fail this test.
+SuppressLines.debug_cli_lifecycle = '^HH:MM:SS Info: (start|completed execution|failed execution) '
+SuppressLines.debug_local_cache = '^HH:MM:SS Debug: \[Local Cache\] '
+SuppressLines.debug_resolved_config = '^HH:MM:SS Debug: Resolved \w+ from '
+SuppressLines.debug_telemetry = '^HH:MM:SS Debug: no telemetry logs to upload'
+
 # --debug output carries the process id, wall-clock timestamps and the
 # host-metadata cache key, which hashes the test server URL (random port).
 [[Repls]]

@@ -4,7 +4,10 @@ title "An absolute URL is sent to the configured host; only its path and query a
 MSYS_NO_PATHCONV=1 trace $CLI api get "https://other.test/api/2.0/test/echo?from=url"
 trace print_requests.py --get //test/echo --del-field headers
 
-title "Percent-encoded characters in the query are preserved"
+# The recorder stores the decoded query, so this pins that escapes are decoded
+# exactly once (a double-encoded %2520 would show up as "a%20b"), not the
+# encoding on the wire.
+title "Percent-encoded characters in the query are decoded once by the server"
 MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/test/echo?name=a%20b&path=%2Fx"
 trace print_requests.py --get //test/echo --del-field headers
 
