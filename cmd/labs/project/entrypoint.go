@@ -226,7 +226,7 @@ func (e *Entrypoint) validLogin(cmd *cobra.Command) (*config.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("login config: %w", err)
 	}
-	// Guard before EnsureResolved, which fetches the host's well-known config through the same transport.
+	// Guard before EnsureResolved so any resolve-time request (host metadata, token refresh) uses the guarded transport.
 	agent.ApplyNotAnAgentHeader(cmd.Context(), cfg)
 	err = cfg.EnsureResolved()
 	if err != nil {

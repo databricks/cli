@@ -70,7 +70,7 @@ func (c *profileMetadata) Load(ctx context.Context, configFilePath string, skipV
 			return nil, nil
 		}
 	}
-	// Guard before EnsureResolved, which fetches the host's well-known config through the same transport.
+	// Guard before EnsureResolved so any resolve-time request (host metadata, token refresh) uses the guarded transport.
 	agent.ApplyNotAnAgentHeader(ctx, cfg)
 	_ = cfg.EnsureResolved()
 	if cfg.IsAws() {
