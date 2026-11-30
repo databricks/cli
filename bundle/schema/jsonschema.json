@@ -1839,7 +1839,7 @@
                         "$ref": "#/$defs/string"
                       },
                       "on_value_change": {
-                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies.",
+                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.",
                         "$ref": "#/$defs/interface"
                       }
                     },
