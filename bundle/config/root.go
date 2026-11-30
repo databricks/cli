@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -20,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -502,8 +504,17 @@ func isFullVariableOverrideDef(v dyn.Value) bool {
 	return false
 }
 
-// variableDefinitionKeys are the keys a variable definition can have in configuration.
-var variableDefinitionKeys = []string{"default", "lookup", "description", "sensitive", "type"}
+// variableDefinitionKeys returns the keys normalization accepts in a target variable override.
+var variableDefinitionKeys = sync.OnceValue(func() []string {
+	var keys []string
+	for f := range reflect.TypeFor[variable.TargetVariable]().Fields() {
+		name := structtag.JSONTag(f.Tag.Get("json")).Name()
+		if name != "" && name != "-" {
+			keys = append(keys, name)
+		}
+	}
+	return keys
+})
 
 // isLegacyVariableOverrideDef reports whether normalization already applied v as a variable
 // definition: it has "default" or "lookup", or it only has definition keys (e.g. {sensitive: false}).
@@ -516,7 +527,7 @@ func isLegacyVariableOverrideDef(v dyn.Value) bool {
 		return true
 	}
 	for _, pair := range mv.Pairs() {
-		if !slices.Contains(variableDefinitionKeys, pair.Key.MustString()) {
+		if !slices.Contains(variableDefinitionKeys(), pair.Key.MustString()) {
 			return false
 		}
 	}

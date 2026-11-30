@@ -1,4 +1,4 @@
-# Each case validates in its own subdirectory.
+# Cases in subdirectories leave .databricks there.
 Ignore = [".databricks"]
 
 # Windows prints the config path with backslashes in the rewrite error.

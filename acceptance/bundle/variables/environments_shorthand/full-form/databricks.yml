@@ -2,12 +2,16 @@ bundle: {name: shapes}
 variables:
   with_sensitive: {default: root_value}
   metadata_only: {default: root_value}
+  value_key: {default: root_value}
   complex_with_sensitive: {type: complex, default: {workers: 1}}
   complex_metadata_only: {type: complex, default: {workers: 1}}
+  complex_value_key: {type: complex, default: {workers: 1}}
 environments:
   dev:
     variables:
       with_sensitive: {default: target_value, sensitive: false}
       metadata_only: {sensitive: false}
+      value_key: {value: target_value}
       complex_with_sensitive: {default: {workers: 2}, sensitive: false}
       complex_metadata_only: {sensitive: false}
+      complex_value_key: {value: {workers: 2}}

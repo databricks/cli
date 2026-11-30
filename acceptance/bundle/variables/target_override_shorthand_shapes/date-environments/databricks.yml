@@ -1,3 +1,0 @@
-bundle: {name: shapes}
-variables: {d: {default: 2020-01-01}}
-environments: {dev: {variables: {d: 2024-01-01}}}

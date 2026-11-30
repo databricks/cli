@@ -1,6 +1,10 @@
 
 >>> [CLI] bundle validate -t dev -o json
-{
-  "default": "2020-01-02",
-  "value": "2020-01-02"
-}
+json.variables.x.default = "2020-01-02";
+json.variables.x.value = "2020-01-02";
+
+=== environments
+
+>>> [CLI] bundle validate -t dev -o json
+json.variables.x.default = "2020-01-02";
+json.variables.x.value = "2020-01-02";
