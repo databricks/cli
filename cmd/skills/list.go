@@ -85,6 +85,9 @@ func provenanceLine(catalog *libskills.Catalog) string {
 	if catalog.Label == libskills.BundledLabel {
 		return fmt.Sprintf("Skills come from %s (release %s). The skills may be out of date.", label, catalog.Version)
 	}
+	if catalog.FetchedAt.IsZero() {
+		return fmt.Sprintf("Skills come from %s (release %s). The source could not be refreshed, so the list may be out of date.", label, catalog.Version)
+	}
 	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the list may be out of date.",
 		label, catalog.Version, catalog.FetchedAt.Format(time.RFC3339))
 }

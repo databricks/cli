@@ -331,6 +331,13 @@ func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
 		provenanceLine(catalog))
 }
 
+// A catalog with an unknown fetch time must not print the zero time.
+func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
+	catalog := &libskills.Catalog{Label: "other", Version: "1.2.3", Stale: true}
+	assert.NotContains(t, provenanceLine(catalog), "fetched")
+	assert.NotContains(t, readProvenance(catalog), "fetched")
+}
+
 func names(list []libskills.Skill) []string {
 	var out []string
 	for _, s := range list {

@@ -90,5 +90,9 @@ func (s *bundledSource) FileSize(ctx context.Context, skill, file string) (int64
 	if _, err := s.Catalog(ctx); err != nil {
 		return 0, err
 	}
-	return s.src.(FileSizer).FileSize(ctx, skill, file)
+	sizer, ok := s.src.(FileSizer)
+	if !ok {
+		return 0, fmt.Errorf("%w: %q in skill %q", ErrNoSize, file, skill)
+	}
+	return sizer.FileSize(ctx, skill, file)
 }
