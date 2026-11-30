@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -130,7 +132,7 @@ func TestRunReadBundledCatalogOmitsFetchTime(t *testing.T) {
 	require.NoError(t, runRead(cmd, src, "demo-skill"))
 
 	assert.Equal(t, "# Demo\n", stdout.String())
-	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The source could not be refreshed, so the skills may be out of date.\n",
+	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The skills may be out of date.\n",
 		stderr.String())
 }
 
@@ -173,4 +175,22 @@ func TestRunReadNamesReleaseWhenSkillHasNoSkillFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `skill "broken-skill" has no SKILL.md in this release`)
 	assert.Empty(t, stdout.String())
+}
+
+// With no skills folder set, `skills read` serves the bundled copy and says so,
+// without a fetch time.
+func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
+	cmd, stdout, stderr := newReadTestCmd(t)
+	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+
+	catalog, err := libskills.LocalCatalog(cmd.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, catalog.Skills)
+
+	require.NoError(t, newReadCmd().RunE(cmd, []string{catalog.Skills[0].Name}))
+
+	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.NotContains(t, stderr.String(), "fetched")
+	assert.NotEmpty(t, stdout.String())
 }
