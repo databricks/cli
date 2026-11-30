@@ -1,6 +1,6 @@
 
 >>> [CLI] aitools list --output json
-Warn: Could not resolve the latest skills release (HTTP 403 fetching latest skills release); listing 0.9.0
+Warn: Could not resolve the latest skills release (HTTP 403 fetching latest skills release); using 0.9.0
 {
   "release": "0.9.0",
   "skills": [

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -323,10 +324,9 @@ func TestResolveAgentSkills(t *testing.T) {
 func TestNewestRelease(t *testing.T) {
 	assert.Empty(t, NewestRelease())
 	assert.Empty(t, NewestRelease("", "latest", "main"))
-	assert.Equal(t, "0.2.47", NewestRelease("0.2.30", "0.2.47", ""))
-	assert.Equal(t, "v0.2.47", NewestRelease("0.2.30", "v0.2.47"), "a release is returned as given")
+	assert.Equal(t, "v0.2.47", NewestRelease("0.2.30", "0.2.47", ""))
+	assert.Equal(t, "v0.2.47", NewestRelease("v0.2.30", "0.2.47"), "releases may be given with or without the v")
 	assert.Equal(t, "v9.9.8", NewestRelease("0.2.47", "latest", "v9.9.8"))
-	assert.Equal(t, "0.2.47", NewestRelease("0.2.47", "v0.2.47"), "the first of equal releases is kept")
 }
 
 func TestResolveAutoInstall(t *testing.T) {
@@ -401,7 +401,7 @@ func TestResolveEmbeddedAgentSkillsVersion(t *testing.T) {
 	newest := m[sortedVersions(m)[0]]
 	wantNewest := newest.AgentSkills
 	if newest.UseLatest {
-		wantNewest = NewestRelease(newest.AgentSkills, build.AgentSkillsFallbackVersion())
+		wantNewest = strings.TrimPrefix(NewestRelease(newest.AgentSkills, build.AgentSkillsFallbackVersion()), "v")
 	}
 	for _, tc := range []struct {
 		version string
@@ -452,8 +452,6 @@ func TestEmbeddedManifest_IsWellFormed(t *testing.T) {
 		assert.True(t, semver.IsValid("v"+m[k].AgentSkills),
 			"entry %q must pin a skills release, not %q", k, m[k].AgentSkills)
 	}
-	assert.True(t, semver.IsValid("v"+build.AgentSkillsFallbackVersion()),
-		"compiled skills fallback must be a concrete version")
 
 	// Keys must be in ascending semver order.
 	for i := 1; i < len(keys); i++ {

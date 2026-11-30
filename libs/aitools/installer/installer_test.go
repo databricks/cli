@@ -1736,7 +1736,7 @@ func TestResolveReleaseDefaultManifest(t *testing.T) {
 				require.NoError(t, err)
 				switch {
 				case latest && offline:
-					assert.Equal(t, clicompat.NewestRelease("v"+entry.AgentSkills, "v"+build.AgentSkillsFallbackVersion()), rel.Ref)
+					assert.Equal(t, clicompat.NewestRelease(entry.AgentSkills, build.AgentSkillsFallbackVersion()), rel.Ref)
 					assert.False(t, rel.Pinned)
 					assert.ErrorIs(t, rel.LookupErr, latestErr)
 				case latest:
@@ -1758,7 +1758,11 @@ func TestResolveReleaseLatestReleaseLookupFails(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	latestErr := errors.New("network down")
 	stubLatestSkillsReleaseRef(t, "", latestErr)
-	buildRef := "v" + build.AgentSkillsFallbackVersion()
+	// The embedded manifest pins this CLI, and a development build knows no
+	// release from build time, so the embedded pin is the floor of the fallback.
+	embedded, err := clicompat.ResolveEmbeddedAgentSkillsVersion()
+	require.NoError(t, err)
+	embeddedRef := "v" + embedded
 
 	for _, tc := range []struct {
 		name         string
@@ -1766,8 +1770,8 @@ func TestResolveReleaseLatestReleaseLookupFails(t *testing.T) {
 		installedRef string
 		wantRef      string
 	}{
-		{name: "sentinel falls back to the release known at build time", wantRef: buildRef},
-		{name: "older pin falls back to the release known at build time", pin: "0.0.1", wantRef: buildRef},
+		{name: "sentinel falls back to the embedded release", wantRef: embeddedRef},
+		{name: "older pin falls back to the embedded release", pin: "0.0.1", wantRef: embeddedRef},
 		{name: "newer pin wins", pin: "9.9.9", wantRef: "v9.9.9"},
 		{name: "newer installed release wins", pin: "0.0.1", installedRef: "v9.9.8", wantRef: "v9.9.8"},
 	} {

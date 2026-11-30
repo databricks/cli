@@ -217,31 +217,26 @@ func ResolveEmbeddedAgentSkillsVersion() (string, error) {
 	if !sel.TrackLatest {
 		return sel.Version, nil
 	}
-	return NewestRelease(sel.Version, build.AgentSkillsFallbackVersion()), nil
+	return strings.TrimPrefix(NewestRelease(sel.Version, build.AgentSkillsFallbackVersion()), "v"), nil
 }
 
-// NewestRelease returns the newest of the given releases by semver, as given,
-// ignoring empty and invalid ones. A release may carry a leading "v" or not.
+// NewestRelease returns the newest of the given releases by semver as a
+// "v"-prefixed ref, ignoring empty and invalid ones. A release may be given
+// with or without the leading "v". It returns "" when no release is valid.
 func NewestRelease(releases ...string) string {
 	newest := ""
 	for _, r := range releases {
-		v := canonicalV(r)
-		if !semver.IsValid(v) {
+		if r != "" && !strings.HasPrefix(r, "v") {
+			r = "v" + r
+		}
+		if !semver.IsValid(r) {
 			continue
 		}
-		if newest == "" || semver.Compare(v, canonicalV(newest)) > 0 {
+		if newest == "" || semver.Compare(r, newest) > 0 {
 			newest = r
 		}
 	}
 	return newest
-}
-
-// canonicalV returns the release with a leading "v", for semver comparison.
-func canonicalV(release string) string {
-	if strings.HasPrefix(release, "v") {
-		return release
-	}
-	return "v" + release
 }
 
 // IsNotFoundError reports whether the error indicates a "not found" condition

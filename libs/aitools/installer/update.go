@@ -117,7 +117,7 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		log.Warnf(ctx, "Could not resolve the latest skills release: %v", rel.LookupErr)
 		return &UpdateResult{CheckErr: rel.LookupErr}, nil
 	}
-	warnLookupFallback(ctx, rel)
+	WarnLookupFallback(ctx, rel)
 	latestTag, explicit := rel.Ref, rel.Pinned
 
 	// Short-circuit only when pinned to an exact ref. When tracking latest (the

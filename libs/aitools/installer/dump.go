@@ -22,7 +22,7 @@ func DumpSkillsToPath(ctx context.Context, src ManifestSource, destDir string, o
 	if err != nil {
 		return 0, err
 	}
-	warnLookupFallback(ctx, rel)
+	WarnLookupFallback(ctx, rel)
 	cmdio.LogString(ctx, "Using skills version "+DisplaySkillsVersion(rel.Ref))
 
 	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, rel.Ref, !rel.Pinned)

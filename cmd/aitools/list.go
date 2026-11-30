@@ -152,9 +152,7 @@ func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
 	if err != nil {
 		return listOutput{}, err
 	}
-	if rel.LookupErr != nil {
-		log.Warnf(ctx, "Could not resolve the latest skills release (%v); listing %s", rel.LookupErr, installer.DisplaySkillsVersion(rel.Ref))
-	}
+	installer.WarnLookupFallback(ctx, rel)
 
 	src := &installer.GitHubManifestSource{}
 	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, rel.Ref, !rel.Pinned)

@@ -68,8 +68,9 @@ type Release struct {
 	Pinned bool
 	// LookupErr is set when the CLI tracks the latest release but could not
 	// resolve it. Ref is then the fallback: the newest of the compatibility
-	// manifest's release, the release known at build time and the installed
-	// one, so the fallback never downgrades an installation.
+	// manifest's release, the embedded manifest's release, the release known
+	// at build time and the installed one, so the fallback never downgrades
+	// an installation.
 	LookupErr error
 }
 
@@ -110,17 +111,15 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	if !allowFallback {
 		return Release{}, fmt.Errorf("resolve latest skills release: %w", lookupErr)
 	}
-	fallback := clicompat.NewestRelease(canonicalRef(sel.Version), "v"+build.AgentSkillsFallbackVersion(), installedRef)
+	// The embedded manifest is compiled in, so resolving it only fails for a
+	// broken binary; the other releases still stand.
+	embedded, _ := clicompat.ResolveEmbeddedAgentSkillsVersion()
+	fallback := clicompat.NewestRelease(sel.Version, embedded, build.AgentSkillsFallbackVersion(), installedRef)
+	if fallback == "" {
+		return Release{}, fmt.Errorf("resolve latest skills release: %w", lookupErr)
+	}
 	log.Debugf(ctx, "could not resolve the latest skills release (%v); using %s", lookupErr, fallback)
 	return Release{Ref: fallback, LookupErr: lookupErr}, nil
-}
-
-// canonicalRef returns the release as a "v"-prefixed ref, or "" for no release.
-func canonicalRef(version string) string {
-	if version == "" || strings.HasPrefix(version, "v") {
-		return version
-	}
-	return "v" + version
 }
 
 // FetchLatestSkillsReleaseRef returns the skills repo's latest release tag as a

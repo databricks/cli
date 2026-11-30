@@ -82,9 +82,9 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	return skills.ResolveRelease(ctx, installedRef, allowFallback)
 }
 
-// warnLookupFallback tells the user when a command works with the fallback
+// WarnLookupFallback tells the user when a command works with the fallback
 // release because the latest one could not be resolved.
-func warnLookupFallback(ctx context.Context, rel Release) {
+func WarnLookupFallback(ctx context.Context, rel Release) {
 	if rel.LookupErr != nil {
 		log.Warnf(ctx, "Could not resolve the latest skills release (%v); using %s", rel.LookupErr, DisplaySkillsVersion(rel.Ref))
 	}
@@ -280,7 +280,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 	if err != nil {
 		return err
 	}
-	warnLookupFallback(ctx, rel)
+	WarnLookupFallback(ctx, rel)
 	cmdio.LogProgress(ctx, "Using skills version "+DisplaySkillsVersion(rel.Ref))
 	cmdio.LogProgress(ctx, "Fetching skills manifest...")
 	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, rel.Ref, allowFallback && !rel.Pinned)

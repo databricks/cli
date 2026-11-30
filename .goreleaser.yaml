@@ -23,7 +23,8 @@ builds:
       - -X github.com/databricks/cli/internal/build.buildVersion={{ .Version }}
       # The skills release that was the latest at build time, resolved by the
       # release-build workflow; empty when it could not be resolved, in which
-      # case the binary keeps its checked-in fallback (internal/build/clicompat.go).
+      # case the binary falls back to the compatibility manifest's pin
+      # (internal/build/clicompat.go).
       - -X github.com/databricks/cli/internal/build.agentSkillsFallbackVersion={{ envOrDefault "DATABRICKS_SKILLS_FALLBACK_VERSION" "" }}
 
       # Git information

@@ -15,11 +15,9 @@ func TestAgentSkillsFallbackVersion(t *testing.T) {
 		built string
 		want  string
 	}{
-		{name: "development build", built: "", want: checkedInAgentSkillsFallbackVersion},
-		{name: "newer release at build time", built: "9.9.9", want: "9.9.9"},
-		{name: "older release at build time", built: "0.0.1", want: checkedInAgentSkillsFallbackVersion},
-		{name: "same release", built: checkedInAgentSkillsFallbackVersion, want: checkedInAgentSkillsFallbackVersion},
-		{name: "not a version", built: "latest", want: checkedInAgentSkillsFallbackVersion},
+		{name: "development build", built: "", want: ""},
+		{name: "release at build time", built: "0.2.57", want: "0.2.57"},
+		{name: "not a version", built: "latest", want: ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			agentSkillsFallbackVersion = tc.built

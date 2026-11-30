@@ -113,16 +113,18 @@ jobs:
       # The skills release that is the latest at build time becomes the
       # binary's fallback for when the runtime lookup fails (see
       # internal/build/clicompat.go). The version file is the one the skills
-      # release workflow writes to main. Fail open: when it cannot be read, the
-      # binary keeps its checked-in fallback.
+      # release workflow writes to main, seconds before it pushes the tag, so
+      # the tag's manifest is checked too. Fail open: when either cannot be
+      # read, the binary falls back to the compatibility manifest's pin.
       - name: Resolve the latest skills release for the embedded fallback
         run: |
-          v=$(curl -sfL --max-time 15 https://raw.githubusercontent.com/databricks/databricks-agent-skills/main/metaplugin/version.meta.json | jq -r '.current_version // empty' || true)
-          if [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          skills=https://raw.githubusercontent.com/databricks/databricks-agent-skills
+          v=$(curl -sfL --max-time 15 "$skills/main/metaplugin/version.meta.json" | jq -r '.current_version // empty' || true)
+          if [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && curl -sfL --max-time 15 -o /dev/null "$skills/v$v/manifest.json"; then
             echo "Latest skills release: $v"
             echo "DATABRICKS_SKILLS_FALLBACK_VERSION=$v" >> "$GITHUB_ENV"
           else
-            echo "Could not resolve the latest skills release; the binary keeps its checked-in fallback"
+            echo "Could not resolve the latest skills release; the binary falls back to the compatibility manifest's pin"
           fi
 
       # Use --snapshot for branch builds (non-tag refs).
