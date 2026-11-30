@@ -46,7 +46,7 @@ func TestMissingTorchWarning(t *testing.T) {
 			if tc.want {
 				assert.Contains(t, got, "train.py imports torch, but Standard environment 6 does not include PyTorch")
 				assert.Contains(t, got, "no direct torch dependency is declared")
-				assert.Contains(t, got, "Add torch or use databricks_ai_v6 unless another dependency installs torch.")
+				assert.Contains(t, got, "Add torch to environment.dependencies or use databricks_ai_v6 unless another dependency installs torch.")
 			} else {
 				assert.Empty(t, got)
 			}
