@@ -21,9 +21,9 @@ import (
 
 // fillSnapshot replaces dir with the files of the skills release ref, or of the
 // latest release when ref is empty, and returns the release it bundled. The
-// manifest is checked as every source checks it before anything is written. Any
-// failed download or check leaves dir as it was, so a release build cannot ship
-// a partial snapshot. A non-empty token authenticates the latest-release lookup.
+// manifest paths are checked with skills.CheckManifestPaths before anything is
+// written. Any failed download or check leaves dir as it was, so a release
+// build cannot ship a partial snapshot. A non-empty token authenticates the latest-release lookup.
 func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 	if ref == "" {
 		var err error

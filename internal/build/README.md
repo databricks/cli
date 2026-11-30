@@ -92,7 +92,7 @@ The embedded fallback for skills lives in `libs/skills/snapshot`. Only its empty
 
 - It resolves the latest skills release (or the tag passed with `-ref`, for example `go run ./internal/build/skillssnapshot -ref v0.2.54`), downloads its `manifest.json`, applies the manifest path checks of `skills.CheckManifest`, and downloads the catalog rules and every skill file into a staging folder beside the snapshot.
 - The snapshot is embedded with `all:`, so files whose names start with `.` or `_` are bundled like any other.
-- A file that cannot be downloaded or a manifest that names a path outside the release fails the command. The snapshot is replaced only after every file is in place and the staged manifest and rules read back through the bundled source, so a failed run leaves the snapshot as it was.
+- A file that cannot be downloaded, a manifest that names a path outside the release, a release that lists no skills, or a file that `go:embed` would drop fails the command. The snapshot is replaced only after every file is in place and the staged manifest and rules read back through the bundled source, so a failed run leaves the snapshot as it was.
 - To check locally, run the command from the repository root, then build. Restore the committed placeholder afterwards with `git checkout -- libs/skills/snapshot` and `git clean -fd libs/skills/snapshot`.
 - The latest-release lookup sends `GITHUB_TOKEN` as a bearer token when it is set, which the release workflow does. Without a token it shares the GitHub API rate limit of the runner's IP address, so pass `-ref` for local runs.
 

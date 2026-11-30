@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/skills"
@@ -27,6 +28,13 @@ const testManifest = `{
 // every other path.
 func newRelease(t *testing.T, latestTag string, files map[string]string) *httptest.Server {
 	t.Helper()
+	return newReleaseWrapped(t, latestTag, files, nil)
+}
+
+// newReleaseWrapped is newRelease with the handler wrapped before the server
+// starts, so a test can observe requests without racing the server.
+func newReleaseWrapped(t *testing.T, latestTag string, files map[string]string, wrap func(http.Handler) http.Handler) *httptest.Server {
+	t.Helper()
 	mux := http.NewServeMux()
 	for name, body := range files {
 		mux.HandleFunc("/"+name, func(w http.ResponseWriter, _ *http.Request) {
@@ -36,7 +44,11 @@ func newRelease(t *testing.T, latestTag string, files map[string]string) *httpte
 	mux.HandleFunc("/repos/databricks/databricks-agent-skills/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"tag_name": "` + latestTag + `"}`))
 	})
-	srv := httptest.NewServer(mux)
+	var handler http.Handler = mux
+	if wrap != nil {
+		handler = wrap(mux)
+	}
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
 	t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", srv.URL)
@@ -189,23 +201,31 @@ func TestFillSnapshotEscapesFileNames(t *testing.T) {
 }
 
 func TestFillSnapshotSendsTokenToLatestLookup(t *testing.T) {
-	srv := newRelease(t, "v1.2.0", releaseV12())
+	var mu sync.Mutex
 	var auth string
-	inner := srv.Config.Handler
-	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/repos/databricks/databricks-agent-skills/releases/latest" {
-			auth = r.Header.Get("Authorization")
-		}
-		inner.ServeHTTP(w, r)
+	newReleaseWrapped(t, "v1.2.0", releaseV12(), func(inner http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/repos/databricks/databricks-agent-skills/releases/latest" {
+				mu.Lock()
+				auth = r.Header.Get("Authorization")
+				mu.Unlock()
+			}
+			inner.ServeHTTP(w, r)
+		})
 	})
+	lastAuth := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return auth
+	}
 
 	_, err := fillSnapshot(t.Context(), placeholderDir(t), "", "secret")
 	require.NoError(t, err)
-	assert.Equal(t, "Bearer secret", auth)
+	assert.Equal(t, "Bearer secret", lastAuth())
 
 	_, err = fillSnapshot(t.Context(), placeholderDir(t), "", "")
 	require.NoError(t, err)
-	assert.Empty(t, auth, "no token, no Authorization header")
+	assert.Empty(t, lastAuth(), "no token, no Authorization header")
 }
 
 func TestFillSnapshotRateLimitedLookupKeepsSnapshot(t *testing.T) {
