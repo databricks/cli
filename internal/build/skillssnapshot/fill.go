@@ -11,34 +11,27 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strings"
-	"time"
 
 	"github.com/databricks/cli/libs/skills"
 	"golang.org/x/sync/errgroup"
 )
 
-// fetchConcurrency bounds the parallel file downloads.
-const fetchConcurrency = 8
-
-var httpClient = &http.Client{Timeout: 60 * time.Second}
-
 // fillSnapshot replaces dir with the files of the skills release ref, or of the
 // latest release when ref is empty, and returns the release it bundled. The
 // manifest is checked as every source checks it before anything is written. Any
 // failed download or check leaves dir as it was, so a release build cannot ship
-// a partial snapshot.
-func fillSnapshot(ctx context.Context, dir, ref string) (string, error) {
+// a partial snapshot. A non-empty token authenticates the latest-release lookup.
+func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 	if ref == "" {
 		var err error
-		ref, err = skills.FetchLatestSkillsReleaseRef(ctx)
+		ref, err = skills.FetchLatestSkillsReleaseRefWithToken(ctx, token)
 		if err != nil {
 			return "", err
 		}
 	}
 	base := skills.GetSkillsBaseURL(ctx) + "/" + ref
 
-	raw, err := get(ctx, base+"/manifest.json")
+	raw, err := get(ctx, skills.FetchStageManifest, base+"/manifest.json", true)
 	if err != nil {
 		return "", fmt.Errorf("fetch skills manifest at %s: %w", ref, err)
 	}
@@ -50,10 +43,7 @@ func fillSnapshot(ctx context.Context, dir, ref string) (string, error) {
 	if err := skills.CheckManifest(&m); err != nil {
 		return "", err
 	}
-	files, err := releaseFiles(&m)
-	if err != nil {
-		return "", err
-	}
+	files := releaseFiles(&m)
 
 	stage, err := os.MkdirTemp(filepath.Dir(dir), "."+filepath.Base(dir)+"-*.tmp")
 	if err != nil {
@@ -65,7 +55,7 @@ func fillSnapshot(ctx context.Context, dir, ref string) (string, error) {
 		return "", err
 	}
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(fetchConcurrency)
+	g.SetLimit(skills.FetchConcurrency)
 	for _, rel := range files {
 		g.Go(func() error { return fetchTo(gctx, base, stage, rel) })
 	}
@@ -87,10 +77,9 @@ func fillSnapshot(ctx context.Context, dir, ref string) (string, error) {
 }
 
 // releaseFiles lists the files a snapshot needs, relative to the release root:
-// the catalog rules and every skill file. go:embed skips a file with an element
-// starting with "." or "_", so the binary would lack such a file. It is refused
-// here instead.
-func releaseFiles(m *skills.Manifest) ([]string, error) {
+// the catalog rules and every skill file. The embed uses all:, so files whose
+// names start with "." or "_" are bundled like any other.
+func releaseFiles(m *skills.Manifest) []string {
 	var files []string
 	if m.CatalogRules != "" {
 		files = append(files, path.Clean(m.CatalogRules))
@@ -101,19 +90,12 @@ func releaseFiles(m *skills.Manifest) ([]string, error) {
 			files = append(files, path.Join(meta.RepoDir, name, file))
 		}
 	}
-	for _, rel := range files {
-		for elem := range strings.SplitSeq(rel, "/") {
-			if strings.HasPrefix(elem, ".") || strings.HasPrefix(elem, "_") {
-				return nil, fmt.Errorf("release file %q has element %q, which go:embed skips", rel, elem)
-			}
-		}
-	}
-	return files, nil
+	return files
 }
 
 // fetchTo downloads the release file rel into the staging folder.
 func fetchTo(ctx context.Context, base, stage, rel string) error {
-	data, err := get(ctx, base+"/"+rel)
+	data, err := get(ctx, skills.FetchStageFile, base+"/"+skills.EscapeFilePath(rel), false)
 	if err != nil {
 		return fmt.Errorf("fetch %s: %w", rel, err)
 	}
@@ -124,19 +106,32 @@ func fetchTo(ctx context.Context, base, stage, rel string) error {
 	return os.WriteFile(dest, data, 0o644)
 }
 
-// get returns the body of a GET that must answer 200.
-func get(ctx context.Context, rawURL string) ([]byte, error) {
+// get returns the body of a GET that must answer 200. A capped read fails when
+// the body is larger than skills.MaxFetchBodySize, as the release source does
+// for the manifest.
+func get(ctx context.Context, stage, rawURL string, capped bool) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := httpClient.Do(req)
+	resp, err := skills.HTTPClient().Do(req)
 	if err != nil {
-		return nil, err
+		return nil, &skills.FetchError{Stage: stage, Err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d for %s", resp.StatusCode, rawURL)
+		return nil, skills.NewHTTPFetchError(stage, resp, fmt.Errorf("HTTP %d for %s", resp.StatusCode, rawURL))
 	}
-	return io.ReadAll(resp.Body)
+	var body io.Reader = resp.Body
+	if capped {
+		body = io.LimitReader(resp.Body, skills.MaxFetchBodySize+1)
+	}
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, &skills.FetchError{Stage: stage, StatusCode: resp.StatusCode, Err: err}
+	}
+	if capped && len(data) > skills.MaxFetchBodySize {
+		return nil, skills.ErrManifestTooLarge
+	}
+	return data, nil
 }

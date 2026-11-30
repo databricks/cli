@@ -114,10 +114,21 @@ func resolveLatestSkillsReleaseRef(ctx context.Context, allowFallback bool) (ref
 // for example from a malformed DATABRICKS_CLI_GITHUB_API_URL, returns a plain
 // error instead.
 func FetchLatestSkillsReleaseRef(ctx context.Context) (string, error) {
+	return FetchLatestSkillsReleaseRefWithToken(ctx, "")
+}
+
+// FetchLatestSkillsReleaseRefWithToken is FetchLatestSkillsReleaseRef with a
+// GitHub token sent as a bearer header when token is not empty, for the release
+// build, whose unauthenticated lookups share a rate limit with the runner's IP
+// address. The CLI itself never sets a token.
+func FetchLatestSkillsReleaseRefWithToken(ctx context.Context, token string) (string, error) {
 	url := fmt.Sprintf("%s/repos/%s/%s/releases/latest", versioncheck.GitHubAPIURL(ctx), RepoOwner, RepoName)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
 	resp, err := HTTPClient().Do(req)

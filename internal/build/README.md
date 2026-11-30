@@ -88,12 +88,13 @@ Entries MUST NOT be removed from the manifest. Older CLI binaries use the lowest
 
 The embedded fallback for skills lives in `libs/skills/snapshot`. Only its empty `manifest.json` is committed. The release build fills it, so release binaries carry the skills release that is current when they are built. No skill files are committed.
 
-`internal/build/skillssnapshot` does the fill. The `before` hooks in `.goreleaser.yaml` run it before the binaries compile, so every release build from GoReleaser runs it. Development builds (`./task build`, `./task snapshot`) do not, and leave the working tree unchanged.
+`internal/build/skillssnapshot` does the fill. The `before` hook in `.goreleaser.yaml` runs it before the binaries compile, so every release build from GoReleaser fills the snapshot. Development builds (`./task build`, `./task snapshot`) do not, and leave the working tree unchanged. GoReleaser snapshot builds, which main CI runs, pass `-skip` and keep the placeholder, so they need no token and never fail for a rate limit. The release build workflow builds older tags with the current `.goreleaser.yaml`; the hook runs only when the checked-out tree has `internal/build/skillssnapshot`, so rebuilding an older tag skips it and ships the empty snapshot as that release did.
 
 - It resolves the latest skills release (or the tag passed with `-ref`, for example `go run ./internal/build/skillssnapshot -ref v0.2.54`), downloads its `manifest.json`, applies the manifest path checks of `skills.CheckManifest`, and downloads the catalog rules and every skill file into a staging folder beside the snapshot.
-- A file that cannot be downloaded, a manifest that names a path outside the release, or a file that `go:embed` would skip (a path element starting with `.` or `_`) fails the command. The snapshot is replaced only after every file is in place and the staged release reads back through the bundled source, so a failed run leaves the snapshot as it was.
+- The snapshot is embedded with `all:`, so files whose names start with `.` or `_` are bundled like any other.
+- A file that cannot be downloaded or a manifest that names a path outside the release fails the command. The snapshot is replaced only after every file is in place and the staged release reads back through the bundled source, so a failed run leaves the snapshot as it was.
 - To check locally, run the command from the repository root, then build. Restore the committed placeholder afterwards with `git checkout -- libs/skills/snapshot` and `git clean -fd libs/skills/snapshot`.
-- The latest-release lookup is unauthenticated, like the installer's, so it shares the GitHub API rate limit of the runner's IP address.
+- The latest-release lookup sends `GITHUB_TOKEN` as a bearer token when it is set, which the release workflow does. Without a token it shares the GitHub API rate limit of the runner's IP address, so pass `-ref` for local runs.
 
 ## Trust model
 

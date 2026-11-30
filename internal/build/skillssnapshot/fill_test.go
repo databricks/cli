@@ -66,7 +66,7 @@ func TestFillSnapshotBundlesRelease(t *testing.T) {
 	newRelease(t, "v1.2.0", releaseV12())
 	dir := placeholderDir(t)
 
-	ref, err := fillSnapshot(t.Context(), dir, "v1.2.0")
+	ref, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
 	require.NoError(t, err)
 	assert.Equal(t, "v1.2.0", ref)
 
@@ -90,7 +90,7 @@ func TestFillSnapshotLatestRelease(t *testing.T) {
 	newRelease(t, "v1.2.0", releaseV12())
 	dir := placeholderDir(t)
 
-	ref, err := fillSnapshot(t.Context(), dir, "")
+	ref, err := fillSnapshot(t.Context(), dir, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, "v1.2.0", ref)
 }
@@ -101,7 +101,7 @@ func TestFillSnapshotFailedDownloadKeepsSnapshot(t *testing.T) {
 	newRelease(t, "v1.2.0", files)
 	dir := placeholderDir(t)
 
-	_, err := fillSnapshot(t.Context(), dir, "v1.2.0")
+	_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
 	require.ErrorContains(t, err, "references/guide.md")
 
 	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
@@ -124,7 +124,7 @@ func TestFillSnapshotRefusesUnsafeManifest(t *testing.T) {
 			newRelease(t, "v1.2.0", files)
 			dir := placeholderDir(t)
 
-			_, err := fillSnapshot(t.Context(), dir, "v1.2.0")
+			_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
 			require.ErrorIs(t, err, skills.ErrUnsafeManifestPath)
 
 			data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
@@ -134,21 +134,90 @@ func TestFillSnapshotRefusesUnsafeManifest(t *testing.T) {
 	}
 }
 
-func TestFillSnapshotRefusesFilesGoEmbedSkips(t *testing.T) {
+func TestFillSnapshotBundlesUnderscoreAndDotFiles(t *testing.T) {
 	files := releaseV12()
-	files["v1.2.0/manifest.json"] = `{"skills": {"alpha": {"files": ["_draft.md"]}}}`
-	files["v1.2.0/skills/alpha/_draft.md"] = "draft"
+	files["v1.2.0/manifest.json"] = `{"skills": {"alpha": {"files": ["SKILL.md", "scripts/__init__.py", ".hidden/_draft.md"]}}}`
+	files["v1.2.0/skills/alpha/SKILL.md"] = "alpha"
+	files["v1.2.0/skills/alpha/scripts/__init__.py"] = "init"
+	files["v1.2.0/skills/alpha/.hidden/_draft.md"] = "draft"
 	newRelease(t, "v1.2.0", files)
 	dir := placeholderDir(t)
 
-	_, err := fillSnapshot(t.Context(), dir, "v1.2.0")
-	require.ErrorContains(t, err, "go:embed skips")
+	_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
+	require.NoError(t, err)
+
+	// The embed uses all:, so the same names are bundled into the binary.
+	bundled := skills.NewFSSource(os.DirFS(dir), skills.BundledLabel)
+	catalog, err := bundled.Catalog(t.Context())
+	require.NoError(t, err)
+	require.Len(t, catalog.Skills, 1)
+	for _, name := range []string{"scripts/__init__.py", ".hidden/_draft.md"} {
+		data, err := os.ReadFile(filepath.Join(dir, "skills", "alpha", filepath.FromSlash(name)))
+		require.NoError(t, err)
+		assert.NotEmpty(t, data)
+	}
+}
+
+func TestFillSnapshotEscapesFileNames(t *testing.T) {
+	files := releaseV12()
+	files["v1.2.0/manifest.json"] = `{"skills": {"alpha": {"files": ["SKILL.md", "a#b.md"]}}}`
+	files["v1.2.0/skills/alpha/SKILL.md"] = "alpha"
+	files["v1.2.0/skills/alpha/a%23b.md"] = "hash"
+	newRelease(t, "v1.2.0", files)
+	dir := placeholderDir(t)
+
+	_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(dir, "skills", "alpha", "a#b.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "hash", string(data))
+}
+
+func TestFillSnapshotSendsTokenToLatestLookup(t *testing.T) {
+	srv := newRelease(t, "v1.2.0", releaseV12())
+	var auth string
+	inner := srv.Config.Handler
+	srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/databricks/databricks-agent-skills/releases/latest" {
+			auth = r.Header.Get("Authorization")
+		}
+		inner.ServeHTTP(w, r)
+	})
+
+	_, err := fillSnapshot(t.Context(), placeholderDir(t), "", "secret")
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer secret", auth)
+
+	_, err = fillSnapshot(t.Context(), placeholderDir(t), "", "")
+	require.NoError(t, err)
+	assert.Empty(t, auth, "no token, no Authorization header")
+}
+
+func TestFillSnapshotRateLimitedLookupKeepsSnapshot(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/databricks/databricks-agent-skills/releases/latest", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.WriteHeader(http.StatusForbidden)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", srv.URL)
+	dir := placeholderDir(t)
+
+	_, err := fillSnapshot(t.Context(), dir, "", "")
+	var fetchErr *skills.FetchError
+	require.ErrorAs(t, err, &fetchErr)
+	assert.True(t, fetchErr.RateLimited)
+
+	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"skills": {}}`, string(data))
 }
 
 func TestFillSnapshotFailsWithoutManifest(t *testing.T) {
 	newRelease(t, "v1.2.0", map[string]string{})
 	dir := placeholderDir(t)
 
-	_, err := fillSnapshot(t.Context(), dir, "v1.2.0")
+	_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
 	require.ErrorContains(t, err, "HTTP 404")
 }
