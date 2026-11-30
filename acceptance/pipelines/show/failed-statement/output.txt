@@ -1,3 +1,6 @@
+statement failed: BAD_REQUEST
 
->>> [CLI] pipelines show main.default.missing_table
-Error: statement failed: BAD_REQUEST: unsupported statement: SELECT * FROM `main`.`default`.`missing_table` LIMIT 11
+=== statement on the wire
+
+>>> print_requests.py //api/2.0/sql/statements
+{"statement":"SELECT * FROM `default`.`missing_table` LIMIT 11","wait_timeout":"10s","on_wait_timeout":"CONTINUE"}
