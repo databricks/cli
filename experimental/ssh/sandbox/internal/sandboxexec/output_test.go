@@ -326,7 +326,10 @@ func TestOutputAttachRetryExhaustion(t *testing.T) {
 			}()
 			select {
 			case err := <-result:
-				require.Equal(t, code, status.Code(err))
+				// The retry budget can expire while an attach is in flight (likely
+				// on slow runners); Output then reports the budget's DeadlineExceeded
+				// instead of the server's last code.
+				require.Contains(t, []codes.Code{code, codes.DeadlineExceeded}, status.Code(err))
 			case <-time.After(65 * time.Second):
 				t.Fatal("attach retries did not exhaust within their bound")
 			}
