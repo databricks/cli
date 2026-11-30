@@ -34,11 +34,13 @@ func serveReleaseFS(t *testing.T, fsys fs.FS) {
 }
 
 func TestReleaseSourceCatalog(t *testing.T) {
-	serveReleaseFS(t, os.DirFS("testdata/release"))
+	// The fixture manifest says 1.2.0, so a different tag shows the tag is used.
+	serveReleases(t, map[string]fs.FS{"v3.4.5": os.DirFS("testdata/release")})
+	t.Setenv("DATABRICKS_SKILLS_REF", "v3.4.5")
 
 	catalog, err := NewReleaseSource().Catalog(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, "1.2.0", catalog.Version)
+	assert.Equal(t, "3.4.5", catalog.Version)
 	assert.Equal(t, "Use the catalog before you read a skill.\n", lf(catalog.Rules))
 	require.Len(t, catalog.Skills, 2)
 	assert.Equal(t, "alpha", catalog.Skills[0].Name)
@@ -280,9 +282,9 @@ func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
 		"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)},
 		"skills/a/SKILL.md": {Data: []byte("# A\n")},
 	}
-	serveReleases(t, map[string]fs.FS{"v1.2.0": release, "1.2.0": release})
+	serveReleases(t, map[string]fs.FS{"v1.2.0": release, "1.2.0": release, "vendor-fix": release})
 
-	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "1.2.0": "1.2.0"} {
+	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "1.2.0": "1.2.0", "vendor-fix": "vendor-fix"} {
 		t.Setenv("DATABRICKS_SKILLS_REF", ref)
 		catalog, err := NewReleaseSource().Catalog(t.Context())
 		require.NoError(t, err)

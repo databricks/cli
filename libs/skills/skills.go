@@ -61,7 +61,7 @@ type Catalog struct {
 
 	// Version is the release version: the release tag without its leading "v"
 	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
-	// branch or commit is reported as given, minus a leading "v"). A local
+	// branch or commit is reported as given). A local
 	// folder and the bundled copy have no release tag here and report the
 	// manifest's version field.
 	Version string

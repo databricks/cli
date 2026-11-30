@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"golang.org/x/mod/semver"
 )
 
 // releaseTimeout bounds one call to the published release, the release lookup
@@ -58,7 +60,8 @@ func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, 
 // that reads that release's files over HTTP. It does not use the installer's
 // embedded-version fallback: a failed lookup is ErrSourceUnreachable, and the
 // caller decides what to serve instead. It also returns the release version: the
-// resolved ref without its leading "v".
+// resolved ref without its leading "v" when the ref is a semantic version, and
+// the ref as given otherwise (a branch or commit).
 func openRelease(ctx context.Context) (Source, string, error) {
 	ref, _, err := GetSkillsRef(ctx)
 	if err != nil {
@@ -72,7 +75,16 @@ func openRelease(ctx context.Context) (Source, string, error) {
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
 		label: base,
-	}, strings.TrimPrefix(ref, "v"), nil
+	}, releaseVersion(ref), nil
+}
+
+// releaseVersion strips the leading "v" from a semantic version tag. Any other
+// ref, such as a branch named vendor-fix, is returned as given.
+func releaseVersion(ref string) string {
+	if semver.IsValid(ref) {
+		return strings.TrimPrefix(ref, "v")
+	}
+	return ref
 }
 
 // releaseFileURL returns the URL of the file name in the release at base.
