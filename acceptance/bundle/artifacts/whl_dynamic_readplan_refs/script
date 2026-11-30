@@ -36,7 +36,7 @@ title "A wheel touched after the plan, with the patched wheel cache gone"
 $CLI bundle plan -o json > tmp.plan_d.json 2>>LOG.plan
 setmtime.py "2020-01-02 00:00:00.0" my_test_code/dist/my_test_code-0.0.2-py3-none-any.whl
 rm -r .databricks/bundle/default/patched_wheels
-errcode trace $CLI bundle deploy --plan tmp.plan_d.json
+musterr trace $CLI bundle deploy --plan tmp.plan_d.json
 
 title "Nothing was deleted, uploaded or changed"
 trace print_requests.py //workspace/delete //workspace/mkdirs //import-file //jobs //pipelines | jq -c '[.method, .path, .body.path]'

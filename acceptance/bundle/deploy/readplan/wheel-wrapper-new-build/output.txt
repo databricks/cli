@@ -32,7 +32,5 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Error: the plan references my_test_code-0.0.2-py3-none-any.whl, which no local file provides; the local files changed since the plan was created or the plan comes from another checkout, run 'bundle plan' again
 
 
-Exit code: 1
-
 >>> print_requests.py //workspace/delete //workspace/mkdirs //.internal/ //api/2.2/jobs
 ["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/wheel-wrapper-new-build/default/state/deploy.lock"]

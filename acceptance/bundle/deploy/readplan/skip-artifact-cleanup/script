@@ -24,5 +24,5 @@ cp jars/app-1.2.jar target/
 $CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
 rm target/app-1.2.jar
 cp jars/app-1.1.jar target/
-errcode trace $CLI bundle deploy --plan tmp.plan.json
+musterr trace $CLI bundle deploy --plan tmp.plan.json
 trace print_requests.py //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'

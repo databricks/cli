@@ -25,6 +25,4 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 Error: the plan references app-1.2.jar, which no local file provides; the local files changed since the plan was created or the plan comes from another checkout, run 'bundle plan' again
 
 
-Exit code: 1
-
 >>> print_requests.py //.internal/ //api/2.2/jobs

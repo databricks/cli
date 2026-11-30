@@ -23,5 +23,5 @@ title "If the wheel the notebook installs is gone, deploy --plan fails before cl
 $CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
 trace grep -h '%pip install' .databricks/bundle/default/.internal/notebook_3_whl_test_task.py
 rm dist/my_test_code-0.0.2-py3-none-any.whl
-errcode trace $CLI bundle deploy --plan tmp.plan.json
+musterr trace $CLI bundle deploy --plan tmp.plan.json
 trace print_requests.py //workspace/delete //workspace/mkdirs //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'
