@@ -104,8 +104,9 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 // checkEmbeddable fails when go:embed would leave out part of the staged tree.
 // The compiler silently skips a directory that holds a go.mod and any name that
 // is not a valid module file path or is a version-control folder, so the binary
-// would list files in its catalog that it does not contain. A directory named
-// go.mod counts too, because go:embed only stats dir/go.mod. The rules come from
+// would list files in its catalog that it does not contain. Any entry named
+// go.mod is refused, file or directory, which is stricter than go:embed needs
+// (it only stats dir/go.mod) but keeps the check simple. The rules come from
 // resolveEmbed and isBadEmbedName in cmd/go/internal/load/pkg.go.
 func checkEmbeddable(root string) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -129,7 +130,7 @@ func checkEmbeddable(root string) error {
 			return fmt.Errorf("skills release file %q cannot be embedded: %w", rel, err)
 		}
 		if name == "go.mod" {
-			return fmt.Errorf("skills release file %q cannot be embedded: go:embed skips a directory that contains go.mod", rel)
+			return fmt.Errorf("skills release file %q cannot be embedded: an entry named go.mod is not allowed", rel)
 		}
 		return nil
 	})

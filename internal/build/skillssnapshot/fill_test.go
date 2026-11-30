@@ -200,32 +200,85 @@ func TestFillSnapshotEscapesFileNames(t *testing.T) {
 	assert.Equal(t, "hash", string(data))
 }
 
-func TestFillSnapshotSendsTokenToLatestLookup(t *testing.T) {
-	var mu sync.Mutex
-	var auth string
-	newReleaseWrapped(t, "v1.2.0", releaseV12(), func(inner http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/repos/databricks/databricks-agent-skills/releases/latest" {
-				mu.Lock()
-				auth = r.Header.Get("Authorization")
-				mu.Unlock()
-			}
-			inner.ServeHTTP(w, r)
-		})
+const latestReleasePath = "/repos/databricks/databricks-agent-skills/releases/latest"
+
+// latestLookups records the requests that reach the latest-release endpoint.
+type latestLookups struct {
+	mu    sync.Mutex
+	count int
+	auth  string
+}
+
+func (l *latestLookups) wrap(inner http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == latestReleasePath {
+			l.mu.Lock()
+			l.count++
+			l.auth = r.Header.Get("Authorization")
+			l.mu.Unlock()
+		}
+		inner.ServeHTTP(w, r)
 	})
-	lastAuth := func() string {
-		mu.Lock()
-		defer mu.Unlock()
-		return auth
-	}
+}
+
+func (l *latestLookups) lastAuth() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.auth
+}
+
+func (l *latestLookups) requests() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.count
+}
+
+func TestFillSnapshotSendsTokenToLatestLookup(t *testing.T) {
+	var lookups latestLookups
+	newReleaseWrapped(t, "v1.2.0", releaseV12(), lookups.wrap)
 
 	_, err := fillSnapshot(t.Context(), placeholderDir(t), "", "secret")
 	require.NoError(t, err)
-	assert.Equal(t, "Bearer secret", lastAuth())
+	assert.Equal(t, "Bearer secret", lookups.lastAuth())
 
 	_, err = fillSnapshot(t.Context(), placeholderDir(t), "", "")
 	require.NoError(t, err)
-	assert.Empty(t, lastAuth(), "no token, no Authorization header")
+	assert.Empty(t, lookups.lastAuth(), "no token, no Authorization header")
+}
+
+func TestRunUsesFallbackVersionVariableWithoutLatestLookup(t *testing.T) {
+	var lookups latestLookups
+	// The latest release is a different one; a lookup would bundle v9.9.9, which this server does not serve.
+	newReleaseWrapped(t, "v9.9.9", releaseV12(), lookups.wrap)
+	t.Setenv("DATABRICKS_SKILLS_FALLBACK_VERSION", "1.2.0")
+	dir := placeholderDir(t)
+
+	require.NoError(t, run(t.Context(), dir, "", "", false))
+
+	assert.Equal(t, 0, lookups.requests())
+	assert.FileExists(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"))
+}
+
+func TestRunRefFlagWinsOverFallbackVersionVariable(t *testing.T) {
+	var lookups latestLookups
+	newReleaseWrapped(t, "v9.9.9", releaseV12(), lookups.wrap)
+	t.Setenv("DATABRICKS_SKILLS_FALLBACK_VERSION", "9.9.9")
+
+	require.NoError(t, run(t.Context(), placeholderDir(t), "v1.2.0", "", false))
+
+	assert.Equal(t, 0, lookups.requests())
+}
+
+func TestRunEmptyFallbackVersionVariableLooksUpLatestRelease(t *testing.T) {
+	var lookups latestLookups
+	newReleaseWrapped(t, "v1.2.0", releaseV12(), lookups.wrap)
+	t.Setenv("DATABRICKS_SKILLS_FALLBACK_VERSION", "")
+	dir := placeholderDir(t)
+
+	require.NoError(t, run(t.Context(), dir, "", "", false))
+
+	assert.Equal(t, 1, lookups.requests())
+	assert.FileExists(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"))
 }
 
 func TestFillSnapshotRateLimitedLookupKeepsSnapshot(t *testing.T) {
