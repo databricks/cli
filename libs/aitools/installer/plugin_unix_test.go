@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +43,10 @@ func TestRunAgentCmdTimeoutStopsDescendants(t *testing.T) {
 	// macOS, which then holds the pipes for the whole grace period.
 	ready := filepath.Join(t.TempDir(), "ready")
 	ctx := &expiringContext{Context: t.Context(), done: make(chan struct{})}
+	var expire sync.Once
+	expireDeadline := func() { expire.Do(func() { close(ctx.done) }) }
+	// Stop the command and its children if the test fails before the deadline.
+	t.Cleanup(expireDeadline)
 	// $1 is the ready file. wait is a builtin: the shell forks nothing after
 	// writing it.
 	argv := []string{"sh", "-c", `sleep 30 & echo $! > "$1"; wait`, "sh", ready}
@@ -57,8 +62,19 @@ func TestRunAgentCmdTimeoutStopsDescendants(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond, "the shell never started its child")
 
 	start := time.Now()
-	close(ctx.done)
+	expireDeadline()
 	err := <-errCh
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	_, timedOut := errors.AsType[*agentCmdTimeoutError](err)
+	assert.True(t, timedOut)
+}
+
+func TestRunAgentCmdTimeoutFires(t *testing.T) {
+	// runAgentCmd applies its own timeout. sleep forks nothing, so the group
+	// signal cannot race a fork.
+	start := time.Now()
+	_, err := runAgentCmd(t.Context(), 100*time.Millisecond, []string{"sleep", "30"})
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 5*time.Second)
 	_, timedOut := errors.AsType[*agentCmdTimeoutError](err)
