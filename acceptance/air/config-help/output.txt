@@ -108,6 +108,7 @@ config.compute
   Which accelerators to run on and how many.
 
   Supported accelerator types:
+    GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
     GPU_1xRTX6000 - 1 accelerator per node
@@ -170,6 +171,7 @@ config.compute.accelerator_type
   Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
 
   Supported accelerator types:
+    GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
     GPU_1xRTX6000 - 1 accelerator per node
@@ -179,6 +181,23 @@ config.compute.accelerator_type
     Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
 
   Type:     string
+  Required: yes
+
+>>> [CLI] air run -h config.compute.num_accelerators
+config.compute.num_accelerators
+  Total number of GPUs to allocate. Must be a multiple of the per-node GPU count. Single-node types require exactly that count.
+
+  Supported num_accelerators by accelerator type:
+    GPU_1xA10 - positive integers (1, 2, 3, ...)
+    GPU_1xH100 - 1
+    GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
+    GPU_1xRTX6000 - see Docs below
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
+
+  Type:     int
   Required: yes
 
 === code source fields
@@ -217,7 +236,13 @@ config.code_source.root_path
 
 >>> [CLI] air run -h compute.num_accelerators
 config.compute.num_accelerators
-  Total number of GPUs to allocate. Must be a positive multiple of the accelerator type's per-node GPU count. See Docs below for GPUs per node.
+  Total number of GPUs to allocate. Must be a multiple of the per-node GPU count. Single-node types require exactly that count.
+
+  Supported num_accelerators by accelerator type:
+    GPU_1xA10 - positive integers (1, 2, 3, ...)
+    GPU_1xH100 - 1
+    GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
+    GPU_1xRTX6000 - see Docs below
 
   Docs:
     AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types

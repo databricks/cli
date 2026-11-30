@@ -191,7 +191,7 @@ databricks-ai-runtime skill:
 		}
 
 		var computeOptions []computeOption
-		if field.path == "config.compute" || field.path == "config.compute.accelerator_type" {
+		if field.path == "config.compute" || field.path == "config.compute.accelerator_type" || field.path == "config.compute.num_accelerators" {
 			computeOptions = loadComputeOptionsForHelp(c, args)
 		}
 		renderConfigField(c.OutOrStdout(), field, computeOptions)

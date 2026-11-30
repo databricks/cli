@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -883,13 +884,21 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
 	}
-	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type") && computeOptions != nil {
-		fmt.Fprintln(w, "\n  Supported accelerator types:")
+	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type" || f.path == "config.compute.num_accelerators") && computeOptions != nil {
+		heading := "Supported accelerator types:"
+		if f.path == "config.compute.num_accelerators" {
+			heading = "Supported num_accelerators by accelerator type:"
+		}
+		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
 			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
-			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, formatPerNodeAcceleratorCount(option), launchStageBadge(option.LaunchStage))
+			description := formatPerNodeAcceleratorCount(option)
+			if f.path == "config.compute.num_accelerators" {
+				description = formatSupportedAcceleratorCounts(option)
+			}
+			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, description, launchStageBadge(option.LaunchStage))
 		}
 	}
 
@@ -1047,6 +1056,20 @@ func formatPerNodeAcceleratorCount(option computeOption) string {
 		unit = "accelerator"
 	}
 	return fmt.Sprintf("%d %s per node", *count, unit)
+}
+
+func formatSupportedAcceleratorCounts(option computeOption) string {
+	if option.PerNodeAcceleratorCount == nil || *option.PerNodeAcceleratorCount <= 0 || option.MultiNodeSupported == nil {
+		return "see Docs below"
+	}
+	count := int64(*option.PerNodeAcceleratorCount)
+	if !*option.MultiNodeSupported {
+		return strconv.FormatInt(count, 10)
+	}
+	if count == 1 {
+		return "positive integers (1, 2, 3, ...)"
+	}
+	return fmt.Sprintf("multiples of %d (%d, %d, %d, ...)", count, count, 2*count, 3*count)
 }
 
 func launchStageBadge(stage string) string {

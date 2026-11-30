@@ -996,6 +996,28 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 	}
 }
 
+func TestFormatSupportedAcceleratorCounts(t *testing.T) {
+	tests := []struct {
+		name   string
+		option computeOption
+		want   string
+	}{
+		{"single GPU", computeOption{PerNodeAcceleratorCount: new(1), MultiNodeSupported: new(false)}, "1"},
+		{"single node with eight GPUs", computeOption{PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(false)}, "8"},
+		{"multiple nodes", computeOption{PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(true)}, "multiples of 8 (8, 16, 24, ...)"},
+		{"workspace exception", computeOption{HardwareAccelerator: "GPU_1xH100", PerNodeAcceleratorCount: new(1), MultiNodeSupported: new(true)}, "positive integers (1, 2, 3, ...)"},
+		{"server count overrides type name", computeOption{HardwareAccelerator: "GPU_8xH100", PerNodeAcceleratorCount: new(4), MultiNodeSupported: new(true)}, "multiples of 4 (4, 8, 12, ...)"},
+		{"missing count", computeOption{HardwareAccelerator: "GPU_1xH100", MultiNodeSupported: new(false)}, "see Docs below"},
+		{"missing multi-node support", computeOption{PerNodeAcceleratorCount: new(1)}, "see Docs below"},
+		{"zero count", computeOption{PerNodeAcceleratorCount: new(0), MultiNodeSupported: new(true)}, "see Docs below"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, formatSupportedAcceleratorCounts(tt.option))
+		})
+	}
+}
+
 func TestRunCommandHelpComputeOptionsUsesBundleTarget(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 
