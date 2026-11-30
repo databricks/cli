@@ -39,29 +39,13 @@ Resource: resources.pipelines.my_pipeline
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -28,5 +28,6 @@
-               max_retries: 3
+@@ -29,4 +29,5 @@
          my_job:
--          <<: [*job_overrides, *other_job]
-+          !!merge <<: [*job_overrides, *other_job]
+           <<: [*job_overrides, *other_job]
 +          timeout_seconds: 1200
          rename_job:
            tasks:
-@@ -38,7 +39,7 @@
-   jobs:
-     rename_job:
--      <<: *job_overrides
-+      !!merge <<: *job_overrides
-       tasks:
--        - <<: *renamed_task
-+        - !!merge <<: *renamed_task
-           notebook_task:
-             notebook_path: /Users/{{workspace_user_name}}/notebook
-@@ -53,7 +54,10 @@
-         - job_cluster_key: derived
-           new_cluster:
--            <<: *base_cluster
-+            !!merge <<: *base_cluster
+@@ -56,4 +57,7 @@
              spark_conf:
                spark.speculation: "true"
 +            autoscale:
@@ -78,22 +62,12 @@ Resource: resources.pipelines.my_pipeline
 -            notebook_path: /Users/{{workspace_user_name}}/setup
          - &base_task
            task_key: a_task
-@@ -77,11 +77,13 @@
-             base_parameters: &base_params
-               input_file_name: ${var.input_a}
--        - <<: *base_task
-+        - !!merge <<: *base_task
-           task_key: b_task
-           notebook_task:
-             notebook_path: /Users/{{workspace_user_name}}/notebook
-             base_parameters:
--              <<: *base_params
-+              !!merge <<: *base_params
+@@ -84,4 +84,6 @@
+               <<: *base_params
                extra: b
--        - <<: *base_task
 +              input_file_name: ${var.input_b}
 +          min_retry_interval_millis: 5000
-+        - !!merge <<: *base_task
+         - <<: *base_task
            task_key: c_task
 
 >>> diff.py pipeline.yml.backup pipeline.yml

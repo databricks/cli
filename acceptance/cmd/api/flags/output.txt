@@ -1,0 +1,78 @@
+
+=== --account and --workspace-id are mutually exclusive
+Error: --account and --workspace-id are mutually exclusive
+
+=== --workspace-id requires a value
+Error: --workspace-id requires a value; use --account to scope this call to the account API
+
+=== PATH is required
+Error: accepts 1 arg(s), received 0
+
+Usage:
+  databricks api get PATH [flags]
+
+Flags:
+      --account[=true|false]   Treat this call as account-scoped (skip the workspace routing identifier). Mutually exclusive with --workspace-id.
+  -h, --help[=true|false]      help for get
+      --json JSON              either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --workspace-id string    Override the workspace routing identifier on this call. Mutually exclusive with --account.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== An unknown method prints the help and succeeds
+
+>>> [CLI] api options /api/2.0/test/echo
+Perform Databricks API call
+
+Usage:
+  databricks api [command]
+
+Available Commands:
+  delete      Perform DELETE request
+  get         Perform GET request
+  head        Perform HEAD request
+  patch       Perform PATCH request
+  post        Perform POST request
+  put         Perform PUT request
+
+Flags:
+  -h, --help[=true|false]   help for api
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+Use "databricks api [command] --help" for more information about a command.
+
+=== curl-style flags are not accepted
+Error: unknown shorthand flag: 'H' in -H
+Error: unknown flag: --data
+Error: unknown flag: --query
+Error: unknown shorthand flag: 'i' in -i
+
+=== Help
+
+>>> [CLI] api get --help
+Perform GET request
+
+Usage:
+  databricks api get PATH [flags]
+
+Flags:
+      --account[=true|false]   Treat this call as account-scoped (skip the workspace routing identifier). Mutually exclusive with --workspace-id.
+  -h, --help[=true|false]      help for get
+      --json JSON              either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --workspace-id string    Override the workspace routing identifier on this call. Mutually exclusive with --account.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
