@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/log"
 )
 
 // releaseTimeout bounds one call to the published release, the release lookup
@@ -47,16 +49,19 @@ func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, 
 	return src.ReadFile(ctx, skill, file)
 }
 
-// openRelease resolves the release ref with GetSkillsRef and returns a Source
-// that reads that release's files over HTTP. It does not use the installer's
-// embedded-version fallback: a failed lookup is ErrSourceUnreachable, and the
-// caller decides what to serve instead.
+// openRelease resolves the release with ResolveRelease and returns a Source
+// that reads that release's files over HTTP. When the latest release cannot be
+// resolved it reads the fallback release; a release that cannot be resolved at
+// all is ErrSourceUnreachable, and the caller decides what to serve instead.
 func openRelease(ctx context.Context) (Source, error) {
-	ref, _, err := GetSkillsRef(ctx)
+	rel, err := ResolveRelease(ctx, "", true)
 	if err != nil {
 		return nil, unreachable(err)
 	}
-	base := GetSkillsBaseURL(ctx) + "/" + ref
+	if rel.LookupErr != nil {
+		log.Debugf(ctx, "could not resolve the latest skills release (%v); reading %s", rel.LookupErr, rel.Ref)
+	}
+	base := GetSkillsBaseURL(ctx) + "/" + rel.Ref
 	return &fsSource{
 		read: func(ctx context.Context, name string) ([]byte, error) {
 			// Only the manifest is capped, as the installer caps it. Skill

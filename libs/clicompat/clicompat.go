@@ -69,6 +69,32 @@ type Entry struct {
 	// again) remotely. It is read from a fresh local cache only; see
 	// internal/build/README.md. CLIs that predate the field ignore it.
 	SkillsHints bool `json:"skills_hints,omitempty"`
+
+	// UseLatest makes the range track the latest published skills release;
+	// AgentSkills is then the release to fall back to when the latest one cannot
+	// be resolved. CLIs that predate the field ignore it and install AgentSkills,
+	// which keeps the remote manifest valid for every released CLI, unlike the
+	// AgentSkillsLatest sentinel.
+	UseLatest bool `json:"use_latest,omitempty"`
+}
+
+// AgentSkills is the skills selection of a manifest entry.
+type AgentSkills struct {
+	// Version is the pinned release or, when TrackLatest is set, the release to
+	// fall back to when the latest one cannot be resolved. It is empty for an
+	// entry that uses the AgentSkillsLatest sentinel.
+	Version string
+	// TrackLatest reports whether the entry tracks the latest published skills
+	// release instead of pinning Version.
+	TrackLatest bool
+}
+
+// agentSkills returns the entry's skills selection.
+func (e Entry) agentSkills() AgentSkills {
+	if e.AgentSkills == AgentSkillsLatest {
+		return AgentSkills{TrackLatest: true}
+	}
+	return AgentSkills{Version: e.AgentSkills, TrackLatest: e.UseLatest}
 }
 
 // Manifest is the compatibility manifest: a map of CLI version strings to entries.
@@ -174,9 +200,10 @@ func ResolveEmbeddedAppKitVersion() (string, error) {
 	return entry.AppKit, nil
 }
 
-// ResolveEmbeddedAgentSkillsVersion resolves the fallback for the current CLI
-// without fetching compatibility data. Ranges tracking latest use the tested
-// release compiled into the binary.
+// ResolveEmbeddedAgentSkillsVersion resolves the skills release to fall back to
+// for the current CLI without fetching compatibility data: the embedded
+// manifest's pin or, for a range that tracks latest, the newer of that pin and
+// the release known at build time.
 func ResolveEmbeddedAgentSkillsVersion() (string, error) {
 	m, err := parseEmbeddedManifest()
 	if err != nil {
@@ -186,10 +213,35 @@ func ResolveEmbeddedAgentSkillsVersion() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("embedded manifest resolve: %w", err)
 	}
-	if entry.AgentSkills == AgentSkillsLatest {
-		return build.AgentSkillsFallbackVersion, nil
+	sel := entry.agentSkills()
+	if !sel.TrackLatest {
+		return sel.Version, nil
 	}
-	return entry.AgentSkills, nil
+	return NewestRelease(sel.Version, build.AgentSkillsFallbackVersion()), nil
+}
+
+// NewestRelease returns the newest of the given releases by semver, as given,
+// ignoring empty and invalid ones. A release may carry a leading "v" or not.
+func NewestRelease(releases ...string) string {
+	newest := ""
+	for _, r := range releases {
+		v := canonicalV(r)
+		if !semver.IsValid(v) {
+			continue
+		}
+		if newest == "" || semver.Compare(v, canonicalV(newest)) > 0 {
+			newest = r
+		}
+	}
+	return newest
+}
+
+// canonicalV returns the release with a leading "v", for semver comparison.
+func canonicalV(release string) string {
+	if strings.HasPrefix(release, "v") {
+		return release
+	}
+	return "v" + release
 }
 
 // IsNotFoundError reports whether the error indicates a "not found" condition
@@ -289,13 +341,13 @@ func ResolveAppKitVersion(ctx context.Context) (string, error) {
 	return entry.AppKit, nil
 }
 
-// ResolveAgentSkillsVersion resolves the Agent Skills version for the current CLI.
-func ResolveAgentSkillsVersion(ctx context.Context) (string, error) {
+// ResolveAgentSkills resolves the skills selection for the current CLI.
+func ResolveAgentSkills(ctx context.Context) (AgentSkills, error) {
 	entry, err := resolveEntry(ctx, build.GetInfo().Version)
 	if err != nil {
-		return "", err
+		return AgentSkills{}, err
 	}
-	return entry.AgentSkills, nil
+	return entry.agentSkills(), nil
 }
 
 // ResolveAutoInstall reports whether the manifest entry for cliVersion turns on
@@ -485,7 +537,9 @@ func fetchRemote(ctx context.Context) (Manifest, error) {
 
 // AgentSkillsLatest is the sentinel value the skills field may take instead of a
 // concrete version, meaning "track the latest skills" rather than pinning a
-// release. The aitools installer maps it to the skills repo's latest release tag.
+// release. It is kept for manifests cached before Entry.UseLatest existed; the
+// published manifest must not use it, since CLIs before 1.6.0 reject the whole
+// manifest when any entry does. Set "use_latest": true next to a pin instead.
 const AgentSkillsLatest = "latest"
 
 func parseManifest(data []byte) (Manifest, error) {

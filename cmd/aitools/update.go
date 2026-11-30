@@ -23,7 +23,7 @@ var updateSkillsFn = func(ctx context.Context, src installer.ManifestSource, ins
 }
 
 var (
-	updateGetSkillsRefFn          = installer.GetSkillsRef
+	updateResolveReleaseFn        = resolveLatestRelease
 	updatePluginsFn               = installer.UpdateInstalledPlugins
 	updateInstallPluginForAgentFn = installer.InstallPluginForAgent
 	updateRecordPluginInstallsFn  = installer.RecordPluginInstalls
@@ -39,6 +39,12 @@ type pluginMigrationCandidate struct {
 type pluginMigrationResult struct {
 	agent  *agents.Agent
 	record installer.PluginRecord
+}
+
+// resolveLatestRelease resolves the skills release that labels the plugin
+// records, with the fallback release when the latest one cannot be resolved.
+func resolveLatestRelease(ctx context.Context) (installer.Release, error) {
+	return installer.ResolveRelease(ctx, "", true)
 }
 
 func NewUpdateCmd() *cobra.Command {
@@ -118,8 +124,15 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	skills := splitAndTrim(f.skills)
 
 	// The plugin version recorded on update tracks the skills release.
-	// Tolerate a resolution error (skip plugin updates, still do skills).
-	ref, _, refErr := updateGetSkillsRefFn(ctx)
+	// Tolerate a resolution error (skip plugin updates, still do skills). When
+	// only the latest release could not be resolved, the plugins still update
+	// from the agent's marketplace, and their records say "version unknown".
+	rel, refErr := updateResolveReleaseFn(ctx)
+	ref := rel.Ref
+	if rel.LookupErr != nil {
+		log.Debugf(ctx, "Recording plugin versions as unknown: %v", rel.LookupErr)
+		ref = ""
+	}
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -372,9 +385,12 @@ func printPluginCheckResults(ctx context.Context, state *installer.InstallState,
 	for _, name := range slices.Sorted(maps.Keys(state.Plugins)) {
 		rec := state.Plugins[name]
 		status := "up to date"
-		if rec.Version == "" {
+		switch {
+		case rec.Version == "":
 			status = "update may be available"
-		} else if rec.Version != latest {
+		case latest == "":
+			status = "latest release unknown"
+		case rec.Version != latest:
 			status = "update available"
 		}
 		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), status))

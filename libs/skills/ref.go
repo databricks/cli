@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/versioncheck"
 	"golang.org/x/mod/semver"
 )
 
@@ -22,6 +22,13 @@ const (
 	// RepoOwner and RepoName locate the skills repo on GitHub.
 	RepoOwner = "databricks"
 	RepoName  = "databricks-agent-skills"
+
+	// latestReleasePointer is the file, on the skills repo's main branch, that
+	// its release workflow writes with the version it just released. It is read
+	// from GetSkillsBaseURL, the host that serves the skill files, instead of
+	// the GitHub REST API: the API limits unauthenticated requests per IP, and
+	// shared CI runners exhaust the limit (HTTP 403).
+	latestReleasePointer = "main/metaplugin/version.meta.json"
 )
 
 // FetchConcurrency caps the number of in-flight skill file fetches.
@@ -50,71 +57,80 @@ var HTTPClient = sync.OnceValue(func() *http.Client {
 // replace it so default ref resolution stays deterministic and offline.
 var LatestSkillsReleaseRefFn = FetchLatestSkillsReleaseRef
 
-// skillsLatestSentinel is the value cli-compat.json uses for the skills version
-// to mean "track latest" rather than pinning a specific release.
-const skillsLatestSentinel = clicompat.AgentSkillsLatest
+// Release is the skills release a command works with.
+type Release struct {
+	// Ref is the git ref to read: a release tag such as "v0.2.57", or the
+	// branch or commit that DATABRICKS_SKILLS_REF names.
+	Ref string
+	// Pinned reports whether Ref was chosen explicitly, by DATABRICKS_SKILLS_REF
+	// or by a compatibility manifest entry that does not track latest. A pinned
+	// release is installed even when it is older than the installed one.
+	Pinned bool
+	// LookupErr is set when the CLI tracks the latest release but could not
+	// resolve it. Ref is then the fallback: the newest of the compatibility
+	// manifest's release, the release known at build time and the installed
+	// one, so the fallback never downgrades an installation.
+	LookupErr error
+}
 
-// GetSkillsRef returns the skills repo ref to use and whether it was explicitly
-// pinned (as opposed to tracking latest). An unresolved latest release is an error.
+// ResolveRelease returns the skills release to use.
 //
-// By default we track the latest skills release tag, not the skills repo's main
-// branch. cli-compat.json is the remote control for this: its newest range
-// normally tracks latest, but if a future change makes a skills release
-// incompatible with older CLIs, it can be edited remotely to pin those CLIs to
-// the last compatible version with no CLI release. DATABRICKS_SKILLS_REF
-// overrides everything for eval/reproducibility. (AppKit version resolution is
-// unaffected; cli-compat still manages it via its own field.)
-func GetSkillsRef(ctx context.Context) (ref string, explicit bool, err error) {
-	return ResolveSkillsRef(ctx, false)
-}
-
-// ResolveSkillsRef is GetSkillsRef, except that with allowFallback a failed
-// latest-release lookup falls back to the embedded cli-compat skills version
-// when that version is a pinned release, logging a warning. The fallback ref is
-// not explicit. When the embedded version is empty, "latest" or unreadable, the
-// lookup error is returned as it would be without allowFallback.
-func ResolveSkillsRef(ctx context.Context, allowFallback bool) (ref string, explicit bool, err error) {
+// DATABRICKS_SKILLS_REF overrides everything, for evals and reproducibility.
+// Otherwise cli-compat.json decides: an entry that pins a release is followed,
+// and an entry that tracks latest resolves the skills repo's latest release
+// tag. cli-compat.json is the remote control: if a skills release breaks older
+// CLIs, their ranges can be pinned to the last compatible release with no CLI
+// release. (AppKit version resolution is unaffected; cli-compat still manages
+// it via its own field.)
+//
+// A failed latest-release lookup never fails the command on its own: with
+// allowFallback, the fallback release is returned with LookupErr set.
+// installedRef is the installed release, "v"-prefixed, or "" when nothing
+// comparable is installed; it keeps the fallback from going below it. Without
+// allowFallback the lookup error is returned, for callers that cannot tell
+// whether the fallback would overwrite newer content.
+func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool) (Release, error) {
 	if ref := env.Get(ctx, "DATABRICKS_SKILLS_REF"); ref != "" {
-		return ref, true, nil
+		return Release{Ref: ref, Pinned: true}, nil
 	}
-	v, err := clicompat.ResolveAgentSkillsVersion(ctx)
+	sel, err := clicompat.ResolveAgentSkills(ctx)
 	if err != nil {
-		log.Debugf(ctx, "could not resolve skills compatibility, resolving latest release: %v", err)
-		return resolveLatestSkillsReleaseRef(ctx, allowFallback)
+		// Without compatibility data the CLI tracks latest, with the release
+		// known at build time as the fallback.
+		log.Debugf(ctx, "could not resolve skills compatibility, tracking the latest release: %v", err)
+		sel = clicompat.AgentSkills{TrackLatest: true}
 	}
-	if v == "" || v == skillsLatestSentinel {
-		return resolveLatestSkillsReleaseRef(ctx, allowFallback)
+	if !sel.TrackLatest {
+		return Release{Ref: "v" + sel.Version, Pinned: true}, nil
 	}
-	return "v" + v, true, nil
-}
-
-func resolveLatestSkillsReleaseRef(ctx context.Context, allowFallback bool) (ref string, explicit bool, err error) {
-	ref, err = LatestSkillsReleaseRefFn(ctx)
-	if err == nil {
-		return ref, false, nil
+	ref, lookupErr := LatestSkillsReleaseRefFn(ctx)
+	if lookupErr == nil {
+		return Release{Ref: ref}, nil
 	}
 	if !allowFallback {
-		return "", false, fmt.Errorf("resolve latest skills release: %w", err)
+		return Release{}, fmt.Errorf("resolve latest skills release: %w", lookupErr)
 	}
+	fallback := clicompat.NewestRelease(canonicalRef(sel.Version), "v"+build.AgentSkillsFallbackVersion(), installedRef)
+	log.Debugf(ctx, "could not resolve the latest skills release (%v); using %s", lookupErr, fallback)
+	return Release{Ref: fallback, LookupErr: lookupErr}, nil
+}
 
-	embedded, embeddedErr := clicompat.ResolveEmbeddedAgentSkillsVersion()
-	if embeddedErr == nil && embedded != "" && embedded != skillsLatestSentinel {
-		log.Warnf(ctx, "Could not resolve latest skills release (%v); falling back to embedded skills version %s", err, embedded)
-		return "v" + embedded, false, nil
+// canonicalRef returns the release as a "v"-prefixed ref, or "" for no release.
+func canonicalRef(version string) string {
+	if version == "" || strings.HasPrefix(version, "v") {
+		return version
 	}
-	if embeddedErr != nil {
-		return "", false, fmt.Errorf("resolve latest skills release: %w (embedded fallback failed: %v)", err, embeddedErr) //nolint:errorlint // only the primary error belongs in the chain
-	}
-	return "", false, fmt.Errorf("resolve latest skills release: %w", err)
+	return "v" + version
 }
 
 // FetchLatestSkillsReleaseRef returns the skills repo's latest release tag as a
-// v-prefixed semver string. A failed request, an unusable response or an invalid
-// tag returns a *FetchError with stage release. A request that cannot be built,
-// for example from a malformed DATABRICKS_CLI_GITHUB_API_URL, returns a plain
+// v-prefixed semver string, read from the version file its release workflow
+// publishes. A failed request, an unusable response or an invalid version
+// returns a *FetchError with stage release. A request that cannot be built,
+// for example from a malformed DATABRICKS_SKILLS_BASE_URL, returns a plain
 // error instead.
 func FetchLatestSkillsReleaseRef(ctx context.Context) (string, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/releases/latest", versioncheck.GitHubAPIURL(ctx), RepoOwner, RepoName)
+	url := GetSkillsBaseURL(ctx) + "/" + latestReleasePointer
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
@@ -131,22 +147,22 @@ func FetchLatestSkillsReleaseRef(ctx context.Context) (string, error) {
 	}
 
 	var payload struct {
-		TagName string `json:"tag_name"`
+		CurrentVersion string `json:"current_version"`
 	}
 	// A response that arrived but names no usable release is still a failed
 	// release lookup, so these errors carry the stage too.
 	if err := json.NewDecoder(io.LimitReader(resp.Body, MaxFetchBodySize)).Decode(&payload); err != nil {
 		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("parse latest skills release: %w", err)}
 	}
-	tag := strings.TrimSpace(payload.TagName)
+	tag := strings.TrimSpace(payload.CurrentVersion)
 	if tag == "" {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: errors.New("latest skills release has empty tag_name")}
+		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: errors.New("latest skills release has empty current_version")}
 	}
 	if !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
 	}
 	if !semver.IsValid(tag) {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has invalid tag %q", payload.TagName)}
+		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has invalid version %q", payload.CurrentVersion)}
 	}
 	return tag, nil
 }

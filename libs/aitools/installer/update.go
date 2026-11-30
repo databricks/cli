@@ -53,7 +53,8 @@ type UpdateResult struct {
 	Removed   []SkillUpdate // skills pruned because they vanished from the manifest
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
-	// CheckErr is set in check mode when the manifest could not be fetched: the
+	// CheckErr is set in check mode when the latest release could not be
+	// resolved or the manifest could not be fetched: the
 	// check is skipped with a warning, so nothing was checked.
 	CheckErr error
 }
@@ -107,10 +108,17 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	installedRef, allowFallback := installedSkillsRelease(state)
-	latestTag, explicit, err := skills.ResolveSkillsRef(ctx, allowFallback)
+	rel, err := skills.ResolveRelease(ctx, installedRef, allowFallback)
 	if err != nil {
 		return nil, err
 	}
+	if rel.LookupErr != nil && opts.Check {
+		// The check cannot tell whether a newer release exists.
+		log.Warnf(ctx, "Could not resolve the latest skills release: %v", rel.LookupErr)
+		return &UpdateResult{CheckErr: rel.LookupErr}, nil
+	}
+	warnLookupFallback(ctx, rel)
+	latestTag, explicit := rel.Ref, rel.Pinned
 
 	// Short-circuit only when pinned to an exact ref. When tracking latest (the
 	// default), the ref ("main") never changes, so always reconcile against the

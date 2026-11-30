@@ -27,7 +27,7 @@
 >>> print_requests.py --get ^//telemetry-ext ^//.well-known
 {
   "method": "GET",
-  "path": "/repos/databricks/databricks-agent-skills/releases/latest"
+  "path": "/main/metaplugin/version.meta.json"
 }
 {
   "method": "GET",

@@ -989,7 +989,7 @@ func TestExecutePlanPluginWithUnresolvedSkillsRelease(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", srv.URL)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
 
 	installRef, recordRef := "unset", "unset"
 	orig := installPluginForAgentFn

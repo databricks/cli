@@ -148,13 +148,16 @@ func defaultListSkills(cmd *cobra.Command, scope string) error {
 // returns the structured listOutput. scope=="" loads both scopes; "global"
 // or "project" loads only that scope.
 func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
-	ref, explicit, err := installer.GetSkillsRef(ctx)
+	rel, err := installer.ResolveRelease(ctx, "", true)
 	if err != nil {
 		return listOutput{}, err
 	}
+	if rel.LookupErr != nil {
+		log.Warnf(ctx, "Could not resolve the latest skills release (%v); listing %s", rel.LookupErr, installer.DisplaySkillsVersion(rel.Ref))
+	}
 
 	src := &installer.GitHubManifestSource{}
-	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, ref, !explicit)
+	manifest, ref, err := installer.FetchSkillsManifestWithFallback(ctx, src, rel.Ref, !rel.Pinned)
 	if err != nil {
 		return listOutput{}, fmt.Errorf("failed to fetch manifest: %w", err)
 	}

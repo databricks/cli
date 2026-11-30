@@ -73,10 +73,21 @@ func DisplaySkillsVersion(ref string) string {
 	return strings.TrimPrefix(ref, "v")
 }
 
-// GetSkillsRef returns the skills ref to install from and whether it was
-// explicitly pinned. See skills.GetSkillsRef.
-func GetSkillsRef(ctx context.Context) (ref string, explicit bool, err error) {
-	return skills.GetSkillsRef(ctx)
+// Release is the skills release a command works with. See skills.Release.
+type Release = skills.Release
+
+// ResolveRelease returns the skills release to install from. See
+// skills.ResolveRelease.
+func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool) (Release, error) {
+	return skills.ResolveRelease(ctx, installedRef, allowFallback)
+}
+
+// warnLookupFallback tells the user when a command works with the fallback
+// release because the latest one could not be resolved.
+func warnLookupFallback(ctx context.Context, rel Release) {
+	if rel.LookupErr != nil {
+		log.Warnf(ctx, "Could not resolve the latest skills release (%v); using %s", rel.LookupErr, DisplaySkillsVersion(rel.Ref))
+	}
 }
 
 // GetSkillsBaseURL returns the manifest and skill fetch base URL.
@@ -265,17 +276,18 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 
 	installedRef, allowFallback := installedSkillsRelease(state)
 	allowFallback = allowFallback && !legacyInstall
-	ref, explicit, err := skills.ResolveSkillsRef(ctx, allowFallback)
+	rel, err := skills.ResolveRelease(ctx, installedRef, allowFallback)
 	if err != nil {
 		return err
 	}
-	cmdio.LogProgress(ctx, "Using skills version "+DisplaySkillsVersion(ref))
+	warnLookupFallback(ctx, rel)
+	cmdio.LogProgress(ctx, "Using skills version "+DisplaySkillsVersion(rel.Ref))
 	cmdio.LogProgress(ctx, "Fetching skills manifest...")
-	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, ref, allowFallback && !explicit)
+	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, rel.Ref, allowFallback && !rel.Pinned)
 	if err != nil {
 		return err
 	}
-	if err := checkSkillsDowngrade(installedRef, ref, explicit); err != nil {
+	if err := checkSkillsDowngrade(installedRef, ref, rel.Pinned); err != nil {
 		return err
 	}
 
