@@ -1,4 +1,4 @@
-Badness = "On a GET, nested --json values are put in the query string with Go's %v formatting ('tags': '[x y]', 'nested': 'map[k:true]'), --json on a path that already has a query string produces 'a=1?b=2' instead of a=1&b=2, and --json @- reads a file named '-' instead of stdin. Arrays and objects should be encoded as query parameters (or rejected), the query strings should be merged, and @- should read stdin."
+Badness = "On a GET, nested --json values are put in the query string with Go's %v formatting ('tags': '[x y]', 'nested': 'map[k:true]') and --json on a path that already has a query string produces 'a=1?b=2' instead of a=1&b=2. Separately, --json @- reads a file named '-' instead of stdin (here on a POST; the parsing does not depend on the method). Arrays and objects should be encoded as query parameters (or rejected), the query strings should be merged, and @- should read stdin."
 
 # Record the Accept header too (appended to the inherited list) so the
 # regression guard below can see it.

@@ -1,4 +1,4 @@
-Badness = "With state_path inside file_path, deploy syncs the local state/ directory over its own lock: a local state/deploy.lock replaces the lock it holds, and removing that file makes sync delete the lock, so the release fails with 'unlock called when lock is not held'. Sync should not upload or delete the deploy lock (or validate should reject a state_path inside file_path)."
+Badness = "With state_path inside file_path, deploy syncs the local state/ directory over its own lock: a local state/deploy.lock replaces the lock it holds, and removing that file makes sync delete the lock, so the release fails with 'unlock called when lock is not held'. In the upload case the uploaded lock stays, naming someone-else, so every later plain deploy is blocked until --force-lock. Sync should not upload or delete the deploy lock (or validate should reject a state_path inside file_path)."
 Cloud = true
 RecordRequests = true
 Ignore = ["state"]
