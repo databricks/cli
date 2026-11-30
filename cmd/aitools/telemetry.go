@@ -52,7 +52,7 @@ func agentResultsField(outcomes []agentOutcome) []protos.AitoolsAgentResult {
 			continue
 		}
 		out = append(out, protos.AitoolsAgentResult{
-			Agent:         root.AgentType(o.agent.Name),
+			Agent:         agents.AgentType(o.agent.Name),
 			ErrorCategory: o.errorCategory,
 		})
 	}
@@ -83,7 +83,7 @@ func agentTypes(targets []*agents.Agent) []protos.AitoolsAgentType {
 		if a == nil {
 			continue
 		}
-		t := root.AgentType(a.Name)
+		t := agents.AgentType(a.Name)
 		if _, ok := seen[t]; ok {
 			continue
 		}

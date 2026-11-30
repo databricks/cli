@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io/fs"
 
+	"github.com/databricks/cli/libs/aitools/agents"
+
 	"github.com/databricks/cli/cmd/root"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
@@ -55,7 +57,7 @@ func logEvent(cmd *cobra.Command, command protos.SkillsCommand, rec *libskills.R
 	ctx := cmd.Context()
 	event := skillsEvent(command, rec, err)
 	telemetry.Log(ctx, protos.DatabricksCliLog{SkillsCommandEvent: &event})
-	if agent := root.CallingAgentType(); agent != protos.AitoolsAgentTypeUnspecified {
+	if agent := agents.CallingAgentType(); agent != protos.AitoolsAgentTypeUnspecified {
 		telemetry.SetCallingAgent(ctx, agent)
 	}
 }

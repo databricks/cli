@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/databricks/cli/libs/aitools/agents"
+
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/auth"
@@ -113,9 +115,9 @@ func mcpServiceType(fullName string) protos.AitoolsMcpService {
 // detected agent.
 func proxyAgentType(flag string) protos.AitoolsAgentType {
 	if flag == "" {
-		return root.CallingAgentType()
+		return agents.CallingAgentType()
 	}
-	return root.AgentType(flag)
+	return agents.AgentType(flag)
 }
 
 // logMcpEvent buffers an MCP event for the next upload and reports whether it did. An event without server
@@ -169,7 +171,7 @@ func addServerResults(servers []addServerOutput) []protos.AitoolsMcpServerResult
 		for _, a := range s.Agents {
 			r := protos.AitoolsMcpServerResult{
 				Service:     mcpServiceType(s.Service),
-				Agent:       root.AgentType(a.Name),
+				Agent:       agents.AgentType(a.Name),
 				SignInState: addSignInState(s),
 			}
 			switch a.Status {
@@ -190,7 +192,7 @@ func addServerResults(servers []addServerOutput) []protos.AitoolsMcpServerResult
 // removeServerResult returns the result of removing one server from one agent config. An entry that was deleted, or
 // pruned (its record dropped), is CHANGED. An entry that was changed outside this CLI is SKIPPED: it is left in place.
 func removeServerResult(service, agent string, outcome removeOutcome, err error) protos.AitoolsMcpServerResult {
-	r := protos.AitoolsMcpServerResult{Service: mcpServiceType(service), Agent: root.AgentType(agent)}
+	r := protos.AitoolsMcpServerResult{Service: mcpServiceType(service), Agent: agents.AgentType(agent)}
 	switch {
 	case err != nil:
 		r.Outcome = protos.AitoolsTargetOutcomeFailed
@@ -237,7 +239,7 @@ func signInServerResult(service, state string, alreadySignedIn bool, err error) 
 // already signed in is UNCHANGED.
 func signInEventOf(service, state string, alreadySignedIn bool, err error) protos.AitoolsMcpEvent {
 	return protos.AitoolsMcpEvent{
-		CallingAgent: root.CallingAgentType(),
+		CallingAgent: agents.CallingAgentType(),
 		Operation:    protos.AitoolsMcpOperationSignIn,
 		Servers:      []protos.AitoolsMcpServerResult{signInServerResult(service, state, alreadySignedIn, err)},
 	}

@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/databricks/cli/libs/aitools/agents"
+
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
@@ -178,7 +180,7 @@ func signInEvent(operation protos.AitoolsMcpOperation, out *mcpSignInOutput, err
 		return signInEventOf(out.Service, out.State, out.alreadySignedIn, err)
 	}
 	return protos.AitoolsMcpEvent{
-		CallingAgent: root.CallingAgentType(),
+		CallingAgent: agents.CallingAgentType(),
 		Operation:    operation,
 		Servers:      []protos.AitoolsMcpServerResult{signOutServerResult(out.Service, out.State, err)},
 	}
