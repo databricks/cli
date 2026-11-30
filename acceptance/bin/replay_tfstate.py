@@ -16,10 +16,10 @@ Usage: replay_tfstate.py REQUESTS.json TFSTATE.json [-t TARGET]
 """
 
 import argparse
+import base64
 import json
 import os
 import re
-import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -27,7 +27,6 @@ import urllib.request
 
 import print_state
 
-CLI = os.environ["CLI"]
 HOST = os.environ.get("DATABRICKS_HOST", "").rstrip("/")
 UNIQUE_NAME = os.environ.get("UNIQUE_NAME", "")
 
@@ -66,12 +65,6 @@ def apply_map(text, id_map):
     for old, new in id_map.items():
         text = text.replace(old, new)
     return text
-
-
-def run_cli(*args):
-    r = subprocess.run([CLI, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
-    if r.returncode != 0:
-        sys.exit(f"replay_tfstate.py: {' '.join(args)} failed:\n{r.stdout}")
 
 
 def api(method, path, body):
@@ -193,9 +186,13 @@ def main():
     # copy too so a later migrate has a remote state to back up and tests that inspect the remote
     # state dir see it. workspace import does not create parents, so mkdirs first.
     state_dir = print_state.get_remote_state_path(args.target)
-    run_cli("workspace", "mkdirs", state_dir)
-    run_cli(
-        "workspace", "import", f"{state_dir}/terraform.tfstate", "--file", local_path, "--format", "AUTO", "--overwrite"
+    api("POST", "/api/2.0/workspace/mkdirs", {"path": state_dir})
+    with open(local_path, "rb") as f:
+        content = base64.b64encode(f.read()).decode()
+    api(
+        "POST",
+        "/api/2.0/workspace/import",
+        {"path": f"{state_dir}/terraform.tfstate", "format": "AUTO", "content": content, "overwrite": True},
     )
 
 
