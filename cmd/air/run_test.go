@@ -192,7 +192,8 @@ func TestRunDryRunValidatesBackendWithoutMutation(t *testing.T) {
 	result := runDryRunCmd(t, dryRunValidationTimeout, flags.OutputText, srv.URL, minimalConfig, "--dry-run", "--idempotency-key", "flag-token")
 	require.NoError(t, result.err)
 	assert.Contains(t, result.stderr, " passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.")
-	assert.Contains(t, result.stderr, "run.yaml passed static")
+	assert.Contains(t, result.stderr, `Dry run: configuration for "my-run" (`)
+	assert.Contains(t, result.stderr, "run.yaml) passed static")
 	// Text mode prints the note to stderr only.
 	assert.NotContains(t, result.stdout, "passed static")
 
@@ -343,7 +344,8 @@ func TestRunDryRunReportsSnapshotFileCount(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(result.stdout), &got))
 	assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
-	assert.Contains(t, got.Data.Note, "run.yaml passed static and workspace validation; dependencies were not installed and code was not run.")
+	assert.Contains(t, got.Data.Note, "run.yaml) passed static and workspace validation; dependencies were not installed and code was not run.")
+	assert.True(t, strings.HasPrefix(got.Data.Note, `configuration for "my-run" (`))
 	require.NotNil(t, got.Data.SnapshotFileCount)
 	assert.Equal(t, 2, *got.Data.SnapshotFileCount)
 }
@@ -357,7 +359,7 @@ func TestRunDryRunNoteMentionsOverrides(t *testing.T) {
 		Data runResult `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(result.stdout), &got))
-	assert.Contains(t, got.Data.Note, "run.yaml (with overrides) passed static and workspace validation; dependencies were not installed and code was not run.")
+	assert.Contains(t, got.Data.Note, "run.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run.")
 }
 
 func TestRunDryRunRejectsEmptySnapshot(t *testing.T) {

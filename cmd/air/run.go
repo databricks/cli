@@ -136,12 +136,12 @@ func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error)
 
 // dryRunSuccessNote states what a --dry-run validated and what it did not do.
 // Text output wraps it in "Dry run: ... Not submitting."; JSON prints it as data.note.
-func dryRunSuccessNote(file string, withOverrides bool) string {
-	file = filepath.ToSlash(file)
+func dryRunSuccessNote(experimentName, file string, withOverrides bool) string {
+	source := filepath.ToSlash(file)
 	if withOverrides {
-		file += " (with overrides)"
+		source += " with overrides"
 	}
-	return file + " passed static and workspace validation; dependencies were not installed and code was not run."
+	return fmt.Sprintf("configuration for %q (%s) passed static and workspace validation; dependencies were not installed and code was not run.", experimentName, source)
 }
 
 func newRunCommand() *cobra.Command {
@@ -272,7 +272,7 @@ databricks-ai-runtime skill:
 				}
 				return renderError(ctx, cmd, "VALIDATION_UNAVAILABLE", kind, unavailable.retryable, validationErr)
 			}
-			note := dryRunSuccessNote(file, len(overrides) > 0)
+			note := dryRunSuccessNote(cfg.ExperimentName, file, len(overrides) > 0)
 			if root.OutputType(cmd) == flags.OutputText {
 				if snapshotFileCount != nil {
 					cmdio.LogString(ctx, fmt.Sprintf("Dry run: code_source snapshot would include %d file(s).", *snapshotFileCount))
