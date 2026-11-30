@@ -1,0 +1,19 @@
+# pipelines show runs its query through sqlexec's synchronous Execute (a 10s
+# server-side wait). On cloud this pins that the real Statement Execution API
+# accepts that request and that a missing table ends as a FAILED statement with
+# the backend's error code and class. Like the other SQL cloud tests, it runs
+# only on Unity Catalog workspaces with a warehouse.
+if [ -n "${CLOUD_ENV:-}" ] && { [ -z "${TEST_METASTORE_ID:-}" ] || [ -z "${TEST_DEFAULT_WAREHOUSE_ID:-}" ]; }; then
+    echo "SKIP_TEST: needs a Unity Catalog workspace with a warehouse (TEST_METASTORE_ID, TEST_DEFAULT_WAREHOUSE_ID)"
+    exit 0
+fi
+export DATABRICKS_WAREHOUSE_ID=$TEST_DEFAULT_WAREHOUSE_ID
+
+# The real message goes on with advice and the workspace's search path; keep the
+# stable parts.
+musterr $CLI pipelines show default.a_table_that_does_not_exist_zzz 2> LOG.show
+contains.py 'statement failed: BAD_REQUEST: [TABLE_OR_VIEW_NOT_FOUND]' < LOG.show > /dev/null
+echo "statement failed: BAD_REQUEST: [TABLE_OR_VIEW_NOT_FOUND]"
+
+title "statement on the wire"
+trace print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, wait_timeout, on_wait_timeout}'
