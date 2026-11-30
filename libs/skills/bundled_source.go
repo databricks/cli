@@ -23,7 +23,8 @@ var bundledSnapshot embed.FS
 // BundledLabel says where a catalog from the bundled snapshot came from.
 const BundledLabel = "bundled copy"
 
-// bundledFS is the root of the compiled-in snapshot.
+// bundledFS is the root of the compiled-in snapshot. Tests replace it through
+// SetBundledFSForTest to serve a snapshot that has skills.
 var bundledFS = subSnapshot()
 
 func subSnapshot() fs.FS {
@@ -32,6 +33,16 @@ func subSnapshot() fs.FS {
 		panic(err)
 	}
 	return sub
+}
+
+// SetBundledFSForTest makes the bundled source serve fsys, a release laid out
+// like the snapshot folder. It returns a function that restores the compiled-in
+// snapshot. It is for tests only, and tests that call it must not run in
+// parallel.
+func SetBundledFSForTest(fsys fs.FS) (restore func()) {
+	prev := bundledFS
+	bundledFS = fsys
+	return func() { bundledFS = prev }
 }
 
 // NewBundledSource returns the source over the snapshot compiled into the

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -229,4 +231,27 @@ func names(list []libskills.Skill) []string {
 		out = append(out, s.Name)
 	}
 	return out
+}
+
+// With no skills folder set, `skills list` serves the bundled copy and says so,
+// without a fetch time.
+func TestListServesBundledCopyWithoutFetchTime(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
+	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
+	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+
+	require.NoError(t, newListCmd().RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.NotContains(t, stderr.String(), "fetched")
+	assert.NotEmpty(t, stdout.String())
+}
+
+// With an empty bundled copy, `skills list` has no source, as before.
+func TestListWithoutSourceFails(t *testing.T) {
+	cmd, _, _ := listTestCmd(t, flags.OutputText)
+	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+
+	err := newListCmd().RunE(cmd, nil)
+	assert.ErrorIs(t, err, libskills.ErrNoSource)
 }
