@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,4 +56,31 @@ func TestWriteGroupHintLeavesOutSkillNameTheInstallerRejects(t *testing.T) {
 	WriteGroupHint(ctx, &buf, "jobs")
 	require.Equal(t, "\nCoding agents: read the skills for this command group before you use it.\n"+
 		"  databricks skills read alpha\n", buf.String())
+}
+
+// With the preview unset, a non-empty bundled copy must not produce a footer,
+// even when hints are forced on.
+func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+
+	assert.Nil(t, GroupSkills(ctx, "jobs"))
+	var buf bytes.Buffer
+	WriteGroupHint(ctx, &buf, "jobs")
+	assert.Empty(t, buf.String())
+}
+
+// With the preview and hints on, a non-empty bundled copy produces the footer.
+func TestHintsShowForBundledCopyWithPreviewOn(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+
+	var buf bytes.Buffer
+	WriteGroupHint(ctx, &buf, "jobs")
+	assert.Contains(t, buf.String(), "databricks skills read alpha")
 }
