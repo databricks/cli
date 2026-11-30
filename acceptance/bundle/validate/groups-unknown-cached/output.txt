@@ -8,7 +8,7 @@ Workspace:
 
 Validation OK!
 
->>> print_requests.py --get --keep //identity/me/transitive-parent-groups
+>>> print_requests.py --get //identity/me/transitive-parent-groups
 {
   "method": "GET",
   "path": "/api/2.0/identity/me/transitive-parent-groups"
@@ -24,4 +24,3 @@ Workspace:
 Validation OK!
 
 >>> print_requests.py --get //identity/me/transitive-parent-groups
-0

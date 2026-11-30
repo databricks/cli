@@ -327,9 +327,9 @@ type FakeWorkspace struct {
 	Permissions map[string]iam.ObjectPermissions
 
 	Groups map[string]iam.Group
-	// groupMembers holds the IDs of the groups the caller belongs to; the parent-groups
-	// endpoint lists exactly these.
-	groupMembers map[string]bool
+	// groupMembers holds, per principal (see principalOf), the IDs of the groups that principal
+	// belongs to; the parent-groups endpoint lists exactly these for the caller's principal.
+	groupMembers map[string]map[string]bool
 
 	Repos map[string]workspace.RepoInfo
 
@@ -621,7 +621,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		Groups:                    map[string]iam.Group{},
-		groupMembers:              map[string]bool{},
+		groupMembers:              map[string]map[string]bool{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},

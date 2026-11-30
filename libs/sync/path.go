@@ -53,7 +53,6 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 		if strings.HasPrefix(remotePath, "/Repos/") {
 			// The user folder is derived only here, so the current user is read only here. A
 			// caller that already has the user passes it in (bundle sync does).
-			// TODO: we should cache CurrentUser.Me at the SDK level
 			if me == nil {
 				me, err = iamutil.GetUserPrincipal(ctx, wsc)
 				if err != nil {

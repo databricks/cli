@@ -22,8 +22,9 @@ type currentUserCacheKey struct {
 	Version     int
 }
 
-// Version 4 adds GroupsUnknown: entries of version 3 cannot say that the groups were unread.
-const currentUserCacheVersion = 4
+// The key is this struct rather than the bare fingerprint, so entries written under the bare
+// fingerprint are not read. Bump the version whenever cachedCurrentUser changes shape.
+const currentUserCacheVersion = 1
 
 // cachedCurrentUser is the principal with its groups, cached as one entry. The source flags
 // are cached too, so a cache hit records the same metrics as the read that filled the entry.

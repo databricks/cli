@@ -40,3 +40,13 @@ func isRememberedNotEnabled(w *databricks.WorkspaceClient, api notEnabledAPI) bo
 	_, ok := notEnabledMemo.Load(notEnabledKey(w, api))
 	return ok
 }
+
+// ForgetNotEnabled empties the memo of not-enabled answers. Tests that stub identity/me call it
+// (through iamutil/iamutiltest) so that one test's answers do not reach another test whose
+// server has the same address.
+func ForgetNotEnabled() {
+	notEnabledMemo.Range(func(k, _ any) bool {
+		notEnabledMemo.Delete(k)
+		return true
+	})
+}

@@ -262,7 +262,7 @@ func AddDefaultHandlers(server *Server) {
 		if strings.HasPrefix(req.Token, IdentityMeNotEnabledTokenPrefix) {
 			return identityMeNotEnabledResponse()
 		}
-		return req.Workspace.IdentityMeTransitiveParentGroups()
+		return req.Workspace.IdentityMeTransitiveParentGroups(req.Token)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
@@ -1944,8 +1944,8 @@ func AddDefaultHandlers(server *Server) {
 	})
 }
 
-// identityMeNotEnabledResponse is the 404 a workspace that does not serve identity/me yet
-// answers with.
+// identityMeNotEnabledResponse is the answer of a workspace whose account does not enable
+// identity/me: HTTP 501 with NOT_IMPLEMENTED, as the service returns it.
 func identityMeNotEnabledResponse() Response {
-	return Response{StatusCode: http.StatusNotFound, Body: map[string]any{"error_code": "ENDPOINT_NOT_FOUND", "message": "Me API is not enabled."}}
+	return Response{StatusCode: http.StatusNotImplemented, Body: map[string]any{"error_code": "NOT_IMPLEMENTED", "message": "Me API is not enabled."}}
 }

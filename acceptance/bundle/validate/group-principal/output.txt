@@ -1,4 +1,4 @@
-Error: the current identity is an assumed group, but this command needs a user or service principal
+Error: the current identity is an assumed group, but this command needs a user or service principal; authenticate as a user or service principal (for example, select another profile with --profile)
 
 Name: group-principal
 Target: default

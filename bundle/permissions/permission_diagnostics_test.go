@@ -22,8 +22,6 @@ func TestPermissionDiagnosticsApplySuccess(t *testing.T) {
 	require.NoError(t, diags.Error())
 }
 
-// When the groups could not be read, a grant through a group may already apply, so the
-// recommendation to add the identity is withheld.
 // No CAN_MANAGE entry names a group, so unknown groups cannot change the answer and the
 // recommendation to add the identity is still shown.
 func TestPermissionDiagnosticsShowsRecommendationWhenGroupsUnknownWithoutGroupEntries(t *testing.T) {

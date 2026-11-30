@@ -13,6 +13,8 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	databricksclient "github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/iamv2"
@@ -50,10 +52,10 @@ var errParentGroupsRemembered = &apierr.APIError{ErrorCode: "ENDPOINT_NOT_FOUND"
 // apierr.ErrNotFound and ErrNotImplemented.
 var meNotEnabledCodes = []string{"ENDPOINT_NOT_FOUND", "FEATURE_DISABLED", "NOT_IMPLEMENTED"}
 
-// ErrGroupPrincipal is returned by GetUserPrincipal and GetUserPrincipalOnce when the current request is
-// authorized by an assumed group, which has no user identity to deploy as. It is never returned on the
-// SCIM /Me fallback, which cannot report an assumed group.
-var ErrGroupPrincipal = errors.New("the current identity is an assumed group, but this command needs a user or service principal")
+// ErrGroupPrincipal is returned by the GetUserPrincipal* functions when the current request is
+// authorized by an assumed group, which has no user identity to deploy as. It is never returned on
+// the SCIM /Me fallback, which cannot report an assumed group.
+var ErrGroupPrincipal = errors.New("the current identity is an assumed group, but this command needs a user or service principal; authenticate as a user or service principal (for example, select another profile with --profile)")
 
 // identityMe is the principal returned by GET /api/2.0/identity/me. Exactly one
 // of the three fields is set. Groups and parent groups are not returned inline.
@@ -170,6 +172,23 @@ func scimMe(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attr
 	if err != nil {
 		return nil, err
 	}
+	return scimMeWith(ctx, c, w, retry, attributes)
+}
+
+// scimGroupsRead reads the groups from SCIM /Me in a single attempt, for the advisory groups
+// read of a workspace without the parent-groups endpoint.
+func scimGroupsRead(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
+	c, err := newSingleAttemptSDKClient(w)
+	if err != nil {
+		return nil, err
+	}
+	return scimMeWith(ctx, c, w, false, "")
+}
+
+// scimMeWith reads /Me. SCIM answers a transient failure as 500 TEMPORARILY_UNAVAILABLE, which the SDK
+// does not retry, so retry retries 500s as identity/me does (see the IsRetriable comment on
+// (*apierr.APIError) in databricks-sdk-go/apierr).
+func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *databricks.WorkspaceClient, retry bool, attributes string) (*iam.User, error) {
 	var query map[string]any
 	if attributes != "" {
 		query = map[string]any{"attributes": attributes}
@@ -236,6 +255,31 @@ func newIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
 		return nil, err
 	}
 	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
+}
+
+// newSingleAttemptIdentityClient is newIdentityClient for the advisory groups reads: one attempt
+// per request. The SDK would otherwise retry 429, 503 and some transport errors until the
+// groups timeout, holding the command for that long.
+func newSingleAttemptIdentityClient(w *databricks.WorkspaceClient) (*identityClient, error) {
+	c, err := newSingleAttemptSDKClient(w)
+	if err != nil {
+		return nil, err
+	}
+	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
+}
+
+// newSingleAttemptSDKClient returns an SDK client that makes one attempt per request. The SDK
+// retries some connection errors whatever ErrorRetriable says, so a minimal retry window is set
+// as well, as libs/telemetry does.
+func newSingleAttemptSDKClient(w *databricks.WorkspaceClient) (*databricksclient.DatabricksClient, error) {
+	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
+	if err != nil {
+		return nil, err
+	}
+	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
+	clientCfg.TransientErrors = nil
+	clientCfg.RetryTimeout = time.Nanosecond
+	return databricksclient.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 
 // get sends a GET to path and decodes the response into out.
@@ -310,7 +354,7 @@ type parentGroup struct {
 // directly or through parent groups, following every page. The response also names
 // workspace-local groups such as admins and users, which the account group list lacks.
 func listCurrentUserParentGroups(ctx context.Context, w *databricks.WorkspaceClient) ([]parentGroup, error) {
-	c, err := newIdentityClient(w)
+	c, err := newSingleAttemptIdentityClient(w)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +428,11 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")
 		return scimUserAndGroups(ctx, w)
 	}
-	g, gctx := errgroup.WithContext(ctx)
+	// The identity reads are tagged once, before the goroutines share the context: InContext appends
+	// to the parent's slice, so two goroutines tagging the same parent would write the same slot.
+	// A tag already present is not appended again, so the tag in each read adds nothing.
+	idCtx := useragent.InContext(ctx, currentUserAPIKey, currentUserAPIIdentityMe) //nolint:fatcontext
+	g, gctx := errgroup.WithContext(idCtx)
 
 	var principal *currentPrincipal
 	g.Go(func() error {
@@ -431,7 +479,7 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		log.Debugf(ctx, "the identity/me parent groups are not enabled in this workspace; reading the groups from SCIM /Me")
 		gc, cancel := context.WithTimeout(ctx, groupsReadTimeout)
 		defer cancel()
-		u, err := scimMe(gc, w, false, "")
+		u, err := scimGroupsRead(gc, w)
 		if err != nil {
 			res.GroupsErr = err
 		} else {

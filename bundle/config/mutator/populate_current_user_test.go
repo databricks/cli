@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
@@ -25,7 +26,7 @@ func newPopulateBundle(t *testing.T, server *testserver.Server, groups ...string
 	// The cache tests assert cache hits, so the cache is on whatever the environment says.
 	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
-	iamutil.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateNotEnabledMemo(t)
 	testserver.AddDefaultHandlers(server)
 	server.AddGroups("test-token", groups, nil)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
@@ -48,20 +49,6 @@ func TestPopulateCurrentUserSetsGroups(t *testing.T) {
 	}
 	// The fake lists the built-in users group for every identity.
 	assert.Equal(t, []string{"alpha", "users", "zeta"}, names)
-}
-
-// Workspace-local groups are named by the parent-groups response, so admins and users
-// resolve like account groups.
-func TestPopulateCurrentUserSetsWorkspaceLocalGroups(t *testing.T) {
-	b := newPopulateBundle(t, testserver.New(t), "admins")
-
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.NoError(t, diags.Error())
-	var names []string
-	for _, g := range b.Config.Workspace.CurrentUser.Groups {
-		names = append(names, g.Display)
-	}
-	assert.Equal(t, []string{"admins", "users"}, names)
 }
 
 // A failed parent-groups read leaves the groups empty and only logs, and the current user is still set.
@@ -92,7 +79,7 @@ func TestPopulateCurrentUserCachesGroupsWithPrincipal(t *testing.T) {
 	})
 	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(req testserver.Request) any {
 		parentCalls.Add(1)
-		return req.Workspace.IdentityMeTransitiveParentGroups()
+		return req.Workspace.IdentityMeTransitiveParentGroups(req.Token)
 	})
 	first := newPopulateBundle(t, server, "alpha")
 

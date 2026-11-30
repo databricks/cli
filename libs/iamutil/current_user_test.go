@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/iamv2"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -419,8 +420,11 @@ func TestGetCurrentUserFallsBackToSCIMWhenIdentityMeNotEnabled(t *testing.T) {
 		status    int
 		errorCode string
 	}{
-		{name: "not found", status: http.StatusNotFound, errorCode: "ENDPOINT_NOT_FOUND"},
+		// The answer of an account that does not enable identity/me, as the service returns it.
 		{name: "not implemented", status: http.StatusNotImplemented, errorCode: "NOT_IMPLEMENTED"},
+		// The answer for a principal that the account does not know.
+		{name: "principal not found", status: http.StatusNotFound, errorCode: "NOT_FOUND"},
+		{name: "not found", status: http.StatusNotFound, errorCode: "ENDPOINT_NOT_FOUND"},
 		{name: "feature disabled", status: http.StatusBadRequest, errorCode: "FEATURE_DISABLED"},
 		{name: "not found without code", status: http.StatusNotFound},
 	}
@@ -786,8 +790,9 @@ func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing
 }
 
 // A workspace that does not serve identity/me is remembered for the process, so the next
-// lookup reads SCIM /Me without the 404 first. The memo is keyed by workspace, so another
-// workspace ID on the same host is read through identity/me again.
+// lookup reads SCIM /Me without the 501 first. The memo is keyed by workspace (host and workspace
+// ID) and by profile, so another workspace ID on the same host is read through identity/me again;
+// TestNotEnabledIsRememberedPerProfile covers the profile part.
 func TestNotEnabledIsRememberedPerWorkspace(t *testing.T) {
 	IsolateNotEnabledMemo(t)
 	var meCalls, scimCalls atomic.Int32
@@ -872,4 +877,136 @@ func TestNotEnabledMemoIsSafeForConcurrentLookups(t *testing.T) {
 	for range 8 {
 		require.NoError(t, <-errs)
 	}
+}
+
+// The advisory groups reads make one attempt. The SDK would retry a 429 or a 503 until the groups
+// timeout, so a throttled endpoint would hold the command for the whole window.
+func TestGroupsReadsMakeOneAttempt(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			IsolateNotEnabledMemo(t)
+			var parentCalls, scimCalls atomic.Int32
+			w := newWorkspaceWithSCIM(t,
+				func(testserver.Request) any {
+					return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
+				},
+				func(testserver.Request) any {
+					parentCalls.Add(1)
+					return testserver.Response{StatusCode: status, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "busy"}}
+				},
+				func(testserver.Request) any {
+					scimCalls.Add(1)
+					return testserver.Response{StatusCode: status, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "busy"}}
+				})
+
+			res, err := getWithin(t, func() (*CurrentUserAndGroups, error) {
+				return GetUserPrincipalAndGroups(t.Context(), w)
+			})
+			require.NoError(t, err)
+			require.Error(t, res.GroupsErr)
+			assert.Equal(t, int32(1), parentCalls.Load())
+			assert.Equal(t, int32(0), scimCalls.Load())
+		})
+	}
+}
+
+// The SCIM groups fallback of a workspace without the parent-groups endpoint makes one attempt
+// too: a 503 on it leaves the groups unknown after one request.
+func TestSCIMGroupsReadMakesOneAttempt(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	var scimCalls atomic.Int32
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any {
+			return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
+		},
+		func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") },
+		func(testserver.Request) any {
+			scimCalls.Add(1)
+			return testserver.Response{StatusCode: http.StatusServiceUnavailable, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+		})
+
+	res, err := getWithin(t, func() (*CurrentUserAndGroups, error) {
+		return GetUserPrincipalAndGroups(t.Context(), w)
+	})
+	require.NoError(t, err)
+	require.Error(t, res.GroupsErr)
+	assert.Equal(t, int32(1), scimCalls.Load())
+}
+
+// cmd/root sets user-agent entries on the command context before the lookup, and the two identity
+// reads of the bundle path share it. Tagging the context once keeps them from writing the same
+// slot of its user-agent slice, which -race reports otherwise.
+func TestGetUserPrincipalAndGroupsSharesCommandContextRace(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
+	})
+	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
+		return map[string]any{"me_transitive_parent_groups": []map[string]any{{"group_id": "11", "group_name": "eng"}}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	ctx := useragent.InContext(t.Context(), "cmd", "bundle-validate")
+	ctx = useragent.InContext(ctx, "cmd-exec-id", "exec-1")
+	ctx = useragent.InContext(ctx, "upstream", "terraform")
+	res, err := GetUserPrincipalAndGroups(ctx, w)
+	require.NoError(t, err)
+	assert.Equal(t, "test-user", res.User.UserName)
+	assert.Equal(t, []iam.ComplexValue{{Value: "11", Display: "eng"}}, res.Groups)
+}
+
+// The memo is keyed by profile and auth type as well as by workspace: two profiles on one host
+// are two principals, and one profile's not-enabled answer does not reach the other. A profile
+// with another auth type is another principal too.
+func TestNotEnabledIsRememberedPerProfile(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	var meCalls atomic.Int32
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		meCalls.Add(1)
+		return notEnabledResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED")
+	})
+	server.Handle("GET", scimMePath, func(testserver.Request) any { return scimUserBody })
+	base, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "77"})
+	require.NoError(t, err)
+
+	lookup := func(profile, authType string) {
+		t.Helper()
+		base.Config.Profile = profile
+		base.Config.AuthType = authType
+		_, err := GetCurrentUserOnce(t.Context(), base)
+		require.NoError(t, err)
+	}
+
+	lookup("alpha", "pat")
+	assert.Equal(t, int32(1), meCalls.Load())
+	lookup("alpha", "pat")
+	assert.Equal(t, int32(1), meCalls.Load(), "the same profile reads SCIM without asking identity/me again")
+	lookup("beta", "pat")
+	assert.Equal(t, int32(2), meCalls.Load(), "another profile on the same host asks identity/me")
+	lookup("alpha", "oauth")
+	assert.Equal(t, int32(3), meCalls.Load(), "the same profile with another auth type asks identity/me")
+}
+
+// On the SCIM fallback, GetUserPrincipalUserName asks for userName alone, so the response omits
+// the groups and entitlements of the full user, as the air run lookup did before identity/me.
+func TestGetUserPrincipalUserNameFallbackAsksForUserNameOnly(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	var attributes atomic.Value
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any { return notEnabledResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED") },
+		func(testserver.Request) any { return notEnabledResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED") },
+		func(req testserver.Request) any {
+			attributes.Store(req.URL.Query().Get("attributes"))
+			return map[string]any{"userName": "scim-user@databricks.com"}
+		})
+
+	user, err := GetUserPrincipalUserName(t.Context(), w)
+	require.NoError(t, err)
+	assert.Equal(t, "scim-user@databricks.com", user.UserName)
+	assert.Equal(t, "userName", attributes.Load())
 }
