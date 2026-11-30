@@ -419,7 +419,7 @@ a new profile is created.
 			}
 			// discoveryLogin printed that the profile was saved.
 			if asksAboutAITools {
-				askAboutAITools(cmd)
+				askAboutAITools(cmd, profileName)
 			}
 			return nil
 		}
@@ -591,7 +591,7 @@ a new profile is created.
 		if profileName != "" {
 			cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", profileName))
 			if asksAboutAITools {
-				askAboutAITools(cmd)
+				askAboutAITools(cmd, profileName)
 			}
 		}
 
@@ -611,10 +611,11 @@ func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
 }
 
 // askAboutAITools asks the user about installing Databricks AI tools, where
-// that question applies (see autoinstall.AskAtLogin). It never fails.
-func askAboutAITools(cmd *cobra.Command) {
+// that question applies. A login that showed it uploads its telemetry with
+// profile, the profile it saved (see autoinstall.AskAtLogin). It never fails.
+func askAboutAITools(cmd *cobra.Command, profile string) {
 	if autoinstall.AskAtLogin != nil {
-		autoinstall.AskAtLogin(cmd)
+		autoinstall.AskAtLogin(cmd, profile)
 	}
 }
 

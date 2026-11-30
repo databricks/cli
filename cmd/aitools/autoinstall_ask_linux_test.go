@@ -65,7 +65,7 @@ func TestAskAtLoginIgnoresAnEnterPressedWhileTheStateLockIsHeld(t *testing.T) {
 	require.Eventually(t, func() bool { return pendingInput(t, terminal) > 0 }, 5*time.Second, time.Millisecond)
 
 	answers := make(chan loginAnswer, 1)
-	go func() { answers <- askConsent(ctx, []string{"Cursor"}) }()
+	go func() { answers <- askConsent(ctx, []string{"Cursor"}, "test") }()
 
 	// The question now waits for the state lock, which it waits for up to a
 	// second. Enter is pressed before the question is shown.

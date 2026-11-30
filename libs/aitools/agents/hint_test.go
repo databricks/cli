@@ -1155,3 +1155,184 @@ func TestMaybeHint_InstalledToolingSkipsTheAutoInstallCheck(t *testing.T) {
 	assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
 	assert.Empty(t, *asked)
 }
+
+// The opt-out cases below run in a Claude Code child session, so the native
+// line is due too: with an opt-out neither line prints.
+
+func TestMaybeHint_SilentAfterTheToolsWereTurnedDown(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		envVar  *string
+		consent autoinstall.Consent
+	}{
+		{name: "stored opt-out", consent: autoinstall.ConsentOptedOut},
+		{name: "env var off", envVar: new("false")},
+		{name: "env var set empty", envVar: new("")},
+		{name: "env var unparseable", envVar: new("maybe")},
+		{name: "env var off wins over stored consent", envVar: new("false"), consent: autoinstall.ConsentGiven},
+		{name: "env var on keeps stored opt-out", envVar: new("true"), consent: autoinstall.ConsentOptedOut},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setClaudeAgent(t)
+			asked := setInstallsFor(t, true)
+			home, cacheDir := t.TempDir(), t.TempDir()
+			ctx, stderr := sessionCtx(t, home, cacheDir, true)
+			if tc.consent != autoinstall.ConsentUnknown {
+				_, err := autoinstall.SetConsent(ctx, tc.consent)
+				require.NoError(t, err)
+			}
+			if tc.envVar != nil {
+				ctx = env.Set(ctx, autoinstall.EnvVar, *tc.envVar)
+			}
+
+			assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
+			assert.Empty(t, stderr.String())
+			assert.Empty(t, hintKinds(t, ctx))
+			assert.Empty(t, *asked)
+		})
+	}
+}
+
+// A registry agent's hint, with its durable throttle, follows the opt-out too.
+func TestMaybeHint_RegistryAgentSilentAfterAnOptOut(t *testing.T) {
+	testutil.SetAgentEnv(t, "CURSOR_AGENT", "1")
+	cwd := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(cwd, ".git"), 0o755))
+	t.Chdir(cwd)
+	setInstallsFor(t, false)
+	home := t.TempDir()
+	ctx, stderr := claudeCtx(t, home)
+	ctx = telemetry.WithNewLogger(ctx)
+	_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut)
+	require.NoError(t, err)
+
+	assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
+	assert.Empty(t, stderr.String())
+	assert.Empty(t, hintKinds(t, ctx))
+
+	// Without the opt-out it is hinted, so no marker was claimed above.
+	_, err = autoinstall.SetConsent(ctx, autoinstall.ConsentGiven)
+	require.NoError(t, err)
+	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	assert.Contains(t, stderr.String(), hintText+" --agents "+NameCursor)
+}
+
+// An opt-out writes no throttle marker, so once the user turns the tools back
+// on, the session's next command is hinted.
+func TestMaybeHint_HintedAgainAfterTheOptOutIsLifted(t *testing.T) {
+	setClaudeAgent(t)
+	setInstallsFor(t, false)
+	home, cacheDir := t.TempDir(), t.TempDir()
+
+	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
+	_, err := autoinstall.SetConsent(ctx1, autoinstall.ConsentOptedOut)
+	require.NoError(t, err)
+	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	assert.Empty(t, stderr1.String())
+
+	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
+	_, err = autoinstall.SetConsent(ctx2, autoinstall.ConsentGiven)
+	require.NoError(t, err)
+	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr2.String())
+}
+
+// Without an opt-out the hint is unchanged: printed for a machine whose user
+// never answered or agreed, and when the state cannot be read.
+func TestMaybeHint_PrintedWithoutAnOptOut(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		envVar *string
+		setup  func(t *testing.T, ctx context.Context, home string)
+	}{
+		{name: "no state file"},
+		{
+			name: "unknown consent",
+			setup: func(t *testing.T, ctx context.Context, home string) {
+				writeAutoInstallState(t, home, `{"id": "machine"}`)
+			},
+		},
+		{
+			name: "stored consent",
+			setup: func(t *testing.T, ctx context.Context, home string) {
+				_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentGiven)
+				require.NoError(t, err)
+			},
+		},
+		{
+			name:   "env var on",
+			envVar: new("true"),
+		},
+		{
+			name: "unreadable state",
+			setup: func(t *testing.T, ctx context.Context, home string) {
+				writeAutoInstallState(t, home, `{"opted_out": tru`)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setClaudeAgent(t)
+			setInstallsFor(t, false)
+			home := t.TempDir()
+			ctx, stderr := sessionCtx(t, home, t.TempDir(), true)
+			if tc.setup != nil {
+				tc.setup(t, ctx, home)
+			}
+			if tc.envVar != nil {
+				ctx = env.Set(ctx, autoinstall.EnvVar, *tc.envVar)
+			}
+
+			assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
+			assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr.String())
+			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
+		})
+	}
+}
+
+// A hint withheld for the auto-install stays unprinted when the command
+// turned the tools down, as a "no" to the skills prompt of `apps init` does.
+func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		turnOff func(t *testing.T, ctx context.Context)
+	}{
+		{
+			name: "opt-out stored",
+			turnOff: func(t *testing.T, ctx context.Context) {
+				_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut)
+				require.NoError(t, err)
+			},
+		},
+		{
+			// A "no" counts even when storing it failed.
+			name: "declined in this process, state unreadable",
+			turnOff: func(t *testing.T, ctx context.Context) {
+				t.Cleanup(autoinstall.ResetDeclined)
+				_, _ = autoinstall.Decline(ctx)
+				home, err := env.UserHomeDir(ctx)
+				require.NoError(t, err)
+				writeAutoInstallState(t, home, "{")
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setClaudeAgent(t)
+			setInstallsFor(t, true)
+			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
+
+			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			require.NotNil(t, deferred)
+			tc.turnOff(t, ctx)
+			deferred()
+			assert.Empty(t, stderr.String())
+			assert.Empty(t, hintKinds(t, ctx))
+		})
+	}
+}
+
+// writeAutoInstallState writes body as the auto-install state under home.
+func writeAutoInstallState(t *testing.T, home, body string) {
+	dir := filepath.Join(home, ".databricks", "aitools")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "auto-install.json"), []byte(body), 0o600))
+}
