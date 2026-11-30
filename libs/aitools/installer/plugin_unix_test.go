@@ -41,7 +41,7 @@ func TestRunAgentCmdTimeoutStopsDescendants(t *testing.T) {
 	// signal sent while the shell is still forking can miss the new child on
 	// macOS, which then holds the pipes for the whole grace period.
 	ready := filepath.Join(t.TempDir(), "ready")
-	ctx := &expiringContext{Context: context.Background(), done: make(chan struct{})}
+	ctx := &expiringContext{Context: t.Context(), done: make(chan struct{})}
 	// $1 is the ready file. wait is a builtin: the shell forks nothing after
 	// writing it.
 	argv := []string{"sh", "-c", `sleep 30 & echo $! > "$1"; wait`, "sh", ready}
