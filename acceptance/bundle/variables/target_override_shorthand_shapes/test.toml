@@ -1,3 +1,6 @@
+# Each case validates in its own subdirectory.
+Ignore = [".databricks"]
+
 # Windows prints the config path with backslashes in the rewrite error.
 [[Repls]]
 Old = '\\'

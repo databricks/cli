@@ -1,24 +1,19 @@
 
-=== Unquoted date in short form
-# targets
+=== date-environments
 
 >>> errcode [CLI] bundle validate -o json -t dev
-{"d":"2024-01-01"}
-# environments
+json.variables.d.value = "2024-01-01";
 
->>> errcode [CLI] bundle validate -o json -t dev
-{"d":"2024-01-01"}
-
-=== Non-string variable type
-# targets
+=== type-targets
 
 >>> errcode [CLI] bundle validate -o json -t dev
 Warning: invalid value "5" for enum field. Valid values are [complex]
   at variables.x.type
   in databricks.yml:2:23
 
-{"x":{"a":2}}
-# environments
+json.variables.x.value.a = 2;
+
+=== type-environments
 
 >>> errcode [CLI] bundle validate -o json -t dev
 Warning: unknown field: a
@@ -29,10 +24,9 @@ Warning: invalid value "5" for enum field. Valid values are [complex]
   at variables.x.type
   in databricks.yml:2:23
 
-{"x":{"a":1}}
+json.variables.x.value.a = 1;
 
-=== Malformed variables block in another target: an error under targets, a warning under environments (as before)
-# targets
+=== malformed-targets
 
 >>> errcode [CLI] bundle validate -t dev
 Error: failed to rewrite [TEST_TMP_DIR]/malformed-targets/databricks.yml: expected a map or sequence, found string
@@ -41,7 +35,8 @@ Error: failed to rewrite [TEST_TMP_DIR]/malformed-targets/databricks.yml: expect
 Found 1 error
 
 Exit code: 1
-# environments
+
+=== malformed-environments
 
 >>> errcode [CLI] bundle validate -t dev
 Warning: expected map, found string
@@ -56,16 +51,29 @@ Workspace:
 
 Found 1 warning
 
-=== environments that is not a map, next to targets
+=== sequence-targets
+
+>>> errcode [CLI] bundle validate -t dev
+Error: failed to rewrite [TEST_TMP_DIR]/sequence-targets/databricks.yml: expected a map or sequence, found string
+
+
+Found 1 error
+
+Exit code: 1
+
+=== toplevel
 
 >>> errcode [CLI] bundle validate -o json -t dev
 Warning: expected map, found bool
   at environments
   in databricks.yml:3:15
 
-{"x":"target_value"}
+json.variables.x.value = "target_value";
 
-=== environments keeps maps that it applied before
+=== maps
 
 >>> errcode [CLI] bundle validate -o json -t dev
-{"complex_metadata_only":{"workers":1},"complex_with_sensitive":{"workers":2},"metadata_only":"root_value","with_sensitive":"target_value"}
+json.variables.complex_metadata_only.value.workers = 1;
+json.variables.complex_with_sensitive.value.workers = 2;
+json.variables.metadata_only.value = "root_value";
+json.variables.with_sensitive.value = "target_value";

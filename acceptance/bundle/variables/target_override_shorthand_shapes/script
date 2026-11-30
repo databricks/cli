@@ -1,73 +1,28 @@
-# Each case runs under "targets" and under its deprecated name "environments".
-check() {
-  config=$(cat)
-  for key in targets environments; do
-    mkdir -p $1-$key
-    echo "${config/KEY/$key}" > $1-$key/databricks.yml
-    echo "# $key"
-    cd $1-$key
-    trace errcode $CLI bundle validate -o json -t dev | jq -c '.variables | map_values(.value)'
-    cd ..
-    rm -r $1-$key
-  done
+# Unquoted date in a short-form override under environments
+# (the same under targets: acceptance/bundle/validate/variables/target_timestamp_shorthand).
+values() {
+  title "$1"
+  cd $1
+  trace errcode $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
+  cd ..
 }
 
-title "Unquoted date in short form"
-check date <<'YAML'
-bundle: {name: shapes}
-variables: {d: {default: 2020-01-01}}
-KEY: {dev: {variables: {d: 2024-01-01}}}
-YAML
+values date-environments
 
-title "Non-string variable type"
-check type <<'YAML'
-bundle: {name: shapes}
-variables: {x: {type: 5, default: {a: 1}}}
-KEY: {dev: {variables: {x: {a: 2}}}}
-YAML
+# Non-string variable type with a map override: reported by normalization, no panic.
+values type-targets
+values type-environments
 
-title "Malformed variables block in another target: an error under targets, a warning under environments (as before)"
-for key in targets environments; do
-  echo "# $key"
-  mkdir -p malformed-$key
-  printf 'bundle: {name: shapes}\n%s: {dev: {}, old: {variables: oops}}\n' $key > malformed-$key/databricks.yml
-  cd malformed-$key
+# Malformed variables block in another target: an error under targets (also in a sequence), a warning under environments (as before).
+for dir in malformed-targets malformed-environments sequence-targets; do
+  title "$dir"
+  cd $dir
   trace errcode $CLI bundle validate -t dev
   cd ..
-  rm -r malformed-$key
 done
 
-title "environments that is not a map, next to targets"
-mkdir -p toplevel
-cat > toplevel/databricks.yml <<'YAML'
-bundle: {name: shapes}
-variables: {x: {default: root_value}}
-environments: false
-targets: {dev: {variables: {x: target_value}}}
-YAML
-cd toplevel
-trace errcode $CLI bundle validate -o json -t dev | jq -c '.variables | map_values(.value)'
-cd ..
-rm -r toplevel
+# environments that is not a map, next to targets.
+values toplevel
 
-title "environments keeps maps that it applied before"
-mkdir -p maps
-cat > maps/databricks.yml <<'YAML'
-bundle: {name: shapes}
-variables:
-  with_sensitive: {default: root_value}
-  metadata_only: {default: root_value}
-  complex_with_sensitive: {type: complex, default: {workers: 1}}
-  complex_metadata_only: {type: complex, default: {workers: 1}}
-environments:
-  dev:
-    variables:
-      with_sensitive: {default: target_value, sensitive: false}
-      metadata_only: {sensitive: false}
-      complex_with_sensitive: {default: {workers: 2}, sensitive: false}
-      complex_metadata_only: {sensitive: false}
-YAML
-cd maps
-trace errcode $CLI bundle validate -o json -t dev | jq -c '.variables | map_values(.value)'
-cd ..
-rm -r maps
+# environments keeps the maps that normalization applied before.
+values maps

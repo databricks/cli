@@ -126,6 +126,10 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 		return nil, diag.Errorf("failed to load %s: %v", path, err)
 	}
 
+	if diags := scalarTargetsError(v); diags.HasError() {
+		return nil, diags
+	}
+
 	// Rewrite configuration tree where necessary.
 	v, err = rewriteShorthands(v)
 	if err != nil {
@@ -519,6 +523,22 @@ func isLegacyVariableOverrideDef(v dyn.Value) bool {
 	return true
 }
 
+// scalarTargetsError reports a "targets" value that is a scalar. It is an error, not a warning
+// from normalization, because the bundle could otherwise silently fall back to the default target.
+func scalarTargetsError(v dyn.Value) diag.Diagnostics {
+	t := v.Get("targets")
+	switch t.Kind() {
+	case dyn.KindInvalid, dyn.KindNil, dyn.KindMap, dyn.KindSequence:
+		return nil
+	}
+	return diag.Diagnostics{{
+		Severity:  diag.Error,
+		Summary:   fmt.Sprintf("expected %s, found %s", dyn.KindMap, t.Kind()),
+		Locations: t.Locations(),
+		Paths:     dyn.ToStructPaths(dyn.NewPath(dyn.Key("targets"))),
+	}}
+}
+
 // rewriteShorthands performs lightweight rewriting of the configuration
 // tree where we allow users to write a shorthand and must rewrite to the full form.
 func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
@@ -529,8 +549,9 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 	// For each target, rewrite the variables block. "environments" is the deprecated name of
 	// "targets"; it is renamed only after loading, so its variables need the same rewrite.
 	for _, key := range []string{"targets", "environments"} {
-		// Other shapes are left to normalization, which reports them at their location.
-		if v.Get(key).Kind() != dyn.KindMap {
+		// "environments" was not rewritten before, so its other shapes are left to normalization,
+		// which reports them at their location. "targets" keeps the rewrite and its errors in any shape.
+		if key == "environments" && v.Get(key).Kind() != dyn.KindMap {
 			continue
 		}
 		var err error

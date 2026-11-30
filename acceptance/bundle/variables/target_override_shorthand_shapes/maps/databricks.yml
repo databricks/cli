@@ -1,0 +1,13 @@
+bundle: {name: shapes}
+variables:
+  with_sensitive: {default: root_value}
+  metadata_only: {default: root_value}
+  complex_with_sensitive: {type: complex, default: {workers: 1}}
+  complex_metadata_only: {type: complex, default: {workers: 1}}
+environments:
+  dev:
+    variables:
+      with_sensitive: {default: target_value, sensitive: false}
+      metadata_only: {sensitive: false}
+      complex_with_sensitive: {default: {workers: 2}, sensitive: false}
+      complex_metadata_only: {sensitive: false}
