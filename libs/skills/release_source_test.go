@@ -30,7 +30,8 @@ func serveRelease(t *testing.T, h http.Handler) {
 // serveReleaseFS serves fsys as the release v1.2.0.
 func serveReleaseFS(t *testing.T, fsys fs.FS) {
 	t.Helper()
-	serveRelease(t, http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(fsys))))
+	serveReleases(t, map[string]fs.FS{"v1.2.0": fsys})
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 }
 
 func TestReleaseSourceCatalog(t *testing.T) {
@@ -282,9 +283,9 @@ func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
 		"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)},
 		"skills/a/SKILL.md": {Data: []byte("# A\n")},
 	}
-	serveReleases(t, map[string]fs.FS{"v1.2.0": release, "1.2.0": release, "vendor-fix": release})
+	serveReleases(t, map[string]fs.FS{"v1.2.0": release, "1.2.0": release, "vendor-fix": release, "v2": release})
 
-	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "1.2.0": "1.2.0", "vendor-fix": "vendor-fix"} {
+	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "1.2.0": "1.2.0", "vendor-fix": "vendor-fix", "v2": "v2"} {
 		t.Setenv("DATABRICKS_SKILLS_REF", ref)
 		catalog, err := NewReleaseSource().Catalog(t.Context())
 		require.NoError(t, err)

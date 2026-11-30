@@ -78,10 +78,12 @@ func openRelease(ctx context.Context) (Source, string, error) {
 	}, releaseVersion(ref), nil
 }
 
-// releaseVersion strips the leading "v" from a semantic version tag. Any other
-// ref, such as a branch named vendor-fix, is returned as given.
+// releaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag. Any
+// other ref, such as a branch named vendor-fix or v2, is returned as given. This
+// differs on purpose from the installer's display helper, which strips every
+// leading "v" and is not gated.
 func releaseVersion(ref string) string {
-	if semver.IsValid(ref) {
+	if semver.Canonical(ref) == ref {
 		return strings.TrimPrefix(ref, "v")
 	}
 	return ref
