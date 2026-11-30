@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/databrickscfg"
 	envlib "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
@@ -385,9 +386,14 @@ func TestWorkspaceClientNotAnAgentWrapsTransport(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, httptransport.HealthChecked(false), client.Config.HTTPTransport)
 
-	// With the variable set, the client's transport drops the SDK's agent token. The header itself is checked
-	// in libs/agent, which needs no loopback listener.
+	// With the variable set, the client's transport is the agent-token wrapper over the same health-checked
+	// base. The header itself is checked in libs/agent, which needs no loopback listener.
+	_, wrapped := agent.WrappedTransport(client.Config.HTTPTransport)
+	assert.False(t, wrapped)
+
 	client, err = w.Client(envlib.Set(t.Context(), "DATABRICKS_NOT_AN_AGENT", "1"))
 	require.NoError(t, err)
-	assert.NotSame(t, httptransport.HealthChecked(false), client.Config.HTTPTransport)
+	base, wrapped := agent.WrappedTransport(client.Config.HTTPTransport)
+	require.True(t, wrapped)
+	assert.Same(t, httptransport.HealthChecked(false), base)
 }

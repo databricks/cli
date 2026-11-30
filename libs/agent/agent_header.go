@@ -23,6 +23,16 @@ func ApplyNotAnAgentHeader(ctx context.Context, cfg *config.Config) {
 	cfg.HTTPTransport = &noAgentHeaderTransport{base: cfg.HTTPTransport, cfg: cfg}
 }
 
+// WrappedTransport returns the transport that rt wraps when ApplyNotAnAgentHeader installed rt, and false for
+// any other transport. It lets tests check which base a client keeps without sending a request.
+func WrappedTransport(rt http.RoundTripper) (http.RoundTripper, bool) {
+	w, ok := rt.(*noAgentHeaderTransport)
+	if !ok {
+		return nil, false
+	}
+	return w.base, true
+}
+
 // noAgentHeaderTransport drops the agent token from User-Agent and passes the request on to base.
 type noAgentHeaderTransport struct {
 	// base is the transport cfg had. When base is nil, requests go to httptransport.HealthChecked, chosen per
