@@ -3,7 +3,7 @@
 values() {
   title "$1"
   cd $1
-  trace errcode $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
+  trace $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
   cd ..
 }
 
@@ -14,12 +14,20 @@ values type-targets
 values type-environments
 
 # Malformed variables block in another target: an error under targets (also in a sequence), a warning under environments (as before).
-for dir in malformed-targets malformed-environments sequence-targets; do
-  title "$dir"
-  cd $dir
-  trace errcode $CLI bundle validate -t dev
-  cd ..
-done
+title malformed-targets
+cd malformed-targets
+musterr trace $CLI bundle validate -t dev
+cd ..
+
+title malformed-environments
+cd malformed-environments
+trace $CLI bundle validate -t dev
+cd ..
+
+title sequence-targets
+cd sequence-targets
+musterr trace $CLI bundle validate -t dev
+cd ..
 
 # environments that is not a map, next to targets.
 values toplevel

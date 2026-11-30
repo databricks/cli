@@ -6,5 +6,3 @@ Error: expected map, found bool
 
 
 Found 1 error
-
-Exit code: 1

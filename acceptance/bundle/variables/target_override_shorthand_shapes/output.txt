@@ -1,12 +1,12 @@
 
 === date-environments
 
->>> errcode [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev
 json.variables.d.value = "2024-01-01";
 
 === type-targets
 
->>> errcode [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev
 Warning: invalid value "5" for enum field. Valid values are [complex]
   at variables.x.type
   in databricks.yml:2:23
@@ -15,7 +15,7 @@ json.variables.x.value.a = 2;
 
 === type-environments
 
->>> errcode [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev
 Warning: unknown field: a
   at environments.dev.variables.x
   in databricks.yml:3:38
@@ -28,17 +28,15 @@ json.variables.x.value.a = 1;
 
 === malformed-targets
 
->>> errcode [CLI] bundle validate -t dev
+>>> [CLI] bundle validate -t dev
 Error: failed to rewrite [TEST_TMP_DIR]/malformed-targets/databricks.yml: expected a map or sequence, found string
 
 
 Found 1 error
 
-Exit code: 1
-
 === malformed-environments
 
->>> errcode [CLI] bundle validate -t dev
+>>> [CLI] bundle validate -t dev
 Warning: expected map, found string
   at environments.old.variables
   in databricks.yml:2:42
@@ -53,17 +51,15 @@ Found 1 warning
 
 === sequence-targets
 
->>> errcode [CLI] bundle validate -t dev
+>>> [CLI] bundle validate -t dev
 Error: failed to rewrite [TEST_TMP_DIR]/sequence-targets/databricks.yml: expected a map or sequence, found string
 
 
 Found 1 error
 
-Exit code: 1
-
 === toplevel
 
->>> errcode [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev
 Warning: expected map, found bool
   at environments
   in databricks.yml:3:15
@@ -72,7 +68,7 @@ json.variables.x.value = "target_value";
 
 === maps
 
->>> errcode [CLI] bundle validate -o json -t dev
+>>> [CLI] bundle validate -o json -t dev
 json.variables.complex_metadata_only.value.workers = 1;
 json.variables.complex_with_sensitive.value.workers = 2;
 json.variables.metadata_only.value = "root_value";
