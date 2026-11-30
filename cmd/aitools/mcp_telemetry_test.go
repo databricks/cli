@@ -5,12 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
@@ -328,6 +331,42 @@ func TestSetUploadConfigLogsNoWarningForFailedHostMetadata(t *testing.T) {
 	_, uploads := telemetry.UploadConfig(ctx)
 	assert.True(t, uploads)
 	assert.Empty(t, warnings.String())
+}
+
+// The upload sends its own request, so under DATABRICKS_NOT_AN_AGENT its User-Agent must leave the agent token out.
+func TestSetUploadConfigNotAnAgentUserAgent(t *testing.T) {
+	for _, notAnAgent := range []bool{false, true} {
+		t.Run(fmt.Sprintf("not_an_agent=%v", notAnAgent), func(t *testing.T) {
+			testutil.SetAgentEnv(t, "CLAUDECODE", "1")
+			var userAgent atomic.Value
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/telemetry-ext" {
+					userAgent.Store(r.Header.Get("User-Agent"))
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			t.Cleanup(server.Close)
+
+			home := withHome(t)
+			writeHomeConfig(t, home, "[logfood]\nhost = "+server.URL+"\nauth_type = pat\ntoken = t\n")
+			ctx := env.Set(telemetry.WithNewLogger(t.Context()), "DATABRICKS_CLI_DISABLE_TELEMETRY", "")
+			if notAnAgent {
+				ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "1")
+			}
+			setUploadConfig(ctx, "logfood", filepath.Join(home, ".databrickscfg"), nil, "")
+			cfg, uploads := telemetry.UploadConfig(ctx)
+			require.True(t, uploads)
+			require.NoError(t, telemetry.Send(ctx, cfg, nil))
+
+			got, _ := userAgent.Load().(string)
+			require.NotEmpty(t, got)
+			if notAnAgent {
+				assert.NotContains(t, got, "agent/")
+			} else {
+				assert.Contains(t, got, "agent/claude-code")
+			}
+		})
+	}
 }
 
 func TestSignInPromptedEvent(t *testing.T) {

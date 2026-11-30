@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/auth"
@@ -36,6 +37,8 @@ func setUploadConfig(ctx context.Context, profileName, configFile string, bound 
 		telemetry.SkipUpload(ctx)
 		return
 	}
+	// The upload builds its own client from this config, so the command's guarded client does not cover it.
+	agent.ApplyNotAnAgentHeader(ctx, cfg)
 	if bound == nil {
 		pat := config.PatCredentials{}
 		if cfg.Token == "" || (cfg.AuthType != "" && cfg.AuthType != pat.Name()) {
