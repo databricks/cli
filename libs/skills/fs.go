@@ -50,11 +50,6 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 		catalog.Rules = string(data)
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
-		if !IsSkillName(name) {
-			// The installer rejects this name, so the catalog leaves the skill out.
-			log.Debugf(ctx, "skills catalog: skipping skill %q: the name is not a valid skill name", name)
-			continue
-		}
 		meta := m.Skills[name]
 		catalog.Skills = append(catalog.Skills, Skill{
 			Name:         name,
@@ -102,15 +97,14 @@ func (s *fsSource) FileSize(ctx context.Context, skill, file string) (int64, err
 }
 
 // filePath returns the path of a skill file in the release. The manifest must
-// list the file for the skill, and a name IsSkillName rejects is unknown, as it
-// is to Catalog.
+// list the file for the skill.
 func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, error) {
 	m, err := s.manifest(ctx)
 	if err != nil {
 		return "", err
 	}
 	meta, ok := m.Skills[skill]
-	if !ok || !IsSkillName(skill) {
+	if !ok {
 		return "", fmt.Errorf("%w: %q", ErrUnknownSkill, skill)
 	}
 	if !slices.Contains(meta.Files, file) {
@@ -120,7 +114,9 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 }
 
 // manifest reads and checks the release manifest. Every path it names, the
-// skill files, repo_dir and catalog_rules, must stay inside the release.
+// skill files, repo_dir and catalog_rules, must stay inside the release. It
+// drops the skills whose name the installer would reject, so every reader sees
+// the same skills.
 func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	data, err := s.read(ctx, manifestFile)
 	if errors.Is(err, ErrManifestTooLarge) || errors.Is(err, errReleaseNotFound) {
@@ -150,6 +146,12 @@ func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	// "docs/.." cleans to ".", a directory that cannot be read as rules.
 	if m.CatalogRules == "." || escapesDir(m.CatalogRules) {
 		return nil, fmt.Errorf("%w: catalog_rules %q", ErrUnsafeManifestPath, m.CatalogRules)
+	}
+	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
+		if !IsSkillName(name) {
+			log.Debugf(ctx, "skills catalog: skipping skill %q: the name is not a valid skill name", name)
+			delete(m.Skills, name)
+		}
 	}
 	return &m, nil
 }
