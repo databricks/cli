@@ -80,7 +80,9 @@ type updateFlags struct {
 	// keepModified is not a flag: auto-install sets it (see
 	// installer.UpdateOptions.KeepModified). It also keeps the raw skills of
 	// agents that have, or could get, the plugin, and refuses a downgrade
-	// (installer.UpdateOptions.NoDowngrade).
+	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
+	// recorded plugins are not updated: the run has to fit installTimeout,
+	// and one plugin update alone can take longer.
 	keepModified bool
 }
 
@@ -172,13 +174,14 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 		// Without a ref the recorded plugins are skipped (with --check,
 		// not checked).
-		if refErr != nil && state != nil && hasKnownPluginRecord(state) {
+		if refErr != nil && !f.keepModified && state != nil && hasKnownPluginRecord(state) {
 			firstAttemptErr = cmp.Or(firstAttemptErr, refErr)
 			firstErr = cmp.Or(firstErr, refErr)
 		}
 
-		// Update plugin agents through their own CLI (check mode skips this).
-		if !f.check && refErr == nil {
+		// Update plugin agents through their own CLI (check mode and
+		// auto-install skip this).
+		if !f.check && !f.keepModified && refErr == nil {
 			pluginUpdates, err := updatePluginsFn(ctx, scope, ref)
 			if err != nil {
 				return err

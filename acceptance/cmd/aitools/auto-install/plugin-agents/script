@@ -1,0 +1,63 @@
+# Claude Code installs the Databricks plugin through its own CLI, which takes
+# longer than the time auto-install has after a command. So a run after a
+# command never runs an agent CLI: an agent without the plugin gets skill
+# files, and an agent that has the plugin is left alone. Only the install after
+# a "yes" to the question of `auth login` installs plugins; it needs a
+# terminal, so the unit tests in cmd/aitools cover it.
+#
+# with_agent_clis puts the stand-ins of the agent CLIs back on PATH, which
+# use_home drops. A stand-in logs each call to agent-calls.log and fails any
+# command but the ones `aitools mcp` runs.
+with_agent_clis() {
+    if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
+        export PATH="$(cygpath -u "$FAKE_AGENT_DIR"):$PATH"
+    else
+        export PATH="$FAKE_AGENT_DIR:$PATH"
+    fi
+}
+# agent_cli_calls prints the calls of agent CLIs so far.
+agent_cli_calls() {
+    if [ -f agent-calls.log ]; then cat agent-calls.log; else echo "(no agent CLI ran)"; fi
+}
+# claude_skills lists the skills installed for Claude Code.
+claude_skills() {
+    local dir="${USERPROFILE:-$HOME}/.claude/skills" skills=""
+    if [ -d "$dir" ]; then skills=$("$ls_bin" "$dir"); fi
+    echo "${skills:-(no skills)}"
+}
+
+use_home home
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude"
+with_agent_clis
+gate true
+trace $CLI aitools auto-install enable
+
+title "first run, Claude Code's CLI on PATH and no plugin: skill files for Claude Code, no agent CLI runs"
+trace $CLI jobs list
+trace print_telemetry
+trace claude_skills
+trace cursor_skills
+trace agent_cli_calls
+# The user did not choose skill files over the plugin, so no such choice is
+# recorded, and `aitools update` can still move Claude Code to the plugin.
+trace jq -c '{plugins, skills_only_agents}' "${USERPROFILE:-$HOME}/.databricks/aitools/skills/.state.json"
+
+title "the next version updates the installation: no agent CLI runs"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 $CLI jobs list
+trace print_telemetry
+trace agent_cli_calls
+
+# Claude Code has the Databricks plugin, installed with its own CLI.
+use_home plugin-home
+claude_dir="${USERPROFILE:-$HOME}/.claude"
+"$mkdir_bin" -p "$claude_dir/plugins"
+echo '{"plugins": {"databricks@claude-plugins-official": [{"scope": "user", "version": "0.2.9"}]}}' > "$claude_dir/plugins/installed_plugins.json"
+with_agent_clis
+trace $CLI aitools auto-install enable
+
+title "first run, Claude Code has the plugin: no skill files next to it, no agent CLI runs, Cursor gets its skills"
+trace $CLI jobs list
+trace print_telemetry
+trace claude_skills
+trace cursor_skills
+trace agent_cli_calls
