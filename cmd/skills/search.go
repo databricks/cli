@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// searchTemplate prints the matches in the line format of skills list, then the
+// searchTemplate prints the matches as name and description lines like skills list, without its newer-CLI note, then the
 // line that says how to read a skill. With no match it points at skills list.
 const searchTemplate = `{{if .Skills}}{{range .Skills}}{{.Name}}{{with .Description}}: {{.}}{{end}}
 {{end}}To read a skill, run: databricks skills read <name>
@@ -18,7 +18,7 @@ const searchTemplate = `{{if .Skills}}{{range .Skills}}{{.Name}}{{with .Descript
 {{end}}`
 
 // searchJSON is the JSON output of skills search. It has the envelope and the
-// per-skill fields of skills list, so one parser reads both. skills list defines
+// name and description fields of skills list, so one parser reads both. skills list defines
 // the same shape in its own file; the two should share one type once both land.
 type searchJSON struct {
 	Source         string            `json:"source"`
