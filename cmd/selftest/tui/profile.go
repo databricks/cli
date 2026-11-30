@@ -23,16 +23,24 @@ var profileEnvVars = []string{
 }
 
 func newProfileCmd() *cobra.Command {
-	return &cobra.Command{
+	var queryBackground bool
+	cmd := &cobra.Command{
 		Use:   "profile",
 		Short: "Print the color and prompt decisions cmdio makes for stdout and stderr",
-		Args:  cobra.NoArgs,
+		Long: `Print the color and prompt decisions cmdio makes for stdout and stderr.
+
+By default the command only prints, so two builds can be compared without
+the terminal's own replies in the output. --query-background adds the
+dark-background decision, which sends an OSC 11 query to the terminal and
+waits for the answer.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			w := cmd.OutOrStdout()
 			// NO_COLOR only removes color; TERM=dumb also rules out prompts and
-			// spinners. The env block below has the raw values, this line the decision.
-			fmt.Fprintf(w, "interactive=%s prompt=%t\n", cmdio.GetInteractiveMode(ctx), cmdio.IsPromptSupported(ctx))
+			// spinners, and the pager needs all three streams on a terminal. The
+			// env block below has the raw values, this line the decisions.
+			fmt.Fprintf(w, "interactive=%s prompt=%t pager=%t\n", cmdio.GetInteractiveMode(ctx), cmdio.IsPromptSupported(ctx), cmdio.IsPagerSupported(ctx))
 			for _, s := range []struct {
 				name string
 				out  io.Writer
@@ -41,8 +49,11 @@ func newProfileCmd() *cobra.Command {
 				{"stderr", cmd.ErrOrStderr()},
 			} {
 				r, color := cmdio.NewRenderer(ctx, s.out)
-				fmt.Fprintf(w, "%s: supports_color=%t profile=%s dark_background=%t\n",
-					s.name, color, r.ColorProfile().Name(), r.HasDarkBackground())
+				line := fmt.Sprintf("%s: supports_color=%t profile=%s", s.name, color, r.ColorProfile().Name())
+				if queryBackground {
+					line += fmt.Sprintf(" dark_background=%t", r.HasDarkBackground())
+				}
+				fmt.Fprintln(w, line)
 			}
 			fmt.Fprintln(w, "env:")
 			for _, name := range profileEnvVars {
@@ -55,4 +66,6 @@ func newProfileCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&queryBackground, "query-background", false, "also print the dark-background decision; sends an OSC 11 query to the terminal")
+	return cmd
 }
