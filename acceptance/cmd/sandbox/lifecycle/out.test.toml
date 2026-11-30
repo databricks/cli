@@ -1,2 +1,1 @@
-Cloud = true
-CloudEnvs.gcp = false
+Cloud = false
