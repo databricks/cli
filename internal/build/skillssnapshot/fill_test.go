@@ -113,6 +113,20 @@ func TestFillSnapshotFailedDownloadKeepsSnapshot(t *testing.T) {
 	require.Len(t, entries, 1, "no staging folder is left beside the snapshot")
 }
 
+func TestFillSnapshotRefusesReleaseWithoutSkills(t *testing.T) {
+	newRelease(t, "v1.2.0", map[string]string{"v1.2.0/manifest.json": `{"skills": {}}`})
+	dir := placeholderDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "marker"), []byte("keep"), 0o644))
+
+	_, err := fillSnapshot(t.Context(), dir, "v1.2.0", "")
+	require.ErrorContains(t, err, "lists no skills")
+
+	assert.FileExists(t, filepath.Join(dir, "marker"))
+	entries, err := os.ReadDir(filepath.Dir(dir))
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "no staging folder is left beside the snapshot")
+}
+
 func TestFillSnapshotRefusesUnsafeManifest(t *testing.T) {
 	cases := map[string]string{
 		"file":          `{"skills": {"alpha": {"files": ["../../.bashrc"]}}}`,

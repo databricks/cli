@@ -65,8 +65,13 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 	}
 
 	// Read the staged manifest and rules the way the bundled source does at run time.
-	if _, err := skills.NewFSSource(os.DirFS(stage), skills.BundledLabel).Catalog(ctx); err != nil {
+	catalog, err := skills.NewFSSource(os.DirFS(stage), skills.BundledLabel).Catalog(ctx)
+	if err != nil {
 		return "", err
+	}
+	// The bundled source rejects a snapshot without skills, so the binary could not use it.
+	if len(catalog.Skills) == 0 {
+		return "", fmt.Errorf("skills release %s lists no skills", ref)
 	}
 	// MkdirTemp creates the folder 0700; the snapshot is a source folder.
 	if err := os.Chmod(stage, 0o755); err != nil {
@@ -83,7 +88,9 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 		}
 		return "", err
 	}
-	_ = os.RemoveAll(old)
+	if err := os.RemoveAll(old); err != nil {
+		return "", fmt.Errorf("snapshot filled with release %s, but removing the old snapshot failed: %w", ref, err)
+	}
 	return ref, nil
 }
 
