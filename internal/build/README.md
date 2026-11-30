@@ -85,6 +85,20 @@ go test ./libs/clicompat/... -run TestEmbeddedManifest -v
 
 This checks: valid JSON, at least one entry, valid semver keys and AppKit versions, a concrete skills version on every entry (never the `"latest"` sentinel), and a concrete compiled skills fallback.
 
+## Verifying a manifest change against released CLIs
+
+Every CLI that fetches the manifest parses the whole file, so a value form that one released parser rejects freezes that CLI on its cache or embedded copy. Before publishing a change that adds a field or a new value form, build the oldest release that has `libs/clicompat` and the newest release that predates the change, plant the new manifest as a fresh cache, and run a command that resolves it with the skills host pointed at a closed port, so the only question is whether the parser accepts the file:
+
+```bash
+git worktree add --detach /tmp/cli-v1.0.0 v1.0.0 && (cd /tmp/cli-v1.0.0 && go build -o /tmp/databricks-v1.0.0 .)
+export DATABRICKS_CACHE_DIR=$(mktemp -d) HOME=$(mktemp -d)
+mkdir -p "$HOME/.cursor"
+cp internal/build/cli-compat.json "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 /tmp/databricks-v1.0.0 aitools install --scope=global --agents=cursor --debug 2>&1 | grep -E 'manifest|skills version'
+```
+
+`Using cached manifest` followed by the expected `Using skills version` means the old parser accepted the file. `Fetching compatibility manifest` followed by `Using embedded manifest` means it rejected it. A manifest with `"skills": "latest"` shows the rejection on v1.0.0 and is a good control.
+
 ## Pruning policy
 
 Entries MUST NOT be removed from the manifest. Older CLI binaries use the lowest entry as their floor when the CLI version is older than all entries. Pruning it causes them to silently resolve to a newer entry that may require CLI features they lack. If the manifest grows too large, consider archiving very old entries to a separate file while keeping the oldest entry as a sentinel.
