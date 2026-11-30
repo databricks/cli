@@ -86,7 +86,7 @@ func openRelease(ctx context.Context) (Source, string, error) {
 func releaseVersion(ref string) string {
 	// semver.Canonical drops build metadata, so compare without it.
 	base, _, _ := strings.Cut(ref, "+")
-	if semver.Canonical(base) == base {
+	if semver.IsValid(ref) && semver.Canonical(base) == base {
 		return strings.TrimPrefix(ref, "v")
 	}
 	return ref

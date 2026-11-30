@@ -257,14 +257,15 @@ func serveReleases(t *testing.T, releases map[string]fs.FS) {
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
 }
 
-func TestReleaseSourceVersionIsReleaseTagNotManifestVersion(t *testing.T) {
-	manifest := func(skillVersion string) fs.FS {
-		return fstest.MapFS{
-			"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "` + skillVersion + `", "files": ["SKILL.md"]}}}`)},
-			"skills/a/SKILL.md": {Data: []byte("# A\n")},
-		}
+func releaseWithSkillVersion(skillVersion string) fs.FS {
+	return fstest.MapFS{
+		"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "` + skillVersion + `", "files": ["SKILL.md"]}}}`)},
+		"skills/a/SKILL.md": {Data: []byte("# A\n")},
 	}
-	serveReleases(t, map[string]fs.FS{"v1.2.0": manifest("1.0.0"), "v1.3.0": manifest("1.1.0")})
+}
+
+func TestReleaseSourceVersionIsReleaseTagNotManifestVersion(t *testing.T) {
+	serveReleases(t, map[string]fs.FS{"v1.2.0": releaseWithSkillVersion("1.0.0"), "v1.3.0": releaseWithSkillVersion("1.1.0")})
 
 	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 	first, err := NewReleaseSource().Catalog(t.Context())
@@ -279,16 +280,28 @@ func TestReleaseSourceVersionIsReleaseTagNotManifestVersion(t *testing.T) {
 }
 
 func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
-	release := fstest.MapFS{
-		"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)},
-		"skills/a/SKILL.md": {Data: []byte("# A\n")},
+	release := releaseWithSkillVersion("1.0.0")
+	tests := map[string]string{
+		"v1.2.0":         "1.2.0",
+		"v1.2.3+build.1": "1.2.3+build.1",
+		"v1.2.3-rc.1":    "1.2.3-rc.1",
+		"v1.2.3+":        "v1.2.3+",
+		"1.2.0":          "1.2.0",
+		"vendor-fix":     "vendor-fix",
+		"v2":             "v2",
 	}
-	serveReleases(t, map[string]fs.FS{"v1.2.0": release, "v1.2.3+build.1": release, "1.2.0": release, "vendor-fix": release, "v2": release})
+	releases := map[string]fs.FS{}
+	for ref := range tests {
+		releases[ref] = release
+	}
+	serveReleases(t, releases)
 
-	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "v1.2.3+build.1": "1.2.3+build.1", "1.2.0": "1.2.0", "vendor-fix": "vendor-fix", "v2": "v2"} {
-		t.Setenv("DATABRICKS_SKILLS_REF", ref)
-		catalog, err := NewReleaseSource().Catalog(t.Context())
-		require.NoError(t, err)
-		assert.Equal(t, want, catalog.Version, ref)
+	for ref, want := range tests {
+		t.Run(ref, func(t *testing.T) {
+			t.Setenv("DATABRICKS_SKILLS_REF", ref)
+			catalog, err := NewReleaseSource().Catalog(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, want, catalog.Version)
+		})
 	}
 }
