@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/databricks/cli/libs/skills"
@@ -252,7 +253,10 @@ func TestRunWithoutSkipFillsSnapshot(t *testing.T) {
 	require.NoError(t, run(t.Context(), dir, "v1.2.0", "", false))
 
 	assert.FileExists(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"))
-	info, err := os.Stat(dir)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		// Windows has no POSIX permission bits to check.
+		info, err := os.Stat(dir)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	}
 }
