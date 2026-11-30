@@ -1362,7 +1362,10 @@ func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 // installing the tools and keeping them up to date, unless the user answered
 // before: an earlier opt-out stays.
 func storeInstallConsent(ctx context.Context) {
-	if _, err := autoinstall.GiveConsentIfUnknown(ctx); err != nil {
+	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
+	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
+		return
 	}
+	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionInstall, autoinstall.ConsentGiven, previous)
 }

@@ -46,4 +46,14 @@ func TestAitoolsEventsWireKeys(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"command":"INSTALL","stage":"FINISHED","outcome":"FAILURE","error_category":"NETWORK",
 		"interactive":true,"install_mode":"DEFAULT","agents":["CODEX"],"scope":"GLOBAL"}`, string(b))
+
+	b, err = json.Marshal(DatabricksCliLog{
+		AitoolsConsentEvent: &AitoolsConsentEvent{
+			Occasion: AitoolsConsentOccasionAuthLoginQuestion,
+			Answer:   AitoolsConsentAnswerUnanswered,
+			Previous: AitoolsStoredConsentUnknown,
+		},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"aitools_consent_event":{"occasion":"AUTH_LOGIN_QUESTION","answer":"UNANSWERED","previous":"UNKNOWN"}}`, string(b))
 }
