@@ -217,7 +217,7 @@ config.code_source.root_path
 
 >>> [CLI] air run -h compute.num_accelerators
 config.compute.num_accelerators
-  Total number of GPUs to allocate. Must be a positive multiple of the accelerator type's per-node GPU count. See Docs below for GPUs per node.
+  Total number of GPUs to allocate. Must be a positive multiple of the accelerator type's per-node GPU count; a type that runs on a single node accepts only that count. See Docs below for GPUs per node and the valid counts for each type.
 
   Docs:
     AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
