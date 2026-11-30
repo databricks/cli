@@ -65,8 +65,6 @@ API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
 
-Exit code: 1
-
 >>> show_requests
 POST /api/2.0/lakeview/dashboards warehouse_id=warehouse-1234 embed_credentials=null
 POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false

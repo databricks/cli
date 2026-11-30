@@ -27,7 +27,7 @@ rm -f "$OUT_REQUESTS"
 title "Every publish attempt times out and so does the first cleanup: deploy trashes the dashboard and fails"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
 fault.py --after-handler "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
-errcode trace $CLI bundle deploy
+musterr trace $CLI bundle deploy
 trace show_requests
 trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"

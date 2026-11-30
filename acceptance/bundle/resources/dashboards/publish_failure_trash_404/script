@@ -8,7 +8,7 @@ title "The first cleanup trash times out and its retry gets a 404: the trash cou
 # The 404 stands for an earlier attempt that trashed the dashboard despite its error.
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1 INVALID_PARAMETER_VALUE
 fault.py "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
-errcode trace $CLI bundle deploy
+musterr trace $CLI bundle deploy
 trace print_requests.py --get //lakeview | jq -r '.method + " " + .path'
 rm -f "$OUT_REQUESTS"
 
@@ -16,6 +16,6 @@ title "The first cleanup trash gets a 404: deploy reports the publish error and 
 # Another display name, since the stubbed trash left the first dashboard in place.
 update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-2"
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1 INVALID_PARAMETER_VALUE
-errcode trace $CLI bundle deploy
+musterr trace $CLI bundle deploy
 trace print_requests.py --get //lakeview | jq -r '.method + " " + .path'
 rm -f "$OUT_REQUESTS"
