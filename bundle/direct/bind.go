@@ -315,14 +315,14 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 		log.Infof(ctx, "Unbound %s", resourceKey)
 	}
 
-	var dmsMetadata *DMSUnbindMetadata
-	if b.StateDB.RecordsHistory() && len(removed) > 0 {
-		dmsMetadata = &DMSUnbindMetadata{Serial: b.StateDB.Data.Serial, Removed: removed}
-	}
 	if _, err := b.StateDB.Finalize(ctx); err != nil {
 		return nil, err
 	}
-	return dmsMetadata, nil
+	if !b.StateDB.RecordsHistory() || len(removed) == 0 {
+		return nil, nil
+	}
+	// Finalize bumps the serial, so this is the one the state file now carries.
+	return &DMSUnbindMetadata{Serial: b.StateDB.Data.Serial, Removed: removed}, nil
 }
 
 // RemovedResource is a state entry an unbind dropped, by key and workspace id.
