@@ -8,8 +8,12 @@ import (
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
@@ -19,6 +23,9 @@ var promptTimeout = time.Minute
 
 // newID is autoinstall.NewID; tests replace it.
 var newID = autoinstall.NewID
+
+// boundUploadConfig is mcp.BoundUploadConfig; tests replace it.
+var boundUploadConfig = mcp.BoundUploadConfig
 
 // enterAgrees makes Enter, an empty reply, a "yes" at the question. The hint
 // of the question shows it (see consentHint).
@@ -51,15 +58,79 @@ func loginAnswerOf(ctx context.Context) loginAnswer {
 // Ctrl+C at the question is recorded as an unanswered question, and
 // AutoInstall then returns the signal without installing, so the root command
 // ends the CLI by it.
-func AskAtLogin(cmd *cobra.Command) {
+//
+// profile is the profile that the login saved. A login whose question was
+// shown uploads its telemetry with it (see startLoginUpload): `auth login`
+// resolves no auth of its own, so its events would otherwise be dropped. A
+// login that asked nothing sends nothing it did not send before.
+func AskAtLogin(cmd *cobra.Command, profile string) {
 	ctx := cmd.Context()
 	defer func() {
 		if r := recover(); r != nil {
 			log.Debugf(ctx, "auto-install: panic at the question: %v", r)
 		}
 	}()
-	if a := askAtLogin(ctx, skipsAutoInstall(cmd)); a.asked {
+	if a := askAtLogin(ctx, skipsAutoInstall(cmd), profile); a.asked {
 		cmd.SetContext(context.WithValue(ctx, loginAnswerKey{}, a))
+	}
+}
+
+// startLoginUpload resolves, in the background, the config that a login whose
+// question was shown uploads its telemetry with: that of profile, the profile
+// that the login just saved, as `aitools mcp` uploads with the profile it
+// bound. It runs while the user answers, so the end of the question rarely
+// waits for it. The config never refreshes a token and makes no request until
+// the upload, except a host metadata lookup bounded by telemetryAuthBudget,
+// which the CLI usually has cached from the login. A profile that does not
+// resolve uploads nothing, and says so only in the debug log. Nothing is
+// resolved when telemetry is disabled.
+func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
+	if telemetry.Disabled(ctx) {
+		return nil
+	}
+	// The login saves the profile to this file, or to ~/.databrickscfg when it
+	// is unset.
+	configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE")
+	budget := telemetryAuthBudget
+	p := &pendingAuth{done: make(chan struct{}), deadline: time.Now().Add(budget)}
+	resolve := boundUploadConfig
+	go func() {
+		// Logged once the resolution counts as finished.
+		defer log.Debugf(ctx, "telemetry: finished resolving profile %s to upload with", profile)
+		defer close(p.done)
+		defer func() {
+			if r := recover(); r != nil {
+				log.Debugf(ctx, "telemetry: resolving profile %s to upload with panicked: %v", profile, r)
+			}
+		}()
+		cfg, err := resolve(ctx, profile, configFile, budget)
+		if err != nil {
+			log.Debugf(ctx, "telemetry: cannot resolve profile %s to upload with: %s", profile, err)
+			return
+		}
+		p.cfg = cfg
+	}()
+	return p
+}
+
+// setUpload makes the run of ctx upload its telemetry with the config that
+// startLoginUpload resolved, if it resolved one. With wait set, it waits for
+// an unfinished resolution until its deadline; otherwise only a resolution
+// that has finished counts.
+func (p *pendingAuth) setUpload(ctx context.Context, wait bool) {
+	if p == nil {
+		return
+	}
+	if wait && !p.wait() {
+		log.Debugf(ctx, "telemetry: profile not resolved within %s; not uploading telemetry", telemetryAuthBudget)
+		return
+	}
+	if !wait && !p.finished() {
+		log.Debugf(ctx, "telemetry: profile not resolved yet; not uploading telemetry")
+		return
+	}
+	if p.cfg != nil {
+		telemetry.SetUploadConfig(ctx, p.cfg)
 	}
 }
 
@@ -81,6 +152,14 @@ type loginAnswer struct {
 	sig os.Signal
 }
 
+// logLoginAnswer logs the consent event of the question that got a. A
+// question that got no answer leaves a.previous at its zero value,
+// ConsentUnknown, which is right: the question is shown only while the
+// consent is unknown (see autoinstall.MarkConsentAsked).
+func logLoginAnswer(ctx context.Context, a *loginAnswer) {
+	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.answer, a.previous)
+}
+
 // agreed reports whether the user agreed at the question and the consent was
 // stored.
 func (a loginAnswer) agreed() bool {
@@ -92,8 +171,8 @@ func (a loginAnswer) agreed() bool {
 // (see autoinstall.Eligible), the user never answered and was never asked, a
 // first install would give tools to at least one coding agent, and both
 // gateOn and asksMachine allow asking for this version and machine. If gateOn
-// fails, it asks nothing and records nothing.
-func askAtLogin(ctx context.Context, skippedCommand bool) loginAnswer {
+// fails, it asks nothing and records nothing. profile is that of AskAtLogin.
+func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
 	// Most logins stop here, before anything is read.
 	if !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
 		return loginAnswer{}
@@ -154,7 +233,7 @@ func askAtLogin(ctx context.Context, skippedCommand bool) loginAnswer {
 			return loginAnswer{}
 		}
 	}
-	return askConsent(ctx, names)
+	return askConsent(ctx, names, profile)
 }
 
 // asksMachine reports whether the question is asked on the machine with the
@@ -173,7 +252,11 @@ func asksMachine(id string) bool {
 // recorded as asked before it is shown, so it is asked once even when it is
 // never answered: the process is killed, stdin is closed, Ctrl+C is pressed,
 // nobody answers within promptTimeout, or the answer is neither yes nor no.
-func askConsent(ctx context.Context, names []string) loginAnswer {
+//
+// A question that was shown makes the run upload its telemetry with profile.
+// The config for that resolves while the user answers (see startLoginUpload).
+// A question that Ctrl+C ended does not wait for it.
+func askConsent(ctx context.Context, names []string, profile string) loginAnswer {
 	if err := cmdio.DiscardInput(ctx); err != nil {
 		log.Debugf(ctx, "auto-install: not asking: could not discard the pending input: %v", err)
 		return loginAnswer{}
@@ -189,6 +272,11 @@ func askConsent(ctx context.Context, names []string) loginAnswer {
 		return loginAnswer{}
 	}
 	a := loginAnswer{asked: true}
+	upload := startLoginUpload(ctx, profile)
+	// However the question ends, also by a panic, it is logged with the answer
+	// it got by then, and the run is then set to upload it.
+	defer func() { upload.setUpload(ctx, a.sig == nil) }()
+	defer logLoginAnswer(ctx, &a)
 	actx, cancel := context.WithTimeout(ctx, promptTimeout)
 	defer cancel()
 	// Ctrl+C ends the question. It stays unanswered, and the signal is
