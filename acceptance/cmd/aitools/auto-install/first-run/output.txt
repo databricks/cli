@@ -1,10 +1,14 @@
 
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
 === first run of a new version: installs for the detected agents, one stderr line
 
 >>> [CLI] jobs list
-Installed Databricks AI tools for Claude Code, Cursor. Disable: databricks aitools auto-install disable
+Installed Databricks AI tools for Claude Code, Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
 
 >>> print_telemetry
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
 {"command":"jobs_list","exit_code":0,"aitools_install_event":{"agents":["CLAUDE_CODE","CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","agent_results":[{"agent":"CLAUDE_CODE","error_category":"CLI_NOT_ON_PATH"}],"trigger":"AUTO_FIRST_RUN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
 
@@ -14,7 +18,7 @@ databricks-test
 >>> auto_install_state
 {
   "last_version": "1.30.0",
-  "installed_without_consent": true,
+  "consented": true,
   "id": "treatment-machine"
 }
 
@@ -33,6 +37,7 @@ Uninstalled 1 skill.
 
 >>> print_telemetry
 {"command":"aitools_uninstall","exit_code":0,"aitools_command_event":{"command":"UNINSTALL","stage":"STARTED","interactive":false}}
+{"command":"aitools_uninstall","exit_code":0,"aitools_consent_event":{"occasion":"UNINSTALL","answer":"OPTED_OUT","previous":"CONSENTED"}}
 {"command":"aitools_uninstall","exit_code":0,"aitools_command_event":{"command":"UNINSTALL","stage":"FINISHED","outcome":"SUCCESS","interactive":false,"scope":"GLOBAL"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT","holdout_arm":"TREATMENT","interactive":false}}
 
@@ -44,7 +49,6 @@ Uninstalled 1 skill.
 >>> [CLI] jobs list
 
 >>> auto_install_outcome
-KEPT
 
 >>> cursor_skills
 databricks-test
@@ -57,19 +61,16 @@ SKILL.md
 my own skill
 
 >>> settled_version
-{"last_version":"1.30.0","installed_without_consent":true}
+{}
 
 === first run with the user's own skill under another name in an agent's skills directory: installs
 
 >>> [CLI] jobs list
-Installed Databricks AI tools for Cursor. Disable: databricks aitools auto-install disable
 
 >>> auto_install_outcome
-INSTALLED
 
 >>> cursor_skills
 databricks-team-conventions
-databricks-test
 
 >>> cat [TEST_TMP_DIR]/own-skill-home/.cursor/skills/databricks-team-conventions/SKILL.md
 my own skill

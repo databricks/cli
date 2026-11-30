@@ -77,9 +77,11 @@ func TestLoadStateOfEarlierVersions(t *testing.T) {
 			want: State{LastVersion: "1.27.0", OptedOut: true, ID: "machine"},
 		},
 		{
+			// accepted_version, the version whose question after a command
+			// was answered yes, is ignored.
 			name: "1.27 after a yes at the install prompt",
 			data: `{"last_version": "1.27.0", "accepted_version": "1.27.0", "installing": true, "id": "machine"}`,
-			want: State{LastVersion: "1.27.0", AcceptedVersion: "1.27.0", Installing: true, ID: "machine"},
+			want: State{LastVersion: "1.27.0", Installing: true, ID: "machine"},
 		},
 		{
 			name: "1.28 opted out during retries",
@@ -100,6 +102,16 @@ func TestLoadStateOfEarlierVersions(t *testing.T) {
 				want = ConsentOptedOut
 			}
 			assert.Equal(t, want, s.Consent())
+
+			// A write keeps only the fields this CLI knows.
+			_, err = SaveID(ctx, "other")
+			require.NoError(t, err)
+			data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
+			require.NoError(t, err)
+			assert.NotContains(t, string(data), "accepted_version")
+			s, err = Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, s)
 		})
 	}
 }
@@ -187,7 +199,6 @@ func TestGiveConsentIfUnknown(t *testing.T) {
 		want  State
 	}{
 		{"unknown", State{LastVersion: "1.2.3"}, State{LastVersion: "1.2.3", Consented: true}},
-		{"unknown after an install without consent", State{InstalledWithoutConsent: true}, State{Consented: true}},
 		{"given", State{Consented: true}, State{Consented: true}},
 		{"an opt-out stays", State{OptedOut: true}, State{OptedOut: true}},
 	} {
@@ -239,4 +250,94 @@ func TestEnvOptedOut(t *testing.T) {
 			assert.Equal(t, want, EnvOptedOut(env.Set(ctx, EnvVar, value)))
 		})
 	}
+}
+
+func TestMarkConsentAsked(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		data       string
+		wantMarked bool
+		want       State
+	}{
+		{name: "no state", wantMarked: true, want: State{ConsentAsked: true}},
+		{name: "never answered", data: `{"id": "machine", "last_version": "1.30.0"}`, wantMarked: true, want: State{LastVersion: "1.30.0", ConsentAsked: true, ID: "machine"}},
+		{name: "asked before", data: `{"id": "machine", "consent_asked": true}`, want: State{ConsentAsked: true, ID: "machine"}},
+		{name: "consented", data: `{"id": "machine", "consented": true}`, want: State{Consented: true, ID: "machine"}},
+		{name: "opted out", data: `{"id": "machine", "opted_out": true}`, want: State{OptedOut: true, ID: "machine"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			if tc.data != "" {
+				writeStateFile(t, home, tc.data)
+			}
+
+			marked, err := MarkConsentAsked(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantMarked, marked)
+			s, err := Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, s)
+		})
+	}
+}
+
+// A state file it cannot read may hold an opt-out, so it is kept.
+func TestMarkConsentAskedKeepsACorruptFile(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	writeStateFile(t, home, "not json")
+
+	marked, err := MarkConsentAsked(ctx)
+	assert.ErrorContains(t, err, "parse ")
+	assert.False(t, marked)
+	data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
+	require.NoError(t, err)
+	assert.Equal(t, "not json", string(data))
+}
+
+// The record of the question survives every change of the state that keeps
+// the rest of it, so it is never asked again.
+func TestConsentAskedSurvivesTheOtherChanges(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	_, err := MarkConsentAsked(ctx)
+	require.NoError(t, err)
+	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	for name, change := range map[string]func() error{
+		"SaveID":                 func() error { _, err := SaveID(ctx, "machine"); return err },
+		"Record":                 func() error { return Record(ctx, "1.30.0", 1, "machine", at) },
+		"StartAttempt":           func() error { _, err := StartAttempt(ctx, "1.30.0", 2, "machine", at); return err },
+		"MarkInstalling":         func() error { return MarkInstalling(ctx) },
+		"SaveInstallStateDigest": func() error { return SaveInstallStateDigest(ctx, "digest") },
+		"GiveConsentIfUnknown":   func() error { _, err := GiveConsentIfUnknown(ctx); return err },
+		"SetConsent":             func() error { _, err := SetConsent(ctx, ConsentOptedOut); return err },
+		"Decline": func() error {
+			t.Cleanup(ResetDeclined)
+			_, err := Decline(ctx)
+			return err
+		},
+	} {
+		require.NoError(t, change(), name)
+		s, err := Load(ctx)
+		require.NoError(t, err)
+		assert.True(t, s.ConsentAsked, "after %s", name)
+	}
+}
+
+// A CLI from before the question at login reads a file that records it, and
+// keeps reading an opt-out as one.
+func TestOlderCLIReadsTheRecordOfTheQuestion(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	_, err := MarkConsentAsked(ctx)
+	require.NoError(t, err)
+	_, err = SetConsent(ctx, ConsentOptedOut)
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"consent_asked": true`)
+	var s olderState
+	require.NoError(t, json.Unmarshal(data, &s))
+	assert.True(t, s.OptedOut)
 }

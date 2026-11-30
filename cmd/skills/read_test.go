@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -25,6 +27,28 @@ func TestWriteReadTextQuotesFileCommands(t *testing.T) {
 	err = writeReadText(&out, "windows", "guide-skill", []byte("# Guide\n"), []string{"references/my guide.md"})
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "  databricks skills read-file guide-skill \"references/my guide.md\"\n")
+}
+
+func TestWriteReadTextEndsFlagsBeforeLeadingHyphenFile(t *testing.T) {
+	var out bytes.Buffer
+	err := writeReadText(&out, "linux", "guide-skill", []byte("# Guide\n"), []string{"-notes.md", "references/ok.md"})
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "  databricks skills read-file -- guide-skill -notes.md\n  databricks skills read-file guide-skill references/ok.md\n")
+
+	out.Reset()
+	err = writeReadText(&out, "linux", "-guide-skill", []byte("# Guide\n"), []string{"references/ok.md"})
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "  databricks skills read-file -- -guide-skill references/ok.md\n")
+
+	out.Reset()
+	err = writeReadText(&out, "linux", "guide-skill", []byte("# Guide\n"), []string{"-my notes.md"})
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "  databricks skills read-file -- guide-skill '-my notes.md'\n")
+
+	out.Reset()
+	err = writeReadText(&out, "windows", "guide-skill", []byte("# Guide\n"), []string{"-my notes.md"})
+	require.NoError(t, err)
+	assert.Contains(t, out.String(), "  databricks skills read-file -- guide-skill \"-my notes.md\"\n")
 }
 
 func TestWriteReadTextPrintsPathWithoutCommandWhenItCannotBeQuoted(t *testing.T) {
@@ -104,4 +128,22 @@ func TestRunReadNamesReleaseWhenSkillHasNoSkillFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `skill "broken-skill" has no SKILL.md in this release`)
 	assert.Empty(t, stdout.String())
+}
+
+// With no skills folder set, `skills read` serves the bundled copy and says so,
+// without a fetch time.
+func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
+	cmd, stdout, stderr := newReadTestCmd(t)
+	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+
+	catalog, err := libskills.LocalCatalog(cmd.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, catalog.Skills)
+
+	require.NoError(t, newReadCmd().RunE(cmd, []string{catalog.Skills[0].Name}))
+
+	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.NotContains(t, stderr.String(), "fetched")
+	assert.NotEmpty(t, stdout.String())
 }
