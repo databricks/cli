@@ -181,7 +181,7 @@ config.compute.accelerator_type
 
 >>> [CLI] air run -h config.compute.num_accelerators
 config.compute.num_accelerators
-  Total number of GPUs to allocate. Must be a multiple of the per-node GPU count. Single-node types require exactly that count.
+  Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
 
   Supported num_accelerators by accelerator type:
     GPU_1xA10 - positive integers (1, 2, 3, ...)
@@ -232,7 +232,7 @@ config.code_source.root_path
 
 >>> [CLI] air run -h compute.num_accelerators
 config.compute.num_accelerators
-  Total number of GPUs to allocate. Must be a multiple of the per-node GPU count. Single-node types require exactly that count.
+  Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
 
   Supported num_accelerators by accelerator type:
     GPU_1xA10 - positive integers (1, 2, 3, ...)

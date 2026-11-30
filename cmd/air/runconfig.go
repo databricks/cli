@@ -877,6 +877,10 @@ func underlyingConfigStruct(t reflect.Type) reflect.Type {
 	return nil
 }
 
+func fieldUsesComputeOptions(path string) bool {
+	return path == "config.compute" || path == "config.compute.accelerator_type" || path == "config.compute.num_accelerators"
+}
+
 // renderConfigField writes a resolved field's documentation. An object lists its
 // immediate children; a leaf gets its type, required-ness, and description.
 func renderConfigField(w io.Writer, f configField, computeOptions []computeOption) {
@@ -885,7 +889,7 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 		fmt.Fprintf(w, "  %s\n", f.help)
 	}
 	showDocs := true
-	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type" || f.path == "config.compute.num_accelerators") && computeOptions != nil {
+	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
 		showDocs = len(computeOptions) == 0
 		heading := "Supported accelerator types:"
 		if f.path == "config.compute.num_accelerators" {
