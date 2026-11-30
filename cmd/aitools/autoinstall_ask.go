@@ -56,8 +56,9 @@ func loginAnswerOf(ctx context.Context) loginAnswer {
 // ends the CLI by it.
 //
 // profile is the profile that the login saved. A login whose question was
-// shown uploads its telemetry with it (see uploadsAtLogin): `auth login`
-// resolves no auth of its own, so its events would otherwise be dropped.
+// shown uploads its telemetry with it: `auth login` resolves no auth of its
+// own, so its events would otherwise be dropped. A login that asked nothing
+// sends nothing it did not send before.
 func AskAtLogin(cmd *cobra.Command, profile string) {
 	ctx := cmd.Context()
 	defer func() {
@@ -68,17 +69,8 @@ func AskAtLogin(cmd *cobra.Command, profile string) {
 	a := askAtLogin(ctx, skipsAutoInstall(cmd))
 	if a.asked {
 		cmd.SetContext(context.WithValue(ctx, loginAnswerKey{}, a))
-	}
-	if uploadsAtLogin(a) {
 		setLoginUploadConfig(ctx, profile)
 	}
-}
-
-// uploadsAtLogin reports whether the login whose question got a uploads its
-// telemetry with the profile it saved. Only a login that showed the question
-// does, so a login that asked nothing sends nothing it did not send before.
-func uploadsAtLogin(a loginAnswer) bool {
-	return a.asked
 }
 
 // setLoginUploadConfig makes the run upload its telemetry with profile, the
