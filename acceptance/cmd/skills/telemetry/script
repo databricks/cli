@@ -2,14 +2,10 @@
 export DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release
 unset DATABRICKS_CLI_DISABLE_TELEMETRY DATABRICKS_CLI_TELEMETRY_TIMEOUT
 
-# print_skills prints the skills events uploaded since its last call; print_requests.py clears them.
+# print_skills prints the skills events uploaded since its last call.
 print_skills() {
-    if [ -f "$OUT_REQUESTS" ]; then
-        print_requests.py --oneline //telemetry-ext | jq -c '.body.protoLogs[] | fromjson
-            | .entry.databricks_cli_log
-            | select(.skills_command_event != null)
-            | {calling_agent: .execution_context.calling_agent} + .skills_command_event'
-    fi
+    print_telemetry_events 'select(.skills_command_event != null)
+        | {calling_agent: .execution_context.calling_agent} + .skills_command_event'
 }
 
 title "skills list under a coding agent: the event and the calling agent are uploaded"

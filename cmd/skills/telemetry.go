@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"strings"
 
 	"github.com/databricks/cli/cmd/root"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 // recordRuns logs one SkillsCommandEvent per run of each command in the group, and resolves the upload's auth in the
@@ -79,19 +79,15 @@ func skillsEvent(command protos.SkillsCommand, rec *libskills.Record, err error)
 
 // releaseVersion returns v when it is <major>.<minor>.<patch> with no leading "v", as the proto requires, else "".
 func releaseVersion(v string) string {
-	parts := strings.Split(v, ".")
-	if len(parts) != 3 {
+	s := "v" + v
+	if semver.Canonical(s) != s || semver.Prerelease(s) != "" {
 		return ""
-	}
-	for _, p := range parts {
-		if p == "" || strings.Trim(p, "0123456789") != "" {
-			return ""
-		}
 	}
 	return v
 }
 
-// errorCategory classifies a failed run by its error kind. The error's text is never sent: it can carry a typed name.
+// errorCategory classifies a failed run by its error kind. A permission error comes first: an unreadable manifest
+// is also wrapped as unreachable. The error's text is never sent: it can carry a typed name.
 func errorCategory(err error) protos.SkillsErrorCategory {
 	_, syntax := errors.AsType[*json.SyntaxError](err)
 	_, typed := errors.AsType[*json.UnmarshalTypeError](err)
@@ -101,12 +97,12 @@ func errorCategory(err error) protos.SkillsErrorCategory {
 		return protos.SkillsErrorCategorySkillNotFound
 	case errors.Is(err, libskills.ErrUnknownFile):
 		return protos.SkillsErrorCategoryFileNotFound
+	case errors.Is(err, fs.ErrPermission):
+		return protos.SkillsErrorCategoryPermissionDenied
 	case errors.Is(err, libskills.ErrNoSource), errors.Is(err, libskills.ErrSourceUnreachable):
 		return protos.SkillsErrorCategorySourceUnavailable
 	case errors.Is(err, libskills.ErrUnsafeManifestPath), errors.Is(err, libskills.ErrManifestTooLarge), syntax, typed:
 		return protos.SkillsErrorCategoryCatalogInvalid
-	case errors.Is(err, fs.ErrPermission):
-		return protos.SkillsErrorCategoryPermissionDenied
 	case pathErr:
 		return protos.SkillsErrorCategoryFilesystem
 	}
