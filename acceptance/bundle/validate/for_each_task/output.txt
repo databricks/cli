@@ -20,8 +20,6 @@ Workspace:
 
 Found 2 errors
 
-Exit code: 1
-
 >>> [CLI] bundle validate -t retry_fields
 Warning: min_retry_interval_millis has no effect on a for_each_task parent task
   at resources.jobs.test_job.tasks[0].min_retry_interval_millis
