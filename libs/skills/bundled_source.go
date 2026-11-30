@@ -52,8 +52,8 @@ func NewBundledSource() Source {
 	return newBundledSource(bundledFS)
 }
 
-// newBundledSource serves a snapshot rooted at fsys. Tests pass a fixture
-// release here, so they do not swap the package variable.
+// newBundledSource serves a snapshot rooted at fsys. NewBundledSource passes
+// the package variable here; tests replace that through SetBundledFSForTest.
 func newBundledSource(fsys fs.FS) Source {
 	return &bundledSource{src: NewFSSource(fsys, BundledLabel)}
 }
@@ -83,4 +83,12 @@ func (s *bundledSource) ReadFile(ctx context.Context, skill, file string) ([]byt
 		return nil, err
 	}
 	return s.src.ReadFile(ctx, skill, file)
+}
+
+// FileSize forwards to the snapshot, so list-files reports sizes for it too.
+func (s *bundledSource) FileSize(ctx context.Context, skill, file string) (int64, error) {
+	if _, err := s.Catalog(ctx); err != nil {
+		return 0, err
+	}
+	return s.src.(FileSizer).FileSize(ctx, skill, file)
 }

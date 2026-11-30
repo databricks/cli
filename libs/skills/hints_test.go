@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -62,4 +63,19 @@ func TestWriteGroupHintRunsLeadingHyphenSkillAsPrinted(t *testing.T) {
 	fs := pflag.NewFlagSet("read", pflag.ContinueOnError)
 	require.NoError(t, fs.Parse(args))
 	assert.Equal(t, []string{"-foo"}, fs.Args())
+}
+
+// With the preview unset, a non-empty bundled copy must not produce a footer,
+// even when hints are forced on.
+func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	require.NoError(t, os.Unsetenv("DATABRICKS_SKILLS_PREVIEW"))
+
+	assert.Nil(t, GroupSkills(ctx, "jobs"))
+	var buf bytes.Buffer
+	WriteGroupHint(ctx, &buf, "jobs")
+	assert.Empty(t, buf.String())
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,7 @@ import (
 )
 
 func TestResolveWithoutDirAndEmptyBundledCopy(t *testing.T) {
+	t.Cleanup(SetBundledFSForTest(fstest.MapFS{}))
 	src, err := Resolve(env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", ""))
 	assert.ErrorIs(t, err, ErrNoSource)
 	assert.Nil(t, src)
@@ -30,6 +32,7 @@ func TestResolveWithDir(t *testing.T) {
 }
 
 func TestLocalCatalogWithoutDirAndEmptyBundledCopy(t *testing.T) {
+	t.Cleanup(SetBundledFSForTest(fstest.MapFS{}))
 	catalog, err := LocalCatalog(env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", ""))
 	assert.NoError(t, err)
 	assert.Nil(t, catalog)

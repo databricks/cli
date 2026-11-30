@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -220,8 +221,15 @@ func TestRunListStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 }
 
 func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
-	catalog := &libskills.Catalog{Label: "bundled", Version: "1.2.3", Stale: true}
-	assert.Equal(t, "Skills come from bundled (release 1.2.3). The source could not be refreshed, so the list may be out of date.",
+	catalog := &libskills.Catalog{Label: "cached", Version: "1.2.3", Stale: true}
+	assert.Equal(t, "Skills come from cached (release 1.2.3). The source could not be refreshed, so the list may be out of date.",
+		provenanceLine(catalog))
+}
+
+// The bundled copy was never refreshed, so its line must not say a refresh failed.
+func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
+	catalog := &libskills.Catalog{Label: libskills.BundledLabel, Version: "1.2.3", Stale: true}
+	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The skills may be out of date.",
 		provenanceLine(catalog))
 }
 
@@ -249,6 +257,7 @@ func TestListServesBundledCopyWithoutFetchTime(t *testing.T) {
 
 // With an empty bundled copy, `skills list` has no source, as before.
 func TestListWithoutSourceFails(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(fstest.MapFS{}))
 	cmd, _, _ := listTestCmd(t, flags.OutputText)
 	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
 

@@ -81,6 +81,10 @@ func visibleSkills(all []libskills.Skill, experimental bool) []libskills.Skill {
 // fetch time, so the line leaves it out rather than print the zero time.
 func provenanceLine(catalog *libskills.Catalog) string {
 	label := filepath.ToSlash(catalog.Label)
+	// No refresh was tried for the bundled copy, so it must not claim one failed.
+	if catalog.Label == libskills.BundledLabel {
+		return fmt.Sprintf("Skills come from %s (release %s). The skills may be out of date.", label, catalog.Version)
+	}
 	if catalog.FetchedAt.IsZero() {
 		return fmt.Sprintf("Skills come from %s (release %s). The source could not be refreshed, so the list may be out of date.",
 			label, catalog.Version)
