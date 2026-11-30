@@ -116,7 +116,7 @@ func TestRunReadStaleCatalogWritesProvenanceToStderr(t *testing.T) {
 func TestRunReadBundledCatalogOmitsFetchTime(t *testing.T) {
 	src := fakeSource{
 		catalog: &libskills.Catalog{
-			Label:   "bundled",
+			Label:   libskills.BundledLabel,
 			Version: "1.2.3",
 			Stale:   true,
 			Skills: []libskills.Skill{
@@ -130,7 +130,7 @@ func TestRunReadBundledCatalogOmitsFetchTime(t *testing.T) {
 	require.NoError(t, runRead(cmd, src, "demo-skill"))
 
 	assert.Equal(t, "# Demo\n", stdout.String())
-	assert.Equal(t, "Skills come from bundled (release 1.2.3). The source could not be refreshed, so the skills may be out of date.\n",
+	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The source could not be refreshed, so the skills may be out of date.\n",
 		stderr.String())
 }
 
