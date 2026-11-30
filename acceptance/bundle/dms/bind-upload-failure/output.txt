@@ -89,7 +89,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/complete 429 0 1000
 
->>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=800 [CLI] bundle deployment bind completion_throttled [JOB_ID] --auto-approve
+>>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=500 [CLI] bundle deployment bind completion_throttled [JOB_ID] --auto-approve
 Warn: Failed to complete deployment history version: Fault injected by test.
 Successfully bound job with an id '[JOB_ID]'
 Run 'bundle deploy' to deploy changes to your workspace
