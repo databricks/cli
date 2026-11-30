@@ -33,3 +33,19 @@ rm -rf .databricks
 title "Remote state no longer contains the unbound resource"
 trace $CLI bundle summary -o json | jq '.resources.jobs | map_values(.id // null)'
 rm -f "$OUT_REQUESTS"
+
+# A persistent 429 would otherwise keep the client retrying for 15 minutes. The client waits
+# 1-2s before its second attempt and 3s+ before its third, so this budget allows exactly two.
+title "A throttled service costs the bind only its history budget, and records nothing"
+trace fault.py "GET /api/2.0/bundle/deployments/*" 429 0 1000
+trace DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 $CLI bundle deployment bind history_throttled "$job_id" --auto-approve
+trace fault.py "GET /api/2.0/bundle/deployments/*" 429 0 0
+trace print_requests.py --dms --get //bundle/deployments --oneline
+rm -f "$OUT_REQUESTS"
+
+title "A throttled completion costs the bind only its history budget"
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/complete" 429 0 1000
+trace DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=800 $CLI bundle deployment bind completion_throttled "$job_id" --auto-approve
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/complete" 429 0 0
+trace print_requests.py --dms //versions --oneline
+rm -f "$OUT_REQUESTS"

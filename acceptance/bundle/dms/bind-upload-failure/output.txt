@@ -19,7 +19,9 @@ API message: Fault injected by test.
 
 >>> [CLI] bundle summary -o json
 {
+  "completion_throttled": null,
   "history_failed": null,
+  "history_throttled": null,
   "kept": "[JOB_ID]",
   "upload_failed": null
 }
@@ -40,7 +42,9 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle summary -o json
 {
+  "completion_throttled": null,
   "history_failed": "[JOB_ID]",
+  "history_throttled": null,
   "kept": "[JOB_ID]",
   "upload_failed": null
 }
@@ -59,7 +63,40 @@ Warn: Failed to record deployment history for unbind: recording operation for re
 
 >>> [CLI] bundle summary -o json
 {
+  "completion_throttled": null,
   "history_failed": "[JOB_ID]",
+  "history_throttled": null,
   "kept": null,
   "upload_failed": null
 }
+
+=== A throttled service costs the bind only its history budget, and records nothing
+
+>>> fault.py GET /api/2.0/bundle/deployments/* 429 0 1000
+
+>>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 [CLI] bundle deployment bind history_throttled [JOB_ID] --auto-approve
+Warn: Failed to record deployment history for bind: Fault injected by test.
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> fault.py GET /api/2.0/bundle/deployments/* 429 0 0
+
+>>> print_requests.py --dms --get //bundle/deployments --oneline
+{"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
+{"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
+
+=== A throttled completion costs the bind only its history budget
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/complete 429 0 1000
+
+>>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=800 [CLI] bundle deployment bind completion_throttled [JOB_ID] --auto-approve
+Warn: Failed to complete deployment history version: Fault injected by test.
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/complete 429 0 0
+
+>>> print_requests.py --dms //versions --oneline
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions", "q": {"version_id": "9"}, "body": {"cli_version": "[CLI_VERSION]", "operations": [{"action_type": "OPERATION_ACTION_TYPE_UPDATE", "resource_key": "jobs.completion_throttled"}], "previous_version_id": "6", "version_type": "VERSION_TYPE_DEPLOY"}}
+{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/9/operations/jobs.completion_throttled", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[JOB_ID]", "sequence_id": 0, "state": "{\"state\":{\"deployment\":{\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-bind-upload-failure-[UNIQUE_NAME]/default/state/metadata.json\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"completion_throttled\",\"queue\":{\"enabled\":true}}}", "status": "OPERATION_STATUS_SUCCEEDED"}}
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/9/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}

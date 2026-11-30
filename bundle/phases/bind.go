@@ -149,6 +149,8 @@ func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bind
 	if success {
 		reason = bundledeployments.VersionCompleteVersionCompleteSuccess
 	}
+	ctx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
 	_, err := b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
 		Name:             history.name,
 		CompletionReason: reason,
@@ -254,7 +256,10 @@ func recordBindHistory(ctx context.Context, b *bundle.Bundle, resourceKey string
 // createBindingVersion claims a history version for the staged binding operations.
 func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, staged []bundledeployments.StagedOperation) (*bindingHistory, error) {
 	w := b.WorkspaceClient(ctx)
-	deploymentID, current, err := dms.FetchDeployment(ctx, w, b.Config.Workspace.StatePath)
+	// The buffer below keeps the unbounded ctx: it has its own drain budget and heartbeat.
+	stepCtx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
+	deploymentID, current, err := dms.FetchDeployment(stepCtx, w, b.Config.Workspace.StatePath)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +273,7 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	}
 	// Deploy owns existing metadata; binding does not publish pending config changes.
 	if current == nil {
-		deploymentID, err = createDeployment(ctx, b, deploymentMetadataForBind(b))
+		deploymentID, err = createDeployment(stepCtx, b, deploymentMetadataForBind(b))
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +281,7 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	// The bind already bumped the serial, so that is this version's number unless the service is
 	// further ahead; it never falls behind either counter.
 	versionID := max(next, serial)
-	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
+	version, err := createHistoryVersion(stepCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
 	if err != nil {
 		return nil, err
 	}
