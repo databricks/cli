@@ -481,7 +481,19 @@ func TestWithinReturnsPanicAsError(t *testing.T) {
 	var running atomic.Int32
 	_, err := within(t.Context(), &running, func() (int, error) { panic("boom") })
 	assert.EqualError(t, err, "panic: boom")
-	assert.Eventually(t, func() bool { return running.Load() == 0 }, time.Second, time.Millisecond)
+	assert.Zero(t, running.Load())
+}
+
+// TestWithinStopsCountingBeforeReturning checks that within no longer counts a goroutine that returned its result, so
+// that an Upload right after a finished one is not skipped as if the first were still running. The race is short, so
+// the test repeats it often enough to fail without the fix on nearly every run, with or without -race.
+func TestWithinStopsCountingBeforeReturning(t *testing.T) {
+	var running atomic.Int32
+	for range 1000000 {
+		_, err := within(t.Context(), &running, func() (int, error) { return 0, nil })
+		require.NoError(t, err)
+		require.Zero(t, running.Load())
+	}
 }
 
 func TestNotSent(t *testing.T) {
