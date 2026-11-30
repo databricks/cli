@@ -140,7 +140,7 @@ func TestReleaseSourceCallerCancelIsNotUnreachable(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrSourceUnreachable)
 }
 
-func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
+func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
 	prev := releaseTimeout
 	releaseTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { releaseTimeout = prev })

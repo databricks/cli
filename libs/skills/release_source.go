@@ -22,7 +22,7 @@ var releaseTimeout = 5 * time.Second
 type releaseSource struct{}
 
 // NewReleaseSource returns a Source over the published skills release: the
-// release GetSkillsRef resolves, read from GetSkillsBaseURL. Each call reads
+// release ResolveRelease resolves, read from GetSkillsBaseURL. Each call reads
 // the release again. A release that cannot be reached, by a timeout, a refused
 // connection or a server error, fails with ErrSourceUnreachable.
 func NewReleaseSource() Source {

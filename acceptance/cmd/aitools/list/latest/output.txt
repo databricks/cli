@@ -33,3 +33,7 @@
   "method": "GET",
   "path": "/v0.2.33/manifest.json"
 }
+{
+  "method": "GET",
+  "path": "/v0.2.33/manifest.json"
+}

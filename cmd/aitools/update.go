@@ -123,10 +123,11 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	src := &installer.GitHubManifestSource{}
 	skills := splitAndTrim(f.skills)
 
-	// The plugin version recorded on update tracks the skills release.
-	// Tolerate a resolution error (skip plugin updates, still do skills). When
-	// only the latest release could not be resolved, the plugins still update
-	// from the agent's marketplace, and their records say "version unknown".
+	// The plugin version recorded on update tracks the skills release. When the
+	// latest release cannot be resolved, the plugins still update from the
+	// agent's marketplace and keep the version their records hold. refErr is
+	// set only when no release can be named at all; plugin updates are then
+	// skipped and the skills are still reconciled.
 	rel, refErr := updateResolveReleaseFn(ctx)
 	ref := rel.Ref
 	if rel.LookupErr != nil {

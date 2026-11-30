@@ -7,10 +7,9 @@ import (
 )
 
 // agentSkillsFallbackVersion is the skills release that was the latest when the
-// binary was built. Release builds set it with -ldflags -X from the version the
-// skills repository publishes (see .goreleaser.yaml and the release-build
-// workflow). It is empty in development builds and when the lookup failed at
-// build time.
+// binary was built. Release builds can set it with -ldflags -X from the version
+// the skills repository publishes. It is empty in development builds and when
+// the release build did not set it.
 var agentSkillsFallbackVersion string
 
 // AgentSkillsFallbackVersion is the skills release that was the latest when the

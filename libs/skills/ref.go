@@ -23,11 +23,13 @@ const (
 	RepoOwner = "databricks"
 	RepoName  = "databricks-agent-skills"
 
-	// latestReleasePointer is the file, on the skills repo's main branch, that
-	// its release workflow writes with the version it just released. It is read
-	// from GetSkillsBaseURL, the host that serves the skill files, instead of
-	// the GitHub REST API: the API limits unauthenticated requests per IP, and
-	// shared CI runners exhaust the limit (HTTP 403).
+	// latestReleasePointer is the file, on the skills repo's main branch, in
+	// which its release workflow records the version it releases. The workflow
+	// commits it before it pushes the tag, so it can name a release that has no
+	// tag yet; the lookup checks the tag. It is read from GetSkillsBaseURL, the
+	// host that serves the skill files, instead of the GitHub REST API: the API
+	// limits unauthenticated requests per IP, and shared CI runners exhaust the
+	// limit (HTTP 403).
 	latestReleasePointer = "main/metaplugin/version.meta.json"
 )
 
@@ -63,8 +65,9 @@ type Release struct {
 	// branch or commit that DATABRICKS_SKILLS_REF names.
 	Ref string
 	// Pinned reports whether Ref was chosen explicitly, by DATABRICKS_SKILLS_REF
-	// or by a compatibility manifest entry that does not track latest. A pinned
-	// release is installed even when it is older than the installed one.
+	// or by a compatibility manifest entry that does not track latest. A release
+	// pinned by DATABRICKS_SKILLS_REF is installed even when it is older than
+	// the installed one.
 	Pinned bool
 	// LookupErr is set when the CLI tracks the latest release but could not
 	// resolve it. Ref is then the fallback: the newest of the compatibility
@@ -102,7 +105,18 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 		sel = clicompat.AgentSkills{TrackLatest: true}
 	}
 	if !sel.TrackLatest {
-		return Release{Ref: "v" + sel.Version, Pinned: true}, nil
+		pin := "v" + sel.Version
+		// A compatibility pin older than the installed release keeps the
+		// installed one. CLIs up to 1.28.0 share the manifest cache and drop
+		// use_latest when they rewrite it, so a pin there can be the fallback
+		// of a range that tracks latest, and following it would downgrade the
+		// skills each time an older CLI refreshes the cache. Downgrading on
+		// purpose takes DATABRICKS_SKILLS_REF.
+		if semver.IsValid(installedRef) && semver.Compare(pin, installedRef) < 0 {
+			log.Debugf(ctx, "keeping the installed skills %s, which are newer than the compatibility pin %s", installedRef, pin)
+			return Release{Ref: installedRef}, nil
+		}
+		return Release{Ref: pin, Pinned: true}, nil
 	}
 	ref, lookupErr := LatestSkillsReleaseRefFn(ctx)
 	if lookupErr == nil {
@@ -163,7 +177,32 @@ func FetchLatestSkillsReleaseRef(ctx context.Context) (string, error) {
 	if !semver.IsValid(tag) {
 		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has invalid version %q", payload.CurrentVersion)}
 	}
+	if err := checkReleasePublished(ctx, tag); err != nil {
+		return "", err
+	}
 	return tag, nil
+}
+
+// checkReleasePublished reports, as a failed release lookup, a release whose
+// manifest the skills host does not serve. The version file runs ahead of the
+// tags while a release is being cut, and stays ahead when its tag push fails,
+// so the release it names is used only once its tag exists.
+func checkReleasePublished(ctx context.Context, tag string) error {
+	url := GetSkillsBaseURL(ctx) + "/" + tag + "/" + manifestFile
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	resp, err := HTTPClient().Do(req)
+	if err != nil {
+		return &FetchError{Stage: FetchStageRelease, Err: err}
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxFetchBodySize))
+	if resp.StatusCode != http.StatusOK {
+		return NewHTTPFetchError(FetchStageRelease, resp, fmt.Errorf("latest skills release %s is not published (HTTP %d)", tag, resp.StatusCode))
+	}
+	return nil
 }
 
 // GetSkillsBaseURL returns the manifest and skill fetch base URL.

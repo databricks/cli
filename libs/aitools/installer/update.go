@@ -567,9 +567,14 @@ func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpd
 		// version is unknown, unless the record already holds this release: the
 		// local copy can only have moved forward since the refresh that wrote it.
 		// Warn only when the version is cleared, as install does.
-		if refreshErr == nil || rec.Version == version {
+		switch {
+		case version == "":
+			// The latest release could not be resolved, so the record keeps
+			// the version it holds rather than turn unknown, which would read
+			// as a change.
+		case refreshErr == nil || rec.Version == version:
 			rec.Version = version
-		} else {
+		default:
 			warnLocalMarketplaceCopy(ctx, agent, recordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
 			rec.Version = ""
 		}

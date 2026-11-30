@@ -47,7 +47,8 @@ print_telemetry > /dev/null
 gate true 0.3.0
 
 title "upgrade to 1.33.0 pinned to 0.3.0 over an explicit 0.4.0 install: no downgrade, nothing printed, not retried"
-trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.33.0 $CLI jobs list
+# The host that served the installed 0.4.0 still serves it.
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.33.0 DATABRICKS_SKILLS_BASE_URL=$DATABRICKS_HOST/newer $CLI jobs list
 trace print_telemetry
 trace cursor_skills
 trace skill_file databricks-kept

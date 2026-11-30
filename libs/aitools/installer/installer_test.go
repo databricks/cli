@@ -829,9 +829,14 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 		envPin       bool
 		compatPin    bool
 		wantErr      bool
+		// keepInstalled marks a selection that keeps the installed release.
+		keepInstalled bool
 	}{
 		{name: "environment pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, envPin: true},
-		{name: "compatibility pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true},
+		// An older CLI on the machine can rewrite the shared cache without
+		// use_latest, so an older compatibility pin must not downgrade.
+		{name: "older compatibility pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true, keepInstalled: true},
+		{name: "newer compatibility pin", installedRef: testSkillsRef, selectedRef: "v9.9.8", compatPin: true},
 		{name: "latest after branch", installedRef: "main", selectedRef: "v9.9.9"},
 		{name: "older latest release", installedRef: "v9.9.8", selectedRef: testSkillsRef, wantErr: true},
 	} {
@@ -867,10 +872,13 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 			}
 			state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
 			require.NoError(t, err)
-			if tc.wantErr {
+			switch {
+			case tc.wantErr:
 				assert.Equal(t, tc.installedRef, state.Release)
 				assert.Equal(t, version, state.Skills["databricks-sql"])
-			} else {
+			case tc.keepInstalled:
+				assert.Equal(t, tc.installedRef, state.Release)
+			default:
 				assert.Equal(t, tc.selectedRef, state.Release)
 				assert.Equal(t, "0.1.0", state.Skills["databricks-sql"])
 			}
@@ -1888,20 +1896,45 @@ func withCachedCompatLatest(t *testing.T, fallback string) {
 }
 
 func TestFetchLatestSkillsReleaseRef(t *testing.T) {
-	var gotPath string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(`{"current_version": "0.2.57", "next_version": "0.2.58"}`))
-	}))
-	t.Cleanup(server.Close)
-	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+	for _, tc := range []struct {
+		name      string
+		published bool
+	}{
+		{name: "published release", published: true},
+		// The version file runs ahead of the tags while a release is cut.
+		{name: "release without a tag yet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				switch {
+				case r.URL.Path == "/main/metaplugin/version.meta.json":
+					_, _ = w.Write([]byte(`{"current_version": "0.2.57", "next_version": "0.2.58"}`))
+				case tc.published:
+					_, _ = w.Write([]byte(`{}`))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
 
-	ref, err := skills.FetchLatestSkillsReleaseRef(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "v0.2.57", ref)
-	// The version file the skills release workflow writes, read from the host
-	// that serves the skill files rather than the rate-limited GitHub API.
-	assert.Equal(t, "/main/metaplugin/version.meta.json", gotPath)
+			ref, err := skills.FetchLatestSkillsReleaseRef(t.Context())
+			// The version file the skills release workflow writes, read from
+			// the host that serves the skill files rather than the
+			// rate-limited GitHub API, then the release's manifest.
+			assert.Equal(t, []string{"/main/metaplugin/version.meta.json", "/v0.2.57/manifest.json"}, paths)
+			if tc.published {
+				require.NoError(t, err)
+				assert.Equal(t, "v0.2.57", ref)
+				return
+			}
+			ferr, ok := errors.AsType[*FetchError](err)
+			require.True(t, ok, "want *FetchError, got %T", err)
+			assert.Equal(t, FetchStageRelease, ferr.Stage, "an untagged release is a failed lookup, so the fallback runs")
+		})
+	}
 }
 
 func TestFetchLatestSkillsReleaseRefRateLimited(t *testing.T) {
