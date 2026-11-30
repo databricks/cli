@@ -21,7 +21,7 @@ import (
 
 // fillSnapshot replaces dir with the files of the skills release ref, or of the
 // latest release when ref is empty, and returns the release it bundled. The
-// manifest paths are checked with skills.CheckManifestPaths before anything is
+// manifest paths are checked with skills.CheckManifest before anything is
 // written. Any failed download or check leaves dir as it was, so a release
 // build cannot ship a partial snapshot. A non-empty token authenticates the latest-release lookup.
 func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
@@ -104,7 +104,9 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 // checkEmbeddable fails when go:embed would leave out part of the staged tree.
 // The compiler silently skips a directory that holds a go.mod and any name that
 // is not a valid module file path or is a version-control folder, so the binary
-// would list files in its catalog that it does not contain.
+// would list files in its catalog that it does not contain. A directory named
+// go.mod counts too, because go:embed only stats dir/go.mod. The rules come from
+// resolveEmbed and isBadEmbedName in cmd/go/internal/load/pkg.go.
 func checkEmbeddable(root string) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -126,7 +128,7 @@ func checkEmbeddable(root string) error {
 		if err := module.CheckFilePath(rel); err != nil {
 			return fmt.Errorf("skills release file %q cannot be embedded: %w", rel, err)
 		}
-		if !d.IsDir() && name == "go.mod" {
+		if name == "go.mod" {
 			return fmt.Errorf("skills release file %q cannot be embedded: go:embed skips a directory that contains go.mod", rel)
 		}
 		return nil
@@ -139,7 +141,7 @@ func checkEmbeddable(root string) error {
 func releaseFiles(m *skills.Manifest) []string {
 	var files []string
 	if m.CatalogRules != "" {
-		files = append(files, path.Clean(m.CatalogRules))
+		files = append(files, m.CatalogRules)
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
 		meta := m.Skills[name]

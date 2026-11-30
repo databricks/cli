@@ -299,6 +299,7 @@ func TestFillSnapshotRefusesFilesGoEmbedWouldDrop(t *testing.T) {
 	cases := map[string][2]string{
 		"go.mod":         {"examples/go.mod", "go.mod"},
 		"root go.mod":    {"go.mod", "go.mod"},
+		"go.mod folder":  {"references/go.mod/readme.md", "go.mod"},
 		"vcs folder":     {"refs/.git/config", ".git"},
 		"bad characters": {"refs/a;b.md", "a;b.md"}, // not ":", which Windows reads as an alternate data stream
 	}

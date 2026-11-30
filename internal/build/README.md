@@ -99,3 +99,7 @@ The embedded fallback for skills lives in `libs/skills/snapshot`. Only its empty
 ## Trust model
 
 The live manifest is fetched over HTTPS from GitHub (`raw.githubusercontent.com`). The trust boundary is: TLS certificate validation + GitHub's access controls + write access to the `main` branch of `databricks/cli`. A compromised manifest can steer clients to existing published tags (AppKit or skills), and through `auto_install` make them install those published skills and plugins without a command from the user; it cannot inject arbitrary code. The CLI binary always ships an embedded fallback manifest that limits exposure to cache-TTL windows (1 hour). The local cache (`~/.cache/databricks/compat-manifest.json`) is trust-on-disk: an attacker with user-level write access to the cache directory could swap in a malicious manifest pointing to different tags. Release binaries also embed the latest external skills release as a fallback snapshot, fetched over HTTPS at build time; dev builds and main CI keep an empty placeholder.
+
+## Bundled skills snapshot
+
+A release build fills `libs/skills/snapshot` from the latest skills release through the `before` hook in `.goreleaser.yaml`. The fill rewrites a tracked file and adds untracked ones, so a filled release binary records `vcs.modified=true` in its build info (`go version -m`). The CLI does not read this field, but SBOM and provenance tools can show it.
