@@ -43,8 +43,7 @@ func TestRunAgentCmdTimeoutStopsDescendants(t *testing.T) {
 	// macOS, which then holds the pipes for the whole grace period.
 	ready := filepath.Join(t.TempDir(), "ready")
 	ctx := &expiringContext{Context: t.Context(), done: make(chan struct{})}
-	var expire sync.Once
-	expireDeadline := func() { expire.Do(func() { close(ctx.done) }) }
+	expireDeadline := sync.OnceFunc(func() { close(ctx.done) })
 	// Stop the command and its children if the test fails before the deadline.
 	t.Cleanup(expireDeadline)
 	// $1 is the ready file. wait is a builtin: the shell forks nothing after
