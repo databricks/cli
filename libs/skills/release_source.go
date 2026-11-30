@@ -78,12 +78,15 @@ func openRelease(ctx context.Context) (Source, string, error) {
 	}, releaseVersion(ref), nil
 }
 
-// releaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag. Any
-// other ref, such as a branch named vendor-fix or v2, is returned as given. This
-// differs on purpose from the installer's display helper, which strips every
-// leading "v" and is not gated.
+// releaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag,
+// including one with +build metadata. Any other ref, such as a branch named
+// vendor-fix or v2, is returned as given. This differs on purpose from the
+// installer's display helper, which strips one leading "v" from any ref, so
+// vendor-fix would become endor-fix.
 func releaseVersion(ref string) string {
-	if semver.Canonical(ref) == ref {
+	// semver.Canonical drops build metadata, so compare without it.
+	base, _, _ := strings.Cut(ref, "+")
+	if semver.Canonical(base) == base {
 		return strings.TrimPrefix(ref, "v")
 	}
 	return ref
