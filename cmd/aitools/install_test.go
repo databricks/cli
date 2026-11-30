@@ -2517,9 +2517,13 @@ func TestInstallStoresTheConsent(t *testing.T) {
 		// failSkills makes the skills install fail, so no agent is set up.
 		failSkills bool
 		want       autoinstall.Consent
+		// wantEvent is set when the run logs the consent event: only a run
+		// that stores the consent does.
+		wantEvent bool
 	}{
-		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven},
+		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven, wantEvent: true},
 		{name: "an opt-out stays", consent: autoinstall.ConsentOptedOut, args: []string{"--scope=global"}, want: autoinstall.ConsentOptedOut},
+		{name: "a consent stays", consent: autoinstall.ConsentGiven, args: []string{"--scope=global"}, want: autoinstall.ConsentGiven},
 		{name: "project install", args: []string{"--scope=project"}, want: autoinstall.ConsentUnknown},
 		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: autoinstall.ConsentUnknown},
 	}
@@ -2545,6 +2549,11 @@ func TestInstallStoresTheConsent(t *testing.T) {
 			state, err := autoinstall.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, state.Consent())
+			var want []protos.DatabricksCliLog
+			if tc.wantEvent {
+				want = append(want, consentEvent(protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
+			}
+			assert.Equal(t, want, consentEvents(ctx))
 		})
 	}
 }

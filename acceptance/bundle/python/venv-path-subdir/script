@@ -1,0 +1,10 @@
+uv venv -q .venv
+uv pip install -q --python .venv "$(cat requirements-latest.txt)"
+
+title "from the bundle root"
+trace $CLI bundle summary
+
+title "from a subdirectory"
+musterr trace withdir src $CLI bundle summary
+
+rm -fr .databricks __pycache__ .venv

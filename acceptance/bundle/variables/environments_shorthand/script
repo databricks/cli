@@ -1,0 +1,1 @@
+trace $CLI bundle validate -o json -t dev | jq -c '.variables | map_values(.value)'
