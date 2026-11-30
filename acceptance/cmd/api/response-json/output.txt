@@ -1,0 +1,72 @@
+
+=== Empty response body renders null
+
+>>> [CLI] api get /api/2.0/test/empty
+null
+
+=== A trailing newline in the body does not add a blank line
+
+>>> [CLI] api get /api/2.0/test/trailing
+{
+  "ok": true
+}
+
+=== JSON object
+
+>>> [CLI] api get /api/2.0/test/echo
+{
+  "ok": true
+}
+
+=== JSON object with -o text
+
+>>> [CLI] api get /api/2.0/test/echo -o text
+{
+  "ok": true
+}
+
+=== JSON array
+
+>>> [CLI] api get /api/2.0/test/array
+[
+  {
+    "id": 1
+  },
+  {
+    "id": 2
+  }
+]
+
+=== JSON string
+
+>>> [CLI] api get /api/2.0/test/string
+"hello"
+
+=== JSON number
+
+>>> [CLI] api get /api/2.0/test/number
+42
+
+=== JSON null
+
+>>> [CLI] api get /api/2.0/test/null
+null
+
+=== 201 with a body
+
+>>> [CLI] api get /api/2.0/test/created
+{
+  "id": 1
+}
+
+=== 204 without a body renders null
+
+>>> [CLI] api get /api/2.0/test/nocontent
+null
+
+=== JSON body with a text/plain content type is rendered
+
+>>> [CLI] api get /api/2.0/test/json-as-text
+{
+  "ok": true
+}
