@@ -16,7 +16,6 @@
 # To run this outside the acceptance harness (against a real workspace), stub the
 # harness-provided helpers, then `bash` this file:
 #   export CLI=databricks UNIQUE_NAME=$(date +%s)
-#   errcode() { "$@" || echo "Exit code: $?"; }
 #   title()   { printf '\n=== %s\n' "$*"; }
 
 pid="factcheck-clear-${UNIQUE_NAME}"
@@ -33,7 +32,7 @@ trap cleanup EXIT
 # update KIND NAME MASK BODY: send one update, report only whether it was accepted.
 update() {
     echo "update-$1 update_mask=$3 body=$4"
-    errcode $CLI postgres update-$1 "$2" "$3" --json "$4" > /dev/null
+    $CLI postgres update-$1 "$2" "$3" --json "$4" > /dev/null || >&2 printf '\nExit code: %s\n' $?
 }
 
 $CLI postgres create-project "$pid" --json '{"spec":{"display_name":"factcheck","pg_version":16}}' &> LOG.create
