@@ -1,6 +1,7 @@
 package configsync
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,9 +10,9 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/palantir/pkg/yamlpatch/yamlpatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestApplyChangesToYAML_PreserveFormatting(t *testing.T) {
@@ -257,6 +258,58 @@ next: value
 `),
 		},
 		{
+			name:     "tab lines ending a block scalar",
+			input:    "key: |\n  line1\n      \n  \t\n\n  \nnext: value\n",
+			expected: "key: |\n  line1\n\n  \t\n# __YAMLPATCH_BLANK_LINE__\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "tab line before the first content line",
+			input:    "key: |\n  \t\n  line1\nnext: value\n",
+			expected: "key: |\n\n  line1\nnext: value\n",
+		},
+		{
+			name:     "folded block scalar empties tab lines",
+			input:    "key: >+\n  line1\n  \t\n  line2\n\nnext: value\n",
+			expected: "key: >+\n  line1\n\n  line2\n\nnext: value\n",
+		},
+		{
+			name: "keep chomping keeps trailing blanks",
+			input: nl(`
+key: |+
+  line1
+
+next: value
+`),
+			expected: nl(`
+key: |+
+  line1
+
+next: value
+`),
+		},
+		{
+			name: "block scalar under a list item key",
+			input: nl(`
+- key: |+
+    line1
+  other: value
+
+- next: value
+`),
+			expected: nl(`
+- key: |+
+    line1
+  other: value
+# __YAMLPATCH_BLANK_LINE__
+- next: value
+`),
+		},
+		{
+			name:     "keep chomping under a list item key",
+			input:    "- key: >+\n    line1\n\n  other: value\n- empty: |+\n\n  other: value\n",
+			expected: "- key: >+\n    line1\n\n  other: value\n- empty: |+\n\n  other: value\n",
+		},
+		{
 			name: "trailing blank line",
 			input: `key: value
 
@@ -334,7 +387,7 @@ key2: value2
 `),
 		},
 		{
-			name: "yaml.v3-added blank next to marker is deduplicated",
+			name: "encoder-added blank next to marker is deduplicated",
 			input: nl(`
 key1: value1
 # __YAMLPATCH_BLANK_LINE__
@@ -348,7 +401,7 @@ key2: value2
 `),
 		},
 		{
-			name: "yaml.v3-added standalone blank is kept",
+			name: "encoder-added standalone blank is kept",
 			input: nl(`
 key1: value1
 
@@ -361,7 +414,7 @@ key2: value2
 `),
 		},
 		{
-			name: "yaml.v3-added blank near block scalar",
+			name: "encoder-added blank near block scalar",
 			input: nl(`
 key: |
   line1
@@ -379,6 +432,11 @@ key: |
 
 next: value
 `),
+		},
+		{
+			name:     "whitespace-only block scalar lines are kept",
+			input:    "key: |-\n  line1\n      \n  \t\n\n  line2\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+			expected: "key: |-\n  line1\n      \n  \t\n\n  line2\n\nnext: value\n",
 		},
 	}
 
@@ -418,27 +476,6 @@ resources:
 	assert.Equal(t, input, string(restoreBlankLines(preserveBlankLines([]byte(input)))))
 }
 
-func TestBuildNestedMaps(t *testing.T) {
-	targetPath, err := yamlpatch.ParsePath("/targets/default/resources/pipelines/my_pipeline/tags/foo")
-	require.NoError(t, err)
-
-	missingPath, err := yamlpatch.ParsePath("/targets/default/resources")
-	require.NoError(t, err)
-
-	result := buildNestedMaps(targetPath, missingPath, "bar")
-
-	expected := map[string]any{
-		"pipelines": map[string]any{
-			"my_pipeline": map[string]any{
-				"tags": map[string]any{
-					"foo": "bar",
-				},
-			},
-		},
-	}
-	assert.Equal(t, expected, result)
-}
-
 func TestApplyChangeScalarParents(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -458,7 +495,7 @@ func TestApplyChangeScalarParents(t *testing.T) {
 		{"nested sequence", "parent: ~\n", "parent[0].key", "parent: [{key: value}]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := applyChange(t.Context(), []byte(tc.content), FieldChange{
+			result, err := applyChangeToContent(t.Context(), []byte(tc.content), FieldChange{
 				WritePath: tc.path,
 				Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: "value"},
 			})
@@ -487,7 +524,7 @@ func TestApplyChangeAddToExistingKey(t *testing.T) {
 		{"under an anchor", "parameters:\n  - &p\n    name: p\n    value: old\n  - <<: *p\n    name: q\n", "parameters[0].value", "parameters: [{name: p, value: value}, {name: q, value: value}]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := applyChange(t.Context(), []byte(tc.content), FieldChange{
+			result, err := applyChangeToContent(t.Context(), []byte(tc.content), FieldChange{
 				WritePath: tc.path,
 				Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: "value"},
 			})
@@ -507,7 +544,7 @@ func TestApplyChangeKeepsAnchoredKey(t *testing.T) {
 		{"anchor inside the value", "parameters:\n  - name: p\n    value: {k: &v old}\n  - name: q\n    value: *v\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := applyChange(t.Context(), []byte(tc.content), FieldChange{
+			_, err := applyChangeToContent(t.Context(), []byte(tc.content), FieldChange{
 				WritePath: "parameters[0].value",
 				Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: "value"},
 			})
@@ -527,7 +564,7 @@ func TestApplyChangeNullParentComments(t *testing.T) {
 		{"sequence item", "parent:\n  # head\n  - null # inline\n  # foot\n", "parent[0].key", "parent: [{key: value}]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := applyChange(t.Context(), []byte(tc.content), FieldChange{
+			result, err := applyChangeToContent(t.Context(), []byte(tc.content), FieldChange{
 				WritePath: tc.path,
 				Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: "value"},
 			})
@@ -540,11 +577,86 @@ func TestApplyChangeNullParentComments(t *testing.T) {
 	}
 }
 
+// applyChangeToContent applies one change to content and encodes the result.
+func applyChangeToContent(ctx context.Context, content []byte, fieldChange FieldChange) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(content, &doc); err != nil {
+		return nil, err
+	}
+	if err := applyChange(ctx, &doc, fieldChange); err != nil {
+		return nil, err
+	}
+	return encodeYAML(&doc)
+}
+
+// syncChanges runs ApplyChangesToYAML on a file for the given changes.
+func syncChanges(t *testing.T, content string, fieldChanges ...FieldChange) (string, error) {
+	file := filepath.Join(t.TempDir(), "databricks.yml")
+	require.NoError(t, os.WriteFile(file, []byte(content), 0o644))
+	for i := range fieldChanges {
+		fieldChanges[i].FilePath = file
+	}
+	changes, err := ApplyChangesToYAML(t.Context(), nil, fieldChanges)
+	if err != nil {
+		return "", err
+	}
+	require.Len(t, changes, 1)
+	return changes[0].ModifiedContent, nil
+}
+
+// syncField runs ApplyChangesToYAML on a file for one added field.
+func syncField(t *testing.T, content, path, value string) string {
+	out, err := syncChanges(t, content, FieldChange{
+		WritePath: path,
+		Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: value},
+	})
+	require.NoError(t, err)
+	return out
+}
+
+func TestApplyChangeKeepsWhitespaceOnlyLines(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content string
+		value   string
+		want    string
+	}{
+		// The encoder can write these values as block scalars.
+		{"spaces under null parent", "tags: null\n", "one\n    \nthree", `tags: {key: "one\n    \nthree"}`},
+		{"tab under null parent", "tags: null\n", "one\n\t\nthree", `tags: {key: "one\n\t\nthree"}`},
+		{"tab under existing parent", "tags:\n  other: x\n", "one\n\t\nthree", `tags: {other: x, key: "one\n\t\nthree"}`},
+		// Space-only lines of untouched block scalars are emptied, and the blocks keep their style.
+		{"untouched block scalar", "script: |-\n  one\n      \n  \t\n  three\ntags: null\n", "value", `{script: "one\n\n\t\nthree", tags: {key: value}}`},
+		{"untouched keep block scalar", "script: |+\n  one\n\ntags: null\n", "value", `{script: "one\n\n", tags: {key: value}}`},
+		{"untouched block scalar at end of file", "tags: null\nscript: |\n  one\n  \t\n", "value", `{script: "one\n\t\n", tags: {key: value}}`},
+		{"untouched keep block scalars under list item keys", "items:\n  - script: >+\n      one\n\n    other: x\n  - script: |+\n\n    other: x\ntags: null\n", "value", `{items: [{script: "one\n\n", other: x}, {script: "\n", other: x}], tags: {key: value}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := syncField(t, tc.content, "tags.key", tc.value)
+			assert.YAMLEq(t, tc.want, out)
+			if strings.Contains(tc.content, "script: |") {
+				assert.Contains(t, out, "script: |")
+			}
+		})
+	}
+}
+
+func TestApplyChangeQuotesWhitespaceOnlyLinesUnderNullParent(t *testing.T) {
+	assert.Equal(t, "tags:\n  key: |-\n    one\n    two\n", syncField(t, "tags: null\n", "tags.key", "one\ntwo"))
+
+	out := syncField(t, "tags: null\n", "tags.key", "one\n    \nthree")
+	assert.Equal(t, "tags:\n  key: \"one\\n    \\nthree\"\n", out)
+
+	// A later sync that rewrites the file keeps the value.
+	out = syncField(t, out, "tags.other", "x")
+	assert.YAMLEq(t, `tags: {key: "one\n    \nthree", other: x}`, out)
+}
+
 func TestApplyChangeReusesExistingParent(t *testing.T) {
 	for _, parent := range []string{"null", "~", "", "{}"} {
 		t.Run(parent, func(t *testing.T) {
 			content := "resources: " + parent + " # base resources\ntargets:\n  dev:\n    resources:\n      jobs:\n        job:\n          tags:\n            existing: preserved # existing tag\n"
-			result, err := applyChange(t.Context(), []byte(content), FieldChange{
+			result, err := applyChangeToContent(t.Context(), []byte(content), FieldChange{
 				WritePath:    "resources.jobs.job.tags.added",
 				AltWritePath: "targets.dev.resources.jobs.job.tags.added",
 				Change:       &ConfigChangeDesc{Operation: OperationAdd, Value: "value"},
@@ -567,7 +679,7 @@ func TestApplyChangeMaterializesPrimaryNullParent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target := "targets:\n  dev:\n    resources: " + tc.parent + "\n"
-			result, err := applyChange(t.Context(), []byte("resources: null\n"+target), FieldChange{
+			result, err := applyChangeToContent(t.Context(), []byte("resources: null\n"+target), FieldChange{
 				WritePath:    "resources.jobs.job.tags.added",
 				AltWritePath: "targets.dev.resources.jobs.job.tags.added",
 				Change:       &ConfigChangeDesc{Operation: OperationAdd, Value: "value"},
@@ -579,6 +691,117 @@ func TestApplyChangeMaterializesPrimaryNullParent(t *testing.T) {
       tags:
         added: value
 `+target, string(result))
+		})
+	}
+}
+
+func TestApplyChangeKeepsAnchors(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		content   string
+		operation OperationType
+		path      string
+		want      string
+	}{
+		{
+			name:      "replace anchored node",
+			content:   "a: &x\n  k: 1\nb: *x\nc: *x\n",
+			operation: OperationReplace,
+			path:      "a",
+			want:      "a: 2\nb: &x\n  k: 1\nc: *x\n",
+		},
+		{
+			name:      "remove ancestor of anchored node",
+			content:   "tasks:\n  - task_key: a\n    libraries: &libs\n      - whl: a.whl\n  - task_key: b\n    libraries: *libs\n",
+			operation: OperationRemove,
+			path:      "tasks[0]",
+			want:      "tasks:\n  - task_key: b\n    libraries: &libs\n      - whl: a.whl\n",
+		},
+		{
+			name:      "nested anchor",
+			content:   "a: &outer\n  x: &inner 1\nb: *inner\nc: *outer\nd: *inner\n",
+			operation: OperationRemove,
+			path:      "a",
+			want:      "b: &inner 1\nc: &outer\n  x: 1\nd: *inner\n",
+		},
+		{
+			name:      "reused anchor name",
+			content:   "a: &outer\n  x: &inner 1\nb: &inner 2\nc: *outer\nd: *inner\n",
+			operation: OperationRemove,
+			path:      "a",
+			want:      "b: &inner 2\nc: &outer\n  x: 1\nd: *inner\n",
+		},
+		{
+			name:      "remove node with inner alias",
+			content:   "a:\n  x: &x 1\n  y: *x\nb: *x\n",
+			operation: OperationRemove,
+			path:      "a",
+			want:      "b: &x 1\n",
+		},
+		{
+			name:      "replace node with inner alias",
+			content:   "a:\n  x: &x\n    - 1\n  y: *x # same\nb: *x\nc: *x\n",
+			operation: OperationReplace,
+			path:      "a",
+			want:      "a: 2\nb: &x\n  - 1\nc: *x\n",
+		},
+		{
+			name:      "anchored key",
+			content:   "a: 1\n&k b: 2\nc: *k\n",
+			operation: OperationRemove,
+			path:      "b",
+			want:      "a: 1\nc: &k b\n",
+		},
+		{
+			name:      "edit through alias",
+			content:   "a: &x\n  k: 1\nb: *x\n",
+			operation: OperationReplace,
+			path:      "b.k",
+			want:      "a: &x\n  k: 2\nb: *x\n",
+		},
+		{
+			name:      "remove nested anchor through alias",
+			content:   "a: &x\n  k: &y 1\n  n: 3\nb: *x\nc: *y\n",
+			operation: OperationRemove,
+			path:      "b.k",
+			want:      "a: &x\n  n: 3\nb: *x\nc: &y 1\n",
+		},
+		{
+			name:      "commented alias",
+			content:   "a: &x\n  - 1\nb: *x # shared\nc: *x\n",
+			operation: OperationRemove,
+			path:      "a",
+			want:      "# shared\nb: &x\n  - 1\nc: *x\n",
+		},
+		{
+			name:      "replace alias",
+			content:   "a: &x 1\nb: *x\n",
+			operation: OperationReplace,
+			path:      "b",
+			want:      "a: &x 1\nb: 2\n",
+		},
+		{
+			name:      "alias to kept anchor",
+			content:   "c: &c 1\na: &x\n  k: *c\nb: *x\n",
+			operation: OperationRemove,
+			path:      "a",
+			want:      "c: &c 1\nb: &x\n  k: *c\n",
+		},
+		{
+			name:      "alias to reused anchor name",
+			content:   "c: &c 1\na: &x\n  k: *c\nd: &c 2\nb: *x\n",
+			operation: OperationRemove,
+			path:      "a",
+			want:      "c: &c 1\nd: &c 2\nb: &x\n  k: 1\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := applyChangeToContent(t.Context(), []byte(tc.content), FieldChange{
+				WritePath: tc.path,
+				Change:    &ConfigChangeDesc{Operation: tc.operation, Value: 2},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(result))
 		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 
 	"github.com/databricks/cli/libs/env"
 )
@@ -15,19 +16,34 @@ const dirEnv = "DATABRICKS_SKILLS_DIR"
 // ErrNoSource reports that this build has no skills source to read from.
 var ErrNoSource = errors.New("no skills source is available in this build")
 
-// Resolve returns the source that serves skills. For now that is the folder in
-// DATABRICKS_SKILLS_DIR, when it is set. Otherwise no source is available.
+// Resolve returns the source that serves skills. A folder in
+// DATABRICKS_SKILLS_DIR wins when it is set. Otherwise the copy bundled into the
+// binary serves them. A build whose bundled copy has no skills has no source,
+// and Resolve returns ErrNoSource.
+//
+// The live release and the cache come later. They will sit in front of the
+// bundled copy, which stays the last fallback.
 func Resolve(ctx context.Context) (Source, error) {
 	dir := env.Get(ctx, dirEnv)
-	if dir == "" {
+	if dir != "" {
+		return NewFSSource(os.DirFS(dir), filepath.ToSlash(dir)), nil
+	}
+
+	bundled := NewBundledSource()
+	_, err := bundled.Catalog(ctx)
+	if errors.Is(err, ErrSourceUnreachable) {
 		return nil, ErrNoSource
 	}
-	return NewFSSource(os.DirFS(dir), dir), nil
+	if err != nil {
+		return nil, err
+	}
+	return bundled, nil
 }
 
-// LocalCatalog returns the freshest catalog that needs no network call. For now
-// that is the folder in DATABRICKS_SKILLS_DIR. It returns nil when no folder is
-// set.
+// LocalCatalog returns the freshest catalog that needs no network call: the
+// folder in DATABRICKS_SKILLS_DIR when it is set, otherwise the bundled copy.
+// It returns nil when no folder is set and the bundled copy has no skills. It
+// follows Resolve, so the two agree on which source is read.
 func LocalCatalog(ctx context.Context) (*Catalog, error) {
 	src, err := Resolve(ctx)
 	if errors.Is(err, ErrNoSource) {
