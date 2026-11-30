@@ -59,7 +59,9 @@ type Catalog struct {
 	// paths, which the catalog does not check yet.
 	Skills []Skill
 
-	// Version is the release version.
+	// Version is the release version: the release tag without its leading "v"
+	// for the published release, and the manifest's version field for a local
+	// folder, which has no release tag.
 	Version string
 
 	// Label says where the catalog came from.

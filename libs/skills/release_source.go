@@ -30,17 +30,24 @@ func NewReleaseSource() Source {
 func (releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, err := openRelease(ctx)
+	src, version, err := openRelease(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return src.Catalog(ctx)
+	catalog, err := src.Catalog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The manifest's version field is the manifest schema version, the same in
+	// every release, so the release tag names the release instead.
+	catalog.Version = version
+	return catalog, nil
 }
 
 func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, err := openRelease(ctx)
+	src, _, err := openRelease(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -50,11 +57,12 @@ func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, 
 // openRelease resolves the release ref with GetSkillsRef and returns a Source
 // that reads that release's files over HTTP. It does not use the installer's
 // embedded-version fallback: a failed lookup is ErrSourceUnreachable, and the
-// caller decides what to serve instead.
-func openRelease(ctx context.Context) (Source, error) {
+// caller decides what to serve instead. It also returns the release version: the
+// resolved ref without its leading "v".
+func openRelease(ctx context.Context) (Source, string, error) {
 	ref, _, err := GetSkillsRef(ctx)
 	if err != nil {
-		return nil, unreachable(err)
+		return nil, "", unreachable(err)
 	}
 	base := GetSkillsBaseURL(ctx) + "/" + ref
 	return &fsSource{
@@ -64,7 +72,7 @@ func openRelease(ctx context.Context) (Source, error) {
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
 		label: base,
-	}, nil
+	}, strings.TrimPrefix(ref, "v"), nil
 }
 
 // releaseFileURL returns the URL of the file name in the release at base.

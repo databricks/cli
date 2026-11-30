@@ -241,3 +241,47 @@ func TestReleaseSourceRejectsManifestPathsOutsideRelease(t *testing.T) {
 		})
 	}
 }
+
+// serveReleases serves one tree per release tag under the base URL.
+func serveReleases(t *testing.T, releases map[string]fs.FS) {
+	t.Helper()
+	mux := http.NewServeMux()
+	for tag, fsys := range releases {
+		mux.Handle("/"+tag+"/", http.StripPrefix("/"+tag+"/", http.FileServer(http.FS(fsys))))
+	}
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+}
+
+func TestReleaseSourceVersionIsReleaseTagNotManifestVersion(t *testing.T) {
+	manifest := func(skillVersion string) fs.FS {
+		return fstest.MapFS{
+			"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "` + skillVersion + `", "files": ["SKILL.md"]}}}`)},
+			"skills/a/SKILL.md": {Data: []byte("# A\n")},
+		}
+	}
+	serveReleases(t, map[string]fs.FS{"v1.2.0": manifest("1.0.0"), "v1.3.0": manifest("1.1.0")})
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
+	first, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.3.0")
+	second, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, "1.2.0", first.Version)
+	assert.Equal(t, "1.3.0", second.Version)
+}
+
+func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
+	serveReleases(t, map[string]fs.FS{"v1.2.0": os.DirFS("testdata/release"), "1.2.0": os.DirFS("testdata/release")})
+
+	for ref, want := range map[string]string{"v1.2.0": "1.2.0", "1.2.0": "1.2.0"} {
+		t.Setenv("DATABRICKS_SKILLS_REF", ref)
+		catalog, err := NewReleaseSource().Catalog(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, want, catalog.Version, ref)
+	}
+}
