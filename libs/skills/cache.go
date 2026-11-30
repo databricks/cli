@@ -40,7 +40,8 @@ type Cache struct {
 
 // pinnedCacheEnv turns the cache on for a pinned source, so a test that pins the
 // source to a fake server has a cache to cover. Only tests set it.
-// Unset, a pinned source stores nothing.
+// Unset, a pinned source stores nothing. A pinned branch ref or mirror can serve
+// stale files until its version changes; see the chain's ReadFile.
 const pinnedCacheEnv = "DATABRICKS_SKILLS_TEST_PINNED_CACHE"
 
 // pinnedDir is the folder, beside the release folder, that holds the catalogs of
@@ -48,16 +49,13 @@ const pinnedCacheEnv = "DATABRICKS_SKILLS_TEST_PINNED_CACHE"
 const pinnedDir = "skills-pinned"
 
 // NewCache returns the skills cache under the CLI's cache folder, beside the
-// other caches of this CLI version (see libs/cache). DATABRICKS_CACHE_ENABLED=false
-// turns it off, as it does for the other caches, and so does a cache folder that
-// cannot be found. A local folder (DATABRICKS_SKILLS_DIR) also turns it off. A
-// pinned source, DATABRICKS_SKILLS_REF or DATABRICKS_SKILLS_BASE_URL, stores
-// nothing unless pinnedCacheEnv is set. Then it stores in a folder keyed by the
-// source, never in the release folder, which is keyed by release version only.
-// A pinned branch ref or a mirror can change its files without changing its
-// version. ReadFile serves a cached file before it asks the source, and cacheFile
-// checks only the version, so such a source can keep stale files until its
-// version changes. The release folder is not affected, since a release is fixed.
+// other caches of this CLI version (see libs/cache). It is off unless
+// DATABRICKS_SKILLS_PREVIEW is set. DATABRICKS_CACHE_ENABLED=false turns it off,
+// as it does for the other caches, and so does a cache folder that cannot be found.
+// A local folder, DATABRICKS_SKILLS_DIR, always turns it off, since its files are
+// not a release. A pinned source, DATABRICKS_SKILLS_REF or DATABRICKS_SKILLS_BASE_URL,
+// stores nothing unless pinnedCacheEnv is set. Then it stores in a folder keyed by
+// the source, never in the release folder, which is keyed by release version only.
 // The returned nil Cache stores nothing.
 //
 //deadcode:allow the skills commands call it once they are wired to the chain

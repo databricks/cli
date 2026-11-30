@@ -230,7 +230,9 @@ func TestNewCacheOffForPinnedSourceByDefault(t *testing.T) {
 
 func TestNewCachePinnedSourceUsesItsOwnFolder(t *testing.T) {
 	ctx := env.Set(newCacheTestCtx(t), pinnedCacheEnv, "true")
-	defaultDir := NewCache(ctx).dir
+	defaultCache := NewCache(ctx)
+	require.NotNil(t, defaultCache)
+	defaultDir := defaultCache.dir
 
 	ref := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"))
 	require.NotNil(t, ref)
@@ -241,6 +243,14 @@ func TestNewCachePinnedSourceUsesItsOwnFolder(t *testing.T) {
 	assert.NotEqual(t, defaultDir, ref.dir, "a pinned ref never shares the release folder")
 	assert.NotEqual(t, defaultDir, mirror.dir, "a mirror never shares the release folder")
 	assert.NotEqual(t, ref.dir, mirror.dir, "each source has its own folder")
+
+	both := NewCache(env.Set(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"), "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080"))
+	require.NotNil(t, both)
+	assert.NotEqual(t, ref.dir, both.dir, "the base URL is part of the key")
+	assert.NotEqual(t, mirror.dir, both.dir, "the ref is part of the key")
+
+	off := env.Set(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"), "DATABRICKS_CACHE_ENABLED", "false")
+	assert.Nil(t, NewCache(off), "DATABRICKS_CACHE_ENABLED=false wins over the pinned cache switch")
 
 	require.NoError(t, mirror.putCatalog(fetchedAt(release("1.0.0"), t0)))
 	_, err := os.Stat(defaultDir)
