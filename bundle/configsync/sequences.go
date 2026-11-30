@@ -645,7 +645,7 @@ func (r *blockResolver) pathWithinBlock(block sourceBlock, change resolvedChange
 	indices := make([]int, len(change.steps))
 	for i, step := range change.steps {
 		if step.newElement {
-			// Keeps the [*] placeholder; the patcher appends to the block's
+			// Keeps the [*] placeholder; the edit appends to the block's
 			// sequence.
 			indices[i] = -1
 			continue

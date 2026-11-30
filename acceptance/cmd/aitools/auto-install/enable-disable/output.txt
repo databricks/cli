@@ -56,8 +56,6 @@ Automatic installation of Databricks AI tools is disabled.
 >>> [CLI] aitools uninstall --scope=global
 Error: no skills or plugins installed
 
-Exit code: 1
-
 >>> print_consent_events
 
 >>> auto_install_state
@@ -69,8 +67,6 @@ Exit code: 1
 
 >>> [CLI] aitools uninstall --scope=global --skills databricks-tset
 Error: skill "databricks-tset" is not installed
-
-Exit code: 1
 
 >>> print_consent_events
 
