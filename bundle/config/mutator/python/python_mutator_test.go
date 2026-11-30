@@ -42,9 +42,10 @@ func TestPythonMutator_Name_applyMutators(t *testing.T) {
 }
 
 func TestPythonMutator_loadResources(t *testing.T) {
-	withFakeVEnv(t, ".venv")
-
 	rootPath := filepath.Join(t.TempDir(), "my_project")
+
+	// the current directory is not the bundle root, venv_path is relative to the bundle root
+	withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
 
 	b := loadYaml("databricks.yml", `
 experimental:
@@ -63,7 +64,7 @@ workspace: { current_user: { userName: test }}`)
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			interpreterPath(filepath.Join(rootPath, ".venv")),
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -314,6 +315,17 @@ func TestPythonMutator_disabled(t *testing.T) {
 	diag := bundle.Apply(ctx, b, mutator)
 
 	assert.NoError(t, diag.Error())
+}
+
+func TestIsRelativeToBundleRoot(t *testing.T) {
+	assert.True(t, isRelativeToBundleRoot(".venv"))
+	assert.True(t, isRelativeToBundleRoot(filepath.Join("..", "venv")))
+	assert.False(t, isRelativeToBundleRoot(t.TempDir()))
+
+	if runtime.GOOS == "windows" {
+		assert.False(t, isRelativeToBundleRoot(`\envs\venv`))
+		assert.False(t, isRelativeToBundleRoot(`C:envs\venv`))
+	}
 }
 
 func TestPythonMutator_venvNotFound(t *testing.T) {
