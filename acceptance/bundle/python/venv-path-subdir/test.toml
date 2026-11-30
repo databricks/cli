@@ -1,7 +1,2 @@
 # The venv gets the wheel built from this commit; another databricks-bundles version adds nothing here.
 EnvMatrix.PYDAB_VERSION = ["current"]
-
-# The venv interpreter is bin/python3 on Unix and Scripts\python.exe on Windows.
-[[Repls]]
-Old = '\.venv[/\\]+(bin[/\\]+python3|Scripts[/\\]+python\.exe)'
-New = '[VENV_PYTHON]'
