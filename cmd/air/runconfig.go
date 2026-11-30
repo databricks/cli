@@ -884,7 +884,9 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
 	}
+	showDocs := true
 	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type" || f.path == "config.compute.num_accelerators") && computeOptions != nil {
+		showDocs = len(computeOptions) == 0
 		heading := "Supported accelerator types:"
 		if f.path == "config.compute.num_accelerators" {
 			heading = "Supported num_accelerators by accelerator type:"
@@ -896,13 +898,15 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 		for _, option := range computeOptions {
 			description := formatPerNodeAcceleratorCount(option)
 			if f.path == "config.compute.num_accelerators" {
-				description = formatSupportedAcceleratorCounts(option)
+				var needsDocs bool
+				description, needsDocs = formatSupportedAcceleratorCounts(option)
+				showDocs = showDocs || needsDocs
 			}
 			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, description, launchStageBadge(option.LaunchStage))
 		}
 	}
 
-	if f.docs != "" {
+	if showDocs && f.docs != "" {
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
 			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
@@ -1058,18 +1062,18 @@ func formatPerNodeAcceleratorCount(option computeOption) string {
 	return fmt.Sprintf("%d %s per node", *count, unit)
 }
 
-func formatSupportedAcceleratorCounts(option computeOption) string {
+func formatSupportedAcceleratorCounts(option computeOption) (description string, needsDocs bool) {
 	if option.PerNodeAcceleratorCount == nil || *option.PerNodeAcceleratorCount <= 0 || option.MultiNodeSupported == nil {
-		return "see Docs below"
+		return "see Docs below", true
 	}
 	count := int64(*option.PerNodeAcceleratorCount)
 	if !*option.MultiNodeSupported {
-		return strconv.FormatInt(count, 10)
+		return strconv.FormatInt(count, 10), false
 	}
 	if count == 1 {
-		return "positive integers (1, 2, 3, ...)"
+		return "positive integers (1, 2, 3, ...)", false
 	}
-	return fmt.Sprintf("multiples of %d (%d, %d, %d, ...)", count, count, 2*count, 3*count)
+	return fmt.Sprintf("multiples of %d (%d, %d, %d, ...)", count, count, 2*count, 3*count), false
 }
 
 func launchStageBadge(stage string) string {
