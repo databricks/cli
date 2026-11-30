@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,8 +83,13 @@ func TestCreateWebsocketConnectionReattachRejected(t *testing.T) {
 
 func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 	var reattachments atomic.Int32
+	// The server does not track hijacked connections, so server.Close does not wait for the
+	// handlers. The test waits for them itself, so their assertions run before it returns.
+	var handlers sync.WaitGroup
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/ssh", func(w http.ResponseWriter, r *http.Request) {
+		handlers.Add(1)
+		defer handlers.Done()
 		reattach := r.URL.Query().Get("reattach") == "1"
 		if reattach && reattachments.Add(1) == 1 {
 			w.WriteHeader(http.StatusRequestTimeout)
@@ -130,13 +136,26 @@ func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
 		func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
 			return createWebsocketConnection(ctx, client, req, "cluster", 7772, "")
 		})
+	// The client dials nothing more once RunClientProxy returns, so no handler can start after
+	// this Wait begins.
+	handlersDone := make(chan struct{})
+	go func() {
+		handlers.Wait()
+		close(handlersDone)
+	}()
+	select {
+	case <-handlersDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for the server handlers to return")
+	}
 	require.NoError(t, err)
 	assert.NoError(t, ctx.Err())
 	assert.Equal(t, int32(2), reattachments.Load())
 	assert.Equal(t, "beforeafter", output.String())
 }
 
-// waitForDelivered reads the client's acknowledgments until one reports delivered bytes.
+// waitForDelivered reads the client's acknowledgments until one reports exactly delivered bytes
+// written to its output, failing the test if the read deadline passes first.
 func waitForDelivered(t *testing.T, conn *websocket.Conn, delivered int) {
 	for {
 		var msg struct {
