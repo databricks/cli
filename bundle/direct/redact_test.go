@@ -257,7 +257,7 @@ func TestCheckSensitivePlanValues(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			errs := CheckSensitivePlanValues(tc.root, tc.plan)
+			errs := CheckSensitivePlanValues(t.Context(), tc.root, tc.plan)
 			if tc.wantErr == "" {
 				assert.Empty(t, errs)
 				return
@@ -283,7 +283,7 @@ func TestCheckSensitivePlanValuesOneErrorPerResource(t *testing.T) {
 		"resources.secrets.gone": {NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"gone","value":"[redacted]"}`)}},
 	}}
 
-	errs := CheckSensitivePlanValues(root, plan)
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
 	require.Len(t, errs, 3)
 	assert.EqualError(t, errs[0], "resource resources.secrets.a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
 	assert.EqualError(t, errs[1], "resource resources.secrets.b: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")

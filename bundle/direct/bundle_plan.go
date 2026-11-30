@@ -70,16 +70,40 @@ func ValidatePlanAgainstState(stateDB *dstate.DeploymentState, plan *deployplan.
 }
 
 // CheckSensitivePlanValues returns one error per resource that stops a saved plan from being applied:
-// a sensitive field the plan sets whose config value is empty, or a resource the config no longer has.
-// It runs the same restore as InitForApply, so the check and the apply cannot disagree. The config
-// holds the values from --var, BUNDLE_VAR_, defaults, targets and the variable-overrides file alike.
-func CheckSensitivePlanValues(root *config.Root, plan *deployplan.Plan) []error {
+// a sensitive field the plan sets whose config value is empty, a resource the config no longer has,
+// or a reference in a sensitive field that cannot be resolved. It runs the same restore and reference
+// resolution as InitForApply, before anything is uploaded or created. The config holds the values from
+// --var, BUNDLE_VAR_, defaults, targets and the variable-overrides file alike.
+func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *deployplan.Plan) []error {
 	adapters, err := dresources.InitAll(nil)
 	if err != nil {
 		return []error{err}
 	}
-	b := DeploymentBundle{Adapters: adapters}
-	_, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
+	b := &DeploymentBundle{Adapters: adapters, Plan: plan}
+	states, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
+	for resourceKey, sv := range states {
+		b.StateCache.Store(resourceKey, sv)
+	}
+	// Without a state database, a reference to a resource id is left for apply, which has one.
+	lookup := func(ctx context.Context, path *structpath.PathNode) (any, error) {
+		if _, field := splitResourcePath(path); field.String() == "id" {
+			return nil, errDelayed
+		}
+		return b.LookupReferencePreDeploy(ctx, path)
+	}
+	errs = append(errs, b.resolveAllSensitiveRefs(ctx, states, lookup)...)
+	return errs
+}
+
+// resolveAllSensitiveRefs resolves the sensitive references of every restored state, in key order.
+func (b *DeploymentBundle) resolveAllSensitiveRefs(ctx context.Context, states map[string]*structvar.StructVar, lookup referenceLookup) []error {
+	var errs []error
+	for _, resourceKey := range slices.Sorted(maps.Keys(states)) {
+		rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
+		if err := resolveSensitiveRefs(ctx, resourceKey, rules, states[resourceKey], lookup); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	return errs
 }
 
@@ -110,6 +134,34 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		states[resourceKey] = sv
 	}
+
+	// An unchanged resource has no new_state in the plan. A reference to it is resolved from its local
+	// state, built from the config the way planning builds it, as planning resolves it.
+	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[resourceKey]
+		if entry.Action != deployplan.Skip || entry.NewState != nil {
+			continue
+		}
+		inputConfig, err := root.GetResourceConfig(resourceKey)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
+			continue
+		}
+		if inputConfig == nil {
+			continue
+		}
+		adapter, err := adapterFor(resourceKey)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("converting plan entry %s: %w", resourceKey, err))
+			continue
+		}
+		state, err := buildPlannedState(adapter, resourceKey, inputConfig, root)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
+			continue
+		}
+		states[resourceKey] = state
+	}
 	return states, errs
 }
 
@@ -132,11 +184,8 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		b.StateCache.Store(resourceKey, sv)
 	}
 	b.Plan = plan
-	for _, resourceKey := range slices.Sorted(maps.Keys(states)) {
-		rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
-		if err := b.resolveSensitiveRefs(ctx, rules, states[resourceKey]); err != nil {
-			return err
-		}
+	if errs := b.resolveAllSensitiveRefs(ctx, states, b.LookupReferencePreDeploy); len(errs) > 0 {
+		return errors.Join(errs...)
 	}
 
 	// Eagerly parse remote state loaded from JSON:
@@ -1436,7 +1485,8 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, errDelayed
 	}
 
-	if targetEntry.NewState == nil {
+	// An unchanged resource has no new_state in a saved plan; its state comes from the cache instead.
+	if targetEntry.NewState == nil && targetAction != deployplan.Skip {
 		return nil, fmt.Errorf("internal error: %s: action is %q missing new_state", targetResourceKey, targetEntry.Action)
 	}
 
@@ -1495,7 +1545,8 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			if ok {
 				return structaccess.Get(remoteState, fieldPath)
 			} else {
-				return nil, fmt.Errorf("internal error: no entry in remote state cache for %q (remote-only)", targetResourceKey)
+				// A saved plan is applied without the remote state of its targets; apply reads it.
+				return nil, fmt.Errorf("%w: no remote state for %q (remote-only)", errDelayed, targetResourceKey)
 			}
 		}
 		return nil, errDelayed
@@ -1514,7 +1565,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		if ok {
 			return structaccess.Get(remoteState, fieldPath)
 		} else {
-			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
+			return nil, fmt.Errorf("%w: no remote state for %q", errDelayed, targetResourceKey)
 		}
 	}
 

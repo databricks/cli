@@ -2,6 +2,7 @@ package direct
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -254,17 +255,20 @@ func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (stri
 	return "", false
 }
 
+// referenceLookup returns the value a reference resolves to before deploy, or errDelayed when the value
+// is only known after the target is deployed.
+type referenceLookup func(context.Context, *structpath.PathNode) (any, error)
+
 // resolveSensitiveRefs resolves the references of sensitive fields that planning resolves before deploy,
-// from the local config of their targets (LookupReferencePreDeploy), so the values match a plain deploy.
-// A reference that cannot be resolved this way is left in place: apply resolves it after the target is
-// deployed, from the remote state, which can differ from the local config for a field the backend
-// normalizes.
-func (b *DeploymentBundle) resolveSensitiveRefs(ctx context.Context, rules []dresources.FieldRule, sv *structvar.StructVar) error {
+// so the values match a plain deploy. A reference that is delayed stays in place for apply, which
+// resolves it after the target is deployed. Any other lookup error stops the deploy: the value would
+// otherwise be sent from a reference that does not resolve.
+func resolveSensitiveRefs(ctx context.Context, resourceKey string, rules []dresources.FieldRule, sv *structvar.StructVar, lookup referenceLookup) error {
 	resolved := make(map[string]bool)
 	for _, key := range slices.Sorted(maps.Keys(sv.Refs)) {
 		path, err := structpath.ParsePath(key)
 		if err != nil {
-			return fmt.Errorf("parsing reference path %q: %w", key, err)
+			return fmt.Errorf("resource %s: parsing reference path %q: %w", resourceKey, key, err)
 		}
 		if !isSensitivePath(rules, path) {
 			continue
@@ -279,14 +283,17 @@ func (b *DeploymentBundle) resolveSensitiveRefs(ctx context.Context, rules []dre
 			}
 			targetPath, err := structpath.ParsePath(target)
 			if err != nil {
-				return fmt.Errorf("parsing reference %q: %w", target, err)
+				return fmt.Errorf("resource %s: parsing reference %q: %w", resourceKey, target, err)
 			}
-			value, err := b.LookupReferencePreDeploy(ctx, targetPath)
-			if err != nil {
+			value, err := lookup(ctx, targetPath)
+			if errors.Is(err, errDelayed) {
 				continue
 			}
+			if err != nil {
+				return fmt.Errorf("resource %s: cannot resolve %q in %s: %w", resourceKey, "${"+target+"}", key, err)
+			}
 			if err := sv.ResolveRef("${"+target+"}", value); err != nil {
-				return fmt.Errorf("resolving %q in %s: %w", target, key, err)
+				return fmt.Errorf("resource %s: cannot resolve %q in %s: %w", resourceKey, "${"+target+"}", key, err)
 			}
 			resolved[target] = true
 		}

@@ -105,3 +105,87 @@ musterr trace $CLI bundle deploy --plan .databricks/plan-literal.json
 
 title "a sensitive value with an unresolved reference: the plan shows neither the template nor its reference"
 trace env BUNDLE_VAR_api_header='dummy-credential-${resources.catalogs.source_catalog.id}' $CLI bundle plan -o json | contains.py '!dummy-credential' | jq -S '.plan["resources.secrets.escaped_secret"].new_state'
+
+# The schema is deployed before the plan, so it is unchanged and has no new_state in the saved plan. Its
+# name has upper case, which the API lowercases in responses: a reference to it must send the name as written.
+cat > .databricks/schema-only.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+EOF
+cat > .databricks/schema-ref.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    sec:
+      name: sec
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+EOF
+
+title "an unchanged schema: a reference to its name sends the name a plain deploy sends"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/schema-only.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/schema-ref.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-schema.json
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy --plan .databricks/plan-schema.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/schema-plan.json
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/schema-only.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/schema-ref.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES" | sort > .databricks/schema-plain.json
+diff .databricks/schema-plain.json .databricks/schema-plan.json
+cat .databricks/schema-plan.json
+
+# The reference changes to a field the resource does not have, after the plan was made. The plan's
+# depends_on still lists the catalog, so only the reference check can refuse it: it must fail before any upload or create.
+cat > .databricks/bad-ref.yml <<'EOF'
+bundle:
+  name: sensitive-variables
+
+variables:
+  api_header:
+    description: Sensitive value supplied with BUNDLE_VAR_api_header, containing an escaped reference.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    ref_secret:
+      name: ref_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.catalogs.source_catalog.nonexistent}
+    escaped_secret:
+      name: escaped_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.api_header}
+EOF
+
+title "a reference that changes to a missing field after planning: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/base.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-bad.json
+cp .databricks/bad-ref.yml databricks.yml
+musterr trace $CLI bundle deploy --plan .databricks/plan-bad.json
+cp .databricks/base.yml databricks.yml
