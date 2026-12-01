@@ -1,0 +1,139 @@
+
+=== import-dir creates a notebook for each source and Jupyter file
+
+>>> [CLI] workspace import-dir ./testdata/v1 /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]
+Importing files from ./testdata/v1
+pyNb.py -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pyNb
+pythonJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pythonJupyterNb
+rJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rJupyterNb
+rNb.r -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rNb
+scalaJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaJupyterNb
+scalaNb.scala -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaNb
+sqlJupyterNotebook.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlJupyterNotebook
+sqlNb.sql -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlNb
+Import complete
+--- pyNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint('first upload')"
+--- rNb
+{"object_type":"NOTEBOOK","language":"R"}
+"# Databricks notebook source\nprint('first upload')"
+--- sqlNb
+{"object_type":"NOTEBOOK","language":"SQL"}
+"-- Databricks notebook source\n SELECT \"first upload\""
+--- scalaNb
+{"object_type":"NOTEBOOK","language":"SCALA"}
+"// Databricks notebook source\n println(\"first upload\")"
+--- pythonJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint(1)"
+--- rJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint(1)"
+--- scalaJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"// Databricks notebook source\nprintln(1)"
+--- sqlJupyterNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"-- Databricks notebook source\nselect 1"
+
+=== import-dir without --overwrite skips every existing notebook
+
+>>> [CLI] workspace import-dir ./testdata/v2 /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]
+Importing files from ./testdata/v2
+pyNb.py -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pyNb (skipped; already exists)
+pythonJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pythonJupyterNb (skipped; already exists)
+rJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rJupyterNb (skipped; already exists)
+rNb.r -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rNb (skipped; already exists)
+scalaJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaJupyterNb (skipped; already exists)
+scalaNb.scala -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaNb (skipped; already exists)
+sqlJupyterNotebook.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlJupyterNotebook (skipped; already exists)
+sqlNb.sql -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlNb (skipped; already exists)
+Import complete
+--- pyNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint('first upload')"
+--- rNb
+{"object_type":"NOTEBOOK","language":"R"}
+"# Databricks notebook source\nprint('first upload')"
+--- sqlNb
+{"object_type":"NOTEBOOK","language":"SQL"}
+"-- Databricks notebook source\n SELECT \"first upload\""
+--- scalaNb
+{"object_type":"NOTEBOOK","language":"SCALA"}
+"// Databricks notebook source\n println(\"first upload\")"
+--- pythonJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint(1)"
+--- rJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint(1)"
+--- scalaJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"// Databricks notebook source\nprintln(1)"
+--- sqlJupyterNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"-- Databricks notebook source\nselect 1"
+
+=== import-dir --overwrite replaces every notebook
+
+>>> [CLI] workspace import-dir ./testdata/v2 /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME] --overwrite
+Importing files from ./testdata/v2
+pyNb.py -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pyNb
+pythonJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pythonJupyterNb
+rJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rJupyterNb
+rNb.r -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rNb
+scalaJupyterNb.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaJupyterNb
+scalaNb.scala -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaNb
+sqlJupyterNotebook.ipynb -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlJupyterNotebook
+sqlNb.sql -> /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlNb
+Import complete
+--- pyNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint('second upload')"
+--- rNb
+{"object_type":"NOTEBOOK","language":"R"}
+"# Databricks notebook source\nprint('second upload')"
+--- sqlNb
+{"object_type":"NOTEBOOK","language":"SQL"}
+"-- Databricks notebook source\n SELECT \"second upload\""
+--- scalaNb
+{"object_type":"NOTEBOOK","language":"SCALA"}
+"// Databricks notebook source\n println(\"second upload\")"
+--- pythonJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint(2)"
+--- rJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"# Databricks notebook source\nprint(2)"
+--- scalaJupyterNb
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"// Databricks notebook source\nprintln(2)"
+--- sqlJupyterNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+"-- Databricks notebook source\nselect 2"
+
+=== export-dir reads every notebook back through the workspace filer
+--- pyNb.py
+"# Databricks notebook source\nprint('second upload')"
+--- pythonJupyterNb.py
+"# Databricks notebook source\nprint(2)"
+--- rJupyterNb.py
+"# Databricks notebook source\nprint(2)"
+--- rNb.r
+"# Databricks notebook source\nprint('second upload')"
+--- scalaJupyterNb.py
+"// Databricks notebook source\nprintln(2)"
+--- scalaNb.scala
+"// Databricks notebook source\n println(\"second upload\")"
+--- sqlJupyterNotebook.py
+"-- Databricks notebook source\nselect 2"
+--- sqlNb.sql
+"-- Databricks notebook source\n SELECT \"second upload\""
+
+=== delete removes the test directory
+
+>>> [CLI] workspace delete --recursive /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]
+
+>>> musterr [CLI] workspace get-status /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]
+Error: Path (/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]) doesn't exist.
