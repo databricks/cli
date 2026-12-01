@@ -2,7 +2,6 @@ package direct
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -170,7 +169,7 @@ func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) e
 // restoreSensitiveFields restores the sensitive fields of a saved plan's state, planned, from the config.
 // The values and their references come from buildPlannedState, as makePlan builds them. A reference
 // to a resource the plan does not depend on is an error, since apply would not order the resource
-// before this one. The references are resolved before deploy by resolveSensitiveRefs, as planning does.
+// before this one. The references are resolved before deploy by resolvePlanRefs, as planning does.
 func restoreSensitiveFields(adapter *dresources.Adapter, resourceKey string, dependsOn []deployplan.DependsOnEntry, planned *structvar.StructVar, root *config.Root) error {
 	rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
 	if len(rules) == 0 {
@@ -258,48 +257,6 @@ func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (stri
 // referenceLookup returns the value a reference resolves to before deploy, or errDelayed when the value
 // is only known after the target is deployed.
 type referenceLookup func(context.Context, *structpath.PathNode) (any, error)
-
-// resolveSensitiveRefs resolves the references of sensitive fields that planning resolves before deploy,
-// so the values match a plain deploy. A reference that is delayed stays in place for apply, which
-// resolves it after the target is deployed. Any other lookup error stops the deploy: the value would
-// otherwise be sent from a reference that does not resolve.
-func resolveSensitiveRefs(ctx context.Context, resourceKey string, rules []dresources.FieldRule, sv *structvar.StructVar, lookup referenceLookup) error {
-	resolved := make(map[string]bool)
-	for _, key := range slices.Sorted(maps.Keys(sv.Refs)) {
-		path, err := structpath.ParsePath(key)
-		if err != nil {
-			return fmt.Errorf("resource %s: parsing reference path %q: %w", resourceKey, key, err)
-		}
-		if !isSensitivePath(rules, path) {
-			continue
-		}
-		r, ok := dynvar.NewRef(dyn.V(sv.Refs[key]))
-		if !ok {
-			continue
-		}
-		for _, target := range r.References() {
-			if resolved[target] {
-				continue
-			}
-			targetPath, err := structpath.ParsePath(target)
-			if err != nil {
-				return fmt.Errorf("resource %s: parsing reference %q: %w", resourceKey, target, err)
-			}
-			value, err := lookup(ctx, targetPath)
-			if errors.Is(err, errDelayed) {
-				continue
-			}
-			if err != nil {
-				return fmt.Errorf("resource %s: cannot resolve %q in %s: %w", resourceKey, "${"+target+"}", key, err)
-			}
-			if err := sv.ResolveRef("${"+target+"}", value); err != nil {
-				return fmt.Errorf("resource %s: cannot resolve %q in %s: %w", resourceKey, "${"+target+"}", key, err)
-			}
-			resolved[target] = true
-		}
-	}
-	return nil
-}
 
 // isZeroValue reports whether a field of a saved plan's state holds no value.
 func isZeroValue(v any) bool {

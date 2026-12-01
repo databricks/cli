@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -84,6 +85,8 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 	for resourceKey, sv := range states {
 		b.StateCache.Store(resourceKey, sv)
 	}
+	_, remoteErrs := b.planRemoteStates(plan)
+	errs = append(errs, remoteErrs...)
 	// Without a state database, a reference to a resource id is left for apply, which has one.
 	lookup := func(ctx context.Context, path *structpath.PathNode) (any, error) {
 		if _, field := splitResourcePath(path); field.String() == "id" {
@@ -91,19 +94,71 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 		}
 		return b.LookupReferencePreDeploy(ctx, path)
 	}
-	errs = append(errs, b.resolveAllSensitiveRefs(ctx, states, lookup)...)
-	return errs
+	return append(errs, b.resolvePlanRefs(ctx, plan, lookup)...)
 }
 
-// resolveAllSensitiveRefs resolves the sensitive references of every restored state, in key order.
-func (b *DeploymentBundle) resolveAllSensitiveRefs(ctx context.Context, states map[string]*structvar.StructVar, lookup referenceLookup) []error {
+// planRemoteStates returns the remote state each plan entry carries, typed as its adapter reads it, and
+// caches the ones planning caches: every entry but a delete. The plan keeps the JSON form it was read in.
+func (b *DeploymentBundle) planRemoteStates(plan *deployplan.Plan) (map[string]any, []error) {
+	typedStates := make(map[string]any)
 	var errs []error
-	for _, resourceKey := range slices.Sorted(maps.Keys(states)) {
-		rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(resourceKey)).SensitiveFields
-		if err := resolveSensitiveRefs(ctx, resourceKey, rules, states[resourceKey], lookup); err != nil {
-			errs = append(errs, err)
+	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
+		entry := plan.Plan[resourceKey]
+		if entry.RemoteState == nil {
+			continue
+		}
+		adapter, err := b.getAdapterForKey(resourceKey)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("converting plan entry %s: %w", resourceKey, err))
+			continue
+		}
+		data, err := json.Marshal(entry.RemoteState)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("re-serializing remote state for %s: %w", resourceKey, err))
+			continue
+		}
+		// RemoteType() returns a pointer type (e.g. *AppRemote); Elem() gives
+		// the struct type so reflect.New produces a single pointer, not double.
+		typed := reflect.New(adapter.RemoteType().Elem()).Interface()
+		if err := json.Unmarshal(data, typed); err != nil {
+			errs = append(errs, fmt.Errorf("loading remote state for %s: %w", resourceKey, err))
+			continue
+		}
+		typedStates[resourceKey] = typed
+		if entry.Action != deployplan.Delete {
+			b.RemoteStateCache.Store(resourceKey, typed)
 		}
 	}
+	return typedStates, errs
+}
+
+// resolvePlanRefs resolves the references of the restored states in graph order, as CalculatePlan does
+// before deploy, so a reference to a resource that has references of its own sees the resolved value.
+// It returns one error per resource whose references do not resolve.
+func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan.Plan, lookup referenceLookup) []error {
+	g, err := makeGraph(plan)
+	if err != nil {
+		return []error{err}
+	}
+	var mu sync.Mutex
+	var errs []error
+	g.Run(defaultParallelism, func(resourceKey string, failedDependency *string) bool {
+		if failedDependency != nil {
+			// The dependency's error is already in errs.
+			return false
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			return true
+		}
+		if _, err := resolveStateRefs(ctx, sv, lookup); err != nil {
+			mu.Lock()
+			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
+			mu.Unlock()
+			return false
+		}
+		return true
+	})
 	return errs
 }
 
@@ -128,6 +183,8 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 			errs = append(errs, fmt.Errorf("loading plan entry %s: %w", resourceKey, err))
 			continue
 		}
+		// The references are the plan entry's own map. Resolving them must not change the plan.
+		sv.Refs = maps.Clone(sv.Refs)
 		if err := restoreSensitiveFields(adapter, resourceKey, entry.DependsOn, sv, root); err != nil {
 			errs = append(errs, err)
 			continue
@@ -184,36 +241,20 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		b.StateCache.Store(resourceKey, sv)
 	}
 	b.Plan = plan
-	if errs := b.resolveAllSensitiveRefs(ctx, states, b.LookupReferencePreDeploy); len(errs) > 0 {
+
+	// Planning resolves an unchanged resource from the remote state it read, so the remote states the
+	// plan carries are loaded before the references are resolved.
+	remoteStates, errs := b.planRemoteStates(plan)
+	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
-
-	// Eagerly parse remote state loaded from JSON:
-	// - RemoteState is decoded as map[string]interface{}; round-trip through the
-	//   adapter's StateType to recover the correct typed struct so that type
-	//   assertions in resource adapters (e.g. entry.RemoteState.(*GrantsState))
-	//   work identically whether the plan came from a file or from memory.
-	for resourceKey, entry := range plan.Plan {
-		if entry.RemoteState != nil {
-			adapter, err := b.getAdapterForKey(resourceKey)
-			if err != nil {
-				return fmt.Errorf("converting plan entry %s: %w", resourceKey, err)
-			}
-
-			data, err := json.Marshal(entry.RemoteState)
-			if err != nil {
-				return fmt.Errorf("re-serializing remote state for %s: %w", resourceKey, err)
-			}
-			// RemoteType() returns a pointer type (e.g. *AppRemote); Elem() gives
-			// the struct type so reflect.New produces a single pointer, not double.
-			typed := reflect.New(adapter.RemoteType().Elem()).Interface()
-			if err := json.Unmarshal(data, typed); err != nil {
-				return fmt.Errorf("loading remote state for %s: %w", resourceKey, err)
-			}
-			entry.RemoteState = typed
-		}
+	for resourceKey, remoteState := range remoteStates {
+		plan.Plan[resourceKey].RemoteState = remoteState
 	}
 
+	if errs := b.resolvePlanRefs(ctx, plan, b.LookupReferencePreDeploy); len(errs) > 0 {
+		return errors.Join(errs...)
+	}
 	return nil
 }
 
@@ -1545,8 +1586,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			if ok {
 				return structaccess.Get(remoteState, fieldPath)
 			} else {
-				// A saved plan is applied without the remote state of its targets; apply reads it.
-				return nil, fmt.Errorf("%w: no remote state for %q (remote-only)", errDelayed, targetResourceKey)
+				return nil, fmt.Errorf("internal error: no entry in remote state cache for %q (remote-only)", targetResourceKey)
 			}
 		}
 		return nil, errDelayed
@@ -1565,7 +1605,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		if ok {
 			return structaccess.Get(remoteState, fieldPath)
 		} else {
-			return nil, fmt.Errorf("%w: no remote state for %q", errDelayed, targetResourceKey)
+			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
 	}
 
@@ -1580,12 +1620,36 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		return false
 	}
 
+	lookup := b.LookupReferencePostDeploy
+	if isPreDeploy {
+		lookup = b.LookupReferencePreDeploy
+	}
+	resolved, err := resolveStateRefs(ctx, sv, lookup)
+	if err != nil {
+		logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+		return false
+	}
+
+	// Sync resolved values back to StructVarJSON for serialization. Only planning serializes: after
+	// apply the plan entries stay redacted, so the plaintext of the cache is not written back into them.
+	if resolved && isPreDeploy {
+		if err := sv.SyncToJSON(entry.NewState); err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: cannot save state: %w", errorPrefix, err))
+			return false
+		}
+	}
+
+	return true
+}
+
+// resolveStateRefs resolves the references of sv that lookup resolves, and reports whether it resolved
+// any. A delayed reference stays in place for apply; any other lookup error is returned.
+func resolveStateRefs(ctx context.Context, sv *structvar.StructVar, lookup referenceLookup) (bool, error) {
 	var resolved bool
 	for fieldPathStr, refString := range sv.Refs {
 		refs, ok := dynvar.NewRef(dyn.V(refString))
 		if !ok {
-			logdiag.LogError(ctx, fmt.Errorf("%s: cannot parse %q", errorPrefix, refString))
-			return false
+			return resolved, fmt.Errorf("cannot parse %q", refString)
 		}
 
 		// References() returns one entry per occurrence, but ResolveRef substitutes
@@ -1602,47 +1666,24 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 			ref := "${" + pathString + "}"
 			targetPath, err := structpath.ParsePath(pathString)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: cannot parse reference %q: %w", errorPrefix, ref, err))
-				return false
+				return resolved, fmt.Errorf("cannot parse reference %q: %w", ref, err)
 			}
 
-			var value any
-			if isPreDeploy {
-				value, err = b.LookupReferencePreDeploy(ctx, targetPath)
-				if err != nil {
-					if errors.Is(err, errDelayed) {
-						continue
-					}
-					logdiag.LogError(ctx, fmt.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
-					return false
-				}
-			} else {
-				value, err = b.LookupReferencePostDeploy(ctx, targetPath)
-				if err != nil {
-					logdiag.LogError(ctx, fmt.Errorf("%s: cannot resolve %q: %w", errorPrefix, ref, err))
-					return false
-				}
+			value, err := lookup(ctx, targetPath)
+			if errors.Is(err, errDelayed) {
+				continue
 			}
-
-			err = sv.ResolveRef(ref, value)
 			if err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: cannot update %s with value of %q: %w", errorPrefix, fieldPathStr, ref, err))
-				return false
+				return resolved, fmt.Errorf("cannot resolve %q: %w", ref, err)
+			}
+
+			if err := sv.ResolveRef(ref, value); err != nil {
+				return resolved, fmt.Errorf("cannot update %s with value of %q: %w", fieldPathStr, ref, err)
 			}
 			resolved = true
 		}
 	}
-
-	// Sync resolved values back to StructVarJSON for serialization. Only planning serializes: after
-	// apply the plan entries stay redacted, so the plaintext of the cache is not written back into them.
-	if resolved && isPreDeploy {
-		if err := sv.SyncToJSON(entry.NewState); err != nil {
-			logdiag.LogError(ctx, fmt.Errorf("%s: cannot save state: %w", errorPrefix, err))
-			return false
-		}
-	}
-
-	return true
+	return resolved, nil
 }
 
 // buildPlannedState builds the typed state of a resource from its input config, with the references it
