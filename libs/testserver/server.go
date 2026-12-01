@@ -32,8 +32,9 @@ var testPidRegex = regexp.MustCompile(testPidKey + `/(\d+)`)
 // auto-forwards every new localhost listener and probes it to decide whether it
 // speaks HTTP or HTTPS, connecting back and sending `HEAD / HTTP/1.0` with
 // `Host: localhost`. All legitimate test traffic is configured against
-// 127.0.0.1:PORT, so the Host is the reliable discriminator: a request whose
-// host is bare "localhost" never originates from the test. The method and path
+// 127.0.0.1:PORT (or [::1]:PORT, see [LoopbackHostEnvVar]), so the Host is the
+// reliable discriminator: a request whose host is bare "localhost" never
+// originates from the test. The method and path
 // checks keep the match tight so a genuinely misdirected request still surfaces.
 func IsLocalhostProbe(r *http.Request) bool {
 	host := r.Host
@@ -239,7 +240,7 @@ func New(t testutil.TestingT) *Server {
 		router.ServeHTTP(w, r)
 	})
 
-	server := httptest.NewServer(killMiddleware)
+	server := NewLoopbackServer(t, killMiddleware)
 	t.Cleanup(server.Close)
 
 	s := &Server{

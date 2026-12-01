@@ -4,3 +4,7 @@ Cloud = false
 Ignore = [
     ".databricks",
 ]
+
+# Deployment history has no "genie_agents." resource-key prefix yet, so the
+# history variant would only record a warning; see the genie_agents resource tests.
+EnvMatrixExclude.no_genie_agent_dms = ["DMS=true"]
