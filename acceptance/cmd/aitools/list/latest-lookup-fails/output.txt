@@ -1,11 +1,36 @@
 
->>> musterr [CLI] aitools list --output json
-Error: resolve latest skills release: HTTP 403 fetching latest skills release
+>>> [CLI] aitools list --output json
+Warn: Could not resolve the latest skills release (HTTP 403 fetching latest skills release); using 0.9.0
+{
+  "release": "0.9.0",
+  "skills": [
+    {
+      "name": "test-skill",
+      "latest_version": "1.0.0",
+      "experimental": false,
+      "installed": {}
+    }
+  ],
+  "summary": {
+    "global": {
+      "installed": 0,
+      "total": 1
+    },
+    "project": {
+      "installed": 0,
+      "total": 1
+    }
+  }
+}
 
-=== The lookup fails, so the manifest is never fetched
+=== The lookup fails, so the manifest of the fallback release is fetched
 
 >>> print_requests.py --get ^//telemetry-ext ^//.well-known
 {
   "method": "GET",
-  "path": "/repos/databricks/databricks-agent-skills/releases/latest"
+  "path": "/main/metaplugin/version.meta.json"
+}
+{
+  "method": "GET",
+  "path": "/v0.9.0/manifest.json"
 }

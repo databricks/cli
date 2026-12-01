@@ -1,2 +1,4 @@
-# A timestamp as a target variable shorthand.
-trace $CLI bundle validate -t dev -o json | jq .variables.x
+# A timestamp as a target variable shorthand, under targets and under environments.
+trace $CLI bundle validate -t dev -o json | gron.py | grep '^json\.variables\.x\.'
+title environments
+withdir environments trace $CLI bundle validate -t dev -o json | gron.py | grep '^json\.variables\.x\.'
