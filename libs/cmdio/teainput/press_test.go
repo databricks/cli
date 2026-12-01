@@ -26,4 +26,6 @@ func TestPressRoundTrips(t *testing.T) {
 
 func TestPressPanicsOnUnknownName(t *testing.T) {
 	assert.PanicsWithValue(t, `teainput.Press: unknown key "pageup"`, func() { teainput.Press("pageup") })
+	assert.PanicsWithValue(t, `teainput.Press: unknown key "runes"`, func() { teainput.Press("runes") })
+	assert.Panics(t, func() { teainput.Press("alt+runes") })
 }
