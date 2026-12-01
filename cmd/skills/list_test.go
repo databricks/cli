@@ -364,6 +364,6 @@ func TestListWithoutAnySourceFails(t *testing.T) {
 	err := newListCmd().RunE(cmd, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cannot get the skills")
-	assert.Contains(t, err.Error(), "connection refused")
+	assert.ErrorIs(t, err, libskills.ErrSourceUnreachable)
 	assert.NotContains(t, err.Error(), "bundled source")
 }
