@@ -701,6 +701,24 @@ func TestEmitNoLogs(t *testing.T) {
 			want:   "No logs available yet for run 7, which is still in state RUNNING\n",
 		},
 		{
+			// The parent run is RUNNING but its task still waits for compute.
+			name:   "waiting for compute",
+			status: logRunStatus{lifeCycleState: "RUNNING", latestTaskLifeCycleState: "PENDING"},
+			want:   "No logs available yet for run 7, which is still in state PENDING\n",
+		},
+		{
+			name:   "active run without --follow",
+			req:    logRequest{printOnce: true},
+			status: logRunStatus{lifeCycleState: "PENDING"},
+			want:   "No logs available yet for run 7, which is still in state PENDING. Pass --follow to wait for logs and stream them\n",
+		},
+		{
+			name:   "terminal run without --follow",
+			req:    logRequest{printOnce: true},
+			status: logRunStatus{lifeCycleState: "TERMINATED", resultState: "FAILED"},
+			want:   "No logs available for run 7. Run terminated in state FAILED\n",
+		},
+		{
 			name:   "explicitly requested retry",
 			req:    logRequest{attempt: 2},
 			status: logRunStatus{lifeCycleState: "TERMINATED", resultState: "FAILED", latestAttempt: 2},

@@ -279,10 +279,20 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 	if status.terminal() {
 		msg = fmt.Sprintf("No logs available for %s. Run terminated in state %s", subject, status.displayState())
 	} else {
-		msg = fmt.Sprintf("No logs available yet for %s, which is still in state %s", subject, status.displayState())
+		// The parent run reports RUNNING while its task still waits for compute;
+		// call that PENDING, as air get does.
+		state := status.displayState()
+		if status.appearsPending() {
+			state = "PENDING"
+		}
+		msg = fmt.Sprintf("No logs available yet for %s, which is still in state %s", subject, state)
 	}
 	if status.stateMessage != "" {
 		msg = fmt.Sprintf("%s: %s", msg, status.stateMessage)
+	}
+	// Without --follow, air logs prints what exists and exits, so say how to wait.
+	if req.printOnce && !status.terminal() {
+		msg = strings.TrimRight(msg, ".") + ". Pass --follow to wait for logs and stream them"
 	}
 	// Only the latest attempt was checked; earlier ones may have logs.
 	if req.attempt < 0 && status.terminal() && status.latestAttempt > 0 {
