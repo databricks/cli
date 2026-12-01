@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -207,9 +208,9 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	// Parent of the test directories both tasks create. Deleted here once the job is done:
 	// deleting them from the job while FUSE still uploads files fails it with AsyncFlushFailedException.
 	tmpRoot := path.Join("/Users", currentUser.UserName, "acceptance", time.Now().Format("2006-01-02T15-04-05")+"-"+uuid.New().String()[:8])
-	jobFinished := false
+	runMayBeWriting := false
 	t.Cleanup(func() {
-		if !jobFinished {
+		if runMayBeWriting {
 			t.Logf("Not deleting %s: the job may still be writing to it; the nightly cleanup removes it", tmpRoot)
 			return
 		}
@@ -319,6 +320,7 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	// Trigger a run of the job
 	wait, err := w.Jobs.RunNow(ctx, jobs.RunNow{JobId: job.JobId})
 	require.NoError(t, err)
+	runMayBeWriting = true
 
 	// Fetch run details immediately to get the URL so users can follow along
 	runDetails, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
@@ -339,6 +341,11 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		// Try to fetch the run details for the URL and task output
 		runDetails, fetchErr := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
 		if fetchErr == nil {
+			// The waiter also errors on a finished run (e.g. INTERNAL_ERROR); only a live one may still write.
+			runMayBeWriting = !slices.Contains([]jobs.RunLifeCycleState{
+				jobs.RunLifeCycleStateTerminated, jobs.RunLifeCycleStateSkipped, jobs.RunLifeCycleStateInternalError,
+			}, runDetails.State.LifeCycleState)
+
 			// Try to get the task output for debugging
 			for _, task := range runDetails.Tasks {
 				output, outputErr := w.Jobs.GetRunOutput(ctx, jobs.GetRunOutputRequest{
@@ -356,7 +363,7 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		}
 		require.NoError(t, err)
 	}
-	jobFinished = true
+	runMayBeWriting = false
 
 	t.Logf("Job completed. Status: %s", run.State.ResultState)
 
