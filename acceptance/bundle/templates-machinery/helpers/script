@@ -1,16 +1,13 @@
-trace $CLI bundle init . --output-dir out
-
-# Compare the raw values: the output replaces both the user name and the short name with
-# [USERNAME], and any host with [DATABRICKS_URL], so the recorded lines alone can't tell them
-# apart. The identity (a user or a service principal) and the cloud differ between runs.
-$CLI current-user me | python3 expected_identity.py > expected.txt
-
-field() {
-  sed -n "s/^$1: //p" "$2" | sed 's/\r$//'
-}
-
+# Each helper is rendered by its own bundle init, so that each one makes its own /Me call.
+# The script compares the raw values: the output replaces both the user name and the short name
+# with [USERNAME], and any host with [DATABRICKS_URL], so the recorded lines alone can't tell
+# them apart. The identity (a user or a service principal) and the cloud differ between runs.
 expect() {
-  actual=$(field "$1" out/helpers.txt)
+  trace $CLI bundle init . --config-file input.$1.json --output-dir out
+  actual=$(sed 's/\r$//' out/helpers.txt)
+  # rmdir fails if init wrote anything else.
+  rm out/helpers.txt
+  rmdir out
   if [ "$actual" = "$2" ]; then
     echo "$1: as expected"
   else
@@ -19,12 +16,28 @@ expect() {
   fi
 }
 
-expect user_name "$(field user_name expected.txt)"
-expect short_name "$(field short_name expected.txt)"
-expect is_service_principal "$(field is_service_principal expected.txt)"
+# The bundle's current user has the user name and the short name, computed by libs/iamutil
+# as the helpers do.
+current_user=$(cd bundle && $CLI bundle validate -o json | jq -c .workspace.current_user)
+rm -r bundle/.databricks
+# On Windows jq ends its output with CRLF.
+user_name=$(echo "$current_user" | jq -r .userName | sed 's/\r$//')
+short_name=$(echo "$current_user" | jq -r .short_name | sed 's/\r$//')
+
+expect user_name "$user_name"
+expect short_name "$short_name"
 expect workspace_host "$DATABRICKS_HOST"
 
-# The local run is "aws": CLOUD_ENV_BASE defaults to it and the test server host is not an Azure or GCP one.
+# A service principal's user name is its application ID, a UUID.
+if echo "$user_name" | grep -Eiq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+  expect is_service_principal true
+else
+  expect is_service_principal false
+fi
+
+# The local run is "aws": CLOUD_ENV_BASE defaults to it and the test server host is not an Azure or
+# GCP one. On Azure and GCP, -logrequests replaces the host with a local proxy, so smallest_node_type
+# returns the AWS value there and this check fails; run this test without it on those clouds.
 case "$CLOUD_ENV_BASE" in
 aws) expect smallest_node_type i3.xlarge ;;
 azure) expect smallest_node_type Standard_D3_v2 ;;
@@ -34,5 +47,3 @@ gcp) expect smallest_node_type n1-standard-4 ;;
   exit 1
   ;;
 esac
-
-rm -r out expected.txt

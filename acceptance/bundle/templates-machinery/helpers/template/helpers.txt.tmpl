@@ -1,5 +1,11 @@
-short_name: {{ short_name }}
-user_name: {{ user_name }}
-workspace_host: {{ workspace_host }}
-is_service_principal: {{ is_service_principal }}
-smallest_node_type: {{ smallest_node_type }}
+{{- if eq .helper "user_name" -}}
+{{ user_name }}
+{{- else if eq .helper "short_name" -}}
+{{ short_name }}
+{{- else if eq .helper "workspace_host" -}}
+{{ workspace_host }}
+{{- else if eq .helper "is_service_principal" -}}
+{{ is_service_principal }}
+{{- else if eq .helper "smallest_node_type" -}}
+{{ smallest_node_type }}
+{{- end }}

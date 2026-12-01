@@ -1,8 +1,20 @@
 
->>> [CLI] bundle init . --output-dir out
+>>> [CLI] bundle init . --config-file input.user_name.json --output-dir out
 ✨ Successfully initialized template
 user_name: as expected
+
+>>> [CLI] bundle init . --config-file input.short_name.json --output-dir out
+✨ Successfully initialized template
 short_name: as expected
-is_service_principal: as expected
+
+>>> [CLI] bundle init . --config-file input.workspace_host.json --output-dir out
+✨ Successfully initialized template
 workspace_host: as expected
+
+>>> [CLI] bundle init . --config-file input.is_service_principal.json --output-dir out
+✨ Successfully initialized template
+is_service_principal: as expected
+
+>>> [CLI] bundle init . --config-file input.smallest_node_type.json --output-dir out
+✨ Successfully initialized template
 smallest_node_type: as expected
