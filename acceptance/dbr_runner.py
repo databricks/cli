@@ -52,10 +52,12 @@ def upload_debug_log(local_log_path: Path, debug_log_path: str):
     # Streaming it through FUSE line by line made multi-MB logs fail the task with AsyncFlushFailedException.
     from databricks.sdk.service.workspace import ImportFormat
 
-    with open(local_log_path, "rb") as f:
-        get_workspace_client().workspace.upload(
-            debug_log_path.removeprefix("/Workspace"), f, format=ImportFormat.AUTO, overwrite=True
-        )
+    # The tests' return code must decide the task, so a failed upload only warns.
+    try:
+        with open(local_log_path, "rb") as f:
+            get_workspace_client().workspace.upload(debug_log_path, f, format=ImportFormat.AUTO, overwrite=True)
+    except Exception as e:
+        print(f"WARNING: failed to upload the debug log to {debug_log_path}: {e}")
 
 
 # COMMAND ----------

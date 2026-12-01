@@ -316,9 +316,9 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	t.Log("")
 	t.Log("=== Job Started ===")
 	t.Logf("  Run URL: %s", runDetails.RunPageUrl)
-	t.Logf("  Cloud debug logs: %s/editor/files/%d", w.Config.Host, cloudLogID)
+	t.Logf("  Cloud debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, cloudLogID)
 	if localLogID != 0 {
-		t.Logf("  Local debug logs: %s/editor/files/%d", w.Config.Host, localLogID)
+		t.Logf("  Local debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, localLogID)
 	}
 	t.Log("")
 	t.Logf("Waiting for completion (timeout: %v)...", config.timeout)
