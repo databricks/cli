@@ -486,6 +486,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			require.NoError(t, err)
 			if got != nil {
 				got.LocalEdit = false
+				got.kept = nil
 			}
 			assert.Equal(t, tt.want, got)
 		})
@@ -505,10 +506,12 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 	env := []any{
 		map[string]any{"name": "A", "value": "x"},
 		map[string]any{"name": "B", "value": "prefix-y"},
+		map[string]any{"name": "C", "value": "${FOO}"},
 	}
 	authoredEnv := dyn.V([]dyn.Value{
 		dyn.V(map[string]dyn.Value{"name": dyn.V("A"), "value": dyn.V("${var.a}")}),
 		dyn.V(map[string]dyn.Value{"name": dyn.V("B"), "value": dyn.V("prefix-${var.b}")}),
+		dyn.V(map[string]dyn.Value{"name": dyn.V("C"), "value": dyn.V("$${FOO}")}),
 	})
 
 	tests := []struct {
@@ -533,7 +536,7 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 				"task_key":    "t",
 				"disabled":    "${var.disabled}",
 				"max_retries": int64(2),
-			}},
+			}, kept: []dyn.Path{dyn.NewPath(dyn.Key("disabled"))}},
 		},
 		{
 			name:        "task the remote leaves as it is",
@@ -547,17 +550,21 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 			authored: authoredTask,
 		},
 		{
-			name:        "app env var removed in the UI keeps the other var's value as the file writes it",
+			name:        "app env var removed in the UI keeps the other vars' values as the file writes them",
 			resourceKey: "resources.apps.my_app",
 			path:        "config.env",
 			cd: &deployplan.ChangeDesc{
 				Action: deployplan.Update,
 				New:    env,
-				Remote: []any{map[string]any{"name": "B"}},
+				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "C"}},
 			},
 			authored: authoredEnv,
 			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
 				map[string]any{"name": "B", "value": "prefix-${var.b}"},
+				map[string]any{"name": "C", "value": "$${FOO}"},
+			}, kept: []dyn.Path{
+				dyn.NewPath(dyn.Index(0), dyn.Key("value")),
+				dyn.NewPath(dyn.Index(1), dyn.Key("value")),
 			}},
 		},
 	}
@@ -572,6 +579,27 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestAuthoredValueAt(t *testing.T) {
+	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+resources:
+  jobs:
+    my.job:
+      tasks:
+        - task_key: a
+          timeout_seconds: 60
+        - task_key: b
+          timeout_seconds: ${var.timeout}
+`))
+	require.NoError(t, err)
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
+
+	got := authoredValueAt(b, value, "resources.jobs.my.job", "tasks[task_key='b']")
+	assert.Equal(t, "${var.timeout}", got.Get("timeout_seconds").MustString())
+	assert.False(t, authoredValueAt(b, value, "resources.jobs.my.job", "tasks[task_key='c']").IsValid())
+	assert.False(t, authoredValueAt(b, dyn.InvalidValue, "resources.jobs.my.job", "tasks[task_key='b']").IsValid())
 }
 
 // TestSyncRulesFields validates that every field pattern in defaults.yml exists in the

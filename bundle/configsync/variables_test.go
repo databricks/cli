@@ -23,17 +23,21 @@ func TestRestoreOriginalRefs_HardcodedFieldNotRewritten(t *testing.T) {
 	assert.Equal(t, "main", result)
 }
 
-// TestRestoreOriginalRefs_ReferenceKept fences a value already written as a reference, such as
-// a config value a change keeps, against the template of another element at its position.
-func TestRestoreOriginalRefs_ReferenceKept(t *testing.T) {
-	preResolved := dyn.V("tables-${var.suffix}")
+// TestRestoreOriginalRefsAt_KeptValue fences a config value a change keeps, here a literal
+// moved to the position of an element whose reference resolves to the same value.
+func TestRestoreOriginalRefsAt_KeptValue(t *testing.T) {
+	preResolved := dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"condition": dyn.V("${var.condition}")}),
+	})
 	resolved := dyn.V(map[string]dyn.Value{
 		"variables": dyn.V(map[string]dyn.Value{
-			"suffix": dyn.V(map[string]dyn.Value{"value": dyn.V("a")}),
+			"condition": dyn.V(map[string]dyn.Value{"value": dyn.V("ALL_UPDATED")}),
 		}),
 	})
-	result := restoreOriginalRefs("${var.condition}", preResolved, resolved, &RestoreStats{})
-	assert.Equal(t, "${var.condition}", result)
+	value := []any{map[string]any{"condition": "ALL_UPDATED"}}
+	kept := []dyn.Path{dyn.NewPath(dyn.Index(0), dyn.Key("condition"))}
+	result := restoreOriginalRefsAt(value, preResolved, resolved, dyn.EmptyPath, kept, &RestoreStats{})
+	assert.Equal(t, []any{map[string]any{"condition": "ALL_UPDATED"}}, result)
 }
 
 // TestRestoreFromSiblings_ValueMatchesVariableButDifferentPath fences the Add

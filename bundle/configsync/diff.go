@@ -30,6 +30,9 @@ type ConfigChangeDesc struct {
 	Value     any           `json:"value,omitempty"` // Normalized remote value (nil for remove operations)
 	// Reason says why a skipped change was left unapplied.
 	Reason string `json:"reason,omitempty"`
+	// kept are the paths, relative to Value, of the config values the change keeps as the file
+	// writes them, which reference restoration leaves alone.
+	kept []dyn.Path
 
 	// LocalEdit reports that the local config value for this field differs from
 	// the last-deployed state, so applying this change overwrites a not-yet-
@@ -162,7 +165,7 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if skipJobRunAs(fullPath, changeDesc, owner) {
 		return nil, nil
 	}
-	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource, authored)
+	synced, kept, err := applyLifecycle(resourceKey, path, changeDesc, gitSource, authored)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
 	}
@@ -184,5 +187,6 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
+	change.kept = kept
 	return change, nil
 }

@@ -28,17 +28,18 @@ import (
 // keeps its config value when it is ignored, so replacing the whole object does not drop it.
 // authored is the config's value at fieldPath as the file writes it (see LoadPreResolvedConfig),
 // or an invalid value when it is not known: a kept config value is written back as the file
-// writes it, so a ${var.X} reference stays a reference.
-func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool, authored dyn.Value) (*deployplan.ChangeDesc, error) {
+// writes it, so a ${var.X} reference stays a reference. The paths of the kept values, relative
+// to the change, are returned so reference restoration leaves them alone.
+func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool, authored dyn.Value) (*deployplan.ChangeDesc, []dyn.Path, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
 	backendDefault := cd.New == nil && cd.Remote != nil && !isJobRunAsPath(resourceKey+"."+fieldPath)
 	remoteValue, err := normalizeValue(cd.Remote)
 	if err != nil {
-		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
+		return nil, nil, fmt.Errorf("failed to normalize remote value: %w", err)
 	}
 
 	var f nestedFieldFilter
@@ -49,14 +50,14 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 	} {
 		for _, rule := range rc.IgnoreRemoteChanges {
 			if path.HasPatternPrefix(rule.Field) {
-				return nil, nil
+				return nil, nil, nil
 			}
 			if isNestedPattern(path, rule.Field) {
 				f.ignored = append(f.ignored, rule.Field)
 			}
 		}
 		if backendDefault && remoteValue != nil && rc.IsBackendDefault(path, remoteValue) {
-			return nil, nil
+			return nil, nil, nil
 		}
 		for _, rule := range rc.BackendDefaults {
 			if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
@@ -65,24 +66,26 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 		}
 	}
 	if len(f.ignored) == 0 && len(f.defaults.BackendDefaults) == 0 {
-		return cd, nil
+		return cd, nil, nil
 	}
 
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
-		return nil, fmt.Errorf("failed to normalize config value: %w", err)
+		return nil, nil, fmt.Errorf("failed to normalize config value: %w", err)
 	}
 	remoteValue = f.syncValue(path, remoteValue, newValue, authored)
 	if reflect.DeepEqual(stripFields(path, newValue, f.isIgnored), stripFields(path, remoteValue, f.isIgnored)) {
-		return nil, nil
+		return nil, nil, nil
 	}
+	var kept []dyn.Path
 	for _, c := range f.copied {
-		c.parent[c.key] = withReferences(c.parent[c.key], c.authored)
+		c.parent[c.key] = asAuthored(c.parent[c.key], c.authored)
+		kept = append(kept, relativePath(c.path, path.Len()))
 	}
 
 	synced := *cd
 	synced.Remote = remoteValue
-	return &synced, nil
+	return &synced, kept, nil
 }
 
 // isNestedPattern reports whether pattern names a field inside the value at path.
@@ -99,11 +102,12 @@ type nestedFieldFilter struct {
 	copied []copiedField
 }
 
-// copiedField is a config value kept in parent[key], and authored, the same value as the
-// file writes it.
+// copiedField is a config value kept in parent[key] at path, and authored, the same value as
+// the file writes it.
 type copiedField struct {
 	parent   map[string]any
 	key      string
+	path     *structpath.PathNode
 	authored dyn.Value
 }
 
@@ -122,7 +126,7 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			configVal, configured := c[key]
 			if f.isIgnored(child, val) {
 				if configured {
-					f.keepConfig(result, key, configVal, authored)
+					f.keepConfig(result, child, key, configVal, authored)
 				}
 				continue
 			}
@@ -141,7 +145,7 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			// spell out, such as disabled: false.
 			child := structpath.NewStringKey(path, key)
 			if f.isIgnored(child, configVal) || (configVal != nil && f.defaults.IsBackendDefault(child, configVal)) {
-				f.keepConfig(result, key, configVal, authored)
+				f.keepConfig(result, child, key, configVal, authored)
 			}
 		}
 		if len(result) == 0 && len(r) > 0 {
@@ -164,36 +168,49 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 	return remote
 }
 
-// keepConfig keeps configVal, the config's value of key, in result, and records authored's
-// value of key, how the file writes it.
-func (f *nestedFieldFilter) keepConfig(result map[string]any, key string, configVal any, authored dyn.Value) {
+// keepConfig keeps configVal, the config's value of key at path, in result, and records
+// authored's value of key, how the file writes it.
+func (f *nestedFieldFilter) keepConfig(result map[string]any, path *structpath.PathNode, key string, configVal any, authored dyn.Value) {
 	result[key] = configVal
-	if a := authored.Get(key); a.IsValid() {
-		f.copied = append(f.copied, copiedField{parent: result, key: key, authored: a})
-	}
+	f.copied = append(f.copied, copiedField{parent: result, key: key, path: path, authored: authored.Get(key)})
 }
 
-// withReferences returns value, a config value, with each part that authored, the same value
-// as the file writes it, writes as a reference, such as ${var.X}, replaced by that reference.
-func withReferences(value any, authored dyn.Value) any {
-	if s, ok := authored.AsString(); ok && dynvar.ContainsVariableReference(s) {
-		return s
+// asAuthored returns value, a config value, as the file writes it in authored: a kept string is
+// taken from the file verbatim, so references and $${X} escapes survive.
+func asAuthored(value any, authored dyn.Value) any {
+	if s, ok := authored.AsString(); ok {
+		if _, isString := value.(string); isString || dynvar.ContainsVariableReference(s) {
+			return s
+		}
 	}
 	switch v := value.(type) {
 	case map[string]any:
 		result := make(map[string]any, len(v))
 		for key, val := range v {
-			result[key] = withReferences(val, authored.Get(key))
+			result[key] = asAuthored(val, authored.Get(key))
 		}
 		return result
 	case []any:
 		result := make([]any, len(v))
 		for i, val := range v {
-			result[i] = withReferences(val, authored.Index(i))
+			result[i] = asAuthored(val, authored.Index(i))
 		}
 		return result
 	}
 	return value
+}
+
+// relativePath returns path below its first n components.
+func relativePath(path *structpath.PathNode, n int) dyn.Path {
+	var result dyn.Path
+	for _, node := range path.AsSlice()[n:] {
+		if key, ok := node.StringKey(); ok {
+			result = append(result, dyn.Key(key))
+		} else if i, ok := node.Index(); ok {
+			result = append(result, dyn.Index(i))
+		}
+	}
+	return result
 }
 
 // pairElements returns, for each remote element of the list at path, the index of the config

@@ -3,7 +3,7 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Remove the first trigger in the UI, so the second moves to its position
+=== Remove the first trigger in the UI, so the others move up
 
 === JSON output keeps the reference
 
@@ -15,9 +15,17 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
       "value": [
         {
           "table_update": {
-            "condition": "${var.condition}",
+            "condition": "ALL_UPDATED",
             "table_names": [
               "main.default.second"
+            ]
+          }
+        },
+        {
+          "table_update": {
+            "condition": "${var.condition}",
+            "table_names": [
+              "main.default.third"
             ]
           }
         }
@@ -42,12 +50,17 @@ resources:
           notebook_task:
             notebook_path: /Users/{{workspace_user_name}}/notebook
       # The Jobs API does not return table_update.condition, so config-remote-sync keeps
-      # the config's value, which must stay the reference the file writes.
+      # the config's value as the file writes it: the literal stays a literal, though the
+      # trigger moves to where a reference to the same value was, and the reference stays.
       triggers:
+        - table_update:
+            condition: ALL_UPDATED
+            table_names:
+              - main.default.second
         - table_update:
             condition: ${var.condition}
             table_names:
-              - main.default.second
+              - main.default.third
 
 
 === Sync
@@ -61,15 +74,21 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -17,8 +17,5 @@
+@@ -18,13 +18,9 @@
        triggers:
          - table_update:
 -            table_names:
 -              - main.default.first
+-            condition: ${var.condition}
 -        - table_update:
-+            condition: ${var.condition}
++            condition: ALL_UPDATED
              table_names:
                - main.default.second
+-            condition: ALL_UPDATED
+         - table_update:
++            condition: ${var.condition}
+             table_names:
+               - main.default.third
 -            condition: ${var.condition}
 
 >>> [CLI] bundle destroy --auto-approve

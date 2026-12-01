@@ -375,6 +375,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					Operation: configChange.Operation,
 					Value:     configChange.Value,
 					LocalEdit: configChange.LocalEdit,
+					kept:      configChange.kept,
 				}
 
 				// Index bookkeeping is scoped to a block so that shifts caused by
@@ -442,6 +443,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					destChange = &ConfigChangeDesc{
 						Operation: destChange.Operation,
 						Value:     translateWorkspacePaths(destChange.Value, b.SyncRootPath, b.SyncRoot, filepath.Dir(filePath)),
+						kept:      destChange.kept,
 					}
 				}
 

@@ -8,7 +8,7 @@ trap cleanup EXIT
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 
-title "Remove the first trigger in the UI, so the second moves to its position"
+title "Remove the first trigger in the UI, so the others move up"
 edit_resource.py jobs $job_id <<EOF2
 r["triggers"].pop(0)
 EOF2
@@ -16,7 +16,7 @@ EOF2
 title "JSON output keeps the reference"
 $CLI bundle config-remote-sync -o json > tmp.json
 trace jq '.changes' tmp.json
-trace jq -r '.files[].modifiedContent' tmp.json | contains.py 'condition: ${var.condition}'
+trace jq -r '.files[].modifiedContent' tmp.json
 
 title "Sync"
 cp databricks.yml databricks.yml.backup

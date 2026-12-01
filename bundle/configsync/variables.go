@@ -3,6 +3,7 @@ package configsync
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -95,17 +96,17 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			if !ok {
 				continue
 			}
-			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
+			newValue = restoreOriginalRefsAt(fc.Change.Value, fieldValue, resolved, dyn.EmptyPath, fc.Change.kept, stats)
 		case OperationAdd:
 			if fieldValue, ok := definedField(preResolved, fc.originalPath); ok {
-				newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
+				newValue = restoreOriginalRefsAt(fc.Change.Value, fieldValue, resolved, dyn.EmptyPath, fc.Change.kept, stats)
 				break
 			}
 			siblings, ok := sequenceSiblings(preResolved, fc.originalPath)
 			if !ok {
 				continue
 			}
-			newValue = restoreFromSiblings(fc.Change.Value, siblings, resolved, stats)
+			newValue = restoreFromSiblingsAt(fc.Change.Value, siblings, resolved, dyn.EmptyPath, fc.Change.kept, stats)
 		case OperationUnknown, OperationRemove, OperationSkip:
 			continue
 		}
@@ -239,12 +240,17 @@ func resolveReferencePath(refStr string) (dyn.Path, bool) {
 // a different variable, that variable is used instead. The field's prior use
 // of a variable is the false-positive guard.
 func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *RestoreStats) any {
+	return restoreOriginalRefsAt(value, preResolved, resolved, dyn.EmptyPath, nil, stats)
+}
+
+// restoreOriginalRefsAt is restoreOriginalRefs for value at relPath in a change, leaving the
+// values at kept, which the change already writes as the file does.
+func restoreOriginalRefsAt(value any, preResolved, resolved dyn.Value, relPath dyn.Path, kept []dyn.Path, stats *RestoreStats) any {
+	if slices.ContainsFunc(kept, relPath.Equal) {
+		return value
+	}
 	switch v := value.(type) {
 	case string, bool, int64:
-		// A config value the change keeps is already written as the file writes it.
-		if s, ok := value.(string); ok && dynvar.ContainsVariableReference(s) {
-			return value
-		}
 		if ref, ok := matchOriginalRef(value, preResolved, resolved); ok {
 			return ref
 		}
@@ -270,7 +276,7 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 					childPre = p.Value
 				}
 			}
-			v[key] = restoreOriginalRefs(val, childPre, resolved, stats)
+			v[key] = restoreOriginalRefsAt(val, childPre, resolved, relPath.Append(dyn.Key(key)), kept, stats)
 		}
 		return v
 
@@ -281,7 +287,7 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 			if i < len(preSeq) {
 				childPre = preSeq[i]
 			}
-			v[i] = restoreOriginalRefs(val, childPre, resolved, stats)
+			v[i] = restoreOriginalRefsAt(val, childPre, resolved, relPath.Append(dyn.Index(i)), kept, stats)
 		}
 		return v
 
@@ -296,10 +302,13 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 // resolves to the leaf value, that reference is substituted. Multiple
 // different matching references are treated as ambiguous and skipped.
 func restoreFromSiblings(value any, siblings []dyn.Value, resolved dyn.Value, stats *RestoreStats) any {
-	return restoreFromSiblingsAt(value, siblings, resolved, dyn.EmptyPath, stats)
+	return restoreFromSiblingsAt(value, siblings, resolved, dyn.EmptyPath, nil, stats)
 }
 
-func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, relPath dyn.Path, stats *RestoreStats) any {
+func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, relPath dyn.Path, kept []dyn.Path, stats *RestoreStats) any {
+	if slices.ContainsFunc(kept, relPath.Equal) {
+		return value
+	}
 	switch v := value.(type) {
 	case string, bool, int64:
 		refs := map[string]struct{}{}
@@ -345,13 +354,13 @@ func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, 
 
 	case map[string]any:
 		for key, val := range v {
-			v[key] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Key(key)), stats)
+			v[key] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Key(key)), kept, stats)
 		}
 		return v
 
 	case []any:
 		for i, val := range v {
-			v[i] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Index(i)), stats)
+			v[i] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Index(i)), kept, stats)
 		}
 		return v
 
