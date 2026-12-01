@@ -78,7 +78,8 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 
 // applyChange applies a single field change to the parsed file. Each write path is tried
 // in turn; an add that none of them takes is written through the first null ancestor,
-// then the first missing one.
+// then the first missing one. sourceDocs.addSkipReason follows the same order to tell
+// at resolve time where an add lands, so keep the two in step.
 func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) error {
 	if len(doc.Content) != 1 {
 		return errors.New("the file holds no YAML document")
@@ -316,11 +317,8 @@ func yamlChild(current *yaml.Node, part *structpath.PathNode) (child, keyNode *y
 // hold keys inherited through a merge key ('<<: *anchor'): an edit cannot reach those.
 type sourceDocs map[string]*yaml.Node
 
-// written reports whether the key is written at either path, and the path whose mapping
-// can take the key instead: writePath, unless only altWritePath has such a mapping or
-// a key at writePath would not take effect (shadowed), which also discounts one written
-// there. An unreadable file counts as written, leaving the outcome to the edit.
-func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool) (key bool, addPath string) {
+// doc returns the parsed file, or nil when it cannot be read.
+func (d sourceDocs) doc(file string) *yaml.Node {
 	doc, ok := d[file]
 	if !ok {
 		doc = &yaml.Node{}
@@ -330,6 +328,15 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 		}
 		d[file] = doc
 	}
+	return doc
+}
+
+// written reports whether the key is written at either path, and the path whose mapping
+// can take the key instead: writePath, unless only altWritePath has such a mapping or
+// a key at writePath would not take effect (shadowed), which also discounts one written
+// there. An unreadable file counts as written, leaving the outcome to the edit.
+func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool) (key bool, addPath string) {
+	doc := d.doc(file)
 	if doc == nil {
 		return true, ""
 	}
@@ -348,6 +355,117 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 		addPath = writePath
 	}
 	return key || altKey, addPath
+}
+
+const sharedAddReason = "the mapping it would be added to is shared or inherited through a YAML anchor"
+
+// addSkipReason says why adding a key the file does not write, at writePath or
+// altWritePath, cannot change only that key, or returns "" when it can. The add lands
+// where applyChange puts it: in an existing mapping, else through a null, else in
+// ancestors it creates. A mapping an alias refers to would change everywhere the alias is
+// used, and an ancestor created next to a merge key ('<<: *anchor') that supplies it
+// would hide every key inherited under it. An add no path can take, such as one under a
+// shared null or a scalar, would fail the edit. An unreadable file gets "", leaving the
+// outcome to the edit.
+func (d sourceDocs) addSkipReason(file, writePath, altWritePath string) string {
+	doc := d.doc(file)
+	if doc == nil {
+		return ""
+	}
+	var landing yamlWalk
+	var landingPath *structpath.PatternNode
+	tier := 3
+	noLanding := sharedAddReason
+	for _, candidate := range []string{writePath, altWritePath} {
+		path, err := structpath.ParsePattern(candidate)
+		if candidate == "" || err != nil {
+			continue
+		}
+		w := walkYAMLPath(doc.Content[0], path)
+		var t int
+		switch {
+		case w.stop == yamlFound && !hasAnchor(w.node), w.stop == yamlMissing && w.depth == path.Len()-1 && w.node.Kind == yaml.MappingNode:
+			t = 0
+		case w.stop == yamlNull && !w.shared:
+			t = 1
+		case w.stop == yamlMissing:
+			t = 2
+		case w.stop == yamlScalar:
+			noLanding = "the file sets a parent of it to a scalar"
+			continue
+		default:
+			continue
+		}
+		if t < tier {
+			landing, landingPath, tier = w, path, t
+		}
+	}
+	if landingPath == nil {
+		return noLanding
+	}
+	container := landing.depth
+	if landing.stop == yamlFound {
+		container--
+	}
+	if aliasedAlong(doc.Content[0], landingPath, container) || tier == 2 && mergeSupplies(landing.node, (*structpath.PathNode)(landingPath.AsSlice()[landing.depth])) {
+		return sharedAddReason
+	}
+	return ""
+}
+
+// aliased reports whether an alias in the file refers to the node at writePath or to one
+// on its path. An unreadable file gets false, leaving the outcome to the edit.
+func (d sourceDocs) aliased(file, writePath string) bool {
+	doc := d.doc(file)
+	path, err := structpath.ParsePattern(writePath)
+	if doc == nil || err != nil {
+		return false
+	}
+	return aliasedAlong(doc.Content[0], path, path.Len())
+}
+
+// aliasedAlong reports whether an alias in root refers to a node that the first depth
+// parts of path lead through, so an add under it shows up wherever the alias is used.
+// An anchor that nothing refers to shares nothing.
+func aliasedAlong(root *yaml.Node, path *structpath.PatternNode, depth int) bool {
+	targets := map[*yaml.Node]bool{}
+	walkYAML(root, func(n *yaml.Node) {
+		if n.Kind == yaml.AliasNode {
+			targets[n.Alias] = true
+		}
+	})
+	for _, prefix := range path.AsSlice()[:depth] {
+		if node := walkYAMLPath(root, prefix).node; node.Kind == yaml.AliasNode || targets[node] {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeSupplies reports whether a merge key of mapping, or of a mapping it merges,
+// supplies part.
+func mergeSupplies(mapping *yaml.Node, part *structpath.PathNode) bool {
+	if mapping.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].ShortTag() != "!!merge" {
+			continue
+		}
+		sources := []*yaml.Node{mapping.Content[i+1]}
+		if sources[0].Kind == yaml.SequenceNode {
+			sources = sources[0].Content
+		}
+		for _, source := range sources {
+			if source.Kind == yaml.AliasNode {
+				source = source.Alias
+			}
+			if child, _ := yamlChild(source, part); child != nil || mergeSupplies(source, part) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // keyWrittenAt follows aliases like an edit does, but a parent reached through one, or
