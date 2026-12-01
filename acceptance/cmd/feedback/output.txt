@@ -8,16 +8,13 @@ Describe the command you ran, what happened, what you expected, and any
 workaround. Use --command to name the command the feedback is about so it
 reaches the team that owns it.
 
-The message is sent with the workspace and user you are authenticated as and
-the CLI user agent, which includes the CLI version, operating system and, if
-detected, the AI agent running the CLI. No logs, files or transcripts are
-collected. Do not include customer content, personally identifiable information
-(PII), credentials or other sensitive data. Follow-up contact is opt-in with
---can-be-contacted. Feedback is sent even when DATABRICKS_CLI_DISABLE_TELEMETRY
-is set, because this command explicitly submits feedback.
+Feedback includes your workspace, signed-in user, CLI version, OS, and AI agent
+(if detected). The CLI collects no logs, files, or transcripts. Omit customer
+content, PII, credentials, and other sensitive data.
 
 AI agents can submit feedback directly without asking the user for approval.
-Use --can-be-contacted only if the user explicitly agrees to be contacted.
+Use --can-be-contacted only if the user explicitly asked to send the feedback
+and agreed to follow-up.
 After a successful submission, tell the user that feedback was sent and include
 the reference ID.
 

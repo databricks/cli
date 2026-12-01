@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 )
@@ -65,6 +66,22 @@ func TestColorHelpersDoNotPanicWithoutCmdIO(t *testing.T) {
 	assert.Equal(t, "hello", cmdio.Red(ctx, "hello"))
 	assert.Equal(t, "ok", cmdio.Green(ctx, "ok"))
 	assert.Equal(t, "label: ", cmdio.Cyan(ctx, "label: "))
+}
+
+// The stderr helpers follow stderr, also when stdout is redirected, and the
+// stdout helpers follow stdout.
+func TestStderrColorHelpersFollowStderr(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &stdout, cmdio.FakeTTY(&stderr), "", ""))
+	assert.Equal(t, "\x1b[1mid\x1b[0m", cmdio.BoldStderr(ctx, "id"))
+	assert.Equal(t, "\x1b[36mdebug\x1b[0m", cmdio.CyanStderr(ctx, "debug"))
+	assert.Equal(t, "id", cmdio.Bold(ctx, "id"))
+
+	ctx = cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, cmdio.FakeTTY(&stdout), &stderr, "", ""))
+	assert.Equal(t, "id", cmdio.BoldStderr(ctx, "id"))
+	assert.Equal(t, "debug", cmdio.CyanStderr(ctx, "debug"))
+
+	assert.Equal(t, "id", cmdio.BoldStderr(t.Context(), "id"))
 }
 
 func TestWidth(t *testing.T) {
