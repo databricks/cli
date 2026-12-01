@@ -166,11 +166,9 @@ func (c *cmdIO) NewSpinner(ctx context.Context, opts ...SpinnerOption) *spinner 
 		// This allows Ctrl-C to immediately terminate instead of being captured by Bubble Tea.
 		tea.WithoutSignalHandler(),
 	}
-	// NewTestIO's synthetic window size; nil in production. It is set up front
-	// because Run renders the first frame before a sent message lands.
-	if c.teaWindowSize != nil {
-		teaOpts = append(teaOpts, tea.WithWindowSize(c.teaWindowSize.Width, c.teaWindowSize.Height))
-	}
+	// The window size is set up front because Run renders the first frame
+	// before a sent message lands.
+	teaOpts = append(teaOpts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
 	p := tea.NewProgram(m, teaOpts...)
 
 	// Acquire program slot (queues if another program is running)

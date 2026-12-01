@@ -4,13 +4,37 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/colorprofile"
+	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// TestSpinnerSuffixOnFakeTTY runs the spinner the way a command does, with
+// stderr that only poses as a terminal. Bubble Tea sizes nothing it can't
+// query, so the spinner must still be drawn at a usable width.
+func TestSpinnerSuffixOnFakeTTY(t *testing.T) {
+	stderr := &syncBuffer{}
+	ctx := env.Set(env.Set(t.Context(), "COLUMNS", ""), "LINES", "")
+	// The terminal flags come from TestOptions, not the process (TERM=dumb
+	// would make the spinner a no-op). The test size is cleared so the spinner
+	// takes the production path, fallbackWindowSize.
+	c := NewTestIOWith(nil, io.Discard, FakeTTY(stderr), TestOptions{StderrTTY: true})
+	c.teaWindowSize = nil
+	ctx = InContext(ctx, c)
+	sp := c.NewSpinner(ctx)
+	defer sp.Close()
+
+	sp.Update("Uploading")
+	require.Eventually(t, func() bool {
+		return strings.Contains(stderr.String(), "Uploading")
+	}, 5*time.Second, 10*time.Millisecond)
+}
 
 func TestSpinnerModelInit(t *testing.T) {
 	m := newSpinnerModel(MockDiscard(t.Context()), io.Discard)

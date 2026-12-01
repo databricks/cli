@@ -352,6 +352,12 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 		tt.term.mapNewline = true
 	}
 	ctx := t.Context()
+	// Bubble Tea decides its terminal queries from these, and its environment
+	// is the process's. Clear them so the goldens don't depend on the terminal
+	// the tests run in; opts.Env can still set them.
+	for _, k := range []string{"SSH_TTY", "WT_SESSION", "TERM_PROGRAM"} {
+		ctx = env.Set(ctx, k, "") //nolint:fatcontext // one value per variable, set once before the run
+	}
 	for k, v := range opts.Env {
 		ctx = env.Set(ctx, k, v) //nolint:fatcontext // one value per variable, set once before the run
 	}
