@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -22,6 +23,8 @@ func TestMakeInteractive(t *testing.T) {
 		"DATABRICKS_AIR_SSH_SESSION_ID":  "air-ssh-1",
 		"DATABRICKS_AIR_SSH_CLI_VERSION": "0.290.0",
 	}, cfg.EnvVariables)
+	// An interactive session is never retried.
+	assert.Equal(t, 0, *cfg.MaxRetries)
 	// Rounded up to whole minutes.
 	assert.Equal(t, map[string]any{"time_limit_minutes": int64(2)}, cfg.interactive.body())
 }
@@ -55,6 +58,16 @@ func TestMakeInteractiveRejects(t *testing.T) {
 			name:    "session in env",
 			cfg:     runConfig{EnvVariables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}},
 			wantErr: "env_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID",
+		},
+		{
+			name:    "retries",
+			cfg:     runConfig{MaxRetries: new(2)},
+			wantErr: "max_retries cannot be used with air ssh",
+		},
+		{
+			name:    "run timeout",
+			cfg:     runConfig{TimeoutMinutes: new(30)},
+			wantErr: "timeout_minutes cannot be used with air ssh: use --time-limit",
 		},
 		{
 			name: "session in a container",
@@ -122,6 +135,31 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), runID)
+}
+
+func TestCancelUnusedRun(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	var cancelled int64
+	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
+		var body jobs.CancelRun
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		cancelled = body.RunId
+		return map[string]any{}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	cancelUnusedRun(cmdio.MockDiscard(t.Context()), w, 42)
+
+	assert.Equal(t, int64(42), cancelled)
+}
+
+func TestAirCancelCommand(t *testing.T) {
+	// The hint must reach the workspace the run was submitted to.
+	assert.Equal(t, "databricks air cancel 42 -p staging", airCancelCommand("staging", "42"))
+	assert.Equal(t, "databricks air cancel 42", airCancelCommand("", "42"))
+	assert.Equal(t, "databricks air cancel 42 -p 'my profile'", airCancelCommand("my profile", "42"))
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {

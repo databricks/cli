@@ -1,0 +1,15 @@
+
+=== a repeated idempotency token is rejected before anything starts
+
+>>> [CLI] air ssh -f idempotent.yaml
+Error: idempotency_token cannot be used with air ssh: each launch starts a new session
+
+=== retries are rejected: an interactive session is never retried
+
+>>> [CLI] air ssh -f retries.yaml
+Error: max_retries cannot be used with air ssh: an interactive session is never retried
+
+=== json output is rejected: a session prints no JSON result
+
+>>> [CLI] air ssh -f valid.yaml -o json
+Error: air ssh does not support --output json
