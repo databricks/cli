@@ -1,0 +1,70 @@
+
+=== A large file is uploaded in parts
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin
+
+>>> print_requests.py --get --sort //api/2.0/fs //testserver/presigned-upload --oneline
+{"method": "GET", "path": "/api/2.0/fs/endpoints"}
+{"method": "HEAD", "path": "/api/2.0/fs/directories/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]"}
+{"method": "HEAD", "path": "/api/2.0/fs/directories/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/2.0/fs/create-upload-part-urls", "body": {"path": "/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "session_token": "session-1", "start_part_number": 1, "count": 2, "expire_time": "[TIMESTAMP]"}}
+{"method": "POST", "path": "/api/2.0/fs/create-upload-part-urls", "body": {"path": "/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "session_token": "session-1", "start_part_number": 3, "count": 2, "expire_time": "[TIMESTAMP]"}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "q": {"action": "complete-upload", "session_token": "session-1", "upload_type": "multipart"}, "body": {"parts": [{"part_number": 1, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 2, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 3, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 4, "etag": "\"5de75ce0a3899ed76c144d7d7c84003b\""}]}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "q": {"action": "initiate-upload", "overwrite": "false"}}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-1/1", "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-1/2", "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-1/3", "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-1/4", "raw_body": "[Binary 12582912 bytes]"}
+
+=== A failed upload is aborted, and no file is left
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
+Error: databricks-api error: Fault injected by test.
+
+>>> print_requests.py //api/2.0/fs/files --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin"}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin", "q": {"action": "initiate-upload", "overwrite": "false"}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin", "q": {"action": "complete-upload", "session_token": "session-2", "upload_type": "multipart"}, "body": {"parts": [{"part_number": 1, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 2, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 3, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 4, "etag": "\"5de75ce0a3899ed76c144d7d7c84003b\""}]}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin", "q": {"action": "abort-upload", "session_token": "session-2", "upload_type": "multipart"}}
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
+Error: file does not exist: /Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
+
+=== A large file onto an existing file is skipped without --overwrite
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin (skipped; already exists)
+
+>>> print_requests.py //api/2.0/fs/files //testserver/presigned-upload --sort --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "q": {"action": "abort-upload", "session_token": "session-3", "upload_type": "multipart"}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "q": {"action": "complete-upload", "session_token": "session-3", "upload_type": "multipart"}, "body": {"parts": [{"part_number": 1, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 2, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 3, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 4, "etag": "\"5de75ce0a3899ed76c144d7d7c84003b\""}]}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin", "q": {"action": "initiate-upload", "overwrite": "false"}}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-3/1", "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-3/2", "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-3/3", "raw_body": "[Binary 16777216 bytes]"}
+{"method": "PUT", "path": "/testserver/presigned-upload/w1/session-3/4", "raw_body": "[Binary 12582912 bytes]"}
+
+=== Without the endpoints API, the upload uses the default endpoints
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/no-endpoints.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/no-endpoints.bin
+
+>>> print_requests.py --get //api/2.0/fs/endpoints //api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/no-endpoints.bin --sort --oneline
+{"method": "GET", "path": "/api/2.0/fs/endpoints"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/no-endpoints.bin"}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/no-endpoints.bin", "q": {"action": "complete-upload", "session_token": "session-4", "upload_type": "multipart"}, "body": {"parts": [{"part_number": 1, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 2, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 3, "etag": "\"d5929b7a5ad99f511fc83d7d0b48b85f\""}, {"part_number": 4, "etag": "\"5de75ce0a3899ed76c144d7d7c84003b\""}]}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/no-endpoints.bin", "q": {"action": "initiate-upload", "overwrite": "false"}}
+
+=== When no part reaches storage, the upload is aborted and sent in one request
+
+>>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin
+big.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin
+
+>>> print_requests.py //api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin --sort --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin"}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin", "q": {"action": "abort-upload", "session_token": "session-5", "upload_type": "multipart"}}
+{"method": "POST", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin", "q": {"action": "initiate-upload", "overwrite": "false"}}
+{"method": "PUT", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/fallback.bin", "q": {"overwrite": "false"}, "raw_body": "[Binary 62914560 bytes]"}

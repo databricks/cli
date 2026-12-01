@@ -544,6 +544,10 @@ func getLoggedRequest(req *testserver.Request, includedHeaders []string) LoggedR
 		// content; record a normalized form (sorted form-field names with sizes for
 		// file parts) so recorded requests stay deterministic and reviewable.
 		result.Body = normalized
+	} else if !utf8.Valid(req.Body) {
+		// Binary bodies, such as the parts of a multipart upload, aren't readable;
+		// record their size, as formatHeadersAndBody logs them.
+		result.RawBody = fmt.Sprintf("[Binary %d bytes]", len(req.Body))
 	} else {
 		result.RawBody = string(req.Body)
 	}
