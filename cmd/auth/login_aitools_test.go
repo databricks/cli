@@ -157,9 +157,10 @@ func completeDiscoveryLogin(t *testing.T, tm *termtest.Term[struct{}], output, i
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
-// A login that names its profile, with --profile, with a positional
-// argument that resolves to one, or with DATABRICKS_CONFIG_PROFILE, does not
-// ask. A positional host is not a profile.
+// A login that names its profile, with --profile or with a positional
+// argument that resolves to one, does not ask. A positional host is not a
+// profile. Nor does a login that saves the profile DATABRICKS_CONFIG_PROFILE
+// names; one that saves another profile asks.
 func TestLoginAsksAboutAIToolsOnlyWithoutANamedProfile(t *testing.T) {
 	server := newDeviceCodeServer(t)
 	config := "[test]\nhost = " + server.URL + "\n"
@@ -183,6 +184,8 @@ func TestLoginAsksAboutAIToolsOnlyWithoutANamedProfile(t *testing.T) {
 		{name: "positional host", args: []string{server.URL}, profile: "newprof", promptsForName: true, asks: true},
 		{name: "DATABRICKS_CONFIG_PROFILE of an existing profile", env: "test", picks: true, profile: "test"},
 		{name: "DATABRICKS_CONFIG_PROFILE of a new profile", env: "newprof", args: []string{"--host", server.URL}, profile: "newprof", promptsForName: true},
+		{name: "DATABRICKS_CONFIG_PROFILE of another profile than the picked one", env: "other", picks: true, profile: "test", asks: true},
+		{name: "DATABRICKS_CONFIG_PROFILE of another profile than the typed one", env: "other", args: []string{server.URL}, profile: "newprof", promptsForName: true, asks: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

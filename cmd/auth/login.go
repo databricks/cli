@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -282,10 +281,7 @@ a new profile is created.
 			}
 		}
 		// Before the profile picker and the profile name prompt set the name.
-		// DATABRICKS_CONFIG_PROFILE counts as naming a profile here only; the
-		// login itself does not read it.
-		namedProfile := cmp.Or(profileName, env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"))
-		asksAboutAITools := loginAsksAboutAITools(namedProfile, nonInteractive)
+		asksAboutAITools := loginAsksAboutAITools(profileName, nonInteractive)
 
 		// Resolve the cache before the browser step so an unavailable
 		// keyring surfaces here rather than after OAuth. The probe also
@@ -375,6 +371,12 @@ a new profile is created.
 		}
 		if err := validateLoginProfileName(profileName); err != nil {
 			return err
+		}
+		// A login that saves the profile DATABRICKS_CONFIG_PROFILE names counts
+		// as naming it. The login itself does not read the variable, so only
+		// the profile the picker or the name prompt set is compared with it.
+		if envProfile := env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"); envProfile != "" && profileName == envProfile {
+			asksAboutAITools = false
 		}
 
 		// Load parameters from the existing profile if any.
@@ -607,11 +609,11 @@ a new profile is created.
 
 // loginAsksAboutAITools reports whether a login asks about installing
 // Databricks AI tools after it saved the profile, given namedProfile, the
-// profile that the command named with --profile, with a positional argument
-// that resolved to one, or with DATABRICKS_CONFIG_PROFILE. Only a login that
-// named no profile asks. A user or script that pins a profile through the
-// environment works with a named profile, as with --profile. The
-// non-interactive device code login never asks.
+// profile that the command named with --profile or with a positional argument
+// that resolved to one. Only a login that named no profile asks. The
+// non-interactive device code login never asks. A login that saves the
+// profile DATABRICKS_CONFIG_PROFILE names does not ask either; the caller
+// checks that once the login has its profile name.
 func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
 	return namedProfile == "" && !nonInteractive
 }
