@@ -10,7 +10,7 @@ resources:
       # Set by the CLI on every deploy, not by the user: metadata.AnnotateJobs writes edit_mode
       # and deployment kind + metadata_file_path, and the Deployment Metadata Service sets
       # deployment_id + version_id (validate.ValidateDeploymentFields rejects those two in
-      # config). Deploy still resets a remote change to them.
+      # config). Deploy writes them again on every update.
       - field: edit_mode
         reason: auto
       - field: deployment
@@ -69,7 +69,9 @@ resources:
 
       # jobs.yml skips any value the config does not set, since the backend default depends on
       # the workspace. Only SINGLE_USER is known to be the backend's own: other modes, such as
-      # USER_ISOLATION, are picked in the UI's access mode field, so they are written back.
+      # USER_ISOLATION, are picked in the UI's access mode field, so a whole cluster written
+      # back, such as one added in the UI, keeps them.
+      # TODO this field is computed on some workspaces in integration tests, check why and if we can skip it
       - field: tasks[*].new_cluster.data_security_mode
         values: [SINGLE_USER]
       - field: job_clusters[*].new_cluster.data_security_mode
@@ -103,12 +105,15 @@ resources:
 
   dashboards:
     ignore_remote_changes:
-      # etag is output-only, but deploy detects remote edits by it: OverrideChangeDesc turns
-      # etag drift into an update, so dashboards.yml cannot ignore it.
+      # etag is output-only and never present in config. The plan re-promotes etag drift to
+      # Update via ResourceDashboard.OverrideChangeDesc (needed for deploy's modified-remotely
+      # detection), so configsync cannot rely on the plan's Skip action and must exclude the
+      # field explicitly. dashboards.yml cannot ignore it for the same reason.
       - field: etag
         reason: output_only
-      # A state-only field: DoRead derives it from the publish lifecycle, and deploy
-      # republishes when it reads false.
+      # published is an internal state field (not part of the user config): DoRead derives it
+      # from the publish lifecycle, so it must never be synced into config. Deploy republishes
+      # when it reads false, so dashboards.yml cannot ignore it.
       - field: published
         reason: output_only
 
