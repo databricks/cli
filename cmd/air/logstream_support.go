@@ -275,6 +275,19 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		subject = fmt.Sprintf("node %d in run %d", req.node, req.runID)
 	}
 
+	// A past retry is finished even while a later retry runs, so report how it
+	// ended rather than the run's current state.
+	if req.attempt >= 0 && req.attempt < status.latestAttempt {
+		if outcome, ok := status.attemptOutcomes[req.attempt]; ok {
+			msg := fmt.Sprintf("No logs available for %s, retry %d. That retry ended in state %s", subject, req.attempt, outcome.resultState)
+			if outcome.message != "" {
+				msg = fmt.Sprintf("%s: %s", msg, outcome.message)
+			}
+			emitLogMessage(out, req, msg)
+			return
+		}
+	}
+
 	var msg string
 	if status.terminal() {
 		msg = fmt.Sprintf("No logs available for %s. Run terminated in state %s", subject, status.displayState())
@@ -302,6 +315,11 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		}
 		msg = fmt.Sprintf("%s. Earlier retries may have logs; pass --retry %s to see them", strings.TrimRight(msg, "."), retry)
 	}
+	emitLogMessage(out, req, msg)
+}
+
+// emitLogMessage writes a no-logs message as text, or as a JSONL ERROR under --json.
+func emitLogMessage(out io.Writer, req logRequest, msg string) {
 	if req.jsonOutput {
 		printLogEvent(out, "ERROR", req.node, msg)
 		return

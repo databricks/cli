@@ -1,1 +1,1 @@
-* `databricks air logs` on a run that has no logs yet now reports `PENDING` while it waits for compute, matching `air get`, and without `--follow` it says to pass `--follow` to wait for logs. ([#8232](https://github.com/databricks/cli/pull/8232))
+* `databricks air logs` with no logs to show now reports `PENDING` for a run that is waiting for compute (matching `air get`), says to pass `--follow` when not following an active run, and for `--retry N` on a finished retry of a still-running run reports how that retry ended. ([#8232](https://github.com/databricks/cli/pull/8232))

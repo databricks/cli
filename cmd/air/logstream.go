@@ -138,6 +138,8 @@ type logRunStatus struct {
 	latestAttempt int
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
+	// attemptOutcomes maps each finished attempt_number to its task's result.
+	attemptOutcomes map[int]attemptOutcome
 }
 
 // retryTracker reports each retry once across either Jobs transition:
@@ -265,6 +267,12 @@ func resolveRunStatus(ctx context.Context, w *databricks.WorkspaceClient, runID 
 
 // projectRunStatus extracts logRunStatus from a run. Split out so it can be
 // tested without an API client.
+// attemptOutcome is how one finished attempt of a run ended.
+type attemptOutcome struct {
+	resultState string
+	message     string
+}
+
 func projectRunStatus(run *jobs.Run) logRunStatus {
 	s := logRunStatus{
 		startTimeMs: run.StartTime,
@@ -283,6 +291,14 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 			}
 			s.attemptEndTimeMs[task.AttemptNumber] = max(s.attemptEndTimeMs[task.AttemptNumber], task.EndTime)
 		}
+		if outcome, ok := taskOutcome(task); ok {
+			if s.attemptOutcomes == nil {
+				s.attemptOutcomes = map[int]attemptOutcome{}
+			}
+			if _, seen := s.attemptOutcomes[task.AttemptNumber]; !seen {
+				s.attemptOutcomes[task.AttemptNumber] = outcome
+			}
+		}
 		if i > 0 && task.AttemptNumber <= s.latestAttempt {
 			continue
 		}
@@ -293,6 +309,19 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		}
 	}
 	return s
+}
+
+// taskOutcome returns how a finished task ended, preferring the termination
+// message, which carries the failure reason, over the state message.
+func taskOutcome(task *jobs.RunTask) (attemptOutcome, bool) {
+	if task.State == nil || task.State.ResultState == "" {
+		return attemptOutcome{}, false
+	}
+	outcome := attemptOutcome{resultState: string(task.State.ResultState), message: task.State.StateMessage}
+	if task.Status != nil && task.Status.TerminationDetails != nil && task.Status.TerminationDetails.Message != "" {
+		outcome.message = task.Status.TerminationDetails.Message
+	}
+	return outcome, true
 }
 
 // classifyLogError maps a Bricklens failure to one of:

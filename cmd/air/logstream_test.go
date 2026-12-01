@@ -719,6 +719,15 @@ func TestEmitNoLogs(t *testing.T) {
 			want:   "No logs available for run 7. Run terminated in state FAILED\n",
 		},
 		{
+			// A finished retry of a run that is still retrying reports its own result.
+			name: "past retry of an active run",
+			req:  logRequest{attempt: 0, printOnce: true},
+			status: logRunStatus{lifeCycleState: "RUNNING", latestAttempt: 1, attemptOutcomes: map[int]attemptOutcome{
+				0: {resultState: "FAILED", message: "Your compute failed because of a Databricks platform issue."},
+			}},
+			want: "No logs available for run 7, retry 0. That retry ended in state FAILED: Your compute failed because of a Databricks platform issue.\n",
+		},
+		{
 			name:   "explicitly requested retry",
 			req:    logRequest{attempt: 2},
 			status: logRunStatus{lifeCycleState: "TERMINATED", resultState: "FAILED", latestAttempt: 2},
@@ -998,4 +1007,21 @@ func TestSleepOrCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.ErrorIs(t, sleepOrCancel(ctx, time.Hour), context.Canceled)
+}
+
+func TestProjectRunStatusRecordsAttemptOutcomes(t *testing.T) {
+	run := &jobs.Run{
+		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
+		Tasks: []jobs.RunTask{
+			{
+				AttemptNumber: 0,
+				State:         &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError, ResultState: jobs.RunResultStateFailed, StateMessage: "state message"},
+				Status:        &jobs.RunStatus{TerminationDetails: &jobs.TerminationDetails{Message: "platform issue"}},
+			},
+			{AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}},
+		},
+	}
+	got := projectRunStatus(run)
+	assert.Equal(t, map[int]attemptOutcome{0: {resultState: "FAILED", message: "platform issue"}}, got.attemptOutcomes)
+	assert.Equal(t, 1, got.latestAttempt)
 }
