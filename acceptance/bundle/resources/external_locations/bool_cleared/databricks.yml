@@ -1,0 +1,19 @@
+bundle:
+  name: test-bundle
+
+resources:
+  external_locations:
+    # Updated in place (DoUpdate).
+    kept:
+      name: kept_loc
+      url: s3://test-bucket/kept
+      credential_name: test_storage_credential
+      read_only: true
+      fallback: true
+    # Renamed in the same deploy (DoUpdateWithID).
+    renamed:
+      name: old_loc
+      url: s3://test-bucket/renamed
+      credential_name: test_storage_credential
+      read_only: true
+      fallback: true
