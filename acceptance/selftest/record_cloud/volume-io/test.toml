@@ -1,0 +1,5 @@
+# The CLI talks to the recording proxy with a token only the proxy turns into
+# real credentials. The multipart upload engine sends uploads to the hosts the
+# workspace names, outside the proxy, where that token is rejected, so this test
+# of proxy recording uses the single-shot PUT through the proxy.
+Env.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = "false"
