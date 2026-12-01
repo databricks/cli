@@ -1,0 +1,19 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+mkdir -p "${USERPROFILE:-$HOME}/.cursor"
+DATABRICKS_SKILLS_REF=v0.9.0 $CLI aitools install --skills-only --scope=global --agents=cursor &> LOG.install
+# The compatibility manifest pins this CLI to the older 0.2.0, as a cache that
+# an older CLI rewrote without use_latest does.
+use_compat_manifest
+
+title "A pin older than the installed release keeps it, and every command agrees"
+trace $CLI aitools version
+trace $CLI aitools update --check --scope=global
+trace $CLI aitools update --scope=global
+trace $CLI aitools version
+
+title "allow_downgrade rolls the installed release back to the pin"
+echo '{"1.0.0": {"appkit": "0.84.0", "skills": "0.2.0", "allow_downgrade": true}}' > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+trace $CLI aitools version
+trace $CLI aitools update --scope=global
+trace $CLI aitools version

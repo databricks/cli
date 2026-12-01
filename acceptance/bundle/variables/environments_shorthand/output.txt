@@ -1,0 +1,15 @@
+
+>>> [CLI] bundle validate -o json -t dev
+json.variables.complex.value.key = "target_value";
+json.variables.full.value = "target_value";
+json.variables.short.value = "target_value";
+
+=== full-form
+
+>>> [CLI] bundle validate -o json -t dev
+json.variables.complex_metadata_only.value.workers = 1;
+json.variables.complex_value_key.value.workers = 1;
+json.variables.complex_with_sensitive.value.workers = 2;
+json.variables.metadata_only.value = "root_value";
+json.variables.value_key.value = "root_value";
+json.variables.with_sensitive.value = "target_value";
