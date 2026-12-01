@@ -48,8 +48,6 @@ type ExternalServer struct {
 // before it starts any compute (options, serverless port forwarding, the IDE), so a session that
 // can't work fails before anything is created or started. It returns the scope, which the
 // caller deletes with DeleteExternalServerScope if it then fails to start the server.
-//
-//deadcode:allow called by `air ssh`, which comes in the next PR
 func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s ExternalServer) (string, error) {
 	if err := validateExternalServer(w.Config.Profile, s); err != nil {
 		return "", err
@@ -117,7 +115,7 @@ func prepareExternalServer(ctx context.Context, steps prepareSteps) (string, err
 // DeleteExternalServerScope deletes a scope PrepareExternalServer created, for a server that was
 // then never started. Best effort: the failure that led here is the one to report.
 //
-//deadcode:allow called by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` once its cleanup lands, in the next PR
 func DeleteExternalServerScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
 	// Often called because ctx was canceled (Ctrl-C), so it gets its own bounded context.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCleanupTimeout)
@@ -130,14 +128,12 @@ func DeleteExternalServerScope(ctx context.Context, w *databricks.WorkspaceClien
 // IsNotConnected reports whether a ConnectToExternalServer error came before a session was
 // established, so the caller can stop the server it started for nobody.
 //
-//deadcode:allow called by `air ssh`, which comes in the next PR
+//deadcode:allow called by `air ssh` once its cleanup lands, in the next PR
 func IsNotConnected(err error) bool {
 	return client.IsNotConnected(err)
 }
 
 // ConnectToExternalServer waits for the server prepared by PrepareExternalServer and connects.
-//
-//deadcode:allow called by `air ssh`, which comes in the next PR
 func ConnectToExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s ExternalServer) error {
 	// Any failure before Run starts a session leaves the caller's server unused.
 	if err := validateExternalServer(w.Config.Profile, s); err != nil {

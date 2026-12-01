@@ -80,6 +80,9 @@ type runConfig struct {
 
 	// artifactYAML is the source-derived config serialized for upload after overrides.
 	artifactYAML []byte
+	// interactive is set by `air ssh` only, never from YAML: it runs the task as an
+	// interactive session the user connects to.
+	interactive *interactiveSettings
 }
 
 // validate runs structural validation over the whole config, returning the first
