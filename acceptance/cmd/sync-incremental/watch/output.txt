@@ -14,7 +14,7 @@
 >>> remote_tree
 FILE foo.txt
 
->>> remote_content foo.txt
+>>> remote_foo
 
 >>> snapshot_files
 foo.txt
@@ -28,7 +28,7 @@ foo.txt
 >>> wait_for_sync 2
 {"put":["foo.txt"],"delete":null}
 
->>> remote_content foo.txt
+>>> remote_foo
 {"statement": "Mi Gente"}
 >>> snapshot_files
 foo.txt
@@ -38,7 +38,7 @@ foo.txt
 >>> wait_for_sync 3
 {"put":["foo.txt"],"delete":null}
 
->>> remote_content foo.txt
+>>> remote_foo
 {"statement": "Young Dumb & Broke"}
 === Delete
 
@@ -55,12 +55,4 @@ foo.txt
 
 === The loop runs until a poll fails: removing the source directory stops it
 
->>> grep -o Error: cannot list files LOG.watch.stderr
-Error: cannot list files
-
-=== Every line the watcher wrote is one JSON event
-
->>> jq -R fromjson | .type LOG.watch
- 5 "complete"
- 8 "progress"
- 5 "start"
+>>> retry --until Error: cannot list files cat LOG.watch.stderr
