@@ -1,9 +1,9 @@
 package cmdio
 
 import (
+	"bytes"
 	"context"
 	"io"
-	"strings"
 	"sync"
 
 	"github.com/charmbracelet/colorprofile"
@@ -12,8 +12,8 @@ import (
 )
 
 // This file owns how cmdio colors styled output: which color profile a writer
-// gets (NewRenderer), stripping or downsampling at write time (Renderer.Writer
-// and Renderer.Render), and the Color, LightDark and Hyperlink helpers whose
+// gets (NewRenderer), stripping or downsampling at write time (Renderer.Writer),
+// and the Color, LightDark and Hyperlink helpers whose
 // lipgloss counterparts change shape in v2. Callers still use lipgloss.Style
 // and lipgloss.Width directly.
 //
@@ -38,21 +38,25 @@ type Renderer struct {
 // escapes and output written through Writer has all escape sequences stripped.
 func NewRenderer(ctx context.Context, w io.Writer) (*Renderer, bool) {
 	color := SupportsColor(ctx, w)
-	return rendererFor(fromContext(ctx).capabilities, color), color
+	return rendererFor(w, fromContext(ctx).capabilities, color), color
 }
 
-// rendererFor returns the renderer for a stream of c that is colored when
-// color is true. cmdIO's own streams decide color from their capability flags
-// rather than from the writer, so test writers count as the terminals they
-// stand for.
-func rendererFor(c Capabilities, color bool) *Renderer {
-	lg := lipgloss.NewRenderer(io.Discard)
-	if !color {
-		lg.SetColorProfile(termenv.Ascii)
-		return &Renderer{lg: lg, profile: colorprofile.NoTTY}
+// rendererFor returns the renderer for w, a stream of c, colored when color is
+// true. The profile comes from c's capability flags, not from probing w, so
+// test writers count as the terminals they stand for; w only ties the renderer
+// to the stream it styles for.
+func rendererFor(w io.Writer, c Capabilities, color bool) *Renderer {
+	profile := colorprofile.NoTTY
+	termProfile := termenv.Ascii
+	if color {
+		profile = colorprofileFromTermenv(c.termProfile)
+		termProfile = c.termProfile
 	}
-	lg.SetColorProfile(c.termProfile)
-	return &Renderer{lg: lg, profile: colorprofileFromTermenv(c.termProfile)}
+	// WithProfile keeps termenv from probing w and the process environment at
+	// construction; SetColorProfile is what lipgloss styles consult.
+	lg := lipgloss.NewRenderer(w, termenv.WithProfile(termProfile))
+	lg.SetColorProfile(termProfile)
+	return &Renderer{lg: lg, profile: profile}
 }
 
 // NewStyle returns a style whose colors are rendered for this renderer.
@@ -61,7 +65,7 @@ func (r *Renderer) NewStyle() lipgloss.Style {
 }
 
 // Profile returns the renderer's color profile. On v1, styles minted from the
-// renderer already render at it; Writer and Render only act when color is off.
+// renderer already render at it; Writer only acts when color is off.
 func (r *Renderer) Profile() colorprofile.Profile {
 	return r.profile
 }
@@ -77,15 +81,7 @@ func (r *Renderer) Writer(w io.Writer) io.Writer {
 	if r.profile != colorprofile.NoTTY {
 		return w
 	}
-	return &profileWriter{w: &colorprofile.Writer{Forward: w, Profile: r.profile}}
-}
-
-// Render returns s as it reaches the target through Writer: escapes stripped
-// when color is off, unchanged otherwise.
-func (r *Renderer) Render(s string) string {
-	var b strings.Builder
-	_, _ = r.Writer(&b).Write([]byte(s))
-	return b.String()
+	return &profileWriter{w: w, profile: r.profile}
 }
 
 // LightDark returns a function picking the light or dark variant of a color,
@@ -127,15 +123,29 @@ func colorprofileFromTermenv(p termenv.Profile) colorprofile.Profile {
 	}
 }
 
-// profileWriter reports the caller's byte count on success. colorprofile.Writer
-// returns the length of the rewritten output, which io.Copy and friends would
-// treat as a short write whenever escapes were stripped.
+// profileWriter rewrites b for profile before writing it to w and reports the
+// count in terms of the caller's bytes. colorprofile.Writer reports the length
+// of the rewritten output, which io.Copy and friends would treat as a short
+// write whenever escapes were stripped.
 type profileWriter struct {
-	w io.Writer
+	w       io.Writer
+	profile colorprofile.Profile
 }
 
 func (p *profileWriter) Write(b []byte) (int, error) {
-	if _, err := p.w.Write(b); err != nil {
+	var buf bytes.Buffer
+	if _, err := (&colorprofile.Writer{Forward: &buf, Profile: p.profile}).Write(b); err != nil {
+		return 0, err
+	}
+	out := buf.Bytes()
+	// Nothing was rewritten, so the inner count maps onto b and a short write
+	// stays reportable as one.
+	if bytes.Equal(out, b) {
+		return p.w.Write(b)
+	}
+	// Once escapes were rewritten a partial inner count has no position in b,
+	// so an error reports nothing written rather than a misleading offset.
+	if _, err := p.w.Write(out); err != nil {
 		return 0, err
 	}
 	return len(b), nil
