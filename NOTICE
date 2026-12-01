@@ -67,6 +67,10 @@ golang.org/x/crypto - https://github.com/golang/crypto
 Copyright 2009 The Go Authors.
 License - https://github.com/golang/crypto/blob/master/LICENSE
 
+golang.org/x/image - https://github.com/golang/image
+Copyright 2009 The Go Authors.
+License - https://github.com/golang/image/blob/master/LICENSE
+
 golang.org/x/mod - https://github.com/golang/mod
 Copyright 2009 The Go Authors.
 License - https://github.com/golang/mod/blob/master/LICENSE
@@ -162,3 +166,11 @@ License - https://github.com/yaml/go-yaml/blob/main/NOTICE
 zalando/go-keyring - https://github.com/zalando/go-keyring
 Copyright (c) 2016 Zalando SE
 License - https://github.com/zalando/go-keyring/blob/master/LICENSE
+
+---
+
+This Software contains fonts from the following open source projects, licensed under the SIL OFL 1.1 license:
+
+itfoundry/Poppins - https://github.com/itfoundry/Poppins
+Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
+License - https://github.com/google/fonts/blob/main/ofl/poppins/OFL.txt

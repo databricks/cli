@@ -1,0 +1,6 @@
+# `air run` prints a wrap-up hint only inside a date window (see
+# cmd/air/wrapup_hint.go). Strip it so outputs don't change with the calendar;
+# unit tests cover the gating.
+[[Repls]]
+Old = '\n\nRun `databricks air run --wrap-up-2026` to see your 2026 in a wrap\n'
+New = "\n"

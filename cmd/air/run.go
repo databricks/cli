@@ -154,6 +154,10 @@ field, pass its path to -h as a separate argument:
   databricks air run -h config                            all fields
   databricks air run -h config.compute                    one section
   databricks air run -h config.compute.accelerator_type   one field
+
+With --wrap-up-2026, nothing is submitted: the command generates your 2026 AI
+Runtime recap as shareable PNG cards and saves them to a new folder in your
+workspace home.
 `
 
 const runSkillLong = `
@@ -175,6 +179,8 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		overrides      []string
 		dryRun         bool
 		idempotencyKey string
+		wrapUp         bool
+		wrapStatsFile  string
 	)
 
 	long := runLong
@@ -194,7 +200,10 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   databricks air run -f workload.yaml --dry-run
 
   # Try a different GPU without editing the file
-  databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
+  databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
+
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air run --wrap-up-2026`,
 	}
 
 	// cobra passes -h's positional args to the help func before Args/required-flag
@@ -231,22 +240,38 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate the config against the workspace without submitting a run")
 	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "Return the existing run if this key was already used (max 64 characters)")
-	_ = cmd.MarkFlagRequired("file")
+	addWrapUpFlags(cmd, &wrapUp, &wrapStatsFile)
 
 	// --dry-run authenticates after local parsing and validation so syntax, unknown
 	// fields, and invalid overrides remain actionable without valid credentials.
+	// Submission and --wrap-up-2026 authenticate here.
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if dryRun {
+		if wrapUp {
+			if err := validateWrapUpFlags(cmd); err != nil {
+				return err
+			}
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				return renderWorkspaceClientError(cmd.Context(), cmd, err)
+			}
 			return nil
 		}
-		if err := root.MustWorkspaceClient(cmd, args); err != nil {
-			return renderWorkspaceClientError(cmd.Context(), cmd, err)
+		if err := rejectWrapOnlyFlags(cmd); err != nil {
+			return err
 		}
-		return nil
+		if !dryRun {
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				return renderWorkspaceClientError(cmd.Context(), cmd, err)
+			}
+		}
+		return requireFileFlag(cmd)
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
+
+		if wrapUp {
+			return runWrapUp(ctx, cmd, cmdctx.WorkspaceClient(ctx), wrapStatsClientFor(wrapStatsFile), time.Now())
+		}
 
 		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)
 		if err != nil {
@@ -324,6 +349,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+				printWrapUpHint(ctx)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -365,6 +391,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			printWrapUpHint(ctx)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)
@@ -416,6 +443,16 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 		return []computeOption{}
 	}
 	return options
+}
+
+// requireFileFlag stands in for MarkFlagRequired("file"), which can't express
+// that --wrap-up-2026 runs without a config. Cobra checks required flags right
+// after PreRunE, so calling this last in PreRunE keeps the order and message.
+func requireFileFlag(cmd *cobra.Command) error {
+	if !cmd.Flags().Changed("file") {
+		return errors.New(`required flag(s) "file" not set`)
+	}
+	return nil
 }
 
 func airLogsCommand(profile, runID string) string {

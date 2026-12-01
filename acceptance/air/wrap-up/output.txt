@@ -1,0 +1,114 @@
+
+=== recap cards are saved to a new folder in the workspace home
+
+>>> [CLI] air run --wrap-up-2026
+Your 2026 in a wrap, Ada Lovelace
+
+  Workloads launched   1,284
+  GPU hours            18,433
+  Favorite GPU         H100 (62% of GPU hours)
+  GPU types tried      3
+  Longest run          37h 12m, llama-70b-sft-final on 64 × H100
+  Peak GPUs at once    256
+  Busiest month        March (212 runs)
+
+You are a real Big Data Sorcerer
+  You turned mountains of data into models while others were still loading it.
+
+Saved 7 cards to your workspace folder /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]
+  01-title.png
+  02-runs.png
+  03-gpu-hours.png
+  04-favorite-gpu.png
+  05-longest-run.png
+  06-peak-gpus.png
+  07-persona.png
+Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+
+Share text:
+  I'm a real Big Data Sorcerer on Databricks AI Runtime: 18,433 GPU hours in 2026 ✨ #DatabricksAIRuntime
+
+Share on X:
+  https://twitter.com/intent/tweet?text=I%27m%20a%20real%20Big%20Data%20Sorcerer%20on%20Databricks%20AI%20Runtime%3A%2018%2C433%20GPU%20hours%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
+Share on LinkedIn:
+  https://www.linkedin.com/feed/?shareActive=true&text=I%27m%20a%20real%20Big%20Data%20Sorcerer%20on%20Databricks%20AI%20Runtime%3A%2018%2C433%20GPU%20hours%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
+
+The links prefill the post text only. Download a card from the folder and attach it before posting.
+
+=== dev stats file, JSON output
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json -o json
+{
+  "persona": "ai-frontier-explorer",
+  "workspace_folder": {
+    "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]",
+    "url": "[DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]"
+  },
+  "cards": [
+    {
+      "name": "01-title.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png"
+    },
+    {
+      "name": "02-runs.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png"
+    },
+    {
+      "name": "03-gpu-hours.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png"
+    },
+    {
+      "name": "04-favorite-gpu.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png"
+    },
+    {
+      "name": "05-longest-run.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png"
+    },
+    {
+      "name": "06-peak-gpus.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png"
+    },
+    {
+      "name": "07-persona.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png"
+    }
+  ],
+  "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 2,875 GPU hours in 2026 ✨ #DatabricksAIRuntime"
+}
+
+=== the folder holds the uploaded cards
+
+>>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID] -o json
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png
+
+=== every run gets its own folder
+
+distinct folders
+
+=== workload flags are rejected in wrap-up mode
+
+>>> [CLI] air run --wrap-up-2026 -f run.yaml
+Error: --wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file
+
+>>> [CLI] air run --wrap-up-2026 --watch --dry-run
+Error: --wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --watch, --dry-run
+
+=== the wrap-up dev flag is rejected in a normal run
+
+>>> [CLI] air run -f run.yaml --dry-run --wrap-stats-file explorer.json
+Error: --wrap-stats-file only applies with --wrap-up-2026
+
+=== invalid stats file
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file bad-year.json
+Error: invalid wrap stats: year: expected 2026, got 2025
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …

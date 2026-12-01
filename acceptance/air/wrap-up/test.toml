@@ -1,0 +1,8 @@
+[[Repls]]
+Old = '\d{8}-\d{6}-[0-9a-f]{8}'
+New = '[GENERATION_ID]'
+
+# The fake workspace assigns object IDs from a shared counter.
+[[Repls]]
+Old = 'browse/folders/\d+'
+New = 'browse/folders/[FOLDER_ID]'

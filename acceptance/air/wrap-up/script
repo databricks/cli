@@ -1,0 +1,24 @@
+title "recap cards are saved to a new folder in the workspace home"
+trace $CLI air run --wrap-up-2026
+
+title "dev stats file, JSON output"
+trace $CLI air run --wrap-up-2026 --wrap-stats-file explorer.json -o json > LOG.json
+jq '.data | {persona: .persona.id, workspace_folder, cards, share_text}' LOG.json
+
+title "the folder holds the uploaded cards"
+folder=$(jq -r .data.workspace_folder.path LOG.json)
+trace $CLI workspace list "$folder" -o json | jq -r '.[].path' | sort
+
+title "every run gets its own folder\n"
+second=$($CLI air run --wrap-up-2026 -o json | jq -r .data.workspace_folder.path)
+if [ "$folder" != "$second" ]; then echo "distinct folders"; fi
+
+title "workload flags are rejected in wrap-up mode"
+musterr trace $CLI air run --wrap-up-2026 -f run.yaml
+musterr trace $CLI air run --wrap-up-2026 --watch --dry-run
+
+title "the wrap-up dev flag is rejected in a normal run"
+musterr trace $CLI air run -f run.yaml --dry-run --wrap-stats-file explorer.json
+
+title "invalid stats file"
+musterr trace $CLI air run --wrap-up-2026 --wrap-stats-file bad-year.json
