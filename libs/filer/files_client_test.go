@@ -560,3 +560,33 @@ func TestFilesClientDeleteNotFoundAfterRetry(t *testing.T) {
 		})
 	}
 }
+
+// seekerOnly hides a reader's io.ReaderAt.
+type seekerOnly struct{ io.ReadSeeker }
+
+func TestFilesClientUploadEngineSendsFromStartOffset(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	f := newFilesClientWithFastRetries(t, server)
+	require.NoError(t, f.Mkdir(ctx, ""))
+
+	// A reader with random access goes to the engine as a section from its
+	// offset; one without takes the single-shot path. Both send only what
+	// follows the offset.
+	for name, reader := range map[string]io.ReadSeeker{
+		"readerat": strings.NewReader("skip:abc"),
+		"seeker":   seekerOnly{strings.NewReader("skip:abc")},
+	} {
+		_, err := reader.Seek(5, io.SeekStart)
+		require.NoError(t, err)
+		require.NoError(t, f.Write(ctx, name, reader, CreateParentDirectories))
+
+		r, err := f.Read(ctx, name)
+		require.NoError(t, err)
+		data, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.NoError(t, r.Close())
+		assert.Equal(t, "abc", string(data), name)
+	}
+}

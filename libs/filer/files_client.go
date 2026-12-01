@@ -399,7 +399,7 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 	// keep the default behavior a plain PUT. The engine
 	// recovers an io.ReaderAt for concurrent positioned reads when the source
 	// provides one (a local file).
-	if MultipartUploadEnabled(ctx) && isSeekable(reader) {
+	if engineReader, ok := uploadEngineReader(ctx, reader); ok {
 		opts := []files.UploadOption{
 			files.WithOverwrite(overwrite),
 			files.WithLimiter(w.limiter),
@@ -410,7 +410,7 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 		if fn := uploadProgressFromContext(ctx); fn != nil {
 			opts = append(opts, files.WithProgress(fn))
 		}
-		_, uerr := w.client.Upload(ctx, absPath, reader, opts...)
+		_, uerr := w.client.Upload(ctx, absPath, engineReader, opts...)
 		return describeFilesError(mapUploadError(uerr, absPath), "write", absPath)
 	}
 
@@ -528,6 +528,40 @@ func (b *attemptBody) Close() error {
 // it parked at EOF for the single-shot fallback, which reads from the current
 // offset and would otherwise upload a truncated object. The engine sizes the
 // stream itself once it takes over.
+// uploadEngineReader returns the reader to hand the upload engine for reader, or
+// false if the write takes the single-shot path. The engine sends a seekable
+// reader from its start, while Write sends from the reader's current offset, so
+// a reader that is not at its start is given as a section from that offset;
+// one without random access then takes the single-shot path.
+func uploadEngineReader(ctx context.Context, reader io.Reader) (io.Reader, bool) {
+	if !MultipartUploadEnabled(ctx) {
+		return nil, false
+	}
+	s, ok := reader.(io.ReadSeeker)
+	if !ok {
+		return nil, false
+	}
+	start, err := s.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, false
+	}
+	if start == 0 {
+		return reader, true
+	}
+	ra, ok := reader.(io.ReaderAt)
+	if !ok {
+		return nil, false
+	}
+	end, err := s.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, false
+	}
+	if _, err := s.Seek(start, io.SeekStart); err != nil {
+		return nil, false
+	}
+	return io.NewSectionReader(ra, start, end-start), true
+}
+
 func isSeekable(r io.Reader) bool {
 	s, ok := r.(io.Seeker)
 	if !ok {
