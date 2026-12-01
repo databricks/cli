@@ -1,8 +1,8 @@
 
 === Python notebook is uploaded without its extension
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: foo.py
 Initial Sync Complete
 Uploaded foo.py
 
@@ -14,8 +14,8 @@ foo.py
 
 === Turn the notebook into a plain Python file
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: foo.py, DELETE: foo
 Deleted foo
 Initial Sync Complete
 Uploaded foo.py
@@ -28,8 +28,8 @@ foo.py
 
 === Delete the plain Python file
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: DELETE: foo.py
 Deleted foo.py
 Initial Sync Complete
 
@@ -39,8 +39,8 @@ Initial Sync Complete
 
 === Plain Python file
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: bar.py
 Initial Sync Complete
 Uploaded bar.py
 
@@ -52,8 +52,8 @@ bar.py
 
 === Turn the plain Python file into a notebook
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: bar.py, DELETE: bar.py
 Deleted bar.py
 Initial Sync Complete
 Uploaded bar.py
@@ -66,8 +66,8 @@ bar.py
 
 === Delete the notebook
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: DELETE: bar
 Deleted bar
 Initial Sync Complete
 

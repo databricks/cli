@@ -1,8 +1,8 @@
-title "Initial sync of an empty directory\n"
+title "Initial sync of an empty directory"
 sync_once
 trace remote_tree
 
-title "New file\n"
+title "New file"
 touch src/foo.txt
 sync_once
 trace remote_tree
@@ -10,24 +10,24 @@ trace remote_content foo.txt
 trace snapshot_files
 trace snapshot_target
 
-title "Write to file\n"
+title "Write to file"
 echo '{"statement": "Mi Gente"}' > src/foo.txt
 sync_once
 trace remote_content foo.txt
 
-title "Write again\n"
+title "Write again"
 echo '{"statement": "Young Dumb & Broke"}' > src/foo.txt
 sync_once
 trace remote_content foo.txt
 
-title "Sync without changes uploads nothing\n"
+title "Sync without changes uploads nothing"
 sync_once
 
-title "Full sync uploads unchanged files again\n"
+title "Full sync uploads unchanged files again"
 sync_once --full
 trace remote_content foo.txt
 
-title "Delete\n"
+title "Delete"
 rm src/foo.txt
 sync_once
 trace remote_tree

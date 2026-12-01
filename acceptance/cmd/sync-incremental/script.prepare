@@ -9,10 +9,11 @@ cleanup_remote_dir() {
 }
 trap cleanup_remote_dir EXIT
 
-# Runs one sync pass and prints the files it uploaded and deleted.
-# The "Action:" line lists files in non-deterministic order, so it is dropped.
+# Runs one sync pass and prints its summary and the files it uploaded and deleted.
+# The per-file lines arrive in non-deterministic order, so the output is sorted; the
+# "Action:" line already lists its files sorted.
 sync_once() {
-    trace $CLI sync src "$remote_dir" "$@" | grep -v '^Action' | sort
+    trace $CLI sync src "$remote_dir" "$@" | sort
 }
 
 # Prints every object under the sync root as "<object_type> <relative path> [<language>]".

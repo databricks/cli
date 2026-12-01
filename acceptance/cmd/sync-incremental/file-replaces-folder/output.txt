@@ -1,8 +1,8 @@
 
 === Create foo/bar.txt
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: foo/bar.txt
 Initial Sync Complete
 Uploaded foo
 Uploaded foo/bar.txt
@@ -16,8 +16,8 @@ foo/bar.txt
 
 === Delete foo/bar.txt and the foo folder
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: DELETE: foo/bar.txt
 Deleted foo
 Deleted foo/bar.txt
 Initial Sync Complete
@@ -28,8 +28,8 @@ Initial Sync Complete
 
 === Create a file named foo where the folder used to be
 
-
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Action: PUT: foo
 Initial Sync Complete
 Uploaded foo
 

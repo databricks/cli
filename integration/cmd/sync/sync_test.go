@@ -23,8 +23,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var repoFiles = []string{}
-
 type syncTest struct {
 	t          *testing.T
 	c          *testcli.Runner
@@ -158,22 +156,22 @@ func (a *syncTest) snapshotContains(files []string) {
 	assert.Len(a.t, s.LastModifiedTimes, len(files), "files=%s s.LastModifiedTimes=%s", files, s.LastModifiedTimes)
 }
 
-// Other sync scenarios are acceptance tests under acceptance/cmd/sync-incremental, each step a
-// separate CLI run. This test stays here to cover --watch, which runs as one long-lived process.
+// Other sync scenarios are acceptance tests under acceptance/cmd/sync-incremental (each step a
+// separate CLI run) and acceptance/cmd/sync-remote-path. This test stays here to cover --watch, which runs as one long-lived process.
 func TestSyncIncrementalFileSync(t *testing.T) {
 	ctx, assertSync := setupSyncTest(t, "--watch")
 
 	assertSync.waitForCompletionMarker()
-	assertSync.remoteDirContent(ctx, "", repoFiles)
+	assertSync.remoteDirContent(ctx, "", nil)
 
 	// New file
 	localFilePath := filepath.Join(assertSync.localRoot, "foo.txt")
 	f := testfile.CreateFile(t, localFilePath)
 	defer f.Close(t)
 	assertSync.waitForCompletionMarker()
-	assertSync.remoteDirContent(ctx, "", append(repoFiles, "foo.txt"))
+	assertSync.remoteDirContent(ctx, "", []string{"foo.txt"})
 	assertSync.remoteFileContent(ctx, "foo.txt", "")
-	assertSync.snapshotContains(append(repoFiles, "foo.txt"))
+	assertSync.snapshotContains([]string{"foo.txt"})
 
 	// Write to file
 	f.Overwrite(t, `{"statement": "Mi Gente"}`)
@@ -188,6 +186,6 @@ func TestSyncIncrementalFileSync(t *testing.T) {
 	// delete
 	f.Remove(t)
 	assertSync.waitForCompletionMarker()
-	assertSync.remoteDirContent(ctx, "", repoFiles)
-	assertSync.snapshotContains(repoFiles)
+	assertSync.remoteDirContent(ctx, "", nil)
+	assertSync.snapshotContains(nil)
 }
