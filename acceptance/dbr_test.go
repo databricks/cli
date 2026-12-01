@@ -49,8 +49,8 @@ type dbrTestConfig struct {
 	// If empty, all cloud tests are run.
 	cloudTestFilter string
 
-	// localTestFilter is a regex filter for local acceptance tests, which run against
-	// the fake server without CLOUD_ENV in a parallel task. If empty, no local tests run.
+	// localTestFilter is a regex filter for local acceptance tests, whose CLI talks to
+	// the fake server (no CLOUD_ENV), in a parallel task. If empty, no local tests run.
 	localTestFilter string
 
 	// localShards is the number of parallel local tasks; each runs 1/localShards of the local tests.
@@ -207,7 +207,12 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	// Parent of the cloud task's test directories. Deleted here once the job is done:
 	// deleting them from the job while FUSE still uploads files fails it with AsyncFlushFailedException.
 	tmpRoot := path.Join("/Users", currentUser.UserName, "acceptance", time.Now().Format("2006-01-02T15-04-05")+"-"+uuid.New().String()[:8])
+	jobFinished := false
 	t.Cleanup(func() {
+		if !jobFinished {
+			t.Logf("Not deleting %s: the job may still be writing to it; the nightly cleanup removes it", tmpRoot)
+			return
+		}
 		err := w.Workspace.Delete(context.WithoutCancel(ctx), workspace.Delete{Path: tmpRoot, Recursive: true})
 		if err != nil && !errors.Is(err, apierr.ErrResourceDoesNotExist) {
 			t.Logf("Failed to delete %s: %v", tmpRoot, err)
@@ -265,7 +270,8 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		localLogPath, localLogID := createDebugLog(ctx, t, w, debugLogsDir, fmt.Sprintf("local-%d", i))
 		localLogIDs = append(localLogIDs, localLogID)
 
-		// Local tests talk to the fake server only, so they get no CLOUD_ENV or workspace resource IDs.
+		// The CLI under test talks to the fake server, so local tests get no CLOUD_ENV or workspace
+		// resource IDs; the harness still uses the notebook's credentials for the workspace temp dir.
 		tasks = append(tasks, jobs.Task{
 			TaskKey:                 fmt.Sprintf("local_tests_%d", i),
 			EnvironmentKey:          "default",
@@ -320,9 +326,9 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	t.Log("")
 	t.Log("=== Job Started ===")
 	t.Logf("  Run URL: %s", runDetails.RunPageUrl)
-	t.Logf("  Cloud debug logs: %s/editor/files/%d", w.Config.Host, cloudLogID)
+	t.Logf("  Cloud debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, cloudLogID)
 	for i, id := range localLogIDs {
-		t.Logf("  Local debug logs (shard %d): %s/editor/files/%d", i, w.Config.Host, id)
+		t.Logf("  Local debug logs, shard %d (uploaded when the tests finish): %s/editor/files/%d", i, w.Config.Host, id)
 	}
 	t.Log("")
 	t.Logf("Waiting for completion (timeout: %v)...", config.timeout)
@@ -349,6 +355,7 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		}
 		require.NoError(t, err)
 	}
+	jobFinished = true
 
 	t.Logf("Job completed. Status: %s", run.State.ResultState)
 
@@ -407,12 +414,13 @@ func TestDbrAcceptance(t *testing.T) {
 		t.Skip("Skipping DBR test: CLOUD_ENV not set")
 	}
 
-	// A single 4-CPU serverless driver takes about 45 min for all local tests.
+	// On its local disk a single 4-CPU serverless driver takes about 45 min for all local tests.
 	localShards := 2
 	if v := os.Getenv("DBR_LOCAL_TEST_SHARDS"); v != "" {
 		var err error
 		localShards, err = strconv.Atoi(v)
 		require.NoError(t, err, "DBR_LOCAL_TEST_SHARDS")
+		require.Positive(t, localShards, "DBR_LOCAL_TEST_SHARDS must be >= 1")
 	}
 
 	runDbrAcceptanceTests(t, dbrTestConfig{

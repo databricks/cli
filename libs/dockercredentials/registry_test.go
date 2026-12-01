@@ -80,6 +80,10 @@ func TestRegistryHostForLoopbackTestServer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "123456789.container.us-west-2.localhost", got)
 
+	gotIPv6, err := RegistryHost("123456789", "us-west-2", "http://[::1]:8080")
+	require.NoError(t, err)
+	assert.Equal(t, got, gotIPv6)
+
 	registry, err := ParseRegistryHost(got)
 	require.NoError(t, err)
 	assert.Equal(t, Registry{

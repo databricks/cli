@@ -10,17 +10,32 @@ import (
 
 func TestShardEveryTestInOneShard(t *testing.T) {
 	const n = 6
+	perShard := make([]int, n)
+	sameShardDirs := 0
 	for i := range 200 {
 		dir := fmt.Sprintf("bundle/test%d", i)
-		envset := []string{fmt.Sprintf("DMS=%d", i%2)}
-		runs := 0
-		for shard := range n {
-			if (shardSelector{index: shard, count: n}).skipReason(dir, envset) == "" {
-				runs++
+		shards := map[int]bool{}
+		for v := range 3 {
+			envset := []string{fmt.Sprintf("DMS=%d", v)}
+			runs := 0
+			for shard := range n {
+				if (shardSelector{index: shard, count: n}).skipReason(dir, envset) == "" {
+					runs++
+					perShard[shard]++
+					shards[shard] = true
+				}
 			}
+			assert.Equal(t, 1, runs, dir)
 		}
-		assert.Equal(t, 1, runs, dir)
+		if len(shards) == 1 {
+			sameShardDirs++
+		}
 	}
+	for shard, count := range perShard {
+		assert.Greater(t, count, 50, "shard %d", shard)
+	}
+	// Variants are hashed individually, so a dir's variants rarely all share one shard.
+	assert.Less(t, sameShardDirs, 30)
 }
 
 func TestShardDisabled(t *testing.T) {
