@@ -800,7 +800,47 @@ func TestKeyringStore_Delete_PropagatesAccessTokenPartErrors(t *testing.T) {
 
 		err := c.Delete("my-profile")
 		assert.ErrorIs(t, err, boom)
+		assert.NotContains(t, backend.accounts(), "my-profile", "the entry, with its refresh token, is left")
 	})
+}
+
+// A part that cannot be read, or whose read times out, ends Delete with the
+// error, but only after the entry, which holds the refresh token, is gone.
+// The parts stay for the next Delete to find.
+func TestKeyringStore_Delete_PartReadErrorStillRemovesEntry(t *testing.T) {
+	boom := errors.New("backend boom")
+	cases := []struct {
+		name  string
+		block func(*fakeBackend)
+		check func(*testing.T, error)
+	}{
+		{
+			name:  "error",
+			block: func(b *fakeBackend) { b.getErr = boom },
+			check: func(t *testing.T, err error) { assert.ErrorIs(t, err, boom) },
+		},
+		{
+			name:  "timeout",
+			block: func(b *fakeBackend) { b.getBlock = true },
+			check: func(t *testing.T, err error) {
+				var timeoutErr *TimeoutError
+				assert.ErrorAs(t, err, &timeoutErr)
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+				require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+				backend.errAccount = AccessTokenPartMarker
+				tc.block(backend)
+				c.timeout = blockedTimeout
+
+				tc.check(t, c.Delete("my-profile"))
+				assert.Equal(t, itemsOf("my-profile", 3)[1:], backend.accounts())
+			})
+		})
+	}
 }
 
 // Every access token part is read, written and deleted under the timeout of
@@ -1222,20 +1262,6 @@ func TestKeyringStore_Delete_RecheckCostsNothingForOneItem(t *testing.T) {
 			assert.Empty(t, backend.items)
 		})
 	}
-}
-
-// On Windows, a part read that times out ends Delete before it deletes
-// anything: the keyring does not answer, and each further call would wait
-// as long.
-func TestKeyringStore_Delete_RecheckStopsAtTimeout(t *testing.T) {
-	c, backend := newRecheckingTestStore(t)
-	backend.getBlock = true
-	backend.errAccount = AccessTokenPartMarker
-	c.timeout = blockedTimeout
-
-	var timeoutErr *TimeoutError
-	require.ErrorAs(t, c.Delete("my-profile"), &timeoutErr)
-	assert.Equal(t, itemsOf("my-profile", 3), backend.accounts())
 }
 
 // A part that cannot be read while checking does not keep Delete from

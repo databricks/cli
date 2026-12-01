@@ -345,11 +345,8 @@ func (k *keyringStore) deleteRechecked(key string) error {
 		if errors.Is(err, keyring.ErrNotFound) {
 			break
 		}
-		// A keyring that does not answer would make every call that follows
-		// wait as long, so a timeout ends Delete here.
-		if _, ok := errors.AsType[*TimeoutError](err); ok {
-			return err
-		}
+		// After a read error, even a timeout, the entry is still deleted:
+		// it holds the refresh token.
 		if err != nil {
 			countErr = err
 			break
