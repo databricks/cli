@@ -66,8 +66,8 @@ type Release struct {
 	Ref string
 	// Pinned reports whether Ref was chosen explicitly, by DATABRICKS_SKILLS_REF
 	// or by a compatibility manifest entry that does not track latest. A release
-	// pinned by DATABRICKS_SKILLS_REF is installed even when it is older than
-	// the installed one.
+	// pinned by DATABRICKS_SKILLS_REF, or by an entry that sets allow_downgrade,
+	// is installed even when it is older than the installed one.
 	Pinned bool
 	// LookupErr is set when the CLI tracks the latest release but could not
 	// resolve it. Ref is then the fallback: the newest of the compatibility

@@ -1,0 +1,24 @@
+
+=== Each scope keeps its own release, and version agrees with update
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+  Skills (project): v0.5.0 (1 skill, up to date)
+  Last updated: [DATE]
+
+>>> [CLI] aitools update --check --scope=both
+Updating global skills...
+No changes.
+Updating project skills...
+No changes.
+
+>>> [CLI] aitools update --scope=project
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+  Skills (project): v0.5.0 (1 skill, up to date)
+  Last updated: [DATE]

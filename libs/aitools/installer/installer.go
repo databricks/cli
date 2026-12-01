@@ -76,13 +76,7 @@ func DisplaySkillsVersion(ref string) string {
 // Release is the skills release a command works with. See skills.Release.
 type Release = skills.Release
 
-// ResolveRelease returns the skills release to install from. See
-// skills.ResolveRelease.
-func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool) (Release, error) {
-	return skills.ResolveRelease(ctx, installedRef, allowFallback)
-}
-
-// ResolveInstalledRelease is ResolveRelease, with fallback, against the newest
+// ResolveInstalledRelease is skills.ResolveRelease, with fallback, against the newest
 // release installed in the given scopes. Commands that report on or record a
 // release use it, so they agree with what install and update install: a
 // compatibility pin older than the installed release keeps the installed one.

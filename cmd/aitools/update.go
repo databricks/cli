@@ -23,7 +23,7 @@ var updateSkillsFn = func(ctx context.Context, src installer.ManifestSource, ins
 }
 
 var (
-	updateResolveReleaseFn        = resolveLatestRelease
+	updateResolveReleaseFn        = installer.ResolveInstalledRelease
 	updatePluginsFn               = installer.UpdateInstalledPlugins
 	updateInstallPluginForAgentFn = installer.InstallPluginForAgent
 	updateRecordPluginInstallsFn  = installer.RecordPluginInstalls
@@ -39,13 +39,6 @@ type pluginMigrationCandidate struct {
 type pluginMigrationResult struct {
 	agent  *agents.Agent
 	record installer.PluginRecord
-}
-
-// resolveLatestRelease resolves the skills release that labels the plugin
-// records, against the installed releases, with the fallback release when the
-// latest one cannot be resolved.
-func resolveLatestRelease(ctx context.Context) (installer.Release, error) {
-	return installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
 }
 
 func NewUpdateCmd() *cobra.Command {
@@ -124,18 +117,6 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	src := &installer.GitHubManifestSource{}
 	skills := splitAndTrim(f.skills)
 
-	// The plugin version recorded on update tracks the skills release. When the
-	// latest release cannot be resolved, the plugins still update from the
-	// agent's marketplace and keep the version their records hold. refErr is
-	// set only when no release can be named at all; plugin updates are then
-	// skipped and the skills are still reconciled.
-	rel, refErr := updateResolveReleaseFn(ctx)
-	ref := rel.Ref
-	if rel.LookupErr != nil {
-		log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
-		ref = ""
-	}
-
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
 	// nothing else ran. A plugin record for an agent this CLI does not know
@@ -163,6 +144,20 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		// run only reports that nothing (or a legacy install) is there.
 		if state != nil {
 			waitForTelemetryAuth(ctx)
+		}
+
+		// The plugin version recorded on update tracks the skills release,
+		// resolved against this scope's release as the skills update resolves
+		// it. When the latest release cannot be resolved, the plugins still
+		// update from the agent's marketplace and keep the version their
+		// records hold. refErr is set only when no release can be named at
+		// all; plugin updates are then skipped and the skills are still
+		// reconciled.
+		rel, refErr := updateResolveReleaseFn(ctx, scope)
+		ref := rel.Ref
+		if rel.LookupErr != nil {
+			log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
+			ref = ""
 		}
 
 		if f.check && refErr == nil && state != nil && len(state.Plugins) > 0 {

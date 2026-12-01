@@ -42,6 +42,7 @@ func TestReleaseSourceCatalog(t *testing.T) {
 	catalog, err := NewReleaseSource().Catalog(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "3.4.5", catalog.Version)
+	assert.False(t, catalog.Stale)
 	assert.Equal(t, "Use the catalog before you read a skill.\n", lf(catalog.Rules))
 	require.Len(t, catalog.Skills, 2)
 	assert.Equal(t, "alpha", catalog.Skills[0].Name)
@@ -202,7 +203,10 @@ func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
 
 	catalog, err := NewReleaseSource().Catalog(t.Context())
 	require.NoError(t, err)
-	assert.NotNil(t, catalog)
+	assert.Equal(t, "1.2.0", catalog.Version)
+	// The fallback can be older than the current release, so a chain must not
+	// cache it as fresh.
+	assert.True(t, catalog.Stale)
 }
 
 func TestReleaseSourceTimeoutIsUnreachable(t *testing.T) {

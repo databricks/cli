@@ -148,7 +148,13 @@ func defaultListSkills(cmd *cobra.Command, scope string) error {
 // returns the structured listOutput. scope=="" loads both scopes; "global"
 // or "project" loads only that scope.
 func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
-	rel, err := installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
+	// The listing names one release, so it resolves against the newest
+	// release of the scopes it shows.
+	scopes := []string{installer.ScopeGlobal, installer.ScopeProject}
+	if scope != "" {
+		scopes = []string{scope}
+	}
+	rel, err := installer.ResolveInstalledRelease(ctx, scopes...)
 	if err != nil {
 		return listOutput{}, err
 	}
