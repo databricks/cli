@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
@@ -17,7 +16,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -32,15 +30,6 @@ const (
 )
 
 const runCleanupTimeout = 30 * time.Second
-
-// airCancelCommand is the command that cancels runID, with the profile the run was submitted with.
-func airCancelCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "cancel", shellquote.BashArg(runID)}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
-	}
-	return strings.Join(args, " ")
-}
 
 // interactiveSettings is the ai_runtime_task.interactive block of an `air ssh` run.
 type interactiveSettings struct {
@@ -123,6 +112,10 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 		// As in ssh connect: the IDE's reconnects run outside any bundle, so auth must not come
 		// from one.
 		cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
+		// Before auth, so a JSON caller gets this answer rather than an auth error.
+		if root.OutputType(cmd) == flags.OutputJSON {
+			return renderError(cmd.Context(), cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("air ssh does not support --output json: the session is an interactive terminal or IDE"))
+		}
 		if err := root.MustWorkspaceClient(cmd, args); err != nil {
 			return renderWorkspaceClientError(cmd.Context(), cmd, err)
 		}
@@ -131,9 +124,9 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
-		// The session is an interactive terminal or IDE, so there is no JSON result to print.
-		if root.OutputType(cmd) == flags.OutputJSON {
-			return errors.New("air ssh does not support --output json")
+		// The IDE path opens a window and never runs a remote command.
+		if ide != "" && len(args) > 0 {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("arguments after -- cannot be used with --ide: they are passed to a terminal ssh session"))
 		}
 		// Only the IDE path has settings to check.
 		if skipSettings && ide == "" {
@@ -168,23 +161,29 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
 		}
+		// From here a Ctrl-C must not just end the process: the scope and, after submit, the run
+		// have to be cleaned up. The root command installs no handler, and client.Run installs
+		// its own only once Connect starts.
+		ctx, stopInterrupt := notifyInterrupt(ctx)
+		defer stopInterrupt()
 		// Before submit, so bad options fail before a run starts, and the server finds its key
 		// and binaries as soon as the run does.
 		scope, err := tunnel.Prepare(ctx, w, server)
 		if err != nil {
 			return err
 		}
-		// TODO (v.chen): when the session's run ends, delete its scope, and the local key pair,
-		// known_hosts file and SSH config entry the client writes for it; for now only a failed
-		// submit cleans up, and only the scope.
-		// From here a Ctrl-C must reach Connect, which then cancels the run: the root command
-		// installs no handler, and client.Run installs its own only once it starts.
-		ctx, stopInterrupt := notifyInterrupt(ctx)
-		defer stopInterrupt()
+		if ctx.Err() != nil {
+			tunnel.DeleteScope(ctx, w, scope)
+			cmdio.LogString(ctx, "Interrupted before the run was submitted.")
+			return root.ErrAlreadyPrinted
+		}
+		// TODO (v.chen): after a session ran, nothing is cleaned up yet: when its run ends, delete
+		// the scope, and the local key pair, known_hosts file and SSH config entry the client
+		// writes for it.
 		cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
-		// Not interrupted midway: Jobs may create the run before a cancelled request returns, and
-		// then nothing would know its ID to cancel it. A Ctrl-C during submit takes effect next.
-		runID, dashboardURL, err := submitWorkload(context.WithoutCancel(ctx), w, cfg, file, "", true)
+		// A Ctrl-C stops staging; submitWorkload doesn't interrupt the submit request itself, so
+		// a run it created always comes back with its ID, and is cancelled just below.
+		runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
 		if err != nil {
 			tunnel.DeleteScope(ctx, w, scope)
 			// Same as air run. Only here: a session's own exit status is not a CLI error.
@@ -193,7 +192,8 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 		if ctx.Err() != nil {
 			cancelUnusedRun(ctx, w, runID)
 			tunnel.DeleteScope(ctx, w, scope)
-			return ctx.Err()
+			cmdio.LogString(ctx, "Interrupted before connecting.")
+			return root.ErrAlreadyPrinted
 		}
 		printSubmitResult(ctx, cmd.OutOrStdout(), strconv.FormatInt(runID, 10), dashboardURL)
 		grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
@@ -230,7 +230,7 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	// A retry would start the same session's server again after the client gave up on it, and a
 	// run timeout would cut the session short of its time limit.
 	if cfg.MaxRetries != nil && *cfg.MaxRetries != 0 {
-		return errors.New("max_retries cannot be used with air ssh: an interactive session is never retried")
+		return errors.New("max_retries must be 0 with air ssh: an interactive session is never retried")
 	}
 	if cfg.TimeoutMinutes != nil {
 		return errors.New("timeout_minutes cannot be used with air ssh: use --time-limit")
@@ -298,11 +298,12 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 func cancelUnusedRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
-	if _, err := w.Jobs.CancelRun(ctx, jobs.CancelRun{RunId: runID}); err != nil {
+	// Also requested when the run already ended on its own, which Jobs accepts.
+	if err := cancelRun(ctx, w, strconv.FormatInt(runID, 10), true); err != nil {
 		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, which no session connected to: %v", runID, err))
 		return
 	}
-	cmdio.LogString(ctx, fmt.Sprintf("Cancelled run %d, which no session connected to.", runID))
+	cmdio.LogString(ctx, fmt.Sprintf("Requested cancellation of run %d, which no session connected to.", runID))
 }
 
 func runEndedError(run *jobs.Run) error {
