@@ -3,6 +3,7 @@
 package database
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,25 +20,29 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "database",
-		Short: `*Public Preview* Database Instances provide access to a database via REST API or direct SQL.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "database",
+	Short:   `*Public Preview* Database Instances provide access to a database via REST API or direct SQL.`,
+	GroupID: "database",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Public Preview and may change without notice.
 
 Database Instances provide access to a database via REST API or direct SQL.
 
   For new workloads, Databricks recommends the [Postgres API], which supports
   the latest Lakebase features.
 
-  [Postgres API]: https://docs.databricks.com/api/postgres/v1/postgres`,
-		GroupID: "database",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  [Postgres API]: https://docs.databricks.com/api/postgres/v1/postgres`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_PREVIEW",
+		"launch_stage_display": "Public Preview",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreateDatabaseCatalog())
@@ -69,8 +74,6 @@ Database Instances provide access to a database via REST API or direct SQL.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-database-catalog command
@@ -1957,7 +1960,8 @@ func newUpdateSyncedDatabaseTable() *cobra.Command {
 
   Arguments:
     NAME: Full three-part (catalog, schema, table) name of the table.
-    UPDATE_MASK: The list of fields to update. Setting this field is not yet supported.`
+    UPDATE_MASK: The list of fields to update. Updatable paths include
+      spec.accelerated_sync and *.`
 
 	// This command is being previewed; hide from help output.
 	cmd.Hidden = true

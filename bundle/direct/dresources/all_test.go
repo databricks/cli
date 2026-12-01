@@ -1151,7 +1151,9 @@ func (f *testIgnoreFilter) requireEqual(t *testing.T, expected, actual any, msgA
 	require.Empty(t, relevantChanges, msgAndArgs...)
 }
 
-func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
+// prepareTestState creates the resources group depends on and returns the state DoCreate takes,
+// built from the group's fixture in testDeps or testConfig.
+func prepareTestState(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) any {
 	var inputConfig any
 	var err error
 
@@ -1191,6 +1193,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		ss.RelativePath = ss.BundleID + "/" + hash
 		ss.FullPath = snap.RemoteRoot + "/" + ss.RelativePath + "/" + snapshot.ContentSubdir
 	}
+
+	return newState
+}
+
+func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
+	newState := prepareTestState(t, group, adapter, client)
 
 	ctx := t.Context()
 
@@ -1395,6 +1403,9 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.UpdatableIDFields {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "UpdatableIDFields: %s", p.Field)
 	}
+	for _, p := range cfg.ParentIDFields {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "ParentIDFields: %s", p.Field)
+	}
 	for _, p := range cfg.IgnoreRemoteChanges {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "IgnoreRemoteChanges: %s", p.Field)
 	}
@@ -1574,4 +1585,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// A permissions object_id that references a backend-assigned parent field must
+// resolve during the parent's in-place update; otherwise the unchanged
+// permissions plan an update (a PUT of the same ACL) on every parent update.
+func TestPermissionIDFieldsStable(t *testing.T) {
+	for parentType, idField := range permissionIDFields {
+		resource, ok := SupportedResources[parentType]
+		require.True(t, ok, parentType)
+		adapter, err := NewAdapter(resource, parentType, nil)
+		require.NoError(t, err)
+
+		idPath := structpath.MustParsePath(idField)
+		if structaccess.ValidatePath(adapter.StateType(), idPath) == nil {
+			// In the config: resolves locally.
+			continue
+		}
+
+		t.Run(parentType, func(t *testing.T) {
+			assert.True(t, adapter.FieldIsStableOutput(idPath),
+				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
+		})
+	}
 }
