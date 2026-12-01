@@ -73,7 +73,7 @@ func runListFiles(cmd *cobra.Command, args []string) error {
 func findSkill(catalog *libskills.Catalog, name string) (libskills.Skill, error) {
 	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
 	if i < 0 {
-		if !libskills.IsSkillName(name) {
+		if !libskills.IsCatalogSkillName(name) {
 			return libskills.Skill{}, libskills.InvalidSkillNameError(name)
 		}
 		return libskills.Skill{}, fmt.Errorf("%w: %q", libskills.ErrUnknownSkill, name)

@@ -105,7 +105,7 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 	}
 	meta, ok := m.Skills[skill]
 	if !ok {
-		if !IsSkillName(skill) {
+		if !IsCatalogSkillName(skill) {
 			return "", InvalidSkillNameError(skill)
 		}
 		return "", fmt.Errorf("%w: %q", ErrUnknownSkill, skill)
@@ -118,8 +118,8 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 
 // manifest reads and checks the release manifest. Every path it names, the
 // skill files, repo_dir and catalog_rules, must stay inside the release. It
-// drops the skills whose name is not in the Agent Skills name format (see
-// IsSkillName), so every reader sees the same skills.
+// drops the skills whose name is not one the installer accepts (see
+// IsCatalogSkillName), so every reader sees the same skills.
 func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	data, err := s.read(ctx, manifestFile)
 	if errors.Is(err, ErrManifestTooLarge) || errors.Is(err, errReleaseNotFound) {
@@ -137,7 +137,7 @@ func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
-		if !IsSkillName(name) {
+		if !IsCatalogSkillName(name) {
 			log.Debugf(ctx, "skills catalog: skipping skill %q: the name is not a valid skill name", name)
 			delete(m.Skills, name)
 		}

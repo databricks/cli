@@ -83,7 +83,7 @@ func unportableSkill(name string, files []string) string {
 	if !skills.IsSkillName(name) {
 		return fmt.Sprintf("the name is not at most %d lowercase letters, digits and single hyphens", skills.MaxSkillNameLength)
 	}
-	if isWindowsDeviceName(name) {
+	if skills.IsWindowsDeviceName(name) {
 		return "the name is a reserved Windows device name"
 	}
 	type seenPath struct {
@@ -100,8 +100,7 @@ func unportableSkill(name string, files []string) string {
 			if strings.ContainsFunc(elem, isUnportableRune) || strings.HasSuffix(elem, ".") || strings.HasSuffix(elem, " ") {
 				return fmt.Sprintf("file %q has a path element that is not portable", file)
 			}
-			stem, _, _ := strings.Cut(elem, ".")
-			if isWindowsDeviceName(strings.TrimRight(stem, " ")) {
+			if skills.IsWindowsDeviceFile(elem) {
 				return fmt.Sprintf("file %q names a reserved Windows device", file)
 			}
 			p := strings.Join(elems[:i+1], "/")
@@ -125,26 +124,4 @@ func unportableSkill(name string, files []string) string {
 // a control character or one of <>:"/\|?*.
 func isUnportableRune(r rune) bool {
 	return r < 0x20 || r == 0x7f || strings.ContainsRune(`<>:"\|?*`, r)
-}
-
-// isWindowsDeviceName reports whether s, in any case, is a name Windows
-// resolves to a device in every directory, as in Go's internal isReservedName.
-func isWindowsDeviceName(s string) bool {
-	s = strings.ToLower(s)
-	switch s {
-	case "con", "prn", "aux", "nul", "conin$", "conout$":
-		return true
-	}
-	rest, ok := strings.CutPrefix(s, "com")
-	if !ok {
-		rest, ok = strings.CutPrefix(s, "lpt")
-	}
-	if !ok {
-		return false
-	}
-	switch rest {
-	case "1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u00b2", "\u00b3":
-		return true
-	}
-	return false
 }

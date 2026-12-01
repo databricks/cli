@@ -58,9 +58,9 @@ type FileSizer interface {
 // Catalog is the set of skills a source serves.
 type Catalog struct {
 	// Skills are sorted by name. A skill whose name is not in the Agent Skills
-	// name format (see IsSkillName) is left out, so every name here is safe to
-	// print in a command. A Source must meet this. Install also skips reserved
-	// Windows device names and non-portable paths; the catalog checks neither yet.
+	// name format or is a Windows device name (see IsCatalogSkillName) is left
+	// out, so every name here is safe to print in a command. A Source must meet
+	// this. Install also skips non-portable paths; the catalog does not check them yet.
 	Skills []Skill
 
 	// Version is the release version: the release tag without its leading "v"
@@ -99,9 +99,9 @@ type Source interface {
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
 }
 
-// InvalidSkillNameError is the error for a requested skill name outside the
-// Agent Skills name format. The catalog leaves such a name out, so "skills list"
+// InvalidSkillNameError is the error for a requested skill name the catalog
+// leaves out: one outside the Agent Skills name format or a Windows device name. The catalog leaves such a name out, so "skills list"
 // never shows it and the plain unknown-skill error would send the user there.
 func InvalidSkillNameError(name string) error {
-	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
+	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
 }

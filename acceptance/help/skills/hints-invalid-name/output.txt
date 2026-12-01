@@ -10,10 +10,13 @@ alpha: A valid skill.
 To read a skill, run: databricks skills read <name>
 
 >>> [CLI] skills read -- -foo
-Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens, so the catalog leaves this name out
+Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
 
 >>> [CLI] skills read-file -- -foo SKILL.md
-Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens, so the catalog leaves this name out
+Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
 
 >>> [CLI] skills read a b
-Error: unknown skill "a b": a skill name is at most 64 lowercase letters, digits and single hyphens, so the catalog leaves this name out
+Error: unknown skill "a b": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
+
+>>> [CLI] skills read com1
+Error: unknown skill "com1": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
