@@ -265,6 +265,11 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		return
 	}
 
+	bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+	if logdiag.HasError(ctx) {
+		return
+	}
+
 	haveApproval, err := approvalForDeploy(ctx, b, plan)
 	if !haveApproval {
 		// No version was created, so the deferred CompleteVersion is a no-op and the version

@@ -341,11 +341,14 @@ func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *Das
 	}, createErr)
 }
 
-func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, _ *PlanEntry) (*DashboardState, error) {
+func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, entry *PlanEntry) (*DashboardState, error) {
 	dashboard, err := prepareDashboardRequest(config)
 	if err != nil {
 		return nil, err
 	}
+	// Use the plan's snapshot, including when --force authorizes overwriting
+	// earlier drift. Edits after planning must still fail the API precondition.
+	dashboard.Etag = entry.RemoteState.(*DashboardState).Etag
 
 	// TODO: if the only thing that changed was "published", we can skip Update()?
 

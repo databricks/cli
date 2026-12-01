@@ -208,6 +208,15 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		}
 	}
 	updated := *dashboard
+	if updateReq.Etag != "" && updateReq.Etag != dashboard.Etag {
+		return Response{
+			StatusCode: http.StatusConflict,
+			Body: map[string]string{
+				"error_code": "ABORTED",
+				"message":    "The dashboard was modified. Fetch it again before updating.",
+			},
+		}
+	}
 
 	// Bump etag on every write, matching cloud behavior.
 	prevEtag, err := strconv.Atoi(updated.Etag)
