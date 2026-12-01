@@ -92,9 +92,20 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 		if _, field := splitResourcePath(path); field.String() == "id" {
 			return nil, errDelayed
 		}
-		return b.LookupReferencePreDeploy(ctx, path)
+		return b.restoreLookup(ctx, path)
 	}
 	return append(errs, b.resolvePlanRefs(ctx, plan, lookup)...)
+}
+
+// restoreLookup resolves a reference from the state the restore built. A resource the restore has no
+// state for is not in the config, as the internal snapshot is not before deploy adds it: its reference
+// is left for apply, which reads the resource from its remote state.
+func (b *DeploymentBundle) restoreLookup(ctx context.Context, path *structpath.PathNode) (any, error) {
+	targetResourceKey, _ := splitResourcePath(path)
+	if _, ok := b.StateCache.Load(targetResourceKey); !ok {
+		return nil, errDelayed
+	}
+	return b.LookupReferencePreDeploy(ctx, path)
 }
 
 // planRemoteStates returns the remote state each plan entry carries, typed as its adapter reads it, and
@@ -252,7 +263,7 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		plan.Plan[resourceKey].RemoteState = remoteState
 	}
 
-	if errs := b.resolvePlanRefs(ctx, plan, b.LookupReferencePreDeploy); len(errs) > 0 {
+	if errs := b.resolvePlanRefs(ctx, plan, b.restoreLookup); len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 	return nil
