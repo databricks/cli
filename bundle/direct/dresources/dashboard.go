@@ -346,9 +346,21 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	if err != nil {
 		return nil, err
 	}
-	// Use the plan's snapshot, including when --force authorizes overwriting
-	// earlier drift. Edits after planning must still fail the API precondition.
-	dashboard.Etag = entry.RemoteState.(*DashboardState).Etag
+	// Send the etag the plan read, so that an edit made after planning fails the
+	// API precondition, including when --force accepted earlier drift.
+	//
+	// The planned state has no etag (validation rejects one set in the bundle):
+	// config.Etag is only set below, by an update that succeeded. The engine retries
+	// DoUpdate as a whole on a transient error, so after a failed publish the retry
+	// sends the etag that update returned. The plan's one is stale by then and would
+	// fail the retry with ABORTED.
+	if dashboard.Etag == "" {
+		remote, ok := entry.RemoteState.(*DashboardState)
+		if !ok {
+			return nil, fmt.Errorf("internal error: unexpected remote state type %T", entry.RemoteState)
+		}
+		dashboard.Etag = remote.Etag
+	}
 
 	// TODO: if the only thing that changed was "published", we can skip Update()?
 
