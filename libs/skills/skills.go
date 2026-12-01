@@ -59,7 +59,10 @@ type Catalog struct {
 	// paths, which the catalog does not check yet.
 	Skills []Skill
 
-	// Version is the release version.
+	// Version is the release version: the release tag without its leading "v"
+	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
+	// branch or commit is reported as given). A local folder and the
+	// bundled copy have no release tag and report the manifest's version field.
 	Version string
 
 	// Label says where the catalog came from.
@@ -72,8 +75,8 @@ type Catalog struct {
 
 	// Stale reports that the catalog is not the current release. The source
 	// served a cached copy it could not refresh, or it is the bundled copy,
-	// which is only served when the release cannot be reached. Sources that
-	// always read the release themselves leave it false.
+	// which may be older than the release. Sources that always read the
+	// release themselves leave it false.
 	Stale bool
 
 	// Rules is text shown above the catalog, empty when the release has none.
