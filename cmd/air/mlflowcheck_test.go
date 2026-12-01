@@ -23,6 +23,8 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 		{"start_run only", startRun + "mlflow.log_metric('loss', 1.0)\n", false},
 		{"reporting disabled", startRun + "args = TrainingArguments(report_to=[])\n", false},
 		{"commented out", startRun + "# args = TrainingArguments(report_to=[\"mlflow\"])\n", false},
+		{"docstring mention", startRun + "def train():\n    \"\"\"Do not use report_to=[\"mlflow\"] here.\"\"\"\n    args = TrainingArguments(report_to=[])\n", false},
+		{"single-quoted docstring", startRun + "'''\nreport_to=['mlflow'] clashes\n'''\n", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -49,4 +51,13 @@ func TestTrainerMLflowRunWarningScansPinnedCommit(t *testing.T) {
 	cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
 	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "train.py calls mlflow.start_run()")
+}
+
+func TestTrainerMLflowRunWarningPinnedCommitIgnoresDocstrings(t *testing.T) {
+	repo := newTestRepo(t)
+	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run()\n\"\"\"report_to=['mlflow'] would clash.\"\"\"\nargs = TrainingArguments(report_to=[])\n")
+	sha := commitAll(t, repo, "fixed")
+	cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
+
+	assert.Empty(t, trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")))
 }

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // Bounds keep local code checks cheap on large code sources; they are hints,
@@ -43,9 +44,6 @@ func resolveCodeSource(ctx context.Context, cfg *runConfig, configPath string) (
 // working tree. Patterns use the syntax Go's regexp and `git grep -E` share
 // (POSIX classes such as [[:space:]], no \s or \b).
 func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPlan, patterns ...string) (string, error) {
-	if plan.mode == modeGitArchive {
-		return findPyFileMatchingAllAtCommit(ctx, newGitRepo(repoPath), plan, patterns)
-	}
 	res := make([]*regexp.Regexp, len(patterns))
 	for i, p := range patterns {
 		re, err := regexp.Compile("(?m)" + p)
@@ -53,6 +51,9 @@ func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPl
 			return "", err
 		}
 		res[i] = re
+	}
+	if plan.mode == modeGitArchive {
+		return findPyFileMatchingAllAtCommit(ctx, newGitRepo(repoPath), plan, patterns, res)
 	}
 	files, err := snapshotFiles(ctx, repoPath, plan.includePaths, plan.isGitRepo)
 	if err != nil {
@@ -77,7 +78,16 @@ func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPl
 	return "", nil
 }
 
+// pyTripleQuotedRe matches Python triple-quoted strings, which are usually
+// docstrings that mention code without running it.
+var pyTripleQuotedRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?s)""".*?"""|'''.*?'''`)
+})
+
+// matchesAll reports whether every pattern matches the file outside its
+// triple-quoted strings.
 func matchesAll(content []byte, res []*regexp.Regexp) bool {
+	content = pyTripleQuotedRe().ReplaceAll(content, nil)
 	for _, re := range res {
 		if !re.Match(content) {
 			return false
@@ -87,8 +97,9 @@ func matchesAll(content []byte, res []*regexp.Regexp) bool {
 }
 
 // findPyFileMatchingAllAtCommit greps the .py files under the snapshot root (and
-// include_paths) at plan.commitSHA.
-func findPyFileMatchingAllAtCommit(ctx context.Context, g gitRepo, plan snapshotPlan, patterns []string) (string, error) {
+// include_paths) at plan.commitSHA for candidates, then checks each candidate's
+// content like a working-tree file, so docstrings don't count.
+func findPyFileMatchingAllAtCommit(ctx context.Context, g gitRepo, plan snapshotPlan, patterns []string, res []*regexp.Regexp) (string, error) {
 	bases := []string{plan.subtreePrefix}
 	if len(plan.includePaths) > 0 {
 		bases = nil
@@ -118,11 +129,20 @@ func findPyFileMatchingAllAtCommit(ctx context.Context, g gitRepo, plan snapshot
 		}
 		return "", err
 	}
-	first, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	// Output is "<commit>:<repo-relative path>".
-	_, file, _ := strings.Cut(first, ":")
-	if rel, ok := strings.CutPrefix(file, plan.subtreePrefix); ok && plan.subtreePrefix != "" {
-		file = strings.TrimPrefix(rel, "/")
+	for line := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
+		// Each line is "<commit>:<repo-relative path>".
+		_, file, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		content, err := g.runBytes(ctx, "show", plan.commitSHA+":"+file)
+		if err != nil || !matchesAll(content, res) {
+			continue
+		}
+		if rel, ok := strings.CutPrefix(file, plan.subtreePrefix); ok && plan.subtreePrefix != "" {
+			file = strings.TrimPrefix(rel, "/")
+		}
+		return file, nil
 	}
-	return file, nil
+	return "", nil
 }
