@@ -63,13 +63,13 @@ func promptsSupported(ctx context.Context) bool {
 
 // noPromptsNote says that prompts were skipped because the caller is a coding
 // agent. It names the detected agent by its --agents value when it has one.
-func noPromptsNote(ctx context.Context) string {
-	provider := agent.Provider(ctx)
+func noPromptsNote() string {
+	provider := useragent.AgentProvider()
 	detected := "a coding agent was"
 	if provider == "multiple" {
 		detected = "more than one coding agent was"
-	} else if a := agents.AgentForProvider(provider); a != nil {
-		detected = fmt.Sprintf("a coding agent (%s) was", a.Name)
+	} else if agent := agents.AgentForProvider(provider); agent != nil {
+		detected = fmt.Sprintf("a coding agent (%s) was", agent.Name)
 	}
 	return fmt.Sprintf("No prompts shown because %s detected.", detected)
 }
@@ -82,7 +82,7 @@ func noPromptsNote(ctx context.Context) string {
 // left out; the prompt is still skipped.
 func logSkippedPromptNote(ctx context.Context) {
 	if cmdio.IsPromptSupported(ctx) && !promptsSupported(ctx) && !agent.NotAnAgent(ctx) {
-		cmdio.LogString(ctx, noPromptsNote(ctx))
+		cmdio.LogString(ctx, noPromptsNote())
 	}
 }
 
@@ -91,8 +91,8 @@ func logSkippedPromptNote(ctx context.Context) {
 // flags of `databricks aitools install` that would have replaced the skipped
 // prompts. The command is named because the deprecated
 // `experimental aitools skills install` alias does not accept these flags.
-func agentCallerNote(ctx context.Context, missingFlags []string) string {
-	return fmt.Sprintf("%s Pass %s to databricks aitools install to choose what to install.", noPromptsNote(ctx), strings.Join(missingFlags, " and "))
+func agentCallerNote(missingFlags []string) string {
+	return fmt.Sprintf("%s Pass %s to databricks aitools install to choose what to install.", noPromptsNote(), strings.Join(missingFlags, " and "))
 }
 
 // delivery is how the databricks tools are delivered to one agent.
@@ -335,7 +335,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 					missing = append(missing, "--agents")
 				}
 				if len(missing) > 0 {
-					cmdio.LogString(ctx, agentCallerNote(ctx, missing))
+					cmdio.LogString(ctx, agentCallerNote(missing))
 				}
 			}
 

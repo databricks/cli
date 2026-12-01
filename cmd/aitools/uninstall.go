@@ -124,7 +124,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 				// nobody was asked to confirm it.
 				cmdio.LogString(ctx, msg)
 				if !agent.NotAnAgent(ctx) {
-					cmdio.LogString(ctx, noPromptsNote(ctx))
+					cmdio.LogString(ctx, noPromptsNote())
 				}
 			}
 

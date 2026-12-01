@@ -144,6 +144,7 @@ func TestWithCallingAgentToolingInUserAgent(t *testing.T) {
 		{name: "codex with a corrupt CLI state", agentEnv: []string{"CODEX_CI", "1"}, state: "{not json", want: "aitools-agent/none"},
 		{name: "claude with only a stale CLI record", agentEnv: []string{"CLAUDECODE", "1"}, plugins: map[string]string{"claude-code": "0.2.8"}, want: "aitools-agent/none"},
 		{name: "claude with only skills", agentEnv: []string{"CLAUDECODE", "1"}, skill: filepath.Join(".claude", "skills", "databricks-apps"), want: "aitools-agent/skills"},
+		{name: "claude with its plugin under DATABRICKS_NOT_AN_AGENT", agentEnv: []string{"CLAUDECODE", "1", "DATABRICKS_NOT_AN_AGENT", "1"}, claude: "0.2.9", want: ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

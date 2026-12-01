@@ -30,6 +30,7 @@ import (
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/versioncheck"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
 
@@ -283,7 +284,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		version:     version,
 		id:          id,
 		arm:         holdoutArm(in.Bucket),
-		interactive: cmdio.HasTerminal(ctx) && agent.Provider(ctx) == "",
+		interactive: cmdio.HasTerminal(ctx) && useragent.AgentProvider() == "",
 		now:         in.Now,
 	}
 	if !reason.Due() {
