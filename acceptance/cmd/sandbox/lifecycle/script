@@ -40,8 +40,7 @@ trace $CLI sandbox delete "$id" --auto-approve
 deleted=true
 trace retry --until-not "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list-after-delete
 owned_sandboxes < LOG.list-after-delete
-export -f musterr
-trace retry bash -c 'musterr "$@"' _ "$CLI" sandbox status "$id" > LOG.deleted-status
+trace retry --expect-exit-code 1 $CLI sandbox status "$id" > LOG.deleted-status
 cat LOG.deleted-status
 
 trace print_requests.py //sandboxes

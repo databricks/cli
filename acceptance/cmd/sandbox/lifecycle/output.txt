@@ -72,7 +72,7 @@
 >>> retry --until-not "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
 []
 
->>> retry bash -c musterr "$@" _ [CLI] sandbox status [SANDBOX_ID]
+>>> retry --expect-exit-code 1 [CLI] sandbox status [SANDBOX_ID]
 Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows available IDs
 
 >>> print_requests.py //sandboxes
