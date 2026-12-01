@@ -128,7 +128,7 @@ func RunSelect(ctx context.Context, opts SelectOptions) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return c.runSelectModel(m)
+	return c.runSelectModel(ctx, m)
 }
 
 // Tuple pairs a human-friendly Name with an internal Id, used as the row type
@@ -542,8 +542,8 @@ func expandTabsFromCol(s string, startCol int) string {
 	return b.String()
 }
 
-func (c *cmdIO) runSelectModel(m *selectModel) (int, error) {
-	final, err := c.runTUI(m)
+func (c *cmdIO) runSelectModel(ctx context.Context, m *selectModel) (int, error) {
+	final, err := c.runTUI(ctx, m)
 	if err != nil {
 		return 0, err
 	}

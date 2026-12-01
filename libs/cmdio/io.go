@@ -18,21 +18,18 @@ var ErrCtrlC = errors.New("^C")
 
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
-func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
+func (c *cmdIO) runTUI(ctx context.Context, m tea.Model) (tea.Model, error) {
 	opts := []tea.ProgramOption{
 		tea.WithInput(c.in),
-		tea.WithOutput(c.err),
 		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.SupportsStderrColor())),
 		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
 	}
 	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
-	// doesn't fire on pipe-backed streams. Nil in production. It must be set
-	// up front: Run renders the first frame before any sent message arrives.
-	if c.teaWindowSize != nil {
-		opts = append(opts, tea.WithWindowSize(c.teaWindowSize.Width, c.teaWindowSize.Height))
-	}
-	p := NewTeaProgram(m, c.in, opts...)
+	// doesn't fire on pipe-backed streams. It must be set up front: Run
+	// renders the first frame before any sent message arrives.
+	opts = append(opts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
+	p := NewTeaProgram(m, c.in, c.err, nil, opts...)
 	c.acquireTeaProgram(p)
 	defer c.releaseTeaProgram()
 	return p.Run()
@@ -65,8 +62,8 @@ type cmdIO struct {
 	teaDone    chan struct{}
 
 	// teaWindowSize, when non-nil, is delivered to the tea.Program before any
-	// user input is processed. Populated only by NewTestIO so pipe-backed
-	// test runs receive a synthetic WindowSizeMsg.
+	// user input is processed. Set by NewTestIO and SetupTest so pipe-backed
+	// test runs receive a synthetic WindowSizeMsg; nil in production.
 	teaWindowSize *tea.WindowSizeMsg
 }
 

@@ -61,14 +61,11 @@ func RunWithOptions(ctx context.Context, w io.Writer, columns []string, rows [][
 		searchStyle:          r.NewStyle().Foreground(lipgloss.Color("229")),
 	}
 
-	teaOpts := []tea.ProgramOption{tea.WithOutput(w), tea.WithColorProfile(r.Profile())}
-	if opts.Input != nil {
-		teaOpts = append(teaOpts, tea.WithInput(opts.Input))
-	}
+	teaOpts := append(cmdio.TeaContextOptions(ctx, w), tea.WithColorProfile(r.Profile()))
 	if opts.Width > 0 && opts.Height > 0 {
 		teaOpts = append(teaOpts, tea.WithWindowSize(opts.Width, opts.Height))
 	}
-	p := cmdio.NewTeaProgram(m, opts.Input, teaOpts...)
+	p := cmdio.NewTeaProgram(m, opts.Input, w, nil, teaOpts...)
 	_, err := p.Run()
 	return err
 }

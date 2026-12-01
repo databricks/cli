@@ -44,10 +44,12 @@ func renderListText(cmd *cobra.Command, f *runFetcher, limit int, activeOnly boo
 		_, err = cmdio.NewTeaProgram(
 			newListModel(r, f, first, color),
 			cmd.InOrStdin(),
-			tea.WithContext(ctx),
-			tea.WithInput(cmd.InOrStdin()),
-			tea.WithOutput(out),
-			tea.WithColorProfile(r.Profile()),
+			out,
+			nil,
+			append(cmdio.TeaContextOptions(ctx, out),
+				tea.WithContext(ctx),
+				tea.WithColorProfile(r.Profile()),
+			)...,
 		).Run()
 		if err != nil {
 			return err

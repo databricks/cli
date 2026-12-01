@@ -26,6 +26,18 @@ var namedKeys = map[string]rune{
 	"end":       tea.KeyEnd,
 	"pgup":      tea.KeyPgUp,
 	"pgdown":    tea.KeyPgDown,
+	"f1":        tea.KeyF1,
+	"f2":        tea.KeyF2,
+	"f3":        tea.KeyF3,
+	"f4":        tea.KeyF4,
+	"f5":        tea.KeyF5,
+	"f6":        tea.KeyF6,
+	"f7":        tea.KeyF7,
+	"f8":        tea.KeyF8,
+	"f9":        tea.KeyF9,
+	"f10":       tea.KeyF10,
+	"f11":       tea.KeyF11,
+	"f12":       tea.KeyF12,
 }
 
 var modifierPrefixes = []struct {
@@ -43,11 +55,17 @@ var modifierPrefixes = []struct {
 // that is neither a known key nor a single rune, so a misspelled key fails
 // the test instead of being typed as text.
 func Press(key string) tea.Msg {
+	// Prefixes may come in any order ("alt+ctrl+h" and "ctrl+alt+h"), so
+	// strip them until none matches.
 	var mod tea.KeyMod
-	for _, p := range modifierPrefixes {
-		if rest, ok := strings.CutPrefix(key, p.prefix); ok && rest != "" {
-			mod |= p.mod
-			key = rest
+	for stripped := true; stripped; {
+		stripped = false
+		for _, p := range modifierPrefixes {
+			if rest, ok := strings.CutPrefix(key, p.prefix); ok && rest != "" {
+				mod |= p.mod
+				key = rest
+				stripped = true
+			}
 		}
 	}
 

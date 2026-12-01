@@ -49,7 +49,7 @@ func RunPrompt(ctx context.Context, opts PromptOptions) (string, error) {
 	if !c.capabilities.SupportsPrompt() {
 		return "", fmt.Errorf("expected to have %s", opts.Label)
 	}
-	return c.runPromptModel(newPromptModel(opts, c.capabilities.SupportsStderrColor()))
+	return c.runPromptModel(ctx, newPromptModel(opts, c.capabilities.SupportsStderrColor()))
 }
 
 // Secret prompts the user for a value while masking input with '*' and
@@ -251,8 +251,8 @@ func (m *promptModel) render() string {
 	return line
 }
 
-func (c *cmdIO) runPromptModel(m *promptModel) (string, error) {
-	final, err := c.runTUI(m)
+func (c *cmdIO) runPromptModel(ctx context.Context, m *promptModel) (string, error) {
+	final, err := c.runTUI(ctx, m)
 	if err != nil {
 		return "", err
 	}
