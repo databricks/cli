@@ -270,8 +270,8 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		localLogPath, localLogID := createDebugLog(ctx, t, w, debugLogsDir, fmt.Sprintf("local-%d", i))
 		localLogIDs = append(localLogIDs, localLogID)
 
-		// The CLI under test talks to the fake server, so local tests get no CLOUD_ENV or workspace
-		// resource IDs; the harness still uses the notebook's credentials for the workspace temp dir.
+		// The CLI under test talks to the fake server and the tests run on the driver's local
+		// disk, so local tests get no CLOUD_ENV, workspace resource IDs or workspace temp dir.
 		tasks = append(tasks, jobs.Task{
 			TaskKey:                 fmt.Sprintf("local_tests_%d", i),
 			EnvironmentKey:          "default",
