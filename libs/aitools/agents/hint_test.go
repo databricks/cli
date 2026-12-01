@@ -315,7 +315,7 @@ func TestMaybeHint_SkillsHintKindFollowsGuard(t *testing.T) {
 	}
 }
 
-// DATABRICKS_NOT_AN_AGENT hides the calling agent, so a Claude Code caller gets no hint.
+// DATABRICKS_NOT_AN_AGENT turns the install hint off for a detected Claude Code caller.
 func TestMaybeHint_NotAnAgentSilent(t *testing.T) {
 	setClaudeAgent(t)
 	ctx, stderr := claudeCtx(t, t.TempDir())

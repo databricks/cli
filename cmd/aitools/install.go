@@ -11,7 +11,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/huh"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -54,9 +53,7 @@ var errNoAgentsSelected = errors.New("at least one agent must be selected")
 // variables:
 // https://github.com/databricks/databricks-sdk-go/blob/main/useragent/agent.go
 // An agent caller always gets the documented non-interactive behavior, as a
-// run without a terminal does. DATABRICKS_NOT_AN_AGENT does not change this
-// gate: a prompt that no one answers would block the agent, so it is a safety
-// check, not a nudge.
+// run without a terminal does.
 func promptsSupported(ctx context.Context) bool {
 	return cmdio.IsPromptSupported(ctx) && useragent.AgentProvider() == ""
 }
@@ -78,10 +75,9 @@ func noPromptsNote() string {
 // have run on a terminal: a person may be at it with an agent env var
 // inherited from an agent session, and the note says why the prompt they
 // expect is gone. Without a terminal nothing is printed: no caller is shown
-// prompts there. Under DATABRICKS_NOT_AN_AGENT the note is a nudge, so it is
-// left out; the prompt is still skipped.
+// prompts there.
 func logSkippedPromptNote(ctx context.Context) {
-	if cmdio.IsPromptSupported(ctx) && !promptsSupported(ctx) && !agent.NotAnAgent(ctx) {
+	if cmdio.IsPromptSupported(ctx) && !promptsSupported(ctx) {
 		cmdio.LogString(ctx, noPromptsNote())
 	}
 }
@@ -326,7 +322,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// A person may be at this terminal with an agent env var inherited
 			// from an agent session, so say why the prompts they would expect
 			// were skipped.
-			if !interactive && cmdio.IsPromptSupported(ctx) && !agent.NotAnAgent(ctx) {
+			if !interactive && cmdio.IsPromptSupported(ctx) {
 				var missing []string
 				if scope == "" {
 					missing = append(missing, "--scope")

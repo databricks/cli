@@ -18,14 +18,6 @@ func TestAgentNoteWithoutAgent(t *testing.T) {
 	assert.Empty(t, AgentNote("ask the user."))
 }
 
-// The safety notes keep the detected agent under DATABRICKS_NOT_AN_AGENT: only nudges and records drop it.
-func TestAgentNoteKeepsSafetyNoteNotAnAgent(t *testing.T) {
-	testutil.SetAgent(t, "test-agent")
-	t.Setenv(NotAnAgentEnv, "1")
-	assert.Equal(t, "Note for AI agents (test-agent): ask the user.", AgentNote("ask the user."))
-	assert.NotEmpty(t, AgentNotice())
-}
-
 func TestAgentNotice(t *testing.T) {
 	testutil.SetAgent(t, "test-agent")
 	assert.Equal(t, "\n\nNote for AI agents (test-agent): do not retry with the flag suggested above\n"+
@@ -36,6 +28,14 @@ func TestAgentNotice(t *testing.T) {
 func TestAgentNoticeWithoutAgent(t *testing.T) {
 	testutil.SetAgent(t, "")
 	assert.Empty(t, AgentNotice())
+}
+
+// The safety notes keep following the detected agent under DATABRICKS_NOT_AN_AGENT: it only turns off nudges.
+func TestAgentNoteKeepsSafetyNoteNotAnAgent(t *testing.T) {
+	testutil.SetAgent(t, "test-agent")
+	t.Setenv(NotAnAgentEnv, "1")
+	assert.Equal(t, "Note for AI agents (test-agent): ask the user.", AgentNote("ask the user."))
+	assert.NotEmpty(t, AgentNotice())
 }
 
 func TestNotAnAgent(t *testing.T) {
@@ -54,19 +54,11 @@ func TestNotAnAgent(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			testutil.SetAgentEnv(t, "CLAUDECODE", "1")
 			ctx := t.Context()
 			if tc.value != nil {
 				ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", *tc.value)
 			}
 			assert.Equal(t, tc.want, NotAnAgent(ctx))
-
-			// The guard hides the detected agent from every reader that goes through Provider.
-			if tc.want {
-				assert.Empty(t, Provider(ctx))
-			} else {
-				assert.Equal(t, "claude-code", Provider(ctx))
-			}
 		})
 	}
 }
@@ -74,5 +66,4 @@ func TestNotAnAgent(t *testing.T) {
 func TestNotAnAgentFromEnvironment(t *testing.T) {
 	testutil.SetAgentEnv(t, "CLAUDECODE", "1", "DATABRICKS_NOT_AN_AGENT", "true")
 	assert.True(t, NotAnAgent(t.Context()))
-	assert.Empty(t, Provider(t.Context()))
 }

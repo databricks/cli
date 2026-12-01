@@ -463,26 +463,6 @@ func TestResolveScopeForUpdateNoFlagsBothAgentCaller(t *testing.T) {
 	assert.Equal(t, "No prompts shown because a coding agent (claude-code) was detected.\n", stderr.String())
 }
 
-// DATABRICKS_NOT_AN_AGENT drops the note about the skipped picker but not the skip itself.
-func TestResolveScopeForUpdateNoFlagsBothAgentCallerNotAnAgent(t *testing.T) {
-	isolateAgents(t, "CLAUDECODE", "1", "DATABRICKS_NOT_AN_AGENT", "1")
-	globalDir, projectDir := setupScopeTest(t)
-	installGlobalState(t, globalDir)
-	installProjectState(t, projectDir)
-
-	orig := promptUpdateScopeSelection
-	t.Cleanup(func() { promptUpdateScopeSelection = orig })
-	promptUpdateScopeSelection = func(_ context.Context) ([]string, error) {
-		t.Error("update scope picker shown to an agent caller")
-		return nil, assert.AnError
-	}
-
-	ctx, stderr := interactiveCtxWithStderr(t)
-	_, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
-	require.Error(t, err)
-	assert.Empty(t, stderr.String())
-}
-
 func TestResolveScopeForUpdateNoFlagsNeitherInstalled(t *testing.T) {
 	globalDir, projectDir := setupScopeTest(t)
 	ctx := nonInteractiveCtx(t)

@@ -1,6 +1,6 @@
-# DATABRICKS_NOT_AN_AGENT makes agent detection report no agent, so a run that
-# has an agent variable set gets the human output. Claude Code's variable is set
-# throughout; the skills catalog is the one cmd/skills fixture, which maps the fs group.
+# DATABRICKS_NOT_AN_AGENT turns off the skills hints and aitools nudges but leaves agent
+# detection alone. Claude Code's variable is set throughout; the skills catalog is the one
+# cmd/skills fixture, which maps the fs group.
 sethome ./home
 export DATABRICKS_SKILLS_DIR="$TESTDIR/../../skills/release"
 unset XDG_CONFIG_HOME
@@ -8,11 +8,10 @@ unset XDG_CONFIG_HOME
 # machine with no session id (CI) prints the hint on every call, so pin it.
 export CLAUDE_CODE_SESSION_ID=session-1
 
-title "Claude Code is hinted, and its help and quickstart are the agent ones"
+title "Claude Code is hinted, and its help has the skills footer"
 trace CLAUDECODE=1 $CLI jobs list
 trace CLAUDECODE=1 $CLI fs --help | tail -n 3
 trace CLAUDECODE=1 $CLI --help | tail -n 2
-trace CLAUDECODE=1 $CLI quickstart | contains.py 'databricks skills list' > LOG.quickstart-agent
 
 # The positive control above recorded session-1's hint throttle. The variable steps
 # get a fresh session, so a build that ignored the variable would print the hint here.
@@ -29,12 +28,11 @@ title "With the variable set, the help has no skills footer"
 trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI fs --help | tail -n 3
 trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI --help | tail -n 2
 
-title "With the variable set, quickstart prints the human guide"
-trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI quickstart | head -n 1
-trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI quickstart | contains.py '!databricks skills list' > LOG.quickstart-human
+title "With the variable set, quickstart is still the agent variant"
+trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI quickstart | contains.py 'databricks skills list' > LOG.quickstart-agent
 
 title "With the variable set, auto-install enable says it is still stopped here"
 trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI aitools auto-install enable
 
-title "A false value leaves agent detection on"
+title "A false value leaves the hints on"
 trace DATABRICKS_NOT_AN_AGENT=0 CODEX_CI=1 CODEX_THREAD_ID=thread-1 $CLI jobs list

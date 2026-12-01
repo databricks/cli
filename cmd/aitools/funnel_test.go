@@ -771,35 +771,6 @@ func TestUninstallAgentCallerIsNotAskedToConfirm(t *testing.T) {
 	assert.False(t, events[0].Interactive)
 }
 
-// DATABRICKS_NOT_AN_AGENT drops the note about the skipped confirmation but not the skip itself.
-func TestUninstallAgentCallerNotAnAgentDropsNote(t *testing.T) {
-	isolateCommandEnv(t, "CODEX_CI", "1", "DATABRICKS_NOT_AN_AGENT", "1")
-	globalDir, err := installer.GlobalSkillsDir(t.Context())
-	require.NoError(t, err)
-	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
-		SchemaVersion: 1,
-		Release:       "v0.2.6",
-		Skills:        map[string]string{"databricks-test": "1.0.0"},
-	}))
-	calls := setupUninstallMock(t)
-
-	// Declines if asked, so a confirm shown by mistake fails the test.
-	var stderr bytes.Buffer
-	ioCtx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader("n\n"), io.Discard, &stderr))
-	ctx := telemetry.WithNewLogger(ioCtx)
-	cmd := NewUninstallCmd()
-	cmd.SetContext(ctx)
-	cmd.SetArgs([]string{})
-	require.NoError(t, cmd.Execute())
-
-	require.Len(t, *calls, 1)
-	assert.Equal(t, installer.ScopeGlobal, (*calls)[0].Scope)
-	assert.Equal(t, "This will remove 1 skill from all agents (global scope).\n", stderr.String())
-	events := funnelEvents(ctx)
-	require.NotEmpty(t, events)
-	assert.False(t, events[0].Interactive)
-}
-
 // A --skills value that names no skill must not widen the uninstall to every
 // skill.
 func TestUninstallSkillsNamingNoSkillIsRejected(t *testing.T) {

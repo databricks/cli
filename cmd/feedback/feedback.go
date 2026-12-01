@@ -13,7 +13,6 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry"
@@ -168,7 +167,7 @@ func send(ctx context.Context, s submission) error {
 	if s.runID != "" {
 		ctx = useragent.InContext(ctx, runIDKey, s.runID)
 	}
-	if provider := agent.Provider(ctx); provider != "" {
+	if provider := useragent.AgentProvider(); provider != "" {
 		// The SDK adds the agent to HTTP request headers, but the feedback record
 		// needs it too so triage can distinguish agent reports.
 		ctx = useragent.InContext(ctx, useragent.AgentKey, provider)
