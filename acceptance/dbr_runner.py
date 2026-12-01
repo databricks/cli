@@ -17,6 +17,7 @@
 # - debug_log_path: Workspace path for the debug log file (pre-created by the test runner)
 # - workspace_tmp_root: FUSE path for cloud test directories (deleted by the test runner after the job)
 
+import io
 import os
 import platform
 import subprocess
@@ -54,10 +55,11 @@ def upload_debug_log(local_log_path: Path, debug_log_path: str):
     # Streaming it through FUSE line by line made multi-MB logs fail the task with AsyncFlushFailedException.
     from databricks.sdk.service.workspace import ImportFormat
 
+    # The workspace import API rejects content over 10 MB, so keep the log's tail.
+    data = io.BytesIO(local_log_path.read_bytes()[-9 * 1024 * 1024 :])
     # The tests' return code must decide the task, so a failed upload only warns.
     try:
-        with open(local_log_path, "rb") as f:
-            get_workspace_client().workspace.upload(debug_log_path, f, format=ImportFormat.AUTO, overwrite=True)
+        get_workspace_client().workspace.upload(debug_log_path, data, format=ImportFormat.AUTO, overwrite=True)
     except Exception as e:
         print(f"WARNING: failed to upload the debug log to {debug_log_path}: {e}")
 
@@ -174,6 +176,7 @@ def run_tests(
     extract_dir: Path,
     env: dict,
     test_type: str,
+    workspace_tmp_root: str,
     test_filter: str = "",
     test_shard: str = "",
     cloud_env: str = "",
@@ -184,7 +187,6 @@ def run_tests(
     test_user_email: str = "",
     test_sp_application_id: str = "",
     debug_log_path: str = "",
-    workspace_tmp_root: str = "",
 ) -> TestResult:
     """Run CLI acceptance tests."""
     cli_dir = extract_dir / "cli"
@@ -240,6 +242,7 @@ def run_tests(
         log_file.write(f"Test type: {test_type}\n")
         log_file.write(f"CLOUD_ENV: {env.get('CLOUD_ENV', '')}\n")
         log_file.write(f"Test filter: {test_filter or '(all tests)'}\n")
+        log_file.write(f"Test shard: {test_shard or '(none)'}\n")
         log_file.write(f"PATH: {env.get('PATH', '')[:200]}...\n")
         log_file.write(f"GOROOT: {env.get('GOROOT', '')}\n")
         log_file.write("\n" + "=" * 60 + "\n")
@@ -250,6 +253,7 @@ def run_tests(
     print(f"Test type: {test_type}")
     print(f"CLOUD_ENV: {env.get('CLOUD_ENV', '')}")
     print(f"Test filter: {test_filter or '(all tests)'}")
+    print(f"Test shard: {test_shard or '(none)'}")
     print("Go version: ", end="", flush=True)
 
     # Print Go version for debugging
@@ -276,21 +280,24 @@ def run_tests(
 
     # Collect output while streaming it and write to debug log
     output_lines = []
-    with open(local_log_path, "a") as log_file:
-        for line in process.stdout:
-            print(line, end="", flush=True)
-            output_lines.append(line)
-            log_file.write(line)
+    try:
+        with open(local_log_path, "a") as log_file:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                output_lines.append(line)
+                log_file.write(line)
 
-    process.wait()
+        process.wait()
+
+        # Write footer to debug log
+        with open(local_log_path, "a") as log_file:
+            log_file.write("\n" + "=" * 60 + "\n")
+            log_file.write(f"Tests finished with return code: {process.returncode}\n")
+            log_file.write("=" * 60 + "\n")
+    finally:
+        # Upload even if streaming failed, so a crashed run still leaves its partial log.
+        upload_debug_log(local_log_path, debug_log_path)
     stdout = "".join(output_lines)
-
-    # Write footer to debug log
-    with open(local_log_path, "a") as log_file:
-        log_file.write("\n" + "=" * 60 + "\n")
-        log_file.write(f"Tests finished with return code: {process.returncode}\n")
-        log_file.write("=" * 60 + "\n")
-    upload_debug_log(local_log_path, debug_log_path)
 
     print("\n" + "=" * 60)
     print(f"Tests finished with return code: {process.returncode}")
