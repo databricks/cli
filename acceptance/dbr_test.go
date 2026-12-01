@@ -178,8 +178,8 @@ func buildBaseParams(testDir, archiveName, debugLogPath string) map[string]strin
 	}
 }
 
-// createDebugLog creates an empty debug log file so we can get its URL before the job runs.
-// This allows us to provide the URL upfront for users to follow along.
+// createDebugLog creates an empty debug log file so we can print its URL before the job runs.
+// The runner uploads the full log there when the tests finish.
 func createDebugLog(ctx context.Context, t *testing.T, w *databricks.WorkspaceClient, debugLogsDir, testType string) (string, int64) {
 	timestamp := time.Now().Format("2006-01-02_15-04-05")
 	debugLogFileName := fmt.Sprintf("debug-%s-%s-%s.log", testType, timestamp, uuid.New().String()[:8])
@@ -316,9 +316,9 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	t.Log("")
 	t.Log("=== Job Started ===")
 	t.Logf("  Run URL: %s", runDetails.RunPageUrl)
-	t.Logf("  Cloud debug logs: %s/editor/files/%d", w.Config.Host, cloudLogID)
+	t.Logf("  Cloud debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, cloudLogID)
 	if localLogID != 0 {
-		t.Logf("  Local debug logs: %s/editor/files/%d", w.Config.Host, localLogID)
+		t.Logf("  Local debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, localLogID)
 	}
 	t.Log("")
 	t.Logf("Waiting for completion (timeout: %v)...", config.timeout)
