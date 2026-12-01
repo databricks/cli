@@ -1,4 +1,4 @@
-title "a repeated idempotency token is rejected before anything starts"
+title "an idempotency_token is rejected before anything starts"
 musterr trace $CLI air ssh -f idempotent.yaml
 
 title "retries are rejected: an interactive session is never retried"
