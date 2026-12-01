@@ -15,7 +15,7 @@ import (
 func TestMakeInteractive(t *testing.T) {
 	cfg := &runConfig{EnvVariables: map[string]string{"FOO": "bar"}}
 
-	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 90*time.Second))
+	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 90*time.Second, time.Hour))
 
 	assert.Equal(t, map[string]string{
 		"FOO":                            "bar",
@@ -29,7 +29,7 @@ func TestMakeInteractive(t *testing.T) {
 func TestMakeInteractiveLeavesDefaultTimeLimitToServer(t *testing.T) {
 	cfg := &runConfig{}
 
-	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 0))
+	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 0, time.Hour))
 
 	assert.Equal(t, map[string]any{}, cfg.interactive.body())
 }
@@ -47,7 +47,7 @@ func TestMakeInteractiveRejects(t *testing.T) {
 		{"version in secrets", runConfig{Secrets: map[string]string{"DATABRICKS_AIR_SSH_CLI_VERSION": "s/k"}}, 0, "secrets cannot set DATABRICKS_AIR_SSH_CLI_VERSION"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.ErrorContains(t, makeInteractive(&tc.cfg, "air-ssh-1", "0.290.0", tc.limit), tc.wantErr)
+			assert.ErrorContains(t, makeInteractive(&tc.cfg, "air-ssh-1", "0.290.0", tc.limit, time.Hour), tc.wantErr)
 		})
 	}
 }
@@ -94,4 +94,8 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), runID)
+}
+
+func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {
+	assert.ErrorContains(t, makeInteractive(&runConfig{}, "air-ssh-1", "0.290.0", 0, 0), "--startup-timeout must be positive, got 0s")
 }
