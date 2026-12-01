@@ -1,15 +1,24 @@
 package git
 
 import (
+	"context"
 	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// testContext isolates the global git config in an empty home directory.
+func testContext(t *testing.T) context.Context {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	return env.Set(ctx, "XDG_CONFIG_HOME", "")
+}
 
 func writeIndex(t *testing.T, gitDir string, entries uint32) {
 	// Bytes after the header stand in for the entries, which are never read.
@@ -38,7 +47,7 @@ func TestFetchRepositorySize(t *testing.T) {
 	// Directories in objects/pack are not counted.
 	require.NoError(t, os.MkdirAll(filepath.Join(gitDir, "objects", "pack", "tmp"), 0o755))
 
-	size, err := FetchRepositorySize(vfs.MustNew(root))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 	require.NoError(t, err)
 	require.NotNil(t, size.TrackedFileCount)
 	require.NotNil(t, size.PackSizeBytes)
@@ -56,7 +65,7 @@ func TestFetchRepositorySizeWorktree(t *testing.T) {
 	writeIndex(t, filepath.Join(dir, ".git"), 99)
 	writePack(t, filepath.Join(dir, ".git"), "pack-1.pack", 512)
 
-	size, err := FetchRepositorySize(vfs.MustNew(filepath.Join(dir, "my_worktree")))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(filepath.Join(dir, "my_worktree")))
 	require.NoError(t, err)
 	require.NotNil(t, size.TrackedFileCount)
 	require.NotNil(t, size.PackSizeBytes)
@@ -68,7 +77,7 @@ func TestFetchRepositorySizeEmptyRepository(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git"), 0o755))
 
-	size, err := FetchRepositorySize(vfs.MustNew(root))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 	require.NoError(t, err)
 	assert.Nil(t, size.TrackedFileCount)
 	assert.Nil(t, size.PackSizeBytes)
@@ -86,7 +95,7 @@ func TestFetchRepositorySizeInvalidIndexKeepsPackSize(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(gitDir, "index"), []byte(content), 0o644))
 			writePack(t, gitDir, "pack-1.pack", 100)
 
-			size, err := FetchRepositorySize(vfs.MustNew(root))
+			size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 			assert.ErrorContains(t, err, name)
 			assert.Nil(t, size.TrackedFileCount)
 			require.NotNil(t, size.PackSizeBytes)
@@ -104,23 +113,115 @@ func TestFetchRepositorySizePartialIndex(t *testing.T) {
 			"config": "[core]\n\tsparseCheckout = true\n[index]\n\tsparse = true\n",
 		},
 		"sparse index in worktree config": {
-			"config.worktree": "[index]\n\tsparse = yes\n",
+			"config":          "[extensions]\n\tworktreeConfig = true\n",
+			"config.worktree": "[core]\n\tsparseCheckout = true\n[index]\n\tsparse = yes\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			gitDir := filepath.Join(root, ".git")
-			require.NoError(t, os.MkdirAll(gitDir, 0o755))
 			writeIndex(t, gitDir, 12)
 			for file, content := range files {
 				require.NoError(t, os.WriteFile(filepath.Join(gitDir, file), []byte(content), 0o644))
 			}
 
-			size, err := FetchRepositorySize(vfs.MustNew(root))
+			size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 			require.NoError(t, err)
 			assert.Nil(t, size.TrackedFileCount)
 		})
 	}
+}
+
+func TestFetchRepositorySizeSparseIndexInGlobalConfig(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writeIndex(t, gitDir, 12)
+	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "config"), []byte("[core]\n\tsparseCheckout = true\n"), 0o644))
+
+	home := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[index]\n\tsparse = true\n"), 0o644))
+	ctx := env.Set(env.WithUserHomeDir(t.Context(), home), "XDG_CONFIG_HOME", "")
+
+	size, err := FetchRepositorySize(ctx, vfs.MustNew(root))
+	require.NoError(t, err)
+	assert.Nil(t, size.TrackedFileCount)
+}
+
+func TestFetchRepositorySizeCompleteIndex(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		// Git writes a full index unless sparse checkout is also on.
+		"index.sparse without sparse checkout": {
+			"config": "[index]\n\tsparse = true\n",
+		},
+		// Git reads config.worktree only with extensions.worktreeConfig.
+		"worktree config without the extension": {
+			"config.worktree": "[core]\n\tsparseCheckout = true\n[index]\n\tsparse = true\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			gitDir := filepath.Join(root, ".git")
+			writeIndex(t, gitDir, 12)
+			for file, content := range files {
+				require.NoError(t, os.WriteFile(filepath.Join(gitDir, file), []byte(content), 0o644))
+			}
+
+			size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+			require.NoError(t, err)
+			require.NotNil(t, size.TrackedFileCount)
+			assert.Equal(t, int64(12), *size.TrackedFileCount)
+		})
+	}
+}
+
+func TestFetchRepositorySizeStaleSharedIndex(t *testing.T) {
+	// After split index is turned off, old shared index files stay but are no
+	// longer touched, so they are older than the index.
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writeIndex(t, gitDir, 12)
+	shared := filepath.Join(gitDir, "sharedindex.0123456789abcdef0123456789abcdef01234567")
+	require.NoError(t, os.WriteFile(shared, nil, 0o644))
+	old := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(shared, old, old))
+
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+	require.NoError(t, err)
+	require.NotNil(t, size.TrackedFileCount)
+	assert.Equal(t, int64(12), *size.TrackedFileCount)
+}
+
+func TestFetchRepositorySizeCountsLooseObjects(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writePack(t, gitDir, "pack-1.pack", 100)
+	loose := filepath.Join(gitDir, "objects", "ab")
+	require.NoError(t, os.MkdirAll(loose, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(loose, "cdef0123456789abcdef0123456789abcdef01"), make([]byte, 30), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(loose, "tmp_obj_abc"), make([]byte, 1000), 0o644))
+	// objects/info is not an object directory.
+	require.NoError(t, os.MkdirAll(filepath.Join(gitDir, "objects", "info"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "objects", "info", "packs"), make([]byte, 1000), 0o644))
+
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+	require.NoError(t, err)
+	require.NotNil(t, size.PackSizeBytes)
+	assert.Equal(t, int64(130), *size.PackSizeBytes)
+}
+
+func TestFetchRepositorySizeAlternates(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writeIndex(t, gitDir, 12)
+	writePack(t, gitDir, "pack-1.pack", 100)
+	require.NoError(t, os.MkdirAll(filepath.Join(gitDir, "objects", "info"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "objects", "info", "alternates"), []byte("/elsewhere/.git/objects\n"), 0o644))
+
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+	require.NoError(t, err)
+	assert.Nil(t, size.PackSizeBytes)
+	require.NotNil(t, size.TrackedFileCount)
+	assert.Equal(t, int64(12), *size.TrackedFileCount)
 }
 
 func TestFetchRepositorySizeSparseCheckoutWithoutSparseIndex(t *testing.T) {
@@ -132,7 +233,7 @@ func TestFetchRepositorySizeSparseCheckoutWithoutSparseIndex(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "info", "sparse-checkout"), []byte("/*\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "config"), []byte("[core]\n\tsparseCheckout = true\n[index]\n\tsparse = false\n"), 0o644))
 
-	size, err := FetchRepositorySize(vfs.MustNew(root))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 	require.NoError(t, err)
 	require.NotNil(t, size.TrackedFileCount)
 	assert.Equal(t, int64(250_000), *size.TrackedFileCount)
@@ -144,7 +245,7 @@ func TestFetchRepositorySizeSkipsTemporaryPacks(t *testing.T) {
 	writePack(t, gitDir, "pack-1.pack", 10)
 	writePack(t, gitDir, "tmp_pack_abc123", 1000)
 
-	size, err := FetchRepositorySize(vfs.MustNew(root))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 	require.NoError(t, err)
 	require.NotNil(t, size.PackSizeBytes)
 	assert.Equal(t, int64(10), *size.PackSizeBytes)
@@ -157,7 +258,7 @@ func TestFetchRepositorySizeShallowClone(t *testing.T) {
 	writePack(t, gitDir, "pack-1.pack", 100)
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "shallow"), []byte("0123456789abcdef0123456789abcdef01234567\n"), 0o644))
 
-	size, err := FetchRepositorySize(vfs.MustNew(root))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 	require.NoError(t, err)
 	assert.Nil(t, size.PackSizeBytes)
 	// The index still lists every tracked file.
@@ -172,7 +273,7 @@ func TestFetchRepositorySizeShallowCloneWorktree(t *testing.T) {
 	writePack(t, filepath.Join(dir, ".git"), "pack-1.pack", 100)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "shallow"), nil, 0o644))
 
-	size, err := FetchRepositorySize(vfs.MustNew(filepath.Join(dir, "my_worktree")))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(filepath.Join(dir, "my_worktree")))
 	require.NoError(t, err)
 	assert.Nil(t, size.PackSizeBytes)
 }
@@ -184,7 +285,7 @@ func TestFetchRepositorySizePartialClone(t *testing.T) {
 	writePack(t, gitDir, "pack-1.pack", 100)
 	writePack(t, gitDir, "pack-1.promisor", 0)
 
-	size, err := FetchRepositorySize(vfs.MustNew(root))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
 	require.NoError(t, err)
 	assert.Nil(t, size.PackSizeBytes)
 	require.NotNil(t, size.TrackedFileCount)
@@ -192,7 +293,7 @@ func TestFetchRepositorySizePartialClone(t *testing.T) {
 }
 
 func TestFetchRepositorySizeNoRepository(t *testing.T) {
-	size, err := FetchRepositorySize(vfs.MustNew(t.TempDir()))
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(t.TempDir()))
 	require.NoError(t, err)
 	assert.Nil(t, size.TrackedFileCount)
 	assert.Nil(t, size.PackSizeBytes)

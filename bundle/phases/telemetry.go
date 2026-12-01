@@ -302,7 +302,7 @@ func bundleGitRepoSize(ctx context.Context, b *bundle.Bundle) *protos.BundleGitR
 		return nil
 	}
 	// On error the values that could be read are still reported.
-	size, err := git.FetchRepositorySize(b.WorktreeRoot)
+	size, err := git.FetchRepositorySize(ctx, b.WorktreeRoot)
 	if err != nil {
 		log.Debugf(ctx, "failed to read git repository size: %s", err)
 	}

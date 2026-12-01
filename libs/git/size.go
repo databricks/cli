@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -22,9 +23,9 @@ type RepositorySize struct {
 	// count (split index or sparse index).
 	TrackedFileCount *int64
 
-	// Total size in bytes of the files in objects/pack. Loose objects and
-	// alternates are not counted. Nil without a pack directory, and for
-	// shallow and partial clones.
+	// Total size in bytes of the object store: the files in objects/pack plus
+	// loose objects. Nil without an objects directory, and for shallow clones,
+	// partial clones and repositories that borrow objects through alternates.
 	PackSizeBytes *int64
 }
 
@@ -36,10 +37,10 @@ var indexSignature = []byte("DIRC")
 const indexHeaderSize = 12
 
 // FetchRepositorySize reads the size proxies of the repository whose worktree
-// root is root. The index lives in $GIT_DIR and packs in $GIT_COMMON_DIR, so
+// root is root. The index lives in $GIT_DIR and objects in $GIT_COMMON_DIR, so
 // both are read correctly from a linked worktree. The fields are read
 // independently, so on error the ones that could be read are still set.
-func FetchRepositorySize(root vfs.Path) (RepositorySize, error) {
+func FetchRepositorySize(ctx context.Context, root vfs.Path) (RepositorySize, error) {
 	var size RepositorySize
 
 	gitDir, gitCommonDir, err := resolveGitDirs(root)
@@ -48,17 +49,12 @@ func FetchRepositorySize(root vfs.Path) (RepositorySize, error) {
 	}
 
 	var countErr, packErr error
-	size.TrackedFileCount, countErr = indexEntryCount(gitDir, gitCommonDir)
-	size.PackSizeBytes, packErr = packSize(gitCommonDir)
+	size.TrackedFileCount, countErr = indexEntryCount(ctx, gitDir, gitCommonDir)
+	size.PackSizeBytes, packErr = objectStoreSize(gitCommonDir)
 	return size, errors.Join(countErr, packErr)
 }
 
-func indexEntryCount(gitDir, gitCommonDir vfs.Path) (*int64, error) {
-	partial, err := indexHeaderIsPartial(gitDir, gitCommonDir)
-	if err != nil || partial {
-		return nil, err
-	}
-
+func indexEntryCount(ctx context.Context, gitDir, gitCommonDir vfs.Path) (*int64, error) {
 	f, err := gitDir.Open("index")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -67,6 +63,11 @@ func indexEntryCount(gitDir, gitCommonDir vfs.Path) (*int64, error) {
 		return nil, err
 	}
 	defer f.Close()
+
+	partial, err := indexHeaderIsPartial(ctx, gitDir, gitCommonDir)
+	if err != nil || partial {
+		return nil, err
+	}
 
 	header := make([]byte, indexHeaderSize)
 	if _, err := io.ReadFull(f, header); err != nil {
@@ -81,34 +82,66 @@ func indexEntryCount(gitDir, gitCommonDir vfs.Path) (*int64, error) {
 
 // indexHeaderIsPartial reports whether the index header may not count every
 // tracked file. A split index keeps most entries in a sharedindex.<hash> file.
-// A sparse index (index.sparse) collapses directories outside the sparse cone
-// into one entry. A plain sparse checkout keeps an entry per file, so its
-// count is complete. Detecting either from the index itself needs a full
-// parse, so this checks the files git keeps next to it.
-func indexHeaderIsPartial(gitDir, gitCommonDir vfs.Path) (bool, error) {
-	entries, err := gitDir.ReadDir(".")
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+// A sparse index collapses directories outside the sparse cone into one entry.
+// A plain sparse checkout keeps an entry per file, so its count is complete.
+// Detecting either from the index itself needs a full parse, so this checks
+// the files and config git keeps next to it.
+func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path) (bool, error) {
+	split, err := splitIndexIsActive(gitDir)
+	if err != nil || split {
+		return split, err
 	}
+	return sparseIndexIsEnabled(ctx, gitDir, gitCommonDir)
+}
+
+// splitIndexIsActive reports whether a shared index belongs to the current
+// index. Git sets the mtime of the shared index to that of the index on every
+// write. After split index is turned off the old shared index files stay
+// (splitIndex.sharedIndexExpire, two weeks by default) but are no longer
+// touched, so they are older than the index.
+func splitIndexIsActive(gitDir vfs.Path) (bool, error) {
+	index, err := gitDir.Stat("index")
+	if err != nil {
+		return false, err
+	}
+	entries, err := gitDir.ReadDir(".")
 	if err != nil {
 		return false, err
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "sharedindex.") {
+		if !strings.HasPrefix(entry.Name(), "sharedindex.") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return false, err
+		}
+		if !info.ModTime().Before(index.ModTime()) {
 			return true, nil
 		}
 	}
+	return false, nil
+}
 
-	// `git sparse-checkout init --sparse-index` writes index.sparse to the
-	// worktree config when worktree config is enabled, else to the repo config.
-	cfg := config{variables: make(map[string]string)}
+// sparseIndexIsEnabled reports whether git writes a sparse index, which needs
+// both core.sparseCheckout and index.sparse. Settings in included config files
+// are not read.
+func sparseIndexIsEnabled(ctx context.Context, gitDir, gitCommonDir vfs.Path) (bool, error) {
+	cfg, err := globalGitConfig(ctx)
+	if err != nil {
+		return false, err
+	}
 	if err := cfg.loadFile(gitCommonDir, "config"); err != nil {
 		return false, err
 	}
-	if err := cfg.loadFile(gitDir, "config.worktree"); err != nil {
-		return false, err
+	// `git sparse-checkout init` writes to config.worktree when worktree config
+	// is enabled. Git ignores that file otherwise.
+	if isTrue(cfg.variables["extensions.worktreeconfig"]) {
+		if err := cfg.loadFile(gitDir, "config.worktree"); err != nil {
+			return false, err
+		}
 	}
-	return isTrue(cfg.variables["index.sparse"]), nil
+	return isTrue(cfg.variables["core.sparsecheckout"]) && isTrue(cfg.variables["index.sparse"]), nil
 }
 
 // isTrue parses a git boolean value.
@@ -121,18 +154,21 @@ func isTrue(value string) bool {
 	return false
 }
 
-// packSize returns nil for shallow and partial clones. Their packs hold only
-// part of the history, so the size would understate the repository.
-func packSize(gitCommonDir vfs.Path) (*int64, error) {
+// objectStoreSize returns nil when the local objects hold only part of the
+// history, so the size would understate the repository.
+func objectStoreSize(gitCommonDir vfs.Path) (*int64, error) {
 	// A shallow clone has a shallow file in $GIT_COMMON_DIR, also when read
-	// from a linked worktree.
-	if _, err := gitCommonDir.Stat("shallow"); err == nil {
-		return nil, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+	// from a linked worktree. A clone made with --reference or --shared reads
+	// most objects from the repositories listed in objects/info/alternates.
+	for _, name := range []string{"shallow", path.Join("objects", "info", "alternates")} {
+		if _, err := gitCommonDir.Stat(name); err == nil {
+			return nil, nil
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 	}
 
-	entries, err := gitCommonDir.ReadDir(path.Join("objects", "pack"))
+	dirs, err := gitCommonDir.ReadDir("objects")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -141,22 +177,44 @@ func packSize(gitCommonDir vfs.Path) (*int64, error) {
 	}
 
 	var total int64
-	for _, entry := range entries {
-		// A partial clone (e.g. --filter=blob:none) marks every pack it fetched
-		// with a .promisor file. The config marker differs across git versions.
-		// See https://git-scm.com/docs/partial-clone
-		if strings.HasSuffix(entry.Name(), ".promisor") {
-			return nil, nil
-		}
-		// Skip packs that a concurrent fetch or gc is still writing.
-		if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), "tmp_") {
+	for _, dir := range dirs {
+		// Packs live in objects/pack, loose objects in objects/<2 hex digits>.
+		if !dir.IsDir() || (dir.Name() != "pack" && !isLooseObjectDir(dir.Name())) {
 			continue
 		}
-		info, err := entry.Info()
+		entries, err := gitCommonDir.ReadDir(path.Join("objects", dir.Name()))
 		if err != nil {
 			return nil, err
 		}
-		total += info.Size()
+		for _, entry := range entries {
+			// A partial clone (e.g. --filter=blob:none) marks every pack it
+			// fetched with a .promisor file. The config marker differs across
+			// git versions. See https://git-scm.com/docs/partial-clone
+			if strings.HasSuffix(entry.Name(), ".promisor") {
+				return nil, nil
+			}
+			// Skip files that a concurrent fetch, commit or gc is still writing.
+			if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), "tmp_") {
+				continue
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return nil, err
+			}
+			total += info.Size()
+		}
 	}
 	return &total, nil
+}
+
+func isLooseObjectDir(name string) bool {
+	if len(name) != 2 {
+		return false
+	}
+	for _, c := range name {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false
+		}
+	}
+	return true
 }
