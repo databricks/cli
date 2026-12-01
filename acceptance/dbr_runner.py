@@ -5,7 +5,7 @@
 #
 # The notebook expects the following parameters:
 # - archive_path: Path to the archive.tar.gz file in the workspace
-# - test_type: "cloud" (real workspace, default) or "local" (fake server)
+# - test_type: "cloud" (real workspace) or "local" (fake server)
 # - cloud_env: Cloud environment (e.g., "aws", "azure", "gcp"); cloud tests only
 # - test_filter: Optional regex filter for test names (e.g., "bundle/generate")
 # - test_default_warehouse_id: Default SQL warehouse ID
@@ -161,7 +161,7 @@ class TestResult:
 def run_tests(
     extract_dir: Path,
     env: dict,
-    test_type: str = "cloud",
+    test_type: str,
     test_filter: str = "",
     cloud_env: str = "",
     test_default_warehouse_id: str = "",
@@ -286,7 +286,7 @@ def main():
     """Main entry point for the notebook."""
     # Get parameters from widgets
     dbutils.widgets.text("archive_path", "")
-    dbutils.widgets.text("test_type", "cloud")
+    dbutils.widgets.text("test_type", "")
     dbutils.widgets.text("cloud_env", "")
     dbutils.widgets.text("test_filter", "")
     dbutils.widgets.text("test_default_warehouse_id", "")
