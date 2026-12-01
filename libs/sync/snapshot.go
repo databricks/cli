@@ -190,8 +190,10 @@ func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
 		return diff{}, fmt.Errorf("error while computing new sync state: %w", err)
 	}
 
-	// Protected files are neither uploaded nor deleted. The current state can
-	// still track one when it was written by a CLI that did not protect it.
+	// Forgetting protected files in the current state keeps the diff from
+	// deleting their remote copies. The file list already leaves them out, but
+	// a notebook whose type cannot be read keeps its previous remote name, so
+	// the target state is filtered too, which keeps it from being uploaded.
 	currentState.forget(s.protected)
 	targetState.forget(s.protected)
 

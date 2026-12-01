@@ -157,7 +157,4 @@ func TestSnapshotStateForgetProtectedPaths(t *testing.T) {
 	assert.Equal(t, map[string]string{"state.py": "state.py"}, s.RemoteToLocalNames)
 	assert.Len(t, s.LastModifiedTimes, 1)
 	require.NoError(t, s.validate())
-
-	var nilState *SnapshotState
-	nilState.forget([]string{"state"})
 }

@@ -66,6 +66,9 @@ const ResourcesFilename = "resources.json"
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=terraform
 const TerraformStateFilename = "terraform.tfstate"
 
+// Filename the remote terraform state is moved to once the bundle uses DATABRICKS_BUNDLE_ENGINE=direct
+const TerraformStateBackupFilename = TerraformStateFilename + ".backup"
+
 // This struct is used as a communication channel to collect metrics
 // from all over the bundle codebase to finally be emitted as telemetry.
 type Metrics struct {

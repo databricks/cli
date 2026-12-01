@@ -5,7 +5,6 @@ import (
 	"fmt"
 	iofs "io/fs"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/fileset"
@@ -176,31 +175,4 @@ func (fs SnapshotState) ToSlash() *SnapshotState {
 	}
 
 	return &new
-}
-
-// isProtectedPath reports whether the slash-separated name is one of the
-// protected paths or lies under one.
-func isProtectedPath(name string, protected []string) bool {
-	for _, p := range protected {
-		if name == p || strings.HasPrefix(name, p+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-// forget drops the files whose local or remote name is protected, so that a
-// diff involving this state neither uploads nor deletes them. The remote name
-// matters on its own: a notebook "x.py" is stored as "x". Safe on a nil state.
-func (fs *SnapshotState) forget(protected []string) {
-	if fs == nil || len(protected) == 0 {
-		return
-	}
-	for localName, remoteName := range fs.LocalToRemoteNames {
-		if isProtectedPath(localName, protected) || isProtectedPath(remoteName, protected) {
-			delete(fs.LocalToRemoteNames, localName)
-			delete(fs.RemoteToLocalNames, remoteName)
-			delete(fs.LastModifiedTimes, localName)
-		}
-	}
 }

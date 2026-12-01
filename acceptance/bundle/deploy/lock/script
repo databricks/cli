@@ -33,17 +33,16 @@ musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
 title "a local state/deploy.lock is not synced over the lock: deploy releases its own lock; other files in state/ are synced"
 mkdir state
 cp other.lock state/deploy.lock
-echo notes > state/notes.txt
+cp notes.txt state/notes.txt
 trace $CLI bundle deploy
 musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
 trace MSYS_NO_PATHCONV=1 $CLI workspace export $STATE/notes.txt
 
 title "a sync snapshot from an older CLI tracks state/deploy.lock: removing state/ locally deletes notes.txt but not the lock"
 for f in .databricks/bundle/default/sync-snapshots/*.json; do
-    jq '.last_modified_times["state/deploy.lock"] = "2026-01-01T00:00:00Z"
-        | .local_to_remote_names["state/deploy.lock"] = "state/deploy.lock"
-        | .remote_to_local_names["state/deploy.lock"] = "state/deploy.lock"' "$f" > "$f.tmp"
-    mv "$f.tmp" "$f"
+    update_file.py "$f" '"last_modified_times": {' '"last_modified_times": {"state/deploy.lock": "2026-01-01T00:00:00Z",'
+    update_file.py "$f" '"local_to_remote_names": {' '"local_to_remote_names": {"state/deploy.lock": "state/deploy.lock",'
+    update_file.py "$f" '"remote_to_local_names": {' '"remote_to_local_names": {"state/deploy.lock": "state/deploy.lock",'
 done
 rm -r state
 trace $CLI bundle deploy

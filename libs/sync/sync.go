@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	stdsync "sync"
 	"time"
 
@@ -232,12 +231,10 @@ func (s *Sync) FileCounts() FileCounts {
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
 	files, err := s.fileList.Files(ctx)
-	if err != nil || len(s.ProtectedPaths) == 0 {
-		return files, err
+	if err != nil {
+		return nil, err
 	}
-	return slices.DeleteFunc(files, func(f fileset.File) bool {
-		return isProtectedPath(f.Relative, s.ProtectedPaths)
-	}), nil
+	return withoutProtected(files, s.ProtectedPaths), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {

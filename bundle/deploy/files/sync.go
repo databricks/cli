@@ -77,9 +77,6 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 // replace them (a local deploy.lock replacing the lock the deploy holds) nor,
 // once removed, make sync delete them. Other files there are synced as usual.
 func protectedSyncPaths(b *bundle.Bundle) []string {
-	if b.Config.Workspace.FilePath == "" || b.Config.Workspace.StatePath == "" {
-		return nil
-	}
 	filePath := path.Clean(b.Config.Workspace.FilePath)
 	statePath := path.Clean(b.Config.Workspace.StatePath)
 
@@ -96,7 +93,7 @@ func protectedSyncPaths(b *bundle.Bundle) []string {
 		locker.LockFileName,
 		bundle.ResourcesFilename,
 		bundle.TerraformStateFilename,
-		bundle.TerraformStateFilename + ".backup",
+		bundle.TerraformStateBackupFilename,
 		metadata.MetadataFileName,
 		dms.DeploymentNodeName,
 		// deploy.DeploymentStateFileName; that package imports this one.
