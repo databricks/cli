@@ -10,6 +10,17 @@ trace print_requests.py --dms //api/2.0/bundle --get --oneline
 title "The unbind asks as well and records the removal"
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deployment unbind foo
+trace jq '{features}' .databricks/bundle/default/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "The check fails from a recording state: the unbind keeps the marker and still records"
+# Bound again under the stub, so the state records history when the check below fails.
+$CLI bundle deployment bind foo "$job_id" --auto-approve > LOG.rebind 2>&1
+rm -f "$OUT_REQUESTS"
+trace fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 1000 INTERNAL_ERROR
+trace $CLI bundle deployment unbind foo
+trace fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 0
+trace jq '{features}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
 title "The service does not serve this workspace: the bind asks, drops the marker, and records nothing"
@@ -22,6 +33,7 @@ trace print_requests.py --dms //api/2.0/bundle --get --oneline
 title "An explicit setting skips the check: this unbind neither asks nor records"
 rm -f "$OUT_REQUESTS"
 trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind foo
+trace jq '{features}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
 rm -f "$OUT_REQUESTS"

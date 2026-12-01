@@ -40,7 +40,9 @@ func TestCheckAutoEnrollmentGivesUpAfterTheTimeout(t *testing.T) {
 		t.Fatal("the check never reached the server")
 	}
 	// The handler is still blocked, so only the timeout can have produced an answer.
-	assert.False(t, <-result)
+	decision := <-result
+	assert.False(t, decision.Records)
+	assert.Error(t, decision.Err)
 }
 
 func TestDeploymentMetadataForBindWithoutDeployedFiles(t *testing.T) {

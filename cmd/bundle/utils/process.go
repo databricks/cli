@@ -251,7 +251,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	// Whether a deploy or plan records history. Decided before the state pull, so an enrollment
 	// check with the service runs alongside it.
-	var recordsHistory <-chan bool
+	var recordsHistory <-chan phases.HistoryDecision
 
 	if shouldReadState {
 		if opts.Deploy || opts.PreDeployChecks {
@@ -373,15 +373,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			stateMode = dstate.WritingDeploymentHistoryOnly
 		case opts.Deploy || opts.PreDeployChecks:
 			// Deploy and plan follow the current configuration.
-			if <-recordsHistory {
-				stateMode = dstate.WritingDeploymentHistoryShadow
-				if b.DeploymentBundle.StateDB.Data.Features == nil {
-					b.DeploymentBundle.StateDB.Data.Features = make(map[string]struct{})
-				}
-				b.DeploymentBundle.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
-			} else {
-				delete(b.DeploymentBundle.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
+			decision := <-recordsHistory
+			if decision.Err != nil {
+				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
 			}
+			if decision.Records {
+				stateMode = dstate.WritingDeploymentHistoryShadow
+			}
+			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
 			stateMode = dstate.WritingDeploymentHistoryShadow

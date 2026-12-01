@@ -83,7 +83,7 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	resourceKey := fmt.Sprintf("resources.%s.%s", opts.Group, opts.ResourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
 
-	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId, <-recordsHistory)
+	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId, historyChoice(ctx, <-recordsHistory))
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -140,6 +140,17 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	}
 
 	statemgmt.PushResourcesState(ctx, b)
+}
+
+// historyChoice turns the enrollment answer into the marker decision for bind and unbind. A failed
+// check gives nil, so the state keeps recording or not as it did; deploy skips recording instead,
+// but an unbind that stopped recording would leave the service listing the resource for good.
+func historyChoice(ctx context.Context, decision HistoryDecision) *bool {
+	if decision.Err != nil {
+		log.Warnf(ctx, "Could not check whether this workspace records deployment history, so the state file's setting stands: %s", decision.Err)
+		return nil
+	}
+	return &decision.Records
 }
 
 // completeBindingHistory completes the recorded version after the remote state upload.
@@ -199,7 +210,7 @@ func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, en
 
 	fullResourceKey := fmt.Sprintf("resources.%s.%s", group, resourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
-	metadata, err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey, <-recordsHistory)
+	metadata, err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey, historyChoice(ctx, <-recordsHistory))
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return

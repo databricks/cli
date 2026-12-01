@@ -71,8 +71,9 @@ type BindResult struct {
 // Call Finalize to commit the state or Cancel to discard.
 //
 // recordsHistory decides whether the bound state carries the history marker; the caller derives
-// it from the bundle's setting or the workspace's enrollment, as deploy does.
-func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, statePath, resourceKey, resourceID string, recordsHistory bool) (*BindResult, error) {
+// it from the bundle's setting or the workspace's enrollment, as deploy does. nil keeps the
+// marker the state already has, for when the enrollment check failed.
+func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, statePath, resourceKey, resourceID string, recordsHistory *bool) (*BindResult, error) {
 	// Check if the resource is already managed (bound to a different ID)
 	var checkStateDB dstate.DeploymentState
 	if err := checkStateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
@@ -111,7 +112,9 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	}
 	// The marker follows the caller's decision, not the loaded state; the recorder stays
 	// detached until approval.
-	setHistoryMarker(&b.StateDB, recordsHistory)
+	if recordsHistory != nil {
+		b.StateDB.SetHistoryMarker(*recordsHistory)
+	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		os.Remove(tmpStatePath)
 		return nil, err
@@ -262,27 +265,16 @@ func (result *BindResult) Cancel() {
 	}
 }
 
-// setHistoryMarker makes the state carry the shadow history marker, or not, so UpgradeToWrite
-// picks the matching mode.
-func setHistoryMarker(db *dstate.DeploymentState, on bool) {
-	if !on {
-		delete(db.Data.Features, dstate.FeatureDeploymentHistoryShadow)
-		return
-	}
-	if db.Data.Features == nil {
-		db.Data.Features = make(map[string]struct{})
-	}
-	db.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
-}
-
 // Unbind removes a resource from direct engine state without deleting
 // the workspace resource. Also removes associated permissions/grants entries.
 // recordsHistory decides whether the unbind records history, as for Bind.
-func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string, recordsHistory bool) (*DMSUnbindMetadata, error) {
+func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string, recordsHistory *bool) (*DMSUnbindMetadata, error) {
 	if err := b.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
 		return nil, err
 	}
-	setHistoryMarker(&b.StateDB, recordsHistory)
+	if recordsHistory != nil {
+		b.StateDB.SetHistoryMarker(*recordsHistory)
+	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		return nil, err
 	}
