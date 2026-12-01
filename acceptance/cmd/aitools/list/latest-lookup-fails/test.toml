@@ -1,5 +1,5 @@
-# The unauthenticated GitHub API answers 403 when the per-IP rate limit is hit.
+# The skills host refuses the version file of the latest release.
 [[Server]]
-Pattern = "GET /repos/databricks/databricks-agent-skills/releases/latest"
+Pattern = "GET /main/metaplugin/version.meta.json"
 Response.StatusCode = 403
-Response.Body = '{"message": "API rate limit exceeded"}'
+Response.Body = '{"message": "Forbidden"}'
