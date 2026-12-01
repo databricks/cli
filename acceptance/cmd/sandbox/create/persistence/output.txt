@@ -1,0 +1,40 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/lakebox/sandboxes",
+  "body": {
+    "sandbox": {
+      "name": "my-project"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakebox/sandboxes",
+  "body": {
+    "sandbox": {
+      "name": "my-project",
+      "persistence_enabled": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakebox/sandboxes",
+  "body": {
+    "sandbox": {
+      "name": "my-project",
+      "persistence_enabled": true
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/lakebox/sandboxes",
+  "body": {
+    "sandbox": {
+      "name": "my-project",
+      "persistence_enabled": false
+    }
+  }
+}
+Error: invalid argument "invalid" for "--persistence-enabled" flag: must be true or false

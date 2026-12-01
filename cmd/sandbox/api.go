@@ -97,9 +97,9 @@ type sandboxAPI struct {
 }
 
 // sandboxCreateBody is the inner `Sandbox` message in the create payload.
-// Only `name` is caller-settable; the rest are server-chosen.
 type sandboxCreateBody struct {
-	Name string `json:"name,omitempty"`
+	Name               string `json:"name,omitempty"`
+	PersistenceEnabled *bool  `json:"persistence_enabled,omitempty"`
 }
 
 // createRequest is the wrapped POST body for sandbox creation.
@@ -245,8 +245,8 @@ func (a *sandboxAPI) do(ctx context.Context, method, path string, request, respo
 
 // create calls POST /api/2.0/lakebox/sandboxes. An empty `name` is omitted
 // so the server treats it as "unset" rather than "explicit empty string".
-func (a *sandboxAPI) create(ctx context.Context, name string) (*createResponse, error) {
-	body := createRequest{Sandbox: sandboxCreateBody{Name: name}}
+func (a *sandboxAPI) create(ctx context.Context, name string, persistenceEnabled *bool) (*createResponse, error) {
+	body := createRequest{Sandbox: sandboxCreateBody{Name: name, PersistenceEnabled: persistenceEnabled}}
 	var resp createResponse
 	err := a.do(ctx, http.MethodPost, sandboxAPIPath, body, &resp)
 	if err != nil {

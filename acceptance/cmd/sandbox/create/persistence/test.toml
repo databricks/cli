@@ -1,0 +1,16 @@
+RecordRequests = true
+EnvMatrix.JSON_FLAGS = ["", "--json", "-o json"]
+
+[[Server]]
+Pattern = "POST /api/2.0/lakebox/sandboxes"
+Response.Body = '''
+{
+  "sandboxId": "happy-panda-1234",
+  "status": "Running",
+  "name": "my-project"
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/lakebox/sandboxes/happy-panda-1234"
+Response.Body = '{"sandboxId":"happy-panda-1234","status":"Running"}'
