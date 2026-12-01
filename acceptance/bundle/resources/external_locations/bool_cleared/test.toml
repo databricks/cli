@@ -1,0 +1,13 @@
+Badness = "Removing read_only: true or fallback: true from the configuration plans an update, but the UpdateExternalLocation payload omits the field, so UC keeps the old value and every later plan reports the same update. The payload should carry read_only: false and fallback: false. The test server resets both booleans on every PATCH, so locally the redeploy looks converged."
+
+# External locations need real storage credentials with cloud IAM setup, so this
+# only runs against the mock server (same as the parent test).
+Cloud = false
+# The parent test disables request recording; this one asserts on the payload.
+RecordRequests = true
+
+Ignore = [
+    ".databricks",
+    ".gitignore",
+    "databricks.yml",
+]

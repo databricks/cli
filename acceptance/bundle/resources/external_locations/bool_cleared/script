@@ -1,0 +1,24 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+
+    # Consume the destroy's requests so none are left recorded.
+    print_requests.py //unity-catalog &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+title "Deploy two read-only locations with fallback enabled"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog &> LOG.deploy_requests
+
+title "Remove read_only and fallback from both, and rename one of them"
+update_file.py databricks.yml '      read_only: true' ''
+update_file.py databricks.yml '      fallback: true' ''
+update_file.py databricks.yml 'name: old_loc' 'name: new_loc'
+trace $CLI bundle plan
+
+title "The UpdateExternalLocation payloads the deploy sends"
+trace $CLI bundle deploy
+trace print_requests.py --sort --method PATCH //external-locations
+
+title "The renamed location is tracked under its new name"
+trace $CLI bundle summary --output json | jq '.resources.external_locations | map_values(.id)'
