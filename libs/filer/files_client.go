@@ -199,20 +199,24 @@ func (e filesApiDirEntry) Info() (fs.FileInfo, error) {
 // Files API, so this can fan out wider than the file-level copy parallelism.
 const uploadConcurrency = 64
 
-// multipartUploadEnvVar gates whether large Volumes writes are split into parts
-// by the files/v2 upload engine. The engine is new, so multipart is off by
-// default: when unset or not truthy, Write sends a single-shot PUT (via the
-// files/v2 UploadFile endpoint), leaving fs cp and bundle behavior unchanged.
+// multipartUploadEnvVar is the kill switch for the files/v2 upload engine, which
+// is on by default for Volumes writes: set to a false value, Write sends a
+// single-shot PUT (via the files/v2 UploadFile endpoint) to the workspace host
+// instead. Users on networks that admit only the workspace host rely on it, so
+// it must not be removed or renamed without a deprecation. The name predates
+// the default: it turned the engine on while it was experimental.
 const multipartUploadEnvVar = "DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD"
 
-// MultipartUploadEnabled reports whether large files written to UC Volumes are
-// split into parts by the files/v2 upload engine, gated by
-// DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD (off by default). Both paths use the
-// files/v2 client; the flag only selects the multipart engine over a single-shot
-// PUT.
+// MultipartUploadEnabled reports whether files written to UC Volumes go through
+// the files/v2 upload engine: unless DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD is
+// set to a value that isn't true. The engine asks the workspace which hosts to
+// use for every file and splits large ones into parts; turned off, every file
+// goes in a single-shot PUT to the workspace host. Both paths use the files/v2
+// client. A set value is read as it was while the engine
+// was off by default, so an empty or unparsable value still turns it off.
 func MultipartUploadEnabled(ctx context.Context) bool {
-	enabled, _ := env.GetBool(ctx, multipartUploadEnvVar)
-	return enabled
+	enabled, set := env.GetBool(ctx, multipartUploadEnvVar)
+	return enabled || !set
 }
 
 // uploadProgressKey is the context key for an optional large-file upload
@@ -391,15 +395,15 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 
 	overwrite := slices.Contains(mode, OverwriteIfExists)
 
-	// When the multipart flag is enabled, seekable uploads go through the files/v2
-	// upload engine, which sends small files in a single PUT and splits large ones
-	// into parts. Non-seekable streams and the flag-off case use the single-shot
-	// UploadFile endpoint below: the former to avoid buffering the whole stream in
-	// memory (uploadFile buffers only small ones, to retry them), the latter to
-	// keep the default behavior a plain PUT. The engine
+	// Unless multipart upload is turned off, seekable uploads go through the
+	// files/v2 upload engine, which sends small files in a single PUT and splits
+	// large ones into parts. Non-seekable streams and the turned-off case use the
+	// single-shot UploadFile endpoint below: the former to avoid buffering the
+	// whole stream in memory (uploadFile buffers only small ones, to retry them),
+	// the latter to keep a plain PUT available as a fallback. The engine
 	// recovers an io.ReaderAt for concurrent positioned reads when the source
 	// provides one (a local file).
-	if MultipartUploadEnabled(ctx) && isSeekable(reader) {
+	if engineReader, ok := uploadEngineReader(ctx, reader); ok {
 		opts := []files.UploadOption{
 			files.WithOverwrite(overwrite),
 			files.WithLimiter(w.limiter),
@@ -410,7 +414,7 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 		if fn := uploadProgressFromContext(ctx); fn != nil {
 			opts = append(opts, files.WithProgress(fn))
 		}
-		_, uerr := w.client.Upload(ctx, absPath, reader, opts...)
+		_, uerr := w.client.Upload(ctx, absPath, engineReader, opts...)
 		return describeFilesError(mapUploadError(uerr, absPath), "write", absPath)
 	}
 
@@ -528,6 +532,40 @@ func (b *attemptBody) Close() error {
 // it parked at EOF for the single-shot fallback, which reads from the current
 // offset and would otherwise upload a truncated object. The engine sizes the
 // stream itself once it takes over.
+// uploadEngineReader returns the reader to hand the upload engine for reader, or
+// false if the write takes the single-shot path. The engine sends a seekable
+// reader from its start, while Write sends from the reader's current offset, so
+// a reader that is not at its start is given as a section from that offset;
+// one without random access then takes the single-shot path.
+func uploadEngineReader(ctx context.Context, reader io.Reader) (io.Reader, bool) {
+	if !MultipartUploadEnabled(ctx) {
+		return nil, false
+	}
+	s, ok := reader.(io.ReadSeeker)
+	if !ok {
+		return nil, false
+	}
+	start, err := s.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, false
+	}
+	if start == 0 {
+		return reader, true
+	}
+	ra, ok := reader.(io.ReaderAt)
+	if !ok {
+		return nil, false
+	}
+	end, err := s.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, false
+	}
+	if _, err := s.Seek(start, io.SeekStart); err != nil {
+		return nil, false
+	}
+	return io.NewSectionReader(ra, start, end-start), true
+}
+
 func isSeekable(r io.Reader) bool {
 	s, ok := r.(io.Seeker)
 	if !ok {

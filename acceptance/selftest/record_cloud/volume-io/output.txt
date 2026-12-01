@@ -74,12 +74,8 @@
   "path": "/api/2.0/fs/directories/Volumes/main/schema-[UNIQUE_NAME]/volume-[UNIQUE_NAME]"
 }
 {
-  "method": "PUT",
-  "path": "/api/2.0/fs/files/Volumes/main/schema-[UNIQUE_NAME]/volume-[UNIQUE_NAME]/hello.txt",
-  "q": {
-    "overwrite": "false"
-  },
-  "raw_body": "hello, world"
+  "method": "GET",
+  "path": "/api/2.0/fs/endpoints"
 }
 
 >>> [CLI] fs ls dbfs:/Volumes/main/schema-[UNIQUE_NAME]/volume-[UNIQUE_NAME]
