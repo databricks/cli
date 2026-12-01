@@ -1,0 +1,42 @@
+
+=== from the bundle root
+
+>>> [CLI] bundle summary
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Resources:
+  Jobs:
+    my_job:
+      Name: My Job
+      URL:  (not deployed)
+
+=== from a subdirectory
+
+>>> withdir src [CLI] bundle summary
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Resources:
+  Jobs:
+    my_job:
+      Name: My Job
+      URL:  (not deployed)
+
+=== from a subdirectory with a relative DATABRICKS_BUNDLE_ROOT
+
+>>> withdir src [CLI] bundle summary
+Name: my_project
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+Resources:
+  Jobs:
+    my_job:
+      Name: My Job
+      URL:  (not deployed)

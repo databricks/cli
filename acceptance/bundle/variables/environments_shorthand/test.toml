@@ -1,0 +1,2 @@
+# The full-form case leaves .databricks in its subdirectory.
+Ignore = [".databricks"]
