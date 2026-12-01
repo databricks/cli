@@ -28,6 +28,13 @@ Successfully requested cancellation for 2 run(s).
 
 >>> [CLI] air cancel --all -y
 Searching active runs for [USERNAME] in [DATABRICKS_URL]...
+
+Workspace: [DATABRICKS_URL]
+Found 2 active run(s) to cancel:
+
+Run ID           Experiment   AI Runtime tasks  Started
+334747067049496  qwen-train   N/A               [TIMESTAMP]
+566001814929041  llama-train  N/A               [TIMESTAMP]
 Successfully requested cancellation for run 334747067049496
 Successfully requested cancellation for run 566001814929041
 Successfully requested cancellation for 2 run(s).

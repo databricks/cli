@@ -50,7 +50,10 @@ all active runs submitted by the current user.
 Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
---all prompts for confirmation. Use --yes to skip the prompt.`,
+--all matches every active run of the user, including runs started from other
+terminals, scripts and coding agents. To clean up only the runs you started,
+cancel them by ID. --all lists the runs it matches and prompts for
+confirmation. Use --yes to skip the prompt.`,
 	}
 
 	cmd.Flags().BoolVar(&all, "all", false, "Cancel all of your active runs")
@@ -128,8 +131,12 @@ any other task such as a notebook that prepares data.
 				return nil
 			}
 
-			if !yes {
+			// List the matched runs even with --yes, so a script or agent can see
+			// which runs it cancelled, including ones it did not start.
+			if !jsonOut {
 				displayCancelPreview(ctx, rows, taskKeys, host)
+			}
+			if !yes {
 				confirmed, err := cmdio.AskYesOrNo(ctx, fmt.Sprintf("\nCancel %d run(s) in %s?", len(runIDs), host))
 				if err != nil {
 					return err
