@@ -75,11 +75,14 @@ func constructOutputFiler(ctx context.Context, outputDir string) (filer.Filer, e
 		return nil, err
 	}
 
-	// On DBR, FUSE is only known to write notebooks on serverless client 2.5+ (see
-	// dbr.FUSESupportsNotebooks); elsewhere on DBR write through the extension-aware workspace
-	// filer. On 2.5+ use FUSE, as ConfigureWSFS does for bundle commands, so the same folder isn't
-	// written through both FUSE and the workspace API (which can fail with AsyncFlushError).
-	if strings.HasPrefix(outputDir, "/Workspace/") && dbr.RunsOnRuntime(ctx) && !dbr.FUSESupportsNotebooks(ctx) {
+	// If the CLI is running on DBR and we're writing to the workspace file system,
+	// use the extension-aware workspace filesystem filer to instantiate the template.
+	//
+	// It is not possible to write notebooks through the workspace filesystem's FUSE mount.
+	// Therefore this is the only way we can initialize templates that contain notebooks
+	// when running the CLI on DBR and initializing a template to the workspace.
+	//
+	if strings.HasPrefix(outputDir, "/Workspace/") && dbr.RunsOnRuntime(ctx) {
 		return filer.NewWorkspaceFilesExtensionsClient(cmdctx.WorkspaceClient(ctx), outputDir)
 	}
 
