@@ -17,6 +17,19 @@ Coding agents: run `databricks skills list` to find skills for the commands you 
 
 >>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] jobs list
 
+=== With the variable set, the User-Agent still carries the detected agent
+
+>>> print_requests.py --get //jobs
+{
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/jobs_list cmd-exec-id/[UUID] interactive/none aitools-agent/none sdk-feature/pagination auth/pat agent/claude-code"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+
 === Without the variable, the hint still shows on the same session
 
 >>> CLAUDECODE=1 [CLI] jobs list
