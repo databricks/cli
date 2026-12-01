@@ -788,8 +788,16 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 		return ""
 	}
 
-	if WorkspaceTmpDir && !isTruePtr(config.RunsOnDbr) {
-		return "Disabled because RunsOnDbr is not set in " + configPath
+	cloudEnv := os.Getenv("CLOUD_ENV")
+	isRunningOnCloud := cloudEnv != ""
+
+	if WorkspaceTmpDir {
+		if isRunningOnCloud && !isTruePtr(config.RunsOnDbr) {
+			return "Disabled because RunsOnDbr is not true in " + configPath
+		}
+		if !isRunningOnCloud && config.RunsOnDbr != nil && !*config.RunsOnDbr {
+			return "Disabled via RunsOnDbr = false in " + configPath
+		}
 	}
 
 	isEnabled, isPresent := config.GOOS[runtime.GOOS]
@@ -800,9 +808,6 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 	if liteboxConfigured && config.Litebox != nil && !*config.Litebox {
 		return "Disabled via Litebox setting in " + configPath
 	}
-
-	cloudEnv := os.Getenv("CLOUD_ENV")
-	isRunningOnCloud := cloudEnv != ""
 
 	if isRunningOnCloud {
 		cloudEnvBase := getCloudEnvBase(cloudEnv)
@@ -1113,14 +1118,16 @@ func runTest(t *testing.T,
 			proxyURL = internal.StartRejectingProxy(t, "")
 		}
 		// Block both HTTP and HTTPS external traffic. NO_PROXY below exempts the
-		// local test server (http://127.0.0.1:PORT) so its traffic is not intercepted.
+		// local test server (http://127.0.0.1:PORT, or http://[::1]:PORT on DBR)
+		// so its traffic is not intercepted.
 		cmd.Env = append(cmd.Env, "HTTP_PROXY="+proxyURL)
 		cmd.Env = append(cmd.Env, "HTTPS_PROXY="+proxyURL)
 		// Python's urllib does not automatically bypass the proxy for loopback
 		// addresses the way Go does, so the test-server helper scripts
 		// (kill_after.py, callserver.py, …) would route their requests through
 		// the blocking proxy. NO_PROXY exempts them.
-		cmd.Env = append(cmd.Env, "NO_PROXY=127.0.0.1,localhost")
+		// [::1] covers servers listening on testserver.LoopbackHostEnvVar=::1.
+		cmd.Env = append(cmd.Env, "NO_PROXY=127.0.0.1,localhost,::1,[::1]")
 	}
 	// Run from outputDir so the entry-point script isn't a bundle source; the script
 	// cd's into tmpDir (the bundle dir) as its first line.
