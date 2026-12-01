@@ -2160,11 +2160,7 @@ func prepareWheelBuildDirectory(t *testing.T, dir string) string {
 // BuildYamlfmt builds tools/yamlfmt directly: going through the Taskfile needs a git
 // checkout (it runs git grep at startup), which the DBR test archive does not have.
 func BuildYamlfmt(t *testing.T) {
-	name := "yamlfmt"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	RunCommand(t, []string{"go", "build", "-o", name, "github.com/google/yamlfmt/cmd/yamlfmt"}, "../tools", []string{})
+	RunCommand(t, []string{"go", "build", "-o", "yamlfmt" + exeSuffix, "github.com/google/yamlfmt/cmd/yamlfmt"}, "../tools", []string{})
 }
 
 // loadScriptReplacements adds the replacements appended to replsPath by the scripts.
