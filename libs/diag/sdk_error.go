@@ -22,7 +22,8 @@ func FormatAPIErrorSummary(e error) string {
 }
 
 func FormatAPIErrorDetails(e error) string {
-	apiErr, ok := sdkerr.APIError(e)
+	e = sdkerr.Classic(e)
+	apiErr, ok := errors.AsType[*apierr.APIError](e)
 	if !ok {
 		return ""
 	}

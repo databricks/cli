@@ -260,11 +260,15 @@ func TestClassic(t *testing.T) {
 
 	assert.ErrorIs(t, Classic(modular), apierr.ErrResourceDoesNotExist)
 
-	// A wrapper's own text stays, even where it holds what reads like sdk-go's prefix.
+	// A wrapper that describes the sdk-go error in its own text renders as it did, even where
+	// that text holds what reads like sdk-go's prefix. Its answers are still classic.
 	empty := sdkapierr.FromHTTPError(http.StatusForbidden, nil, nil)
 	described := ownTextError{msg: "stat /Volumes/c/s/v/databricks-api error: report: HTTP 403", err: empty}
-	assert.EqualError(t, Classic(described), described.msg)
-	assert.ErrorIs(t, Classic(described), apierr.ErrPermissionDenied)
+	assert.Equal(t, error(described), Classic(described))
+	got, ok := APIError(described)
+	require.True(t, ok)
+	assert.Equal(t, "Forbidden", got.Message)
+	assert.ErrorIs(t, got, apierr.ErrPermissionDenied)
 
 	for _, err := range []error{classic, plain, errors.Join(classic, modular)} {
 		assert.Same(t, err, Classic(err))
@@ -272,7 +276,7 @@ func TestClassic(t *testing.T) {
 	// An sdk-go error that isn't about a response has no classic error.
 	notHTTP := &sdkapierr.APIError{}
 	assert.Same(t, error(notHTTP), Classic(notHTTP))
-	_, ok := APIError(notHTTP)
+	_, ok = APIError(notHTTP)
 	assert.False(t, ok)
 	_, ok = APIError(plain)
 	assert.False(t, ok)

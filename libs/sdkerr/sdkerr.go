@@ -52,9 +52,10 @@ func IsMissing(err error) bool {
 // prefix, and the result unwraps to that classic error and to err. err comes back as is when it
 // holds a classic API error or no sdk-go one.
 //
-// The text of the sdk-go error is replaced where it ends err's text, as a wrapper such as
-// fmt.Errorf("...: %w") puts it. A wrapper with a text of its own, such as one that names a
-// path, keeps it.
+// Only an sdk-go error whose text ends err's text, as fmt.Errorf("...: %w") puts it, reads as
+// classic. err also comes back as is when a wrapper describes the sdk-go error in a text of its
+// own, as the files client does for one without a message, so that it renders as it did and
+// isn't described twice.
 func Classic(err error) error {
 	if _, ok := errors.AsType[*apierr.APIError](err); ok {
 		return err
@@ -67,11 +68,11 @@ func Classic(err error) error {
 	if !ok {
 		return err
 	}
-	msg := err.Error()
-	if wrapperText, ok := strings.CutSuffix(msg, m.Error()); ok {
-		msg = wrapperText + c.Error()
+	wrapperText, ok := strings.CutSuffix(err.Error(), m.Error())
+	if !ok {
+		return err
 	}
-	return &classicError{msg: msg, classic: c, err: err}
+	return &classicError{msg: wrapperText + c.Error(), classic: c, err: err}
 }
 
 type classicError struct {
