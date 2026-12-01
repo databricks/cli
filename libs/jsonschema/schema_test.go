@@ -3,6 +3,7 @@ package jsonschema
 import (
 	"os"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -306,6 +307,50 @@ func TestValidateSchemaSkippedPropertiesHaveDefaults(t *testing.T) {
 func TestSchema_LoadFS(t *testing.T) {
 	fsys := os.DirFS("./testdata/schema-load-int")
 	_, err := LoadFS(fsys, "schema-valid.json")
+	assert.NoError(t, err)
+}
+
+func TestSchemaLoadFSRejectsNullPropertySchema(t *testing.T) {
+	tests := []struct {
+		schema string
+		err    string
+	}{
+		{`{"properties": {"p": null}}`, "schema for property p is null"},
+		{`{"properties": {"p": {"type": "integer", "default": 1}, "q": null}}`, "schema for property q is null"},
+		{`{"anyOf": [{}, {"properties": {"p": null}}]}`, "schema for property anyOf[1].p is null"},
+		{`{"anyOf": [{"anyOf": [{"properties": {"p": null}}]}]}`, "schema for property anyOf[0].anyOf[0].p is null"},
+		{`{"properties": {"b": {"type": "string", "default": "x", "skip_prompt_if": {"properties": {"a": null}}}}}`, "schema for property b.skip_prompt_if.a is null"},
+		{`{"properties": {"b": {"type": "string", "default": "x", "skip_prompt_if": {"anyOf": [{"properties": {"a": null}}]}}}}`, "schema for property b.skip_prompt_if.anyOf[0].a is null"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.schema, func(t *testing.T) {
+			fsys := fstest.MapFS{"schema.json": {Data: []byte(tc.schema)}}
+			_, err := LoadFS(fsys, "schema.json")
+			assert.EqualError(t, err, tc.err)
+		})
+	}
+}
+
+// Nothing reads these schemas, so templates that have a null in them load as before.
+func TestSchemaLoadFSAcceptsNullPropertySchemaInUnreadSchemas(t *testing.T) {
+	tests := []string{
+		`{"properties": {"o": {"type": "string", "properties": {"p": null}}}}`,
+		`{"properties": {"a": {"type": "string", "items": {"properties": {"p": null}}}}}`,
+		`{"oneOf": [{"properties": {"p": null}}]}`,
+		`{"anyOf": [{"properties": {"o": {"skip_prompt_if": {"properties": {"p": null}}}}}]}`,
+	}
+	for _, schema := range tests {
+		t.Run(schema, func(t *testing.T) {
+			fsys := fstest.MapFS{"schema.json": {Data: []byte(schema)}}
+			_, err := LoadFS(fsys, "schema.json")
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestSchemaLoadFSAcceptsNullItemsAndSkipPromptIf(t *testing.T) {
+	fsys := fstest.MapFS{"schema.json": {Data: []byte(`{"properties": {"p": {"type": "string", "items": null, "skip_prompt_if": null}}}`)}}
+	_, err := LoadFS(fsys, "schema.json")
 	assert.NoError(t, err)
 }
 

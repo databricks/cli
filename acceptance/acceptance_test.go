@@ -35,7 +35,7 @@ import (
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -296,6 +296,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// <claude-code-hint> line, so a host Claude Code session must not leak it.
 	os.Unsetenv("CLAUDE_CODE_CHILD_SESSION") //nolint:usetesting // t.Setenv cannot unset
 
+	// A host opt-out of the automatic installation of Databricks AI tools also
+	// silences the install hint for coding agents, which many tests print.
+	os.Unsetenv("DATABRICKS_AITOOLS_AUTO_INSTALL") //nolint:usetesting // t.Setenv cannot unset
+
 	// environments setup-local follows uv's UV_PROJECT_ENVIRONMENT, so a value
 	// from the host shell would move the venv the localenv tests expect.
 	os.Unsetenv("UV_PROJECT_ENVIRONMENT") //nolint:usetesting // t.Setenv cannot unset
@@ -303,6 +307,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// Agent skills set DATABRICKS_SKILLS_INVOKED (experimental skill tracking),
 	// so a host value would add skill/ pairs to recorded user agents.
 	os.Unsetenv("DATABRICKS_SKILLS_INVOKED") //nolint:usetesting // t.Setenv cannot unset
+
+	// DATABRICKS_NOT_AN_AGENT hides the calling agent from the CLI. A host value would drop the nudges
+	// that the goldens expect, so the acceptance run starts without it.
+	os.Unsetenv("DATABRICKS_NOT_AN_AGENT") //nolint:usetesting // t.Setenv cannot unset
 
 	// DBR notebooks force color output, which the goldens assume is off.
 	for _, v := range []string{"CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR"} {
@@ -476,8 +484,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	cloudEnv := os.Getenv("CLOUD_ENV")
 
+	liteboxConfigured := false
 	if cloudEnv == "" {
 		internal.StartDefaultServer(t, LogRequests)
+		liteboxConfigured = internal.DMSLiteboxConfigured(t)
 		if os.Getenv("TEST_DEFAULT_WAREHOUSE_ID") == "" {
 			t.Setenv("TEST_DEFAULT_WAREHOUSE_ID", testserver.TestDefaultWarehouseId)
 		}
@@ -657,7 +667,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				t.Skip("Skipping test execution (only regenerating out.test.toml)")
 			}
 
-			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir))
+			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
@@ -807,7 +817,7 @@ func isSelectedVariant(changedTests map[string][]string, namedTests selection.Na
 // Return a reason to skip the test. Empty string means "don't skip". named is set for a test
 // the last commit message names by its own name (not by a path above it), which runs on cloud
 // even if it is CloudSlow.
-func getSkipReason(config *internal.TestConfig, configPath string, named bool) string {
+func getSkipReason(config *internal.TestConfig, configPath string, named, liteboxConfigured bool) string {
 	if Forcerun {
 		return ""
 	}
@@ -827,6 +837,10 @@ func getSkipReason(config *internal.TestConfig, configPath string, named bool) s
 	isEnabled, isPresent := config.GOOS[runtime.GOOS]
 	if isPresent && !isEnabled {
 		return fmt.Sprintf("Disabled via GOOS.%s setting in %s", runtime.GOOS, configPath)
+	}
+
+	if liteboxConfigured && config.Litebox != nil && !*config.Litebox {
+		return "Disabled via Litebox setting in " + configPath
 	}
 
 	if isRunningOnCloud {

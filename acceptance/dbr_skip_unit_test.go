@@ -18,15 +18,15 @@ func TestDbrSkipReason(t *testing.T) {
 
 	t.Run("local runs are opt-out", func(t *testing.T) {
 		t.Setenv("CLOUD_ENV", "")
-		assert.Empty(t, getSkipReason(unset, "test.toml", false))
-		assert.Empty(t, getSkipReason(optIn, "test.toml", false))
-		assert.Contains(t, getSkipReason(optOut, "test.toml", false), "RunsOnDbr")
+		assert.Empty(t, getSkipReason(unset, "test.toml", false, false))
+		assert.Empty(t, getSkipReason(optIn, "test.toml", false, false))
+		assert.Contains(t, getSkipReason(optOut, "test.toml", false, false), "RunsOnDbr")
 	})
 
 	t.Run("cloud runs are opt-in", func(t *testing.T) {
 		t.Setenv("CLOUD_ENV", "aws")
-		assert.Contains(t, getSkipReason(unset, "test.toml", false), "RunsOnDbr")
-		assert.Empty(t, getSkipReason(optIn, "test.toml", false))
-		assert.Contains(t, getSkipReason(optOut, "test.toml", false), "RunsOnDbr")
+		assert.Contains(t, getSkipReason(unset, "test.toml", false, false), "RunsOnDbr")
+		assert.Empty(t, getSkipReason(optIn, "test.toml", false, false))
+		assert.Contains(t, getSkipReason(optOut, "test.toml", false, false), "RunsOnDbr")
 	})
 }

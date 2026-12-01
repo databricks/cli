@@ -1,0 +1,37 @@
+# Claude Code calls the CLI from a session it started, so both its native
+# plugin line and the install hint are due. Once the user turned the automatic
+# installation of Databricks AI tools off, neither tells it to install them.
+# Without a session id neither line is throttled.
+unset CLAUDE_CODE_SESSION_ID
+export CLAUDECODE=1 CLAUDE_CODE_CHILD_SESSION=1
+use_home home
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude"
+gate true
+
+# Of the auto-install event, only its outcome bears on the hints.
+print_events() {
+    print_telemetry | jq -c 'if .aitools_auto_install_event then .aitools_auto_install_event |= {outcome} else . end'
+}
+
+title "the user never answered: the native line and the hint"
+trace $CLI jobs list
+trace print_events
+
+title "DATABRICKS_AITOOLS_AUTO_INSTALL off: neither"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL=false $CLI jobs list
+trace print_events
+
+title "after auto-install disable: neither"
+trace $CLI aitools auto-install disable
+trace $CLI jobs list
+trace print_events
+
+title "DATABRICKS_AITOOLS_AUTO_INSTALL on keeps the opt-out: neither"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL=true $CLI jobs list
+trace print_events
+
+# The opted-out runs settled this CLI version, so nothing installs on it.
+title "after auto-install enable: both again"
+trace $CLI aitools auto-install enable
+trace $CLI jobs list
+trace print_events

@@ -75,7 +75,7 @@ func missingTorchWarning(ctx context.Context, cfg *runConfig, configPath string)
 	if file == "" {
 		return ""
 	}
-	return fmt.Sprintf("Warning: %s contains a torch import, but Standard environment %s does not include PyTorch and no torch dependency was detected, so this code path may fail. Consider using %s%s or adding torch to dependencies.",
+	return fmt.Sprintf("Warning: %s imports torch, but Standard environment %s does not include PyTorch and no direct torch dependency is declared. Add torch to environment.dependencies or use %s%s unless another dependency installs torch.",
 		file, version, databricksAIPrefix, version)
 }
 
