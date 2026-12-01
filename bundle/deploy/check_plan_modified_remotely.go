@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -46,10 +47,6 @@ func (m *checkPlanModifiedRemotely) Apply(ctx context.Context, b *bundle.Bundle)
 		if entry.IsStateOnly() || (entry.Action != deployplan.Update && entry.Action != deployplan.Recreate) {
 			continue
 		}
-		// A recreate of a missing resource has nothing to overwrite.
-		if entry.RemoteState == nil && entry.Action == deployplan.Recreate {
-			continue
-		}
 		// structaccess supports both typed in-memory state and a saved plan's
 		// decoded map, without refreshing the plan's observed etag at apply time.
 		value, err := structaccess.GetByString(entry.RemoteState, "etag")
@@ -65,7 +62,7 @@ func (m *checkPlanModifiedRemotely) Apply(ctx context.Context, b *bundle.Bundle)
 			detail = "Run 'bundle plan' again before deploying."
 		} else if baseline := state[key].ETag; !b.Config.Bundle.Force && baseline != "" && baseline != etag {
 			summary = key + " has been modified remotely since the last bundle deployment"
-			detail = "Review the remote changes before deploying. To overwrite them with the planned configuration, use --force."
+			detail = "Review the remote changes before deploying. To overwrite them with the planned configuration, use --force." + agent.AgentNotice()
 		} else {
 			continue
 		}

@@ -265,6 +265,8 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		return
 	}
 
+	// For a plan computed above, this covers a remote edit made after PreDeployChecks
+	// read the etags. A saved plan already passed this check when it was loaded.
 	bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
 	if logdiag.HasError(ctx) {
 		return

@@ -60,6 +60,10 @@ cat "$OUT_REQUESTS" | \
  jq 'select( (.path | contains("/api/2.0/lakeview/dashboards")) or ((.path == "/api/2.0/workspace/mkdirs") and (.body.path | contains("/default/resources"))))' \
  > out.post.requests.txt
 
+# test.toml sets MSYS_NO_PATHCONV=1 for the leading-slash paths passed to the CLI above.
+# Nothing below passes one, and the .py helpers need the conversion on Windows.
+unset MSYS_NO_PATHCONV
+
 title "A saved plan still requires consent to overwrite drift since the last deployment"
 $CLI lakeview update "$DASHBOARD_ID" --json @remote-update.json > LOG.remote-update
 trace $CLI bundle plan -o json > plan_raw.json
