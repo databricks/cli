@@ -8,9 +8,9 @@ import (
 )
 
 func TestDbrSkipReason(t *testing.T) {
-	prev := WorkspaceTmpDir
-	WorkspaceTmpDir = true
-	t.Cleanup(func() { WorkspaceTmpDir = prev })
+	prev, prevForcerun := WorkspaceTmpDir, Forcerun
+	WorkspaceTmpDir, Forcerun = true, false
+	t.Cleanup(func() { WorkspaceTmpDir, Forcerun = prev, prevForcerun })
 
 	unset := &internal.TestConfig{Cloud: new(true)}
 	optIn := &internal.TestConfig{Cloud: new(true), RunsOnDbr: new(true)}

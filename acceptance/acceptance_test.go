@@ -783,7 +783,7 @@ func getSkipReason(config *internal.TestConfig, configPath string, named bool) s
 
 	if WorkspaceTmpDir {
 		if isRunningOnCloud && !isTruePtr(config.RunsOnDbr) {
-			return "Disabled because RunsOnDbr is not set in " + configPath
+			return "Disabled because RunsOnDbr is not true in " + configPath
 		}
 		if !isRunningOnCloud && config.RunsOnDbr != nil && !*config.RunsOnDbr {
 			return "Disabled via RunsOnDbr = false in " + configPath
