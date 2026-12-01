@@ -24,7 +24,6 @@ func newCreateCommand() *cobra.Command {
 
 Creates a new personal development environment backed by a microVM.
 Blocks until the sandbox is running and prints the sandbox ID.
-If --persistence-enabled is omitted, the server chooses the persistence policy.
 
 Examples:
   databricks sandbox create
@@ -110,7 +109,7 @@ Examples:
 
 	cmd.Flags().StringVar(&name, "name", "", "Display label for the sandbox (max 256 bytes)")
 	cmd.Flags().BoolVar(&outputJSON, "json", false, "Output as JSON")
-	cmd.Flags().BoolVar(&persistenceEnabled, "persistence-enabled", false, "Persist sandbox files across stop/start (default: chosen by the server)")
+	cmd.Flags().BoolVar(&persistenceEnabled, "persistence-enabled", false, "Persist sandbox files across stop/start")
 
 	return cmd
 }
