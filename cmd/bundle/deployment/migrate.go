@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
+	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/migrate"
@@ -74,8 +75,8 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		extraArgsStr := getCommonArgs(cmd)
 
-		// Clear the engine env var so migrate always uses terraform engine to read existing state,
-		// regardless of what the user may have set in their environment.
+		// Clear the engine env var so the user's environment cannot affect how the existing
+		// Terraform state is read for migration.
 		cmd.SetContext(env.Set(cmd.Context(), engine.EnvVar, ""))
 
 		opts := utils.ProcessOptions{
@@ -83,12 +84,6 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 			// Same options as regular deploy, to ensure bundle config is in the same state
 			FastValidate: true,
 			Build:        true,
-			PostInitFunc: func(_ context.Context, b *bundle.Bundle) error {
-				if b.Config.Bundle.Engine == engine.EngineTerraform {
-					return fmt.Errorf("bundle.engine is set to %q. Migration requires \"engine: direct\" or no engine setting. Change the setting to \"engine: direct\" and retry", engine.EngineTerraform)
-				}
-				return nil
-			},
 		}
 
 		b, stateDesc, err := utils.ProcessBundleRet(cmd, opts)
@@ -100,7 +95,7 @@ to the workspace so that subsequent deploys of this bundle use direct deployment
 		if stateDesc.Lineage == "" {
 			cmdio.LogString(ctx, `Error: This command migrates the existing Terraform state file (terraform.tfstate) to a direct deployment state file (resources.json). However, no existing local or remote state was found.
 
-To start using direct engine, set "engine: direct" under bundle in your databricks.yml or deploy with DATABRICKS_BUNDLE_ENGINE=direct env var set.`)
+New bundles use the direct engine automatically, no migration is needed.`)
 			return root.ErrAlreadyPrinted
 		}
 
@@ -133,19 +128,8 @@ To start using direct engine, set "engine: direct" under bundle in your databric
 			return fmt.Errorf("state file %s already exists", localPath)
 		}
 
-		state := make(map[string]dstate.ResourceEntry)
-		for key, id := range tfState.IDs {
-			state[key] = dstate.ResourceEntry{
-				ID:    id,
-				State: json.RawMessage("{}"),
-			}
-		}
-
-		migratedDB := dstate.NewDatabase(stateDesc.Lineage, stateDesc.Serial+1)
-		migratedDB.State = state
-
 		var stateDB dstate.DeploymentState
-		stateDB.OpenWithData(tempStatePath, migratedDB)
+		stateDB.OpenWithData(tempStatePath, dstate.NewDatabase(stateDesc.Lineage, stateDesc.Serial+1))
 
 		tempStatePathAutoRemove := true
 
@@ -158,7 +142,7 @@ To start using direct engine, set "engine: direct" under bundle in your databric
 		// Apply SecretScopeFixups so the config matches what the direct engine expects.
 		// This adds MANAGE ACL for the current user to all secret scopes, ensuring
 		// the migrated state and config agree on .permissions entries.
-		bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups(engine.EngineDirect))
+		bundle.ApplyContext(ctx, b, resourcemutator.SecretScopeFixups())
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}
@@ -172,6 +156,10 @@ To start using direct engine, set "engine: direct" under bundle in your databric
 			return fmt.Errorf("upgrading state for apply: %w", err)
 		}
 
+		if err := migrate.SeedState(ctx, &stateDB, tfState); err != nil {
+			return err
+		}
+
 		if _, err := migrate.BuildStateFromTF(ctx, &b.Config, adapters, &stateDB, tfState.Attrs, tfState.IDs, ""); err != nil {
 			return err
 		}
@@ -182,6 +170,10 @@ To start using direct engine, set "engine: direct" under bundle in your databric
 		if logdiag.HasError(ctx) {
 			logdiag.LogError(ctx, errors.New("migration failed; ensure you have done full deploy before the migration"))
 			return root.ErrAlreadyPrinted
+		}
+
+		if err := readMissingInternalIDs(ctx, b, tempStatePath); err != nil {
+			return fmt.Errorf("recording internal ids: %w", err)
 		}
 
 		if err := os.Rename(tempStatePath, localPath); err != nil {
@@ -204,9 +196,28 @@ Validate the migration by running "databricks bundle plan%s", there should be no
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy%s".
 
 To undo the migration, remove %s and rename %s to %s
-`, len(state), localPath, extraArgsStr, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
+`, len(tfState.IDs), localPath, extraArgsStr, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
 		return nil
 	}
 
 	return cmd
+}
+
+// readMissingInternalIDs reads the resources whose migrated state at path lacks their internal ID,
+// and records it there: the terraform state has no volume_id.
+func readMissingInternalIDs(ctx context.Context, b *bundle.Bundle, path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var data dstate.Database
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return fmt.Errorf("parsing %s: %w", path, err)
+	}
+	if err := direct.ReadMissingInternalIDs(ctx, b.WorkspaceClient(ctx), &data); err != nil {
+		return err
+	}
+	var db dstate.DeploymentState
+	db.OpenWithData(path, data)
+	return db.Persist()
 }

@@ -61,6 +61,11 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 		}
 	}
 
+	fields, errResponse := parseUpdateFields(req.Body)
+	if errResponse != nil {
+		return *errResponse
+	}
+
 	var updateRequest catalog.UpdateExternalLocation
 	if err := json.Unmarshal(req.Body, &updateRequest); err != nil {
 		return Response{
@@ -69,22 +74,7 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 		}
 	}
 
-	// Update only the fields that can be updated
-	if updateRequest.Comment != "" {
-		existing.Comment = updateRequest.Comment
-	}
-	if updateRequest.Url != "" {
-		existing.Url = updateRequest.Url
-	}
-	if updateRequest.CredentialName != "" {
-		existing.CredentialName = updateRequest.CredentialName
-	}
-	if updateRequest.Owner != "" {
-		existing.Owner = updateRequest.Owner
-	}
-	existing.ReadOnly = updateRequest.ReadOnly
-	existing.EnableFileEvents = updateRequest.EnableFileEvents
-	existing.Fallback = updateRequest.Fallback
+	applyUpdatedFields(&existing, updateRequest, fields)
 
 	if updateRequest.NewName != "" {
 		existing.Name = updateRequest.NewName

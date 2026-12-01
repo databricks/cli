@@ -1,0 +1,7 @@
+# The notebooks are uploaded verbatim and their exports are compared byte for byte,
+# so a Windows \r would change both the payload and the recorded output.
+*.py text eol=lf
+*.sql text eol=lf
+*.r text eol=lf
+*.scala text eol=lf
+*.ipynb text eol=lf

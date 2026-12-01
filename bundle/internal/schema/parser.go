@@ -174,23 +174,31 @@ func (p *annotationParser) extractAnnotations(typ reflect.Type) (annotation.File
 	var stageErr error
 	_, err := jsonschema.FromType(typ, []func(reflect.Type, jsonschema.Schema) jsonschema.Schema{
 		func(typ reflect.Type, s jsonschema.Schema) jsonschema.Schema {
+			basePath := getPath(typ)
+			// A type carries no launch stage by default, so we set to GA, unless
+			// overridden. Compute the override before findRef so it still applies to
+			// a resource with no spec type in cli.json (findRef miss) — e.g. the
+			// hand-written postgres_snapshot_schedules singleton — which would
+			// otherwise ship unlabelled despite its launchStageOverrides entry.
+			typeLaunchStage := annotation.OverrideLaunchStage(basePath, "")
+
 			ref, ok := p.findRef(typ)
 			if !ok {
+				if typeLaunchStage != "" {
+					annotations.SetSelf(basePath, annotation.Descriptor{LaunchStage: typeLaunchStage})
+				}
 				return s
 			}
 
-			basePath := getPath(typ)
-			// The contract carries no schema-level launch stage, so a type is
-			// never itself marked private-preview — only its fields are (below).
-			// Enum schemas do carry per-value launch stages and descriptions.
 			enumLaunchStages, enumErr := notableEnumLaunchStages(ref.EnumLaunchStages)
 			if enumErr != nil {
 				stageErr = errors.Join(stageErr, fmt.Errorf("%s: %w", basePath, enumErr))
 			}
 			enumDescriptions := nonEmptyEnumDescriptions(ref.EnumDescriptions)
-			if ref.Description != "" || ref.Enum != nil || enumLaunchStages != nil || enumDescriptions != nil {
+			if ref.Description != "" || ref.Enum != nil || enumLaunchStages != nil || enumDescriptions != nil || typeLaunchStage != "" {
 				annotations.SetSelf(basePath, annotation.Descriptor{
 					Description:      ref.Description,
+					LaunchStage:      typeLaunchStage,
 					Enum:             enumValues(ref.Enum),
 					EnumLaunchStages: enumLaunchStages,
 					EnumDescriptions: enumDescriptions,
@@ -199,9 +207,15 @@ func (p *annotationParser) extractAnnotations(typ reflect.Type) (annotation.File
 
 			for k := range s.Properties {
 				if refProp, ok := ref.Fields[k]; ok {
-					launchStage, fieldErr := normalizeLaunchStage(refProp.LaunchStage)
-					if fieldErr != nil {
-						stageErr = errors.Join(stageErr, fmt.Errorf("%s.%s: %w", basePath, k, fieldErr))
+					// An empty stage means the contract assigns none; keep it
+					// unmarked rather than letting ParseLaunchStage default it to GA.
+					var launchStage clijson.LaunchStage
+					if refProp.LaunchStage != "" {
+						stage, fieldErr := clijson.ParseLaunchStage(refProp.LaunchStage)
+						if fieldErr != nil {
+							stageErr = errors.Join(stageErr, fmt.Errorf("%s.%s: %w", basePath, k, fieldErr))
+						}
+						launchStage = stage
 					}
 					// Apply custom launch stage override (e.g. keep resource in Beta despite API being GA)
 					launchStage = annotation.OverrideLaunchStage(basePath, launchStage)

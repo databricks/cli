@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -49,6 +50,8 @@ type SyncOptions struct {
 	OutputHandler OutputHandler
 
 	DryRun bool
+
+	NoValidateRemotePath bool
 }
 
 type Sync struct {
@@ -82,10 +85,12 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 
 	WriteGitIgnore(ctx, opts.LocalRoot.Native())
 
-	// Verify that the remote path we're about to synchronize to is valid and allowed.
-	err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
-	if err != nil {
-		return nil, err
+	if !opts.NoValidateRemotePath {
+		// Verify that the remote path we're about to synchronize to is valid and allowed.
+		err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// TODO: The host may be late-initialized in certain Azure setups where we
@@ -110,10 +115,11 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		}
 	}
 
-	filer, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
+	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
 		return nil, err
 	}
+	filer := retry.Filer(workspaceFiler)
 
 	var notifier EventNotifier
 	outputWaitGroup := &stdsync.WaitGroup{}
@@ -187,7 +193,7 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 	s.fileCounts = FileCounts{Uploaded: len(change.put), Deleted: len(change.delete)}
 
 	s.notifyStart(ctx, change)
-	if change.IsEmpty() {
+	if change.IsEmpty() && !change.resetMtimes {
 		s.notifyComplete(ctx, change)
 		return files, nil
 	}

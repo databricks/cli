@@ -1,0 +1,47 @@
+
+=== the user never answered: the native line and the hint
+
+>>> [CLI] jobs list
+<claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
+
+>>> print_events
+{"command":"jobs_list","exit_code":0,"aitools_hint_event":{"hint_kind":"CLAUDE_CODE_NATIVE"}}
+{"command":"jobs_list","exit_code":0,"aitools_hint_event":{"hint_kind":"INSTALL_TEXT"}}
+
+=== DATABRICKS_AITOOLS_AUTO_INSTALL off: neither
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL=false [CLI] jobs list
+
+>>> print_events
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT"}}
+
+=== after auto-install disable: neither
+
+>>> [CLI] aitools auto-install disable
+Automatic installation of Databricks AI tools is disabled.
+
+>>> [CLI] jobs list
+
+>>> print_events
+{"command":"aitools_auto-install_disable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_DISABLE","answer":"OPTED_OUT","previous":"UNKNOWN"}}
+
+=== DATABRICKS_AITOOLS_AUTO_INSTALL on keeps the opt-out: neither
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL=true [CLI] jobs list
+
+>>> print_events
+
+=== after auto-install enable: both again
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+>>> [CLI] jobs list
+<claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
+
+>>> print_events
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"OPTED_OUT"}}
+{"command":"jobs_list","exit_code":0,"aitools_hint_event":{"hint_kind":"CLAUDE_CODE_NATIVE"}}
+{"command":"jobs_list","exit_code":0,"aitools_hint_event":{"hint_kind":"INSTALL_TEXT"}}

@@ -1,8 +1,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-    trace errcode $CLI bundle destroy --auto-approve
-    rm -f out.requests.txt
+    trace $CLI bundle destroy --auto-approve || true
 }
 trap cleanup EXIT
 

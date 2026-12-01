@@ -1,0 +1,32 @@
+title "logs (text, completed run)"
+trace $CLI air logs 123
+
+title "logs (json)"
+trace $CLI air logs 123 -o json
+
+title "logs with --minutes"
+trace $CLI air logs 123 --minutes 30
+
+title "logs with --tail"
+trace $CLI air logs 123 --tail 1
+
+title "logs with --tail 0 is rejected"
+musterr trace $CLI air logs 123 --tail 0
+
+title "logs from a specific retry"
+trace $CLI air logs 123 --retry 0
+
+title "logs --tail and --minutes are mutually exclusive"
+musterr trace $CLI air logs 123 --tail 100 --minutes 30
+
+title "logs --tail and --minutes are mutually exclusive (json)"
+musterr trace $CLI air logs 123 --tail 100 --minutes 30 -o json
+
+title "invalid run id"
+musterr trace $CLI air logs notanumber
+
+title "negative node"
+musterr trace $CLI air logs 123 --node -1
+
+title "out-of-range node"
+musterr trace $CLI air logs 123 --node 1

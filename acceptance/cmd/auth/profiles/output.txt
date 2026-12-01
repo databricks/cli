@@ -21,10 +21,18 @@
       "name": "unified-profile",
       "host": "https://unified.databricks.test",
       "account_id": "unified-account-456",
-      "workspace_id": "[NUMID]",
+      "workspace_id": "987654321",
       "cloud": "aws",
       "auth_type": "",
       "valid": false
     }
   ]
 }
+
+=== Profiles with workspace_id (text output)
+
+>>> [CLI] auth profiles --skip-validate
+Name               Host
+workspace-profile  https://workspace.cloud.databricks.test
+account-profile    https://accounts.cloud.databricks.test
+unified-profile    https://unified.databricks.test

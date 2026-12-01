@@ -16,6 +16,10 @@ import (
 // These are known issues that should be fixed. If a field listed here is found in RemoteType,
 // the test fails to ensure the entry is removed from this map.
 var knownMissingInRemoteType = map[string][]string{
+	"apps": {
+		// The Apps API can't return the thumbnail image, only its thumbnail_url.
+		"thumbnail",
+	},
 	"external_locations": {
 		"skip_validation",
 	},
@@ -32,10 +36,7 @@ var knownMissingInRemoteType = map[string][]string{
 		"warehouse_id",
 	},
 	"secret_scopes": {
-		"backend_azure_keyvault",
 		"initial_manage_principal",
-		"scope",
-		"scope_backend_type",
 	},
 	"postgres_branches": {
 		"replace_existing",
@@ -55,6 +56,12 @@ var knownMissingInRemoteType = map[string][]string{
 	},
 	"vector_search_endpoints": {
 		"usage_policy_id",
+	},
+	"internal_immutable_snapshots": {
+		"bundle_id",
+		"acl",
+		"can_manage",
+		"zip_path",
 	},
 	"job_runs": {
 		// Local-only trigger fingerprints under lifecycle.
@@ -79,17 +86,23 @@ var knownMissingInStateType = map[string][]string{
 	},
 	"apps": {
 		"lifecycle.prevent_destroy",
+		"lifecycle.depends_on",
+		// The image read from thumbnail_path is kept in state as thumbnail.
+		"thumbnail_path",
 	},
 	"clusters": {
 		"lifecycle.prevent_destroy",
+		"lifecycle.depends_on",
 	},
 	"sql_warehouses": {
 		"lifecycle.prevent_destroy",
+		"lifecycle.depends_on",
 	},
 	"job_runs": {
 		// State stores trigger fingerprints, not the config trigger list / prevent_destroy.
 		"lifecycle.prevent_destroy",
-		"lifecycle.triggers[*]",
+		"lifecycle.depends_on",
+		"lifecycle.triggers",
 	},
 	"dashboards": {
 		"file_path",
@@ -101,6 +114,11 @@ var knownMissingInStateType = map[string][]string{
 		"backend_type",
 		"keyvault_metadata",
 		"name",
+	},
+	"internal_immutable_snapshots": {
+		// RemoteRoot is only the input used to compose FullPath; the state persists
+		// the composed FullPath (and RelativePath), so it isn't kept in state.
+		"remote_root",
 	},
 }
 

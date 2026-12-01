@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -18,6 +20,8 @@ import (
 	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -118,10 +122,14 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 			return nil, diag.Diagnostics{{
 				Severity:  diag.Error,
 				Summary:   le.Summary,
-				Locations: []dyn.Location{le.Loc},
+				Locations: []diag.Location{le.Loc},
 			}}
 		}
 		return nil, diag.Errorf("failed to load %s: %v", path, err)
+	}
+
+	if diags := scalarTargetsError(v); diags.HasError() {
+		return nil, diags
 	}
 
 	// Rewrite configuration tree where necessary.
@@ -288,7 +296,7 @@ func (r *Root) InitializeVariables(vars []string) error {
 
 		err := r.Variables[name].Set(val)
 		if err != nil {
-			return fmt.Errorf("failed to assign %s to %s: %s", val, name, err)
+			return fmt.Errorf("failed to assign %s to %s: %w", val, name, err)
 		}
 	}
 	return nil
@@ -401,9 +409,10 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		}
 	}
 
-	// Below, we're setting fields on the bundle key, so make sure it exists.
-	if root.Get("bundle").Kind() == dyn.KindInvalid {
-		root, err = dyn.Set(root, "bundle", dyn.V(map[string]dyn.Value{}))
+	// Below, we're setting fields on the bundle key, so make sure it is a map.
+	// It is null when the key is present but empty, e.g. all its fields are commented out.
+	if b := root.Get("bundle"); b.Kind() == dyn.KindInvalid || b.Kind() == dyn.KindNil {
+		root, err = dyn.Set(root, "bundle", dyn.NewValue(map[string]dyn.Value{}, b.Locations()))
 		if err != nil {
 			return err
 		}
@@ -495,6 +504,53 @@ func isFullVariableOverrideDef(v dyn.Value) bool {
 	return false
 }
 
+// variableDefinitionKeys returns the keys normalization accepts in a target variable override.
+var variableDefinitionKeys = sync.OnceValue(func() []string {
+	var keys []string
+	for f := range reflect.TypeFor[variable.TargetVariable]().Fields() {
+		name := structtag.JSONTag(f.Tag.Get("json")).Name()
+		if name != "" && name != "-" {
+			keys = append(keys, name)
+		}
+	}
+	return keys
+})
+
+// isLegacyVariableOverrideDef reports whether normalization already applied v as a variable
+// definition: it has "default" or "lookup", or it only has definition keys (e.g. {sensitive: false}).
+func isLegacyVariableOverrideDef(v dyn.Value) bool {
+	mv, ok := v.AsMap()
+	if !ok {
+		return false
+	}
+	if v.Get("default").IsValid() || v.Get("lookup").IsValid() {
+		return true
+	}
+	for _, pair := range mv.Pairs() {
+		if !slices.Contains(variableDefinitionKeys(), pair.Key.MustString()) {
+			return false
+		}
+	}
+	return true
+}
+
+// scalarTargetsError reports a "targets" value that is a scalar. It is an error, not a warning
+// from normalization, because the bundle could otherwise silently fall back to the default target.
+func scalarTargetsError(v dyn.Value) diag.Diagnostics {
+	t := v.Get("targets")
+	switch t.Kind() {
+	case dyn.KindString, dyn.KindBool, dyn.KindInt, dyn.KindFloat, dyn.KindTime:
+		return diag.Diagnostics{{
+			Severity:  diag.Error,
+			Summary:   fmt.Sprintf("expected %s, found %s", dyn.KindMap, t.Kind()),
+			Locations: t.Locations(),
+			Paths:     dyn.ToStructPaths(dyn.NewPath(dyn.Key("targets"))),
+		}}
+	case dyn.KindInvalid, dyn.KindNil, dyn.KindMap, dyn.KindSequence:
+	}
+	return nil
+}
+
 // rewriteShorthands performs lightweight rewriting of the configuration
 // tree where we allow users to write a shorthand and must rewrite to the full form.
 func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
@@ -502,10 +558,32 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 		return v, nil
 	}
 
-	// For each target, rewrite the variables block.
-	return dyn.Map(v, "targets", dyn.Foreach(func(_ dyn.Path, target dyn.Value) (dyn.Value, error) {
+	// For each target, rewrite the variables block. "environments" is the deprecated name of
+	// "targets"; it is renamed only after loading, so its variables need the same rewrite.
+	for _, key := range []string{"targets", "environments"} {
+		// "environments" was not rewritten before, so its other shapes are left to normalization,
+		// which reports them at their location. "targets" keeps the rewrite and its errors in any shape.
+		if key == "environments" && v.Get(key).Kind() != dyn.KindMap {
+			continue
+		}
+		var err error
+		v, err = dyn.Map(v, key, rewriteTargetShorthands(v, key == "environments"))
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+	}
+	return v, nil
+}
+
+// rewriteTargetShorthands rewrites the variables of each target. "environments" was not rewritten
+// at all before, so with legacy only what normalization used to drop is rewritten: scalars, and maps
+// that are not variable definitions and are values of a complex variable. Everything else is left to
+// normalization, as before.
+func rewriteTargetShorthands(v dyn.Value, legacy bool) dyn.MapFunc {
+	return dyn.Foreach(func(_ dyn.Path, target dyn.Value) (dyn.Value, error) {
 		// Confirm it has a variables block.
-		if target.Get("variables").Kind() == dyn.KindInvalid {
+		vars := target.Get("variables")
+		if vars.Kind() == dyn.KindInvalid || (legacy && vars.Kind() != dyn.KindMap) {
 			return target, nil
 		}
 
@@ -513,7 +591,7 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 		return dyn.Map(target, "variables", dyn.Foreach(func(p dyn.Path, variable dyn.Value) (dyn.Value, error) {
 			switch variable.Kind() {
 
-			case dyn.KindString, dyn.KindBool, dyn.KindFloat, dyn.KindInt:
+			case dyn.KindString, dyn.KindBool, dyn.KindFloat, dyn.KindInt, dyn.KindTime:
 				// Rewrite the variable to a map with a single key called "default".
 				// This conforms to the variable type. Normalization back to the typed
 				// configuration will convert this to a string if necessary.
@@ -523,7 +601,7 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 
 			case dyn.KindMap, dyn.KindSequence:
 				// If it's a full variable definition, leave it as is.
-				if isFullVariableOverrideDef(variable) {
+				if isFullVariableOverrideDef(variable) || (legacy && isLegacyVariableOverrideDef(variable)) {
 					return variable, nil
 				}
 
@@ -532,11 +610,15 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 				// Type might not be found if the variable overridden in a separate file
 				// and configuration is not merged yet.
 				typeV, err := dyn.GetByPath(v, p.Append(dyn.Key("type")))
-				if err == nil && typeV.MustString() == "complex" {
+				if typ, ok := typeV.AsString(); err == nil && ok && typ == "complex" {
 					return dyn.NewValue(map[string]dyn.Value{
 						"type":    typeV,
 						"default": variable,
 					}, variable.Locations()), nil
+				}
+
+				if legacy {
+					return variable, nil
 				}
 
 				// If it's a shorthand, rewrite it to a full variable definition.
@@ -548,7 +630,7 @@ func rewriteShorthands(v dyn.Value) (dyn.Value, error) {
 				return variable, nil
 			}
 		}))
-	}))
+	})
 }
 
 // validateVariableOverrides checks that all variables specified
@@ -586,10 +668,10 @@ func validateVariableOverrides(root, target dyn.Value) (err error) {
 // Best effort to get the location of configuration value at the specified path.
 // This function is useful to annotate error messages with the location, because
 // we don't want to fail with a different error message if we cannot retrieve the location.
-func (r Root) GetLocation(path string) dyn.Location {
+func (r Root) GetLocation(path string) diag.Location {
 	v, err := dyn.Get(r.value, path)
 	if err != nil {
-		return dyn.Location{}
+		return diag.Location{}
 	}
 	return v.Location()
 }
@@ -597,12 +679,39 @@ func (r Root) GetLocation(path string) dyn.Location {
 // Get all locations of the configuration value at the specified path. We need both
 // this function and it's singular version (GetLocation) because some diagnostics just need
 // the primary location and some need all locations associated with a configuration value.
-func (r Root) GetLocations(path string) []dyn.Location {
+func (r Root) GetLocations(path string) []diag.Location {
 	v, err := dyn.Get(r.value, path)
 	if err != nil {
 		return nil
 	}
 	return v.Locations()
+}
+
+// GetLocationOf is [Root.GetLocation] for a path node.
+func (r Root) GetLocationOf(path *structpath.PathNode) diag.Location {
+	v, ok := r.valueOf(path)
+	if !ok {
+		return diag.Location{}
+	}
+	return v.Location()
+}
+
+// GetLocationsOf is [Root.GetLocations] for a path node.
+func (r Root) GetLocationsOf(path *structpath.PathNode) []diag.Location {
+	v, ok := r.valueOf(path)
+	if !ok {
+		return nil
+	}
+	return v.Locations()
+}
+
+func (r Root) valueOf(path *structpath.PathNode) (dyn.Value, bool) {
+	p, ok := dyn.FromStructPath(path)
+	if !ok {
+		return dyn.InvalidValue, false
+	}
+	v, err := dyn.GetByPath(r.value, p)
+	return v, err == nil
 }
 
 // GetNodeAndType and returns parent resource node and type of the resource in direct backend.
@@ -657,7 +766,7 @@ func (r *Root) GetResourceConfig(path string) (any, error) {
 	}
 
 	// Resolve the Go type that represents a single resource in this group.
-	typ, ok := ResourcesTypes[resourceType]
+	typ, ok := ResourcesTypes()[resourceType]
 	if !ok {
 		return nil, fmt.Errorf("no such resource type in the config: %q", resourceType)
 	}

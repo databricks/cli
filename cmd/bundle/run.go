@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/execv"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
@@ -107,6 +108,8 @@ parameter names.
 If the specified job does not use job parameters and the job has a Python file
 task or a Python wheel task, the second example applies.
 
+` + run.PipelineRefreshHelp + `
+
 ---------------------------------------------------------
 
 You can also use the bundle run command to execute scripts / commands in the same
@@ -137,6 +140,9 @@ Example usage:
 		if cmd.ArgsLenAtDash() == 0 && len(args) > 0 {
 			b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
 				SkipInitialize: true,
+				InitFunc: func(b *bundle.Bundle) {
+					b.AllowTerraformEngineConfig = true
+				},
 			})
 			if err != nil {
 				return err
@@ -153,6 +159,10 @@ Example usage:
 		_, _, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
 			AlwaysPull:        true,
 			ErrorOnEmptyState: true,
+			// Let users run a bundle that pins the removed Terraform engine.
+			InitFunc: func(b *bundle.Bundle) {
+				b.AllowTerraformEngineConfig = true
+			},
 			PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
 				var err error
 				key, runArgs, err = resolveRunArgument(ctx, b, args)
@@ -172,6 +182,22 @@ Example usage:
 				return nil
 			},
 			PostStateFunc: func(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
+				ref, err := resources.Lookup(b, key, run.IsRunnable)
+				if err != nil {
+					return err
+				}
+
+				// Resolve ${resources.*} references within the resource being run so its
+				// runner sees concrete values (e.g. an app's env vars referencing another
+				// resource, or its source_code_path pointing at the immutable snapshot's
+				// full_path, which lives only in the deployed state).
+				target := dyn.NewPath(dyn.Key("resources"), dyn.Key(ref.Description.PluralName), dyn.Key(ref.Key))
+				if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, target); err != nil {
+					return err
+				}
+
+				// Re-resolve after ResolveConfigAgainstState so the runner reads the resolved
+				// resource; the ref above is a pre-resolution snapshot.
 				runner, err := keyToRunner(b, key)
 				if err != nil {
 					return err
@@ -180,6 +206,12 @@ Example usage:
 				err = runner.ParseArgs(runArgs, &runOptions)
 				if err != nil {
 					return err
+				}
+
+				if ref.Description.SingularName == "pipeline" {
+					if err := runOptions.Pipeline.ResolveRefreshSelectors(ctx, b); err != nil {
+						return err
+					}
 				}
 
 				runOptions.NoWait = noWait

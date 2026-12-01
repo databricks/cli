@@ -1,0 +1,27 @@
+
+=== install --output json: every named agent skipped, each with its own category
+
+>>> [CLI] aitools install --skills-only --scope=project --agents=cursor,antigravity --output json
+{
+  "scope": "project",
+  "agents": [
+    {
+      "name": "cursor",
+      "delivery": "skip",
+      "status": "skipped",
+      "error_category": "UNSUPPORTED_SCOPE",
+      "message": "does not support project-scoped skills",
+      "recovery": "To set up Cursor in the global scope, run: databricks aitools install --scope=global --agents=cursor --skills-only --output json"
+    },
+    {
+      "name": "antigravity",
+      "delivery": "skip",
+      "status": "skipped",
+      "error_category": "UNSUPPORTED_SCOPE",
+      "message": "does not support project-scoped skills",
+      "recovery": "To set up Antigravity in the global scope, run: databricks aitools install --scope=global --agents=antigravity --skills-only --output json"
+    }
+  ]
+}
+
+Exit code: 1

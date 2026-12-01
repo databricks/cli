@@ -8,9 +8,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/files"
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
@@ -19,6 +22,10 @@ import (
 
 type statePull struct {
 	filerFactory FilerFactory
+
+	// keepInternalFiles leaves files under the bundle's internal directory out of
+	// the restored snapshot, so the file sync does not delete their remote copies.
+	keepInternalFiles bool
 }
 
 func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
@@ -44,37 +51,22 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 		return diag.FromErr(err)
 	}
 
-	local, err := os.OpenFile(statePath, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-	defer local.Close()
-
 	data := remote.Bytes()
 	err = validateRemoteStateCompatibility(bytes.NewReader(data))
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	if !isLocalStateStale(local, bytes.NewReader(data)) {
+	// A missing or unreadable local file counts as stale, so we write the remote copy.
+	localData, _ := os.ReadFile(statePath)
+	if !isLocalStateStale(bytes.NewReader(localData), bytes.NewReader(data)) {
 		log.Infof(ctx, "Local deployment state is the same or newer, ignoring remote state")
 		return nil
 	}
 
-	// Truncating the file before writing
-	err = local.Truncate(0)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-	_, err = local.Seek(0, 0)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
 	// Write file to disk.
 	log.Infof(ctx, "Writing remote deployment state file to local cache directory")
-	_, err = io.Copy(local, bytes.NewReader(data))
-	if err != nil {
+	if err := atomicfile.Write(statePath, data, 0o600); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -90,8 +82,13 @@ func (s *statePull) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 		return diag.FromErr(err)
 	}
 
+	fileList := state.Files
+	if s.keepInternalFiles {
+		fileList = withoutInternalFiles(b.Config.Bundle.Target, fileList)
+	}
+
 	log.Infof(ctx, "Creating new snapshot")
-	snapshot, err := sync.NewSnapshot(state.Files.toSlice(b.SyncRoot), opts)
+	snapshot, err := sync.NewSnapshot(fileList.toSlice(b.SyncRoot), opts)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -127,7 +124,30 @@ func (s *statePull) Name() string {
 	return "deploy:state-pull"
 }
 
+// withoutInternalFiles drops the entries under a "<target>/.internal" directory. It
+// matches that shape anywhere in the path rather than this process's InternalDir,
+// because the deploy that wrote the state may have used another cache directory
+// (DATABRICKS_BUNDLE_TMP).
+func withoutInternalFiles(target string, fl Filelist) Filelist {
+	marker := "/" + target + "/" + bundle.InternalDirName + "/"
+	var out Filelist
+	for _, f := range fl {
+		if !strings.Contains("/"+filepath.ToSlash(f.LocalPath), marker) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // StatePull returns a mutator that pulls the deployment state from the Databricks workspace
 func StatePull() bundle.Mutator {
-	return &statePull{StateFiler}
+	return &statePull{filerFactory: StateFiler}
+}
+
+// StatePullForSavedPlan is StatePull for applying a saved plan. Applying a plan skips
+// the build, which is what generates the files in the bundle's internal directory
+// (such as python_wheel_wrapper notebooks), while the plan's resources still refer to
+// them; their remote copies must survive the file sync.
+func StatePullForSavedPlan() bundle.Mutator {
+	return &statePull{filerFactory: StateFiler, keepInternalFiles: true}
 }

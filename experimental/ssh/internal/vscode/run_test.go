@@ -2,6 +2,7 @@ package vscode
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -45,7 +46,7 @@ func TestCheckIDECommand_Missing(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckIDECommand(tt.ide)
+			err := CheckIDECommand(t.Context(), tt.ide)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErrMsg)
 		})
@@ -85,10 +86,42 @@ func TestCheckIDECommand_Found(t *testing.T) {
 			err := os.WriteFile(fakePath, []byte("#!/bin/sh\n"), 0o755)
 			require.NoError(t, err)
 
-			err = CheckIDECommand(tt.ide)
+			err = CheckIDECommand(t.Context(), tt.ide)
 			assert.NoError(t, err)
 		})
 	}
+}
+
+func TestCheckIDECommand_Override(t *testing.T) {
+	// The override must be used even though nothing is on PATH.
+	t.Setenv("PATH", t.TempDir())
+	binDir := t.TempDir()
+	createFakeIDEExecutable(t, binDir, "code", "")
+	t.Setenv(IDECommandEnv, fakeIDECommandPath(binDir, "code"))
+
+	assert.NoError(t, CheckIDECommand(t.Context(), VSCodeOption))
+}
+
+func TestCheckIDECommand_OverrideMissing(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "code")
+	t.Setenv(IDECommandEnv, missing)
+
+	err := CheckIDECommand(t.Context(), VSCodeOption)
+	require.ErrorIs(t, err, ErrIDECommandOverrideInvalid)
+	assert.Contains(t, err.Error(), IDECommandEnv)
+	assert.Contains(t, err.Error(), missing)
+}
+
+func TestCheckIDECommand_OverrideNotAbsolute(t *testing.T) {
+	// A bare name is rejected even when it resolves on PATH.
+	binDir := t.TempDir()
+	t.Setenv("PATH", binDir)
+	createFakeIDEExecutable(t, binDir, "code", "")
+	t.Setenv(IDECommandEnv, "code")
+
+	err := CheckIDECommand(t.Context(), VSCodeOption)
+	require.ErrorIs(t, err, ErrIDECommandOverrideInvalid)
+	assert.Contains(t, err.Error(), "must be an absolute path")
 }
 
 func TestParseExtensionVersion(t *testing.T) {
@@ -232,6 +265,45 @@ func createFakeIDEExecutable(t *testing.T, dir, command, output string) {
 	}
 }
 
+// fakeIDECommandPath returns the path of a command written by the fake IDE helpers.
+func fakeIDECommandPath(dir, command string) string {
+	if runtime.GOOS == "windows" {
+		command += ".cmd"
+	}
+	return filepath.Join(dir, command)
+}
+
+// createFailingIDEExecutable writes a fake IDE command that exits non-zero for every
+// invocation, so "--list-extensions" fails and the check never learns what is installed.
+func createFailingIDEExecutable(t *testing.T, dir, command string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		err := os.WriteFile(filepath.Join(dir, command+".cmd"), []byte("@echo off\nexit /b 4\n"), 0o755)
+		require.NoError(t, err)
+	} else {
+		err := os.WriteFile(filepath.Join(dir, command), []byte("#!/bin/sh\nexit 4\n"), 0o755)
+		require.NoError(t, err)
+	}
+}
+
+// createIDEExecutableFailingInstall writes a fake IDE command that lists extensions
+// successfully but rejects "--install-extension", as a marketplace or policy block would.
+func createIDEExecutableFailingInstall(t *testing.T, dir, command, output string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		payloadPath := filepath.Join(dir, command+"-payload.txt")
+		err := os.WriteFile(payloadPath, []byte(output), 0o644)
+		require.NoError(t, err)
+		script := fmt.Sprintf("@echo off\nif \"%%1\"==\"--install-extension\" exit /b 3\ntype \"%s\"\n", payloadPath)
+		err = os.WriteFile(filepath.Join(dir, command+".cmd"), []byte(script), 0o755)
+		require.NoError(t, err)
+	} else {
+		script := fmt.Sprintf("#!/bin/sh\nfor a in \"$@\"; do\n  [ \"$a\" = \"--install-extension\" ] && exit 3\ndone\nprintf '%%s' '%s'\n", output)
+		err := os.WriteFile(filepath.Join(dir, command), []byte(script), 0o755)
+		require.NoError(t, err)
+	}
+}
+
 func TestCheckIDESSHExtension_UpToDate(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("PATH", tmpDir)
@@ -268,6 +340,8 @@ func TestCheckIDESSHExtension_Missing(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"Remote - SSH"`)
 	assert.Contains(t, err.Error(), "not installed")
+	// The test context is not a TTY, so consent cannot be asked for.
+	assert.ErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
 }
 
 func TestCheckIDESSHExtension_Outdated(t *testing.T) {
@@ -282,6 +356,7 @@ func TestCheckIDESSHExtension_Outdated(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "0.100.0")
 	assert.Contains(t, err.Error(), ">= 0.120.0")
+	assert.ErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
 }
 
 func TestCheckIDESSHExtension_Cursor(t *testing.T) {
@@ -308,6 +383,69 @@ func TestCheckIDESSHExtension_AutoApproveMissing_Installs(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestCheckIDESSHExtension_UsesOverride(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	binDir := t.TempDir()
+	createFakeIDEExecutable(t, binDir, "code", "ms-vscode-remote.remote-ssh@0.123.0\n")
+	t.Setenv(IDECommandEnv, fakeIDECommandPath(binDir, "code"))
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+	assert.NoError(t, CheckIDESSHExtension(ctx, VSCodeOption, false))
+}
+
+func TestCheckIDESSHExtension_OverrideInInstallHint(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	binDir := t.TempDir()
+	createFakeIDEExecutable(t, binDir, "code", "ms-python.python@2024.1.1\n")
+	command := fakeIDECommandPath(binDir, "code")
+	t.Setenv(IDECommandEnv, command)
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+	err := CheckIDESSHExtension(ctx, VSCodeOption, false)
+	require.ErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
+	assert.Contains(t, err.Error(), command+" --install-extension")
+}
+
+func TestLaunchIDE_UsesOverride(t *testing.T) {
+	// Nothing is on PATH, so the launch only succeeds if it runs the override.
+	t.Setenv("PATH", t.TempDir())
+	binDir := t.TempDir()
+	createFakeIDEExecutable(t, binDir, "code", "")
+	t.Setenv(IDECommandEnv, fakeIDECommandPath(binDir, "code"))
+
+	assert.NoError(t, LaunchIDE(t.Context(), VSCodeOption, "databricks-cpu-7f189c39", "me@example.com"))
+}
+
+// The authority must be the host alias alone. The remote OS user is a fresh
+// spark-<uuid> on every serverless instance, so a "<user>@" prefix would give each
+// connect a different authority and VS Code would remember a separate
+// previously-opened folder for each one.
+func TestRemoteLaunchArgs(t *testing.T) {
+	tests := []struct {
+		name string
+		ide  string
+		want []string
+	}{
+		{
+			name: "vscode",
+			ide:  VSCodeOption,
+			want: []string{"--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"},
+		},
+		{
+			name: "cursor keeps its launch args first",
+			ide:  CursorOption,
+			want: []string{"--classic", "--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := remoteLaunchArgs(getIDE(tt.ide), "databricks-cpu-7f189c39", "me@example.com")
+			assert.Equal(t, tt.want, args)
+		})
+	}
+}
+
 func TestCheckIDESSHExtension_NoPrompt_WithoutAutoApprove_Errors(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("PATH", tmpDir)
@@ -318,5 +456,67 @@ func TestCheckIDESSHExtension_NoPrompt_WithoutAutoApprove_Errors(t *testing.T) {
 
 	err := CheckIDESSHExtension(ctx, VSCodeOption, false)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "--install-extension")
+	assert.ErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
+	// The sentinel is a telemetry tag, so it must stay out of the message: what the user needs
+	// to read first is the problem, not that the CLI had no way to ask about it.
+	assert.Equal(t, `Required extension "Remote - SSH" is not installed in VS Code. `+
+		"Install it with: code --install-extension ms-vscode-remote.remote-ssh, or pass --auto-approve",
+		err.Error())
+}
+
+// Declining at the prompt is the outcome that separates "the user said no" from "there was no
+// way to ask", which is the distinction the split exists to make. Drive the real prompt rather
+// than asserting against a hand-built error, so the wiring is covered and not just the mapping.
+func TestCheckIDESSHExtension_Declined(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("PATH", tmpDir)
+	ctx, tst := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	defer tst.Done()
+
+	createFakeIDEExecutable(t, tmpDir, "code", "ms-python.python@2024.1.1\n")
+
+	// Drain stderr, where the prompt is written, or AskYesOrNo blocks on the pipe.
+	go func() { _, _ = io.Copy(io.Discard, tst.Stderr) }()
+	go func() {
+		_, _ = tst.Stdin.WriteString("n\n")
+		_ = tst.Stdin.Flush()
+	}()
+
+	err := CheckIDESSHExtension(ctx, VSCodeOption, false)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrSSHExtensionInstallDeclined)
+	assert.NotErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
+	assert.Equal(t, `Required extension "Remote - SSH" is not installed in VS Code. `+
+		"Install it with: code --install-extension ms-vscode-remote.remote-ssh", err.Error())
+}
+
+// A command that is on PATH but whose --list-extensions fails is reported separately from a
+// missing extension: nothing was learned about what is installed, so it is not an install
+// problem. CheckIDECommand passes here, since the command does resolve.
+func TestCheckIDESSHExtension_ListFails(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("PATH", tmpDir)
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+	createFailingIDEExecutable(t, tmpDir, "code")
+
+	err := CheckIDESSHExtension(ctx, VSCodeOption, true)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrSSHExtensionListFailed)
+	assert.NotErrorIs(t, err, ErrSSHExtensionInstallFailed)
+}
+
+// With --auto-approve there is no prompt, so a missing extension goes straight to an install.
+// A rejected install is the one outcome the IDE button can produce on this path.
+func TestCheckIDESSHExtension_AutoApprove_InstallFails(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("PATH", tmpDir)
+	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
+
+	createIDEExecutableFailingInstall(t, tmpDir, "code", "ms-python.python@2024.1.1\n")
+
+	err := CheckIDESSHExtension(ctx, VSCodeOption, true)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrSSHExtensionInstallFailed)
+	assert.NotErrorIs(t, err, ErrSSHExtensionInstallUnavailable)
 }

@@ -2,7 +2,6 @@ package dresources
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"path"
 	"slices"
@@ -18,6 +17,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -72,49 +72,6 @@ func (*ResourceDashboard) PrepareState(input *resources.Dashboard) *DashboardSta
 	return &DashboardState{
 		DashboardConfig: input.DashboardConfig,
 		Published:       true,
-	}
-}
-
-func (r *ResourceDashboard) RemapState(state *DashboardState) *DashboardState {
-	forceSendFields := utils.FilterFields[DashboardState](state.ForceSendFields, []string{
-		"CreateTime",
-		"DashboardId",
-		"LifecycleState",
-		"Path",
-		"UpdateTime",
-		"SerializedDashboard",
-		"DatasetCatalog",
-		"DatasetSchema",
-	}...)
-
-	// EmbedCredentials must always be included in ForceSendFields to ensure it's serialized
-	// even when false (zero value).
-	if !slices.Contains(forceSendFields, "EmbedCredentials") {
-		forceSendFields = append(forceSendFields, "EmbedCredentials")
-	}
-
-	return &DashboardState{
-		DashboardConfig: resources.DashboardConfig{
-			DisplayName:         state.DisplayName,
-			Etag:                state.Etag,
-			ParentPath:          state.ParentPath,
-			WarehouseId:         state.WarehouseId,
-			SerializedDashboard: state.SerializedDashboard,
-			EmbedCredentials:    state.EmbedCredentials,
-			DatasetCatalog:      state.DatasetCatalog,
-			DatasetSchema:       state.DatasetSchema,
-
-			ForceSendFields: forceSendFields,
-
-			// Output only fields. Remote changes to these are ignored via
-			// ignore_remote_changes in resources.yml rather than zeroed here.
-			CreateTime:     state.CreateTime,
-			DashboardId:    state.DashboardId,
-			LifecycleState: state.LifecycleState,
-			Path:           state.Path,
-			UpdateTime:     state.UpdateTime,
-		},
-		Published: state.Published,
 	}
 }
 
@@ -174,27 +131,25 @@ func (r *ResourceDashboard) DoRead(ctx context.Context, id string) (*DashboardSt
 	}
 
 	return &DashboardState{
-		DashboardConfig: resources.DashboardConfig{
-			DisplayName:         dashboard.DisplayName,
-			Etag:                dashboard.Etag,
-			WarehouseId:         dashboard.WarehouseId,
-			SerializedDashboard: dashboard.SerializedDashboard,
-			ParentPath:          ensureWorkspacePrefix(dashboard.ParentPath),
-			// diffs are detected via etags, which will change if dataset_catalog/dataset_schema is updated.
-			DatasetCatalog: "",
-			DatasetSchema:  "",
+		DisplayName:         dashboard.DisplayName,
+		Etag:                dashboard.Etag,
+		WarehouseId:         dashboard.WarehouseId,
+		SerializedDashboard: dashboard.SerializedDashboard,
+		ParentPath:          ensureWorkspacePrefix(dashboard.ParentPath),
+		// diffs are detected via etags, which will change if dataset_catalog/dataset_schema is updated.
+		DatasetCatalog: "",
+		DatasetSchema:  "",
 
-			// Output only fields.
-			CreateTime:      dashboard.CreateTime,
-			DashboardId:     dashboard.DashboardId,
-			LifecycleState:  dashboard.LifecycleState,
-			Path:            dashboard.Path,
-			UpdateTime:      dashboard.UpdateTime,
-			ForceSendFields: forceSendFields,
+		// Output only fields.
+		CreateTime:      dashboard.CreateTime,
+		DashboardId:     dashboard.DashboardId,
+		LifecycleState:  dashboard.LifecycleState,
+		Path:            dashboard.Path,
+		UpdateTime:      dashboard.UpdateTime,
+		ForceSendFields: forceSendFields,
 
-			EmbedCredentials: embedCredentials,
-		},
-		Published: published,
+		EmbedCredentials: embedCredentials,
+		Published:        published,
 	}, nil
 }
 
@@ -237,17 +192,12 @@ func prepareDashboardRequest(config *DashboardState) (dashboards.Dashboard, erro
 		// Thus we need to filter such fields out.
 		ForceSendFields: utils.FilterFields[dashboards.Dashboard](config.ForceSendFields),
 	}
-	v := config.SerializedDashboard
-	if serializedDashboard, ok := v.(string); ok {
-		// If serialized dashboard is already a string, we can use it directly.
-		dashboard.SerializedDashboard = serializedDashboard
-	} else if v != nil {
-		// If it's inlined in the bundle config as a map, we need to marshal it to a string.
-		b, err := json.Marshal(v)
-		if err != nil {
-			return dashboards.Dashboard{}, fmt.Errorf("failed to marshal serialized dashboard: %w", err)
-		}
-		dashboard.SerializedDashboard = string(b)
+	switch v := config.SerializedDashboard.(type) {
+	case nil:
+	case string:
+		dashboard.SerializedDashboard = v
+	default:
+		return dashboards.Dashboard{}, fmt.Errorf("internal error: serialized_dashboard should have been normalized to a string, got %T", v)
 	}
 	return dashboard, nil
 }
@@ -282,26 +232,24 @@ func responseToState(createOrUpdateResp *dashboards.Dashboard, publishResp *dash
 	}
 
 	return &DashboardState{
-		DashboardConfig: resources.DashboardConfig{
-			DisplayName:         createOrUpdateResp.DisplayName,
-			Etag:                createOrUpdateResp.Etag,
-			WarehouseId:         createOrUpdateResp.WarehouseId,
-			SerializedDashboard: serializedDashboard,
-			ParentPath:          ensureWorkspacePrefix(createOrUpdateResp.ParentPath),
-			DatasetCatalog:      "",
-			DatasetSchema:       "",
+		DisplayName:         createOrUpdateResp.DisplayName,
+		Etag:                createOrUpdateResp.Etag,
+		WarehouseId:         createOrUpdateResp.WarehouseId,
+		SerializedDashboard: serializedDashboard,
+		ParentPath:          ensureWorkspacePrefix(createOrUpdateResp.ParentPath),
+		DatasetCatalog:      "",
+		DatasetSchema:       "",
 
-			// Output only fields
-			CreateTime:      createOrUpdateResp.CreateTime,
-			DashboardId:     createOrUpdateResp.DashboardId,
-			LifecycleState:  createOrUpdateResp.LifecycleState,
-			Path:            createOrUpdateResp.Path,
-			UpdateTime:      createOrUpdateResp.UpdateTime,
-			ForceSendFields: forceSendFields,
+		// Output only fields
+		CreateTime:      createOrUpdateResp.CreateTime,
+		DashboardId:     createOrUpdateResp.DashboardId,
+		LifecycleState:  createOrUpdateResp.LifecycleState,
+		Path:            createOrUpdateResp.Path,
+		UpdateTime:      createOrUpdateResp.UpdateTime,
+		ForceSendFields: forceSendFields,
 
-			EmbedCredentials: embedCredentials,
-		},
-		Published: published,
+		EmbedCredentials: embedCredentials,
+		Published:        published,
 	}
 }
 
@@ -311,13 +259,17 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		return "", nil, err
 	}
 
-	createResp, err := r.client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{
-		Dashboard:      dashboard,
-		DatasetCatalog: config.DatasetCatalog,
-		DatasetSchema:  config.DatasetSchema,
+	create := func(ctx context.Context) (*dashboards.Dashboard, error) {
+		return r.client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{
+			Dashboard:      dashboard,
+			DatasetCatalog: config.DatasetCatalog,
+			DatasetSchema:  config.DatasetSchema,
 
-		ForceSendFields: nil,
-	})
+			ForceSendFields: nil,
+		})
+	}
+	start := time.Now()
+	createResp, err := create(ctx)
 
 	// The API returns 404 if the parent directory doesn't exist.
 	// If the parent directory doesn't exist, create it and try again.
@@ -326,13 +278,10 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to create parent directory: %w", err)
 		}
-		createResp, err = r.client.Lakeview.Create(ctx, dashboards.CreateDashboardRequest{
-			Dashboard:      dashboard,
-			DatasetCatalog: config.DatasetCatalog,
-			DatasetSchema:  config.DatasetSchema,
-
-			ForceSendFields: nil,
-		})
+		createResp, err = create(ctx)
+	}
+	if err != nil && config.ParentPath != "" {
+		createResp, err = r.recoverFailedCreate(ctx, config, start, create, err)
 	}
 	if err != nil {
 		return "", nil, err
@@ -360,6 +309,36 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	}
 
 	return createResp.DashboardId, responseToState(createResp, publishResp, dashboard.SerializedDashboard, config.Published), nil
+}
+
+// recoverFailedCreate handles a create request that failed; see recoverCreate. A dashboard is
+// stored as the workspace file <parent_path>/<display_name>.lvdash.json, so the API rejects a
+// second dashboard with the same display name in the same folder, and the file names the
+// dashboard to look up.
+func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *DashboardState, start time.Time, create func(context.Context) (*dashboards.Dashboard, error), createErr error) (*dashboards.Dashboard, error) {
+	filePath := path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
+	return recoverCreate(ctx, createRecovery[dashboards.Dashboard, *dashboards.Dashboard]{
+		name:  "dashboard " + filePath,
+		start: start,
+		get: func(ctx context.Context) (*dashboards.Dashboard, error) {
+			info, err := r.client.Workspace.GetStatusByPath(ctx, filePath)
+			if err != nil {
+				return nil, err
+			}
+			if info.ObjectType != workspace.ObjectTypeDashboard || info.ResourceId == "" {
+				return nil, fmt.Errorf("%s is a %s, not a dashboard", filePath, info.ObjectType)
+			}
+			return r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
+		},
+		createTime: func(found *dashboards.Dashboard) (time.Time, bool) {
+			created, err := time.Parse(time.RFC3339, found.CreateTime)
+			return created, err == nil
+		},
+		alreadyExists:   isAlreadyExists,
+		createdByCaller: nil,
+		use:             useFound[dashboards.Dashboard],
+		create:          repeatCreate(create),
+	}, createErr)
 }
 
 func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *DashboardState, _ *PlanEntry) (*DashboardState, error) {

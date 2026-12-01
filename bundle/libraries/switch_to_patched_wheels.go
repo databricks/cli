@@ -79,6 +79,40 @@ func (c switchToPatchedWheels) Apply(ctx context.Context, b *bundle.Bundle) diag
 		}
 	}
 
+	// Update resources.clusters.*.libraries[*].whl
+	for clusterName, clusterRef := range b.Config.Resources.Clusters {
+		if clusterRef == nil {
+			continue
+		}
+		for libInd, lib := range clusterRef.Libraries {
+			repl := replacements[lib.Whl]
+			if repl != "" {
+				log.Debugf(ctx, "Updating resources.clusters.%s.libraries[%d].whl from %s to %s", clusterName, libInd, lib.Whl, repl)
+				clusterRef.Libraries[libInd].Whl = repl
+			} else {
+				log.Debugf(ctx, "Not updating resources.clusters.%s.libraries[%d].whl from %s. Available replacements: %v", clusterName, libInd, lib.Whl, slices.Sorted(maps.Keys(replacements)))
+			}
+		}
+	}
+
+	// Update resources.pipelines.*.testing.environment.dependencies[*]
+	for pipelineName, pipelineRef := range b.Config.Resources.Pipelines {
+		if pipelineRef == nil || pipelineRef.Testing == nil || pipelineRef.Testing.Environment == nil {
+			continue
+		}
+		deps := pipelineRef.Testing.Environment.Dependencies
+		for depInd, dep := range deps {
+			base, extras := patchwheel.SplitWheelExtras(dep)
+			repl := replacements[base]
+			if repl != "" {
+				log.Debugf(ctx, "Updating resources.pipelines.%s.testing.environment.dependencies[%d] from %s to %s", pipelineName, depInd, dep, repl+extras)
+				deps[depInd] = repl + extras
+			} else {
+				log.Debugf(ctx, "Not updating resources.pipelines.%s.testing.environment.dependencies[%d] from %s. Available replacements: %v", pipelineName, depInd, dep, slices.Sorted(maps.Keys(replacements)))
+			}
+		}
+	}
+
 	return nil
 }
 

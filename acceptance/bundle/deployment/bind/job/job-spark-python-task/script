@@ -1,4 +1,4 @@
-title "Create a pre-defined job:\n"
+title "Create a pre-defined job:"
 
 PYTHON_FILE="/Workspace/Users/${CURRENT_USER_NAME}/initial_hello_world.py"
 
@@ -19,6 +19,7 @@ JOB_ID=$($CLI jobs create --json '
     }
   ]
 }' | jq -r '.job_id')
+add_repl "$JOB_ID" JOB_ID
 
 echo "Created job with ID: $JOB_ID"
 

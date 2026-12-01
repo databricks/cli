@@ -1,2 +1,2 @@
-# The update check is not bundle-aware; run it once instead of per-engine.
-EnvMatrix.DATABRICKS_BUNDLE_ENGINE = ["direct"]
+# On DBR the CLI skips the AI tools version-check tip (agents.MaybeVersionCheckTip checks dbr.RunsOnRuntime).
+RunsOnDbr = false

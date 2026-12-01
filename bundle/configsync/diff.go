@@ -2,21 +2,12 @@ package configsync
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/config/engine"
-	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/bundle/direct"
-	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
@@ -36,6 +27,8 @@ const (
 type ConfigChangeDesc struct {
 	Operation OperationType `json:"operation"`
 	Value     any           `json:"value,omitempty"` // Normalized remote value (nil for remove operations)
+	// Reason says why a skipped change was left unapplied.
+	Reason string `json:"reason,omitempty"`
 
 	// LocalEdit reports that the local config value for this field differs from
 	// the last-deployed state, so applying this change overwrites a not-yet-
@@ -132,29 +125,6 @@ func convertChangeDesc(path string, cd *deployplan.ChangeDesc) (*ConfigChangeDes
 	}, nil
 }
 
-// OpenDeploymentState returns the deployment bundle whose StateDB is open for
-// reading. For the direct engine the caller (process.go) has already opened
-// b.DeploymentBundle; for the terraform engine the config snapshot is opened
-// here. Both yield read-mode state, so GetResourceID and Data.State are usable.
-// Open the state once per command and pass it to CalculatePlan and
-// ResolveResourceSelectors so the terraform snapshot is read only once.
-func OpenDeploymentState(ctx context.Context, b *bundle.Bundle, engine engine.EngineType) (*direct.DeploymentBundle, error) {
-	if err := ensureSnapshotAvailable(ctx, b, engine); err != nil {
-		return nil, fmt.Errorf("state snapshot not available: %w", err)
-	}
-
-	if engine.IsDirect() {
-		return &b.DeploymentBundle, nil
-	}
-
-	deployBundle := &direct.DeploymentBundle{}
-	_, statePath := b.StateFilenameConfigSnapshot(ctx)
-	if err := deployBundle.StateDB.Open(ctx, statePath, dstate.WithRecovery(true), dstate.WithWrite(false)); err != nil {
-		return nil, fmt.Errorf("failed to open state: %w", err)
-	}
-	return deployBundle, nil
-}
-
 // isPermissionsOrGrantsSubResource reports whether a plan resource key is a
 // permissions or grants sub-resource ("resources.<type>.<name>.permissions" /
 // ".grants"). It classifies the key structurally via config.GetNodeAndType,
@@ -170,17 +140,20 @@ func isPermissionsOrGrantsSubResource(resourceKey string) bool {
 }
 
 // ExtractChanges extracts the map of remote-vs-config changes from a deploy
-// plan. engine selects the LocalEdit comparison below.
-func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, engine engine.EngineType) (Changes, error) {
+// plan, and the resources whose remote permissions could not be read.
+func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (Changes, []SkippedChange, error) {
 	changes := make(Changes)
+	// Read first: a job's ACL names the owner that skipJobRunAs compares run_as to.
+	remote, skipped := readRemotePermissions(ctx, b, plan)
+	owners := jobOwners(ctx, plan, remote)
 
 	for resourceKey, entry := range plan.Plan {
 		// permissions and grants are emitted as their own plan keys
 		// ("resources.<type>.<name>.permissions" / ".grants"; see splitResourcePath
-		// in bundle/direct/bundle_plan.go). config-remote-sync cannot write them back
-		// to YAML: their fields (e.g. object_id) are server-populated with no source
-		// location, and bundle-level permissions have no per-resource YAML node at all,
-		// so resolving them would fail the whole sync. Skip them instead.
+		// in bundle/direct/bundle_plan.go). Their fields (e.g. object_id) are
+		// server-populated with no source location, so they cannot be written back
+		// as is; permissions are added below under their parent resource instead,
+		// and grants are skipped.
 		if isPermissionsOrGrantsSubResource(resourceKey) {
 			continue
 		}
@@ -189,28 +162,13 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				if changeDesc.Action == deployplan.Skip {
-					continue
-				}
-
-				fullPath := resourceKey + "." + path
-				change, err := convertChangeDesc(fullPath, changeDesc)
+				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix)
 				if err != nil {
-					return nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
+					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
-				if change.Operation == OperationSkip {
-					continue
+				if change != nil {
+					resourceChanges[path] = change
 				}
-				// On the direct engine the state snapshot holds real per-field
-				// values, so New != Old means the local config diverged from the
-				// last deploy and this change overwrites that pending edit. The
-				// terraform sync snapshot stores empty per-resource state, so this
-				// comparison is meaningless there and is skipped.
-				if engine.IsDirect() && !structdiff.IsEqual(changeDesc.Old, changeDesc.New) {
-					change.LocalEdit = true
-				}
-				change.Value = stripNamePrefix(fullPath, change.Value, b.Config.Presets.NamePrefix)
-				resourceChanges[path] = change
 			}
 		}
 
@@ -221,56 +179,46 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		log.Debugf(ctx, "Resource %s has %d changes", resourceKey, len(resourceChanges))
 	}
 
-	return changes, nil
+	if err := addPermissionsChanges(changes, b, plan, remote); err != nil {
+		return nil, nil, err
+	}
+
+	return changes, skipped, nil
 }
 
-func ensureSnapshotAvailable(ctx context.Context, b *bundle.Bundle, engine engine.EngineType) error {
-	if engine.IsDirect() {
-		return nil
+// convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
+// nothing to write back. owner is the principal the resource runs as by default, if it is a job.
+func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string) (*ConfigChangeDesc, error) {
+	fullPath := resourceKey + "." + path
+	if changeDesc.Action == deployplan.Skip && changeDesc.Reason != deployplan.ReasonRemoteAddition &&
+		!keepSkippedRunAsChange(fullPath, changeDesc) {
+		return nil, nil
 	}
-
-	remotePathSnapshot, localPathSnapshot := b.StateFilenameConfigSnapshot(ctx)
-
-	if _, err := os.Stat(localPathSnapshot); err == nil {
-		return nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("checking snapshot file: %w", err)
+	// Runs before applyLifecycle, which lets every whole run_as through.
+	if skipJobRunAs(fullPath, changeDesc, owner) {
+		return nil, nil
 	}
-
-	log.Debugf(ctx, "Resources state snapshot not found locally, pulling from remote")
-
-	f, err := deploy.StateFiler(ctx, b)
+	synced, err := applyLifecycle(resourceKey, path, changeDesc)
 	if err != nil {
-		return fmt.Errorf("getting state filer: %w", err)
+		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
+	}
+	if synced == nil {
+		return nil, nil
 	}
 
-	r, err := f.Read(ctx, remotePathSnapshot)
+	change, err := convertChangeDesc(fullPath, synced)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			// Wrap the sentinel so callers can classify this failure
-			// (telemetry reports it as STATE_NOT_FOUND).
-			return fmt.Errorf("resources state snapshot not found remotely at %s: %w", remotePathSnapshot, ErrStateSnapshotNotFound)
-		}
-		return fmt.Errorf("reading remote snapshot: %w", err)
+		return nil, err
 	}
-	defer r.Close()
-
-	content, err := io.ReadAll(r)
-	if err != nil {
-		return fmt.Errorf("reading snapshot content: %w", err)
+	if change.Operation == OperationSkip {
+		return nil, nil
 	}
-
-	localStateDir := filepath.Dir(localPathSnapshot)
-	err = os.MkdirAll(localStateDir, 0o700)
-	if err != nil {
-		return fmt.Errorf("creating snapshot directory: %w", err)
+	// The state snapshot holds real per-field values, so New != Old
+	// means the local config diverged from the last deploy and this
+	// change overwrites that pending edit.
+	if !structdiff.IsEqual(changeDesc.Old, changeDesc.New) {
+		change.LocalEdit = true
 	}
-
-	err = os.WriteFile(localPathSnapshot, content, 0o600)
-	if err != nil {
-		return fmt.Errorf("writing snapshot file: %w", err)
-	}
-
-	log.Debugf(ctx, "Pulled config snapshot from remote to %s", localPathSnapshot)
-	return nil
+	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
+	return change, nil
 }

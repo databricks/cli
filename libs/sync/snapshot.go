@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/log"
 )
@@ -92,7 +93,7 @@ func SnapshotPath(opts *SyncOptions) (string, error) {
 	if _, err := os.Stat(snapshotDir); errors.Is(err, fs.ErrNotExist) {
 		err = os.MkdirAll(snapshotDir, 0o755)
 		if err != nil {
-			return "", fmt.Errorf("failed to create config directory: %s", err)
+			return "", fmt.Errorf("failed to create config directory: %w", err)
 		}
 	}
 	fileName := GetFileName(opts.Host, opts.RemotePath)
@@ -121,20 +122,13 @@ func newSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
 }
 
 func (s *Snapshot) Save(ctx context.Context) error {
-	f, err := os.OpenFile(s.snapshotPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-	if err != nil {
-		return fmt.Errorf("failed to create/open persisted sync snapshot file: %s", err)
-	}
-	defer f.Close()
-
 	// persist snapshot to disk
 	bytes, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
-		return fmt.Errorf("failed to json marshal in-memory snapshot: %s", err)
+		return fmt.Errorf("failed to json marshal in-memory snapshot: %w", err)
 	}
-	_, err = f.Write(bytes)
-	if err != nil {
-		return fmt.Errorf("failed to write sync snapshot to disk: %s", err)
+	if err := atomicfile.Write(s.snapshotPath, bytes, 0o644); err != nil {
+		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // files.Upload treats fs.ErrPermission as a workspace permission problem; this is a local file
 	}
 	return nil
 }
@@ -152,13 +146,13 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 
 	bytes, err := os.ReadFile(snapshot.snapshotPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read sync snapshot from disk: %s", err)
+		return nil, fmt.Errorf("failed to read sync snapshot from disk: %w", err)
 	}
 
 	var fromDisk Snapshot
 	err = json.Unmarshal(bytes, &fromDisk)
 	if err != nil {
-		return nil, fmt.Errorf("failed to json unmarshal persisted snapshot: %s", err)
+		return nil, fmt.Errorf("failed to json unmarshal persisted snapshot: %w", err)
 	}
 
 	// invalidate old snapshot with schema versions
@@ -170,7 +164,7 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 	// unmarshal again over the existing snapshot instance
 	err = json.Unmarshal(bytes, &snapshot)
 	if err != nil {
-		return nil, fmt.Errorf("failed to json unmarshal persisted snapshot: %s", err)
+		return nil, fmt.Errorf("failed to json unmarshal persisted snapshot: %w", err)
 	}
 
 	// Ensure that all paths are slash-separated upon loading
@@ -183,18 +177,19 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 }
 
 func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
-	targetState, err := NewSnapshotState(all)
-	if err != nil {
-		return diff{}, fmt.Errorf("error while computing new sync state: %w", err)
-	}
-
 	currentState := s.SnapshotState
 	if err := currentState.validate(); err != nil {
 		return diff{}, fmt.Errorf("error parsing existing sync state. Please delete your existing sync snapshot file (%s) and retry: %w", s.snapshotPath, err)
 	}
 
+	targetState, reset, err := newSnapshotStateFrom(all, currentState)
+	if err != nil {
+		return diff{}, fmt.Errorf("error while computing new sync state: %w", err)
+	}
+
 	// Compute diff to apply to get from current state to new target state.
 	diff := computeDiff(targetState, currentState)
+	diff.resetMtimes = reset
 
 	// Update state to new value. This is not persisted to the file system before
 	// the diff is applied successfully.

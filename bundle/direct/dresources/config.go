@@ -1,12 +1,19 @@
 package dresources
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
+	"fmt"
+	"io/fs"
+	"path"
+	"reflect"
+	"slices"
+	"strings"
 	"sync"
 
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // FieldRule represents a field path with its reason for inclusion.
@@ -45,6 +52,55 @@ func (b *BackendDefaultRule) UnmarshalYAML(unmarshal func(any) error) error {
 	return nil
 }
 
+// ProvidedIDRules returns the provided ID fields, the parent ID fields among them.
+func (c *ResourceLifecycleConfig) ProvidedIDRules() []FieldRule {
+	return append(slices.Clone(c.ProvidedIDFields), c.ParentIDFields...)
+}
+
+// IsBackendDefault reports whether remote, the remote value at path, matches any of
+// the backend-default rules (and the rule's allowed values, if specified).
+func (c *ResourceLifecycleConfig) IsBackendDefault(path *structpath.PathNode, remote any) bool {
+	for _, rule := range c.BackendDefaults {
+		if !path.HasPatternPrefix(rule.Field) {
+			continue
+		}
+		if len(rule.Values) == 0 {
+			return true
+		}
+		if matchesAllowedValue(remote, rule.Values) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchesAllowedValue checks if the remote value matches one of the allowed JSON values.
+// Each json.RawMessage is unmarshaled into the same type as remote for comparison.
+func matchesAllowedValue(remote any, values []json.RawMessage) bool {
+	remoteType := reflect.TypeOf(remote)
+	for _, raw := range values {
+		candidate := reflect.New(remoteType).Interface()
+		if err := json.Unmarshal(raw, candidate); err != nil {
+			continue
+		}
+		if structdiff.IsEqual(remote, reflect.ValueOf(candidate).Elem().Interface()) {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoteAdditionRule marks a sub-object whose contents the backend co-owns whenever the
+// object's WhenSet field is set. Inside such an object, a field the config never declared
+// coming back set from the remote is an addition by the backend, not drift.
+//
+// Field is a prefix pattern selecting the object (omitted = the resource root); WhenSet is a
+// path within that object, relative to it, whose value gates the rule.
+type RemoteAdditionRule struct {
+	Field   *structpath.PatternNode `yaml:"field"`
+	WhenSet *structpath.PathNode    `yaml:"when_set"`
+}
+
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
@@ -52,6 +108,13 @@ type ResourceLifecycleConfig struct {
 
 	// IgnoreLocalChanges: field patterns where local changes are ignored (can't be updated via API).
 	IgnoreLocalChanges []FieldRule `yaml:"ignore_local_changes,omitempty"`
+
+	// InternalIDField: the state field holding the backend's own ID for the resource, which a rename
+	// keeps (a volume's volume_id). Config never sets it: the framework records it from the remote
+	// state on every save and skips its changes in the plan. When the resource is missing from its
+	// recorded ID, the plan looks for it at the ID IDFromState gives it and takes what it finds only
+	// if this field matches. Requires IDFromState and DoUpdateWithID.
+	InternalIDField string `yaml:"internal_id_field,omitempty"`
 
 	// RecreateOnChanges: field patterns that trigger delete + create when changed.
 	RecreateOnChanges []FieldRule `yaml:"recreate_on_changes,omitempty"`
@@ -62,7 +125,8 @@ type ResourceLifecycleConfig struct {
 	// these config fields directly. So a remote-only difference on them can only be
 	// the backend normalizing what we sent: the resource was found at its ID, and a
 	// real out-of-band rename would change the ID and 404 (handled as resource-gone).
-	// A local change recreates (delete + create).
+	// A local change recreates (delete + create). ParentIDFields are provided ID fields
+	// too; read both through ProvidedIDRules.
 	ProvidedIDFields []FieldRule `yaml:"provided_id_fields,omitempty"`
 
 	// UpdatableIDFields: like ProvidedIDFields these compose the resource's
@@ -72,13 +136,54 @@ type ResourceLifecycleConfig struct {
 	// the resource by its recorded ID, so it can only be backend normalization.
 	UpdatableIDFields []FieldRule `yaml:"updatable_id_fields,omitempty"`
 
+	// ParentIDFields: the ID fields that name the resource's parent (a volume's catalog_name and
+	// schema_name). They are provided ID fields too, so they are not listed again under
+	// provided_id_fields (see ProvidedIDRules). The backend moves the resource along with a
+	// renamed parent, so a change to one of these that only follows the parent's rename re-keys
+	// the resource instead of recreating it at its old ID (see followsParentRename and
+	// addParentMoves). Any other field, such as a name that references the parent's name, is the
+	// resource's own and never follows it. Requires IDFromState.
+	ParentIDFields []FieldRule `yaml:"parent_id_fields,omitempty"`
+
 	// NormalizeSlash: string field patterns the UC API strips trailing slashes from.
 	// A change is skipped when local and remote differ only by trailing slashes.
 	NormalizeSlash []FieldRule `yaml:"normalize_slash,omitempty"`
 
+	// IgnoreRemoteAdditions: objects whose fields the backend may add to when a gate field
+	// is set. A field that is absent from both old and new state but present in the remote
+	// is skipped; a disagreement between config and remote is still an update.
+	IgnoreRemoteAdditions []RemoteAdditionRule `yaml:"ignore_remote_additions,omitempty"`
+
 	// BackendDefaults: fields where the backend may set defaults.
 	// When old and new are nil but remote is set, and the remote value matches allowed values (if specified), the change is skipped.
 	BackendDefaults []BackendDefaultRule `yaml:"backend_defaults,omitempty"`
+
+	// StableOutputFields: output-only fields the backend assigns at creation and
+	// never changes on update — typically an AIP resource name derived from the
+	// immutable ID (e.g. a postgres project's "name" = "projects/{project_id}").
+	// The backend owns the value, so it is validated against RemoteType (from
+	// which the resolver reads it); the field may or may not also appear in
+	// StateType.
+	//
+	// A cross-resource reference to such a field (${resources.X.name}) resolves
+	// from the remote cache during a keeps-ID update instead of being delayed
+	// until after apply. Without this, a dependent that treats the reference as
+	// part of its own immutable identity (a hierarchical parent/branch name)
+	// recreates spuriously on every in-place update of the target. The same
+	// applies to a backend-assigned ID that permissions use as their object_id
+	// (permissionIDFields): delaying it plans a no-op permissions update. See
+	// LookupReferencePreDeploy.
+	//
+	// This category only gates reference resolution; it never classifies a change,
+	// so the FieldRule Reason is unused (it would never surface in a plan) and is
+	// left unset in the YAML.
+	StableOutputFields []FieldRule `yaml:"stable_output_fields,omitempty"`
+
+	// HashedFields: field paths persisted to state as a content hash
+	// ("sha256:<hex>") instead of the raw value. This is only valid
+	// for large, equality-only fields that are never read back from state
+	// (e.g. serialized dashboards).
+	HashedFields []string `yaml:"hashed_fields,omitempty"`
 
 	// SensitiveFields: fields that are sensitive and should not be logged.
 	SensitiveFields []FieldRule `yaml:"sensitive_fields,omitempty"`
@@ -89,45 +194,106 @@ type Config struct {
 	Resources map[string]ResourceLifecycleConfig `yaml:"resources"`
 }
 
-//go:embed resources.yml
-var resourcesYAML []byte
+// One file per resource type under configs/: <resource_type>.yml holds the
+// hand-written rules and <resource_type>.generated.yml the ones derived from the
+// OpenAPI spec. A resource type without rules has no file. The file name is the
+// resource type, so each file holds the rules directly with no enclosing keys.
+// A file named after a sub-resource (grants.yml) applies to that sub-resource of
+// every parent (catalogs.grants, schemas.grants, ...) that has no file of its own.
+//
+//go:embed configs/*.yml
+var configFS embed.FS
 
-//go:embed resources.generated.yml
-var resourcesGeneratedYAML []byte
+const (
+	configDir = "configs"
+	ymlSuffix = ".yml"
+
+	// generatedSuffix marks a generated file once ymlSuffix is trimmed.
+	generatedSuffix = ".generated"
+)
 
 var empty = ResourceLifecycleConfig{
-	IgnoreRemoteChanges: nil,
-	IgnoreLocalChanges:  nil,
-	RecreateOnChanges:   nil,
-	ProvidedIDFields:    nil,
-	UpdatableIDFields:   nil,
-	NormalizeSlash:      nil,
-	BackendDefaults:     nil,
-	SensitiveFields:     nil,
+	IgnoreRemoteChanges:   nil,
+	IgnoreLocalChanges:    nil,
+	InternalIDField:       "",
+	RecreateOnChanges:     nil,
+	ProvidedIDFields:      nil,
+	UpdatableIDFields:     nil,
+	ParentIDFields:        nil,
+	NormalizeSlash:        nil,
+	IgnoreRemoteAdditions: nil,
+	BackendDefaults:       nil,
+	StableOutputFields:    nil,
+	HashedFields:          nil,
+	SensitiveFields:       nil,
 }
 
-func mustParseConfig(data []byte) func() *Config {
-	return sync.OnceValue(func() *Config {
-		c := &Config{Resources: nil}
-		if err := yaml.Unmarshal(data, c); err != nil {
+// loadConfigs parses every embedded YAML file into the hand-written or the generated
+// config, keyed by the resource type the file is named after.
+var loadConfigs = sync.OnceValues(func() (*Config, *Config) {
+	handWritten := &Config{Resources: map[string]ResourceLifecycleConfig{}}
+	generated := &Config{Resources: map[string]ResourceLifecycleConfig{}}
+
+	names, err := fs.Glob(configFS, configDir+"/*"+ymlSuffix)
+	if err != nil {
+		panic(err)
+	}
+
+	for _, name := range names {
+		dst, resourceType := handWritten, strings.TrimSuffix(path.Base(name), ymlSuffix)
+		if trimmed, ok := strings.CutSuffix(resourceType, generatedSuffix); ok {
+			dst, resourceType = generated, trimmed
+		}
+
+		data, err := configFS.ReadFile(name)
+		if err != nil {
 			panic(err)
 		}
-		return c
-	})
+
+		var rc ResourceLifecycleConfig
+		if err := yaml.Unmarshal(data, &rc); err != nil {
+			panic(fmt.Errorf("%s: %w", name, err))
+		}
+
+		_, isResourceType := SupportedResources[resourceType]
+		for _, rt := range configResourceTypes(resourceType) {
+			// A resource type's own file replaces the shared one, whichever is read first.
+			if _, ok := dst.Resources[rt]; ok && !isResourceType {
+				continue
+			}
+			dst.Resources[rt] = rc
+		}
+	}
+
+	return handWritten, generated
+})
+
+// configResourceTypes returns the resource types a config file named name applies to: the
+// resource type itself, or for a sub-resource name like "grants" every "<parent>.grants".
+func configResourceTypes(name string) []string {
+	if _, ok := SupportedResources[name]; ok {
+		return []string{name}
+	}
+	var result []string
+	for resourceType := range SupportedResources {
+		if strings.HasSuffix(resourceType, "."+name) {
+			result = append(result, resourceType)
+		}
+	}
+	return result
 }
 
-var loadConfig = mustParseConfig(resourcesYAML)
-
-var loadGeneratedConfig = mustParseConfig(resourcesGeneratedYAML)
-
-// MustLoadConfig returns the parsed resources.yml configuration.
+// MustLoadConfig returns the configuration parsed from the configs/<resource_type>.yml files.
 func MustLoadConfig() *Config {
-	return loadConfig()
+	handWritten, _ := loadConfigs()
+	return handWritten
 }
 
-// MustLoadGeneratedConfig returns the parsed resources.generated.yml configuration.
+// MustLoadGeneratedConfig returns the configuration parsed from the
+// configs/<resource_type>.generated.yml files.
 func MustLoadGeneratedConfig() *Config {
-	return loadGeneratedConfig()
+	_, generated := loadConfigs()
+	return generated
 }
 
 // GetResourceConfig returns the lifecycle config for a given resource type.

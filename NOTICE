@@ -4,6 +4,10 @@ This Software includes software developed at Databricks (https://www.databricks.
 
 This Software contains code from the following open source projects, licensed under the Apache 2.0 license:
 
+grpc/grpc-go - https://github.com/grpc/grpc-go
+Copyright The gRPC Authors
+License - https://github.com/grpc/grpc-go/blob/master/LICENSE
+
 spf13/cobra - https://github.com/spf13/cobra
 Copyright cobra authors
 License - https://github.com/spf13/cobra/blob/main/LICENSE.txt
@@ -14,32 +18,8 @@ License - https://github.com/go-ini/ini/blob/main/LICENSE
 
 go-yaml/yaml - https://github.com/yaml/go-yaml
 Copyright (c) 2011-2019 Canonical Ltd
-Copyright (c) 2006-2011 Kirill Simonov
-License - https://github.com/yaml/go-yaml/blob/v3/LICENSE
-
----
-
-This Software contains code from the following open source projects, licensed under the MPL 2.0 license:
-
-hashicorp/go-version - https://github.com/hashicorp/go-version
-Copyright 2014 HashiCorp, Inc.
-License - https://github.com/hashicorp/go-version/blob/main/LICENSE
-
-hashicorp/hc-install - https://github.com/hashicorp/hc-install
-Copyright 2020 HashiCorp, Inc.
-License - https://github.com/hashicorp/hc-install/blob/main/LICENSE
-
-hashicorp/terraform-exec - https://github.com/hashicorp/terraform-exec
-Copyright 2020 HashiCorp, Inc.
-License - https://github.com/hashicorp/terraform-exec/blob/main/LICENSE
-
-hashicorp/terraform-json - https://github.com/hashicorp/terraform-json
-Copyright 2019 HashiCorp, Inc.
-License - https://github.com/hashicorp/terraform-json/blob/main/LICENSE
-
-hashicorp/terraform - https://github.com/hashicorp/terraform
-Copyright 2014 HashiCorp, Inc.
-License - https://github.com/hashicorp/terraform/blob/v1.5.5/LICENSE
+Copyright (c) 2025 The go-yaml Project Contributors
+License - https://github.com/yaml/go-yaml/blob/main/LICENSE
 
 ---
 
@@ -57,14 +37,14 @@ License - https://github.com/gorilla/websocket/blob/main/LICENSE
 
 This Software contains code from the following open source projects, licensed under the BSD (3-clause) license:
 
+protocolbuffers/protobuf-go - https://github.com/protocolbuffers/protobuf-go
+Copyright The Go Authors
+License - https://github.com/protocolbuffers/protobuf-go/blob/master/LICENSE
+
 spf13/pflag - https://github.com/spf13/pflag
 Copyright (c) 2012 Alex Ogier. All rights reserved.
 Copyright (c) 2012 The Go Authors. All rights reserved.
 License - https://github.com/spf13/pflag/blob/master/LICENSE
-
-google/uuid - https://github.com/google/uuid
-Copyright (c) 2009,2014 Google Inc. All rights reserved.
-License - https://github.com/google/uuid/blob/master/LICENSE
 
 hexops/gotextdiff - https://github.com/hexops/gotextdiff
 Copyright (c) 2009 The Go Authors. All rights reserved.
@@ -74,10 +54,6 @@ dario.cat/mergo - https://github.com/darccio/mergo
 Copyright (c) 2013 Dario Castañé. All rights reserved.
 Copyright (c) 2012 The Go Authors. All rights reserved.
 License - https://github.com/darccio/mergo/blob/master/LICENSE
-
-palantir/pkg - https://github.com/palantir/pkg
-Copyright (c) 2016, Palantir Technologies, Inc.
-License - https://github.com/palantir/pkg/blob/master/LICENSE
 
 quasilyte/go-ruleguard - https://github.com/quasilyte/go-ruleguard
 Copyright (c) 2022, Iskander (Alex) Sharipov / quasilyte
@@ -131,6 +107,10 @@ jackc/pgx - https://github.com/jackc/pgx
 Copyright (c) 2013-2021 Jack Christensen
 License - https://github.com/jackc/pgx/blob/master/LICENSE
 
+klauspost/pgzip - https://github.com/klauspost/pgzip
+Copyright (c) 2014 Klaus Post
+License - https://github.com/klauspost/pgzip/blob/master/LICENSE
+
 charmbracelet/bubbles - https://github.com/charmbracelet/bubbles
 Copyright (c) 2020-2025 Charmbracelet, Inc
 License - https://github.com/charmbracelet/bubbles/blob/master/LICENSE
@@ -176,9 +156,8 @@ Copyright (c) 2013 TOML authors
 License - https://github.com/BurntSushi/toml/blob/master/COPYING
 
 go-yaml/yaml - https://github.com/yaml/go-yaml
-Copyright (c) 2011-2019 Canonical Ltd
-Copyright (c) 2006-2011 Kirill Simonov
-License - https://github.com/yaml/go-yaml/blob/v3/LICENSE
+Copyright (c) 2006-2010 Kirill Simonov
+License - https://github.com/yaml/go-yaml/blob/main/NOTICE
 
 zalando/go-keyring - https://github.com/zalando/go-keyring
 Copyright (c) 2016 Zalando SE

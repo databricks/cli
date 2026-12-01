@@ -64,7 +64,7 @@ If any tag doesn't exist, report the error and stop.
 
 ### Step 3: Read current manifest
 
-Read `internal/build/cli-compat.json`. Note the current versions and the list of versioned entries.
+Read `internal/build/cli-compat.json`. Note the current versions and the list of versioned entries. The newest CLI range sets `"use_latest": true` next to a concrete `skills` pin: the range installs the latest skills release, and the pin is the fallback when the lookup fails and what CLIs from before `use_latest` install. Keep older released ranges pinned. Routine skills releases need no manifest bump. Never write `"skills": "latest"`: CLIs before `1.6.0` reject the whole manifest when any entry uses it. See `internal/build/README.md`.
 
 ### Step 4: Determine update type
 
@@ -81,7 +81,7 @@ Ask the user:
 
 ### Step 4a: No breaking changes (update in-place)
 
-Update the **highest versioned entry** to the new appkit and skills versions. Do NOT add new versioned keys. The manifest is range-based: updating the highest entry automatically covers all CLI versions in that range.
+Update the **highest versioned entry** to the new `appkit` version and the tested `skills` version, keeping `"use_latest": true`. Do NOT add new versioned keys. The manifest is range-based: updating the highest entry automatically covers all CLI versions in that range.
 
 Write the updated `internal/build/cli-compat.json`.
 
@@ -89,7 +89,7 @@ Write the updated `internal/build/cli-compat.json`.
 
 Ask the user for the **minimum CLI version** that supports the new features.
 
-Add a new entry keyed to that CLI version with the new appkit and skills versions. Keep older entries unchanged so older CLI binaries stay compatible.
+Add a new entry keyed to that CLI version with the new `appkit`, the tested `skills` version and `"use_latest": true`. If the previous highest entry has `"auto_install": true`, copy it to the new entry: it turns on the automatic installation of AI tools for its range, so a new entry without it turns the feature off for every newer CLI. Do the same for `"skills_hints": true`, which turns on skill hints for its range. If skills compatibility changed, drop `use_latest` from the affected older ranges and pin them to the last compatible release. A pin older than the installed release only downgrades machines when the entry also sets `"allow_downgrade": true`; set it to roll back a bad release, and remove it once the fix has rolled out (see `internal/build/README.md`). Preserve unrelated AppKit and skills compatibility boundaries.
 
 Write the updated `internal/build/cli-compat.json`.
 
@@ -98,7 +98,7 @@ Write the updated `internal/build/cli-compat.json`.
 Run the Go tests to ensure the manifest is well-formed:
 
 ```bash
-go test ./libs/clicompat/... -run TestEmbeddedManifest -v
+go test ./libs/clicompat/... -run 'Test(EmbeddedManifest|ResolveEmbeddedAgentSkillsVersion)' -v
 ```
 
 If validation fails, show the errors and fix them before proceeding.
@@ -121,11 +121,11 @@ gh pr create \
 ## Summary
 Bump `cli-compat.json` to use:
 - AppKit `{appkit_version}`
-- Agent Skills `{skills_version}`
+- Agent Skills track latest, falling back to `{skills_version}`
 
 ## Checklist
 - [ ] Evals passed with no regressions
-- [ ] `go test ./libs/clicompat/... -run TestEmbeddedManifest` passes
+- [ ] `go test ./libs/clicompat/... -run 'Test(EmbeddedManifest|ResolveEmbeddedAgentSkillsVersion)'` passes
 EOF
 )"
 ```

@@ -1,5 +1,6 @@
 
 === validate from the bundle root
+
 >>> [CLI] bundle validate -o json
 {
   "custom_summary": "My alert from file",
@@ -29,10 +30,11 @@
     "quartz_cron_schedule": "44 19 */1 * * ?",
     "timezone_id": "Europe/Amsterdam"
   },
-  "warehouse_id": "[NUMID]"
+  "warehouse_id": "0123456789012345"
 }
 
 === validate from a subdirectory of the bundle
+
 >>> [CLI] bundle validate -o json
 {
   "custom_summary": "My alert from file",
@@ -62,5 +64,5 @@
     "quartz_cron_schedule": "44 19 */1 * * ?",
     "timezone_id": "Europe/Amsterdam"
   },
-  "warehouse_id": "[NUMID]"
+  "warehouse_id": "0123456789012345"
 }

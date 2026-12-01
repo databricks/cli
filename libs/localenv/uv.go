@@ -23,6 +23,12 @@ import (
 // that would otherwise be declined for lack of a TTY. Any truthy value enables it.
 const EnvAutoInstallUv = "DATABRICKS_LOCALENV_AUTO_INSTALL_UV"
 
+// EnvUvProjectEnvironment is uv's own setting for where `uv sync` puts the
+// project environment: an absolute path as is, a relative one against the
+// workspace root (or the project root outside a workspace).
+// https://docs.astral.sh/uv/reference/environment/#uv_project_environment
+const EnvUvProjectEnvironment = "UV_PROJECT_ENVIRONMENT"
+
 // uvManager implements PackageManager using the uv tool.
 // https://docs.astral.sh/uv/
 type uvManager struct {
@@ -79,46 +85,131 @@ func (m *uvManager) EnsureAvailable(ctx context.Context) (string, error) {
 // (Python, build backends); on SIGINT/SIGTERM they must be reaped as a group
 // rather than left as orphans holding locks over a half-written .venv.
 func (m *uvManager) runUv(ctx context.Context, args []string, dir string) error {
-	if indexURL := m.resolveIndexURL(ctx); indexURL != "" {
-		_, err := process.Background(ctx, args, process.WithDir(dir), process.WithEnv("UV_INDEX_URL", indexURL), process.WithProcessGroup())
-		return err
-	}
-	_, err := process.Background(ctx, args, process.WithDir(dir), process.WithProcessGroup())
+	_, err := m.runUvOutput(ctx, args, dir)
 	return err
 }
 
-// EnsurePython installs the requested Python minor version via uv.
-func (m *uvManager) EnsurePython(ctx context.Context, minor string) error {
-	args := append([]string{m.bin}, m.pythonInstallArgs(minor)...)
-	if err := m.runUv(ctx, args, ""); err != nil {
-		return uvFailure(ErrPythonInstall, err, "uv python install "+minor)
+// runUvOutput runs uv with the same directory, index-url bridge, and process
+// group behavior as runUv, returning stdout for commands with structured output.
+func (m *uvManager) runUvOutput(ctx context.Context, args []string, dir string) (string, error) {
+	if indexURL := m.resolveIndexURL(ctx); indexURL != "" {
+		return process.Background(ctx, args, process.WithDir(dir), process.WithEnv("UV_INDEX_URL", indexURL), process.WithProcessGroup())
 	}
-	return nil
+	return process.Background(ctx, args, process.WithDir(dir), process.WithProcessGroup())
+}
+
+// EnsurePython installs the requested Python minor via uv, falling back to a
+// compatible interpreter already on the machine when the download fails.
+func (m *uvManager) EnsurePython(ctx context.Context, minor string) (PythonSelection, error) {
+	args := append([]string{m.bin}, m.pythonInstallArgs(minor)...)
+	installErr := m.runUv(ctx, args, "")
+	if installErr == nil {
+		return PythonSelection{Executable: minor, Resolution: PythonResolutionUVInstallSucceeded}, nil
+	}
+	if ctx.Err() != nil {
+		return PythonSelection{}, uvFailure(ErrPythonInstall, installErr, "uv python install "+minor)
+	}
+	executable, findErr := m.findInstalledPython(ctx, minor)
+	if ctx.Err() != nil {
+		// Interrupted mid-search: report the cancellation, not a false "nothing
+		// found". errors.Join drops a nil findErr when the search had finished.
+		return PythonSelection{}, uvFailure(ErrPythonInstall, errors.Join(installErr, findErr), "uv python install "+minor)
+	}
+	if findErr != nil {
+		// The download and the installed-interpreter search are distinct commands.
+		// Attribute each stderr to its own clause ("found either: <find stderr>") so
+		// the find stderr doesn't read as if `python install` rejected an argument it
+		// never saw. Kept on one line: PipelineError.Error() appends the wrapped
+		// cause after Msg, so a newline here would strand that tail on the next line.
+		// Both process errors ride along in the joined cause for errors.As / --debug.
+		msg := "uv python install " + minor + " failed"
+		if stderr := uvStderr(installErr); stderr != "" {
+			msg += ": " + stderr
+		}
+		msg += "; no compatible installed Python found either"
+		if stderr := uvStderr(findErr); stderr != "" {
+			msg += ": " + stderr
+		}
+		return PythonSelection{}, NewError(ErrPythonInstall, errors.Join(installErr, findErr), "%s", msg)
+	}
+	log.Debugf(ctx, "uv: Python download failed (%s); using installed interpreter %s", uvStderr(installErr), executable)
+	return PythonSelection{Executable: executable, Resolution: PythonResolutionInstalledFallback}, nil
+}
+
+// findInstalledPython returns the path to an interpreter for the target minor
+// already present on the machine, or an error if none is. uv applies its own
+// managed-first preference and excludes project venvs; --system is required so an
+// active .venv is ignored, and --no-python-downloads keeps it from re-attempting
+// the download that just failed.
+// https://docs.astral.sh/uv/reference/cli/#uv-python-find
+func (m *uvManager) findInstalledPython(ctx context.Context, minor string) (string, error) {
+	args := append([]string{m.bin}, m.pythonFindArgs(minor)...)
+	out, err := m.runUvOutput(ctx, args, "")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // Provision runs `uv sync` inside projectDir to install project dependencies,
-// pinning the interpreter to pyMinor. Without --python, `uv sync` selects the
+// pinning the interpreter to python. Without --python, `uv sync` selects the
 // newest installed interpreter satisfying requires-python (e.g. 3.13 for a
-// ">=3.12" floor), which then fails validation against the 3.12 target; pinning
-// the minor we just installed keeps the venv on the intended version.
-func (m *uvManager) Provision(ctx context.Context, projectDir, pyMinor string) error {
-	args := append([]string{m.bin}, m.syncArgs(pyMinor)...)
+// ">=3.12" floor), which then fails pipeline validation against the 3.12 target.
+// The explicit request is either the minor just installed or the interpreter
+// path found by the installed-Python fallback.
+func (m *uvManager) Provision(ctx context.Context, projectDir, python string) error {
+	args := append([]string{m.bin}, m.syncArgs(python)...)
 	if err := m.runUv(ctx, args, projectDir); err != nil {
-		return uvFailure(ErrProvision, err, "uv sync")
+		// A transitive dependency conflict is only discoverable by uv's resolver, so
+		// unlike a direct pin conflict (caught pre-sync as W_USER_CONSTRAINT_CONFLICT)
+		// it surfaces here. Report the same E_PROVISION_CONFLICT code so both conflict
+		// shapes are attributed alike; other sync failures stay generic E_PROVISION.
+		code := ErrProvision
+		if isUvResolutionConflict(uvStderr(err)) {
+			code = ErrProvisionConflict
+		}
+		return uvFailure(code, err, "uv sync")
 	}
 	return nil
 }
 
-// venvPython returns the path to the virtualenv's Python interpreter,
-// accounting for the Windows (Scripts/python.exe) vs Unix (bin/python) layout.
-func venvPython(projectDir string) string {
-	if runtime.GOOS == "windows" {
-		return filepath.Join(projectDir, venvDir, "Scripts", "python.exe")
+// isUvResolutionConflict reports whether uv's stderr is a dependency-resolution
+// failure (uv's "No solution found" resolver header, with "unsatisfiable" as a
+// defensive fallback) rather than an unrelated failure such as a network error
+// or a wheel build failure, which uv reports with different wording.
+//
+// Transport/reachability failures (VPN block, unreachable index, DNS) fail
+// before the resolver with different wording ("Failed to fetch", "Connection
+// refused"), so they already stay E_PROVISION. The one exception is an offline
+// cache miss, which uv reports with the resolver banner AND a "network was
+// disabled" hint — that is a reachability problem, not a dependency conflict, so
+// exclude it explicitly.
+//
+// Remaining accepted imprecision: uv reuses the banner for a genuinely
+// nonexistent/typoed package and a requires-python mismatch, which are still
+// reported as E_PROVISION_CONFLICT. Accepted — both are user-actionable
+// dependency problems, and the error message carries uv's verbatim stderr, so
+// the code is only a coarse hint for consumers (telemetry, the extension's
+// recovery flow), never the sole diagnostic.
+// https://docs.astral.sh/uv/reference/resolver-internals/
+func isUvResolutionConflict(stderr string) bool {
+	s := strings.ToLower(stderr)
+	if strings.Contains(s, "network was disabled") {
+		return false // offline cache miss, not a dependency problem
 	}
-	return filepath.Join(projectDir, venvDir, "bin", "python")
+	return strings.Contains(s, "no solution found") || strings.Contains(s, "are unsatisfiable")
 }
 
-// PostProvision seeds pip into the project's virtual environment.
+// venvPython returns the path to the Python interpreter of the virtualenv at venv,
+// accounting for the Windows (Scripts/python.exe) vs Unix (bin/python) layout.
+func venvPython(venv string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(venv, "Scripts", "python.exe")
+	}
+	return filepath.Join(venv, "bin", "python")
+}
+
+// PostProvision seeds pip into the virtual environment at venv.
 //
 // VS Code's ms-python.vscode-python-envs extension falls back to
 // `python -m pip list` when its `uv --version` probe fails on the GUI PATH.
@@ -126,15 +217,15 @@ func venvPython(projectDir string) string {
 // pip if it was previously present. Seeding pip after every sync ensures the
 // VS Code integration works correctly regardless of how the environment was
 // activated.
-func (m *uvManager) PostProvision(ctx context.Context, projectDir string) error {
-	args := append([]string{m.bin}, m.pipSeedArgs(venvPython(projectDir))...)
+func (m *uvManager) PostProvision(ctx context.Context, projectDir, venv string) error {
+	args := append([]string{m.bin}, m.pipSeedArgs(venvPython(venv))...)
 	if err := m.runUv(ctx, args, projectDir); err != nil {
 		return uvFailure(ErrProvision, err, "uv pip seed")
 	}
 	return nil
 }
 
-// Validate inspects the project's virtual environment: the Python minor version, the
+// Validate inspects the virtual environment at venv: the Python minor version, the
 // databricks-connect and standalone-pyspark distribution versions, and whether
 // databricks-connect actually imports. A missing databricks-connect or pyspark yields
 // an empty version rather than an error (PackageNotFoundError is caught), so the probe
@@ -146,7 +237,7 @@ func (m *uvManager) PostProvision(ctx context.Context, projectDir string) error 
 // on top of it. Metadata alone cannot tell a live collision from a stale dist-info that
 // no longer describes the importable module, so the probe also attempts `import
 // databricks.connect`: a live collision raises there, a harmless leftover does not.
-func (m *uvManager) Validate(ctx context.Context, projectDir string) (VenvInfo, error) {
+func (m *uvManager) Validate(ctx context.Context, projectDir, venv string) (VenvInfo, error) {
 	// Each value is printed with a unique prefix so parsing greps for the prefix rather
 	// than relying on line position: any stray line uv or the interpreter writes to
 	// stdout (e.g. a warning) would otherwise shift a positional parse.
@@ -170,7 +261,7 @@ except BaseException as e:
 	// active instead of the .venv we just provisioned. The direct path is exactly
 	// what was installed, so validation observes the real target.
 	out, err := process.Background(ctx,
-		[]string{venvPython(projectDir), "-c", pyCode},
+		[]string{venvPython(venv), "-c", pyCode},
 		process.WithDir(projectDir),
 		process.WithProcessGroup(),
 	)
@@ -215,15 +306,47 @@ func lineWithPrefix(out, prefix string) (string, bool) {
 	return "", false
 }
 
+// WorkspaceRoot asks uv for the workspace root of projectDir (`uv workspace
+// dir`, added in uv 0.9.9). Under --dry-run EnsureAvailable has not run, so the
+// binary is discovered here without installing it.
+// https://docs.astral.sh/uv/reference/cli/#uv-workspace-dir
+func (m *uvManager) WorkspaceRoot(ctx context.Context, projectDir string) (string, error) {
+	bin := m.bin
+	if bin == "" {
+		found, err := discoverUv(ctx)
+		if err != nil {
+			return "", err
+		}
+		bin = found
+	}
+	out, err := m.runUvOutput(ctx, append([]string{bin}, m.workspaceDirArgs()...), projectDir)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// workspaceDirArgs returns the argument slice for `uv workspace dir`.
+func (m *uvManager) workspaceDirArgs() []string {
+	return []string{"workspace", "dir"}
+}
+
 // syncArgs returns the argument slice for `uv sync` (without the binary),
-// pinning the interpreter to pyMinor via --python.
-func (m *uvManager) syncArgs(pyMinor string) []string {
-	return []string{"sync", "--python", pyMinor}
+// pinning the interpreter to python via --python.
+func (m *uvManager) syncArgs(python string) []string {
+	return []string{"sync", "--python", python}
 }
 
 // pythonInstallArgs returns the argument slice for `uv python install <minor>`.
 func (m *uvManager) pythonInstallArgs(minor string) []string {
 	return []string{"python", "install", minor}
+}
+
+// pythonFindArgs returns the arguments for locating an installed interpreter for
+// the target minor without downloading. --system ignores the project's own venv.
+// https://docs.astral.sh/uv/reference/cli/#uv-python-find
+func (m *uvManager) pythonFindArgs(minor string) []string {
+	return []string{"python", "find", "--system", "--no-python-downloads", "cpython@==" + minor + ".*"}
 }
 
 // pipSeedArgs returns the argument slice for seeding pip into the venv.
@@ -234,15 +357,14 @@ func (m *uvManager) pipSeedArgs(venvPython string) []string {
 // pipIndexURLRe matches `index-url = <url>` lines in pip.conf.
 var pipIndexURLRe = regexp.MustCompile(`(?i)^\s*index-url\s*=\s*(\S+)`)
 
-// pipConfIndexURL reads the user's pip config and returns the index-url value.
-// uv ignores pip.conf; on Databricks-managed machines pypi.org is blocked and
-// the corporate PyPI proxy is declared via pip.conf. Bridging the value through
-// UV_INDEX_URL lets uv reach the proxy.
+// PipConfIndexURL reads the user's pip config and returns the index-url value,
+// or "" when none is set. Networks that block pypi.org often declare a PyPI
+// proxy there.
 //
 // pip stores its per-user config in OS-specific locations, so we probe them in
 // order and return the first index-url found.
 // https://pip.pypa.io/en/stable/topics/configuration/#location
-func pipConfIndexURL(ctx context.Context) string {
+func PipConfIndexURL(ctx context.Context) string {
 	for _, confPath := range pipConfPaths(ctx) {
 		if url := indexURLFromFile(confPath); url != "" {
 			return url
@@ -302,7 +424,9 @@ func indexURLFromFile(confPath string) string {
 }
 
 // resolveIndexURL returns a UV_INDEX_URL value to inject, or "" when none is
-// needed. It returns "" when UV_INDEX_URL is already set in the context env
+// needed. uv ignores pip.conf; on Databricks-managed machines pypi.org is
+// blocked and the corporate PyPI proxy is declared via pip.conf. Bridging the
+// value through UV_INDEX_URL lets uv reach the proxy. It returns "" when UV_INDEX_URL is already set in the context env
 // (so the caller's explicit value is never overridden) and also when pip.conf
 // has no index-url entry.
 func (m *uvManager) resolveIndexURL(ctx context.Context) string {
@@ -310,7 +434,7 @@ func (m *uvManager) resolveIndexURL(ctx context.Context) string {
 		log.Debugf(ctx, "uv: UV_INDEX_URL already set in environment, not overriding")
 		return ""
 	}
-	url := pipConfIndexURL(ctx)
+	url := PipConfIndexURL(ctx)
 	if url != "" {
 		// Redact any embedded credentials: private PyPI proxies often carry
 		// userinfo (https://user:pass@host/simple) that must not reach debug logs.
@@ -338,10 +462,19 @@ func redactURLCredentials(raw string) string {
 // "Connection refused") rather than just the exit code.
 func uvFailure(code ErrorCode, err error, action string) *PipelineError {
 	msg := action + " failed"
-	if perr, ok := errors.AsType[*process.ProcessError](err); ok && strings.TrimSpace(perr.Stderr) != "" {
-		msg = msg + ": " + strings.TrimSpace(perr.Stderr)
+	if stderr := uvStderr(err); stderr != "" {
+		msg = msg + ": " + stderr
 	}
 	return NewError(code, err, "%s", msg)
+}
+
+// uvStderr returns the trimmed stderr of a failed uv process, or "" when err is
+// not a process failure.
+func uvStderr(err error) string {
+	if perr, ok := errors.AsType[*process.ProcessError](err); ok {
+		return strings.TrimSpace(perr.Stderr)
+	}
+	return ""
 }
 
 // confirmUvInstall reports whether the caller has consented to installUv running

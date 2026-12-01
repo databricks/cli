@@ -1,0 +1,6 @@
+
+>>> [CLI] bundle validate
+Error: failed to load [TEST_TMP_DIR]/databricks.yml: yaml ([TEST_TMP_DIR]/databricks.yml:9:9): invalid key tag: !!int
+
+
+Found 1 error
