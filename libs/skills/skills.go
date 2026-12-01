@@ -4,8 +4,10 @@
 // The catalog and source code is source-neutral. The release lookup in ref.go
 // and the fetch helpers in fetch.go are the only code here that talks to GitHub.
 // Only ref.go and cache.go read DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL;
-// cache.go reads them to turn the cache off for a pinned source. They sit in
-// this package for now, next to the installer code that already uses them.
+// cache.go reads them to keep a pinned source out of the release folder: it
+// stores nothing for one or, in tests, stores it in a folder of its own. They
+// sit in this package for now, next to the installer code that already uses
+// them.
 package skills
 
 import (
