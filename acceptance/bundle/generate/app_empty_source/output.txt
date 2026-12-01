@@ -1,5 +1,5 @@
 
->>> [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/my_app
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/my_app
 
 >>> [CLI] apps create --json {"name": "my_app", "source_code_path": "/Workspace/Users/[USERNAME]/my_app"} --no-wait
 {
@@ -7,7 +7,7 @@
   "default_source_code_path": "/Workspace/Users/[USERNAME]/my_app"
 }
 
->>> [CLI] workspace list /Workspace/Users/[USERNAME]/my_app
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/my_app
 ID  Type  Language  Path
 
 >>> [CLI] bundle generate app --existing-app-name my_app --key out --config-dir . --source-dir src/custom
