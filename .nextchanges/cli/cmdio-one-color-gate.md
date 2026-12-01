@@ -1,0 +1,1 @@
+* Colored output is now shown only where the terminal is known to support it, and all of it is turned off by `CLICOLOR=0` or `CI`. Before, spinners and tables followed these rules while list output, warnings and errors stayed colored. ([#8259](https://github.com/databricks/cli/pull/8259))
