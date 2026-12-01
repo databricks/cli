@@ -42,8 +42,9 @@ func (s *interactiveSettings) body() map[string]any {
 // SSHTunnel is the SSH tunnel client `air ssh` connects with. cmd/cmd.go supplies it from
 // experimental/ssh, which cmd/air may not import.
 type SSHTunnel struct {
-	// Prepare checks s, then creates the session's secret scope and client key and uploads the
-	// server binaries. It returns the scope.
+	// Prepare checks s, uploads this CLI version's server binaries, then creates the session's
+	// secret scope and client key. It returns the scope so a caller can delete it if the server
+	// never starts.
 	Prepare func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) (string, error)
 	// Connect waits for the server started under the session name and connects to it.
 	Connect func(ctx context.Context, w *databricks.WorkspaceClient, s SSHServer) error
@@ -80,7 +81,7 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Path to the workload YAML config")
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
-	cmd.Flags().DurationVar(&timeLimit, "time-limit", 0, "How long the session may run, e.g. 2h (defaults to the workspace's default)")
+	cmd.Flags().DurationVar(&timeLimit, "time-limit", 0, "How long the session may run, e.g. 2h (default: set by the server)")
 	cmd.Flags().DurationVar(&startupTimeout, "startup-timeout", time.Hour, "How long to wait for compute and the SSH server to start")
 	cmd.Flags().StringVar(&ide, "ide", "", "Open a remote IDE window instead of a terminal: vscode or cursor")
 	_ = cmd.MarkFlagRequired("file")
@@ -134,6 +135,8 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 
 		return tunnel.Connect(ctx, w, server)
 	}
+	// Same as air run: submit failures get the --debug tip.
+	wrapRunErrorWithDebugTip(cmd)
 	return cmd
 }
 
