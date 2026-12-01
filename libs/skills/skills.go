@@ -87,6 +87,10 @@ type Catalog struct {
 
 // Source serves skills. Callers list skills and their files from the catalog,
 // and read file contents with ReadFile.
+//
+// A source that cannot reach its release returns an error that wraps
+// ErrSourceUnreachable. That is the only error the chain falls back on; any
+// other error is returned to the caller as it is.
 type Source interface {
 	Catalog(ctx context.Context) (*Catalog, error)
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
