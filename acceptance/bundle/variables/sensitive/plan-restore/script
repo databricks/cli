@@ -358,3 +358,47 @@ musterr trace $CLI bundle deploy --plan .databricks/plan-props.json
 # Any request that changes state would be listed here.
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
 cp .databricks/base.yml databricks.yml
+
+# The schema an unchanged secret references is removed from the config after bundle plan. The saved plan
+# still has the schema as unchanged, so deploy --plan has no state to resolve the reference from: it must be
+# refused before any upload or create, and bundle plan refuses the same config.
+cat > .databricks/ref-schema.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    sec_e:
+      name: sec_e
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+EOF2
+cat > .databricks/ref-schema-removed.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  secrets:
+    sec_e:
+      name: sec_e
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+EOF2
+
+title "a schema that an unchanged secret references is removed after planning: refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/ref-schema.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-ref-schema.json
+cp .databricks/ref-schema-removed.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle plan
+musterr trace $CLI bundle deploy --plan .databricks/plan-ref-schema.json
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml

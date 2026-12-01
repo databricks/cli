@@ -97,13 +97,17 @@ func CheckSensitivePlanValues(ctx context.Context, root *config.Root, plan *depl
 	return append(errs, b.resolvePlanRefs(ctx, plan, lookup)...)
 }
 
-// restoreLookup resolves a reference from the state the restore built. A resource the restore has no
-// state for is not in the config, as the internal snapshot is not before deploy adds it: its reference
-// is left for apply, which reads the resource from its remote state.
+// restoreLookup resolves a reference from the state the restore built. An internal resource, such as the
+// immutable snapshot that deploy adds to the config, has no restored state before deploy: its reference is
+// left for apply, which reads the resource from its remote state. Any other resource the restore has no
+// state for is no longer in the config, so its reference cannot be resolved as planning resolved it.
 func (b *DeploymentBundle) restoreLookup(ctx context.Context, path *structpath.PathNode) (any, error) {
 	targetResourceKey, _ := splitResourcePath(path)
 	if _, ok := b.StateCache.Load(targetResourceKey); !ok {
-		return nil, errDelayed
+		if strings.HasPrefix(config.GetResourceTypeFromKey(targetResourceKey), "internal_") {
+			return nil, errDelayed
+		}
+		return nil, fmt.Errorf("%s is not in the config; run 'bundle plan' again", targetResourceKey)
 	}
 	return b.LookupReferencePreDeploy(ctx, path)
 }
