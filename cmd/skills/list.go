@@ -102,13 +102,13 @@ func renderText(rules string, list []libskills.Skill) string {
 	// Every width lays the list out again, so each description is joined into
 	// one line once, here.
 	list = oneLineSkills(list)
-	// A description only makes its line longer, and the search hint is the one
-	// line a wider width can leave out. So when the names do not fit even with
-	// the hint, no width does, and the names-only text is the answer.
 	notes := make([]string, len(list))
 	for i, s := range list {
 		notes[i] = newerCLINote(s)
 	}
+	// A description only makes its line longer, and the search hint is the one
+	// line a wider width can leave out. So when the names do not fit even with
+	// the hint, no width does, and the names-only text is the answer.
 	names := layoutText(rules, list, notes, 0)
 	if len(names)-len(searchHint)-1 > textBudget {
 		return names
@@ -159,9 +159,10 @@ func dropsAny(list []libskills.Skill, width int) bool {
 }
 
 // layoutText lays out the text output with descriptions cut to width. A width
-// of 0 leaves every description out. A skill is listed by its name alone when
-// its description is left out or has no word boundary within width, so one
-// long description does not drop the others. Descriptions must be one line.
+// of 0 leaves every description out. A skill is listed by its name, followed
+// by its newer-CLI note if it has one, when its description is left out or has
+// no word boundary within width, so one long description does not drop the
+// others. Descriptions must be one line.
 // The search hint must stay the only line a wider width can leave out: the
 // width search in renderText relies on it, together with dropsAny.
 func layoutText(rules string, list []libskills.Skill, notes []string, width int) string {
