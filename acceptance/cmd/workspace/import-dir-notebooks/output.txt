@@ -25,16 +25,16 @@ Import complete
 {"object_type":"NOTEBOOK","language":"SCALA"}
 "// Databricks notebook source\n println(\"first upload\")"
 --- pythonJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "# Databricks notebook source\nprint(1)"
 --- rJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "# Databricks notebook source\nprint(1)"
 --- scalaJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "// Databricks notebook source\nprintln(1)"
 --- sqlJupyterNotebook
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "-- Databricks notebook source\nselect 1"
 
 === import-dir without --overwrite skips every existing notebook
@@ -63,16 +63,16 @@ Import complete
 {"object_type":"NOTEBOOK","language":"SCALA"}
 "// Databricks notebook source\n println(\"first upload\")"
 --- pythonJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "# Databricks notebook source\nprint(1)"
 --- rJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "# Databricks notebook source\nprint(1)"
 --- scalaJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "// Databricks notebook source\nprintln(1)"
 --- sqlJupyterNotebook
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "-- Databricks notebook source\nselect 1"
 
 === import-dir --overwrite replaces every notebook
@@ -101,34 +101,34 @@ Import complete
 {"object_type":"NOTEBOOK","language":"SCALA"}
 "// Databricks notebook source\n println(\"second upload\")"
 --- pythonJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "# Databricks notebook source\nprint(2)"
 --- rJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "# Databricks notebook source\nprint(2)"
 --- scalaJupyterNb
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "// Databricks notebook source\nprintln(2)"
 --- sqlJupyterNotebook
-{"object_type":"NOTEBOOK"}
+{"object_type":"NOTEBOOK","language":"PYTHON"}
 "-- Databricks notebook source\nselect 2"
 
 === export-dir reads every notebook back through the workspace filer
---- pyNb
+--- pyNb.py
 "# Databricks notebook source\nprint('second upload')"
---- pythonJupyterNb
+--- pythonJupyterNb.py
 "# Databricks notebook source\nprint(2)"
---- rJupyterNb
+--- rJupyterNb.py
 "# Databricks notebook source\nprint(2)"
---- rNb
+--- rNb.r
 "# Databricks notebook source\nprint('second upload')"
---- scalaJupyterNb
+--- scalaJupyterNb.py
 "// Databricks notebook source\nprintln(2)"
---- scalaNb
+--- scalaNb.scala
 "// Databricks notebook source\n println(\"second upload\")"
---- sqlJupyterNotebook
+--- sqlJupyterNotebook.py
 "-- Databricks notebook source\nselect 2"
---- sqlNb
+--- sqlNb.sql
 "-- Databricks notebook source\n SELECT \"second upload\""
 
 === delete removes the test directory

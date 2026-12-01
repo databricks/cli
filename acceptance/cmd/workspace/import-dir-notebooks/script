@@ -8,19 +8,13 @@ trap cleanup EXIT
 SOURCE_NOTEBOOKS="pyNb rNb sqlNb scalaNb"
 JUPYTER_NOTEBOOKS="pythonJupyterNb rJupyterNb scalaJupyterNb sqlJupyterNotebook"
 
-# Prints each notebook's type (and language for source notebooks), then its
-# SOURCE export as a JSON string, so the golden pins the exact bytes.
-# The cloud reports language PYTHON for every imported Jupyter notebook, whatever
-# its kernel; the testserver does not model that, so it is not printed for them.
+# Prints each notebook's type and language, then its SOURCE export as a JSON
+# string, so the golden pins the exact bytes. An imported Jupyter notebook reports
+# language PYTHON whatever its kernel, on the cloud and on the testserver alike.
 show_all() {
-    for name in $SOURCE_NOTEBOOKS; do
+    for name in $SOURCE_NOTEBOOKS $JUPYTER_NOTEBOOKS; do
         echo "--- $name"
         $CLI workspace get-status "$DIR/$name" | jq -c '{object_type, language}'
-        $CLI workspace export "$DIR/$name" | jq -Rs .
-    done
-    for name in $JUPYTER_NOTEBOOKS; do
-        echo "--- $name"
-        $CLI workspace get-status "$DIR/$name" | jq -c '{object_type}'
         $CLI workspace export "$DIR/$name" | jq -Rs .
     done
 }
@@ -40,11 +34,11 @@ trace $CLI workspace import-dir ./testdata/v2 "$DIR" --overwrite
 show_all
 
 title "export-dir reads every notebook back through the workspace filer"
-# The file extension comes from the reported language, which differs between the
-# cloud and the testserver for Jupyter notebooks (see above), so it is stripped.
+# export-dir names each file by the reported language, so every Jupyter notebook
+# comes back as .py.
 $CLI workspace export-dir "$DIR" "$TEST_TMP_DIR/export" > LOG.export-dir 2>&1
 for f in $(ls "$TEST_TMP_DIR/export" | sort); do
-    echo "--- ${f%.*}"
+    echo "--- $f"
     jq -Rs . < "$TEST_TMP_DIR/export/$f"
 done
 
