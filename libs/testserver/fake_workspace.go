@@ -230,6 +230,11 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
+	// multipartUploads are the open Files API multipart uploads, by session
+	// token (see files_multipart.go).
+	multipartUploads    map[string]*fakeMultipartUpload
+	nextMultipartUpload int
+
 	// dbfs is the DBFS namespace, created on first use (see dbfs.go).
 	dbfs *fakeDbfs
 
@@ -1369,7 +1374,7 @@ func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool
 		return resp
 	}
 	s.createVolumeParents(filePath)
-	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
+	return s.filesAPIImportLocked(filePath, body, overwrite)
 }
 
 // fileAtOrAbove reports whether a file or notebook is stored at dirPath or at one of
