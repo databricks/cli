@@ -20,7 +20,7 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	if err != nil {
 		return "", fmt.Errorf("failed to get current user: %w", err)
 	}
-	secretScopeName := fmt.Sprintf("%s-%s-ssh-tunnel-keys", me.UserName, sessionID)
+	secretScopeName := scopeName(me.UserName, sessionID)
 
 	// Do not create the scope if it already exists.
 	// We can instead filter out "resource already exists" errors from CreateScope,
@@ -47,6 +47,26 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 		return "", fmt.Errorf("failed to create secrets scope: %w", err)
 	}
 	return secretScopeName, nil
+}
+
+// CreateNewKeysSecretScope creates the scope for a session name that must be new, and fails if it
+// already exists. Unlike CreateKeysSecretScope it never adopts an existing scope, so a caller that
+// deletes the scope after a failure can't delete another session's keys.
+func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
+	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	if err != nil {
+		return "", fmt.Errorf("failed to get current user: %w", err)
+	}
+	name := scopeName(me.UserName, sessionID)
+	if err := client.Secrets.CreateScope(ctx, workspace.CreateScope{Scope: name}); err != nil {
+		return "", fmt.Errorf("failed to create secrets scope %s: %w", name, err)
+	}
+	return name, nil
+}
+
+// scopeName is the session's scope. The server derives the same name from its owner and session.
+func scopeName(userName, sessionID string) string {
+	return fmt.Sprintf("%s-%s-ssh-tunnel-keys", userName, sessionID)
 }
 
 // checkScopeBackend returns an error unless the existing scope is Databricks-backed. The ACL
