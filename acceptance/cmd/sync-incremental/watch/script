@@ -1,0 +1,128 @@
+# One long-running "sync --watch" process picks up every local change on its own,
+# unlike the sibling tests where each step is a separate sync run.
+touch LOG.watch
+$CLI sync src "$remote_dir" --watch --output json > LOG.watch 2> LOG.watch.stderr &
+watch_pid=$!
+
+# Runs before script.prepare's trap deletes the remote directory, so the watcher cannot
+# upload into it after the delete.
+stop_watch() {
+    # Empty once the process was reaped below, so a reused PID is never signalled.
+    if [ -n "$watch_pid" ]; then
+        kill "$watch_pid" 2> /dev/null || true
+        wait "$watch_pid" 2> /dev/null || true
+    fi
+}
+trap stop_watch EXIT
+
+# One deadline for all waits, inside the harness timeout (Timeout, TimeoutCloud), so a
+# stuck watcher fails the script while its traps can still stop it and clean up. Cloud
+# runs get minutes: the shared workspace may throttle uploads, and the SDK retries 429s
+# for up to 5 minutes.
+if [ -n "${CLOUD_ENV:-}" ]; then
+    deadline=$((SECONDS + 1200))
+else
+    deadline=$((SECONDS + 40))
+fi
+
+# Waits for the watch loop to report the given iteration as complete and prints the
+# files that iteration uploaded and deleted. Iterations without changes report nothing,
+# so the n-th reported iteration is the n-th change. fromjson? skips a line the
+# watcher is still writing.
+wait_for_sync() {
+    local iteration="$1" event
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        event=$(jq -cR --argjson seq "$iteration" 'fromjson? | select(.type == "complete" and .seq == $seq) | {put, delete}' LOG.watch | tr -d '\r')
+        if [ -n "$event" ]; then
+            echo "$event"
+            return 0
+        fi
+        if ! kill -0 "$watch_pid" 2> /dev/null; then
+            echo "sync --watch exited before iteration $iteration completed"
+            return 1
+        fi
+        sleep 0.5
+    done
+    echo "timed out waiting for iteration $iteration"
+    return 1
+}
+
+wait_for_exit() {
+    while [ "$SECONDS" -lt "$deadline" ]; do
+        kill -0 "$watch_pid" 2> /dev/null || return 0
+        sleep 0.5
+    done
+    echo "sync --watch is still running"
+    return 1
+}
+
+# Windows may briefly refuse to change a file another process (the watcher, an
+# indexer) has open.
+retry_fs() {
+    for _ in $(seq 20); do
+        "$@" 2> /dev/null && return 0
+        sleep 0.5
+    done
+    "$@"
+}
+
+# Each version of src/foo.txt gets a later mtime than the one before it: the watcher
+# only uploads a file whose mtime moved forward, and some filesystems store mtimes
+# with a coarse resolution. The file is replaced in one rename, so a poll never sees
+# it half-written.
+write_foo() {
+    printf '%s' "$2" > foo.txt.next
+    env -u MSYS_NO_PATHCONV setmtime.py "$1" foo.txt.next
+    retry_fs mv foo.txt.next src/foo.txt
+}
+
+# The golden comparison normalizes line endings, so the bytes are compared here too.
+remote_matches_local() {
+    remote_content foo.txt > foo.txt.remote
+    cmp foo.txt.remote src/foo.txt
+    rm foo.txt.remote
+}
+
+title "Initial sync of an empty directory"
+trace wait_for_sync 0
+trace remote_tree
+
+title "New file"
+write_foo "2026-01-01 00:00:00.0" ""
+trace wait_for_sync 1
+trace remote_tree
+trace remote_content foo.txt
+remote_matches_local
+trace snapshot_files
+trace snapshot_target
+
+title "Write to file"
+write_foo "2026-01-01 00:01:00.0" '{"statement": "Mi Gente"}'
+trace wait_for_sync 2
+trace remote_content foo.txt
+remote_matches_local
+trace snapshot_files
+
+title "Write again"
+write_foo "2026-01-01 00:02:00.0" '{"statement": "Young Dumb & Broke"}'
+trace wait_for_sync 3
+trace remote_content foo.txt
+remote_matches_local
+
+title "Delete"
+retry_fs rm src/foo.txt
+trace wait_for_sync 4
+trace remote_tree
+trace snapshot_files
+trace snapshot_target
+
+title "The loop runs until a poll fails: removing the source directory stops it"
+retry_fs rm -rf src
+wait_for_exit
+musterr wait "$watch_pid"
+watch_pid=
+# The error text after the prefix comes from the OS and differs on Windows.
+trace grep -o "Error: cannot list files" LOG.watch.stderr
+
+title "Every line the watcher wrote is one JSON event"
+trace jq -R 'fromjson | .type' LOG.watch | tr -d '\r' | sort | uniq -c | tr -s ' '

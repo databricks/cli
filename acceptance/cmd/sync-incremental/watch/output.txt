@@ -1,0 +1,66 @@
+
+=== Initial sync of an empty directory
+
+>>> wait_for_sync 0
+{"put":null,"delete":null}
+
+>>> remote_tree
+
+=== New file
+
+>>> wait_for_sync 1
+{"put":["foo.txt"],"delete":null}
+
+>>> remote_tree
+FILE foo.txt
+
+>>> remote_content foo.txt
+
+>>> snapshot_files
+foo.txt
+
+>>> snapshot_target
+[DATABRICKS_URL]
+/Users/[USERNAME]/sync-[UNIQUE_NAME]
+
+=== Write to file
+
+>>> wait_for_sync 2
+{"put":["foo.txt"],"delete":null}
+
+>>> remote_content foo.txt
+{"statement": "Mi Gente"}
+>>> snapshot_files
+foo.txt
+
+=== Write again
+
+>>> wait_for_sync 3
+{"put":["foo.txt"],"delete":null}
+
+>>> remote_content foo.txt
+{"statement": "Young Dumb & Broke"}
+=== Delete
+
+>>> wait_for_sync 4
+{"put":null,"delete":["foo.txt"]}
+
+>>> remote_tree
+
+>>> snapshot_files
+
+>>> snapshot_target
+[DATABRICKS_URL]
+/Users/[USERNAME]/sync-[UNIQUE_NAME]
+
+=== The loop runs until a poll fails: removing the source directory stops it
+
+>>> grep -o Error: cannot list files LOG.watch.stderr
+Error: cannot list files
+
+=== Every line the watcher wrote is one JSON event
+
+>>> jq -R fromjson | .type LOG.watch
+ 5 "complete"
+ 8 "progress"
+ 5 "start"
