@@ -241,7 +241,10 @@ all active runs submitted by the current user.
 Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
---all prompts for confirmation. Use --yes to skip the prompt.
+--all matches every active run of the user, including runs started from other
+terminals, scripts and agents. It lists the runs it matches and prompts for
+confirmation; use --yes to skip the prompt. To cancel only specific runs, pass
+their IDs.
 
 Usage:
   databricks air cancel [JOB_RUN_ID...] [flags]
