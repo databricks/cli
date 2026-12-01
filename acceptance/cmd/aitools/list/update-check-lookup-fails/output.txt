@@ -1,0 +1,13 @@
+
+=== A check cannot tell whether a newer release exists, so it checks nothing
+
+>>> musterr [CLI] aitools update --check --scope=global
+Warn: Could not resolve the latest skills release: HTTP 403 fetching latest skills release
+Error: nothing was checked: HTTP 403 fetching latest skills release
+
+=== The version shows no update line
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill)
+  Last updated: [DATE]

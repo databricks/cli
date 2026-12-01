@@ -934,9 +934,10 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 		{name: "one of two plugins failed", results: []installer.PluginUpdate{{Agent: "Claude Code", Version: "0.2.7"}, codexFailed}, want: "FINISHED:SUCCESS:"},
 		{name: "plugin failed, file skills reconciled", skills: map[string]string{"databricks": "0.2.6"}, results: []installer.PluginUpdate{codexFailed}, want: "FINISHED:SUCCESS:"},
 		{name: "plugin failed, raw skills migrated", results: []installer.PluginUpdate{codexFailed}, migrate: true, want: "FINISHED:SUCCESS:"},
-		{name: "skills ref lookup failed", refErr: fmt.Errorf("resolve latest skills release: %w", context.DeadlineExceeded), want: "FINISHED:FAILURE:TIMEOUT"},
+		// The plugins still update from the agent's marketplace when the latest release is unknown.
+		{name: "latest release unknown, plugins updated", results: []installer.PluginUpdate{{Agent: "Claude Code"}}, refErr: context.DeadlineExceeded, want: "FINISHED:SUCCESS:"},
 		{name: "check, plugins checked", check: true, want: "FINISHED:SUCCESS:"},
-		{name: "check, skills ref lookup failed", check: true, refErr: fmt.Errorf("resolve latest skills release: %w", context.DeadlineExceeded), want: "FINISHED:FAILURE:TIMEOUT"},
+		{name: "check, latest release unknown, plugins checked", check: true, refErr: context.DeadlineExceeded, want: "FINISHED:SUCCESS:"},
 		{name: "check, skills manifest fetch failed", skills: map[string]string{"databricks": "0.2.6"}, noPlugins: true, check: true, checkErr: fmt.Errorf("fetch manifest: %w", context.DeadlineExceeded), want: "FINISHED:FAILURE:TIMEOUT"},
 		{name: "check, skills manifest fetch failed, plugins checked", skills: map[string]string{"databricks": "0.2.6"}, check: true, checkErr: fmt.Errorf("fetch manifest: %w", context.DeadlineExceeded), want: "FINISHED:SUCCESS:"},
 	}
@@ -949,11 +950,12 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 				require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: 2, Release: "v0.2.6", Skills: tc.skills}))
 			}
 			resetUpdatePluginSeams(t)
-			origRef, origUpdateSkills := updateGetSkillsRefFn, updateSkillsFn
-			t.Cleanup(func() { updateGetSkillsRefFn, updateSkillsFn = origRef, origUpdateSkills })
+			origRef, origUpdateSkills := updateResolveReleaseFn, updateSkillsFn
+			t.Cleanup(func() { updateResolveReleaseFn, updateSkillsFn = origRef, origUpdateSkills })
 
-			updateGetSkillsRefFn = func(context.Context) (string, bool, error) {
-				return "v0.2.7", true, tc.refErr
+			// A failed lookup of the latest release resolves the fallback release.
+			updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+				return installer.Release{Ref: "v0.2.7", Pinned: tc.refErr == nil, LookupErr: tc.refErr}, nil
 			}
 			updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
 				assert.False(t, tc.check, "--check must not update plugins")
