@@ -5,6 +5,10 @@ resources:
   jobs:
     my_job:
       name: test-job-$UNIQUE_NAME
+      description: |
+        line one
+        SPACE_ONLY_LINE
+        line three
       job_clusters:
         - job_cluster_key: main
           new_cluster:
