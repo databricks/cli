@@ -1,0 +1,34 @@
+# How a JSON response body is rendered.
+
+title "Empty response body renders null"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/empty
+
+title "A trailing newline in the body does not add a blank line"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/trailing
+
+title "JSON object"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo
+
+title "JSON object with -o text"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo -o text
+
+title "JSON array"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/array
+
+title "JSON string"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/string
+
+title "JSON number"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/number
+
+title "JSON null"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/null
+
+title "201 with a body"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/created
+
+title "204 without a body renders null"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/nocontent
+
+title "JSON body with a text/plain content type is rendered"
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/json-as-text
