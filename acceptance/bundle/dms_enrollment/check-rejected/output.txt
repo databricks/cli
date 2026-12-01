@@ -33,3 +33,17 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
     "features": "record_history_auto"
   }
 }
+{
+  "method": "GET",
+  "path": "/api/2.0/bundle/enrollments:check",
+  "q": {
+    "features": "record_history_auto"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/bundle/enrollments:check",
+  "q": {
+    "features": "record_history_auto"
+  }
+}
