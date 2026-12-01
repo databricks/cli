@@ -382,3 +382,35 @@ func TestUnlockAllowsLockFileNotExist(t *testing.T) {
 	require.NoError(t, locker.Unlock(ctx, AllowLockFileNotExist))
 	assert.False(t, locker.Active)
 }
+
+// The stored lock carries the holder's own state, and after Unlock a locker that was refused takes
+// the lock with its state. The refusal's message is pinned by acceptance/bundle/deploy/lock.
+func TestLockIsExclusiveUntilUnlocked(t *testing.T) {
+	ctx := t.Context()
+	local, err := filer.NewLocalClient(t.TempDir())
+	require.NoError(t, err)
+	holder := newTestLocker(t, local)
+	other := newTestLocker(t, local)
+
+	require.NoError(t, holder.Lock(ctx, false))
+	assert.True(t, holder.Active)
+	state, err := holder.GetActiveLockState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, holder.State.ID, state.ID)
+	assert.True(t, holder.State.AcquisitionTime.Equal(state.AcquisitionTime))
+
+	require.Error(t, other.Lock(ctx, false))
+	assert.False(t, other.Active)
+
+	require.NoError(t, holder.Unlock(ctx))
+	assert.False(t, holder.Active)
+	_, err = holder.GetActiveLockState(ctx)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+
+	require.NoError(t, other.Lock(ctx, false))
+	assert.True(t, other.Active)
+	state, err = other.GetActiveLockState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, other.State.ID, state.ID)
+	assert.True(t, other.State.AcquisitionTime.Equal(state.AcquisitionTime))
+}
