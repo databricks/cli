@@ -603,6 +603,55 @@ func TestInstallSkillsForAgentsKeepsHandPlacedSkillsForEveryAgent(t *testing.T) 
 	assert.Nil(t, state)
 }
 
+// KeepModified keeps a recorded skill whose files the user edited: it is not
+// fetched again, its file records stay, and an agent that lacks it gets the
+// edited files. A skill without edits is installed for that agent as without
+// KeepModified.
+func TestInstallSkillsForAgentsKeepsModifiedSkills(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	agentIn := func(dir string) *agents.Agent {
+		require.NoError(t, os.MkdirAll(filepath.Join(tmp, dir), 0o755))
+		return &agents.Agent{
+			Name:        dir,
+			DisplayName: dir,
+			ConfigDir:   func(context.Context) (string, error) { return filepath.Join(tmp, dir), nil },
+		}
+	}
+	first, second, later := testAgent(tmp), agentIn(".second-agent"), agentIn(".later-agent")
+	src := &mockManifestSource{manifest: testManifest()}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	// An earlier install gave the skills to two agents, as links.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, second}, InstallOptions{}))
+	if fi, err := os.Lstat(filepath.Join(tmp, ".test-agent", "skills", "databricks-sql")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Skip("cannot create symlinks")
+	}
+	edited := filepath.Join(globalDir, "databricks-sql", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+	before, err := LoadState(globalDir)
+	require.NoError(t, err)
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, second, later}, InstallOptions{KeepModified: true}))
+
+	assertFileContent := func(path, want string) {
+		t.Helper()
+		got, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got), path)
+	}
+	assertFileContent(edited, "my edits")
+	laterSkills := filepath.Join(tmp, ".later-agent", "skills")
+	assertFileContent(filepath.Join(laterSkills, "databricks-sql", "SKILL.md"), "my edits")
+	assertFileContent(filepath.Join(laterSkills, "databricks-jobs", "SKILL.md"), "# databricks-jobs/SKILL.md")
+	after, err := LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, before.Files["databricks-sql/SKILL.md"], after.Files["databricks-sql/SKILL.md"])
+	assert.Equal(t, before.Skills, after.Skills)
+}
+
 // writeFiles writes files, keyed by their path relative to dir, under dir.
 func writeFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()

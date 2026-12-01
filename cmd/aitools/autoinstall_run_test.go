@@ -696,6 +696,58 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Consented: true, ID: "treatment-machine"}, state)
 }
 
+// The later run, one without the question, that finishes an install stopped
+// after the skills keeps a skill the user edited since: Pi, set up after the
+// install stopped, gets the edited skill, and Claude Code still gets its
+// plugin.
+func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T) {
+	home, pluginInstalls := claudeAndCursorHome(t)
+	// Kiro gets the skills with Cursor, so both link to the global directory.
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".kiro"), 0o755))
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	var interrupt context.CancelFunc
+	calls := 0
+	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
+		calls++
+		if calls == 1 {
+			// The gate lookup.
+			return ctx, func() os.Signal { return nil }
+		}
+		ctx, interrupt = context.WithCancel(ctx)
+		return ctx, func() os.Signal { return os.Interrupt }
+	}
+	installPlugin := installPluginForAgentFn
+	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		// Ctrl+C arrives while the agent CLI runs.
+		interrupt()
+		return installPlugin(ctx, a, scope, ref)
+	}
+	ctx, _, _ := loginContext(t, strings.NewReader(""), loginTerminal{})
+	sig, _, state := runAutoInstallAfterLogin(t, afterYes(ctx))
+	require.Equal(t, os.Interrupt, sig)
+	require.True(t, state.InstallingPlugins)
+	if fi, err := os.Lstat(filepath.Join(home, ".cursor", "skills", "databricks-test")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Skip("cannot create symlinks")
+	}
+
+	edited := filepath.Join(home, ".databricks", "aitools", "skills", "databricks-test", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".pi", "agent"), 0o755))
+	notifyInterrupt = origNotify
+	installPluginForAgentFn = installPlugin
+	outcomes, state := runAutoInstallAt(t, 5*time.Minute)
+
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	assert.Equal(t, 2, *pluginInstalls)
+	for _, path := range []string{edited, filepath.Join(home, ".pi", "agent", "skills", "databricks-test", "SKILL.md")} {
+		content, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, "my edits", string(content), path)
+	}
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Consented: true, ID: "treatment-machine"}, state)
+}
+
 // On Unix a signal caught while the agent CLI runs ends the CLI before the
 // install returns (see process.BackgroundInGroup). The state it ends with,
 // after Cursor's skills wrote install state, still has the digest of that
@@ -1065,6 +1117,7 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 	prevWindow := typedAheadWindow
 	t.Cleanup(func() { typedAheadWindow = prevWindow })
 	typedAheadWindow = 0
+	setAgentCLIsStoppable(t, true)
 
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	if state == "" {

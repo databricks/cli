@@ -143,6 +143,13 @@ type InstallOptions struct {
 	// a later update, which reinstalls only skills whose version changed,
 	// would never give them to it.
 	KeepHandPlacedSkills bool
+	// KeepModified keeps a skill the install state records when its files
+	// are not exactly the ones the CLI recorded (see UpdateOptions.KeepModified):
+	// it is not fetched again and stays at its recorded version, and a target
+	// agent that lacks it gets the files that are there. An install that
+	// finishes an earlier one that did not finish sets it: the user may have
+	// edited the skills that install wrote.
+	KeepModified bool
 }
 
 func fetchSkillFile(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) {
@@ -364,15 +371,26 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 	// (already-installed) skills keep their existing records via the merge below.
 	fileRecords := map[string]FileRecord{}
 	var refetched []string
+	var kept []string
 	failures := map[*agents.Agent]*AgentSkillsFailure{}
 
 	for _, name := range skillNames {
 		meta := targetSkills[name]
 
-		sp.Update("Installing " + name + "...")
-		records, failed, err := installSkillForAgents(ctx, name, meta, targetAgents, params)
-		if err != nil {
-			return err
+		var records map[string]FileRecord
+		var failed map[*agents.Agent]error
+		if opts.KeepModified && keepsModifiedSkill(ctx, state, name, params) {
+			log.Warnf(ctx, "Warning: keeping %q at %s: its installed files were modified.", name, state.Skills[name])
+			failed = exposeSkill(ctx, name, agentsWithoutSkill(ctx, name, targetAgents, params), params, useSymlinksFor(params.scope, targetAgents))
+			kept = append(kept, name)
+		} else {
+			sp.Update("Installing " + name + "...")
+			records, failed, err = installSkillForAgents(ctx, name, meta, targetAgents, params)
+			if err != nil {
+				return err
+			}
+			maps.Copy(fileRecords, records)
+			refetched = append(refetched, name)
 		}
 		for a, agentErr := range failed {
 			f := failures[a]
@@ -382,8 +400,6 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 			}
 			f.Skills++
 		}
-		maps.Copy(fileRecords, records)
-		refetched = append(refetched, name)
 	}
 
 	// Save state. Merge into existing state (loaded above) so skills from
@@ -423,6 +439,10 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		slices.Sort(state.SkillsOnlyAgents)
 	}
 	for name, meta := range targetSkills {
+		// A kept skill keeps its recorded version and files.
+		if slices.Contains(kept, name) {
+			continue
+		}
 		state.Skills[name] = meta.Version
 		state.RepoDirs[name] = meta.RepoDir
 	}
@@ -646,10 +666,50 @@ func installSkillForAgents(ctx context.Context, skillName string, meta SkillMeta
 	if err != nil {
 		return nil, nil, err
 	}
-	failed = map[*agents.Agent]error{}
+	return records, exposeSkill(ctx, skillName, detectedAgents, params, useSymlinksFor(params.scope, detectedAgents)), nil
+}
 
-	// For project scope, always symlink. For global, symlink when multiple agents.
-	useSymlinks := params.scope == ScopeProject || len(detectedAgents) > 1
+// useSymlinksFor reports whether a skill installed for targetAgents is
+// exposed to them by a symlink to the canonical directory instead of a copy:
+// always for project scope, and for global scope when there are several.
+func useSymlinksFor(scope string, targetAgents []*agents.Agent) bool {
+	return scope == ScopeProject || len(targetAgents) > 1
+}
+
+// keepsModifiedSkill reports whether the install keeps skillName, which state
+// records, as it is (see InstallOptions.KeepModified): its canonical directory
+// exists, and it or an agent's copy is not exactly what the CLI recorded.
+func keepsModifiedSkill(ctx context.Context, state *InstallState, skillName string, params installParams) bool {
+	if state == nil {
+		return false
+	}
+	if _, ok := state.Skills[skillName]; !ok {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(params.baseDir, skillName)); err != nil {
+		return false
+	}
+	return !skillPrunable(ctx, params.baseDir, skillName, params.scope, params.cwd, state)
+}
+
+// agentsWithoutSkill returns the target agents whose skills directory has no
+// skillName.
+func agentsWithoutSkill(ctx context.Context, skillName string, targetAgents []*agents.Agent, params installParams) []*agents.Agent {
+	var missing []*agents.Agent
+	for _, agent := range targetAgents {
+		if !allAgentsHaveSkill(ctx, skillName, []*agents.Agent{agent}, params.scope, params.cwd) {
+			missing = append(missing, agent)
+		}
+	}
+	return missing
+}
+
+// exposeSkill exposes the skill in the canonical directory to each agent, by a
+// symlink or a copy. An agent that cannot get it is logged and returned with
+// its error; the other agents still get the skill.
+func exposeSkill(ctx context.Context, skillName string, detectedAgents []*agents.Agent, params installParams, useSymlinks bool) map[*agents.Agent]error {
+	canonicalDir := filepath.Join(params.baseDir, skillName)
+	failed := map[*agents.Agent]error{}
 
 	for _, agent := range detectedAgents {
 		agentSkillDir, err := agentSkillsDirForScope(ctx, agent, params.scope, params.cwd)
@@ -696,7 +756,7 @@ func installSkillForAgents(ctx context.Context, skillName string, meta SkillMeta
 		}
 	}
 
-	return records, failed, nil
+	return failed
 }
 
 // agentSkillsDirForScope returns the agent's skills directory for the given scope.

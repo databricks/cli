@@ -27,7 +27,17 @@ func autoInstallHome(t *testing.T) string {
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".cursor"), 0o755))
 	fakeBinsOnPath(t, "claude")
+	setAgentCLIsStoppable(t, true)
 	return tmp
+}
+
+// setAgentCLIsStoppable sets agentCLIsStoppable for the test, so that a test
+// runs the same on every platform.
+func setAgentCLIsStoppable(t *testing.T, v bool) {
+	t.Helper()
+	orig := agentCLIsStoppable
+	t.Cleanup(func() { agentCLIsStoppable = orig })
+	agentCLIsStoppable = v
 }
 
 func planAgentNames(plan []agentPlanItem) []string {
@@ -78,6 +88,22 @@ func TestPlanToolsInstallsPluginsOnlyAfterAYes(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, tools.existing)
 		assert.Empty(t, tools.skip)
+	}
+}
+
+// Where stopping an agent CLI leaves its descendants running (Windows), no
+// first install runs an agent CLI: not the one after a yes, nor a later run
+// that finishes it.
+func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
+	autoInstallHome(t)
+	setAgentCLIsStoppable(t, false)
+
+	for _, prior := range []autoinstall.State{{}, {Installing: true, InstallingPlugins: true}} {
+		tools, err := planTools(t.Context(), prior, true)
+		require.NoError(t, err)
+		assert.False(t, tools.plugins)
+		assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
+		assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
 	}
 }
 
@@ -436,8 +462,8 @@ func TestSkipsAutoInstall(t *testing.T) {
 	}
 }
 
-// The update of auto-install runs no agent CLI: it leaves the recorded
-// plugins as they are. A refusal of the raw skills is returned, which
+// The update of auto-install runs no agent CLI and looks up no release: it
+// leaves the recorded plugins as they are. A refusal of the raw skills is returned, which
 // auto-install reports as kept.
 func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
 	autoInstallHome(t)
@@ -452,6 +478,13 @@ func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
 	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
 		t.Error("unexpected plugin update")
 		return nil, nil
+	}
+	// Without a plugin to update, the release lookup is not needed.
+	origResolve := updateResolveReleaseFn
+	t.Cleanup(func() { updateResolveReleaseFn = origResolve })
+	updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+		t.Error("unexpected release lookup")
+		return installer.Release{}, nil
 	}
 	origUpdateSkills := updateSkillsFn
 	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })

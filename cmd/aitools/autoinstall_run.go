@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -111,7 +112,8 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 // limit, and showing what it does on stderr. A run that installs nothing then
 // says so on stderr. A later run that finishes that install, when it did not
 // finish, also installs the plugins without a time limit, but quietly. Every
-// other run stays within installTimeout and runs no agent CLI.
+// other run stays within installTimeout and runs no agent CLI. On Windows no
+// run installs the plugins (see agentCLIsStoppable).
 //
 // It returns the signal that stopped it, if one did: Ctrl+C, a request to
 // terminate or the terminal closing during the gate lookup or during an
@@ -613,7 +615,8 @@ func (t toolsPlan) fresh() bool {
 // With plugins, the first install is what `databricks aitools install
 // --scope=global` runs without prompts: an agent that has a plugin gets it
 // through its own CLI. That is the install after a yes at login, and a later
-// run that finishes it, which have no time limit. Without plugins it is what `databricks aitools install
+// run that finishes it, which have no time limit, except on Windows (see
+// agentCLIsStoppable). Without plugins it is what `databricks aitools install
 // --scope=global --skills-only` runs, except that it does not record the
 // choice of skill files over the plugin: an agent that has the plugin keeps it
 // and gets no skill files next to it, and every other agent gets skill files.
@@ -656,6 +659,9 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	}
 	if unfinished && prior.InstallingPlugins {
 		plugins = true
+	}
+	if !agentCLIsStoppable {
+		plugins = false
 	}
 	if existing != nil && !unfinished {
 		return toolsPlan{globalDir: globalDir, existing: existing}, nil
@@ -717,6 +723,14 @@ func (t toolsPlan) newAgents() []string {
 	return names
 }
 
+// agentCLIsStoppable reports whether stopping an agent CLI stops its
+// descendants too. On Windows it stops only the CLI (see
+// process.WithProcessGroup): a descendant left running when the timeout of
+// an agent command or a signal stopped the CLI could still be installing
+// after the run released the lock. So auto-install there runs no agent CLI,
+// even after a yes at login: its first install is the one without plugins.
+var agentCLIsStoppable = runtime.GOOS != "windows"
+
 // install carries out the plan.
 func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	if t.skip != "" {
@@ -731,12 +745,17 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// the global directory was put there by the user or another tool, and the
 	// install would move it to a temporary directory. The unfinished-install
 	// marker does not make it ours: the user may have added it after the
-	// install stopped.
-	opts := installer.InstallOptions{Scope: installer.ScopeGlobal, KeepHandPlacedSkills: true}
+	// install stopped. A run that finishes an install that did not finish
+	// keeps the skills it wrote whose files the user modified since, and
+	// gives them as they are to an agent that did not get them.
+	opts := installer.InstallOptions{Scope: installer.ScopeGlobal, KeepHandPlacedSkills: true, KeepModified: true}
 	// On Unix a signal caught while an agent CLI runs ends the CLI before
 	// executePlan returns (see process.BackgroundInGroup), so the caller never
 	// saves the digest of the install state the skills wrote. It is saved
-	// before the first agent CLI runs instead.
+	// before the first agent CLI runs instead. The CLI then also ends before
+	// it reports the install and the auto-install outcome: those events of
+	// the attempt are lost. The attempt is counted already (see attempt), and
+	// the run that finishes the install reports its own outcome.
 	beforePlugins := func() { saveInstallStateDigest(ctx, t.globalDir) }
 	outcomes, err := executePlan(ctx, &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, !t.plugins, beforePlugins)
 	topErr := topLevelFailure(err)

@@ -357,6 +357,69 @@ func TestUpdateDoesNotMigratePluginAgentWithoutManagedRawSkills(t *testing.T) {
 	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCursor}, rawUpdateAgents)
 }
 
+// An agent that has the plugin, which no install recorded, and no skill files
+// of ours gets none from update: they would show every skill twice. One with
+// skill files of ours keeps them up to date.
+func TestUpdateLeavesOutPluginAgentsWithoutManagedRawSkills(t *testing.T) {
+	noTelemetryAuth(t)
+	setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	// No agent CLI on PATH, so the agent's skill files are not migrated to
+	// the plugin.
+	fakeBinsOnPath(t)
+	resetUpdatePluginSeams(t)
+	stubPluginAlreadyInstalled(t, true)
+
+	var rawUpdateAgents []string
+	origUpdateSkills := updateSkillsFn
+	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
+	updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, targetAgents []*agents.Agent, _ installer.UpdateOptions) (*installer.UpdateResult, error) {
+		for _, a := range targetAgents {
+			rawUpdateAgents = append(rawUpdateAgents, a.Name)
+		}
+		return &installer.UpdateResult{}, nil
+	}
+	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
+		return nil, nil
+	}
+	updateInstallPluginForAgentFn = func(context.Context, *agents.Agent, string, string) (installer.PluginRecord, error) {
+		require.Fail(t, "must not migrate without the agent's CLI")
+		return installer.PluginRecord{}, nil
+	}
+	updateCleanupLegacyFn = func(context.Context, *agents.Agent, string) error {
+		require.Fail(t, "must not clean up skill files the agent does not have")
+		return nil
+	}
+	managedRawSkills := false
+	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) {
+		return managedRawSkills, nil
+	}
+
+	ctx := cmdio.MockDiscard(t.Context())
+	dir, err := installer.GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.5",
+		Skills:        map[string]string{"databricks": "0.2.5"},
+	}))
+	update := func() {
+		t.Helper()
+		rawUpdateAgents = nil
+		cmd := NewUpdateCmd()
+		cmd.SetContext(ctx)
+		cmd.SetArgs([]string{"--scope", "global"})
+		require.NoError(t, cmd.Execute())
+	}
+
+	update()
+	assert.Equal(t, []string{agents.NameCursor}, rawUpdateAgents)
+
+	managedRawSkills = true
+	update()
+	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCursor}, rawUpdateAgents)
+}
+
 // Raw skills the user chose with install --skills-only stay raw skills: update
 // neither plans nor runs their migration to the plugin, and refreshes them.
 func TestUpdateKeepsSkillsOnlyAgentsOnRawSkills(t *testing.T) {

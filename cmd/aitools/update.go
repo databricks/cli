@@ -130,8 +130,13 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	// latest release cannot be resolved, the plugins still update from the
 	// agent's marketplace and keep the version their records hold. refErr is
 	// set only when no release can be named at all; plugin updates are then
-	// skipped and the skills are still reconciled.
-	rel, refErr := updateResolveReleaseFn(ctx)
+	// skipped and the skills are still reconciled. The update of auto-install
+	// updates no plugin and migrates none, so it needs no release.
+	var rel installer.Release
+	var refErr error
+	if !f.keepModified {
+		rel, refErr = updateResolveReleaseFn(ctx)
+	}
 	ref := rel.Ref
 	if rel.LookupErr != nil {
 		log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
@@ -189,7 +194,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 		// Without a ref the recorded plugins are skipped (with --check,
 		// not checked).
-		if refErr != nil && !f.keepModified && state != nil && hasKnownPluginRecord(state) {
+		if refErr != nil && state != nil && hasKnownPluginRecord(state) {
 			firstAttemptErr = cmp.Or(firstAttemptErr, refErr)
 			firstErr = cmp.Or(firstErr, refErr)
 		}
@@ -254,15 +259,11 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			fileAgents, manifestPlugins := excludePluginAgents(ctx, scope, targetAgents, state)
 			// The first install of auto-install gives no skill files to an
 			// agent that has the plugin, and records no plugin for it (see
-			// planTools), so its update leaves such an agent out too, unless
+			// planTools), so an update leaves such an agent out too, unless
 			// the agent already has skill files of ours.
-			if f.keepModified {
-				var kept []*agents.Agent
-				fileAgents, kept, err = excludeUnrecordedPluginAgents(ctx, scope, fileAgents)
-				if err != nil {
-					return err
-				}
-				manifestPlugins = append(manifestPlugins, kept...)
+			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, scope, fileAgents)
+			if err != nil {
+				return err
 			}
 			// Raw skills an earlier install gave an agent that now has the
 			// plugin would show every skill twice, so remove them as
@@ -281,7 +282,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			// fail the update with "no agents support project-scoped skills".
 			// Without install state the reconcile still runs, for the
 			// "no skills or plugins installed" and legacy-install guidance.
-			if state != nil && len(manifestPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
+			if state != nil && len(manifestPlugins)+len(keptPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
 				return scope != installer.ScopeProject || a.SupportsProjectSkills
 			}) {
 				continue
@@ -481,8 +482,8 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 
 // excludeUnrecordedPluginAgents splits off the agents that have the plugin in
 // this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
-// the update of auto-install writes no skill files next to a plugin. kept
-// lists the agents split off.
+// an update writes no skill files next to a plugin. An agent with skill files
+// of ours keeps them up to date. kept lists the agents split off.
 func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent) (rest, kept []*agents.Agent, err error) {
 	rest = make([]*agents.Agent, 0, len(fileAgents))
 	for _, a := range fileAgents {
