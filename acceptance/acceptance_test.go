@@ -533,14 +533,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile("dbapi[0-9a-f]+"), New: "[DATABRICKS_TOKEN]"})
 
-	// On DBR the SDK appends runtime/<version> to the user agent, and telemetry reports
-	// dbr_version, pretty or JSON-escaped in protoLogs; it is never the last field (execution_time_ms
-	// is never omitted), so it always has a trailing comma.
 	if v := os.Getenv("DATABRICKS_RUNTIME_VERSION"); v != "" {
-		repls.Repls = append(repls.Repls,
-			testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""},
-			testdiff.Replacement{Old: regexp.MustCompile(`(\n\s*)?\\?"dbr_version\\?": ?\\?"` + regexp.QuoteMeta(v) + `\\?",`), New: ""},
-		)
+		repls.Repls = append(repls.Repls, dbrReplacements(v)...)
 	}
 
 	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
