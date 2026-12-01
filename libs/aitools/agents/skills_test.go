@@ -251,18 +251,61 @@ func TestHasDatabricksToolingInstalledRecordedPlugins(t *testing.T) {
 		recorded   []string
 		want       bool
 	}{
-		{name: "codex plugin in its config, copilot plugin recorded but absent from its home", agentDirs: []string{".codex", ".copilot"}, codexPlugin: true, recorded: []string{NameCopilot}, want: false},
-		{name: "codex plugin in its config, copilot config unreadable and plugin recorded", agentDirs: []string{".codex", ".copilot"}, codexPlugin: true, unreadable: []string{NameCopilot}, recorded: []string{NameCopilot}, want: true},
+		{
+			name:        "codex plugin in its config, copilot plugin recorded but absent from its home",
+			agentDirs:   []string{".codex", ".copilot"},
+			codexPlugin: true,
+			recorded:    []string{NameCopilot},
+			want:        false,
+		},
+		{
+			name:        "codex plugin in its config, copilot config unreadable and plugin recorded",
+			agentDirs:   []string{".codex", ".copilot"},
+			codexPlugin: true,
+			unreadable:  []string{NameCopilot},
+			recorded:    []string{NameCopilot},
+			want:        true,
+		},
 		{name: "codex plugin in its config, nothing for copilot", agentDirs: []string{".codex", ".copilot"}, codexPlugin: true, want: false},
-		{name: "codex and copilot plugins recorded but absent from their homes", agentDirs: []string{".codex", ".copilot"}, recorded: []string{NameCodex, NameCopilot}, want: false},
-		{name: "codex and copilot configs unreadable and plugins recorded", agentDirs: []string{".codex", ".copilot"}, unreadable: []string{NameCodex, NameCopilot}, recorded: []string{NameCodex, NameCopilot}, want: true},
-		{name: "codex and copilot configs unreadable, only codex recorded", agentDirs: []string{".codex", ".copilot"}, unreadable: []string{NameCodex, NameCopilot}, recorded: []string{NameCodex}, want: false},
+		{
+			name:      "codex and copilot plugins recorded but absent from their homes",
+			agentDirs: []string{".codex", ".copilot"},
+			recorded:  []string{NameCodex, NameCopilot},
+			want:      false,
+		},
+		{
+			name:       "codex and copilot configs unreadable and plugins recorded",
+			agentDirs:  []string{".codex", ".copilot"},
+			unreadable: []string{NameCodex, NameCopilot},
+			recorded:   []string{NameCodex, NameCopilot},
+			want:       true,
+		},
+		{
+			name:       "codex and copilot configs unreadable, only codex recorded",
+			agentDirs:  []string{".codex", ".copilot"},
+			unreadable: []string{NameCodex, NameCopilot},
+			recorded:   []string{NameCodex},
+			want:       false,
+		},
 		{name: "only the codex plugin recorded", agentDirs: []string{".codex", ".copilot"}, recorded: []string{NameCodex}, want: false},
 		{name: "nothing recorded", agentDirs: []string{".codex", ".copilot"}, want: false},
 		{name: "codex plugin recorded, cursor without tooling", agentDirs: []string{".codex", ".cursor"}, recorded: []string{NameCodex}, want: false},
 		{name: "a claude code record without its manifest", agentDirs: []string{".claude"}, recorded: []string{NameClaudeCode}, want: false},
-		{name: "claude code plugin in its manifest, codex plugin recorded but absent from its home", agentDirs: []string{".claude", ".codex"}, claudePlugin: true, recorded: []string{NameCodex}, want: false},
-		{name: "claude code plugin in its manifest, codex config unreadable and plugin recorded", agentDirs: []string{".claude", ".codex"}, claudePlugin: true, unreadable: []string{NameCodex}, recorded: []string{NameCodex}, want: true},
+		{
+			name:         "claude code plugin in its manifest, codex plugin recorded but absent from its home",
+			agentDirs:    []string{".claude", ".codex"},
+			claudePlugin: true,
+			recorded:     []string{NameCodex},
+			want:         false,
+		},
+		{
+			name:         "claude code plugin in its manifest, codex config unreadable and plugin recorded",
+			agentDirs:    []string{".claude", ".codex"},
+			claudePlugin: true,
+			unreadable:   []string{NameCodex},
+			recorded:     []string{NameCodex},
+			want:         true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()

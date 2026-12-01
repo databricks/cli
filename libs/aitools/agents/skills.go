@@ -31,9 +31,8 @@ const (
 // plugin installed for another project does not load for the app being
 // created. For Codex and Copilot it is the plugin their own config records
 // (see Agent.DatabricksPluginConfigured), installed for the user and so for
-// every project. The CLI install state is machine-wide, not tied to the
-// agent's home, so it counts only when that config cannot be read (see
-// Agent.DatabricksTooling).
+// every project. The CLI install state counts only when that config cannot be
+// read (see Agent.DatabricksTooling).
 // installedPlugins is a parameter because this package cannot import the
 // installer; callers pass installer.InstalledPluginAgents. It is called only
 // once a detected agent has no plugin manifest reader, no plugin in its
