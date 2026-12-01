@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/cmdio"
@@ -601,6 +602,121 @@ func TestInstallSkillsForAgentsKeepsHandPlacedSkillsForEveryAgent(t *testing.T) 
 	state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
 	require.NoError(t, err)
 	assert.Nil(t, state)
+}
+
+// KeepModified keeps a recorded skill whose files the user edited: it is not
+// fetched again, its file records stay, and an agent that lacks it gets the
+// edited files. A skill without edits is installed for that agent as without
+// KeepModified.
+func TestInstallSkillsForAgentsKeepsModifiedSkills(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	agentIn := func(dir string) *agents.Agent {
+		require.NoError(t, os.MkdirAll(filepath.Join(tmp, dir), 0o755))
+		return &agents.Agent{
+			Name:        dir,
+			DisplayName: dir,
+			ConfigDir:   func(context.Context) (string, error) { return filepath.Join(tmp, dir), nil },
+		}
+	}
+	first, second, later := testAgent(tmp), agentIn(".second-agent"), agentIn(".later-agent")
+	src := &mockManifestSource{manifest: testManifest()}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	// An earlier install gave the skills to two agents, as links.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, second}, InstallOptions{}))
+	if fi, err := os.Lstat(filepath.Join(tmp, ".test-agent", "skills", "databricks-sql")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Skip("cannot create symlinks")
+	}
+	edited := filepath.Join(globalDir, "databricks-sql", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+	before, err := LoadState(globalDir)
+	require.NoError(t, err)
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, second, later}, InstallOptions{KeepModified: true}))
+
+	testutil.AssertFileContents(t, edited, "my edits")
+	laterSkills := filepath.Join(tmp, ".later-agent", "skills")
+	testutil.AssertFileContents(t, filepath.Join(laterSkills, "databricks-sql", "SKILL.md"), "my edits")
+	testutil.AssertFileContents(t, filepath.Join(laterSkills, "databricks-jobs", "SKILL.md"), "# databricks-jobs/SKILL.md")
+	after, err := LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, before.Files["databricks-sql/SKILL.md"], after.Files["databricks-sql/SKILL.md"])
+	assert.Equal(t, before.Skills, after.Skills)
+}
+
+// A copy that differs from the global directory only because the user edited
+// the skill is kept, not refused as hand-placed, when KeepModified keeps the
+// skill: a later agent still gets it.
+func TestInstallSkillsForAgentsKeepsModifiedSkillsNextToACopy(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".later-agent"), 0o755))
+	first := testAgent(tmp)
+	later := &agents.Agent{
+		Name:        "later-agent",
+		DisplayName: "Later Agent",
+		ConfigDir:   func(context.Context) (string, error) { return filepath.Join(tmp, ".later-agent"), nil },
+	}
+	src := &mockManifestSource{manifest: testManifest()}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	// An earlier install gave the skills to one agent, which gets copies.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first}, InstallOptions{}))
+	firstCopy := filepath.Join(tmp, ".test-agent", "skills", "databricks-sql", "SKILL.md")
+	original, err := os.ReadFile(firstCopy)
+	require.NoError(t, err)
+	edited := filepath.Join(globalDir, "databricks-sql", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, later}, InstallOptions{KeepModified: true, KeepHandPlacedSkills: true}))
+
+	testutil.AssertFileContents(t, edited, "my edits")
+	testutil.AssertFileContents(t, firstCopy, string(original))
+	testutil.AssertFileContents(t, filepath.Join(tmp, ".later-agent", "skills", "databricks-sql", "SKILL.md"), "my edits")
+}
+
+func TestInstallSkillsForAgentsKeepsAHandPlacedLinkOfARecordedSkill(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	// The later agent is a registry agent: its entry is what makes the
+	// recorded skill count as modified (see skillPrunable).
+	var later *agents.Agent
+	for _, a := range agents.Registry {
+		if a.Name == agents.NamePi {
+			later = a
+		}
+	}
+	require.NotNil(t, later)
+	first := testAgent(tmp)
+	src := &mockManifestSource{manifest: testManifest()}
+
+	// An earlier install gave the skills to one agent and recorded them. The
+	// agent that shows up later has the user's own link named after one of
+	// them, and its target is missing.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first}, InstallOptions{}))
+	laterSkills, err := later.SkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(laterSkills, 0o755))
+	own := filepath.Join(laterSkills, "databricks-sql")
+	target := filepath.Join(tmp, "missing")
+	if err := os.Symlink(target, own); err != nil {
+		t.Skipf("cannot create symlinks: %v", err)
+	}
+
+	err = InstallSkillsForAgents(ctx, src, []*agents.Agent{first, later}, InstallOptions{KeepModified: true, KeepHandPlacedSkills: true})
+
+	assert.ErrorAs(t, err, new(*RefusedError))
+	got, err := os.Readlink(own)
+	require.NoError(t, err)
+	assert.Equal(t, target, got)
+	assert.NoDirExists(t, filepath.Join(laterSkills, "databricks-jobs"))
 }
 
 // writeFiles writes files, keyed by their path relative to dir, under dir.
