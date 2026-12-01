@@ -32,7 +32,7 @@ trace $CLI bundle deploy >>out.txt 2>&1
 
 # Removing the pipeline and schema: their last deployment had prevent_destroy set, so neither deploy nor destroy may delete them
 mv resources removed
-trace errcode $CLI bundle plan >>out.txt 2>&1
+trace $CLI bundle plan >>out.txt 2>&1
 trace musterr $CLI bundle deploy --auto-approve >>out.txt 2>&1
 trace musterr $CLI bundle destroy --auto-approve >>out.txt 2>&1
 
