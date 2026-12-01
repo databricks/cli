@@ -1,0 +1,5 @@
+# A non-string variable type with a map override: normalization reports the type, no panic.
+title targets
+withdir targets trace $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
+title environments
+withdir environments trace $CLI bundle validate -o json -t dev | gron.py | grep '^json\.variables\..*\.value'
