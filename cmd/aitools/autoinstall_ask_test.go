@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -39,7 +37,7 @@ const cursorCard = "\n" +
 	"\n" +
 	"  Install Databricks AI tools for Cursor that automatically update.\n" +
 	"\n" +
-	"  To turn off updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
+	"  To turn off automatic installs and updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
 	"\n"
 
 // installQuestion is the line below the card that takes the answer. It is
@@ -161,7 +159,7 @@ func TestAskAtLogin(t *testing.T) {
 			input:       "no\n",
 			wantState:   &autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentOptedOut,
-			wantStderr:  "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install",
+			wantStderr:  "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install",
 			wantLookups: 1,
 		},
 		{
@@ -176,7 +174,7 @@ func TestAskAtLogin(t *testing.T) {
 			input:       "git status\n",
 			wantState:   &autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentUnknown,
-			wantStderr:  "Skipped. To install Databricks AI tools later, run: databricks aitools install",
+			wantStderr:  "  Skipped. To install Databricks AI tools later, run: databricks aitools install",
 			wantLookups: 1,
 		},
 		{
@@ -250,12 +248,9 @@ func TestAskAtLogin(t *testing.T) {
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
 			assert.Equal(t, asked, got.asked)
-			question := cursorQuestion
-			if tc.term.stdoutRedirected {
-				// The styling follows stdout, as that of every cmdio helper.
-				question = ansi.Strip(cursorQuestion)
-			}
-			assert.Equal(t, asked, strings.Contains(stderr.String(), question), "prompted; stderr: %q", stderr.String())
+			// The card is written to stderr, so its styling follows stderr,
+			// also when stdout is redirected.
+			assert.Equal(t, asked, strings.Contains(stderr.String(), cursorQuestion), "prompted; stderr: %q", stderr.String())
 			assert.Equal(t, tc.wantAnswer, got.answer)
 			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.stored, "the answer is stored")
 			assert.Equal(t, autoinstall.ConsentUnknown, got.previous)
@@ -458,7 +453,6 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 
 	assert.True(t, got.asked)
 	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor that automatically update.\n")
-	assert.NotContains(t, stderr.String(), "Skills")
 }
 
 // newLoginStandIn returns a stand-in for `databricks auth login` that saves

@@ -35,8 +35,8 @@ var newID = autoinstall.NewID
 var boundUploadConfig = mcp.BoundUploadConfig
 
 // skippedNotice is printed when the question was answered with neither yes nor
-// no, or the answer could not be saved.
-const skippedNotice = "Skipped. To install Databricks AI tools later, run: databricks aitools install"
+// no, or the answer could not be saved. It is indented as the card is.
+const skippedNotice = "  Skipped. To install Databricks AI tools later, run: databricks aitools install"
 
 // loginAnswerKey is the context key of the loginAnswer that AskAtLogin puts
 // in the context of its command for AutoInstall.
@@ -330,31 +330,33 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 		cmdio.LogString(ctx, skippedNotice)
 		return previous, false
 	}
-	cmdio.LogString(ctx, "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
+	cmdio.LogString(ctx, "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
 	return previous, true
 }
 
 // consentCard is the short card shown above consentQuestion: it says what is
-// installed for the agents names and how to turn the updates off. It is shown
-// once, however often the question is asked.
+// installed for the agents names and how to turn automatic installs off. It
+// is shown once, however often the question is asked. It is written to
+// stderr, so its styling follows stderr.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
-		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
+		"  " + cmdio.CyanStderr(ctx, "✦") + " " + cmdio.BoldStderr(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + " that automatically update.\n" +
 		"\n" +
-		"  To turn off updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
+		"  To turn off automatic installs and updates: " + cmdio.BoldStderr(ctx, "databricks aitools auto-install disable") + "\n"
 }
 
 // consentQuestion is the line below consentCard that takes the answer.
 const consentQuestion = "  Install? " + consentHint
 
 // joinWithAnd joins names as a sentence lists them: "a", "a and b",
-// "a, b, and c".
+// "a, b, and c". names is never empty: askAtLogin asks nothing when no
+// coding agent would get the tools.
 func joinWithAnd(names []string) string {
 	switch len(names) {
-	case 0, 1:
-		return strings.Join(names, "")
+	case 1:
+		return names[0]
 	case 2:
 		return names[0] + " and " + names[1]
 	}
