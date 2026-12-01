@@ -615,13 +615,14 @@ func (t toolsPlan) fresh() bool {
 // With plugins, the first install is what `databricks aitools install
 // --scope=global` runs without prompts: an agent that has a plugin gets it
 // through its own CLI. That is the install after a yes at login, which has no
-// time limit, except on Windows (see agentCLIsStoppable). Without plugins it is what `databricks aitools install
-// --scope=global --skills-only` runs, except that it does not record the
-// choice of skill files over the plugin: an agent that has the plugin keeps it
-// and gets no skill files next to it, and every other agent gets skill files.
-// No agent CLI runs, so no plugin install uses up installTimeout, and a later
-// `databricks aitools install` or `databricks aitools update` still moves the
-// agent to the plugin and removes the skill files.
+// time limit, except on Windows (see agentCLIsStoppable). Without plugins it
+// is what `databricks aitools install --scope=global --skills-only` runs,
+// except that it does not record the choice of skill files over the plugin:
+// an agent that has the plugin keeps it and gets no skill files next to it,
+// and every other agent gets skill files. No agent CLI runs, so no plugin
+// install uses up installTimeout, and a later `databricks aitools install` or
+// `databricks aitools update` still moves the agent to the plugin and removes
+// the skill files.
 //
 // An existing global installation is updated as `databricks aitools update
 // --scope=global` does instead, which keeps its downgrade guard, also keeps an

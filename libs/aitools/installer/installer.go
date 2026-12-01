@@ -141,8 +141,10 @@ type InstallOptions struct {
 	// skill: the install state records the skills for all of them at once,
 	// so installing the rest would record skills that an agent lacks, and
 	// a later update, which reinstalls only skills whose version changed,
-	// would never give them to it. A skill KeepModified keeps is not
-	// checked: the user's edits are what make an agent's copy differ.
+	// would never give them to it. For a skill KeepModified keeps, an
+	// agent's unedited copy of the recorded files is no such entry either:
+	// the user's edits to the skill in the base directory are what make
+	// the copy differ from it.
 	KeepHandPlacedSkills bool
 	// KeepModified keeps a skill the install state records when its files
 	// are not exactly the ones the CLI recorded (see UpdateOptions.KeepModified):
@@ -357,9 +359,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		return true
 	})
 
-	// The skills KeepModified keeps as they are. An agent's copy of such a
-	// skill differs from the canonical one, so it is left out of the
-	// hand-placed check below, which would otherwise refuse the whole install.
+	// The skills KeepModified keeps as they are.
 	keepModified := map[string]bool{}
 	if opts.KeepModified {
 		for _, name := range skillNames {
@@ -368,8 +368,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 	}
 
 	if opts.KeepHandPlacedSkills {
-		checked := slices.DeleteFunc(slices.Clone(skillNames), func(name string) bool { return keepModified[name] })
-		if agent, name, found := handPlacedSkill(ctx, targetAgents, checked, params); found {
+		if agent, name, found := handPlacedSkill(ctx, targetAgents, skillNames, params, state, keepModified); found {
 			return &RefusedError{Err: fmt.Errorf("kept the %s skill in the skills directory of %s, which an install would move aside; run 'databricks aitools install' to replace it", name, agent.DisplayName)}
 		}
 	}
@@ -705,11 +704,16 @@ func keepsModifiedSkill(ctx context.Context, state *InstallState, skillName stri
 }
 
 // agentsWithoutSkill returns the target agents whose skills directory has no
-// skillName.
+// entry named skillName. A link whose target is missing is an entry: exposing
+// the skill to that agent would move the link aside.
 func agentsWithoutSkill(ctx context.Context, skillName string, targetAgents []*agents.Agent, params installParams) []*agents.Agent {
 	var missing []*agents.Agent
 	for _, agent := range targetAgents {
-		if !allAgentsHaveSkill(ctx, skillName, []*agents.Agent{agent}, params.scope, params.cwd) {
+		agentSkillDir, err := agentSkillsDirForScope(ctx, agent, params.scope, params.cwd)
+		if err != nil {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(agentSkillDir, skillName)); errors.Is(err, fs.ErrNotExist) {
 			missing = append(missing, agent)
 		}
 	}
@@ -813,7 +817,10 @@ func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName
 // agent's skills directory is neither a link to the canonical skill nor a copy
 // of a subset of its files. installSkillForAgents would move such an entry
 // aside; a link or a copy is what an earlier install that did not finish left.
-func handPlacedSkill(ctx context.Context, targetAgents []*agents.Agent, skillNames []string, params installParams) (*agents.Agent, string, bool) {
+// For a skill in keptModified, whose files in the canonical directory the user
+// may have edited, a directory with exactly the files state records is such a
+// copy too.
+func handPlacedSkill(ctx context.Context, targetAgents []*agents.Agent, skillNames []string, params installParams, state *InstallState, keptModified map[string]bool) (*agents.Agent, string, bool) {
 	for _, agent := range targetAgents {
 		agentSkillDir, err := agentSkillsDirForScope(ctx, agent, params.scope, params.cwd)
 		if err != nil {
@@ -821,13 +828,18 @@ func handPlacedSkill(ctx context.Context, targetAgents []*agents.Agent, skillNam
 		}
 		for _, name := range skillNames {
 			path := filepath.Join(agentSkillDir, name)
-			if _, err := os.Lstat(path); err != nil {
+			fi, err := os.Lstat(path)
+			if err != nil {
 				continue
 			}
 			canonicalDir := filepath.Join(params.baseDir, name)
-			if !linksTo(path, canonicalDir) && !isCopyOf(path, canonicalDir) {
-				return agent, name, true
+			if linksTo(path, canonicalDir) || isCopyOf(path, canonicalDir) {
+				continue
 			}
+			if keptModified[name] && fi.IsDir() && dirMatchesRecords(path, name, state) {
+				continue
+			}
+			return agent, name, true
 		}
 	}
 	return nil, "", false
