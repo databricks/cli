@@ -172,6 +172,10 @@ func TestInprocessMode(t *testing.T) {
 		// assertions on the returned count do not hold under test selection.
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
+	if os.Getenv(ShardEnvVar) != "" {
+		// The selftests below run in only one shard.
+		t.Skip("Disabled via " + ShardEnvVar)
+	}
 
 	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
 	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
@@ -675,12 +679,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 			}
 			singleVariant := len(expanded) == 1 && len(expanded[0]) == 0
 
-			// Before t.Parallel, so the dir counts as skipped in the summary.
-			if singleVariant {
-				if reason := shard.skipReason(dir, nil); reason != "" {
-					skippedDirs += 1
-					t.Skip(reason)
-				}
+			// Before t.Parallel, so a dir with no variant in this shard counts as skipped in the summary.
+			if shard.count > 0 && !slices.ContainsFunc(expanded, func(envset []string) bool {
+				return shard.skipReason(dir, envset) == ""
+			}) {
+				skippedDirs += 1
+				t.Skip("Skipped by " + ShardEnvVar + ": no variant in this shard")
 			}
 
 			runParallel := !inprocessMode
