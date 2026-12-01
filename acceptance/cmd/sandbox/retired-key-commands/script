@@ -1,17 +1,27 @@
 title "Retired commands reject requests without touching existing SSH files"
 mkdir -p "$TEST_TMP_DIR/.ssh"
 cp legacy-ssh/* "$TEST_TMP_DIR/.ssh/"
-trace musterr $CLI sandbox register
-trace musterr $CLI sandbox register --name test-machine
-trace musterr $CLI sandbox register --name=test-machine
-trace musterr $CLI sandbox register --help
-trace musterr $CLI sandbox register old-argument --unknown
-trace musterr $CLI sandbox ssh-key
-trace musterr $CLI sandbox ssh-key list
-trace musterr $CLI sandbox ssh-key list --json
-trace musterr $CLI sandbox ssh-key list --help
-trace musterr $CLI sandbox ssh-key delete legacy-key-hash
-trace musterr $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
+musterr $CLI sandbox register > LOG.register-error 2>&1
+cat LOG.register-error
+musterr $CLI sandbox ssh-key > LOG.ssh-key-error 2>&1
+cat LOG.ssh-key-error
+
+same_error() {
+    local expected="$1"
+    shift
+    musterr "$@" > LOG.retired-error 2>&1
+    cmp "$expected" LOG.retired-error
+}
+same_error LOG.register-error $CLI sandbox register --name test-machine
+same_error LOG.register-error $CLI sandbox register --name=test-machine
+same_error LOG.register-error $CLI sandbox register --help
+same_error LOG.register-error $CLI sandbox register old-argument --unknown
+same_error LOG.ssh-key-error $CLI sandbox ssh-key
+same_error LOG.ssh-key-error $CLI sandbox ssh-key list
+same_error LOG.ssh-key-error $CLI sandbox ssh-key list --json
+same_error LOG.ssh-key-error $CLI sandbox ssh-key list --help
+same_error LOG.ssh-key-error $CLI sandbox ssh-key delete legacy-key-hash
+same_error LOG.ssh-key-error $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
 for file in config databricks-sandbox sandbox_ed25519 sandbox_ed25519.pub; do
     trace cmp "legacy-ssh/$file" "$TEST_TMP_DIR/.ssh/$file"
 done
@@ -24,22 +34,22 @@ sethome "$TEST_TMP_DIR/fresh-home"
 unset DATABRICKS_HOST DATABRICKS_TOKEN DATABRICKS_CONFIG_PROFILE DATABRICKS_CONFIG_FILE
 export DATABRICKS_CONFIG_FILE="$TEST_TMP_DIR/fresh-home/missing-config"
 export DATABRICKS_CONFIG_PROFILE=missing-profile
-trace musterr $CLI sandbox register
-trace musterr $CLI sandbox register --name fresh-machine
-trace musterr $CLI sandbox register --name=fresh-machine
-trace musterr $CLI sandbox register --help
-trace musterr $CLI sandbox register old-argument --unknown
-trace musterr $CLI sandbox ssh-key
-trace musterr $CLI sandbox ssh-key list
-trace musterr $CLI sandbox ssh-key list --json
-trace musterr $CLI sandbox ssh-key list --help
-trace musterr $CLI sandbox ssh-key delete legacy-key-hash
-trace musterr $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
+same_error LOG.register-error $CLI sandbox register
+same_error LOG.register-error $CLI sandbox register --name fresh-machine
+same_error LOG.register-error $CLI sandbox register --name=fresh-machine
+same_error LOG.register-error $CLI sandbox register --help
+same_error LOG.register-error $CLI sandbox register old-argument --unknown
+same_error LOG.ssh-key-error $CLI sandbox ssh-key
+same_error LOG.ssh-key-error $CLI sandbox ssh-key list
+same_error LOG.ssh-key-error $CLI sandbox ssh-key list --json
+same_error LOG.ssh-key-error $CLI sandbox ssh-key list --help
+same_error LOG.ssh-key-error $CLI sandbox ssh-key delete legacy-key-hash
+same_error LOG.ssh-key-error $CLI sandbox ssh-key delete legacy-key-hash --profile missing-profile --unknown
 
 title "Retired commands return the standard error exit status"
-trace musterr $CLI sandbox register
+same_error LOG.register-error $CLI sandbox register
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
-trace musterr $CLI sandbox ssh-key
+same_error LOG.ssh-key-error $CLI sandbox ssh-key
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "Sandbox help describes the supported connection path"
