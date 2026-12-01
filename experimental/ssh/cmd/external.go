@@ -30,6 +30,8 @@ type ExternalServer struct {
 
 // PrepareExternalServerKeys creates the connection's secret scope and client key pair. Call it
 // before starting the server, so the server finds the client key as soon as it starts.
+//
+//deadcode:allow called by `air ssh`, which comes in the next PR
 func PrepareExternalServerKeys(ctx context.Context, w *databricks.WorkspaceClient, connectionName string) error {
 	scope, err := keys.CreateKeysSecretScope(ctx, w, connectionName, true)
 	if err != nil {
@@ -43,6 +45,8 @@ func PrepareExternalServerKeys(ctx context.Context, w *databricks.WorkspaceClien
 }
 
 // ConnectToExternalServer waits for the server and connects to it.
+//
+//deadcode:allow called by `air ssh`, which comes in the next PR
 func ConnectToExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s ExternalServer) error {
 	// Without a check the client would submit a server job of its own instead of waiting.
 	if s.Check == nil {
