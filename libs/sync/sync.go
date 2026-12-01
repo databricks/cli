@@ -122,6 +122,8 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		}
 	}
 
+	snapshot.protected = opts.ProtectedPaths
+
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
 		return nil, err
@@ -193,9 +195,6 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 		return files, err
 	}
 
-	// A snapshot written before a path became protected may still track it;
-	// forgetting it keeps the diff from deleting the remote copy.
-	s.snapshot.forget(s.ProtectedPaths)
 	change, err := s.snapshot.diff(ctx, files)
 	if err != nil {
 		return files, err

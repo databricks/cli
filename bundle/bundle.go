@@ -61,10 +61,10 @@ func (b *Bundle) SuppressProgress() bool {
 }
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=direct
-const resourcesFilename = "resources.json"
+const ResourcesFilename = "resources.json"
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=terraform
-const terraformStateFilename = "terraform.tfstate"
+const TerraformStateFilename = "terraform.tfstate"
 
 // This struct is used as a communication channel to collect metrics
 // from all over the bundle codebase to finally be emitted as telemetry.
@@ -471,11 +471,11 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state
 func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string) {
-	return resourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), resourcesFilename))
+	return ResourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), ResourcesFilename))
 }
 
 func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
-	return terraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", terraformStateFilename))
+	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
 }
 
 // SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the

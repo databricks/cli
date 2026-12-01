@@ -190,7 +190,8 @@ func isProtectedPath(name string, protected []string) bool {
 }
 
 // forget drops the files whose local or remote name is protected, so that a
-// diff against this state neither deletes nor re-uploads them. Safe on a nil state.
+// diff involving this state neither uploads nor deletes them. The remote name
+// matters on its own: a notebook "x.py" is stored as "x". Safe on a nil state.
 func (fs *SnapshotState) forget(protected []string) {
 	if fs == nil || len(protected) == 0 {
 		return

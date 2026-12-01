@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/sync"
 )
@@ -51,7 +52,7 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 		Include:      includes,
 		Exclude:      b.Config.Sync.Exclude,
 
-		ProtectedPaths: protectedSyncPaths(b.Config.Workspace.FilePath, b.Config.Workspace.StatePath),
+		ProtectedPaths: protectedSyncPaths(b),
 
 		RemotePath: b.Config.Workspace.FilePath,
 		Host:       b.WorkspaceClient(ctx).Config.Host,
@@ -69,22 +70,39 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 	return opts, nil
 }
 
-// protectedSyncPaths returns the part of the deployment state directory that
-// lies under the synced file path, relative to it. The CLI writes the deploy
-// lock and the state files there itself, so a local file at the same path
-// must neither replace them nor, once removed, make sync delete them.
-func protectedSyncPaths(filePath, statePath string) []string {
-	if filePath == "" || statePath == "" {
+// protectedSyncPaths returns the files the CLI itself writes to the deployment
+// state directory, relative to the synced file path, when the state directory
+// is that path or lies under it. A local file at the same path must neither
+// replace them (a local deploy.lock replacing the lock the deploy holds) nor,
+// once removed, make sync delete them. Other files there are synced as usual.
+func protectedSyncPaths(b *bundle.Bundle) []string {
+	filePath := path.Clean(b.Config.Workspace.FilePath)
+	statePath := path.Clean(b.Config.Workspace.StatePath)
+	if b.Config.Workspace.FilePath == "" || b.Config.Workspace.StatePath == "" {
 		return nil
 	}
-	rel, ok := strings.CutPrefix(path.Clean(statePath), path.Clean(filePath)+"/")
-	if !ok {
-		if path.Clean(statePath) != path.Clean(filePath) {
+
+	var rel string
+	if statePath != filePath {
+		var ok bool
+		rel, ok = strings.CutPrefix(statePath, filePath+"/")
+		if !ok {
 			return nil
 		}
-		// The state shares the synced directory: protect only the lock, since
-		// protecting the whole directory would stop syncing every file.
-		return []string{locker.LockFileName}
 	}
-	return []string{rel}
+
+	names := []string{
+		locker.LockFileName,
+		bundle.ResourcesFilename,
+		bundle.TerraformStateFilename,
+		bundle.TerraformStateFilename + ".backup",
+		metadata.MetadataFileName,
+		// deploy.DeploymentStateFileName; that package imports this one.
+		"deployment.json",
+	}
+	out := make([]string, len(names))
+	for i, name := range names {
+		out[i] = path.Join(rel, name)
+	}
+	return out
 }

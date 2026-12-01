@@ -579,3 +579,36 @@ func TestLatestVersionSnapshotGetsLoaded(t *testing.T) {
 	assert.Equal(t, "www.foobar.test", snapshot.Host)
 	assert.Equal(t, "/Repos/foo/bar", snapshot.RemotePath)
 }
+
+func TestDiffSkipsProtectedPaths(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	fileSet, err := git.NewFileSetAtRoot(ctx, vfs.MustNew(projectDir))
+	require.NoError(t, err)
+
+	// The previous sync, by a CLI that did not protect it, uploaded state/deploy.lock;
+	// it is gone locally now.
+	state := Snapshot{
+		SnapshotState: &SnapshotState{
+			LastModifiedTimes:  map[string]time.Time{"state/deploy.lock": {}},
+			LocalToRemoteNames: map[string]string{"state/deploy.lock": "state/deploy.lock"},
+			RemoteToLocalNames: map[string]string{"state/deploy.lock": "state/deploy.lock"},
+		},
+		protected: []string{"state/deploy.lock", "deploy.lock"},
+	}
+
+	// A notebook deploy.lock.py is stored as deploy.lock, a protected remote name.
+	nb := testfile.CreateFile(t, filepath.Join(projectDir, "deploy.lock.py"))
+	nb.Overwrite(t, "# Databricks notebook source\nprint(1)\n")
+	defer nb.Close(t)
+	other := testfile.CreateFile(t, filepath.Join(projectDir, "hello.txt"))
+	defer other.Close(t)
+
+	files, err := fileSet.Files()
+	require.NoError(t, err)
+	change, err := state.diff(ctx, files)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hello.txt"}, change.put)
+	assert.Empty(t, change.delete)
+	assert.Empty(t, change.rmdir)
+}

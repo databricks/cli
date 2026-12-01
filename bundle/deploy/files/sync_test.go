@@ -1,26 +1,39 @@
-package files
+package files_test
 
 import (
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/deploy"
+	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestProtectedSyncPaths(t *testing.T) {
-	files := "/Workspace/Users/u/.bundle/b/default/files"
+	const filePath = "/Workspace/Users/u/.bundle/b/default/files"
 	tests := []struct {
 		statePath string
-		want      []string
+		dir       string
+		protected bool
 	}{
-		{"/Workspace/Users/u/.bundle/b/default/state", nil},
-		{files + "/state", []string{"state"}},
-		{files + "/a/state/", []string{"a/state"}},
-		{files, []string{"deploy.lock"}},
-		{files + "-state", nil},
-		{"/Workspace/Users/u/.bundle/b/default", nil},
+		{"/Workspace/Users/u/.bundle/b/default/state", "", false},
+		{filePath + "/state", "state/", true},
+		{filePath + "/a/state/", "a/state/", true},
+		{filePath, "", true},
+		{filePath + "-state", "", false},
+		{"/Workspace/Users/u/.bundle/b/default", "", false},
 	}
 	for _, tc := range tests {
-		assert.Equal(t, tc.want, protectedSyncPaths(files, tc.statePath), tc.statePath)
+		b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{FilePath: filePath, StatePath: tc.statePath}}}
+		got := files.ProtectedSyncPaths(b)
+		if !tc.protected {
+			assert.Empty(t, got, tc.statePath)
+			continue
+		}
+		for _, name := range []string{"deploy.lock", "resources.json", "terraform.tfstate", "terraform.tfstate.backup", "metadata.json", deploy.DeploymentStateFileName} {
+			assert.Contains(t, got, tc.dir+name, tc.statePath)
+		}
+		assert.Len(t, got, 6, tc.statePath)
 	}
-	assert.Nil(t, protectedSyncPaths("", files))
 }
