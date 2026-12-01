@@ -105,6 +105,9 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 	}
 	meta, ok := m.Skills[skill]
 	if !ok {
+		if !IsSkillName(skill) {
+			return "", InvalidSkillNameError(skill)
+		}
 		return "", fmt.Errorf("%w: %q", ErrUnknownSkill, skill)
 	}
 	if !slices.Contains(meta.Files, file) {

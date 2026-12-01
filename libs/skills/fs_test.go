@@ -228,3 +228,9 @@ func TestLabelIsKeptAsGiven(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `my\skills`, catalog.Label)
 }
+
+func TestInvalidSkillNameErrorIsUnknownSkillAndExplainsTheFormat(t *testing.T) {
+	err := InvalidSkillNameError("-foo")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "lowercase letters, digits and single hyphens")
+}

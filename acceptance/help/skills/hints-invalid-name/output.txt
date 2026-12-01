@@ -6,10 +6,10 @@ Coding agents: read the skills for this command group before you use it.
   databricks skills read alpha
 
 >>> [CLI] skills read -- -foo
-Error: unknown skill "-foo": run "databricks skills list" to see the available skills
+Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens, so the catalog leaves this name out
 
 >>> [CLI] skills read-file -- -foo SKILL.md
-Error: unknown skill: "-foo"
+Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens, so the catalog leaves this name out
 
 >>> [CLI] skills read a b
-Error: unknown skill "a b": run "databricks skills list" to see the available skills
+Error: unknown skill "a b": a skill name is at most 64 lowercase letters, digits and single hyphens, so the catalog leaves this name out

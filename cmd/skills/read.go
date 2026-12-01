@@ -60,6 +60,9 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 
 	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
 	if i < 0 {
+		if !libskills.IsSkillName(name) {
+			return libskills.InvalidSkillNameError(name)
+		}
 		return fmt.Errorf("%w %q: run \"databricks skills list\" to see the available skills", libskills.ErrUnknownSkill, name)
 	}
 	skill := catalog.Skills[i]

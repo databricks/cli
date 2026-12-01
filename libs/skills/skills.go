@@ -11,6 +11,7 @@ package skills
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -96,4 +97,11 @@ type Catalog struct {
 type Source interface {
 	Catalog(ctx context.Context) (*Catalog, error)
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
+}
+
+// InvalidSkillNameError is the error for a requested skill name outside the
+// Agent Skills name format. The catalog leaves such a name out, so "skills list"
+// never shows it and the plain unknown-skill error would send the user there.
+func InvalidSkillNameError(name string) error {
+	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
 }
