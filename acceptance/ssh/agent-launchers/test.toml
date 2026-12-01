@@ -1,3 +1,6 @@
+# On the serverless driver's local disk the key ssh-keygen creates as 0600 reads back as 0644, so ssh rejects it.
+RunsOnDbr = false
+
 Cloud = false
 
 # Linux-only: the test drives a real sshd, reliable only there (and where

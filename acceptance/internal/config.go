@@ -157,7 +157,7 @@ type TestConfig struct {
 	// account for the slower environment.
 	TimeoutCIMultiplier float64
 
-	// Whether this test runs on DBR (-workspace-tmp-dir). Cloud runs on DBR are opt-in
+	// Whether this test runs on DBR (-dbr). Cloud runs on DBR are opt-in
 	// (true); local runs on DBR are opt-out (false).
 	RunsOnDbr *bool
 }
