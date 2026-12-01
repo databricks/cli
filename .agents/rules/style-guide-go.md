@@ -23,6 +23,17 @@ Code you author should be consistent with the codebase and concise. Many convent
 
 **RULE: Do not compile regexps, call `reflect`, or do other non-trivial work in package-level `var` initializers or `init()`.** They run on every CLI invocation. Wrap the value in `sync.OnceValue` and make sure a test calls it, so a bad pattern panics in tests rather than at runtime.
 
+**RULE: In table-driven tests, write each case as a keyed struct literal with one field per line.** With positional fields on one line, a reader has to count columns to tell which value is which, and adding a field means editing every case. Leave out fields that keep their zero value.
+
+```go
+{
+    name:     "GET succeeds on retry",
+    method:   http.MethodGet,
+    statuses: []int{500, 200},
+    want:     200,
+},
+```
+
 **RULE: Pass `context.Context` as a function argument; never store it in a struct.**
 
 **RULE: Use `cmdio.LogString(ctx, ...)` to print to stdout and `libs/log` (`log.Debugf(ctx, ...)` etc.) for logging.** Warn only for things the user should know about and might act on; diagnostics a user can't act on go to debug.
