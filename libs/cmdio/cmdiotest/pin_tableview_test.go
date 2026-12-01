@@ -28,7 +28,11 @@ func TestTableviewPin_SearchInput(t *testing.T) {
 	})
 	tm.WaitFor("item-01")
 	tm.GoldenStyled("01-initial")
-	typeKeys(tm, "/", "it", termtest.KeyAltF, termtest.Paste("em-1"))
+	tm.Type("/")
+	// Settle only waits for output to go quiet, which can happen before the
+	// "/" was read. The prompt on screen shows it was.
+	tm.WaitForScreen("/ █")
+	typeKeys(tm, "it", termtest.KeyAltF, termtest.Paste("em-1"))
 	tm.Golden("02-search-input")
 	tm.Type(termtest.KeyEnter)
 	tm.GoldenStyled("03-after-search")

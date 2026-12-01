@@ -5,6 +5,7 @@ import (
 	"maps"
 	"runtime"
 	"strings"
+	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
@@ -40,10 +41,11 @@ func countSpinnerFrames(s string) int {
 }
 
 // colorEnv is one environment of the color matrix, set in the command's
-// context (libs/env), where cmdio reads NO_COLOR and TERM. The map also sets
-// CI, CLICOLOR, CLICOLOR_FORCE, COLORTERM and TERM_PROGRAM there (an empty
-// value reads as unset). lipgloss, termenv and bubbletea read the process
-// environment instead, so these rows don't change what they see.
+// context (libs/env). cmdio's color decision, including the termenv rules it
+// applies, reads the row: NO_COLOR, TERM, CI, CLICOLOR, CLICOLOR_FORCE,
+// COLORTERM and TERM_PROGRAM (an empty value reads as unset). lipgloss and
+// bubbletea read the process environment instead, so the rows don't change
+// what they see.
 // TestColorPin_Swatch explains why the rows are kept.
 type colorEnv struct {
 	name string
@@ -107,9 +109,10 @@ func quoted(b []byte) string {
 	return fmt.Sprintf("%q", b)
 }
 
-// typeKeys writes each key as its own read: it waits for the program to
-// settle after every write, so two keys never reach it as one burst. Use
-// [termtest.Term.TypeBurst] to test a burst on purpose.
+// typeKeys writes each key and then waits for output to settle. That does not
+// show the program has read the key, so use a screen wait where a key's
+// meaning depends on the one before it. Use [termtest.Term.TypeBurst] to test
+// a burst on purpose.
 func typeKeys[T any](tm *termtest.Term[T], keys ...string) {
 	for _, k := range keys {
 		tm.Type(k)
@@ -119,11 +122,13 @@ func typeKeys[T any](tm *termtest.Term[T], keys ...string) {
 
 // skipIfTERMIgnored skips a color-matrix row whose outcome depends on TERM on
 // Windows, where termenv ignores TERM (#8259). The goldens record the macOS
-// and Linux decision.
+// and Linux decision. The term-dumb row stays: cmdio reads TERM=dumb from the
+// row on every OS, so only its color differs on Windows, and only the swatch
+// shows that.
 func skipIfTERMIgnored(t *testing.T, ce colorEnv) {
 	t.Helper()
 	switch ce.name {
-	case "term-unset", "term-screen", "term-vt100", "term-dumb":
+	case "term-unset", "term-screen", "term-vt100":
 		if runtime.GOOS == "windows" {
 			t.Skip("termenv ignores TERM on Windows")
 		}

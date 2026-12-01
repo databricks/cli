@@ -281,10 +281,27 @@ func (e *emulator) observeCsi(cmd ansi.Cmd, params ansi.Params) {
 		n := max(first, 1)
 		e.kittyStack = e.kittyStack[:max(len(e.kittyStack)-n, 0)]
 		e.recordMode(modeEvent{name: "kitty-keyboard", value: "pop " + strconv.Itoa(n)})
-	// The mode parameter (1 set, 2 OR, 3 AND-NOT) is not decoded: the log
-	// records the flags only.
+	// The mode parameter says how the flags combine with the active ones:
+	// 1 replaces them (the default), 2 ORs them in, 3 clears them.
 	case prefix == '=' && inter == 0 && final == 'u':
-		e.recordMode(modeEvent{name: "kitty-keyboard", value: "set " + strconv.Itoa(first)})
+		mode, _, _ := params.Param(1, 1)
+		if len(e.kittyStack) == 0 {
+			e.kittyStack = append(e.kittyStack, 0)
+		}
+		top := &e.kittyStack[len(e.kittyStack)-1]
+		var op string
+		switch mode {
+		case 2:
+			*top |= first
+			op = "or"
+		case 3:
+			*top &^= first
+			op = "andnot"
+		default:
+			*top = first
+			op = "set"
+		}
+		e.recordMode(modeEvent{name: "kitty-keyboard", value: op + " " + strconv.Itoa(first)})
 	case prefix == '>' && inter == 0 && final == 'm':
 		if first == 4 {
 			level, _, _ := params.Param(1, 0)
@@ -381,8 +398,10 @@ func (e *emulator) modesString() string {
 	slices.Sort(keys)
 	for _, k := range keys {
 		set := e.privateModes[k]
-		// The cursor (?25) is visible by default; every other mode is off.
-		if (k == 25 && !set) || (k != 25 && set) {
+		// The cursor (?25) and autowrap (?7) are on by default; every other mode
+		// is off.
+		defaultOn := k == 25 || k == 7
+		if defaultOn != set {
 			fmt.Fprintf(&b, "?%d %s\n", k, setWord(set))
 		}
 	}

@@ -33,6 +33,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -146,7 +147,10 @@ type Term[T any] struct {
 	inW *os.File
 	inR *os.File
 
-	done     chan resultMsg[T]
+	done chan resultMsg[T]
+	// returned closes when the cmdio call returns; finished closes once the
+	// leftover capture and input cleanup are done too.
+	returned chan struct{}
 	finished chan struct{}
 
 	mu      sync.Mutex
@@ -174,8 +178,11 @@ type Options struct {
 	// libs/env). An empty value reads as unset to cmdio's color checks.
 	Env map[string]string
 
-	// ColorFromEnv derives cmdio's color capability from NO_COLOR and TERM
-	// in Env, the way a real command does, instead of forcing it on.
+	// ColorFromEnv derives cmdio's color capability from Env alone, the way
+	// a real command does from its environment, instead of forcing it on.
+	// The process environment is not inherited, so variables termenv also
+	// reads (COLORFGBG, GOOGLE_CLOUD_SHELL, ...) on the machine running the
+	// tests don't change the decision. A variable Env leaves out is unset.
 	ColorFromEnv bool
 
 	// StdoutNotTTY and StderrNotTTY make cmdio treat the stream as
@@ -322,6 +329,7 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 		inW:      inW,
 		inR:      inR,
 		done:     make(chan resultMsg[T], 1),
+		returned: make(chan struct{}),
 		finished: make(chan struct{}),
 		term:     newEmulator(cmdio.TestTerminalWidth, screenRows(opts.ScreenRows)),
 	}
@@ -343,7 +351,7 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 		StdinTTY:       true,
 		StdoutTTY:      !opts.StdoutNotTTY,
 		StderrTTY:      !opts.StderrNotTTY,
-		Environ:        colorEnviron(ctx, opts.ColorFromEnv),
+		Environ:        colorEnviron(opts.Env, opts.ColorFromEnv),
 		HeaderTemplate: opts.HeaderTemplate,
 		Template:       opts.Template,
 	})
@@ -354,6 +362,7 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 	}
 	go func() {
 		v, err := fn(ctx)
+		close(tt.returned)
 		if opts.CaptureLeftover {
 			tt.captureLeftover()
 		}
@@ -434,9 +443,10 @@ func (tt *Term[T]) Type(s string) {
 }
 
 // Settle waits until the program has written nothing for settleQuiet, or has
-// returned. Call it between writes whose meaning changes when the program
-// reads them together, e.g. "/" and the search text after it, which a single
-// read would deliver as one "/it" key.
+// returned. That bounds output, not input: a program can be slow to read, so
+// a quiet window does not show it has consumed the previous write. When the
+// next write depends on that, wait for the screen to show the state the
+// program reached instead, e.g. with [Term.WaitForScreen].
 func (tt *Term[T]) Settle() {
 	tt.t.Helper()
 	deadline := time.Now().Add(defaultTimeout)
@@ -457,10 +467,12 @@ func (tt *Term[T]) Settle() {
 }
 
 // WaitForExit waits up to grace for the program to return and reports whether
-// it did. It never fails, so it can wait on a key that a program may ignore.
+// it did. It does not wait for replies the responder still owes or for the
+// input to be released. It never fails, so it can wait on a key that a program
+// may ignore.
 func (tt *Term[T]) WaitForExit(grace time.Duration) bool {
 	select {
-	case <-tt.finished:
+	case <-tt.returned:
 		return true
 	case <-time.After(grace):
 		return false
@@ -473,6 +485,7 @@ func (tt *Term[T]) WaitForExit(grace time.Duration) bool {
 // keys with replies. It needs Options.Responder.
 func (tt *Term[T]) WaitForReplies() {
 	tt.t.Helper()
+	require.NotNil(tt.t, tt.opts.Responder, "WaitForReplies requires Options.Responder")
 	tt.drainPending()
 	tt.scheduleReplies()
 	tt.replyMu.Lock()
@@ -877,13 +890,18 @@ func completeUTF8End(p []byte) int {
 }
 
 // colorEnviron returns the environment cmdio decides color from: nil keeps the
-// test helpers' pinned color terminal, otherwise the context's variables decide
-// as they would for a real command.
-func colorEnviron(ctx context.Context, fromEnv bool) map[string]string {
+// test helpers' pinned color terminal, otherwise rows alone decide, as the
+// environment would for a real command. The process environment is left out
+// so the goldens don't depend on the machine (see [Options.ColorFromEnv]).
+func colorEnviron(rows map[string]string, fromEnv bool) map[string]string {
 	if !fromEnv {
 		return nil
 	}
-	return env.All(ctx)
+	// Non-nil even for an empty Env, so cmdio reads the rows rather than the
+	// pinned terminal.
+	m := make(map[string]string, len(rows))
+	maps.Copy(m, rows)
+	return m
 }
 
 // terminalWriter returns w as cmdio sees a terminal when tty is set, and as it
