@@ -100,8 +100,9 @@ type Source interface {
 }
 
 // InvalidSkillNameError is the error for a requested skill name the catalog
-// leaves out: one outside the Agent Skills name format or a Windows device name. The catalog leaves such a name out, so "skills list"
-// never shows it and the plain unknown-skill error would send the user there.
+// leaves out: one outside the Agent Skills name format or a Windows device
+// name. "skills list" never shows it, and the plain unknown-skill error would
+// send the user there.
 func InvalidSkillNameError(name string) error {
 	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
 }
