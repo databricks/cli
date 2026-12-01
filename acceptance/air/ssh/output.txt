@@ -4,12 +4,43 @@
 >>> [CLI] air ssh -f idempotent.yaml
 Error: idempotency_token cannot be used with air ssh: each launch starts a new session
 
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air ssh …
+
 === retries are rejected: an interactive session is never retried
 
 >>> [CLI] air ssh -f retries.yaml
-Error: max_retries cannot be used with air ssh: an interactive session is never retried
+Error: max_retries must be 0 with air ssh: an interactive session is never retried
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air ssh …
 
 === json output is rejected: a session prints no JSON result
 
 >>> [CLI] air ssh -f valid.yaml -o json
-Error: air ssh does not support --output json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "air ssh does not support --output json: the session is an interactive terminal or IDE",
+    "retryable": false
+  }
+}
+
+=== a run timeout is rejected: the session's length is --time-limit
+
+>>> [CLI] air ssh -f timeout.yaml
+Error: timeout_minutes cannot be used with air ssh: use --time-limit
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air ssh …
+
+=== ssh arguments are rejected with --ide, which runs no remote command
+
+>>> [CLI] air ssh -f valid.yaml --ide vscode -- echo hello
+Error: arguments after -- cannot be used with --ide: they are passed to a terminal ssh session
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air ssh …

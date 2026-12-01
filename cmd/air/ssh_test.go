@@ -60,16 +60,6 @@ func TestMakeInteractiveRejects(t *testing.T) {
 			wantErr: "env_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID",
 		},
 		{
-			name:    "retries",
-			cfg:     runConfig{MaxRetries: new(2)},
-			wantErr: "max_retries cannot be used with air ssh",
-		},
-		{
-			name:    "run timeout",
-			cfg:     runConfig{TimeoutMinutes: new(30)},
-			wantErr: "timeout_minutes cannot be used with air ssh: use --time-limit",
-		},
-		{
 			name: "session in a container",
 			cfg: runConfig{Containers: []containerConfig{
 				{},
