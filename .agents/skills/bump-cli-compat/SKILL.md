@@ -89,7 +89,7 @@ Write the updated `internal/build/cli-compat.json`.
 
 Ask the user for the **minimum CLI version** that supports the new features.
 
-Add a new entry keyed to that CLI version with the new `appkit`, the tested `skills` version and `"use_latest": true`. If the previous highest entry has `"auto_install": true`, copy it to the new entry: it turns on the automatic installation of AI tools for its range, so a new entry without it turns the feature off for every newer CLI. Do the same for `"skills_hints": true`, which turns on skill hints for its range. If skills compatibility changed, drop `use_latest` from the affected older ranges and pin them to the last compatible release. Preserve unrelated AppKit and skills compatibility boundaries.
+Add a new entry keyed to that CLI version with the new `appkit`, the tested `skills` version and `"use_latest": true`. If the previous highest entry has `"auto_install": true`, copy it to the new entry: it turns on the automatic installation of AI tools for its range, so a new entry without it turns the feature off for every newer CLI. Do the same for `"skills_hints": true`, which turns on skill hints for its range. If skills compatibility changed, drop `use_latest` from the affected older ranges and pin them to the last compatible release. A pin older than the installed release only downgrades machines when the entry also sets `"allow_downgrade": true`; set it to roll back a bad release, and remove it once the fix has rolled out (see `internal/build/README.md`). Preserve unrelated AppKit and skills compatibility boundaries.
 
 Write the updated `internal/build/cli-compat.json`.
 

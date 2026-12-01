@@ -52,7 +52,7 @@ func NewVersionCmd() *cobra.Command {
 			// The fallback release is not the latest one, so an unresolved
 			// latest release shows no update line.
 			latestRef := ""
-			rel, err := installer.ResolveRelease(ctx, "", true)
+			rel, err := installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
 			switch {
 			case err != nil:
 				log.Debugf(ctx, "could not resolve skills version: %v", err)

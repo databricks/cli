@@ -39,8 +39,9 @@ type UpdateOptions struct {
 	KeepModified bool
 
 	// NoDowngrade refuses a release older than the installed one even when
-	// the ref is pinned (by DATABRICKS_SKILLS_REF or the compatibility
-	// manifest). A pinned branch or commit SHA is still installed. Automatic
+	// the ref is pinned (by DATABRICKS_SKILLS_REF, or by a compatibility
+	// manifest entry that sets allow_downgrade). A pinned branch or commit SHA
+	// is still installed. Automatic
 	// updates set it: a newer release the user installed is theirs to roll
 	// back.
 	NoDowngrade bool
@@ -530,7 +531,8 @@ type PluginUpdate struct {
 // UpdateInstalledPlugins runs the plugin update for every plugin recorded in the
 // given scope's state, bumping each record's version to ref, or clearing it
 // (version unknown) when the marketplace refresh failed and the record did not
-// already hold ref. A plugin that can't
+// already hold ref. An empty ref, for a latest release that could not be
+// resolved, keeps each record's version. A plugin that can't
 // be updated (CLI missing, etc.) is skipped with a warning, never failed, to
 // keep the non-interactive update prompt-free and exit-0 on partial success;
 // it is returned after the updated ones with Err set.

@@ -304,6 +304,7 @@ func TestResolveAgentSkills(t *testing.T) {
 		{name: "pinned", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30"}}`, want: AgentSkills{Version: "0.2.30"}},
 		{name: "latest sentinel", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"latest"}}`, want: AgentSkills{TrackLatest: true}},
 		{name: "use_latest with a fallback pin", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30","use_latest":true}}`, want: AgentSkills{Version: "0.2.30", TrackLatest: true}},
+		{name: "pin that may downgrade", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30","allow_downgrade":true}}`, want: AgentSkills{Version: "0.2.30", AllowDowngrade: true}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

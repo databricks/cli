@@ -831,11 +831,15 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 		wantErr      bool
 		// keepInstalled marks a selection that keeps the installed release.
 		keepInstalled bool
+		// allowDowngrade sets allow_downgrade on the compatibility pin.
+		allowDowngrade bool
 	}{
 		{name: "environment pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, envPin: true},
 		// An older CLI on the machine can rewrite the shared cache without
 		// use_latest, so an older compatibility pin must not downgrade.
 		{name: "older compatibility pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true, keepInstalled: true},
+		// allow_downgrade is the remote rollback of a bad release.
+		{name: "older compatibility pin that allows a downgrade", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true, allowDowngrade: true},
 		{name: "newer compatibility pin", installedRef: testSkillsRef, selectedRef: "v9.9.8", compatPin: true},
 		{name: "latest after branch", installedRef: "main", selectedRef: "v9.9.9"},
 		{name: "older latest release", installedRef: "v9.9.8", selectedRef: testSkillsRef, wantErr: true},
@@ -858,6 +862,8 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 			switch {
 			case tc.envPin:
 				t.Setenv("DATABRICKS_SKILLS_REF", tc.selectedRef)
+			case tc.compatPin && tc.allowDowngrade:
+				withCachedCompatEntry(t, fmt.Sprintf(`{"appkit":"0.24.0","skills":%q,"allow_downgrade":true}`, DisplaySkillsVersion(tc.selectedRef)))
 			case tc.compatPin:
 				withCachedCompat(t, DisplaySkillsVersion(tc.selectedRef))
 			default:
@@ -1885,6 +1891,15 @@ func withCachedCompat(t *testing.T, skills string) {
 	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
 }
 
+// withCachedCompatEntry is withCachedCompat for a manifest whose single entry is
+// the given JSON object.
+func withCachedCompatEntry(t *testing.T, entry string) {
+	t.Helper()
+	cacheDir := t.TempDir()
+	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(`{"0.0.0":`+entry+`}`), 0o644))
+}
+
 // withCachedCompatLatest is withCachedCompat for a manifest that tracks the
 // latest release, with fallback as the release to fall back to.
 func withCachedCompatLatest(t *testing.T, fallback string) {
@@ -1981,6 +1996,8 @@ func TestFetchLatestSkillsReleaseRefUnusableResponse(t *testing.T) {
 		{name: "empty body", body: ""},
 		{name: "empty current_version", body: `{"current_version": ""}`},
 		{name: "invalid version", body: `{"current_version": "not-a-version"}`},
+		// Tracking latest must never install a prerelease.
+		{name: "prerelease", body: `{"current_version": "0.3.0-rc.1"}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

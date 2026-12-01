@@ -76,6 +76,15 @@ type Entry struct {
 	// which keeps the remote manifest valid for every released CLI, unlike the
 	// AgentSkillsLatest sentinel.
 	UseLatest bool `json:"use_latest,omitempty"`
+
+	// AllowDowngrade lets the range's AgentSkills pin replace a newer installed
+	// release, to roll back a bad skills release remotely. Without it, a pin
+	// older than the installed release keeps the installed one: CLIs up to
+	// 1.28.0 share the manifest cache and drop use_latest when they rewrite it,
+	// so an older pin can be the fallback of a range that tracks latest. Those
+	// CLIs drop this field the same way, so a rewritten cache keeps the safe
+	// default. CLIs that predate the field ignore it.
+	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
 }
 
 // AgentSkills is the skills selection of a manifest entry.
@@ -87,6 +96,9 @@ type AgentSkills struct {
 	// TrackLatest reports whether the entry tracks the latest published skills
 	// release instead of pinning Version.
 	TrackLatest bool
+	// AllowDowngrade reports whether a pinned Version may replace a newer
+	// installed release. See Entry.AllowDowngrade.
+	AllowDowngrade bool
 }
 
 // agentSkills returns the entry's skills selection.
@@ -94,7 +106,7 @@ func (e Entry) agentSkills() AgentSkills {
 	if e.AgentSkills == AgentSkillsLatest {
 		return AgentSkills{TrackLatest: true}
 	}
-	return AgentSkills{Version: e.AgentSkills, TrackLatest: e.UseLatest}
+	return AgentSkills{Version: e.AgentSkills, TrackLatest: e.UseLatest, AllowDowngrade: e.AllowDowngrade}
 }
 
 // Manifest is the compatibility manifest: a map of CLI version strings to entries.

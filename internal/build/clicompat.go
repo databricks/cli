@@ -2,6 +2,7 @@ package build
 
 import (
 	_ "embed"
+	"strings"
 
 	"golang.org/x/mod/semver"
 )
@@ -18,8 +19,10 @@ var agentSkillsFallbackVersion string
 // pin of its compatibility manifest entry, so the pin is the checked-in
 // fallback and this release only ever moves it forward.
 func AgentSkillsFallbackVersion() string {
-	if semver.IsValid("v" + agentSkillsFallbackVersion) {
-		return agentSkillsFallbackVersion
+	// A release build may pass the tag rather than the version.
+	v := strings.TrimPrefix(agentSkillsFallbackVersion, "v")
+	if semver.IsValid("v" + v) {
+		return v
 	}
 	return ""
 }

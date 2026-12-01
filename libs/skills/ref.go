@@ -3,7 +3,6 @@ package skills
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -85,8 +84,9 @@ type Release struct {
 // and an entry that tracks latest resolves the skills repo's latest release
 // tag. cli-compat.json is the remote control: if a skills release breaks older
 // CLIs, their ranges can be pinned to the last compatible release with no CLI
-// release. (AppKit version resolution is unaffected; cli-compat still manages
-// it via its own field.)
+// release, and an entry that also sets allow_downgrade rolls back machines that
+// already installed the bad release. (AppKit version resolution is unaffected;
+// cli-compat still manages it via its own field.)
 //
 // A failed latest-release lookup never fails the command on its own: with
 // allowFallback, the fallback release is returned with LookupErr set.
@@ -108,12 +108,13 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	if !sel.TrackLatest {
 		pin := "v" + sel.Version
 		// A compatibility pin older than the installed release keeps the
-		// installed one. CLIs up to 1.28.0 share the manifest cache and drop
-		// use_latest when they rewrite it, so a pin there can be the fallback
-		// of a range that tracks latest, and following it would downgrade the
-		// skills each time an older CLI refreshes the cache. Downgrading on
-		// purpose takes DATABRICKS_SKILLS_REF.
-		if semver.IsValid(installedRef) && semver.Compare(pin, installedRef) < 0 {
+		// installed one unless the entry sets allow_downgrade. CLIs up to
+		// 1.28.0 share the manifest cache and drop use_latest when they rewrite
+		// it, so a pin there can be the fallback of a range that tracks latest,
+		// and following it would downgrade the skills each time an older CLI
+		// refreshes the cache. Those CLIs drop allow_downgrade too, so a
+		// rewritten cache keeps the installed release.
+		if !sel.AllowDowngrade && semver.IsValid(installedRef) && semver.Compare(pin, installedRef) < 0 {
 			log.Debugf(ctx, "keeping the installed skills %s, which are newer than the compatibility pin %s", installedRef, pin)
 			return Release{Ref: installedRef}, nil
 		}
@@ -139,71 +140,20 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 
 // FetchLatestSkillsReleaseRef returns the skills repo's latest release tag as a
 // v-prefixed semver string, read from the version file its release workflow
-// publishes. A failed request, an unusable response or an invalid version
-// returns a *FetchError with stage release. A request that cannot be built,
-// for example from a malformed DATABRICKS_SKILLS_BASE_URL, returns a plain
-// error instead.
+// publishes, once the release's manifest is served. A failed request, an
+// unusable response, an invalid or prerelease version, or a release that is not
+// published yet returns a *FetchError with stage release. A request that cannot
+// be built, for example from a malformed DATABRICKS_SKILLS_BASE_URL, returns a
+// plain error instead.
 func FetchLatestSkillsReleaseRef(ctx context.Context) (string, error) {
-	url := GetSkillsBaseURL(ctx) + "/" + latestReleasePointer
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	tag, err := fetchReleaseVersion(ctx, GetSkillsBaseURL(ctx)+"/"+latestReleasePointer, "", "current_version")
 	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
-	}
-
-	resp, err := HTTPClient().Do(req)
-	if err != nil {
-		return "", &FetchError{Stage: FetchStageRelease, Err: err}
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", NewHTTPFetchError(FetchStageRelease, resp, fmt.Errorf("HTTP %d fetching latest skills release", resp.StatusCode))
-	}
-
-	var payload struct {
-		CurrentVersion string `json:"current_version"`
-	}
-	// A response that arrived but names no usable release is still a failed
-	// release lookup, so these errors carry the stage too.
-	if err := json.NewDecoder(io.LimitReader(resp.Body, MaxFetchBodySize)).Decode(&payload); err != nil {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("parse latest skills release: %w", err)}
-	}
-	tag := strings.TrimSpace(payload.CurrentVersion)
-	if tag == "" {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: errors.New("latest skills release has empty current_version")}
-	}
-	if !strings.HasPrefix(tag, "v") {
-		tag = "v" + tag
-	}
-	if !semver.IsValid(tag) {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has invalid version %q", payload.CurrentVersion)}
+		return "", err
 	}
 	if err := checkReleasePublished(ctx, tag); err != nil {
 		return "", err
 	}
 	return tag, nil
-}
-
-// checkReleasePublished reports, as a failed release lookup, a release whose
-// manifest the skills host does not serve. The version file runs ahead of the
-// tags while a release is being cut, and stays ahead when its tag push fails,
-// so the release it names is used only once its tag exists.
-func checkReleasePublished(ctx context.Context, tag string) error {
-	url := GetSkillsBaseURL(ctx) + "/" + tag + "/" + manifestFile
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
-	}
-	resp, err := HTTPClient().Do(req)
-	if err != nil {
-		return &FetchError{Stage: FetchStageRelease, Err: err}
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxFetchBodySize))
-	if resp.StatusCode != http.StatusOK {
-		return NewHTTPFetchError(FetchStageRelease, resp, fmt.Errorf("latest skills release %s is not published (HTTP %d)", tag, resp.StatusCode))
-	}
-	return nil
 }
 
 // FetchLatestSkillsReleaseRefWithToken returns the skills repo's latest GitHub
@@ -214,6 +164,13 @@ func checkReleasePublished(ctx context.Context, tag string) error {
 // so the CLI itself does not use it.
 func FetchLatestSkillsReleaseRefWithToken(ctx context.Context, token string) (string, error) {
 	url := fmt.Sprintf("%s/repos/%s/%s/releases/latest", versioncheck.GitHubAPIURL(ctx), RepoOwner, RepoName)
+	return fetchReleaseVersion(ctx, url, token, "tag_name")
+}
+
+// fetchReleaseVersion reads the JSON document at url and returns its field as a
+// v-prefixed release version. Both lookups name the latest stable release, so
+// a prerelease is rejected: tracking latest must never install one.
+func fetchReleaseVersion(ctx context.Context, url, token, field string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
@@ -232,25 +189,46 @@ func FetchLatestSkillsReleaseRefWithToken(ctx context.Context, token string) (st
 		return "", NewHTTPFetchError(FetchStageRelease, resp, fmt.Errorf("HTTP %d fetching latest skills release", resp.StatusCode))
 	}
 
-	var payload struct {
-		TagName string `json:"tag_name"`
-	}
+	var payload map[string]any
 	// A response that arrived but names no usable release is still a failed
 	// release lookup, so these errors carry the stage too.
 	if err := json.NewDecoder(io.LimitReader(resp.Body, MaxFetchBodySize)).Decode(&payload); err != nil {
 		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("parse latest skills release: %w", err)}
 	}
-	tag := strings.TrimSpace(payload.TagName)
+	raw, _ := payload[field].(string)
+	tag := strings.TrimSpace(raw)
 	if tag == "" {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: errors.New("latest skills release has empty tag_name")}
+		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has empty %s", field)}
 	}
 	if !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
 	}
-	if !semver.IsValid(tag) {
-		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has invalid tag %q", payload.TagName)}
+	if !semver.IsValid(tag) || semver.Prerelease(tag) != "" {
+		return "", &FetchError{Stage: FetchStageRelease, StatusCode: resp.StatusCode, Err: fmt.Errorf("latest skills release has invalid %s %q", field, raw)}
 	}
 	return tag, nil
+}
+
+// checkReleasePublished reports, as a failed release lookup, a release whose
+// manifest the skills host does not serve. The version file runs ahead of the
+// tags while a release is being cut, and stays ahead when its tag push fails,
+// so the release it names is used only once its tag exists. It sends HEAD, so
+// the manifest is downloaded once, by the caller.
+func checkReleasePublished(ctx context.Context, tag string) error {
+	url := GetSkillsBaseURL(ctx) + "/" + tag + "/" + manifestFile
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	resp, err := HTTPClient().Do(req)
+	if err != nil {
+		return &FetchError{Stage: FetchStageRelease, Err: err}
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return NewHTTPFetchError(FetchStageRelease, resp, fmt.Errorf("latest skills release %s is not published (HTTP %d)", tag, resp.StatusCode))
+	}
+	return nil
 }
 
 // GetSkillsBaseURL returns the manifest and skill fetch base URL.

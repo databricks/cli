@@ -82,6 +82,29 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	return skills.ResolveRelease(ctx, installedRef, allowFallback)
 }
 
+// ResolveInstalledRelease is ResolveRelease, with fallback, against the newest
+// release installed in the given scopes. Commands that report on or record a
+// release use it, so they agree with what install and update install: a
+// compatibility pin older than the installed release keeps the installed one.
+// A scope whose state cannot be read counts as having nothing installed.
+func ResolveInstalledRelease(ctx context.Context, scopes ...string) (Release, error) {
+	installed := ""
+	for _, scope := range scopes {
+		dir, err := skillsDir(ctx, scope)
+		if err != nil {
+			continue
+		}
+		state, err := LoadState(dir)
+		if err != nil {
+			log.Debugf(ctx, "could not read the %s install state: %v", scope, err)
+			continue
+		}
+		ref, _ := installedSkillsRelease(state)
+		installed = clicompat.NewestRelease(installed, ref)
+	}
+	return skills.ResolveRelease(ctx, installed, true)
+}
+
 // WarnLookupFallback tells the user when a command works with the fallback
 // release because the latest one could not be resolved.
 func WarnLookupFallback(ctx context.Context, rel Release) {

@@ -30,7 +30,7 @@
   "path": "/main/metaplugin/version.meta.json"
 }
 {
-  "method": "GET",
+  "method": "HEAD",
   "path": "/v0.2.33/manifest.json"
 }
 {

@@ -42,9 +42,10 @@ type pluginMigrationResult struct {
 }
 
 // resolveLatestRelease resolves the skills release that labels the plugin
-// records, with the fallback release when the latest one cannot be resolved.
+// records, against the installed releases, with the fallback release when the
+// latest one cannot be resolved.
 func resolveLatestRelease(ctx context.Context) (installer.Release, error) {
-	return installer.ResolveRelease(ctx, "", true)
+	return installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
 }
 
 func NewUpdateCmd() *cobra.Command {
@@ -131,7 +132,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	rel, refErr := updateResolveReleaseFn(ctx)
 	ref := rel.Ref
 	if rel.LookupErr != nil {
-		log.Debugf(ctx, "Recording plugin versions as unknown: %v", rel.LookupErr)
+		log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
 		ref = ""
 	}
 

@@ -21,15 +21,25 @@ Each key is a CLI version in semver format. Each entry defines a **range floor**
 
 A range with `use_latest` receives each skills release as soon as it is published, without a separate eval gate in the CLI. That is a deliberate choice: the skills repository owns the quality of its releases. A skill that needs a newer CLI should set `min_cli_version`, which the CLI enforces. Pinning a range without `use_latest` remains the way to hold CLIs back on a known release.
 
+### Rolling back a bad skills release
+
+A pin older than the installed release does not downgrade it: the CLI keeps the installed release, and `install`, `update`, `version` and `list` agree on that. To roll back machines that already installed a bad release, pin the range to the last good release and set `"allow_downgrade": true` on the entry:
+
+```json
+"1.23.0": { "appkit": "0.84.0", "skills": "0.2.56", "allow_downgrade": true }
+```
+
+`aitools version` then reports the pin as the update, and `aitools update` and `aitools install` install it. Automatic installation still never downgrades, so machines that only run auto-install keep their release until the user runs `aitools update`. CLIs up to `1.28.0` ignore the field, and they drop it when they rewrite the shared cache, which then falls back to keeping the installed release. Remove the field once the fix has rolled out, so a later pin bump does not downgrade anyone by accident.
+
 ### How the latest release is resolved
 
 A CLI whose range tracks latest reads `metaplugin/version.meta.json` from the skills repository's `main` branch on raw.githubusercontent.com, the host that serves the skill files. The skills release workflow records the version it releases there, before it pushes the tag, so the file can name a release whose tag does not exist yet. The CLI uses that release only once the host serves its `manifest.json`; until then the lookup counts as failed. The GitHub REST API is not used: its unauthenticated requests are limited per IP, and shared CI runners exhaust the limit (this failed `aitools list` with HTTP 403 in October 2026).
 
-When that lookup fails, the command does not fail. It uses the newest of four releases: the range's `skills` pin, the embedded manifest's pin, the release that was the latest when the CLI was built, and the installed release. The fallback therefore never downgrades an installation. Commands say so: `aitools install`, `update` and `list` warn and continue, `aitools version` shows no update line, `update --check` reports that nothing could be checked, and plugin records say "version unknown". The only exception is an installation the CLI cannot compare with a release (a legacy install without state, or one from a branch), which keeps failing on the lookup rather than overwrite it.
+When that lookup fails, the command does not fail. It uses the newest of four releases: the range's `skills` pin, the embedded manifest's pin, the release that was the latest when the CLI was built, and the installed release. The fallback therefore never downgrades an installation. Commands say so: `aitools install`, `update` and `list` warn and continue, `aitools version` shows no update line, `update --check` reports that nothing could be checked, a plugin installed by `install` is recorded with an unknown version, and `update` keeps the version a plugin record holds. The only exception is an installation the CLI cannot compare with a release (a legacy install without state, or one from a branch), which keeps failing on the lookup rather than overwrite it.
 
 The release known at build time can be injected with `-ldflags -X` into `internal/build/clicompat.go`. A build that injects nothing, and every development build, knows no such release; the fallback is then the manifest pin.
 
-Every CLI version on a machine shares the local cache. CLIs up to `1.28.0` re-encode the manifest when they refresh the cache and drop the fields they do not know, `use_latest` included, so a newer CLI that reads such a cache sees a pin until it refreshes the cache itself, at most an hour later. It does not install a pin older than the installed release: a compatibility pin never downgrades installed skills, and a deliberate downgrade takes `DATABRICKS_SKILLS_REF`. Newer CLIs write the manifest as fetched, so the field survives.
+Every CLI version on a machine shares the local cache. CLIs up to `1.28.0` re-encode the manifest when they refresh the cache and drop the fields they do not know, `use_latest` included, so a newer CLI that reads such a cache sees a pin until it refreshes the cache itself, at most an hour later. It does not install a pin older than the installed release unless the entry sets `allow_downgrade` (see above), and a rewritten cache never carries that field. Newer CLIs write the manifest as fetched, so the field survives.
 
 An entry can also set `"auto_install": true` to turn on the automatic installation of Databricks AI tools on the first run of a new CLI version in its range (`aitools auto-install`). It is off when absent. A change reaches a machine on its first run of a CLI version after the change; machines that resolve to a cached or embedded manifest keep the value they have.
 
@@ -37,7 +47,7 @@ An entry can also set `"skills_hints": true` to turn on the hints that point age
 
 This skills fallback only applies to raw-file delivery. Version checks omit update availability when latest is unknown, and plugin operations don't substitute the fallback version.
 
-Raw-skills updates and reinstalls reject automatic downgrades, including with `--force`: the fallback must be at least as new as the installed release. Existing installs without a comparable release require a successful latest-release fetch. Explicit `DATABRICKS_SKILLS_REF` overrides and compatibility pins can still select an older release, except in automatic installation: it keeps an installed release newer than the pinned one, which `databricks aitools update` still installs.
+Raw-skills updates and reinstalls reject automatic downgrades, including with `--force`: the fallback must be at least as new as the installed release. Existing installs without a comparable release require a successful latest-release fetch. Explicit `DATABRICKS_SKILLS_REF` overrides, and compatibility pins that set `allow_downgrade`, can still select an older release, except in automatic installation: it keeps an installed release newer than the pinned one, which `databricks aitools update` still installs.
 
 For example, with the manifest above:
 - CLI `0.299.5` → uses `0.299.2` entry (appkit `0.24.0`)
@@ -75,7 +85,7 @@ When updating AppKit or the skills pin:
 1. **Run evals** on the new AppKit version. If there is no regression, proceed.
 2. **Open a PR** to update `cli-compat.json`. The change depends on the type of release:
    - **No breaking changes**: update the highest entry's `appkit` or `skills` in-place, keeping `"use_latest": true`. Do NOT add a new versioned key.
-   - **Breaking changes** (the new AppKit templates require specific `apps init` features, or the new skills version requires CLI commands that older CLIs lack): add a new entry keyed to the **minimum CLI version** that supports the new features. Set `"use_latest": true` and a tested `skills` pin on the new entry. If skills compatibility changed, drop `use_latest` from the affected older ranges and pin them to the last compatible release. Preserve unrelated AppKit and skills compatibility boundaries. If the previous highest entry sets `"auto_install": true`, copy it to the new entry: a new entry without it turns auto-install off for every newer CLI. Do the same for `"skills_hints": true`, which turns skill hints on for its range.
+   - **Breaking changes** (the new AppKit templates require specific `apps init` features, or the new skills version requires CLI commands that older CLIs lack): add a new entry keyed to the **minimum CLI version** that supports the new features. Set `"use_latest": true` and a tested `skills` pin on the new entry. If skills compatibility changed, drop `use_latest` from the affected older ranges and pin them to the last compatible release, with `"allow_downgrade": true` while machines in those ranges still need to move back. Preserve unrelated AppKit and skills compatibility boundaries. If the previous highest entry sets `"auto_install": true`, copy it to the new entry: a new entry without it turns auto-install off for every newer CLI. Do the same for `"skills_hints": true`, which turns skill hints on for its range.
 
 This process is manual for now but can be automated as part of the release workflow in the future. Use the `/bump-cli-compat` Claude Code skill to automate the update and PR creation.
 
@@ -87,7 +97,7 @@ The manifest is validated by Go tests in `libs/clicompat/`:
 go test ./libs/clicompat/... -run TestEmbeddedManifest -v
 ```
 
-This checks: valid JSON, at least one entry, valid semver keys and AppKit versions, a concrete skills version on every entry (never the `"latest"` sentinel), and a concrete compiled skills fallback.
+This checks: valid JSON, at least one entry, valid semver keys and AppKit versions, and a concrete skills version on every entry (never the `"latest"` sentinel).
 
 ## Verifying a manifest change against released CLIs
 
