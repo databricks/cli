@@ -659,6 +659,30 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				t.Skip(skipReason)
 			}
 
+			// Build extra vars for exclusion matching (config state as env vars)
+			var extraVars []string
+			if cloudEnv != "" {
+				extraVars = append(extraVars, "CONFIG_Cloud=true")
+			}
+
+			if _, ok := config.EnvMatrix["DATABRICKS_BUNDLE_ENGINE"]; ok {
+				t.Fatalf("%s: EnvMatrix.DATABRICKS_BUNDLE_ENGINE is not needed, the direct engine is the only engine; remove it from test.toml", dir)
+			}
+
+			expanded := internal.ExpandEnvMatrix(config.EnvMatrix, config.EnvMatrixExclude, extraVars)
+			if Subset {
+				expanded = internal.SubsetExpanded(expanded, dir)
+			}
+			singleVariant := len(expanded) == 1 && len(expanded[0]) == 0
+
+			// Before t.Parallel, so the dir counts as skipped in the summary.
+			if singleVariant {
+				if reason := shard.skipReason(dir, nil); reason != "" {
+					skippedDirs += 1
+					t.Skip(reason)
+				}
+			}
+
 			runParallel := !inprocessMode
 			if benchmarkMode && strings.Contains(dir, "benchmark") {
 				runParallel = false
@@ -679,28 +703,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				<-phase1Gate
 			}
 
-			// Build extra vars for exclusion matching (config state as env vars)
-			var extraVars []string
-			if cloudEnv != "" {
-				extraVars = append(extraVars, "CONFIG_Cloud=true")
-			}
-
-			if _, ok := config.EnvMatrix["DATABRICKS_BUNDLE_ENGINE"]; ok {
-				t.Fatalf("%s: EnvMatrix.DATABRICKS_BUNDLE_ENGINE is not needed, the direct engine is the only engine; remove it from test.toml", dir)
-			}
-
-			expanded := internal.ExpandEnvMatrix(config.EnvMatrix, config.EnvMatrixExclude, extraVars)
-			if Subset {
-				expanded = internal.SubsetExpanded(expanded, dir)
-			}
-
 			// If the matrix expands to a single empty envset, run the test directly
 			// without creating a subtest (avoids the "#00" dummy subtest name).
-			if len(expanded) == 1 && len(expanded[0]) == 0 {
+			if singleVariant {
 				if reason := subset.skipReason(dir, nil); reason != "" {
-					t.Skip(reason)
-				}
-				if reason := shard.skipReason(dir, nil); reason != "" {
 					t.Skip(reason)
 				}
 				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL)
@@ -713,15 +719,16 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						continue
 					}
 					matched = true
+					// Other shards' variants never become subtests, so their SKIP lines don't bury the run.
+					if shard.skipReason(dir, envset) != "" {
+						continue
+					}
 					envname := strings.Join(envset, "/")
 					t.Run(envname, func(t *testing.T) {
 						if runParallel {
 							t.Parallel()
 						}
 						if reason := subset.skipReason(dir, envset); reason != "" {
-							t.Skip(reason)
-						}
-						if reason := shard.skipReason(dir, envset); reason != "" {
 							t.Skip(reason)
 						}
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)

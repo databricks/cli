@@ -426,6 +426,7 @@ func TestDbrAcceptance(t *testing.T) {
 	// each well under the 3h job wait.
 	localShards := 6
 	if v := os.Getenv("DBR_LOCAL_TEST_SHARDS"); v != "" {
+		require.NotEmpty(t, os.Getenv("DBR_LOCAL_TEST_FILTER"), "DBR_LOCAL_TEST_SHARDS needs DBR_LOCAL_TEST_FILTER to run any local test")
 		var err error
 		localShards, err = strconv.Atoi(v)
 		require.NoError(t, err, "DBR_LOCAL_TEST_SHARDS")

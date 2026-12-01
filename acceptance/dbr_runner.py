@@ -240,6 +240,7 @@ def run_tests(
         log_file.write(f"Test type: {test_type}\n")
         log_file.write(f"CLOUD_ENV: {env.get('CLOUD_ENV', '')}\n")
         log_file.write(f"Test filter: {test_filter or '(all tests)'}\n")
+        log_file.write(f"Test shard: {test_shard or '(none)'}\n")
         log_file.write(f"PATH: {env.get('PATH', '')[:200]}...\n")
         log_file.write(f"GOROOT: {env.get('GOROOT', '')}\n")
         log_file.write("\n" + "=" * 60 + "\n")
@@ -250,6 +251,7 @@ def run_tests(
     print(f"Test type: {test_type}")
     print(f"CLOUD_ENV: {env.get('CLOUD_ENV', '')}")
     print(f"Test filter: {test_filter or '(all tests)'}")
+    print(f"Test shard: {test_shard or '(none)'}")
     print("Go version: ", end="", flush=True)
 
     # Print Go version for debugging
