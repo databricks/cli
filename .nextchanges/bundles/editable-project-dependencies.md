@@ -1,1 +1,1 @@
-* Support local project directories with `-e` in bundle environments and generated pipeline templates.
+* Simplify generated pipeline dependencies to use relative editable project paths.

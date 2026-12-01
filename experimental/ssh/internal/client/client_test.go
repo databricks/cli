@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,9 +60,36 @@ func TestValidate(t *testing.T) {
 			opts: client.ClientOptions{ConnectionName: "my-conn_1", Accelerator: "GPU_8xH100"},
 		},
 		{
+			name: "valid connection name with GPU_1xRTX6000 accelerator",
+			opts: client.ClientOptions{ConnectionName: "my-conn_1", Accelerator: "GPU_1xRTX6000"},
+		},
+		{
+			name: "well-formed but unknown accelerator value",
+			opts: client.ClientOptions{ConnectionName: "my-conn", Accelerator: "GPU_2xA10"},
+		},
+		{
+			name: "accelerator suffix at length limit",
+			opts: client.ClientOptions{ConnectionName: "my-conn", Accelerator: "GPU_" + strings.Repeat("A", 64)},
+		},
+		{
+			name:    "accelerator suffix exceeds length limit",
+			opts:    client.ClientOptions{ConnectionName: "my-conn", Accelerator: "GPU_" + strings.Repeat("A", 65)},
+			wantErr: fmt.Sprintf(`invalid accelerator value "GPU_%s": expected a GPU type name such as GPU_1xA10 (1-64 characters after GPU_: letters, numbers, dashes and underscores)`, strings.Repeat("A", 65)),
+		},
+		{
 			name:    "invalid accelerator value",
 			opts:    client.ClientOptions{ConnectionName: "my-conn", Accelerator: "CPU_1x"},
-			wantErr: `invalid accelerator value: "CPU_1x", expected "GPU_1xA10" or "GPU_8xH100"`,
+			wantErr: `invalid accelerator value "CPU_1x": expected a GPU type name such as GPU_1xA10 (1-64 characters after GPU_: letters, numbers, dashes and underscores)`,
+		},
+		{
+			name:    "accelerator with shell metacharacters",
+			opts:    client.ClientOptions{ConnectionName: "my-conn", Accelerator: "GPU_1xA10;id"},
+			wantErr: `invalid accelerator value "GPU_1xA10;id": expected a GPU type name such as GPU_1xA10 (1-64 characters after GPU_: letters, numbers, dashes and underscores)`,
+		},
+		{
+			name:    "accelerator with command substitution",
+			opts:    client.ClientOptions{ConnectionName: "my-conn", Accelerator: "GPU_1xA10$(id)"},
+			wantErr: `invalid accelerator value "GPU_1xA10$(id)": expected a GPU type name such as GPU_1xA10 (1-64 characters after GPU_: letters, numbers, dashes and underscores)`,
 		},
 		{
 			name: "both cluster ID and connection name",
@@ -230,21 +258,52 @@ func TestValidateServerLifecycle(t *testing.T) {
 
 func TestGenerateDefaultConnectionName(t *testing.T) {
 	tests := []struct {
-		name        string
-		host        string
-		accelerator string
-		want        string
+		name               string
+		host               string
+		accelerator        string
+		environmentVersion int
+		want               string
 	}{
 		{
 			name: "no accelerator",
 			host: "https://my-workspace.cloud.databricks.com",
-			want: "databricks-cpu-2db656b0",
+			want: "databricks-cpu-3be751d8",
 		},
 		{
+			name:               "no accelerator with the CPU default set explicitly",
+			host:               "https://my-workspace.cloud.databricks.com",
+			environmentVersion: client.DefaultCPUEnvironmentVersion,
+			want:               "databricks-cpu-3be751d8",
+		},
+		{
+			// The CPU default name from before the default moved to 5, so
+			// --environment-version 4 still reaches a server started back then.
+			name:               "no accelerator with environment version 4",
+			host:               "https://my-workspace.cloud.databricks.com",
+			environmentVersion: 4,
+			want:               "databricks-cpu-2db656b0",
+		},
+		{
+			// GPU names must stay byte-for-byte what they were before the CPU default
+			// moved, or GPU users would be moved to a new server for no reason.
 			name:        "GPU_1xA10 accelerator",
 			host:        "https://my-workspace.cloud.databricks.com",
 			accelerator: "GPU_1xA10",
 			want:        "databricks-gpu-1xa10-2db656b0",
+		},
+		{
+			name:               "GPU_1xA10 accelerator with the GPU default set explicitly",
+			host:               "https://my-workspace.cloud.databricks.com",
+			accelerator:        "GPU_1xA10",
+			environmentVersion: client.DefaultGPUEnvironmentVersion,
+			want:               "databricks-gpu-1xa10-2db656b0",
+		},
+		{
+			name:               "GPU_1xA10 accelerator with environment version 5",
+			host:               "https://my-workspace.cloud.databricks.com",
+			accelerator:        "GPU_1xA10",
+			environmentVersion: 5,
+			want:               "databricks-gpu-1xa10-3be751d8",
 		},
 		{
 			name:        "GPU_8xH100 accelerator",
@@ -255,18 +314,18 @@ func TestGenerateDefaultConnectionName(t *testing.T) {
 		{
 			name: "different host produces different name",
 			host: "https://other-workspace.cloud.databricks.com",
-			want: "databricks-cpu-ebd5d001",
+			want: "databricks-cpu-9698f25b",
 		},
 		{
 			name: "deterministic for same input",
 			host: "https://my-workspace.cloud.databricks.com",
-			want: "databricks-cpu-2db656b0",
+			want: "databricks-cpu-3be751d8",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := client.GenerateDefaultConnectionName(tt.host, tt.accelerator, "", client.DefaultEnvironmentVersion)
+			got := client.GenerateDefaultConnectionName(tt.host, tt.accelerator, "", tt.environmentVersion)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -276,25 +335,26 @@ func TestGenerateDefaultConnectionName(t *testing.T) {
 	// ignored when an existing server for the default name is reused).
 	t.Run("base environment differentiates the name", func(t *testing.T) {
 		const host = "https://my-workspace.cloud.databricks.com"
-		base := client.GenerateDefaultConnectionName(host, "", "", client.DefaultEnvironmentVersion)
-		withEnv := client.GenerateDefaultConnectionName(host, "", "my-env", client.DefaultEnvironmentVersion)
-		otherEnv := client.GenerateDefaultConnectionName(host, "", "other-env", client.DefaultEnvironmentVersion)
+		base := client.GenerateDefaultConnectionName(host, "", "", 0)
+		withEnv := client.GenerateDefaultConnectionName(host, "", "my-env", 0)
+		otherEnv := client.GenerateDefaultConnectionName(host, "", "other-env", 0)
 		assert.NotEqual(t, base, withEnv, "setting --base-environment must change the default name")
 		assert.NotEqual(t, withEnv, otherEnv, "different environments must produce different names")
-		assert.Equal(t, withEnv, client.GenerateDefaultConnectionName(host, "", "my-env", client.DefaultEnvironmentVersion), "must be deterministic")
+		assert.Equal(t, withEnv, client.GenerateDefaultConnectionName(host, "", "my-env", 0), "must be deterministic")
 	})
 
 	// Same for an explicit environment version: without it, a connection asking for
-	// version 5 would reuse a running server started on the default version.
+	// version 6 would reuse a running server started on the default version.
 	t.Run("environment version differentiates the name", func(t *testing.T) {
 		const host = "https://my-workspace.cloud.databricks.com"
-		base := client.GenerateDefaultConnectionName(host, "", "", client.DefaultEnvironmentVersion)
-		v5 := client.GenerateDefaultConnectionName(host, "", "", 5)
+		base := client.GenerateDefaultConnectionName(host, "", "", 0)
+		v4 := client.GenerateDefaultConnectionName(host, "", "", 4)
 		v6 := client.GenerateDefaultConnectionName(host, "", "", 6)
-		assert.NotEqual(t, base, v5, "setting --environment-version must change the default name")
-		assert.NotEqual(t, v5, v6, "different versions must produce different names")
-		assert.NotEqual(t, v5, client.GenerateDefaultConnectionName(host, "", "5", client.DefaultEnvironmentVersion), "a version must not collide with a base environment named like it")
-		assert.Equal(t, v5, client.GenerateDefaultConnectionName(host, "", "", 5), "must be deterministic")
+		assert.NotEqual(t, base, v4, "a non-default --environment-version must change the default name")
+		assert.NotEqual(t, base, v6, "a non-default --environment-version must change the default name")
+		assert.NotEqual(t, v4, v6, "different versions must produce different names")
+		assert.NotEqual(t, v6, client.GenerateDefaultConnectionName(host, "", "6", 0), "a version must not collide with a base environment named like it")
+		assert.Equal(t, v6, client.GenerateDefaultConnectionName(host, "", "", 6), "must be deterministic")
 	})
 
 	t.Run("base environment takes precedence over environment version", func(t *testing.T) {
@@ -318,9 +378,28 @@ func TestGenerateDefaultConnectionNameMatchesRegex(t *testing.T) {
 	for _, host := range hosts {
 		for _, acc := range accelerators {
 			for _, env := range environments {
-				name := client.GenerateDefaultConnectionName(host, acc, env, client.DefaultEnvironmentVersion)
+				name := client.GenerateDefaultConnectionName(host, acc, env, 0)
 				assert.Regexp(t, nameRegex, name, "host=%q accelerator=%q environment=%q name=%q", host, acc, env, name)
 			}
+		}
+	}
+}
+
+func TestGenerateDefaultConnectionNameDistinguishesAccelerators(t *testing.T) {
+	const host = "https://workspace.test"
+	seen := map[string]string{}
+	for _, env := range []string{"", "my-env"} {
+		for _, acc := range []string{
+			"GPU_1x_A10", "GPU_1x-A10",
+			"GPU_1xA10", "GPU_1XA10",
+			"GPU_1xRTX6000", "GPU_1XRTX6000",
+			"GPU_" + strings.Repeat("A", 64),
+		} {
+			name := client.GenerateDefaultConnectionName(host, acc, env, 0)
+			assert.NotContains(t, seen, name, "%s and %s must not share a connection", acc, seen[name])
+			seen[name] = acc
+			// The secret scope must also fit the username and "-ssh-tunnel-keys".
+			assert.LessOrEqual(t, len(name), 31)
 		}
 	}
 }

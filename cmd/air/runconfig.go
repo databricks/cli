@@ -9,10 +9,11 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // This file ports the run YAML schema and its structural validation from the
@@ -67,7 +68,7 @@ type runConfig struct {
 	MaxRetries                *int           `yaml:"max_retries" help:"How many times to retry a failed run. Must be >= 0. Defaults to 3 when unset." group:"Execution"`
 	TimeoutMinutes            *int           `yaml:"timeout_minutes" help:"Wall-clock limit for the run in minutes. Must be >= 1." group:"Execution"`
 	IdempotencyToken          *string        `yaml:"idempotency_token" help:"Reuse token: a repeat submission with the same token returns the existing run instead of starting another. Max 64 characters." group:"Execution"`
-	Parameters                map[string]any `yaml:"parameters" help:"Free-form values passed through to the workload. Any nested structure is allowed." group:"Workload"`
+	Parameters                map[string]any `yaml:"parameters" help:"Free-form values written as YAML to $HYPERPARAMETERS_PATH. Nested structures are allowed. When using Python's yaml.safe_load, very small or large floats such as 0.00002 or 1e6 may be returned as strings; convert them with float() after loading." group:"Workload"`
 	MLflowRunName             *string        `yaml:"mlflow_run_name" help:"Name for the MLflow run. Max 100 characters, alphanumerics, hyphens, and underscores only." group:"MLflow tracking"`
 	MLflowExperimentDirectory *string        `yaml:"mlflow_experiment_directory" help:"Workspace directory holding the MLflow experiment. Must start with /Workspace." group:"MLflow tracking"`
 	MLflowArtifactLocation    *string        `yaml:"mlflow_artifact_location" help:"DBFS location where MLflow artifacts are written. A /Volumes path is normalized to dbfs:/Volumes/... ." group:"MLflow tracking"`
@@ -730,14 +731,7 @@ func cutLast(s, sep string) (before, after string, found bool) {
 // unknownConfigFieldError reports an unresolvable segment, naming the valid
 // siblings and, when one is close enough, a suggestion.
 func unknownConfigFieldError(parent configField, part string, matched []string) error {
-	names := make([]string, 0, len(parent.children))
-	for _, c := range parent.children {
-		if c.hidden {
-			continue
-		}
-		names = append(names, configLeafName(c.path))
-	}
-	slices.Sort(names)
+	names := visibleConfigChildNames(parent)
 
 	msg := fmt.Sprintf("unknown config field %q", configHelpRoot+"."+strings.Join(matched, "."))
 	if suggestion, ok := closestConfigField(part, names); ok {
@@ -746,9 +740,27 @@ func unknownConfigFieldError(parent configField, part string, matched []string) 
 	return fmt.Errorf("%s\n\nfields under %q are: %s", msg, parent.path, strings.Join(names, ", "))
 }
 
-// closestConfigField returns the nearest candidate by edit distance, if one is
-// close enough to be worth suggesting.
+// visibleConfigChildNames returns the sorted YAML names of a field's documented
+// children.
+func visibleConfigChildNames(parent configField) []string {
+	names := make([]string, 0, len(parent.children))
+	for _, c := range parent.children {
+		if c.hidden {
+			continue
+		}
+		names = append(names, configLeafName(c.path))
+	}
+	slices.Sort(names)
+	return names
+}
+
+// closestConfigField suggests a renamed field or the nearest candidate by edit
+// distance, if one is close enough to be worth suggesting.
 func closestConfigField(name string, candidates []string) (string, bool) {
+	// The renamed pool selector is too distant for the typo heuristic.
+	if name == "pool_id" && slices.Contains(candidates, "accelerator_pool_id") {
+		return "accelerator_pool_id", true
+	}
 	best, bestDist := "", 0
 	for _, c := range candidates {
 		d := configEditDistance(name, c)
@@ -865,6 +877,10 @@ func underlyingConfigStruct(t reflect.Type) reflect.Type {
 	return nil
 }
 
+func fieldUsesComputeOptions(path string) bool {
+	return path == "config.compute" || path == "config.compute.accelerator_type" || path == "config.compute.num_accelerators"
+}
+
 // renderConfigField writes a resolved field's documentation. An object lists its
 // immediate children; a leaf gets its type, required-ness, and description.
 func renderConfigField(w io.Writer, f configField, computeOptions []computeOption) {
@@ -872,17 +888,29 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
 	}
-	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type") && computeOptions != nil {
-		fmt.Fprintln(w, "\n  Supported accelerator types:")
+	showDocs := true
+	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
+		showDocs = len(computeOptions) == 0
+		heading := "Supported accelerator types:"
+		if f.path == "config.compute.num_accelerators" {
+			heading = "Supported num_accelerators by accelerator type:"
+		}
+		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
 			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
-			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, formatPerNodeAcceleratorCount(option), launchStageBadge(option.LaunchStage))
+			description := formatPerNodeAcceleratorCount(option)
+			if f.path == "config.compute.num_accelerators" {
+				var needsDocs bool
+				description, needsDocs = formatSupportedAcceleratorCounts(option)
+				showDocs = showDocs || needsDocs
+			}
+			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, description, launchStageBadge(option.LaunchStage))
 		}
 	}
 
-	if f.docs != "" {
+	if showDocs && f.docs != "" {
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
 			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
@@ -918,6 +946,7 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	}
 	fmt.Fprintf(w, "\nFor details on a field, run \"databricks air run -h %s.<field>\".\n", f.path)
 	if f.path == configHelpRoot {
+		fmt.Fprint(w, runtimeEnvHelp)
 		fmt.Fprint(w, agentSkillHelp)
 	}
 }
@@ -925,6 +954,19 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 // skillInstallCommand installs the databricks-ai-runtime agent skill. Help
 // pages that point coding agents at the skill share it.
 const skillInstallCommand = "databricks aitools install --skills-only --skills databricks-ai-runtime"
+
+// runtimeEnvHelp follows the fields in `-h config`: training code needs these
+// variables (MLFLOW_RUN_ID especially, since the runtime has already created the
+// MLflow run), and the YAML schema is where people and agents look for them.
+const runtimeEnvHelp = `
+Set on every node (use in command and training code):
+  CODE_SOURCE_PATH              Extracted code_source directory
+  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it
+  NUM_NODES, NODE_RANK          Node count and this node's rank (0 to NUM_NODES-1)
+  WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
+  MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
+  HYPERPARAMETERS_PATH          The parameters YAML, when parameters is set
+`
 
 // agentSkillHelp closes `-h config`: users look up the schema while writing
 // YAML, which is when an agent skill that writes it for them is most useful.
@@ -1022,6 +1064,20 @@ func formatPerNodeAcceleratorCount(option computeOption) string {
 		unit = "accelerator"
 	}
 	return fmt.Sprintf("%d %s per node", *count, unit)
+}
+
+func formatSupportedAcceleratorCounts(option computeOption) (description string, needsDocs bool) {
+	if option.PerNodeAcceleratorCount == nil || *option.PerNodeAcceleratorCount <= 0 || option.MultiNodeSupported == nil {
+		return "see Docs below", true
+	}
+	count := int64(*option.PerNodeAcceleratorCount)
+	if !*option.MultiNodeSupported {
+		return strconv.FormatInt(count, 10), false
+	}
+	if count == 1 {
+		return "positive integers (1, 2, 3, ...)", false
+	}
+	return fmt.Sprintf("multiples of %d (%d, %d, %d, ...)", count, count, 2*count, 3*count), false
 }
 
 func launchStageBadge(stage string) string {

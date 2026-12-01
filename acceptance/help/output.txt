@@ -44,7 +44,7 @@ Vector Search
   vector-search-indexes                  **Index**: An efficient representation of your embedding vectors that supports real-time and efficient approximate nearest neighbor (ANN) search queries.
 
 AI Search
-  ai-search                              *Public Preview* **AI Search Endpoint**: Represents the compute resources to host AI Search indexes.
+  ai-search                              **AI Search Endpoint**: Represents the compute resources to host AI Search indexes.
 
 Identity and Access Management
   assume-group                           *Beta* Manage the workspace's restricted sharing groups.
@@ -167,7 +167,7 @@ Agent Bricks
   supervisor-agents                      *Beta* Manage legacy Supervisor Agents and related resources.
 
 AI Functions
-  ai-functions                           Transform and enrich data with AI on Databricks.
+  ai-functions                           Transform and enrich data with AI.
 
 Tags
   tag-policies                           The Tag Policy API allows you to manage policies for governed tags in Databricks.
@@ -185,6 +185,7 @@ Domains
 Developer Tools
   air                                    Run and manage AI Runtime workloads on serverless GPU compute
   bundle                                 Declarative Automation Bundles let you express data/AI/analytics projects as code.
+  feedback                               Send feedback about the Databricks CLI to Databricks
   sandbox                                *Beta* Manage Databricks Sandbox environments
   sync                                   Synchronize a local directory to a workspace directory
 

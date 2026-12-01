@@ -47,11 +47,11 @@ func (err ErrIsNotNotebook) Error() string {
 }
 
 // seenKey is the cache key for the seen map in translateContext.
-// It includes the pip flag so -e and -r paths cannot reuse each other's translation.
+// It includes both the local path and the translation mode to prevent
+// cross-mode cache collisions (e.g. artifact vs. workspace path translations).
 type seenKey struct {
-	path    string
-	mode    paths.TranslateMode
-	pipFlag string
+	path string
+	mode paths.TranslateMode
 }
 
 type translatePaths struct{}
@@ -130,19 +130,15 @@ func (t *translateContext) rewritePath(
 		return "", nil
 	}
 
-	url, err := url.Parse(input)
-	if err != nil {
-		return "", err
-	}
-
-	// If the file path has scheme, it's a full path and we don't need to transform it
-	if url.Scheme != "" {
+	// If the file path has scheme, it's a full path and we don't need to transform it.
+	// A path that is not a valid URL, such as "New Notebook 12:17:43.ipynb", is a local path.
+	if u, err := url.Parse(input); err == nil && u.Scheme != "" {
 		return "", nil
 	}
 
 	// Local path is relative to the directory the resource was defined in.
 	localPath := filepath.Join(dir, input)
-	key := seenKey{path: localPath, mode: opts.Mode, pipFlag: flag}
+	key := seenKey{path: localPath, mode: opts.Mode}
 	if interp, ok := t.seen[key]; ok {
 		return interp, nil
 	}
@@ -160,6 +156,15 @@ func (t *translateContext) rewritePath(
 	// Normalize paths to separated by forward slashes.
 	localPath = filepath.ToSlash(localPath)
 	localRelPath = filepath.ToSlash(localRelPath)
+
+	// The path after -e or --editable can also be a project folder, with optional extras such as ./project[test].
+	// The result is not cached: the cache key has no flag, so a later "-r ./project" would get the
+	// "-e" result instead of its error.
+	if opts.Mode == paths.TranslateModeEnvironmentPipFlag && (flag == "-e" || flag == "--editable") {
+		if interp, ok := t.translateEditableFolder(flag, localRelPath); ok {
+			return interp, nil
+		}
+	}
 
 	// Convert local path into workspace path via specified function.
 	var interp string
@@ -179,17 +184,8 @@ func (t *translateContext) rewritePath(
 	case paths.TranslateModeLocalRelativeWithPrefix:
 		interp, err = t.translateLocalRelativeWithPrefixPath(ctx, input, localPath, localRelPath)
 	case paths.TranslateModeEnvironmentPipFlag:
-		// Editable installs can target directories; requirements files cannot.
-		isEditableDirectory := false
-		if flag == "-e" && !t.skipLocalFileValidation {
-			info, statErr := t.b.SyncRoot.Stat(localRelPath)
-			isEditableDirectory = statErr == nil && info.IsDir()
-		}
-		if isEditableDirectory {
-			interp, err = t.translateDirectoryPath(ctx, input, localPath, localRelPath)
-		} else {
-			interp, err = t.translateFilePath(ctx, input, localPath, localRelPath)
-		}
+		interp, err = t.translateFilePath(ctx, input, localPath, localRelPath)
+		// Add the flag prefix to the path to indicate it's a local file used in pip flags for environment dependencies.
 		interp = flag + " " + interp
 	default:
 		return "", fmt.Errorf("unsupported translate mode: %d", opts.Mode)
@@ -257,6 +253,20 @@ func (t *translateContext) translateFilePath(ctx context.Context, literal, local
 		return "", ErrIsNotebook{localFullPath}
 	}
 	return path.Join(t.remoteRoot, localRelPath), nil
+}
+
+// translateEditableFolder maps a project folder after flag (-e or --editable), with optional extras
+// such as [test], to its deployed folder. It reports false if the path is not a folder in the sync root.
+func (t *translateContext) translateEditableFolder(flag, localRelPath string) (string, bool) {
+	folder, extras := localRelPath, ""
+	if i := strings.LastIndex(localRelPath, "["); i > 0 && strings.HasSuffix(localRelPath, "]") {
+		folder, extras = localRelPath[:i], localRelPath[i:]
+	}
+	info, err := t.b.SyncRoot.Stat(folder)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	return flag + " " + path.Join(t.remoteRoot, folder) + extras, true
 }
 
 func (t *translateContext) translateDirectoryPath(ctx context.Context, literal, localFullPath, localRelPath string) (string, error) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/libs/aitools/agents"
@@ -356,6 +357,68 @@ func TestUpdateDoesNotMigratePluginAgentWithoutManagedRawSkills(t *testing.T) {
 	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCursor}, rawUpdateAgents)
 }
 
+// Raw skills the user chose with install --skills-only stay raw skills: update
+// neither plans nor runs their migration to the plugin, and refreshes them.
+func TestUpdateKeepsSkillsOnlyAgentsOnRawSkills(t *testing.T) {
+	noTelemetryAuth(t)
+	setupTestAgents(t)
+	fakeBinsOnPath(t, "claude")
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	resetUpdatePluginSeams(t)
+
+	var rawUpdateAgents []string
+	origUpdateSkills := updateSkillsFn
+	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
+	updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, targetAgents []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
+		if !opts.Check {
+			for _, a := range targetAgents {
+				rawUpdateAgents = append(rawUpdateAgents, a.Name)
+			}
+		}
+		return &installer.UpdateResult{}, nil
+	}
+	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
+		return nil, nil
+	}
+	updateInstallPluginForAgentFn = func(context.Context, *agents.Agent, string, string) (installer.PluginRecord, error) {
+		require.Fail(t, "must not migrate an agent the user put on raw skills")
+		return installer.PluginRecord{}, nil
+	}
+	updateRecordPluginInstallsFn = func(context.Context, string, map[string]installer.PluginRecord, string) error {
+		require.Fail(t, "must not record plugin installs without migration")
+		return nil
+	}
+	updateCleanupLegacyFn = func(context.Context, *agents.Agent, string) error {
+		require.Fail(t, "must not clean up the raw skills the user chose")
+		return nil
+	}
+	hasManagedRawSkillsForAgentFn = func(_ context.Context, a *agents.Agent, _ string) (bool, error) {
+		return a.Plugin != nil, nil
+	}
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	dir, err := installer.GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+		SchemaVersion:    2,
+		Release:          "v0.2.5",
+		Skills:           map[string]string{"databricks": "0.2.5"},
+		SkillsOnlyAgents: []string{agents.NameClaudeCode},
+	}))
+
+	check := NewUpdateCmd()
+	check.SetContext(ctx)
+	check.SetArgs([]string{"--scope", "global", "--check"})
+	require.NoError(t, check.Execute())
+	assert.NotContains(t, stderr.String(), "would migrate")
+
+	update := NewUpdateCmd()
+	update.SetContext(ctx)
+	update.SetArgs([]string{"--scope", "global"})
+	require.NoError(t, update.Execute())
+	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCursor}, rawUpdateAgents)
+}
+
 func TestUpdateNoPruneFlag(t *testing.T) {
 	noTelemetryAuth(t)
 	setupTestAgents(t)
@@ -467,6 +530,108 @@ func TestUpdateProjectIncludesProjectSkillAgents(t *testing.T) {
 	assert.Contains(t, names, agents.NameKiro)
 }
 
+// A default project install skips Codex, whose plugin is user-only, so Codex
+// gets project skill files only from an explicit --skills-only install. A
+// project update refreshes them where that install put them, and does not add
+// them to a project that never gave Codex any, even though Codex reads project
+// skills and is detected on the machine. .agents/skills is shared with other
+// tools, so a databricks skill dir the CLI did not write there does not count.
+func TestUpdateProjectAddsCodexOnlyWithItsProjectSkills(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		codexSkills   string // "", "foreign" (a plain dir) or "ours" (a symlink into the canonical dir)
+		skillsOnly    bool
+		wantCodexSeen bool
+	}{
+		{name: "no codex project skills"},
+		{name: "another tool's skill in .agents/skills", codexSkills: "foreign"},
+		{name: "codex project skills", codexSkills: "ours", wantCodexSeen: true},
+		{name: "codex recorded as skills-only", skillsOnly: true, wantCodexSeen: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noTelemetryAuth(t)
+			home := setupTestAgents(t)
+			require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+			fakeBinsOnPath(t, "codex")
+			t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+			resetUpdatePluginSeams(t)
+			projectRoot := t.TempDir()
+			t.Chdir(projectRoot)
+
+			ctx := cmdio.MockDiscard(t.Context())
+			dir, err := installer.ProjectSkillsDir(ctx)
+			require.NoError(t, err)
+			state := &installer.InstallState{
+				SchemaVersion: 2,
+				Release:       "v0.2.5",
+				Scope:         installer.ScopeProject,
+				Skills:        map[string]string{"databricks-core": "0.2.5"},
+			}
+			if tc.skillsOnly {
+				state.SkillsOnlyAgents = []string{agents.NameCodex}
+			}
+			require.NoError(t, installer.SaveState(dir, state))
+
+			codexDir := filepath.Join(projectRoot, ".agents", "skills")
+			switch tc.codexSkills {
+			case "foreign":
+				require.NoError(t, os.MkdirAll(filepath.Join(codexDir, "databricks-core"), 0o755))
+			case "ours":
+				canonical := filepath.Join(dir, "databricks-core")
+				require.NoError(t, os.MkdirAll(canonical, 0o755))
+				require.NoError(t, os.MkdirAll(codexDir, 0o755))
+				require.NoError(t, os.Symlink(canonical, filepath.Join(codexDir, "databricks-core")))
+			}
+
+			origUpdateSkills := updateSkillsFn
+			t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
+			var names []string
+			updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, targetAgents []*agents.Agent, _ installer.UpdateOptions) (*installer.UpdateResult, error) {
+				for _, agent := range targetAgents {
+					names = append(names, agent.Name)
+				}
+				return &installer.UpdateResult{}, nil
+			}
+			updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) { return nil, nil }
+			hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return false, nil }
+
+			cmd := NewUpdateCmd()
+			cmd.SetContext(ctx)
+			cmd.SetArgs([]string{"--scope", "project"})
+			require.NoError(t, cmd.Execute())
+			assert.Contains(t, names, agents.NameClaudeCode)
+			assert.Equal(t, tc.wantCodexSeen, slices.Contains(names, agents.NameCodex), "agents: %v", names)
+		})
+	}
+}
+
+// projectUpdateAgents drops only a user-only-plugin agent that reads project
+// skills (Codex) and has none the CLI wrote. Agents without project skills
+// (Copilot) stay, so UpdateSkills names them when it skips them, and every
+// other agent with project skills is added.
+func TestProjectUpdateAgentsKeepsOtherAgents(t *testing.T) {
+	project := t.TempDir()
+	baseDir := filepath.Join(project, ".databricks", "aitools", "skills")
+	claude := agents.ByName(agents.NameClaudeCode)
+	cursor := agents.ByName(agents.NameCursor)
+	codex := agents.ByName(agents.NameCodex)
+	copilot := agents.ByName(agents.NameCopilot)
+	pi := agents.ByName(agents.NamePi)
+	installed := []*agents.Agent{claude, cursor, codex, copilot}
+	state := &installer.InstallState{}
+
+	assert.Equal(t, []*agents.Agent{claude, cursor, copilot}, projectUpdateAgents(installed, project, baseDir, state))
+	// The detected list is not modified.
+	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot}, installed)
+
+	canonical := filepath.Join(baseDir, "databricks-core")
+	require.NoError(t, os.MkdirAll(canonical, 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(project, ".agents", "skills"), 0o755))
+	require.NoError(t, os.Symlink(canonical, filepath.Join(project, ".agents", "skills", "databricks-core")))
+	require.NoError(t, os.MkdirAll(filepath.Join(project, ".pi", "skills", "databricks-core"), 0o755))
+	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot, pi}, projectUpdateAgents(installed, project, baseDir, state))
+}
+
 func TestHasKnownPluginRecord(t *testing.T) {
 	assert.False(t, hasKnownPluginRecord(&installer.InstallState{}))
 	assert.False(t, hasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}}}))
@@ -488,6 +653,24 @@ func TestPluginMigrationCandidatesNeedTheCLI(t *testing.T) {
 		names = append(names, c.agent.Name)
 	}
 	assert.Equal(t, []string{agents.NameCodex}, names)
+}
+
+// Only the agents the user put on raw skills with install --skills-only stay
+// there; other raw skills (an older CLI, a missing agent CLI) still migrate.
+func TestPluginMigrationCandidatesSkipSkillsOnlyAgents(t *testing.T) {
+	setupTestAgents(t)
+	fakeBinsOnPath(t, "claude", "codex", "copilot")
+	resetUpdatePluginSeams(t)
+	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
+
+	state := &installer.InstallState{SkillsOnlyAgents: []string{agents.NameClaudeCode, agents.NameCodex}}
+	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, state)
+	require.NoError(t, err)
+	var names []string
+	for _, c := range candidates {
+		names = append(names, c.agent.Name)
+	}
+	assert.Equal(t, []string{agents.NameCopilot}, names)
 }
 
 // Install keeps a plugin installed with Claude Code's own CLI without recording
@@ -549,6 +732,42 @@ func TestExcludePluginAgentsReadsTheAgentsManifest(t *testing.T) {
 	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
 }
 
+// Install keeps a Codex or Copilot plugin installed with the agent's own CLI
+// when that CLI is missing, so update must not write the raw skills back next
+// to it, and removes the ones an earlier install left. The plugin is the
+// user's own, so it does not exclude the agent from a project update.
+func TestExcludePluginAgentsReadsTheAgentsConfig(t *testing.T) {
+	for _, name := range []string{agents.NameCodex, agents.NameCopilot} {
+		t.Run(name, func(t *testing.T) {
+			isolateAgents(t)
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Chdir(t.TempDir())
+			a := agents.ByName(name)
+			cursor := agents.ByName(agents.NameCursor)
+			all := []*agents.Agent{a, cursor}
+			writeAgentCLIPlugin(t, home, name)
+
+			fakeBinsOnPath(t)
+			fileAgents, manifestPlugins := excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
+			assert.Equal(t, []*agents.Agent{cursor}, fileAgents)
+			assert.Equal(t, []*agents.Agent{a}, manifestPlugins)
+
+			fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeProject, all, nil)
+			assert.Equal(t, all, fileAgents)
+			assert.Empty(t, manifestPlugins)
+
+			// With the CLI on PATH, raw skills next to the plugin are the
+			// user's choice, as for Claude Code.
+			fakeBinsOnPath(t, a.Binary)
+			fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
+			assert.Equal(t, all, fileAgents)
+			assert.Empty(t, manifestPlugins)
+		})
+	}
+}
+
 // A project whose only project-capable agent has a project-scope plugin of its
 // own has no agent to reconcile file skills for. The update used to fail with
 // "no agents support project-scoped skills"; it now skips the reconcile and
@@ -599,6 +818,9 @@ func TestUpdateProjectScopeSkipsWhenOnlyPluginAgentsRemain(t *testing.T) {
 func TestUpdateWithoutStateKeepsTheInstallGuidance(t *testing.T) {
 	noTelemetryAuth(t)
 	isolateAgents(t)
+	// isolateAgents clears TestMain's DATABRICKS_FORCE_EMBEDDED_COMPAT; pin
+	// the ref so update does not fetch the compatibility manifest.
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -615,4 +837,22 @@ func TestUpdateWithoutStateKeepsTheInstallGuidance(t *testing.T) {
 	cmd.SetArgs(nil)
 	err := cmd.Execute()
 	require.ErrorIs(t, err, installer.ErrNothingInstalled)
+}
+
+// TestUpdateMCPOnlyStateReachesSkillsUpdate checks that a state file holding only MCP records still
+// runs the skills update, which reports that nothing is installed.
+func TestUpdateMCPOnlyStateReachesSkillsUpdate(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	calls := setupUpdateMock(t)
+
+	globalDir := filepath.Join(home, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveMCPState(globalDir, &installer.MCPState{Servers: []installer.MCPEntry{{Name: "github-logfood"}}}))
+
+	ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global", "--check"})
+	require.NoError(t, cmd.Execute())
+	assert.Len(t, *calls, 1)
 }
