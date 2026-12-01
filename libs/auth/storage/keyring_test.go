@@ -806,37 +806,17 @@ func TestKeyringStore_Delete_PropagatesAccessTokenPartErrors(t *testing.T) {
 
 // A part that cannot be read, or whose read times out, ends Delete with the
 // error, but only after the entry, which holds the refresh token, is gone.
-// The parts stay for the next Delete to find.
+// The parts stay for the next Delete to find. The timeout is injected as
+// the error withTimeout returns, so no call races a short deadline.
 func TestKeyringStore_Delete_PartReadErrorStillRemovesEntry(t *testing.T) {
-	boom := errors.New("backend boom")
-	cases := []struct {
-		name  string
-		block func(*fakeBackend)
-		check func(*testing.T, error)
-	}{
-		{
-			name:  "error",
-			block: func(b *fakeBackend) { b.getErr = boom },
-			check: func(t *testing.T, err error) { assert.ErrorIs(t, err, boom) },
-		},
-		{
-			name:  "timeout",
-			block: func(b *fakeBackend) { b.getBlock = true },
-			check: func(t *testing.T, err error) {
-				var timeoutErr *TimeoutError
-				assert.ErrorAs(t, err, &timeoutErr)
-			},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, readErr := range []error{errors.New("backend boom"), &TimeoutError{Op: "get"}} {
+		t.Run(readErr.Error(), func(t *testing.T) {
 			forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
 				require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
 				backend.errAccount = AccessTokenPartMarker
-				tc.block(backend)
-				c.timeout = blockedTimeout
+				backend.getErr = readErr
 
-				tc.check(t, c.Delete("my-profile"))
+				assert.ErrorIs(t, c.Delete("my-profile"), readErr)
 				assert.Equal(t, itemsOf("my-profile", 3)[1:], backend.accounts())
 			})
 		})
@@ -1281,4 +1261,34 @@ func TestKeyringStore_Delete_RecheckSkipsOnlyUnreadableItems(t *testing.T) {
 
 	require.NoError(t, c.Delete("my-profile"))
 	assert.Empty(t, backend.items)
+}
+
+// When the entry, which holds the refresh token, cannot be deleted, Delete
+// fails rather than report a logout that did not happen. That error wins over
+// a part read error, because it is the one that leaves the refresh token.
+func TestKeyringStore_Delete_EntryDeleteErrorFails(t *testing.T) {
+	readErr := errors.New("read boom")
+	for _, deleteErr := range []error{errors.New("delete boom"), &TimeoutError{Op: "delete"}} {
+		t.Run(deleteErr.Error(), func(t *testing.T) {
+			forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+				require.NoError(t, c.Put("my-profile", Entry{Token: testToken(issue7707SmallAccessTokenBytes)}))
+				backend.errAccount = "my-profile"
+				backend.deleteErr = deleteErr
+
+				assert.ErrorIs(t, c.Delete("my-profile"), deleteErr)
+				assert.Equal(t, []string{"my-profile"}, backend.accounts())
+			})
+			t.Run("and a part read error", func(t *testing.T) {
+				forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+					require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+					backend.errAccount = "my-profile"
+					backend.deleteErr = deleteErr
+					backend.getErr = readErr
+
+					assert.ErrorIs(t, c.Delete("my-profile"), deleteErr)
+					assert.Equal(t, itemsOf("my-profile", 3), backend.accounts())
+				})
+			})
+		})
+	}
 }
