@@ -296,15 +296,17 @@ func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.appendFilter("\t")
 		}
 
-	case "esc":
-		// Esc is intentionally inert.
-
 	default:
 		// Alt+<rune> are word-nav combos and carry no Text, so they can't
 		// sneak into the filter buffer. The baseline tests pin this as a
 		// no-op for parity with the previous prompt library. Other keys
-		// (Home/End, Ctrl+U/W, function keys, …) carry no Text either.
+		// (Esc, Home/End, Ctrl+U/W, function keys, …) carry no Text either.
 		if in.Text == "" {
+			// An empty paste resets the cursor to the first match in search
+			// mode, as a filter edit always has.
+			if in.Paste && m.searchActive {
+				m.recomputeMatches()
+			}
 			return m, nil
 		}
 		if !m.searchActive {
