@@ -1,0 +1,29 @@
+trace $CLI bundle init . --output-dir out
+
+# The values below depend on the identity and the cloud, so compare them with the expected ones
+# instead of recording them: the cloud runs use either a user or a service principal.
+grep -v -e '^is_service_principal:' -e '^smallest_node_type:' out/helpers.txt
+
+expect() {
+  actual=$(sed -n "s/^$1: //p" out/helpers.txt)
+  if [ "$actual" = "$2" ]; then
+    echo "$1: as expected"
+  else
+    echo "$1: got '$actual', expected '$2'"
+  fi
+}
+
+# A service principal's user name is its application ID, a UUID.
+if echo "$CURRENT_USER_NAME" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+  expect is_service_principal true
+else
+  expect is_service_principal false
+fi
+
+case "$CLOUD_ENV_BASE" in
+azure) expect smallest_node_type Standard_D3_v2 ;;
+gcp) expect smallest_node_type n1-standard-4 ;;
+*) expect smallest_node_type i3.xlarge ;;
+esac
+
+rm -r out

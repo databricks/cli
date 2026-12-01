@@ -1,0 +1,8 @@
+
+>>> [CLI] bundle init . --output-dir out
+✨ Successfully initialized template
+short_name: [USERNAME]
+user_name: [USERNAME]
+workspace_host: [DATABRICKS_URL]
+is_service_principal: as expected
+smallest_node_type: as expected
