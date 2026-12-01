@@ -3,7 +3,6 @@ Cloud = true
 Ignore = [
     "databricks.yml",
     "plan_raw.json",
-    "remote-update.json",
     ".databricks",
 ]
 
