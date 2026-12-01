@@ -36,16 +36,14 @@ resources:
       job_id: ${resources.jobs.my_job.id}
       lifecycle:
         triggers:
-#V0#          - on_file_change: watched.txt
-#V0#          - on_value_change: ${var.stamp}
-#V0#          - on_value_change: ${var.other}
-#V0#          - on_value_change: ${var.number}
-#V0#          - on_value_change: ${var.config}
-#V0#          - on_value_change: ${workspace.root_path}
-#V1#          - on_value_change: ${workspace.root_path}
-#V1#          - on_value_change: ${var.config}
-#V1#          - on_value_change: ${var.number}
-#V1#          - on_value_change: ${var.other}
-#V1#          - on_value_change: ${var.stamp}
-#V1#          - on_file_change: watched.txt
-#V2#          - on_file_change: watched.txt
+          #V0#- on_value_change: ${var.stamp}
+          #V0#- on_value_change: ${var.other}
+          #V0#- on_value_change: ${var.number}
+          #V0#- on_value_change: ${var.config}
+          #V0#- on_value_change: ${workspace.root_path}
+          #V1#- on_value_change: ${workspace.root_path}
+          #V1#- on_value_change: ${var.config}
+          #V1#- on_value_change: ${var.number}
+          #V1#- on_value_change: ${var.other}
+          #V1#- on_value_change: ${var.stamp}
+          - on_file_change: watched.txt
