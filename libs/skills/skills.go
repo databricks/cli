@@ -2,8 +2,9 @@
 // a skills release: a published release, a bundled snapshot or a local folder.
 //
 // The catalog and source code is source-neutral. The release lookup in ref.go
-// and the fetch helpers in fetch.go are the only code here that talks to GitHub
-// or reads DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL. They sit in
+// and the fetch helpers in fetch.go are the only code here that talks to GitHub.
+// Only ref.go and cache.go read DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL;
+// cache.go reads them to turn the cache off for a pinned source. They sit in
 // this package for now, next to the installer code that already uses them.
 package skills
 
@@ -76,8 +77,9 @@ type Catalog struct {
 	// Stale reports that the catalog is not the current release. The source
 	// served a cached copy it could not refresh, or it is the bundled copy,
 	// which may be older than the release. Sources that always read the
-	// release themselves leave it false.
-	Stale bool
+	// release themselves leave it false. It is not stored, so a cached catalog
+	// never reads back as stale.
+	Stale bool `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.
 	Rules string
