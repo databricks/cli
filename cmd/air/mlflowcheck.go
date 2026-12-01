@@ -18,20 +18,22 @@ const firstAIVersionWithoutDefaultMLflowReporting = 6
 // Patterns for the Trainer MLflow check. Each matches one line; the leading
 // [^#]* skips commented-out code.
 const (
-	// mlflow.start_run with a run ID, by keyword or as the first positional
-	// argument (one that isn't a keyword argument such as nested=True).
-	startRunWithRunIDPattern = `^[^#]*mlflow\.start_run[[:space:]]*\([[:space:]]*(run_id[[:space:]]*=|[^)[:space:]][^=,)]*[,)])`
+	// mlflow.start_run with a run ID: run_id= in any position, or a first
+	// positional argument (one that isn't a keyword argument such as nested=True).
+	startRunWithRunIDPattern = `^[^#]*mlflow\.start_run[[:space:]]*\((([^)]*,)?[[:space:]]*run_id[[:space:]]*=|[[:space:]]*[^)[:space:]][^=,)]*[,)])`
 	// Code that removes MLFLOW_RUN_ID, after which the Trainer doesn't start the run.
 	mlflowRunIDClearedPattern   = `^[^#]*(\.pop[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID|del[[:space:]]+os\.environ[[:space:]]*\[[[:space:]]*["']MLFLOW_RUN_ID|unsetenv[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID)`
 	trainCallPattern            = `^[^#]*\.train[[:space:]]*\(`
 	reportToPattern             = `^[^#]*report_to[[:space:]]*=`
 	trainerReportsMLflowPattern = `^[^#]*report_to[[:space:]]*=[^#]*(mlflow|["']all["'])`
-	hfTrainerImportPattern      = `^[[:space:]]*(from|import)[[:space:]]+(transformers|trl)([^[:alnum:]_]|$)`
+	// A Hugging Face Trainer constructed: Trainer(, Seq2SeqTrainer( or an
+	// all-caps prefix such as SFTTrainer(, but not Ray's TorchTrainer(.
+	hfTrainerPattern = `^[^#]*(^|[^[:alnum:]_])([A-Z0-9]*|Seq2Seq)Trainer[[:space:]]*\(`
 )
 
 var trainerMLflowRes = sync.OnceValue(func() map[string]*regexp.Regexp {
 	res := map[string]*regexp.Regexp{}
-	for _, p := range []string{startRunWithRunIDPattern, mlflowRunIDClearedPattern, trainCallPattern, reportToPattern, trainerReportsMLflowPattern, hfTrainerImportPattern} {
+	for _, p := range []string{startRunWithRunIDPattern, mlflowRunIDClearedPattern, trainCallPattern, reportToPattern, trainerReportsMLflowPattern, hfTrainerPattern} {
 		res[p] = regexp.MustCompile(p)
 	}
 	return res
@@ -79,7 +81,7 @@ func trainerMLflowConflict(lines []string, defaultReportsMLflow bool) bool {
 		return true
 	}
 	return defaultReportsMLflow &&
-		firstMatchingLine(lines, res[hfTrainerImportPattern], 0) >= 0 &&
+		firstMatchingLine(lines, res[hfTrainerPattern], 0) >= 0 &&
 		firstMatchingLine(lines, res[reportToPattern], 0) < 0
 }
 

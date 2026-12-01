@@ -31,6 +31,9 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 		{name: "MLFLOW_RUN_ID popped first", script: imports + "run_id = os.environ.pop('MLFLOW_RUN_ID')\nmlflow.start_run(run_id=run_id)\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
 		{name: "MLFLOW_RUN_ID deleted first", script: startRun + "del os.environ[\"MLFLOW_RUN_ID\"]\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
 		{name: "run started after training", script: imports + "args = TrainingArguments(report_to=['mlflow'])\n" + train + "with mlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID']):\n    mlflow.log_metric('acc', 1.0)\n"},
+		{name: "run_id after another keyword", script: imports + "mlflow.start_run(run_name=\"sft\", run_id=os.environ[\"MLFLOW_RUN_ID\"])\nargs = TrainingArguments(report_to=['mlflow'])\n" + train, want: true},
+		{name: "keyword arguments with a dict", script: imports + "mlflow.start_run(run_name='x', tags={'a': 1, 'b': 2})\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
+		{name: "parent_run_id keyword", script: imports + "mlflow.start_run(nested=True, parent_run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
 		{name: "no start_run", script: imports + "args = TrainingArguments(report_to=[\"mlflow\"])\n" + train},
 		{name: "reporting disabled", script: startRun + "args = TrainingArguments(report_to=[])\n" + train},
 		// report_to=[] on one line must not combine with a later "mlflow" on another.
@@ -41,6 +44,11 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 		// transformers 4.x on AI v5 defaults report_to to "all", which includes MLflow.
 		{name: "default report_to on AI v5", version: "databricks_ai_v5", script: startRun + "args = TrainingArguments(output_dir='o')\n" + train, want: true},
 		{name: "default report_to on AI v6", version: "databricks_ai_v6", script: startRun + "args = TrainingArguments(output_dir='o')\n" + train},
+		{name: "default report_to with SFTTrainer on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = SFTTrainer(model=m, train_dataset=ds)\n" + "trainer.train()\n", want: true},
+		// A plain torch loop, or Ray's TorchTrainer, with transformers imported isn't a
+		// Hugging Face Trainer.
+		{name: "default report_to with a torch loop on AI v5", version: "databricks_ai_v5", script: startRun + "model = AutoModelForCausalLM.from_pretrained('m')\nmodel.train()\n"},
+		{name: "default report_to with Ray TorchTrainer on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = TorchTrainer(train_loop)\ntrainer.fit()\nmodel.train()\n"},
 		{name: "default report_to without transformers", version: "databricks_ai_v5", script: "import os, mlflow, xgboost\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\nxgboost.train(params, dtrain)\n"},
 	}
 	for _, tc := range cases {
