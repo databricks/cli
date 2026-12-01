@@ -1,0 +1,9 @@
+# The venv gets the wheel built from this commit; another databricks-bundles version adds nothing here.
+EnvMatrix.PYDAB_VERSION = ["current"]
+
+Badness = "python.venv_path is resolved against the current directory instead of the bundle root, so with the default venv_path: .venv every bundle command run from a subdirectory of the bundle (here src/) fails with 'can't find \".venv/bin/python3\", check if virtualenv is created'; it should use <bundle root>/.venv as it does when run from the root."
+
+# The venv interpreter is bin/python3 on Unix and Scripts\python.exe on Windows.
+[[Repls]]
+Old = '\.venv[/\\]+(bin[/\\]+python3|Scripts[/\\]+python\.exe)'
+New = '[VENV_PYTHON]'

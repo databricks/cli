@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
@@ -122,7 +123,9 @@ The command exits with code 1 when every removal it attempts fails.`,
 				// A coding agent on a terminal: say what is removed and why
 				// nobody was asked to confirm it.
 				cmdio.LogString(ctx, msg)
-				cmdio.LogString(ctx, noPromptsNote(ctx))
+				if !agent.NotAnAgent(ctx) {
+					cmdio.LogString(ctx, noPromptsNote(ctx))
+				}
 			}
 
 			// With something installed the run removes files and runs agent CLIs,
@@ -142,8 +145,10 @@ The command exits with code 1 when every removal it attempts fails.`,
 			// one counts too: the update it runs re-adds removed skills. A run
 			// that removed nothing (a mistyped skill, nothing installed) does not.
 			if scope == installer.ScopeGlobal && (result.PluginsRemoved > 0 || result.SkillsChanged > 0) {
-				if _, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut); err != nil {
+				if previous, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut); err != nil {
 					log.Warnf(ctx, "Could not turn off the automatic installation of Databricks AI tools: %v", err)
+				} else {
+					autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionUninstall, autoinstall.ConsentOptedOut, previous)
 				}
 			}
 			// A plugin or skill that could not be removed is only a warning, unless
