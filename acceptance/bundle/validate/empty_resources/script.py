@@ -1,5 +1,5 @@
 import os
-import re
+import subprocess
 import sys
 
 SECTIONS = [
@@ -23,14 +23,13 @@ CLI = os.environ["CLI"]
 TEMPLATE = os.path.join(os.path.dirname(__file__), "databricks.yml.tmpl")
 assert os.path.exists(TEMPLATE), TEMPLATE
 
-with open(TEMPLATE) as f:
-    template = f.read()
+# The envsubst binary is not installed on DBR, so use the helper from acceptance/bin.
+ENVSUBST = os.path.join(os.environ["TESTROOT"], "bin", "envsubst.py")
 
 for section in SECTIONS:
     os.environ["SECTION"] = section
-    # Like envsubst (not installed on DBR): unset variables become empty.
-    with open("databricks.yml", "w") as f:
-        f.write(re.sub(r"\$(\w+)", lambda m: os.environ.get(m.group(1), ""), template))
+    with open(TEMPLATE) as src, open("databricks.yml", "w") as dst:
+        subprocess.run([sys.executable, ENVSUBST], stdin=src, stdout=dst, check=True)
     print(f"\n=== resources.{section}.rname ===", flush=True)
 
     ret = os.system(CLI + " bundle validate -o json | jq .resources")
