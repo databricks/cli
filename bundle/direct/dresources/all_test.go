@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -21,10 +23,13 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -45,8 +50,11 @@ var testConfig map[string]any = map[string]any{
 	"catalogs": &resources.Catalog{
 		Name:    "mycatalog",
 		Comment: "Test catalog",
-		// Note: EnablePredictiveOptimization and IsolationMode cannot be set during creation,
-		// only during updates. They are not included in the test config.
+		// Note: EnablePredictiveOptimization cannot be set during creation,
+		// only during updates. It is not included in the test config.
+		// IsolationMode has the same restriction but is applied by DoCreate with a
+		// follow-up update, so it is set here to cover that path.
+		IsolationMode: catalog.CatalogIsolationModeIsolated,
 	},
 
 	"external_locations": &resources.ExternalLocation{
@@ -121,6 +129,56 @@ var testConfig map[string]any = map[string]any{
 		},
 		Entities:         []ml.EntityColumn{{Name: "id"}},
 		TimeseriesColumn: &ml.TimeseriesColumn{Name: "ts"},
+	},
+
+	// A feature materialized to both an offline table and one online store: the two members
+	// share a feature name, so they exercise the member key's online-store discriminator.
+	"materialization_sets": &resources.MaterializationSet{
+		MaterializedFeatures: []ml.MaterializedFeature{
+			{
+				FeatureName:         "main.default.my_feature",
+				CronScheduleTrigger: &ml.CronSchedule{CronExpression: "0 0 * * * ?"},
+				OfflineStoreConfig: &ml.OfflineStoreConfig{
+					CatalogName:     "main",
+					SchemaName:      "default",
+					TableNamePrefix: "offline",
+				},
+			},
+			{
+				FeatureName:         "main.default.my_feature",
+				CronScheduleTrigger: &ml.CronSchedule{CronExpression: "0 0 * * * ?"},
+				OnlineStoreConfig: &ml.OnlineStoreConfig{
+					CatalogName:     "main",
+					SchemaName:      "default",
+					OnlineStoreName: "my_store",
+				},
+			},
+		},
+	},
+
+	// The fake accepts a declarative feature alongside lookups and functions, which the real API
+	// rejects.
+	"feature_specs": &resources.FeatureSpec{
+		Name: "main.default.my_feature_spec",
+		Features: []ml.Features{
+			{FeatureLookup: &ml.FeatureLookup{
+				Table:               "main.default.my_table",
+				LookupKeys:          []string{"id"},
+				TimestampLookupKeys: []string{"ts"},
+				LookbackWindow:      duration.New(time.Hour),
+				FeatureNames:        []string{"amount", "country"},
+				RenameOutputs:       []ml.RenameOutput{{Feature: "amount", Output: "total_amount"}},
+				DefaultValues:       []ml.DefaultValue{{Feature: "country", DefaultValue: "unknown"}},
+			}},
+			{FeatureFunction: &ml.FeatureFunction{
+				Udf:           "main.default.my_udf",
+				Output:        "score",
+				InputBindings: []ml.FeatureFunctionInputBinding{{Parameter: "x", BoundFeature: "amount"}},
+			}},
+			{DeclarativeFeature: &ml.DeclarativeFeature{Feature: "main.default.my_feature"}},
+		},
+		ExcludeColumns:       []string{"country"},
+		ExtraPipRequirements: &ml.PipRequirements{Requirements: []string{"numpy==2.1.0"}},
 	},
 
 	"experiments": &resources.MlflowExperiment{
@@ -252,6 +310,16 @@ var testConfig map[string]any = map[string]any{
 		OutputSchemaName: "main.myschema",
 	},
 
+	"data_quality_monitors": &resources.DataQualityMonitor{
+		ObjectType: "table",
+		ObjectId:   "11111111-2222-3333-4444-555555555555",
+		DataProfilingConfig: &dataquality.DataProfilingConfig{
+			AssetsDir:      "/Workspace/Users/user@example.com/assets",
+			OutputSchemaId: "66666666-7777-8888-9999-000000000000",
+			Snapshot:       &dataquality.SnapshotConfig{},
+		},
+	},
+
 	"dashboards": &resources.Dashboard{
 		DisplayName:         "my-dashboard",
 		ParentPath:          "/Workspace/Users/user@example.com",
@@ -267,6 +335,34 @@ var testConfig map[string]any = map[string]any{
 		WarehouseId:     "test-warehouse-id",
 		ParentPath:      "/Workspace/Users/user@example.com",
 		SerializedSpace: "{}",
+	},
+
+	"genie_agents": &resources.GenieAgent{
+		GenieAgentId: "01f0a1b2c3d4e5f60718293a4b5c6d7e",
+		DisplayName:  "my-genie-agent",
+		Description:  "Test genie agent",
+		WarehouseId:  "test-warehouse-id",
+		ParentPath:   "/Workspace/Users/user@example.com",
+		Definition: genieagents.GenieAgentDefinition{
+			Config: &genieagents.GenieAgentConfig{
+				SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What was the average trip distance last month?"},
+				},
+			},
+			Resources: &genieagents.GenieAgentResources{
+				Tables: []genieagents.GenieAgentTable{
+					{Identifier: "samples.nyctaxi.trips", Description: "NYC taxi trip records"},
+				},
+				SqlFunctions: []genieagents.GenieAgentSqlFunction{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d70", Identifier: "main.default.trip_distance"},
+				},
+			},
+			Instructions: &genieagents.GenieAgentInstructions{
+				TextInstruction: &genieagents.GenieAgentTextInstruction{
+					Id: "01f0a1b2c3d4e5f60718293a4b5c6d7f", Content: "Report average trip distance.",
+				},
+			},
+		},
 	},
 
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
@@ -572,6 +668,33 @@ var testDeps = map[string]prepareWorkspace{
 		}, nil
 	},
 
+	"genie_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.GenieAgents.CreateGenieAgent(ctx, genieagents.CreateGenieAgentRequest{
+			GenieAgent: genieagents.GenieAgent{
+				DisplayName: "genie-agent-permissions",
+				WarehouseId: "test-warehouse-id",
+				Definition: genieagents.GenieAgentDefinition{
+					Config: &genieagents.GenieAgentConfig{
+						SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+							{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What were total sales?"},
+						},
+					},
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
 	"model_serving_endpoints.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
 		waiter, err := client.ServingEndpoints.Create(ctx, serving.CreateServingEndpoint{
 			Name: "endpoint-permissions",
@@ -698,6 +821,17 @@ var testDeps = map[string]prepareWorkspace{
 			FullName:      "modelid",
 			EmbeddedSlice: []catalog.PrivilegeAssignment{{
 				Privileges: []catalog.Privilege{catalog.PrivilegeCreateView},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
+	"feature_specs.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "function",
+			FullName:      "main.default.my_feature_spec",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeExecute},
 				Principal:  "user@example.com",
 			}},
 		}, nil
@@ -890,6 +1024,46 @@ var testDeps = map[string]prepareWorkspace{
 		}, nil
 	},
 
+	"postgres_data_apis": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		// Creating the project implicitly provisions the "production" branch and
+		// its primary read-write endpoint, which the Data API requires.
+		_, err := client.Postgres.CreateProject(ctx, postgres.CreateProjectRequest{
+			ProjectId: "test-project-for-data-api",
+			Project: postgres.Project{
+				Spec: &postgres.ProjectSpec{
+					DisplayName: "Test Project for Data API",
+					PgVersion:   16,
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		waiter, err := client.Postgres.CreateDatabase(ctx, postgres.CreateDatabaseRequest{
+			Parent:     "projects/test-project-for-data-api/branches/production",
+			DatabaseId: "test-database",
+			Database: postgres.Database{
+				Spec: &postgres.DatabaseDatabaseSpec{
+					PostgresDatabase: "app_db",
+					Role:             "projects/test-project-for-data-api/branches/production/roles/owner",
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		database, err := waiter.Wait(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		return &resources.PostgresDataApi{
+			Parent:    database.Name,
+			DbSchemas: []string{"public"},
+		}, nil
+	},
+
 	"postgres_roles": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
 		// Create parent project first
 		_, err := client.Postgres.CreateProject(ctx, postgres.CreateProjectRequest{
@@ -943,22 +1117,27 @@ func TestAll(t *testing.T) {
 
 // testIgnoreFilter encapsulates the logic for filtering fields based on ignore_remote_changes config.
 type testIgnoreFilter struct {
-	ignoreFields map[string]bool
-	adapter      *Adapter
+	ignoreFields   map[string]bool
+	ignorePatterns []*structpath.PatternNode
+	adapter        *Adapter
 }
 
 // newTestIgnoreFilter creates a filter from the adapter's resource configs.
 // It also ignores fields that exist in StateType but not in RemoteType, because
 // those are automatically suppressed by the planner (reason: missing_in_remote)
 // and RemapState cannot populate them from remote state.
-func newTestIgnoreFilter(adapter *Adapter) *testIgnoreFilter {
+func newTestIgnoreFilter(adapter *Adapter, group string) *testIgnoreFilter {
 	ignoreFields := make(map[string]bool)
+	var ignorePatterns []*structpath.PatternNode
 	for _, cfg := range []*ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
 		if cfg == nil {
 			continue
 		}
 		for _, p := range cfg.IgnoreRemoteChanges {
 			ignoreFields[p.Field.String()] = true
+			if group == "materialization_sets" {
+				ignorePatterns = append(ignorePatterns, p.Field)
+			}
 		}
 	}
 	// Auto-include fields present in StateType but absent from RemoteType.
@@ -972,7 +1151,7 @@ func newTestIgnoreFilter(adapter *Adapter) *testIgnoreFilter {
 		}
 		return true
 	})
-	return &testIgnoreFilter{ignoreFields: ignoreFields, adapter: adapter}
+	return &testIgnoreFilter{ignoreFields: ignoreFields, ignorePatterns: ignorePatterns, adapter: adapter}
 }
 
 // shouldIgnore returns true if the field at the given path should be ignored.
@@ -991,7 +1170,19 @@ func (f *testIgnoreFilter) shouldIgnore(path string) bool {
 		topLevelField = parts[0]
 	}
 
-	return f.ignoreFields[topLevelField]
+	if f.ignoreFields[topLevelField] {
+		return true
+	}
+
+	// Pattern rules are collected for materialization_sets alone, so this loop is empty for every
+	// other resource. A rule inside a slice (foo[*].bar) never matches the indexed path a walk
+	// produces (foo[0].bar); jobs, apps and database_instances carry such rules too, so widening
+	// the comparison to them is its own change.
+	parsed, err := structpath.ParsePath(path)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(f.ignorePatterns, parsed.HasPatternPrefix)
 }
 
 // filterChanges returns only the changes that should not be ignored.
@@ -1016,7 +1207,9 @@ func (f *testIgnoreFilter) requireEqual(t *testing.T, expected, actual any, msgA
 	require.Empty(t, relevantChanges, msgAndArgs...)
 }
 
-func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
+// prepareTestState creates the resources group depends on and returns the state DoCreate takes,
+// built from the group's fixture in testDeps or testConfig.
+func prepareTestState(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) any {
 	var inputConfig any
 	var err error
 
@@ -1057,6 +1250,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		ss.FullPath = snap.RemoteRoot + "/" + ss.RelativePath + "/" + snapshot.ContentSubdir
 	}
 
+	return newState
+}
+
+func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
+	newState := prepareTestState(t, group, adapter, client)
+
 	ctx := t.Context()
 
 	// initial DoRead() cannot find the resource
@@ -1082,7 +1281,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	require.NotNil(t, remappedState)
 
 	// Create filter for fields that should be ignored based on ignore_remote_changes config.
-	ignoreFilter := newTestIgnoreFilter(adapter)
+	ignoreFilter := newTestIgnoreFilter(adapter, group)
 
 	if remoteStateFromCreate != nil {
 		remappedRemoteStateFromCreate, err := adapter.RemapState(remoteStateFromCreate)
@@ -1259,6 +1458,9 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	}
 	for _, p := range cfg.UpdatableIDFields {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "UpdatableIDFields: %s", p.Field)
+	}
+	for _, p := range cfg.ParentIDFields {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "ParentIDFields: %s", p.Field)
 	}
 	for _, p := range cfg.IgnoreRemoteChanges {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "IgnoreRemoteChanges: %s", p.Field)
@@ -1439,4 +1641,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// A permissions object_id that references a backend-assigned parent field must
+// resolve during the parent's in-place update; otherwise the unchanged
+// permissions plan an update (a PUT of the same ACL) on every parent update.
+func TestPermissionIDFieldsStable(t *testing.T) {
+	for parentType, idField := range permissionIDFields {
+		resource, ok := SupportedResources[parentType]
+		require.True(t, ok, parentType)
+		adapter, err := NewAdapter(resource, parentType, nil)
+		require.NoError(t, err)
+
+		idPath := structpath.MustParsePath(idField)
+		if structaccess.ValidatePath(adapter.StateType(), idPath) == nil {
+			// In the config: resolves locally.
+			continue
+		}
+
+		t.Run(parentType, func(t *testing.T) {
+			assert.True(t, adapter.FieldIsStableOutput(idPath),
+				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
+		})
+	}
 }

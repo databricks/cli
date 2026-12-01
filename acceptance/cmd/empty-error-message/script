@@ -1,0 +1,4 @@
+trace musterr $CLI lakeview create --display-name test
+trace musterr $CLI lakeview get 1234
+# A non-empty message is printed as is.
+trace musterr $CLI secrets list-scopes

@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 )
@@ -48,9 +49,17 @@ func NewVersionCmd() *cobra.Command {
 				return nil
 			}
 
-			latestRef, _, err := installer.GetSkillsRef(ctx)
-			if err != nil {
+			// The fallback release is not the latest one, so an unresolved
+			// latest release shows no update line.
+			latestRef := ""
+			rel, err := installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
+			switch {
+			case err != nil:
 				log.Debugf(ctx, "could not resolve skills version: %v", err)
+			case rel.LookupErr != nil:
+				log.Debugf(ctx, "could not resolve the latest skills release: %v", rel.LookupErr)
+			default:
+				latestRef = rel.Ref
 			}
 			cmdio.LogString(ctx, "Databricks skills and plugins:")
 
@@ -74,7 +83,7 @@ func NewVersionCmd() *cobra.Command {
 		},
 	}
 
-	return cmd
+	return instrumentCommand(cmd, protos.AitoolsCommandVersion)
 }
 
 // printPluginLines prints one line per plugin recorded in the scope's state,

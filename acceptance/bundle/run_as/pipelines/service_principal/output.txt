@@ -1,5 +1,6 @@
 
-=== run_as should succeed in all cases\nProcessing target: t_user_name
+=== run_as should succeed in all cases
+\nProcessing target: t_user_name
 
 >>> [CLI] bundle validate -t t_user_name
 Warning: run_as identity "tester@databricks.com" is not in bundle top-level permissions

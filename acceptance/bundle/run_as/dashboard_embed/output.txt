@@ -1,5 +1,5 @@
 
->>> errcode [CLI] bundle validate --var embed=false
+>>> [CLI] bundle validate --var embed=false
 Warning: run_as identity "sp-name" is not in bundle top-level permissions
   in databricks.yml:5:3
 
@@ -16,7 +16,7 @@ Workspace:
 
 Found 1 warning
 
->>> errcode [CLI] bundle validate --var embed=true
+>>> musterr [CLI] bundle validate --var embed=true
 Error: dashboards with embed_credentials set to true do not support a setting a run_as user that is different from the owner.
 Current identity: [USERNAME]. Run as identity: sp-name.
 See https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.
@@ -29,5 +29,3 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/dashboard_embed/default
 
 Found 1 error
-
-Exit code: 1

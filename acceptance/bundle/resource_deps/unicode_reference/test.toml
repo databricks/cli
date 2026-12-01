@@ -1,2 +1,3 @@
-Badness = "Unicode job names resolve in resources references"
+# Checks that a unicode resource key passes validate, plan and deploy. RecordRequests = false, so the
+# resolved id of ${resources.jobs.变量.id} is not recorded.
 RecordRequests = false

@@ -1,27 +1,20 @@
 package filer_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 
 	"github.com/databricks/cli/integration/internal/acc"
 	"github.com/databricks/cli/internal/testutil"
 
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/require"
 )
-
-func setupLocalFiler(t testutil.TestingT) (filer.Filer, string) {
-	tmp := t.TempDir()
-	f, err := filer.NewLocalClient(tmp)
-	require.NoError(t, err)
-
-	return f, path.Join(filepath.ToSlash(tmp))
-}
 
 func setupWsfsFiler(t testutil.TestingT) (filer.Filer, string) {
 	ctx, wt := acc.WorkspaceTest(t)
@@ -69,4 +62,37 @@ func setupUcVolumesFiler(t testutil.TestingT) (filer.Filer, string) {
 	require.NoError(t, err)
 
 	return f, path.Join("dbfs:/", tmpdir)
+}
+
+func setupSandboxFiler(t testutil.TestingT) (filer.Filer, string) {
+	ctx, wt := acc.WorkspaceTest(t)
+
+	sandboxID := os.Getenv("TEST_SANDBOX_ID")
+	if sandboxID == "" {
+		t.Skip("Skipping tests that require a sandbox when TEST_SANDBOX_ID is not set.")
+	}
+
+	parent := "sandboxes/" + sandboxID
+	tmpdir := "/tmp/" + testutil.RandomName("filer-it-")
+	_, err := wt.W.Sandbox.CreateDirectory(ctx, sandbox.CreateDirectoryRequest{
+		Parent:  parent,
+		Path:    tmpdir,
+		Parents: true,
+	})
+	require.NoError(t, err)
+
+	t.Cleanup(func() {
+		_, err := wt.W.Sandbox.DeletePath(context.WithoutCancel(ctx), sandbox.DeletePathRequest{
+			Parent:    parent,
+			Path:      tmpdir,
+			Recursive: true,
+		})
+		if err != nil {
+			t.Logf("Unable to remove temporary sandbox directory %s: %#v", tmpdir, err)
+		}
+	})
+
+	f, err := filer.NewSandboxClient(wt.W, sandboxID, tmpdir)
+	require.NoError(t, err)
+	return f, tmpdir
 }

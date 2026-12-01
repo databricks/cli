@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 )
 
 // readLine reads a line from the reader and returns it without the trailing newline characters.
@@ -37,6 +38,16 @@ func readLine(r io.Reader) (string, error) {
 // Ask prompts the user with a question and returns the entered answer.
 // If the user just presses enter, defaultVal is returned.
 func Ask(ctx context.Context, question, defaultVal string) (string, error) {
+	ans, _, err := ask(ctx, question, defaultVal, false)
+	return ans, err
+}
+
+// ask is Ask, and also returns how long after the question was printed the
+// answer was read: the time from the return of the question's write to the
+// end of the answer's line. With discardTypedAhead it discards what was typed
+// at the stdin terminal (see DiscardInput) after it printed the question and
+// before it reads the answer.
+func ask(ctx context.Context, question, defaultVal string, discardTypedAhead bool) (string, time.Duration, error) {
 	c := fromContext(ctx)
 
 	// Add default value to question prompt.
@@ -48,21 +59,29 @@ func Ask(ctx context.Context, question, defaultVal string) (string, error) {
 	// Print prompt.
 	_, err := io.WriteString(c.err, question)
 	if err != nil {
-		return "", err
+		return "", 0, err
+	}
+	shown := time.Now()
+
+	if discardTypedAhead {
+		if err := DiscardInput(ctx); err != nil {
+			return "", 0, err
+		}
 	}
 
 	// Read user input. Trim new line characters.
 	ans, err := readLine(c.in)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
+	after := time.Since(shown)
 
 	// Return default value if user just presses enter.
 	if ans == "" {
-		return defaultVal, nil
+		return defaultVal, after, nil
 	}
 
-	return ans, nil
+	return ans, after, nil
 }
 
 // AskCancellable is like Ask, but stops waiting for the answer when ctx is
@@ -71,21 +90,46 @@ func Ask(ctx context.Context, question, defaultVal string) (string, error) {
 // caller must not read the input again after a cancelled call, because the
 // abandoned read would consume the next line.
 func AskCancellable(ctx context.Context, question, defaultVal string) (string, error) {
+	ans, _, err := askCancellable(ctx, question, defaultVal, false)
+	return ans, err
+}
+
+// AskCancellableAfterQuestion is like AskCancellable, but reads only what is
+// typed after the question was printed: it discards what was typed at the
+// stdin terminal before (see DiscardInput) right before it reads, also a line
+// not ended by Enter yet, so a key pressed while the CLI was busy cannot
+// answer the question. Where that input cannot be discarded, it returns the
+// error without reading.
+//
+// It also returns how long after the question was printed the answer was
+// read, for input that cannot be discarded, such as that of a platform
+// without the flush. The time starts when the question's write returns, not
+// when the call starts, so a slow write does not count: a line that was typed
+// before the question was printed is read at once, however long the write
+// took.
+func AskCancellableAfterQuestion(ctx context.Context, question, defaultVal string) (string, time.Duration, error) {
+	return askCancellable(ctx, question, defaultVal, true)
+}
+
+// askCancellable is AskCancellableAfterQuestion; discardTypedAhead is that of
+// ask.
+func askCancellable(ctx context.Context, question, defaultVal string, discardTypedAhead bool) (string, time.Duration, error) {
 	type answer struct {
-		ans string
-		err error
+		ans   string
+		after time.Duration
+		err   error
 	}
 	answers := make(chan answer, 1)
 	go func() {
-		ans, err := Ask(ctx, question, defaultVal)
-		answers <- answer{ans, err}
+		ans, after, err := ask(ctx, question, defaultVal, discardTypedAhead)
+		answers <- answer{ans, after, err}
 	}()
 
 	select {
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", 0, ctx.Err()
 	case a := <-answers:
-		return a.ans, a.err
+		return a.ans, a.after, a.err
 	}
 }
 

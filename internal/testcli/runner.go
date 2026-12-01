@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/databricks/cli/cmd"
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 )
@@ -104,7 +103,6 @@ func (r *Runner) RunBackground() {
 	cli := cmd.New(r.ctx)
 	cli.SetOut(stdoutW)
 	cli.SetErr(stderrW)
-	cli.SetArgs(r.args)
 	if r.stdinW != nil {
 		cli.SetIn(r.stdinR)
 	}
@@ -123,7 +121,7 @@ func (r *Runner) RunBackground() {
 
 	// Run command in background.
 	go func() {
-		err := root.Execute(ctx, cli)
+		err := cli.Execute(ctx, r.args)
 		if err != nil {
 			if r.Verbose {
 				r.Logf("Error running command: %s", err)
@@ -181,13 +179,12 @@ func (r *Runner) Run() (bytes.Buffer, bytes.Buffer, error) {
 	cli := cmd.New(r.ctx)
 	cli.SetOut(&stdout)
 	cli.SetErr(&stderr)
-	cli.SetArgs(r.args)
 
 	if r.Verbose {
 		r.Logf("  args: %s", strings.Join(r.args, ", "))
 	}
 
-	err := root.Execute(r.ctx, cli)
+	err := cli.Execute(r.ctx, r.args)
 	if err != nil {
 		if r.Verbose {
 			r.Logf(" error: %s", err)
@@ -299,20 +296,4 @@ func NewRunner(t testutil.TestingT, ctx context.Context, args ...string) *Runner
 		args:    args,
 		Verbose: true,
 	}
-}
-
-func RequireSuccessfulRun(t testutil.TestingT, ctx context.Context, args ...string) (bytes.Buffer, bytes.Buffer) {
-	t.Helper()
-	r := NewRunner(t, ctx, args...)
-	stdout, stderr, err := r.Run()
-	require.NoError(t, err)
-	return stdout, stderr
-}
-
-func RequireErrorRun(t testutil.TestingT, ctx context.Context, args ...string) (bytes.Buffer, bytes.Buffer, error) {
-	t.Helper()
-	r := NewRunner(t, ctx, args...)
-	stdout, stderr, err := r.Run()
-	require.Error(t, err)
-	return stdout, stderr, err
 }

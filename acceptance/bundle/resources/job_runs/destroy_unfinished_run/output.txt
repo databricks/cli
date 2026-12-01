@@ -1,6 +1,7 @@
 
 === the deploy stops waiting before the run finishes
->>> errcode [CLI] bundle deploy
+
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-destroy-unfinished-run/default/files...
 Created jobs.my_job
 Error: cannot create resources.job_runs.my_run: waiting after creating id=[MY_RUN_ID]: Fault injected by test. (403 INJECTED)
@@ -12,12 +13,11 @@ API message: Fault injected by test.
 
 Files: 1 uploaded, 0 deleted
 
-Exit code: 1
-
 >>> read_id.py my_run
 [MY_RUN_ID]
 
 === destroy leaves the unfinished run alone
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job

@@ -15,6 +15,7 @@ Add a top-level permission so this identity can access deployed files and resour
 }
 
 === Jobs one and two run_as is updated to bundle-level setting (service_principal_name)
+
 >>> jq .resources.jobs.job_one.run_as
 {
   "service_principal_name": "my_service_principal"
@@ -26,6 +27,7 @@ Add a top-level permission so this identity can access deployed files and resour
 }
 
 === Other resources are not affected
+
 >>> jq .resources.jobs.job_three.run_as
 {
   "service_principal_name": "my_service_principal_for_job"
@@ -61,6 +63,7 @@ Add a top-level permission so this identity can access deployed files and resour
 }
 
 === Jobs one and two run_as is updated to target-level setting (user_name)
+
 >>> jq .resources.jobs.job_one.run_as
 {
   "user_name": "my_user_name"
@@ -72,6 +75,7 @@ Add a top-level permission so this identity can access deployed files and resour
 }
 
 === Other resources are not affected
+
 >>> jq .resources.jobs.job_three.run_as
 {
   "service_principal_name": "my_service_principal_for_job"

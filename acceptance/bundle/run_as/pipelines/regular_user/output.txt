@@ -1,5 +1,6 @@
 
-=== run_as should succeed in all cases\nProcessing target: t_user_name
+=== run_as should succeed in all cases
+\nProcessing target: t_user_name
 
 >>> [CLI] bundle validate -t t_user_name
 Name: run_as
@@ -80,12 +81,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 \nProcessing target: t_service_principal_name
 
 >>> [CLI] bundle validate -t t_service_principal_name
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:10:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - service_principal_name: [UUID]
+    - service_principal_name: [UUID][0]
       level: CAN_VIEW
 
 Name: run_as
@@ -97,34 +98,34 @@ Workspace:
 Found 1 warning
 
 >>> [CLI] bundle plan -t t_service_principal_name
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:10:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - service_principal_name: [UUID]
+    - service_principal_name: [UUID][0]
       level: CAN_VIEW
 
 create pipelines.nyc_taxi_pipeline
 create pipelines.nyc_taxi_pipeline.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:10:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - service_principal_name: [UUID]
+    - service_principal_name: [UUID][0]
       level: CAN_VIEW
 
 
 >>> [CLI] bundle deploy -t t_service_principal_name
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][0]" is not in bundle top-level permissions
   in databricks.yml:10:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - service_principal_name: [UUID]
+    - service_principal_name: [UUID][0]
       level: CAN_VIEW
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as/t_service_principal_name/files...
@@ -135,12 +136,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 \nProcessing target: t_service_principal_name_different
 
 >>> [CLI] bundle validate -t t_service_principal_name_different
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][1]" is not in bundle top-level permissions
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - user_name: [UUID]
+    - user_name: [UUID][1]
       level: CAN_VIEW
 
 Name: run_as
@@ -152,34 +153,34 @@ Workspace:
 Found 1 warning
 
 >>> [CLI] bundle plan -t t_service_principal_name_different
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][1]" is not in bundle top-level permissions
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - user_name: [UUID]
+    - user_name: [UUID][1]
       level: CAN_VIEW
 
 create pipelines.nyc_taxi_pipeline
 create pipelines.nyc_taxi_pipeline.permissions
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][1]" is not in bundle top-level permissions
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - user_name: [UUID]
+    - user_name: [UUID][1]
       level: CAN_VIEW
 
 
 >>> [CLI] bundle deploy -t t_service_principal_name_different
-Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+Warning: run_as identity "[UUID][1]" is not in bundle top-level permissions
   in databricks.yml:16:7
 
 Add a top-level permission so this identity can access deployed files and resources:
   permissions:
-    - user_name: [UUID]
+    - user_name: [UUID][1]
       level: CAN_VIEW
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as/t_service_principal_name_different/files...
