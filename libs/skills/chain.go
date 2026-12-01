@@ -218,8 +218,13 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 		return nil, err
 	}
 	version := read.cat.Version
-	if data, ok := c.cache.readFile(version, skill, file); ok {
-		return data, nil
+	// A skill that is not portable to every OS is read live each time: on a
+	// case-insensitive filesystem the cache could return another file's bytes.
+	cacheFiles := portableSkill(read.cat, skill)
+	if cacheFiles {
+		if data, ok := c.cache.readFile(version, skill, file); ok {
+			return data, nil
+		}
 	}
 	// The live source already failed while reading the catalog, so it is not asked again.
 	// Stale alone does not mean that: a live source that is itself a cache can report Stale.
@@ -233,8 +238,10 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	}
 	data, liveErr := live.ReadFile(ctx, skill, file)
 	if liveErr == nil {
-		if err := c.cache.writeFile(version, skill, file, data); err != nil {
-			log.Debugf(ctx, "[skills] cache file %q of skill %q: %v", file, skill, err)
+		if cacheFiles {
+			if err := c.cache.writeFile(version, skill, file, data); err != nil {
+				log.Debugf(ctx, "[skills] cache file %q of skill %q: %v", file, skill, err)
+			}
 		}
 		return data, nil
 	}
@@ -244,6 +251,17 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	read.liveErr = liveErr
 	read.cat = withReason(read.cat, liveErr)
 	return c.fallBack(ctx, read, skill, file)
+}
+
+// portableSkill reports whether the files of the named skill in cat can be
+// cached: the skill is listed and UnportableSkill finds nothing wrong with it.
+func portableSkill(cat *Catalog, name string) bool {
+	for _, s := range cat.Skills {
+		if s.Name == name {
+			return UnportableSkill(name, s.Files) == ""
+		}
+	}
+	return false
 }
 
 // readCatalog returns the catalog the next read is at: the one the last

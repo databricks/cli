@@ -156,6 +156,25 @@ func TestChainCachedFileReadMakesNoLiveCall(t *testing.T) {
 	assert.Equal(t, calls, live.calls, "a cached file read asks the live source for nothing")
 }
 
+func TestChainDoesNotCacheFilesOfAnUnportableSkill(t *testing.T) {
+	// SKILL.md and skill.md name one file on a case-insensitive filesystem, so
+	// the cache could return the other file's bytes.
+	cat := &Catalog{Version: "1.0.0", Skills: []Skill{{Name: "alpha", Files: []string{"SKILL.md", "skill.md"}}}}
+	live := &fakeSource{catalog: cat, files: map[string]string{"alpha/SKILL.md": "upper", "alpha/skill.md": "lower"}}
+	c, _ := newTestChain(t, live, &fakeSource{})
+
+	_, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	for range 2 {
+		data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+		require.NoError(t, err)
+		assert.Equal(t, "upper", string(data))
+	}
+	_, cached := c.cache.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.False(t, cached, "the file of an unportable skill is not stored")
+	assert.Equal(t, 3, live.calls, "the catalog is read once and each file read goes live")
+}
+
 // A file read without a Catalog call first still checks a stale cache against
 // the live source, so a cached file is never served for an old release.
 func TestChainReadFileChecksStaleCacheAgainstLive(t *testing.T) {
@@ -391,6 +410,28 @@ func TestChainCacheWriteFailureIsIgnored(t *testing.T) {
 	data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
 	require.NoError(t, err)
 	assert.Equal(t, "live body", string(data))
+}
+
+func TestChainRolledBackReleaseIsServedAsLatest(t *testing.T) {
+	// The compatibility data can roll the CLI back to an older release. The
+	// release fetched last is the one to serve, even with a newer one cached.
+	live := &fakeSource{catalog: release("2.0.0")}
+	c, now := newTestChain(t, live, &fakeSource{})
+	_, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+
+	*now = now.Add(catalogFreshFor + time.Minute)
+	live.catalog = release("1.0.0")
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "1.0.0", cat.Version)
+
+	live.err = errLiveDown
+	*now = now.Add(catalogFreshFor + time.Minute)
+	cat, err = c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "1.0.0", cat.Version, "the unreachable fallback is the rolled-back release")
+	assert.True(t, cat.Stale)
 }
 
 func TestChainClockMovedBackKeepsNewestRelease(t *testing.T) {
