@@ -43,7 +43,7 @@ func TestGetCurrentUserRetriesOnEOF(t *testing.T) {
 
 func TestGetCurrentUserDoesNotRetryOn403(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
-	// A non-500 error must fail immediately, without a retry (Once enforces it).
+	// A non-transient error such as 403 must fail immediately, without a retry (Once enforces it).
 	m.GetMockCurrentUserAPI().EXPECT().
 		Me(mock.Anything, mock.Anything).
 		Return(nil, &apierr.APIError{StatusCode: http.StatusForbidden, Message: "denied"}).
