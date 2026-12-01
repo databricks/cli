@@ -175,6 +175,7 @@ def run_tests(
     extract_dir: Path,
     env: dict,
     test_type: str,
+    workspace_tmp_root: str,
     test_filter: str = "",
     cloud_env: str = "",
     test_default_warehouse_id: str = "",
@@ -184,7 +185,6 @@ def run_tests(
     test_user_email: str = "",
     test_sp_application_id: str = "",
     debug_log_path: str = "",
-    workspace_tmp_root: str = "",
 ) -> TestResult:
     """Run CLI acceptance tests."""
     cli_dir = extract_dir / "cli"
