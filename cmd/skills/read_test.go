@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -106,8 +105,8 @@ func TestRunReadStaleCatalogWritesProvenanceToStderr(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "# Demo\n", stdout.String())
-	assert.Equal(t, "Skills come from release cache (release 0.0.1, fetched 2026-11-26T10:00:00Z). "+
-		"The source could not be refreshed, so the skills may be out of date.\n", stderr.String())
+	assert.Contains(t, stderr.String(), "Skills come from release cache (release 0.0.1, fetched ")
+	assert.Contains(t, stderr.String(), " The skills may be out of date.\n")
 }
 
 func TestRunReadBundledCatalogOmitsFetchTime(t *testing.T) {
@@ -177,7 +176,7 @@ func TestRunReadNamesReleaseWhenSkillHasNoSkillFile(t *testing.T) {
 func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
 	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
 	cmd, stdout, stderr := newReadTestCmd(t)
-	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+	cmd.SetContext(offlineContext(cmd.Context()))
 
 	catalog, err := libskills.LocalCatalog(cmd.Context())
 	require.NoError(t, err)

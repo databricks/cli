@@ -1,0 +1,7 @@
+
+=== A skills folder is read without any network call
+
+>>> [CLI] skills list
+
+>>> [CLI] skills read demo-skill
+No skills request reached the server

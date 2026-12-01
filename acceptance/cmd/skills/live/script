@@ -1,0 +1,22 @@
+mkdir srv
+cp -r $TESTDIR/../release srv/v1.0.0
+python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
+SERVER_PID=$!
+trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+for _ in $(seq 100); do grep -q "port" server.log && break; sleep 0.1; done
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' server.log | head -n 1)
+export DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:$port
+
+title "The release is live: its catalog is served and no provenance line is printed"
+trace $CLI skills list
+
+title "A second call is served from the cache: the manifest was fetched once"
+trace $CLI skills list > /dev/null
+trace grep -c manifest.json server.log
+
+title "With the server down and a cached catalog older than the freshness window, the cached copy is served with a provenance line"
+kill $SERVER_PID
+wait $SERVER_PID 2>/dev/null || true
+catalog=$(find "$DATABRICKS_CACHE_DIR" -name catalog.json)
+python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); d["FetchedAt"] = "2026-01-01T00:00:00Z"; json.dump(d, open(sys.argv[1], "w"))' "$catalog"
+trace $CLI skills list

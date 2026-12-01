@@ -53,9 +53,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	if err != nil {
 		return err
 	}
-	if catalog.Stale {
-		cmdio.LogString(ctx, provenanceLine(catalog))
-	}
+	printProvenance(ctx, catalog)
 
 	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
 	if i < 0 {
@@ -67,6 +65,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	skill := catalog.Skills[i]
 
 	content, err := src.ReadFile(ctx, name, skillFile)
+	printReadProvenance(ctx, src, catalog)
 	if err != nil {
 		if !slices.Contains(skill.Files, skillFile) {
 			return fmt.Errorf("skill %q has no %s in this release: %w", name, skillFile, err)

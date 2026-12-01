@@ -67,8 +67,10 @@ type Catalog struct {
 
 	// Version is the release version: the release tag without its leading "v"
 	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
-	// branch or commit is reported as given). A local folder and the
-	// bundled copy have no release tag and report the manifest's version field.
+	// branch or commit is reported as given). The bundled copy reports the tag
+	// its snapshot was built from, when the snapshot records one. A local
+	// folder has no release tag and reports the manifest's version field, which
+	// the cache never stores because a local folder bypasses it.
 	Version string
 
 	// Label says where the catalog came from.
@@ -86,6 +88,10 @@ type Catalog struct {
 	// reads the release it resolved leaves it false. It is not stored, so a
 	// cached catalog never reads back as stale.
 	Stale bool `json:"-"`
+
+	// Reason says in a few words why the live source was not used, for a stale
+	// catalog. Empty otherwise. It is not stored.
+	Reason string `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.
 	Rules string
