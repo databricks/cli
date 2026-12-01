@@ -139,6 +139,13 @@ func TestModes_CursorShownAgainIsNotActive(t *testing.T) {
 	assert.Equal(t, "-- changes --\n?25 reset\n?25 set\n-- active at end --\n", e.modesString())
 }
 
+func TestModes_AutowrapIsOnByDefault(t *testing.T) {
+	// Autowrap is on at power-on, so it is listed as active only when reset.
+	assert.Equal(t, "-- changes --\n?7 reset\n-- active at end --\n?7 reset\n", feed("\x1b[?7l").modesString())
+	assert.Equal(t, "-- changes --\n?7 reset\n?7 set\n-- active at end --\n", feed("\x1b[?7l\x1b[?7h").modesString())
+	assert.Equal(t, "-- changes --\n?7 set\n-- active at end --\n", feed("\x1b[?7h").modesString())
+}
+
 func TestModes_RepeatsAreKept(t *testing.T) {
 	e := feed("\x1b[?25l\x1b[?25l\x1b[?25l")
 	assert.Equal(t, "-- changes --\n?25 reset\n?25 reset\n?25 reset\n-- active at end --\n?25 reset\n", e.modesString())
@@ -152,8 +159,39 @@ func TestModes_KittyKeyboardAndModifyOtherKeys(t *testing.T) {
 		"kitty-keyboard set 3\n"+
 		"DECST8C\n"+
 		"-- active at end --\n"+
-		"kitty-keyboard stack [1]\n"+
+		"kitty-keyboard stack [3]\n"+
 		"modifyOtherKeys 2\n", e.modesString())
+}
+
+func TestModes_KittyFlagModesApplyToTopFrame(t *testing.T) {
+	// Mode 1 replaces the flags, 2 ORs them in and 3 clears them.
+	assert.Equal(t, "-- changes --\n"+
+		"kitty-keyboard push 1\n"+
+		"kitty-keyboard set 2\n"+
+		"-- active at end --\n"+
+		"kitty-keyboard stack [2]\n", feed("\x1b[>1u\x1b[=2;1u").modesString())
+	assert.Equal(t, "-- changes --\n"+
+		"kitty-keyboard push 1\n"+
+		"kitty-keyboard or 2\n"+
+		"-- active at end --\n"+
+		"kitty-keyboard stack [3]\n", feed("\x1b[>1u\x1b[=2;2u").modesString())
+	assert.Equal(t, "-- changes --\n"+
+		"kitty-keyboard push 3\n"+
+		"kitty-keyboard andnot 2\n"+
+		"-- active at end --\n"+
+		"kitty-keyboard stack [1]\n", feed("\x1b[>3u\x1b[=2;3u").modesString())
+}
+
+func TestModes_KittyFlagsWithoutFrameUseNewFrame(t *testing.T) {
+	// The mode defaults to 1 (set), and the flags apply even with no push.
+	assert.Equal(t, "-- changes --\n"+
+		"kitty-keyboard set 5\n"+
+		"-- active at end --\n"+
+		"kitty-keyboard stack [5]\n", feed("\x1b[=5u").modesString())
+	assert.Equal(t, "-- changes --\n"+
+		"kitty-keyboard or 4\n"+
+		"-- active at end --\n"+
+		"kitty-keyboard stack [4]\n", feed("\x1b[=4;2u").modesString())
 }
 
 func TestModes_KittyPopAndModifyOtherKeysReset(t *testing.T) {
