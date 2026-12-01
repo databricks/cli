@@ -1,0 +1,19 @@
+Badness = "A response body that is not JSON (CSV, an event stream) fails with 'failed to unmarshal response body ... This is likely a bug in the Databricks SDK for Go or the underlying REST API. Please report this issue ...', which blames the SDK for a valid response. The body should be printed as is (or the error should say the response is not JSON)."
+
+# The HTML and malformed bodies must surface the SDK's errors.
+[[Server]]
+Pattern = "GET /api/2.0/test/html"
+Response.Body = '<html><head><title>Databricks</title></head><body>Sign in</body></html>'
+
+[[Server]]
+Pattern = "GET /api/2.0/test/malformed"
+Response.Body = '{"truncated":'
+
+[[Server]]
+Pattern = "GET /api/2.0/test/csv"
+Response.Body = "a,b\n1,2\n"
+
+[[Server]]
+Pattern = "GET /api/2.0/test/event-stream"
+Response.Body = "data: {\"n\": 1}\n\ndata: {\"n\": 2}\n\n"
+Response.Headers = { "Content-Type" = ["text/event-stream"] }
