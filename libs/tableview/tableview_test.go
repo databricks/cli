@@ -135,3 +135,13 @@ func TestSearchPasteStopsAtLineBreak(t *testing.T) {
 	next, _ := m.Update(teainput.Paste("item-1\n"))
 	assert.Equal(t, "item-1", next.(model).searchInput)
 }
+
+// A text-only burst is not a key. The viewport matches the raw text as a key
+// name, so forwarding it would scroll the view while the cursor stays put.
+func TestTypedTextBurstDoesNotScrollViewport(t *testing.T) {
+	m := readyModel([]string{"id"}, [][]string{{"1"}, {"2"}, {"3"}}, 2)
+
+	next, _ := m.Update(teainput.Type("down"))
+	assert.Equal(t, 0, next.(model).cursor)
+	assert.Equal(t, 0, next.(model).viewport.YOffset)
+}
