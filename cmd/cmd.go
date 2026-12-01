@@ -110,6 +110,8 @@ func airSpec() root.CommandSpec {
 			Connect: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) error {
 				return ssh.ConnectToExternalServer(ctx, w, externalServer(s))
 			},
+			DeleteScope:  ssh.DeleteExternalServerScope,
+			NotConnected: ssh.IsNotConnected,
 		}))
 	}
 	return spec
@@ -122,6 +124,8 @@ func externalServer(s aircmd.SSHServer) ssh.ExternalServer {
 		Timeout:           s.Timeout,
 		IDE:               s.IDE,
 		AdditionalArgs:    s.Args,
+		ReleasesDir:       s.ReleasesDir,
+		AutoApprove:       s.AutoApprove,
 		SkipSettingsCheck: s.SkipSettingsCheck,
 	}
 }

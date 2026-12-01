@@ -1,0 +1,8 @@
+title "a repeated idempotency token is rejected before anything starts"
+musterr trace $CLI air ssh -f idempotent.yaml
+
+title "retries are rejected: an interactive session is never retried"
+musterr trace $CLI air ssh -f retries.yaml
+
+title "json output is rejected: a session prints no JSON result"
+musterr trace $CLI air ssh -f valid.yaml -o json
