@@ -3,6 +3,7 @@ package root
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/config/credentials"
 	classicfiles "github.com/databricks/databricks-sdk-go/service/files"
 	files "github.com/databricks/sdk-go/files/v2"
 	"github.com/spf13/cobra"
@@ -51,6 +54,8 @@ func TestSDKsRenderErrorResponsesAlike(t *testing.T) {
 		status      int
 		contentType string
 		body        string
+		// credentials authenticate the requests, a token when nil.
+		credentials config.CredentialsStrategy
 		// wantFirstLine is the first line that both SDKs print.
 		wantFirstLine string
 	}{
@@ -114,6 +119,11 @@ func TestSDKsRenderErrorResponsesAlike(t *testing.T) {
 			body:          `{}`,
 			wantFirstLine: "Error: API request failed with 400 Bad Request from POST /api/2.0/dbfs/create",
 		},
+		{
+			name:          "credentials that fail",
+			credentials:   failingCredentials{},
+			wantFirstLine: "Error: failed during request visitor: token refresh failed",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +140,11 @@ func TestSDKsRenderErrorResponsesAlike(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
+			cfg := &databricks.Config{Host: server.URL, Token: "test-token"}
+			if tc.credentials != nil {
+				cfg = &databricks.Config{Host: server.URL, Credentials: tc.credentials}
+			}
+			w, err := databricks.NewWorkspaceClient(cfg)
 			require.NoError(t, err)
 			opts, err := sdkgo.Options(w.Config)
 			require.NoError(t, err)
@@ -155,6 +169,18 @@ func TestSDKsRenderErrorResponsesAlike(t *testing.T) {
 			assert.Equal(t, apierr.IsMissing(classicErr), sdkerr.IsMissing(modularErr))
 		})
 	}
+}
+
+// failingCredentials resolve, as the CLI's credentials do before a command runs, and then fail
+// to authenticate each request, as an expired refresh token does.
+type failingCredentials struct{}
+
+func (failingCredentials) Name() string { return "failing" }
+
+func (failingCredentials) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
+	return credentials.CredentialsProviderFn(func(*http.Request) error {
+		return errors.New("token refresh failed")
+	}), nil
 }
 
 func firstLine(s string) string {
