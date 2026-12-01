@@ -215,10 +215,10 @@ Examples:
   databricks air logs 123456789 --tail 50
   databricks air logs 123456789 --follow
   databricks air logs 123456789 --node 1 --retry 0
-  databricks air logs 123456789 --download-to ./logs
+  databricks air logs 123456789 --download-to ./run-123456789
 
 Flags:
-      --download-to string    Download all logs to this directory instead of printing; not combinable with --tail, --minutes, or --follow
+      --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
   -f, --follow[=true|false]   Stream new lines until the run completes
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
