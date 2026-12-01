@@ -16,6 +16,17 @@ paths:
 
 In unit tests, use `require` for preconditions that make the rest of the test meaningless and `assert` for the rest.
 
+**RULE: In table-driven tests, write each case as a keyed struct literal with one field per line.** With positional fields on one line, a reader has to count columns to tell which value is which, and adding a field means editing every case. Leave out fields that keep their zero value.
+
+```go
+{
+	name:     "GET succeeds on retry",
+	method:   http.MethodGet,
+	statuses: []int{500, 200},
+	want:     200,
+},
+```
+
 ## Acceptance tests
 
 Tests live in `acceptance/`, one directory per test, with sources (`script`, `test.toml`, `databricks.yml`, inputs) and generated outputs (`output.txt` and anything starting with `out`). `test.toml` options are documented in `acceptance/internal/config.go` and inherited from parent directories; the effective values are dumped to `out.test.toml`. `script.prepare` files from parent directories are prepended to the script.
