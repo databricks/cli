@@ -1103,8 +1103,9 @@ func runTest(t *testing.T,
 			// it immediately clear which test caused the internet access.
 			proxyURL = internal.StartRejectingProxy(t, "")
 		}
-		// Block both HTTP and HTTPS external traffic. NO_PROXY below exempts the local
-		// test server (http://127.0.0.1:PORT, or http://[::1]:PORT on DBR) so its traffic is not intercepted.
+		// Block both HTTP and HTTPS external traffic. NO_PROXY below exempts the
+		// local test server (http://127.0.0.1:PORT, or http://[::1]:PORT on DBR)
+		// so its traffic is not intercepted.
 		cmd.Env = append(cmd.Env, "HTTP_PROXY="+proxyURL)
 		cmd.Env = append(cmd.Env, "HTTPS_PROXY="+proxyURL)
 		// Python's urllib does not automatically bypass the proxy for loopback
