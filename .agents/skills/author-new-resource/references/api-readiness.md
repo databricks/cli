@@ -292,7 +292,7 @@ note that the adapter omits it on update. Absent: **NOTE**; drift detection fall
 comparison.
 
 Trace the user-facing conflict policy separately from the Update precondition. For protection
-against edits since the last deployment, dashboards are the precedent:
+against edits since the last deployment during ordinary deploy, dashboards are the precedent:
 `CheckDashboardsModifiedRemotely` compares the persisted and current etags, warns on plan, and
 blocks deploy unless `--force` is supplied. Re-planning does not acknowledge the conflict.
 `acceptance/bundle/resources/dashboards/detect-change` exercises this flow. A token read during
@@ -300,10 +300,12 @@ planning alone protects only the interval from that read to Update; it does not 
 prevent overwriting earlier edits.
 
 Trace persistence through successful create/update, `dstate.ExportStateFromData`, state loading,
-and bind. Dashboards inject the persisted token into typed config in `statemgmt/state_load.go`
-and send `config.Etag` on Update. Genie Spaces persist it for drift detection but omit the
-precondition because backend migrations change it. Follow the intended sibling policy, including
-explicit overwrite handling; do not silently replace the last deployment's baseline during a GET
+and bind. Verify the token in the actual plan and outgoing request: the dashboard adapter reads
+`config.Etag`, but typed-only injection in `statemgmt/state_load.go` does not prove it reaches
+planning, which reconstructs resource config from the dynamic representation. Genie Spaces
+persist it for drift detection but omit the precondition because backend migrations change it.
+Follow the intended sibling policy, including explicit overwrite handling; do not silently replace
+the last deployment's baseline during a GET
 or plan. Comparing old and remote etags in `OverrideChangeDesc` is an existing exception to the
 usual preference for YAML rules.
 
@@ -317,6 +319,9 @@ For saved plans, test an edit before saving as well as an edit after saving. Tra
 apply path: `--plan` skips `PreDeployChecks`, so a warning emitted while saving does not enforce
 refusal when applying. Applying a plan that already contains drift must still require explicit
 overwrite consent; the plan's current remote token alone cannot enforce that requirement.
+Reproduce the same sequence against the sibling before attributing a failure to the new resource;
+dashboards also have gaps in saved-plan conflict checks and token propagation. Report a shared
+deployment-engine issue as such, and separate the requested policy from existing behavior.
 
 ### 2.12 References from existing resources
 

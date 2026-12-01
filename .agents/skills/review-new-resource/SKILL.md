@@ -91,9 +91,9 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   adapter restores each configured value after an out-of-band edit.
 - For etags, distinguish a plan-time concurrency precondition from saved-state drift detection.
   Check the token's source, persistence/export/load/bind, saved-plan rehydration, and covered fields.
-  Dashboards are the precedent for last-deployment protection: `CheckDashboardsModifiedRemotely`
-  warns on plan and blocks deploy unless `--force` is given. Re-planning must not adopt the remote
-  token as a new baseline. Sending a plan-read token alone misses this protection. Genie Spaces
+  Dashboards are the precedent for ordinary-deploy protection: `CheckDashboardsModifiedRemotely`
+  warns on plan and blocks ordinary deploy unless `--force` is given. Re-planning must not adopt
+  the remote token as a new baseline. Sending a plan-read token alone misses this protection. Genie Spaces
   omit the Update precondition for a documented backend reason; distinguish that from the warning
   policy. Follow readiness check 2.11 for the full flow.
 - Sibling resources: if another resource manages the same kind of object or the same service
@@ -164,6 +164,9 @@ Table: `behaviour modelled | needed by the CLI? | evidence (server ref or cloud 
   For saved plans, test edits both before and after saving: `--plan` skips `PreDeployChecks`, so
   verify applying a plan that already contains drift still requires explicit overwrite consent.
   Also check it rejects a concurrent edit after JSON reload.
+  Reproduce a suspected gap against the sibling before calling it a new-resource regression.
+  Check serialized tokens and outgoing requests; a typed config assignment alone does not prove
+  the plan/apply path carries the token. Identify shared engine gaps separately.
 - Any claim in this review that a test exists, or that a file does something, cites `path:line`
   you read. Verify counts with a command before stating them.
 Table: `expected test | present? | ran? (out.test.toml / CI check) | note`
