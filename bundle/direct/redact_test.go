@@ -2,6 +2,7 @@ package direct
 
 import (
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
@@ -333,4 +334,26 @@ func TestResolveReferencesAfterApplyKeepsRedactedEntry(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "resolved-name", sv.Value.(*catalog.Secret).Value)
 	assert.JSONEq(t, string(redactedJSON), string(entry.NewState.Value))
+}
+
+// TestCheckSensitivePlanValuesKeepsPlanRefs checks that the check resolves a saved plan's references on
+// copies, so the plan entry still holds the reference after the check and apply can restore it.
+func TestCheckSensitivePlanValuesKeepsPlanRefs(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Catalogs: map[string]*resources.Catalog{"c": {CreateCatalog: catalog.CreateCatalog{Name: "c"}}},
+		Secrets:  map[string]*resources.Secret{"s": {Secret: catalog.Secret{Name: "s", Value: "${resources.catalogs.c.name}"}}},
+	}})
+	wantRefs := map[string]string{
+		"value":   "${resources.catalogs.c.name}",
+		"comment": "c-${resources.catalogs.c.name}",
+	}
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.catalogs.c"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{NewState: &structvar.StructVarJSON{
+		Value: []byte(`{"name":"s","value":"[redacted]","comment":"c-${resources.catalogs.c.name}"}`),
+		Refs:  maps.Clone(wantRefs),
+	}, DependsOn: []deployplan.DependsOnEntry{{Node: "resources.catalogs.c", Label: "${resources.catalogs.c.name}"}}}
+
+	require.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+	assert.Equal(t, wantRefs, plan.Plan["resources.secrets.s"].NewState.Refs)
 }

@@ -2,3 +2,4 @@ RecordRequests = true
 Env.BUNDLE_VAR_api_header = 'escaped-$${x}'
 Cloud = false
 EnvMatrix.DMS = ["", "true"]
+Env.BUNDLE_VAR_comment_value = 'comment-secret-value'
