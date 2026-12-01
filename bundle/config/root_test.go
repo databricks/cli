@@ -252,3 +252,44 @@ func TestIsFullVariableOverrideDef(t *testing.T) {
 		assert.Equal(t, tc.expected, isFullVariableOverrideDef(tc.value), "test case %d", i)
 	}
 }
+
+func TestIsLegacyVariableOverrideDef(t *testing.T) {
+	m := func(kv ...string) dyn.Value {
+		out := map[string]dyn.Value{}
+		for _, k := range kv {
+			out[k] = dyn.V("x")
+		}
+		return dyn.V(out)
+	}
+
+	testCases := []struct {
+		name     string
+		value    dyn.Value
+		expected bool
+	}{
+		{"string", dyn.V("x"), false},
+		{"sequence", dyn.V([]dyn.Value{dyn.V("x")}), false},
+		{"nil", dyn.NilValue, false},
+		// Normalization reads an empty map as a definition with no fields.
+		{"empty map", m(), true},
+		{"default with unknown key", m("default", "workers"), true},
+		{"lookup with unknown key", m("lookup", "workers"), true},
+		{"default and sensitive", m("default", "sensitive"), true},
+		{"sensitive only", m("sensitive"), true},
+		{"description and sensitive", m("description", "sensitive"), true},
+		{"type only", m("type"), true},
+		{"value only", m("value"), true},
+		{"unknown key only", m("workers"), false},
+		{"sensitive with unknown key", m("sensitive", "workers"), false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, isLegacyVariableOverrideDef(tc.value))
+		})
+	}
+}
+
+func TestVariableDefinitionKeys(t *testing.T) {
+	assert.ElementsMatch(t, []string{"type", "default", "description", "sensitive", "value", "lookup"}, variableDefinitionKeys())
+}
