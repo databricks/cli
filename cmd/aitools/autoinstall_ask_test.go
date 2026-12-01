@@ -35,7 +35,7 @@ const unaskedState = `{"id": "treatment-machine"}`
 const cursorCard = "\n" +
 	"  \x1b[36m✦\x1b[0m \x1b[1mMake your coding agents work better with Databricks\x1b[0m\n" +
 	"\n" +
-	"  Install Databricks AI tools for Cursor that automatically update.\n" +
+	"  Install Databricks AI tools for Cursor. They update automatically.\n" +
 	"\n" +
 	"  To turn off automatic installs and updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
 	"\n"
@@ -452,7 +452,7 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 	got := askAtLogin(ctx, false, "test")
 
 	assert.True(t, got.asked)
-	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor that automatically update.\n")
+	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor. They update automatically.\n")
 }
 
 // newLoginStandIn returns a stand-in for `databricks auth login` that saves

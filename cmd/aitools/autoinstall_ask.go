@@ -342,7 +342,7 @@ func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
 		"  " + cmdio.CyanStderr(ctx, "✦") + " " + cmdio.BoldStderr(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
-		"  Install Databricks AI tools for " + joinWithAnd(names) + " that automatically update.\n" +
+		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
 		"\n" +
 		"  To turn off automatic installs and updates: " + cmdio.BoldStderr(ctx, "databricks aitools auto-install disable") + "\n"
 }
