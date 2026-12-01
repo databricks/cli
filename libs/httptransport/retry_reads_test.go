@@ -33,14 +33,16 @@ func scriptedTransport(t *testing.T, statuses ...int) (http.RoundTripper, *[]str
 	}), &received
 }
 
-func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (*http.Response, error) {
+// roundTrip sends a request through rt and returns the status and headers of the response.
+func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (int, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, method, "https://example.test/api/2.0/x", body)
 	require.NoError(t, err)
 	resp, err := rt.RoundTrip(req)
-	if resp != nil {
-		resp.Body.Close()
+	if err != nil {
+		return 0, nil, err
 	}
-	return resp, err
+	defer resp.Body.Close()
+	return resp.StatusCode, resp.Header, nil
 }
 
 func TestRetryReads(t *testing.T) {
@@ -68,11 +70,11 @@ func TestRetryReads(t *testing.T) {
 			cfg := &config.Config{HTTPTransport: base}
 			RetryReads(cfg)
 
-			resp, err := roundTrip(t, ctx, cfg.HTTPTransport, tc.method, tc.body)
+			status, header, err := roundTrip(t, ctx, cfg.HTTPTransport, tc.method, tc.body)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, resp.StatusCode)
+			assert.Equal(t, tc.want, status)
 			assert.Equal(t, tc.requests, *received)
-			assert.Equal(t, tc.marked, resp.Header.Get(retry.ReadRetriedHeader) != "")
+			assert.Equal(t, tc.marked, header.Get(retry.ReadRetriedHeader) != "")
 		})
 	}
 }
@@ -81,12 +83,12 @@ func TestRetryReadsStopsWhenContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(env.Set(t.Context(), retry.IntervalMsVariable, "3600000"))
 	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		cancel()
-		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+		return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 	})
 	cfg := &config.Config{HTTPTransport: base}
 	RetryReads(cfg)
 
-	_, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	_, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
