@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -32,7 +34,14 @@ const unaskedState = `{"id": "treatment-machine"}`
 
 // cursorQuestion is the question for a machine where only Cursor would get
 // the tools.
-const cursorQuestion = "Install Databricks AI tools for Cursor and keep them up to date? [y/n]: "
+const cursorQuestion = "\n" +
+	"  \x1b[36m✦\x1b[0m \x1b[1mMake your coding agents work better with Databricks\x1b[0m\n" +
+	"\n" +
+	"  Install Databricks AI tools for Cursor that automatically update.\n" +
+	"\n" +
+	"  To turn off updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
+	"\n" +
+	"  Install? [y/n]: "
 
 // loginTerminal says which streams of a login are not terminals.
 type loginTerminal struct {
@@ -229,7 +238,12 @@ func TestAskAtLogin(t *testing.T) {
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
 			assert.Equal(t, asked, got.asked)
-			assert.Equal(t, asked, strings.Contains(stderr.String(), cursorQuestion), "prompted; stderr: %q", stderr.String())
+			question := cursorQuestion
+			if tc.term.stdoutRedirected {
+				// The styling follows stdout, as that of every cmdio helper.
+				question = ansi.Strip(cursorQuestion)
+			}
+			assert.Equal(t, asked, strings.Contains(stderr.String(), question), "prompted; stderr: %q", stderr.String())
 			assert.Equal(t, tc.wantAnswer, got.answer)
 			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.stored, "the answer is stored")
 			assert.Equal(t, autoinstall.ConsentUnknown, got.previous)
@@ -415,7 +429,24 @@ func TestAskAtLoginAsksOnce(t *testing.T) {
 	require.True(t, marked)
 
 	assert.False(t, askConsent(ctx, []string{"Cursor"}, "test").asked)
-	assert.NotContains(t, stderr.String(), "Install Databricks AI tools")
+	assert.NotContains(t, stderr.String(), "Databricks AI tools for")
+}
+
+// With mixed agents detected, the card names them all in one line.
+func TestAskAtLoginNamesMixedAgents(t *testing.T) {
+	home := setupAutoInstallHome(t, unaskedState)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	fakeBinsOnPath(t, "claude")
+	setAgentCLIsStoppable(t, true)
+	stubGate(t, true, nil)
+	ctx, _, stderr := loginContext(t, strings.NewReader("no\n"), loginTerminal{})
+	t.Cleanup(autoinstall.ResetDeclined)
+
+	got := askAtLogin(ctx, false, "test")
+
+	assert.True(t, got.asked)
+	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor that automatically update.\n")
+	assert.NotContains(t, stderr.String(), "Skills")
 }
 
 // newLoginStandIn returns a stand-in for `databricks auth login` that saves
@@ -727,4 +758,10 @@ func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+}
+
+func TestJoinWithAnd(t *testing.T) {
+	assert.Equal(t, "Cursor", joinWithAnd([]string{"Cursor"}))
+	assert.Equal(t, "Claude Code and Cursor", joinWithAnd([]string{"Claude Code", "Cursor"}))
+	assert.Equal(t, "Claude Code, Cursor, and Codex CLI", joinWithAnd([]string{"Claude Code", "Cursor", "Codex CLI"}))
 }

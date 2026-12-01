@@ -277,7 +277,7 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	actx, stop := notifyInterrupt(actx, os.Interrupt)
 	// Stops catching Ctrl+C even after a panic; stopping again does nothing.
 	defer stop()
-	reply, err := askUntilReplied(actx, "Install Databricks AI tools for "+strings.Join(names, ", ")+" and keep them up to date? "+consentHint)
+	reply, err := askUntilReplied(actx, consentQuestion(ctx, names))
 	a.sig = stop()
 	if err == nil && a.sig != nil {
 		// Ctrl+C right after an answer: the user asked the CLI to stop.
@@ -324,6 +324,33 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 	}
 	cmdio.LogString(ctx, "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
 	return previous, true
+}
+
+// consentQuestion is the question whether to install for the agents names:
+// a short card that says what is installed and how to turn the updates off,
+// and the line that takes the answer.
+func consentQuestion(ctx context.Context, names []string) string {
+	return "\n" +
+		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
+		"\n" +
+		"  Install Databricks AI tools for " + joinWithAnd(names) + " that automatically update.\n" +
+		"\n" +
+		"  To turn off updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n" +
+		"\n" +
+		"  Install? " + consentHint
+}
+
+// joinWithAnd joins names as a sentence lists them: "a", "a and b",
+// "a, b, and c".
+func joinWithAnd(names []string) string {
+	switch len(names) {
+	case 0, 1:
+		return strings.Join(names, "")
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + ", and " + names[last]
 }
 
 // consentHint shows the answers to the question. Neither is the default.
