@@ -50,9 +50,12 @@ func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deploypl
 		have[filepath.Base(p)] = true
 	}
 	// Artifact cleanup empties the upload directory, so unchanged resources lose their
-	// files too unless they are uploaded again.
+	// files too unless they are uploaded again. It keeps the directory's files with
+	// skip_artifact_cleanup and for a plan that --select made partial (see
+	// phases.uploadPlanLibraries).
 	skipCleanup := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.SkipArtifactCleanup)
-	required, optional := planUploadReferences(plan, uploadPath, !skipCleanup, newUploadOwners(ctx, b, uploadPath))
+	keepsFiles := skipCleanup || plan.NotSelected > 0
+	required, optional := planUploadReferences(plan, uploadPath, !keepsFiles, newUploadOwners(ctx, b, uploadPath))
 	var missing []string
 	for _, name := range slices.Concat(required, optional) {
 		if !have[name] {
