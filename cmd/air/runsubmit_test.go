@@ -195,7 +195,7 @@ func TestSubmitRun(t *testing.T) {
 			}, "/command.sh", "4", "", snapshotResult{}, nil)
 			payload.IdempotencyToken = "idem-key"
 
-			runID, err := submitRun(t.Context(), w, payload, tc.poolID, tc.priorityClass, tc.unityCatalogImagePath, nil)
+			runID, err := submitRun(t.Context(), w, payload, tc.poolID, tc.priorityClass, tc.unityCatalogImagePath, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, int64(42), runID)
 		})
