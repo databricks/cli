@@ -491,6 +491,25 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FilesUpload(path, req.Body, overwrite)
 	})
 
+	server.Handle("POST", "/api/2.0/fs/files/{path...}", func(req Request) any {
+		return req.Workspace.FilesUploadAction(req.Vars["path"], req.URL.Query(), req.Body)
+	})
+
+	server.Handle("GET", "/api/2.0/fs/endpoints", func(req Request) any {
+		return req.Workspace.FilesEndpoints()
+	})
+
+	server.Handle("POST", "/api/2.0/fs/create-upload-part-urls", func(req Request) any {
+		return req.Workspace.FilesCreateUploadPartURLs(server.presignKey(req.Token), req.Body)
+	})
+
+	server.Handle("PUT", presignedUploadPath+"/{key}/{token}/{part}", func(req Request) any {
+		if req.Workspace == nil {
+			return Response{StatusCode: http.StatusForbidden, Body: "unknown part URL"}
+		}
+		return req.Workspace.PresignedUploadPart(req.Vars["token"], req.Vars["part"], req.Body)
+	})
+
 	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) any {
 		return req.Workspace.FsDeleteFile(req.Vars["path"])
 	})

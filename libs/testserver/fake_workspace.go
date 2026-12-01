@@ -225,6 +225,11 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
+	// multipartUploads are the open Files API multipart uploads, by session
+	// token (see files_multipart.go).
+	multipartUploads    map[string]*fakeMultipartUpload
+	nextMultipartUpload int
+
 	// dbfs is the DBFS namespace, created on first use (see dbfs.go).
 	dbfs *fakeDbfs
 
@@ -1178,12 +1183,43 @@ type importConflicts struct {
 	// notebookExists is returned when a notebook import without overwrite finds a
 	// file or notebook at the notebook's path.
 	notebookExists func(requestPath, notebookPath string) Response
+	// fileExists is returned when a file import without overwrite finds a file
+	// at its path.
+	fileExists func(filePath string) Response
+}
+
+// importFileExists is what the workspace import endpoints return for an
+// existing file.
+func importFileExists(filePath string) Response {
+	return Response{
+		StatusCode: http.StatusConflict,
+		Body:       map[string]string{"message": fmt.Sprintf("File already exists at (%s).", filePath)},
+	}
+}
+
+// filesAPIFileExists is what the Files API returns for an upload onto an existing
+// file without overwrite, on PUT /api/2.0/fs/files, PUT /api/3.0/fs/files and a
+// multipart complete-upload alike (checked against a workspace).
+func filesAPIFileExists(string) Response {
+	return Response{
+		StatusCode: http.StatusConflict,
+		Body: map[string]any{
+			"error_code": "ALREADY_EXISTS",
+			"message":    "The file being created already exists.",
+			"details": []map[string]string{{
+				"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
+				"domain": "filesystem.databricks.com",
+				"reason": "FILES_API_FILE_ALREADY_EXISTS",
+			}},
+		},
+	}
 }
 
 var workspaceImportConflicts = importConflicts{
 	nameTaken:      workspaceImportNameTaken,
 	notebookTaken:  workspaceImportNotebookTaken,
 	notebookExists: workspaceImportNotebookExists,
+	fileExists:     importFileExists,
 }
 
 // workspaceImportNotebookExists is what /workspace/import returns for a notebook
@@ -1223,6 +1259,16 @@ var importFileConflicts = importConflicts{
 	nameTaken:      importFileNameTaken,
 	notebookTaken:  importFileNotebookTaken,
 	notebookExists: importFileNotebookExists,
+	fileExists:     importFileExists,
+}
+
+// filesAPIConflicts are the Files API's. It stores files only, so only an
+// existing file conflicts.
+var filesAPIConflicts = importConflicts{
+	nameTaken:      importFileNameTaken,
+	notebookTaken:  importFileNotebookTaken,
+	notebookExists: importFileNotebookExists,
+	fileExists:     filesAPIFileExists,
 }
 
 // importFileNotebookExists is what the legacy endpoint returns for a notebook
@@ -1259,7 +1305,7 @@ func importFileNotebookTaken(filePath string) Response {
 // FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
-	return s.importFile(filePath, body, overwrite, nil, importFileConflicts)
+	return s.importFile(filePath, body, overwrite, nil, filesAPIConflicts)
 }
 
 // WorkspaceFilesImportFile mirrors the legacy import-file endpoint.
@@ -1421,11 +1467,15 @@ func (s *FakeWorkspace) WorkspaceImportRawFile(filePath string, body []byte, ove
 // importFile stores body at filePath, as a notebook if detect says so. A nil
 // detect always stores a file.
 func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
+	defer s.LockUnlock()()
+	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)
+}
+
+// importFileLocked is importFile for a caller that holds the lock.
+func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
 	if !strings.HasPrefix(filePath, "/") {
 		filePath = "/" + filePath
 	}
-
-	defer s.LockUnlock()()
 
 	if resp, ok := s.requireParentDirectory(filePath); !ok {
 		return resp
@@ -1433,10 +1483,7 @@ func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool,
 
 	if !overwrite {
 		if _, exists := s.files[filePath]; exists {
-			return Response{
-				StatusCode: 409,
-				Body:       map[string]string{"message": fmt.Sprintf("File already exists at (%s).", filePath)},
-			}
+			return conflicts.fileExists(filePath)
 		}
 	}
 

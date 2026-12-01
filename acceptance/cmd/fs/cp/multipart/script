@@ -1,0 +1,41 @@
+VOLUME="fs-cp-multipart-${UNIQUE_NAME}"
+DIR="dbfs:/Volumes/main/default/${VOLUME}"
+$CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
+
+# 60 MiB is over the 50 MiB at which the upload engine switches to multipart, and
+# makes four 16 MiB parts. Bytes 0xff are not valid UTF-8, so the recorded part
+# bodies print as their size.
+head -c $((60 * 1024 * 1024)) /dev/zero | tr '\0' '\377' > big.bin
+print_requests.py --get > LOG.setup-requests
+
+title "A large file is uploaded in parts"
+trace $CLI fs cp big.bin ${DIR}/big.bin
+trace print_requests.py --get --sort //api/2.0/fs //testserver/presigned-upload --oneline
+$CLI fs cat ${DIR}/big.bin | cmp - big.bin
+
+title "A failed upload is aborted, and no file is left"
+# Only complete-upload sends a body to this path, and it fails after every part
+# has landed, so the upload can't move on to another endpoint.
+fault.py --body-contains '"parts"' "POST /api/2.0/fs/files/**" 400 0 1 INVALID_PARAMETER_VALUE
+musterr trace $CLI fs cp big.bin ${DIR}/failed.bin
+trace print_requests.py //api/2.0/fs/files --oneline
+musterr trace $CLI fs cat ${DIR}/failed.bin
+
+title "A large file onto an existing file is skipped without --overwrite"
+# As on a workspace, complete-upload reports the existing file once every part
+# is sent, and the upload is aborted.
+trace $CLI fs cp big.bin ${DIR}/big.bin
+trace print_requests.py //api/2.0/fs/files //testserver/presigned-upload --sort --oneline
+
+title "Without the endpoints API, the upload uses the default endpoints"
+fault.py "GET /api/2.0/fs/endpoints" 404 0 1 ENDPOINT_NOT_FOUND
+trace $CLI fs cp big.bin ${DIR}/no-endpoints.bin
+trace print_requests.py --get //api/2.0/fs/endpoints //api/2.0/fs/files/Volumes/main/default/${VOLUME}/no-endpoints.bin --sort --oneline
+$CLI fs cat ${DIR}/no-endpoints.bin | cmp - big.bin
+
+title "When no part reaches storage, the upload is aborted and sent in one request"
+# Parts go in parallel, so every part must fail for none to land.
+fault.py "PUT /testserver/presigned-upload/**" 403 0 100 PERMISSION_DENIED
+trace $CLI fs cp big.bin ${DIR}/fallback.bin
+trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/fallback.bin --sort --oneline
+$CLI fs cat ${DIR}/fallback.bin | cmp - big.bin

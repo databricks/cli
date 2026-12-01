@@ -67,6 +67,11 @@ type Server struct {
 	fakeOidc       *FakeOidc
 	mu             sync.Mutex
 
+	// presignKeys name a token's workspace in the fake's part URLs, which carry
+	// no credentials, as presigned URLs don't (see files_multipart.go).
+	presignKeys   map[string]string
+	presignTokens map[string]string
+
 	kills  *killRules
 	faults *FaultRules
 	hooks  *hookRules
@@ -365,6 +370,9 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
 	token := getToken(r)
+	if token == "" {
+		token = s.presignedToken(r.URL.Path)
+	}
 
 	// Each test uses unique DATABRICKS_TOKEN, we simulate each token having
 	// it's own fake fakeWorkspace to avoid interference between tests.
