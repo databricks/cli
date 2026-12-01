@@ -419,6 +419,9 @@ func TestGetCurrentUserFallsBackToSCIMWhenIdentityMeNotEnabled(t *testing.T) {
 		name      string
 		status    int
 		errorCode string
+		// raw, when set, is the response body in place of the JSON error. A gateway in front of the
+		// workspace answers unknown paths with a plain or HTML body, which the SDK maps to UNKNOWN.
+		raw string
 	}{
 		// The answer of an account that does not enable identity/me, as the service returns it.
 		{name: "not implemented", status: http.StatusNotImplemented, errorCode: "NOT_IMPLEMENTED"},
@@ -427,13 +430,19 @@ func TestGetCurrentUserFallsBackToSCIMWhenIdentityMeNotEnabled(t *testing.T) {
 		{name: "not found", status: http.StatusNotFound, errorCode: "ENDPOINT_NOT_FOUND"},
 		{name: "feature disabled", status: http.StatusBadRequest, errorCode: "FEATURE_DISABLED"},
 		{name: "not found without code", status: http.StatusNotFound},
+		{name: "not found plain text body", status: http.StatusNotFound, raw: "404 page not found"},
+		{name: "not found html body", status: http.StatusNotFound, raw: "<html><body>Not Found</body></html>"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var scimCalls atomic.Int32
+			notEnabled := func(testserver.Request) any { return notEnabledResponse(tc.status, tc.errorCode) }
+			if tc.raw != "" {
+				notEnabled = func(testserver.Request) any { return testserver.Response{StatusCode: tc.status, Body: tc.raw} }
+			}
 			w := newWorkspaceWithSCIM(t,
-				func(testserver.Request) any { return notEnabledResponse(tc.status, tc.errorCode) },
-				func(testserver.Request) any { return notEnabledResponse(tc.status, tc.errorCode) },
+				notEnabled,
+				notEnabled,
 				func(testserver.Request) any {
 					scimCalls.Add(1)
 					return scimUserBody

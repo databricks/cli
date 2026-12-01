@@ -48,8 +48,8 @@ const (
 var errParentGroupsRemembered = &apierr.APIError{ErrorCode: "ENDPOINT_NOT_FOUND", Message: "identity/me parent groups are remembered as not enabled"}
 
 // meNotEnabledCodes are the error codes identity/me and its parent-groups endpoint return in a
-// workspace that does not serve them yet. The 404 and 501 statuses are matched through
-// apierr.ErrNotFound and ErrNotImplemented.
+// workspace that does not serve them yet, when the status is not 404 or 501. Those two statuses
+// fall back whatever the body, since a gateway may answer them with a body the SDK cannot parse.
 var meNotEnabledCodes = []string{"ENDPOINT_NOT_FOUND", "FEATURE_DISABLED", "NOT_IMPLEMENTED"}
 
 // ErrGroupPrincipal is returned by the GetUserPrincipal* functions when the current request is
@@ -233,12 +233,14 @@ func retryOn500[T any](ctx context.Context, get func() (T, error)) (T, error) {
 
 // meNotEnabled reports whether err means identity/me, or its parent-groups endpoint, is not
 // enabled in the workspace. Only these errors fall back to SCIM /Me; a 401, 403 or 5xx does not.
+// The status is matched rather than the error code: a 404 whose body is not JSON comes back from
+// the SDK with the code UNKNOWN, which would not match.
 func meNotEnabled(err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	if !ok {
 		return false
 	}
-	return errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrNotImplemented) ||
+	return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusNotImplemented ||
 		slices.Contains(meNotEnabledCodes, apiErr.ErrorCode)
 }
 
