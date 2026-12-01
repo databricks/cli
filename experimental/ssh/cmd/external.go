@@ -32,6 +32,9 @@ type ExternalServer struct {
 	IDE string
 	// Arguments passed through to the ssh client.
 	AdditionalArgs []string
+	// Apply IDE settings updates and install the IDE's SSH extension without asking, as
+	// `ssh connect --auto-approve`.
+	AutoApprove bool
 	// Local directory with the server binaries to upload, as `ssh connect --releases-dir`. Empty
 	// means this version's published release.
 	ReleasesDir string
@@ -122,6 +125,7 @@ func externalServerOptions(profile string, s ExternalServer) client.ClientOption
 		ConnectionName:        s.ConnectionName,
 		IDE:                   s.IDE,
 		AdditionalArgs:        s.AdditionalArgs,
+		AutoApprove:           s.AutoApprove,
 		ExternalServerCheck:   s.Check,
 		ExternalServerTimeout: s.Timeout,
 		ShutdownDelay:         defaultShutdownDelay,
