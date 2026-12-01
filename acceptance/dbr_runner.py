@@ -8,6 +8,7 @@
 # - test_type: "cloud" (real workspace) or "local" (fake server)
 # - cloud_env: Cloud environment (e.g., "aws", "azure", "gcp"); cloud tests only
 # - test_filter: Optional regex filter for test names (e.g., "bundle/generate")
+# - test_shard: Optional "i/N"; runs only shard i of N of the selected tests
 # - test_default_warehouse_id: Default SQL warehouse ID
 # - test_default_cluster_id: Default cluster ID
 # - test_instance_pool_id: Instance pool ID
@@ -177,6 +178,7 @@ def run_tests(
     test_type: str,
     workspace_tmp_root: str,
     test_filter: str = "",
+    test_shard: str = "",
     cloud_env: str = "",
     test_default_warehouse_id: str = "",
     test_default_cluster_id: str = "",
@@ -208,6 +210,9 @@ def run_tests(
     else:
         cmd.extend(["-run", "^TestAccept"])
 
+    if test_shard:
+        env["TESTS_SELECT_SHARD"] = test_shard
+
     if test_type == "local":
         # Local tests run against the fake server; CLOUD_ENV would switch them to the real workspace.
         env.pop("CLOUD_ENV", None)
@@ -235,6 +240,7 @@ def run_tests(
         log_file.write(f"Test type: {test_type}\n")
         log_file.write(f"CLOUD_ENV: {env.get('CLOUD_ENV', '')}\n")
         log_file.write(f"Test filter: {test_filter or '(all tests)'}\n")
+        log_file.write(f"Test shard: {test_shard or '(none)'}\n")
         log_file.write(f"PATH: {env.get('PATH', '')[:200]}...\n")
         log_file.write(f"GOROOT: {env.get('GOROOT', '')}\n")
         log_file.write("\n" + "=" * 60 + "\n")
@@ -245,6 +251,7 @@ def run_tests(
     print(f"Test type: {test_type}")
     print(f"CLOUD_ENV: {env.get('CLOUD_ENV', '')}")
     print(f"Test filter: {test_filter or '(all tests)'}")
+    print(f"Test shard: {test_shard or '(none)'}")
     print("Go version: ", end="", flush=True)
 
     # Print Go version for debugging
@@ -307,6 +314,7 @@ def main():
     dbutils.widgets.text("test_type", "")
     dbutils.widgets.text("cloud_env", "")
     dbutils.widgets.text("test_filter", "")
+    dbutils.widgets.text("test_shard", "")
     dbutils.widgets.text("test_default_warehouse_id", "")
     dbutils.widgets.text("test_default_cluster_id", "")
     dbutils.widgets.text("test_instance_pool_id", "")
@@ -320,6 +328,7 @@ def main():
     test_type = dbutils.widgets.get("test_type")
     cloud_env = dbutils.widgets.get("cloud_env")
     test_filter = dbutils.widgets.get("test_filter")
+    test_shard = dbutils.widgets.get("test_shard")
     test_default_warehouse_id = dbutils.widgets.get("test_default_warehouse_id")
     test_default_cluster_id = dbutils.widgets.get("test_default_cluster_id")
     test_instance_pool_id = dbutils.widgets.get("test_instance_pool_id")
@@ -360,6 +369,7 @@ def main():
         env=env,
         test_type=test_type,
         test_filter=test_filter,
+        test_shard=test_shard,
         cloud_env=cloud_env,
         test_default_warehouse_id=test_default_warehouse_id,
         test_default_cluster_id=test_default_cluster_id,

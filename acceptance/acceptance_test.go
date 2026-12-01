@@ -172,6 +172,10 @@ func TestInprocessMode(t *testing.T) {
 		// assertions on the returned count do not hold under test selection.
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
+	if os.Getenv(ShardEnvVar) != "" {
+		// The selftests below run in only one shard.
+		t.Skip("Disabled via " + ShardEnvVar)
+	}
 
 	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
 	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
@@ -564,6 +568,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	}
 
 	subset := newSubsetSelector(t, testdiff.OverwriteMode, Forcerun)
+	shard := newShardSelector(t)
 
 	changedLimit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
 	require.NoError(t, err)
@@ -668,6 +673,30 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				t.Skip(skipReason)
 			}
 
+			// Build extra vars for exclusion matching (config state as env vars)
+			var extraVars []string
+			if cloudEnv != "" {
+				extraVars = append(extraVars, "CONFIG_Cloud=true")
+			}
+
+			if _, ok := config.EnvMatrix["DATABRICKS_BUNDLE_ENGINE"]; ok {
+				t.Fatalf("%s: EnvMatrix.DATABRICKS_BUNDLE_ENGINE is not needed, the direct engine is the only engine; remove it from test.toml", dir)
+			}
+
+			expanded := internal.ExpandEnvMatrix(config.EnvMatrix, config.EnvMatrixExclude, extraVars)
+			if Subset {
+				expanded = internal.SubsetExpanded(expanded, dir)
+			}
+			singleVariant := len(expanded) == 1 && len(expanded[0]) == 0
+
+			// Before t.Parallel, so a dir with no variant in this shard counts as skipped in the summary.
+			if shard.count > 0 && !slices.ContainsFunc(expanded, func(envset []string) bool {
+				return shard.skipReason(dir, envset) == ""
+			}) {
+				skippedDirs += 1
+				t.Skip("Skipped by " + ShardEnvVar + ": no variant in this shard")
+			}
+
 			runParallel := !inprocessMode
 			if benchmarkMode && strings.Contains(dir, "benchmark") {
 				runParallel = false
@@ -688,24 +717,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				<-phase1Gate
 			}
 
-			// Build extra vars for exclusion matching (config state as env vars)
-			var extraVars []string
-			if cloudEnv != "" {
-				extraVars = append(extraVars, "CONFIG_Cloud=true")
-			}
-
-			if _, ok := config.EnvMatrix["DATABRICKS_BUNDLE_ENGINE"]; ok {
-				t.Fatalf("%s: EnvMatrix.DATABRICKS_BUNDLE_ENGINE is not needed, the direct engine is the only engine; remove it from test.toml", dir)
-			}
-
-			expanded := internal.ExpandEnvMatrix(config.EnvMatrix, config.EnvMatrixExclude, extraVars)
-			if Subset {
-				expanded = internal.SubsetExpanded(expanded, dir)
-			}
-
 			// If the matrix expands to a single empty envset, run the test directly
 			// without creating a subtest (avoids the "#00" dummy subtest name).
-			if len(expanded) == 1 && len(expanded[0]) == 0 {
+			if singleVariant {
 				if reason := subset.skipReason(dir, nil); reason != "" {
 					t.Skip(reason)
 				}
@@ -719,6 +733,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						continue
 					}
 					matched = true
+					// Other shards' variants never become subtests, so their SKIP lines don't bury the run.
+					if shard.skipReason(dir, envset) != "" {
+						continue
+					}
 					envname := strings.Join(envset, "/")
 					t.Run(envname, func(t *testing.T) {
 						if runParallel {
