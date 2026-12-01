@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
@@ -177,6 +178,11 @@ func (a loginAnswer) agreed() bool {
 func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
 	// Most logins stop here, before anything is read.
 	if !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
+		return loginAnswer{}
+	}
+	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a
+	// "yes" would promise what it does not do.
+	if agent.NotAnAgent(ctx) {
 		return loginAnswer{}
 	}
 	in := autoInstallInputs(ctx, skippedCommand)
