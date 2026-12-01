@@ -6,17 +6,3 @@ Error: failed to list sandboxes: the Databricks Sandbox feature is not available
     "page_size": "100"
   }
 }
-{
-  "method": "GET",
-  "path": "/api/2.0/sandboxes",
-  "q": {
-    "page_size": "100"
-  }
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/sandboxes",
-  "q": {
-    "page_size": "100"
-  }
-}

@@ -201,7 +201,7 @@ func TestStartReportsWhetherSandboxWasAlreadyRunning(t *testing.T) {
 				}
 				_, _ = fmt.Fprintf(w, `{"name":"sandboxes/test-id","display_name":"project","status":{"state":"SANDBOX_STATE_%s"}}`, state)
 			})
-			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: api.c.Config.Host, Token: api.c.Config.Token})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: api.w.Config.Host, Token: api.w.Config.Token})
 			require.NoError(t, err)
 			ctx, _ := stateCtx(t)
 			ctx, stderr := cmdio.NewTestContextWithStderr(cmdctx.SetWorkspaceClient(ctx, w))

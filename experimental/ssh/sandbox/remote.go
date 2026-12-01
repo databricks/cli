@@ -22,7 +22,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
-	lifecycle "github.com/databricks/cli/libs/sandbox"
+	"github.com/databricks/cli/libs/sandboxlifecycle"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/retries"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
@@ -44,7 +44,7 @@ type remoteSetup struct {
 
 // WaitForRunning polls until the sandbox is running, starting it if stopped.
 func WaitForRunning(ctx context.Context, w *databricks.WorkspaceClient, name string) error {
-	_, err := lifecycle.WaitForRunning(ctx, w.Sandbox, name, lifecycle.WaitOptions{StartIfStopped: true})
+	_, err := sandboxlifecycle.WaitForRunning(ctx, w.Sandbox, name, sandboxlifecycle.WaitOptions{StartIfStopped: true})
 	return err
 }
 

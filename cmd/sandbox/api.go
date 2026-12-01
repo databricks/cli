@@ -9,13 +9,10 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/databrickscfg/profile"
-	lifecycle "github.com/databricks/cli/libs/sandbox"
+	"github.com/databricks/cli/libs/sandboxlifecycle"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
-	"github.com/databricks/databricks-sdk-go/config"
-	"github.com/databricks/databricks-sdk-go/httpclient"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 )
 
@@ -24,32 +21,6 @@ func sandboxName(id string) (string, error) {
 		return "", err
 	}
 	return "sandboxes/" + url.PathEscape(id), nil
-}
-
-// max503Attempts caps attempts when the server keeps answering 503; the
-// SDK's default budget would otherwise retry for up to 5 minutes.
-const max503Attempts = 3
-
-type (
-	attempt503CounterKey struct{}
-	createRetriedKey     struct{}
-)
-
-// arm503Budget attaches the request's 503 attempt counter; retries of one
-// request run sequentially, so a plain *int suffices.
-func arm503Budget(ctx context.Context) context.Context {
-	return context.WithValue(ctx, attempt503CounterKey{}, new(int))
-}
-
-// allow503Retry consumes one unit of the request's 503 budget. Unarmed
-// contexts get no retries.
-func allow503Retry(ctx context.Context) bool {
-	n, ok := ctx.Value(attempt503CounterKey{}).(*int)
-	if !ok {
-		return false
-	}
-	*n++
-	return *n < max503Attempts
 }
 
 // sandboxDocsURL points users at the Sandbox documentation, including its
@@ -83,11 +54,8 @@ func validateName(name string) error {
 	return nil
 }
 
-// sandboxAPI wraps the SDK ApiClient with workspace-id-aware request headers.
-type sandboxAPI struct {
-	c         *client.DatabricksClient
-	sandboxes sdk.SandboxInterface
-}
+// sandboxAPI keeps CLI policy on the caller's SDK client.
+type sandboxAPI struct{ w *databricks.WorkspaceClient }
 
 // formatDurationSecs prints `secs` as a compact duration (e.g. `90s`,
 // `15m`, `2h`, `1h30m`). Falls back to seconds if it's not a clean
@@ -120,29 +88,7 @@ func newSandboxAPI(w *databricks.WorkspaceClient) (*sandboxAPI, error) {
 	if cfg.WorkspaceID == profile.WorkspaceIDNone {
 		return nil, errors.New("sandbox commands require a workspace; select a workspace-scoped profile with --profile")
 	}
-	clientCfg, err := config.HTTPClientConfigFromConfig(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create sandbox API client: %w", err)
-	}
-	defaultRetriable := clientCfg.ErrorRetriable
-	clientCfg.ErrorRetriable = func(ctx context.Context, err error) bool {
-		retry := false
-		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusServiceUnavailable {
-			retry = allow503Retry(ctx)
-		} else {
-			retry = defaultRetriable(ctx, err)
-		}
-		if retried, ok := ctx.Value(createRetriedKey{}).(*bool); ok && retry {
-			*retried = true
-		}
-		return retry
-	}
-
-	c, err := client.NewWithClient(cfg, httpclient.NewApiClient(clientCfg))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create sandbox API client: %w", err)
-	}
-	return &sandboxAPI{c: c, sandboxes: sdk.NewSandbox(c)}, nil
+	return &sandboxAPI{w: w}, nil
 }
 
 // headers attaches the workspace routing identifier so multi-workspace
@@ -150,7 +96,7 @@ func newSandboxAPI(w *databricks.WorkspaceClient) (*sandboxAPI, error) {
 // profile.WorkspaceIDNone sentinel ("none") is treated as unset so the
 // literal string never goes on the wire.
 func (a *sandboxAPI) headers() map[string]string {
-	wsID := a.c.Config.WorkspaceID
+	wsID := a.w.Config.WorkspaceID
 	if wsID == "" || wsID == profile.WorkspaceIDNone {
 		return nil
 	}
@@ -159,9 +105,7 @@ func (a *sandboxAPI) headers() map[string]string {
 
 func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, error) {
 	id := generateSandboxID()
-	retried := false
-	ctx = context.WithValue(ctx, createRetriedKey{}, &retried)
-	sb, err := a.sandboxes.CreateSandbox(arm503Budget(ctx), sdk.CreateSandboxRequest{
+	sb, err := a.w.Sandbox.CreateSandbox(ctx, sdk.CreateSandboxRequest{
 		SandboxId: id,
 		Sandbox: sdk.Sandbox{
 			DisplayName: name,
@@ -169,7 +113,7 @@ func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, err
 		},
 	})
 	if err != nil {
-		if retried {
+		if apiErr, ok := errors.AsType[*apierr.APIError](err); !ok || apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusConflict {
 			return &sdk.Sandbox{Name: "sandboxes/" + id}, fmt.Errorf("creation of sandbox %s may have succeeded; inspect it with `databricks sandbox status %s` before creating another: %w", id, id, translateError(err))
 		}
 		return nil, fmt.Errorf("sandbox %s: %w", id, translateError(err))
@@ -181,8 +125,8 @@ func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, err
 func (a *sandboxAPI) list(ctx context.Context) ([]sdk.Sandbox, error) {
 	// Keep an empty JSON listing as [] instead of null.
 	all := make([]sdk.Sandbox, 0, listPageSize)
-	iterator := a.sandboxes.ListSandboxes(ctx, sdk.ListSandboxesRequest{PageSize: listPageSize})
-	for iterator.HasNext(arm503Budget(ctx)) {
+	iterator := a.w.Sandbox.ListSandboxes(ctx, sdk.ListSandboxesRequest{PageSize: listPageSize})
+	for iterator.HasNext(ctx) {
 		sb, err := iterator.Next(ctx)
 		if err != nil {
 			return nil, translateError(err)
@@ -197,7 +141,7 @@ func (a *sandboxAPI) get(ctx context.Context, id string) (*sdk.Sandbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	sb, err := a.sandboxes.GetSandbox(arm503Budget(ctx), sdk.GetSandboxRequest{Name: name})
+	sb, err := a.w.Sandbox.GetSandbox(ctx, sdk.GetSandboxRequest{Name: name})
 	if err != nil {
 		return nil, translateError(err)
 	}
@@ -227,7 +171,7 @@ func (a *sandboxAPI) update(ctx context.Context, id string, name *string, idleTi
 		req.Sandbox.Spec = &sdk.SandboxSpec{Compute: &sdk.ComputeSpec{InactivityTimeout: duration.New(time.Duration(secs) * time.Second)}}
 		req.UpdateMask.Paths = append(req.UpdateMask.Paths, "spec.compute.inactivity_timeout")
 	}
-	sb, err := a.sandboxes.UpdateSandbox(arm503Budget(ctx), req)
+	sb, err := a.w.Sandbox.UpdateSandbox(ctx, req)
 	if err != nil {
 		return nil, translateError(err)
 	}
@@ -239,7 +183,7 @@ func (a *sandboxAPI) delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return translateError(a.sandboxes.DeleteSandbox(arm503Budget(ctx), sdk.DeleteSandboxRequest{Name: name}))
+	return translateError(a.w.Sandbox.DeleteSandbox(ctx, sdk.DeleteSandboxRequest{Name: name}))
 }
 
 func (a *sandboxAPI) stop(ctx context.Context, id string) (*sdk.Sandbox, error) {
@@ -247,21 +191,11 @@ func (a *sandboxAPI) stop(ctx context.Context, id string) (*sdk.Sandbox, error) 
 	if err != nil {
 		return nil, err
 	}
-	sb, err := a.sandboxes.StopSandbox(arm503Budget(ctx), sdk.StopSandboxRequest{Name: name})
+	sb, err := a.w.Sandbox.StopSandbox(ctx, sdk.StopSandboxRequest{Name: name})
 	if err != nil {
 		return nil, translateError(err)
 	}
 	return sb, nil
-}
-
-func (a *sandboxAPI) GetSandbox(ctx context.Context, req sdk.GetSandboxRequest) (*sdk.Sandbox, error) {
-	sb, err := a.sandboxes.GetSandbox(arm503Budget(ctx), req)
-	return sb, translateError(err)
-}
-
-func (a *sandboxAPI) StartSandbox(ctx context.Context, req sdk.StartSandboxRequest) (*sdk.Sandbox, error) {
-	sb, err := a.sandboxes.StartSandbox(arm503Budget(ctx), req)
-	return sb, translateError(err)
 }
 
 func (a *sandboxAPI) waitForRunning(ctx context.Context, id string, initial *sdk.Sandbox, start bool, progress func(*sdk.Sandbox)) (*sdk.Sandbox, error) {
@@ -269,5 +203,6 @@ func (a *sandboxAPI) waitForRunning(ctx context.Context, id string, initial *sdk
 	if err != nil {
 		return nil, err
 	}
-	return lifecycle.WaitForRunning(ctx, a, name, lifecycle.WaitOptions{Initial: initial, StartIfStopped: start, OnProgress: progress})
+	sb, err := sandboxlifecycle.WaitForRunning(ctx, a.w.Sandbox, name, sandboxlifecycle.WaitOptions{Initial: initial, StartIfStopped: start, OnProgress: progress})
+	return sb, translateError(err)
 }

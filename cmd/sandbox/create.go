@@ -111,9 +111,9 @@ func createAndWait(ctx context.Context, api *sandboxAPI, name string, s *spinner
 	// A retry can hide an accepted create. Preserve its ID, but keep failures
 	// out of the default and do not adopt a potentially unrelated collision.
 	if result != nil {
-		profile := api.c.Config.Profile
+		profile := api.w.Config.Profile
 		if profile == "" {
-			profile = api.c.Config.Host
+			profile = api.w.Config.Host
 		}
 		label := name
 		if err != nil {

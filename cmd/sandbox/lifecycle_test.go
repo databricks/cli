@@ -110,7 +110,7 @@ func TestPublicSandboxCreateReadiness(t *testing.T) {
 				assert.Equal(t, "Running", sandboxStatus(got))
 			}
 			assert.Equal(t, 1, gets)
-			assert.Equal(t, []cachedSandbox{{ID: "test-id"}}, getSandboxes(ctx, api.c.Config.Host))
+			assert.Equal(t, []cachedSandbox{{ID: "test-id"}}, getSandboxes(ctx, api.w.Config.Host))
 		})
 	}
 }
@@ -216,8 +216,8 @@ func TestCreateRetryKeepsUncertainIDWithoutAdoptingCollision(t *testing.T) {
 	assert.ErrorContains(t, err, "sandbox status "+id)
 	assert.Nil(t, result)
 	assert.Equal(t, 2, calls)
-	assert.Equal(t, []cachedSandbox{{ID: id}}, getSandboxes(ctx, api.c.Config.Host))
-	assert.Empty(t, getDefault(ctx, api.c.Config.Host))
+	assert.Equal(t, []cachedSandbox{{ID: id}}, getSandboxes(ctx, api.w.Config.Host))
+	assert.Empty(t, getDefault(ctx, api.w.Config.Host))
 }
 
 func TestDeleteMissingAfterPrecheckClearsLocalState(t *testing.T) {
@@ -230,7 +230,7 @@ func TestDeleteMissingAfterPrecheckClearsLocalState(t *testing.T) {
 			_, _ = io.WriteString(w, `{"error_code":"NOT_FOUND","message":"already deleted"}`)
 		}
 	})
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: api.c.Config.Host, Token: api.c.Config.Token})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: api.w.Config.Host, Token: api.w.Config.Token})
 	require.NoError(t, err)
 	ctx, _ := stateCtx(t)
 	ctx = cmdio.MockDiscard(cmdctx.SetWorkspaceClient(ctx, w))
