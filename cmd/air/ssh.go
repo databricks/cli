@@ -186,6 +186,11 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 		runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
 		if err != nil {
 			tunnel.DeleteScope(ctx, w, scope)
+			// A Ctrl-C during staging ends submit with context.Canceled.
+			if ctx.Err() != nil {
+				cmdio.LogString(ctx, "Interrupted before the run was submitted.")
+				return root.ErrAlreadyPrinted
+			}
 			// Same as air run. Only here: a session's own exit status is not a CLI error.
 			return withDebugErrorTip(cmd, err)
 		}
@@ -201,13 +206,17 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 		err = tunnel.Connect(ctx, w, server)
 		if err != nil && tunnel.NotConnected(err) {
 			// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
-			// scope behind. The connect may have ended on Ctrl-C, so neither can use ctx.
+			// scope behind. The connect may have ended on Ctrl-C; both calls detach from ctx's
+			// cancellation.
 			cancelUnusedRun(ctx, w, runID)
 			tunnel.DeleteScope(ctx, w, scope)
 			return err
 		}
-		// The run outlives the session: its node stays up until the time limit.
-		cmdio.LogString(ctx, "The run keeps its compute until its time limit. To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+		// The run outlives the session: its node stays up until the time limit. Only worth
+		// saying while it is still up.
+		if runAliveCheck(w, runID)(ctx) == nil {
+			cmdio.LogString(ctx, "The run keeps its compute until its time limit. To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+		}
 		return err
 	}
 	return cmd
@@ -292,9 +301,9 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 	}
 }
 
-// cancelUnusedRun cancels a run no session connected to. Best effort: the connect error is the
-// one the user needs to see. It usually follows a Ctrl-C, which the signal handlers now swallow,
-// so it gets its own bounded context.
+// cancelUnusedRun cancels a run no session connected to. Best effort: the error or interrupt that
+// led here is what the user needs to see. It usually follows a Ctrl-C, so it detaches from ctx's
+// cancellation and bounds itself instead.
 func cancelUnusedRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
