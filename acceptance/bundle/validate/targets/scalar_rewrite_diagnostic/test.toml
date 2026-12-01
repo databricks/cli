@@ -1,3 +1,5 @@
+Badness = "A variables block that is not a map in a target (malformed-targets: 'old: {variables: oops}'), and a targets section that is a sequence (sequence-targets: 'targets: [{variables: oops}]'), fail validate -t dev with an internal error that names a step and has no location ('failed to rewrite .../databricks.yml: expected a map or sequence, found string'). The first should be reported at its location, targets.old.variables, as the same block under environments is (malformed-environments); the second as 'expected map, found sequence' at targets, as a scalar targets is."
+
 # Cases in subdirectories leave .databricks there.
 Ignore = [".databricks"]
 

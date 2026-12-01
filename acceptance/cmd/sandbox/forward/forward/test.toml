@@ -1,3 +1,6 @@
+# Listens on an IPv4 loopback port; serverless DBR refuses most of them (its test servers use [::1]).
+RunsOnDbr = false
+
 RecordRequests = true
 IncludeRequestHeaders = ["X-Databricks-Org-Id"]
 

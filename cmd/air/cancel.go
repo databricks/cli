@@ -50,7 +50,10 @@ all active runs submitted by the current user.
 Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
---all prompts for confirmation. Use --yes to skip the prompt.`,
+--all matches every active run of the user, including runs started from other
+terminals, scripts and agents. It lists the runs it matches and prompts for
+confirmation; use --yes to skip the prompt. To cancel only specific runs, pass
+their IDs.`,
 	}
 
 	cmd.Flags().BoolVar(&all, "all", false, "Cancel all of your active runs")
@@ -131,9 +134,14 @@ any other task such as a notebook that prepares data.
 				return nil
 			}
 
-			if !yes {
+			// List the matched runs even with --yes, so a script or agent can see
+			// which runs it cancelled, including ones it did not start. The list
+			// goes to stderr, so it also precedes the prompt under -o json.
+			if !jsonOut || !yes {
 				displayCancelPreview(ctx, rows, taskKeys, host)
-				confirmed, err := cmdio.AskYesOrNo(ctx, fmt.Sprintf("\nCancel %d run(s) in %s?", len(runIDs), host))
+			}
+			if !yes {
+				confirmed, err := cmdio.AskYesOrNo(ctx, fmt.Sprintf("Cancel %d run(s) in %s?", len(runIDs), host))
 				if err != nil {
 					return err
 				}
@@ -259,5 +267,7 @@ func displayCancelPreview(ctx context.Context, rows []listRow, taskKeys map[stri
 	}
 	tw.Flush()
 
-	cmdio.LogString(ctx, strings.TrimRight(sb.String(), "\n"))
+	// End with a blank line, which separates the table from the prompt or, with
+	// --yes, from the cancellation lines.
+	cmdio.LogString(ctx, strings.TrimRight(sb.String(), "\n")+"\n")
 }

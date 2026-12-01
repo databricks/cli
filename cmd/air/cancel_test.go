@@ -262,6 +262,23 @@ func TestCancelAllConfirmYes(t *testing.T) {
 	assert.Contains(t, out, "Successfully requested cancellation for run 222")
 }
 
+// Under -o json the preview still precedes the prompt: it goes to stderr, so
+// the JSON on stdout is unaffected.
+func TestCancelAllJSONPromptListsRuns(t *testing.T) {
+	srv := runsServer(t, runsListBody(t, "",
+		airBaseRun(111, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-a"),
+	))
+	w := newTestWorkspaceClient(t, srv.URL)
+
+	var buf bytes.Buffer
+	require.NoError(t, runCancelAll(t, w, flags.OutputJSON, strings.NewReader("y\n"), &buf))
+	out := buf.String()
+	preview := strings.Index(out, "Found 1 active run(s) to cancel:")
+	prompt := strings.Index(out, "Cancel 1 run(s)")
+	require.GreaterOrEqual(t, preview, 0, out)
+	require.Greater(t, prompt, preview, out)
+}
+
 func TestCancelAllAbort(t *testing.T) {
 	srv := runsServer(t, runsListBody(t, "",
 		airBaseRun(111, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-a"),

@@ -561,6 +561,11 @@ func TestBuildGetDataTerminationReasonJSON(t *testing.T) {
 	canceled := buildGetData(&jobs.Run{RunId: 6, State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "user canceled"}})
 	body, err = json.Marshal(canceled)
 	require.NoError(t, err)
+	assert.Contains(t, string(body), `"termination_reason":"user canceled"`)
+
+	succeeded := buildGetData(&jobs.Run{RunId: 7, State: &jobs.RunState{ResultState: jobs.RunResultStateSuccess, StateMessage: "done"}})
+	body, err = json.Marshal(succeeded)
+	require.NoError(t, err)
 	assert.NotContains(t, string(body), "termination_reason")
 }
 
