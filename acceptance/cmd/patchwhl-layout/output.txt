@@ -1,7 +1,7 @@
 
 === Wheel with an executable file and a .data directory:
 
->>> python3 list_wheel.py mypkg-1.0-py3-none-any.whl
+>>> ziplist.py --modes mypkg-1.0-py3-none-any.whl
 100644 mypkg/__init__.py
 100755 mypkg/bin/tool
 100755 mypkg-1.0.data/scripts/myscript
@@ -12,7 +12,7 @@
 >>> [CLI] selftest patchwhl mypkg-1.0-py3-none-any.whl
 Warn: Patched whl: mypkg-1.0-py3-none-any.whl -> mypkg-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
 
->>> python3 list_wheel.py mypkg-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
+>>> ziplist.py --modes mypkg-1.0+[UNIX_TIME_NANOS]-py3-none-any.whl
 0 mypkg/__init__.py
 0 mypkg/bin/tool
 0 mypkg-1.0.data/scripts/myscript
@@ -25,7 +25,7 @@ Warn: Patched whl: mypkg-1.0-py3-none-any.whl -> mypkg-1.0+[UNIX_TIME_NANOS]-py3
 >>> [CLI] selftest patchwhl lib2-2-py3-none-any.whl
 Warn: Patched whl: lib2-2-py3-none-any.whl -> lib2-2+[UNIX_TIME_NANOS]-py3-none-any.whl
 
->>> python3 list_wheel.py lib2-2+[UNIX_TIME_NANOS]-py3-none-any.whl
+>>> ziplist.py --modes lib2-2+[UNIX_TIME_NANOS]-py3-none-any.whl
 0 lib2/__init__.py
 0 lib2+[UNIX_TIME_NANOS]-2.dist-info/METADATA
 0 lib2+[UNIX_TIME_NANOS]-2.dist-info/WHEEL
