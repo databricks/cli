@@ -4,8 +4,8 @@ ENDPOINT="vs-endpoint-$UNIQUE_NAME"
 
 cleanup() {
     # Whatever destroy left behind.
-    errcode $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1
-    errcode $CLI vector-search-endpoints delete-endpoint "$ENDPOINT" >> LOG.cleanup 2>&1
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI vector-search-endpoints delete-endpoint "$ENDPOINT" >> LOG.cleanup 2>&1 || true
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT

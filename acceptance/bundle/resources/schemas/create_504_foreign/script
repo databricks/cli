@@ -4,8 +4,8 @@ SCHEMA="main.test-schema-$UNIQUE_NAME"
 
 cleanup() {
     # Whatever destroy left behind.
-    errcode $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1
-    errcode $CLI schemas delete "$SCHEMA" --force >> LOG.cleanup 2>&1
+    $CLI bundle destroy --auto-approve > LOG.cleanup 2>&1 || true
+    $CLI schemas delete "$SCHEMA" --force >> LOG.cleanup 2>&1 || true
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
