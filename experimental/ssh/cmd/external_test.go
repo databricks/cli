@@ -29,9 +29,24 @@ func TestExternalServerOptionsValidate(t *testing.T) {
 	assert.Equal(t, "server-public-key", opts.ServerPublicKeyName)
 }
 
-func TestConnectToExternalServerNeedsCheck(t *testing.T) {
-	// The check is rejected before the workspace client is used.
-	err := ConnectToExternalServer(t.Context(), nil, ExternalServer{ConnectionName: "air-ssh-1", Timeout: time.Hour})
+func TestValidateExternalServer(t *testing.T) {
+	valid := ExternalServer{ConnectionName: "air-ssh-1", Check: func(context.Context) error { return nil }, Timeout: time.Hour}
+	require.NoError(t, validateExternalServer("", valid))
 
-	assert.ErrorContains(t, err, "needs a check")
+	for _, tc := range []struct {
+		name    string
+		modify  func(*ExternalServer)
+		wantErr string
+	}{
+		{"no check", func(s *ExternalServer) { s.Check = nil }, "needs a check"},
+		{"no timeout", func(s *ExternalServer) { s.Timeout = 0 }, "positive wait timeout"},
+		{"bad name", func(s *ExternalServer) { s.ConnectionName = "my conn" }, "must consist of letters"},
+		{"bad IDE", func(s *ExternalServer) { s.IDE = "vim" }, "invalid IDE value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := valid
+			tc.modify(&s)
+			assert.ErrorContains(t, validateExternalServer("", s), tc.wantErr)
+		})
+	}
 }
