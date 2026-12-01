@@ -1,0 +1,1 @@
+* `databricks air run` (including `--dry-run`) now warns when the code calls `mlflow.start_run()` and also has a Hugging Face Trainer report to MLflow. AI Runtime sets `MLFLOW_RUN_ID`, so the Trainer starts that run itself and the job fails with "Run ... is already active".
