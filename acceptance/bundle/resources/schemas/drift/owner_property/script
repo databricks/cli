@@ -8,7 +8,7 @@ cleanup() {
 
     # The schema is created outside the bundle, so it is left behind when the test fails before
     # bind. After a successful destroy this returns 404.
-    errcode $CLI schemas delete "$SCHEMA" &> LOG.delete_schema
+    $CLI schemas delete "$SCHEMA" &> LOG.delete_schema || true
 
     # Consume the destroy's and the delete's requests so none are left recorded.
     print_requests.py //unity-catalog/schemas &> LOG.destroy_requests
