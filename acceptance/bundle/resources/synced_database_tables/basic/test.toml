@@ -1,5 +1,4 @@
 Cloud = true
-Badness = "post deployment, bundle summary should print actual name that is fully resolved"
 
 RecordRequests = false
 
@@ -12,11 +11,6 @@ RunsOnDbr = false
 Old = '\?[ow]=\[(WORKSPACE_ID|ALPHANUMID)\]'
 New = ''
 Order = 1000
-
-# Fake SQL endpoint for local tests
-[[Server]]
-Pattern = "POST /api/2.0/sql/statements/"
-Response.Body = '{"status": {"state": "SUCCEEDED"}, "manifest": {"schema": {"columns": []}}}'
 
 [[Server]]
 Pattern = "DELETE /api/2.1/unity-catalog/tables/{full_name}"

@@ -1,0 +1,86 @@
+Ignore = ["pinned-home", "existing-home"]
+
+# Skills releases: the latest release is v0.3.0, under /newer it is v0.4.0 and
+# under /older it is v0.2.0 (DATABRICKS_SKILLS_BASE_URL picks one; the manifest
+# and files of a release are served under the same prefix as its version file).
+
+[[Server]]
+Pattern = "GET /main/metaplugin/version.meta.json"
+Response.Body = '{"current_version": "0.3.0", "next_version": "0.3.1"}'
+
+[[Server]]
+Pattern = "GET /newer/main/metaplugin/version.meta.json"
+Response.Body = '{"current_version": "0.4.0", "next_version": "0.4.1"}'
+
+[[Server]]
+Pattern = "GET /older/main/metaplugin/version.meta.json"
+Response.Body = '{"current_version": "0.2.0", "next_version": "0.2.1"}'
+
+[[Server]]
+Pattern = "GET /v0.3.0/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "databricks-kept": {"version": "1.0.0", "description": "Kept", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-dropped": {"version": "1.0.0", "description": "Dropped", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-edited": {"version": "1.0.0", "description": "Edited", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /v0.3.0/skills/databricks-kept/SKILL.md"
+Response.Body = "kept 1.0.0\n"
+
+[[Server]]
+Pattern = "GET /v0.3.0/skills/databricks-dropped/SKILL.md"
+Response.Body = "dropped 1.0.0\n"
+
+[[Server]]
+Pattern = "GET /v0.3.0/skills/databricks-edited/SKILL.md"
+Response.Body = "edited 1.0.0\n"
+
+[[Server]]
+Pattern = "GET /newer/v0.4.0/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-02-01T00:00:00Z",
+  "skills": {
+    "databricks-kept": {"version": "2.0.0", "description": "Kept", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-edited": {"version": "2.0.0", "description": "Edited", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /newer/v0.4.0/skills/databricks-kept/SKILL.md"
+Response.Body = "kept 2.0.0\n"
+
+[[Server]]
+Pattern = "GET /newer/v0.4.0/skills/databricks-edited/SKILL.md"
+Response.Body = "edited 2.0.0\n"
+
+[[Server]]
+Pattern = "GET /older/v0.2.0/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2025-12-01T00:00:00Z",
+  "skills": {
+    "databricks-kept": {"version": "0.5.0", "description": "Kept", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+# The lookup checks that the release it names is published before using it.
+[[Server]]
+Pattern = "HEAD /v0.3.0/manifest.json"
+
+[[Server]]
+Pattern = "HEAD /newer/v0.4.0/manifest.json"
+
+[[Server]]
+Pattern = "HEAD /older/v0.2.0/manifest.json"

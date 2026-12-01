@@ -1,0 +1,10 @@
+
+=== top-level property whose schema is null
+
+>>> musterr [CLI] bundle init ./top --output-dir rendered
+Error: failed to load schema: schema for property p is null
+
+=== property whose schema is null in a root anyOf branch
+
+>>> musterr [CLI] bundle init ./any-of --config-file q.json --output-dir rendered
+Error: failed to load schema: schema for property anyOf[0].q is null

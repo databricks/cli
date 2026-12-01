@@ -16,11 +16,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "description": "my_app_description",
-    "name": "[UNIQUE_NAME]"
+    "name": "[UNIQUE_NAME]",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-toggle-[UNIQUE_NAME]/default/files/app"
   }
 }
 
->>> errcode [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME]
 "STOPPED"
 
 === Toggle started=false -> started=true: only Start should be called, no Update
@@ -48,7 +49,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> errcode [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME]
 "ACTIVE"
 
 === Toggle started=true -> started=false: only Stop should be called, no Update
@@ -68,7 +69,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "body": {}
 }
 
->>> errcode [CLI] apps get [UNIQUE_NAME]
+>>> [CLI] apps get [UNIQUE_NAME]
 "STOPPED"
 
 >>> [CLI] bundle destroy --auto-approve

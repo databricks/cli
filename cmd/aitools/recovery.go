@@ -13,9 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/shellquote"
@@ -53,7 +53,7 @@ func renderInstallCommand(goos string, inv installInvocation) (string, bool) {
 			// the backslashes. filepath.ToSlash follows the host OS, not goos.
 			path = strings.ReplaceAll(path, `\`, "/")
 		}
-		path, ok := quoteArg(goos, path)
+		path, ok := shellquote.Arg(goos, path)
 		if !ok {
 			return "", false
 		}
@@ -65,7 +65,7 @@ func renderInstallCommand(goos string, inv installInvocation) (string, bool) {
 	if inv.agents != "" {
 		// Quoted like --skills: PowerShell reads a bare comma as the array
 		// operator and would split the list into two arguments.
-		names, ok := quoteArg(goos, inv.agents)
+		names, ok := shellquote.Arg(goos, inv.agents)
 		if !ok {
 			return "", false
 		}
@@ -76,7 +76,7 @@ func renderInstallCommand(goos string, inv installInvocation) (string, bool) {
 	}
 	if inv.skills != "" {
 		// Normalized as install parses it, so "a, b" pastes as one value.
-		skills, ok := quoteArg(goos, strings.Join(splitAndTrim(inv.skills), ","))
+		skills, ok := shellquote.Arg(goos, strings.Join(splitAndTrim(inv.skills), ","))
 		if !ok {
 			return "", false
 		}
@@ -89,21 +89,6 @@ func renderInstallCommand(goos string, inv installInvocation) (string, bool) {
 		args = append(args, "--output json")
 	}
 	return strings.Join(args, " "), true
-}
-
-// quoteArg quotes a flag value for the shell a user on goos pastes the printed
-// command into, only when it needs it, so the common case stays readable:
-// cmd.exe or PowerShell on Windows, a POSIX shell elsewhere. It reports false
-// for a value no quoting keeps literal there, and for any value with a control
-// character: a line break in a pasted command runs what follows it.
-func quoteArg(goos, value string) (string, bool) {
-	if goos == "windows" {
-		return shellquote.WindowsArg(value)
-	}
-	if strings.ContainsFunc(value, unicode.IsControl) {
-		return "", false
-	}
-	return shellquote.BashArg(value), true
 }
 
 // commandText renders inv followed by extra flags, for printing after a colon.
@@ -228,7 +213,7 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 		return releaseLookupRecovery(ctx, rerun)
 	case protos.AitoolsErrorCategoryRateLimited:
 		if ferr.Stage == installer.FetchStageRelease {
-			return releaseHost(ctx) + " rate-limited the lookup of the latest Databricks skills release. " + releaseLookupStep(rerun)
+			return skillsHost(ctx) + " rate-limited the lookup of the latest Databricks skills release. " + releaseLookupStep(rerun)
 		}
 		return skillsHost(ctx) + " rate-limited the download (HTTP " + strconv.Itoa(ferr.StatusCode) + "). Wait a few minutes and re-run " + rerun + "."
 	case protos.AitoolsErrorCategoryManifestNotFound:
@@ -238,6 +223,11 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 		return "The skills release this CLI selected is missing. Set DATABRICKS_SKILLS_REF to a release tag from " + skillsReleasesURL + " and re-run " + rerun + ", and report it at " + cliIssuesURL + "."
 	case protos.AitoolsErrorCategoryManifestInvalid:
 		host := skillsHost(ctx)
+		// The manifest arrived and decoded, but lists a path outside the
+		// skills directory or a skill in a form it cannot be installed in.
+		if _, ok := errors.AsType[*installer.SkillError](err); ok || errors.Is(err, installer.ErrUnsafeManifestPath) {
+			return "No skill files were written. Set DATABRICKS_SKILLS_REF to an earlier release tag from " + skillsReleasesURL + " and re-run " + rerun + ", and report the manifest from " + host + " at " + cliIssuesURL + "."
+		}
 		return host + " answered with something that is not a skills manifest (a proxy or captive portal page, or a broken mirror). Check what this machine gets from " + host + ", then re-run " + rerun + "."
 	case protos.AitoolsErrorCategorySkillsFetchFailed:
 		return downloadRecovery(ctx, inv, ferr)
@@ -298,7 +288,7 @@ func promptRecovery(inv installInvocation) string {
 // releaseLookupRecovery is the step for a lookup of the latest skills release
 // that failed for any reason but a rate limit.
 func releaseLookupRecovery(ctx context.Context, rerun string) string {
-	return "Could not look up the latest Databricks skills release on " + releaseHost(ctx) + ". " + releaseLookupStep(rerun)
+	return "Could not look up the latest Databricks skills release on " + skillsHost(ctx) + ". " + releaseLookupStep(rerun)
 }
 
 // releaseLookupStep is what to do after a failed lookup of the latest skills
@@ -307,12 +297,8 @@ func releaseLookupStep(rerun string) string {
 	return "Wait a few minutes and re-run " + rerun + ", or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from " + skillsReleasesURL + "."
 }
 
-// releaseHost is the host the latest skills release is looked up on.
-func releaseHost(ctx context.Context) string {
-	return hostOf(versioncheck.GitHubAPIURL(ctx))
-}
-
-// skillsHost is the host the skills manifest and files are downloaded from.
+// skillsHost is the host the skills manifest and files are downloaded from,
+// and the latest skills release is looked up on.
 func skillsHost(ctx context.Context) string {
 	return hostOf(installer.GetSkillsBaseURL(ctx))
 }
@@ -438,47 +424,153 @@ func skillsOnlyCommand(inv installInvocation, it agentPlanItem) string {
 	return installCommand(inv, it)
 }
 
+// skillsAgentRerun is rerun for one agent that gets skill files. An agent
+// whose CLI is missing gets --skills-only: named via --agents, it would get
+// the plugin instead.
+func skillsAgentRerun(inv installInvocation, it agentPlanItem) installInvocation {
+	inv.agents = it.agent.Name
+	inv.skillsOnly = inv.skillsOnly || it.cliMissing
+	return inv
+}
+
 // pluginFailureText returns the one-line reason and the recovery step for a
-// plugin agent that could not be set up.
+// plugin agent that could not be set up. The skill files alternative starts
+// with removing the plugin when the agent already has one, since --skills-only
+// skips such an agent.
 func pluginFailureText(ctx context.Context, inv installInvocation, it agentPlanItem, err error) (reason, recovery string) {
 	a := it.agent
+	skillFiles := skillsOnlyCommand(inv, it)
+	if pluginAlreadyInstalledFn(ctx, a, inv.scope) {
+		skillFiles = pluginRemovalStep(ctx, a, inv.scope) + ", then run: " + skillFiles
+	}
 	blocked, ok := errors.AsType[*installer.BlockedError](err)
 	if !ok {
-		return err.Error(), "Re-run " + agentRerun(inv, it, debugFlag) + " to see details, or install skill files instead: " + skillsOnlyCommand(inv, it)
+		return err.Error(), "Re-run " + agentRerun(inv, it, debugFlag) + " to see details, or install skill files instead: " + skillFiles
 	}
 	switch {
 	case blocked.TimedOut:
 		return fmt.Sprintf("'%s plugin' %s", a.Binary, blocked.Detail),
-			"Re-run " + agentRerun(inv, it) + " (an agent CLI's first start can be slow), or install skill files instead: " + skillsOnlyCommand(inv, it)
+			"Re-run " + agentRerun(inv, it) + " (an agent CLI's first start can be slow), or install skill files instead: " + skillFiles
 	case blocked.Reason == installer.ReasonCLINotOnPath:
 		if a.HasBinary(ctx) {
 			// The CLI is on PATH but has no working plugin command, e.g. a
 			// version from before plugins.
 			return fmt.Sprintf("'%s plugin' is not available (%s)", a.Binary, blocked.Detail),
-				fmt.Sprintf("Update the %s CLI to a version with the '%s plugin' command, then re-run %s. Or install skill files instead: %s", a.DisplayName, a.Binary, agentRerun(inv, it), skillsOnlyCommand(inv, it))
+				fmt.Sprintf("Update the %s CLI to a version with the '%s plugin' command, then re-run %s. Or install skill files instead: %s", a.DisplayName, a.Binary, agentRerun(inv, it), skillFiles)
 		}
 		return cliMissingReason(it),
-			fmt.Sprintf("Install or update the %s CLI so '%s' is on PATH, then re-run %s. Or install skill files instead: %s", a.DisplayName, a.Binary, agentRerun(inv, it), skillsOnlyCommand(inv, it))
+			fmt.Sprintf("Install or update the %s CLI so '%s' is on PATH, then re-run %s. Or install skill files instead: %s", a.DisplayName, a.Binary, agentRerun(inv, it), skillFiles)
 	case blocked.Reason == installer.ReasonShimExitedWithError:
 		// Detail carries the captured stderr and the commands that show the
 		// exit code; a plain re-run of the help may print only the help.
 		return fmt.Sprintf("'%s plugin --help' %s", a.Binary, blocked.Detail),
-			fmt.Sprintf("Once it exits with 0, re-run %s. Or install skill files instead: %s", agentRerun(inv, it), skillsOnlyCommand(inv, it))
+			fmt.Sprintf("Once it exits with 0, re-run %s. Or install skill files instead: %s", agentRerun(inv, it), skillFiles)
 	case blocked.Reason == installer.ReasonInstallFailed:
 		manual := installer.ManualPluginInstallCommands(a, it.scope)
 		return fmt.Sprintf("'%s plugin' failed: %s", a.Binary, blocked.Detail),
-			"Run '" + strings.Join(manual, "', then '") + "' to see the full error. Once they succeed, re-run " + agentRerun(inv, it) + " so the CLI records the plugin. Or install skill files instead: " + skillsOnlyCommand(inv, it)
+			"Run '" + strings.Join(manual, "', then '") + "' to see the full error. Once they succeed, re-run " + agentRerun(inv, it) + " so the CLI records the plugin. Or install skill files instead: " + skillFiles
 	default:
-		return err.Error(), "Install skill files instead: " + skillsOnlyCommand(inv, it)
+		return err.Error(), "Install skill files instead: " + skillFiles
 	}
 }
 
-// skipRecovery returns the recovery step for an agent the plan skipped. Every
-// skip is an agent without support for the project scope, so the step is the
-// command that sets up just this agent in the global scope.
+// skipRecovery returns the recovery step for an agent the plan skipped. An
+// agent skipped under --skills-only because it has the plugin gets the steps
+// that replace the plugin with skill files. Every other skip is a project-scoped
+// install the agent cannot take: an agent that reads project skill files was
+// skipped only because its plugin is user-only (see mapAgentScope), so the step
+// is the --skills-only install in the same scope. For any other agent the step
+// is the command that sets up just this agent in the global scope.
 func skipRecovery(inv installInvocation, it agentPlanItem) string {
+	if it.pluginRemoval != "" {
+		return "To use skill files instead, " + it.pluginRemoval + ", then run: " + skillsOnlyCommand(inv, it)
+	}
+	if it.agent.SupportsProjectSkills {
+		return "To install skill files for " + it.agent.DisplayName + " in the project scope instead, run: " + skillsOnlyCommand(inv, it)
+	}
 	inv.scope = installer.ScopeGlobal
 	return "To set up " + it.agent.DisplayName + " in the global scope, run: " + installCommand(inv, it)
+}
+
+// pluginRemovalStep is how the user removes the databricks plugin an agent
+// already has. 'databricks aitools uninstall' removes only a plugin recorded in
+// the CLI's install state, runs the agent's CLI to do it, and clears the
+// record. For Claude Code the CLI reads Claude Code's own manifest, so each
+// databricks plugin there that the record does not cover (one added in Claude
+// Code itself, from any marketplace) gets Claude Code's own command, which
+// also needs its CLI on PATH. A managed plugin comes from the organization's
+// managed settings, which neither CLI can change, so an administrator has to
+// remove it. An agent without a manifest reader (Codex, Copilot) has each
+// databricks plugin its own config records (see configPluginMarketplaces) and
+// the one the record names (see pluginAlreadyInstalled). A plugin of the
+// config that the record does not cover gets the agent's own command; the
+// record's plugin, or the record alone, has to be removed through 'databricks
+// aitools uninstall', which also clears the record. Both need the agent's CLI
+// on PATH.
+func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) string {
+	uninstall := fmt.Sprintf("databricks aitools uninstall --scope=%s --agents=%s", scope, a.Name)
+	if !a.HasPluginManifestReader() {
+		rec, recorded := installer.RecordedPlugin(ctx, scope, a.Name)
+		var own []string
+		for _, marketplace := range configPluginMarketplaces(ctx, a, scope) {
+			if recorded && marketplace == rec.Marketplace {
+				continue
+			}
+			own = append(own, installer.PluginUninstallCommand(a, marketplace, ""))
+		}
+		if len(own) > 0 && !recorded {
+			commands := strings.Join(own, "', then '")
+			if !a.HasBinary(ctx) {
+				return fmt.Sprintf("put '%s' on PATH and remove the plugin with '%s' first (this CLI did not install it)", a.Binary, commands)
+			}
+			return fmt.Sprintf("remove the plugin first with '%s' (this CLI did not install it)", commands)
+		}
+		commands := strings.Join(append([]string{uninstall}, own...), "', then '")
+		if !a.HasBinary(ctx) {
+			clears := "that"
+			if len(own) > 0 {
+				clears = "'" + uninstall + "'"
+			}
+			return fmt.Sprintf("put '%s' on PATH and remove the plugin with '%s' first (only %s clears this CLI's record of it)", a.Binary, commands, clears)
+		}
+		return fmt.Sprintf("remove the plugin first with '%s'", commands)
+	}
+	installs, err := manifestPluginInstalls(ctx, a, scope)
+	isManaged := func(install agents.PluginInstall) bool { return install.Scope == agents.ClaudeScopeManaged }
+	managed := slices.ContainsFunc(installs, isManaged)
+	installs = slices.DeleteFunc(installs, isManaged)
+	var step string
+	switch {
+	case managed && len(installs) == 0:
+		return fmt.Sprintf("ask an administrator to remove the databricks plugin first (your organization manages it for %s, so you cannot remove it)", a.DisplayName)
+	case !a.HasBinary(ctx):
+		step = fmt.Sprintf("remove the databricks plugin in %s first ('%s' is not on PATH, so this CLI cannot remove it)", a.DisplayName, a.Binary)
+	case err != nil:
+		// The skip came from the CLI's record (see pluginAlreadyInstalled).
+		return fmt.Sprintf("remove the plugin first with '%s'", uninstall)
+	default:
+		rec, recorded := installer.RecordedPlugin(ctx, scope, a.Name)
+		var steps []string
+		usesUninstall := false
+		for _, install := range installs {
+			if recorded && install.Marketplace == rec.Marketplace && install.Scope == rec.Scope {
+				if !usesUninstall {
+					steps = append(steps, uninstall)
+					usesUninstall = true
+				}
+				continue
+			}
+			steps = append(steps, installer.PluginUninstallCommand(a, install.Marketplace, install.Scope))
+		}
+		step = "remove the plugin first with '" + strings.Join(steps, "', then '") + "'"
+		if !usesUninstall {
+			step += " (this CLI did not install it)"
+		}
+	}
+	if managed {
+		step += ", and ask an administrator to remove the one your organization manages"
+	}
+	return step
 }
 
 // cliMissingReason is why an agent whose CLI is not on PATH does not get the
