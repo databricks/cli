@@ -42,6 +42,7 @@ func TestMakeInteractiveRejects(t *testing.T) {
 		wantErr string
 	}{
 		{"negative limit", runConfig{}, -time.Minute, "--time-limit cannot be negative"},
+		{"idempotency token", runConfig{IdempotencyToken: new("tok")}, 0, "idempotency_token cannot be used with air ssh"},
 		{"session in env", runConfig{EnvVariables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}}, 0, "env_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID"},
 		{"session in a container", runConfig{Containers: []containerConfig{{}, {EnvironmentVariables: &containerEnvironmentVariablesConfig{Variables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}}}}}, 0, "containers[1].environment_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID"},
 		{"version in secrets", runConfig{Secrets: map[string]string{"DATABRICKS_AIR_SSH_CLI_VERSION": "s/k"}}, 0, "secrets cannot set DATABRICKS_AIR_SSH_CLI_VERSION"},
