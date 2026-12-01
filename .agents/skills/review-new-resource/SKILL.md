@@ -164,6 +164,8 @@ Table: `behaviour modelled | needed by the CLI? | evidence (server ref or cloud 
   For saved plans, test edits both before and after saving: `--plan` skips `PreDeployChecks`, so
   verify applying a plan that already contains drift still requires explicit overwrite consent.
   Also check it rejects a concurrent edit after JSON reload.
+  A forced apply must still reject an edit made after planning; check that the fake rejects
+  stale supplied etags instead of only generating new ones.
   Reproduce a suspected gap against the sibling before calling it a new-resource regression.
   Check serialized tokens and outgoing requests; a typed config assignment alone does not prove
   the plan/apply path carries the token. Identify shared engine gaps separately.

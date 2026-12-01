@@ -55,8 +55,9 @@ lifecycle with a content edit, removal of an optional nested value, and a clean 
 use at least two elements when testing list ordering. Distinguish a server that reorders accepted
 input from one that rejects noncanonical input, using API docs or cloud evidence before asserting
 permanent drift. Test etag conflicts before planning, the warning/refusal/explicit-overwrite flow,
-and saved-plan rejection as described in readiness check 2.11. Development presets need an
-acceptance case showing the resource's displayed name, not only a fixture entry.
+and saved-plan rejection as described in readiness check 2.11. Include a forced saved-plan apply:
+it can acknowledge drift observed during planning, but must still reject a later edit. Development
+presets need an acceptance case showing the resource's displayed name, not only a fixture entry.
 
 Every `EnvMatrix` variant must produce the same `output.txt`. The bundle tree runs a `DMS=` and a
 `DMS=true` leg by default; a type absent from `dmsResourceTypes` in
@@ -73,6 +74,8 @@ Scope rule: model what the CLI's plan and apply depend on, and nothing else.
   marks them input-only.
 - Update applies the mask the adapter sends (`*` means replace the writable fields and keep the
   server-assigned ones).
+- If the API supports etag preconditions, Update rejects a supplied stale token before changing
+  state. Incrementing etags without checking them cannot verify concurrent-edit protection.
 - Delete removes the object. A missing object returns 404 with a JSON body carrying `error_code`
   (`RESOURCE_DOES_NOT_EXIST`), a duplicate create 409 (`RESOURCE_ALREADY_EXISTS`), bad input 400
   (`INVALID_PARAMETER_VALUE`). The SDK maps these to typed errors only when the body is JSON.
