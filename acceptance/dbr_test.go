@@ -415,12 +415,14 @@ func TestDbrAcceptance(t *testing.T) {
 		t.Skip("Skipping DBR test: CLOUD_ENV not set")
 	}
 
-	// A single 4-CPU serverless driver takes about 2.5h for all local tests.
+	// A single 4-CPU serverless driver takes about 2.5h for all local tests; 6 tasks keep
+	// each well under the 3h job wait.
 	localShards := 6
 	if v := os.Getenv("DBR_LOCAL_TEST_SHARDS"); v != "" {
 		var err error
 		localShards, err = strconv.Atoi(v)
 		require.NoError(t, err, "DBR_LOCAL_TEST_SHARDS")
+		require.Positive(t, localShards, "DBR_LOCAL_TEST_SHARDS must be >= 1")
 	}
 
 	runDbrAcceptanceTests(t, dbrTestConfig{
