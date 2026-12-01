@@ -3,4 +3,4 @@ resources:
     out:
       name: my_app
       description: ""
-      source_code_path: src/app
+      source_code_path: src/custom

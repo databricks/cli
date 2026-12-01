@@ -1,2 +1,5 @@
 bundle:
   name: app_empty_source
+
+include:
+  - "*.app.yml"
