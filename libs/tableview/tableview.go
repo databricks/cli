@@ -12,9 +12,9 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/databricks/cli/libs/cmdio/teainput"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
 const (
@@ -226,6 +226,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if in, ok := teainput.Decode(msg); ok {
 		if m.searching {
 			return m.updateSearch(in)
+		}
+		// Text-only events are not keys. The viewport would match their raw
+		// text as a key name, e.g. "down" from a typed burst.
+		if in.Key == "" {
+			return m, nil
 		}
 		return m.updateNormal(msg, in.Key)
 	}

@@ -255,9 +255,13 @@ func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if in.Paste {
 		// A paste is literal filter text: it doesn't navigate or toggle
-		// search the way typed "j", "k" or "/" do.
-		if m.searchActive && in.Text != "" {
-			m.appendFilter(teainput.FirstLine(in.Text))
+		// search the way typed "j", "k" or "/" do. One with an empty first
+		// line adds nothing, and appending nothing would still recompute
+		// the matches and reset the cursor.
+		if m.searchActive {
+			if line := teainput.FirstLine(in.Text); line != "" {
+				m.appendFilter(line)
+			}
 		}
 		return m, nil
 	}
@@ -311,11 +315,6 @@ func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// no-op for parity with the previous prompt library. Other keys
 		// (Esc, Home/End, Ctrl+U/W, function keys, …) carry no Text either.
 		if in.Text == "" {
-			// An empty paste resets the cursor to the first match in search
-			// mode, as a filter edit always has.
-			if in.Paste && m.searchActive {
-				m.recomputeMatches()
-			}
 			return m, nil
 		}
 		if !m.searchActive {
