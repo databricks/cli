@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -239,6 +240,84 @@ func bundleGitInfo(b *bundle.Bundle) *protos.BundleGitInfo {
 		Branch:    git.Branch,
 		Commit:    git.Commit,
 	}
+}
+
+// Exclusive upper bounds for the tracked file count buckets. Counts at or above
+// the last bound fall in the final bucket. Kept in sync with
+// GitTrackedFileCountBucket in the universe proto.
+var trackedFileCountBuckets = []struct {
+	below  int64
+	bucket protos.GitTrackedFileCountBucket
+}{
+	{1_000, protos.GitTrackedFileCountUnder1K},
+	{5_000, protos.GitTrackedFileCount1KTo5K},
+	{10_000, protos.GitTrackedFileCount5KTo10K},
+	{20_000, protos.GitTrackedFileCount10KTo20K},
+	{50_000, protos.GitTrackedFileCount20KTo50K},
+	{100_000, protos.GitTrackedFileCount50KTo100K},
+	{500_000, protos.GitTrackedFileCount100KTo500K},
+	{1_000_000, protos.GitTrackedFileCount500KTo1M},
+}
+
+func trackedFileCountBucket(count int64) protos.GitTrackedFileCountBucket {
+	for _, b := range trackedFileCountBuckets {
+		if count < b.below {
+			return b.bucket
+		}
+	}
+	return protos.GitTrackedFileCountOver1M
+}
+
+// Exclusive upper bounds in bytes for the pack size buckets. Sizes at or above
+// the last bound fall in the final bucket. Kept in sync with GitPackSizeBucket
+// in the universe proto.
+var packSizeBuckets = []struct {
+	below  int64
+	bucket protos.GitPackSizeBucket
+}{
+	{10 << 20, protos.GitPackSizeUnder10MB},
+	{100 << 20, protos.GitPackSize10MBTo100MB},
+	{500 << 20, protos.GitPackSize100MBTo500MB},
+	{1 << 30, protos.GitPackSize500MBTo1GB},
+	{2 << 30, protos.GitPackSize1GBTo2GB},
+	{5 << 30, protos.GitPackSize2GBTo5GB},
+	{20 << 30, protos.GitPackSize5GBTo20GB},
+}
+
+func packSizeBucket(size int64) protos.GitPackSizeBucket {
+	for _, b := range packSizeBuckets {
+		if size < b.below {
+			return b.bucket
+		}
+	}
+	return protos.GitPackSizeOver20GB
+}
+
+// bundleGitRepoSize reports the coarse size of the local git repository the
+// bundle is in. Only buckets are sent, exact values never leave the machine.
+// Nil for Databricks Git folders, whose size the workspace already knows, and
+// when neither value could be read.
+func bundleGitRepoSize(ctx context.Context, b *bundle.Bundle) *protos.BundleGitRepoSize {
+	if b.InGitRepo == nil || !*b.InGitRepo || fromWorkspaceFolder(ctx, b) {
+		return nil
+	}
+	// On error the values that could be read are still reported.
+	size, err := git.FetchRepositorySize(b.WorktreeRoot)
+	if err != nil {
+		log.Debugf(ctx, "failed to read git repository size: %s", err)
+	}
+	if size.TrackedFileCount == nil && size.PackSizeBytes == nil {
+		return nil
+	}
+
+	out := &protos.BundleGitRepoSize{}
+	if size.TrackedFileCount != nil {
+		out.TrackedFileCount = trackedFileCountBucket(*size.TrackedFileCount)
+	}
+	if size.PackSizeBytes != nil {
+		out.PackSize = packSizeBucket(*size.PackSizeBytes)
+	}
+	return out
 }
 
 // fromWorkspaceFolder reports whether the bundle was deployed from a workspace
@@ -474,6 +553,7 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 			Git:                 bundleGitInfo(b),
 			FromWorkspaceFolder: fromWorkspaceFolder(ctx, b),
 			InGitRepo:           b.InGitRepo,
+			GitRepoSize:         bundleGitRepoSize(ctx, b),
 			BundleBitmap:        bundleBitmap(ctx, b),
 
 			Experimental: &protos.BundleDeployExperimental{

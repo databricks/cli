@@ -12,5 +12,9 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
     "commit": "[COMMIT_SHA]"
   },
   "from_workspace_folder": null,
-  "in_git_repo": true
+  "in_git_repo": true,
+  "git_repo_size": {
+    "tracked_file_count": "FILES_UNDER_1K",
+    "pack_size": "PACK_UNDER_10_MB"
+  }
 }
