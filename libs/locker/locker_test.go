@@ -16,6 +16,8 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -394,23 +396,44 @@ func TestLockIsExclusiveUntilUnlocked(t *testing.T) {
 
 	require.NoError(t, holder.Lock(ctx, false))
 	assert.True(t, holder.Active)
-	state, err := holder.GetActiveLockState(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, holder.State.ID, state.ID)
-	assert.True(t, holder.State.AcquisitionTime.Equal(state.AcquisitionTime))
-
 	require.Error(t, other.Lock(ctx, false))
 	assert.False(t, other.Active)
 
+	// Read after the refusal, through the refused locker: the refused attempt left the lock as it was.
+	state, err := other.GetActiveLockState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, holder.State.ID, state.ID)
+	assert.True(t, holder.State.AcquisitionTime.Equal(state.AcquisitionTime))
+	assert.NotEqual(t, other.State.ID, state.ID)
+
 	require.NoError(t, holder.Unlock(ctx))
 	assert.False(t, holder.Active)
-	_, err = holder.GetActiveLockState(ctx)
+	state, err = other.GetActiveLockState(ctx)
 	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Nil(t, state)
 
 	require.NoError(t, other.Lock(ctx, false))
 	assert.True(t, other.Active)
-	state, err = other.GetActiveLockState(ctx)
+	state, err = holder.GetActiveLockState(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, other.State.ID, state.ID)
 	assert.True(t, other.State.AcquisitionTime.Equal(state.AcquisitionTime))
+}
+
+// Two lockers for the same user and directory, as two deploys by one user create, must not share an
+// ID: the holder check tells them apart only by ID.
+func TestCreateLockerGivesEachLockerItsOwnID(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	first, err := CreateLocker("tester", "/Workspace/state", w)
+	require.NoError(t, err)
+	second, err := CreateLocker("tester", "/Workspace/state", w)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, first.State.ID, second.State.ID)
+	assert.False(t, first.Active)
+	assert.Equal(t, "tester", second.State.User)
 }
