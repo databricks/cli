@@ -1,0 +1,2 @@
+# Keep Git Bash on Windows from rewriting /Workspace/... arguments into Windows paths.
+Env.MSYS_NO_PATHCONV = "1"
