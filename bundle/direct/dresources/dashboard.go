@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -310,10 +311,12 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 				})
 			})
 			if deleteErr != nil {
-				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %v", createResp.DashboardId, deleteErr)
+				// Gateway 504s carry an empty message, so the summary adds the status and error code.
+				deleteSummary := strings.TrimSpace(diag.FormatAPIErrorSummary(deleteErr))
+				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %s", createResp.DashboardId, deleteSummary)
 				// Only the publish error is wrapped: it is the cause, and the error output shows the first API
 				// error it finds.
-				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, createResp.DashboardId, deleteErr.Error())
+				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, createResp.DashboardId, deleteSummary)
 			}
 			return "", nil, err
 			// QQQ: instead, we could store partial state with published=false

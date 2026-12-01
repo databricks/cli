@@ -2,20 +2,26 @@
 # Windows; see the same workaround in acceptance/script.prepare.
 fault.py() { env -u MSYS_NO_PATHCONV "$(type -P fault.py)" "$@"; }
 print_requests.py() { env -u MSYS_NO_PATHCONV "$(type -P print_requests.py)" "$@"; }
-update_file.py() { env -u MSYS_NO_PATHCONV "$(type -P update_file.py)" "$@"; }
 
-title "The first cleanup trash times out and its retry gets a 404: the trash counts as done"
-# The 404 stands for an earlier attempt that trashed the dashboard despite its error.
+title "The first cleanup trash lands but times out and its retry gets a 404: the trash counts as done"
+# The cloud answers a trash of an already-trashed dashboard with 404 NOT_FOUND, as the testserver does.
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1 INVALID_PARAMETER_VALUE
-fault.py "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
+fault.py --after-handler "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
 musterr trace $CLI bundle deploy
-trace print_requests.py --get //lakeview | jq -r '.method + " " + .path'
+trace print_requests.py --get --summary //lakeview
+trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
-title "The first cleanup trash gets a 404: deploy reports the publish error and the failed trash"
-# Another display name, since the stubbed trash left the first dashboard in place.
-update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-2"
+title "The first cleanup trash gets a 404 while the dashboard exists: deploy reports the publish error and the failed trash"
+# The create succeeds under the same name, so the dashboard from the first case was trashed.
 fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1 INVALID_PARAMETER_VALUE
+fault.py "DELETE /api/2.0/lakeview/dashboards/*" 404 0 1 NOT_FOUND
 musterr trace $CLI bundle deploy
-trace print_requests.py --get //lakeview | jq -r '.method + " " + .path'
+trace print_requests.py --get --summary //lakeview
+rm -f "$OUT_REQUESTS"
+
+title "Trashing a dashboard that is already trashed returns 404 NOT_FOUND, as on the cloud"
+id=$($CLI lakeview create --json "{\"display_name\": \"trash-twice\", \"parent_path\": \"/Workspace/Users/$CURRENT_USER_NAME\"}" | jq -r .dashboard_id)
+$CLI lakeview trash $id
+musterr trace $CLI lakeview trash $id
 rm -f "$OUT_REQUESTS"

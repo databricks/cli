@@ -127,10 +127,10 @@ func With[T any](ctx context.Context, check func(context.Context, error) bool, f
 	}
 }
 
-// Delete retries a delete while it fails with a transient error, up to MaxRetries times. A retry
-// that fails with an error isMissing accepts succeeds: the earlier attempt may have deleted the
-// target before its response was lost. On the first attempt that error is returned, since nothing
-// says the target was ever deleted.
+// Delete retries a delete while it fails with a transient error, up to MaxRetries times. An error
+// that isMissing accepts counts as success on a retry, since the earlier attempt may have deleted
+// the target before its response was lost. On the first attempt that error is returned, since
+// nothing says the target was ever deleted.
 func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) error {
 	retried := false
 	_, err := With(ctx, IsTransient, func() (struct{}, error) {

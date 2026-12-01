@@ -5,12 +5,6 @@ Env.DATABRICKS_BUNDLE_ENGINE = "direct"
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 SuppressLines.warn_retry = ""
 
-# The cleanup trash after a failed publish always finds the dashboard missing.
-[[Server]]
-Pattern = "DELETE /api/2.0/lakeview/dashboards/{dashboard_id}"
-Response.StatusCode = 404
-Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Dashboard not found."}'
-
 [[Repls]]
 Old = "[0-9a-f]{32}"
 New = "[DASHBOARD_ID]"

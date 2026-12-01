@@ -1,5 +1,5 @@
 
-=== The first cleanup trash times out and its retry gets a 404: the trash counts as done
+=== The first cleanup trash lands but times out and its retry gets a 404: the trash counts as done
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -13,27 +13,37 @@ API message: Fault injected by test.
 
 Files: 2 uploaded, 0 deleted
 
->>> print_requests.py --get //lakeview
+>>> print_requests.py --get --summary //lakeview
 POST /api/2.0/lakeview/dashboards
 POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
 
-=== The first cleanup trash gets a 404: deploy reports the publish error and the failed trash
+>>> [CLI] bundle plan
+create dashboards.dashboard1
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== The first cleanup trash gets a 404 while the dashboard exists: deploy reports the publish error and the failed trash
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Warn: deploying resources.dashboards.dashboard1: failed to delete draft dashboard [DASHBOARD_ID] after publish failed: Dashboard not found.
-Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (deleting dashboard [DASHBOARD_ID] after the failed publish also failed: Dashboard not found.) (400 INVALID_PARAMETER_VALUE)
+Warn: deploying resources.dashboards.dashboard1: failed to delete draft dashboard [DASHBOARD_ID] after publish failed: Fault injected by test. (404 NOT_FOUND)
+Error: cannot create resources.dashboards.dashboard1: Fault injected by test. (deleting dashboard [DASHBOARD_ID] after the failed publish also failed: Fault injected by test. (404 NOT_FOUND)) (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 HTTP Status: 400 Bad Request
 API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 
->>> print_requests.py --get //lakeview
+>>> print_requests.py --get --summary //lakeview
 POST /api/2.0/lakeview/dashboards
 POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
 DELETE /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+
+=== Trashing a dashboard that is already trashed returns 404 NOT_FOUND, as on the cloud
+
+>>> [CLI] lakeview trash [DASHBOARD_ID]
+Error: dashboard [dashboards/[DASHBOARD_ID]] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]
