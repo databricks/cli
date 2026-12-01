@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	stdsync "sync"
 	"time"
 
@@ -32,6 +33,12 @@ type SyncOptions struct {
 	Paths        []string
 	Include      []string
 	Exclude      []string
+
+	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
+	// RemotePath, whose remote copies another writer owns (the bundle's
+	// deployment state and lock when they live under the synced directory).
+	// Sync never uploads or deletes them, or anything under them.
+	ProtectedPaths []string
 
 	RemotePath string
 
@@ -186,6 +193,9 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 		return files, err
 	}
 
+	// A snapshot written before a path became protected may still track it;
+	// forgetting it keeps the diff from deleting the remote copy.
+	s.snapshot.forget(s.ProtectedPaths)
 	change, err := s.snapshot.diff(ctx, files)
 	if err != nil {
 		return files, err
@@ -222,7 +232,13 @@ func (s *Sync) FileCounts() FileCounts {
 
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
-	return s.fileList.Files(ctx)
+	files, err := s.fileList.Files(ctx)
+	if err != nil || len(s.ProtectedPaths) == 0 {
+		return files, err
+	}
+	return slices.DeleteFunc(files, func(f fileset.File) bool {
+		return isProtectedPath(f.Relative, s.ProtectedPaths)
+	}), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {

@@ -3,8 +3,11 @@ package files
 import (
 	"context"
 	"fmt"
+	"path"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/sync"
 )
 
@@ -48,6 +51,8 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 		Include:      includes,
 		Exclude:      b.Config.Sync.Exclude,
 
+		ProtectedPaths: protectedSyncPaths(b.Config.Workspace.FilePath, b.Config.Workspace.StatePath),
+
 		RemotePath: b.Config.Workspace.FilePath,
 		Host:       b.WorkspaceClient(ctx).Config.Host,
 
@@ -62,4 +67,24 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 	}
 
 	return opts, nil
+}
+
+// protectedSyncPaths returns the part of the deployment state directory that
+// lies under the synced file path, relative to it. The CLI writes the deploy
+// lock and the state files there itself, so a local file at the same path
+// must neither replace them nor, once removed, make sync delete them.
+func protectedSyncPaths(filePath, statePath string) []string {
+	if filePath == "" || statePath == "" {
+		return nil
+	}
+	rel, ok := strings.CutPrefix(path.Clean(statePath), path.Clean(filePath)+"/")
+	if !ok {
+		if path.Clean(statePath) != path.Clean(filePath) {
+			return nil
+		}
+		// The state shares the synced directory: protect only the lock, since
+		// protecting the whole directory would stop syncing every file.
+		return []string{locker.LockFileName}
+	}
+	return []string{rel}
 }
