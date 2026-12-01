@@ -134,7 +134,9 @@ func TestResolveUnreachableWithEmptyBundledCopyNamesTheCause(t *testing.T) {
 	src, err := Resolve(ctx)
 	require.NoError(t, err)
 	_, err = src.Catalog(ctx)
-	require.ErrorContains(t, err, "connection refused")
+	require.ErrorIs(t, err, ErrSourceUnreachable)
+	assert.ErrorContains(t, err, "cannot get the skills")
+	assert.ErrorContains(t, err, "there is no cached or bundled copy to use instead")
 	assert.NotContains(t, err.Error(), "bundled source")
 }
 

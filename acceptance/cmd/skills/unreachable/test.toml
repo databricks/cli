@@ -9,3 +9,8 @@ Env.DATABRICKS_FORCE_EMBEDDED_COMPAT = "true"
 [[Repls]]
 Old = '/v[0-9.]+/manifest.json'
 New = '/[SKILLS_REF]/manifest.json'
+
+# The dial error text is OS specific (Windows says "actively refused it").
+[[Repls]]
+Old = 'dial tcp 127.0.0.1:1: .* \(there is'
+New = 'dial tcp 127.0.0.1:1: [DIAL_ERROR] (there is'
