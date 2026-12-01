@@ -106,7 +106,7 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 		if err != nil {
 			return err
 		}
-		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit); err != nil {
+		if err := makeInteractive(cfg, session, build.GetInfo().Version, timeLimit, startupTimeout); err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 
@@ -128,23 +128,25 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 		cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
 		runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
 		if err != nil {
-			return err
+			// Same as air run. Only here: a session's own exit status is not a CLI error.
+			return withDebugErrorTip(cmd, err)
 		}
 		printSubmitResult(ctx, cmd.OutOrStdout(), strconv.FormatInt(runID, 10), dashboardURL)
 		grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
 
 		return tunnel.Connect(ctx, w, server)
 	}
-	// Same as air run: submit failures get the --debug tip.
-	wrapRunErrorWithDebugTip(cmd)
 	return cmd
 }
 
 // makeInteractive turns cfg into an `air ssh` run: the interactive block, plus the env vars that
 // tell the in-job launcher which session and CLI version to start the server with.
-func makeInteractive(cfg *runConfig, session, version string, timeLimit time.Duration) error {
+func makeInteractive(cfg *runConfig, session, version string, timeLimit, startupTimeout time.Duration) error {
 	if timeLimit < 0 {
 		return fmt.Errorf("--time-limit cannot be negative, got %s", timeLimit)
+	}
+	if startupTimeout <= 0 {
+		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
 	}
 	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar} {
 		if _, ok := cfg.EnvVariables[name]; ok {
