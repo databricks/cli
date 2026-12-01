@@ -19,6 +19,8 @@ resources:
     # These do not break path parsing in the direct engine.
     job_a: {}
     job-b: {}
+    # Neither do these, but they cannot appear in a ${...} reference, so
+    # permissions or grants on them fail to plan; #7970 rejects that case.
     a]: {}
     a,b: {}
   pipelines:
