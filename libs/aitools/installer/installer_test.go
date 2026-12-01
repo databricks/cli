@@ -2178,3 +2178,26 @@ func TestInstallSpecificSkillWithEmptyStateFile(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+// A scope with only plugins has no skills release, so its plugin records name
+// the installed release that a compatibility pin is compared with.
+func TestResolveInstalledReleaseCountsPluginRecords(t *testing.T) {
+	setupTestHome(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	withCachedCompat(t, "0.2.0")
+	ctx := t.Context()
+
+	rel, err := ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", rel.Ref, "with nothing installed the pin applies")
+
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: 2,
+		Plugins:       map[string]PluginRecord{agents.NameCodex: {Plugin: "databricks", Version: "0.9.0"}},
+	}))
+	rel, err = ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.9.0", rel.Ref)
+}

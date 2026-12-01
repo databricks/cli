@@ -120,7 +120,7 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 		}
 		return Release{Ref: pin, Pinned: true}, nil
 	}
-	ref, lookupErr := LatestSkillsReleaseRefFn(ctx)
+	ref, lookupErr := lookupLatestRelease(ctx)
 	if lookupErr == nil {
 		return Release{Ref: ref}, nil
 	}
@@ -136,6 +136,46 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	}
 	log.Debugf(ctx, "could not resolve the latest skills release (%v); using %s", lookupErr, fallback)
 	return Release{Ref: fallback, LookupErr: lookupErr}, nil
+}
+
+// latestReleaseMemo holds the result of the first latest-release lookup made
+// with a context from WithLatestReleaseMemo.
+type latestReleaseMemo struct {
+	mu   sync.Mutex
+	done bool
+	ref  string
+	err  error
+}
+
+type latestReleaseMemoKey struct{}
+
+// WithLatestReleaseMemo returns a context in which ResolveRelease looks the
+// latest release up at most once, and answers later calls, failed lookups
+// included, with that result. A command that resolves the release for several
+// scopes uses it, so they agree on the latest release and an unreachable host
+// costs one timeout, not one per scope. A context that already has a memo is
+// returned as is.
+func WithLatestReleaseMemo(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(latestReleaseMemoKey{}).(*latestReleaseMemo); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, latestReleaseMemoKey{}, &latestReleaseMemo{})
+}
+
+func lookupLatestRelease(ctx context.Context) (string, error) {
+	memo, ok := ctx.Value(latestReleaseMemoKey{}).(*latestReleaseMemo)
+	if !ok {
+		return LatestSkillsReleaseRefFn(ctx)
+	}
+	// A mutex, not sync.OnceValues: the lookup runs with the first caller's
+	// context.
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	if !memo.done {
+		memo.ref, memo.err = LatestSkillsReleaseRefFn(ctx)
+		memo.done = true
+	}
+	return memo.ref, memo.err
 }
 
 // FetchLatestSkillsReleaseRef returns the skills repo's latest release tag as a

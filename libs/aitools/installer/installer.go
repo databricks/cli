@@ -76,11 +76,12 @@ func DisplaySkillsVersion(ref string) string {
 // Release is the skills release a command works with. See skills.Release.
 type Release = skills.Release
 
-// ResolveInstalledRelease is skills.ResolveRelease, with fallback, against the newest
-// release installed in the given scopes. Commands that report on or record a
-// release use it, so they agree with what install and update install: a
-// compatibility pin older than the installed release keeps the installed one.
-// A scope whose state cannot be read counts as having nothing installed.
+// ResolveInstalledRelease is skills.ResolveRelease, with fallback, against the
+// newest release installed in the given scopes, by their skills and plugin
+// records. Commands that report on or record a release use it, so they agree
+// with what install and update install: a compatibility pin older than the
+// installed release keeps the installed one. A scope whose state cannot be
+// read counts as having nothing installed.
 func ResolveInstalledRelease(ctx context.Context, scopes ...string) (Release, error) {
 	installed := ""
 	for _, scope := range scopes {
@@ -95,6 +96,13 @@ func ResolveInstalledRelease(ctx context.Context, scopes ...string) (Release, er
 		}
 		ref, _ := installedSkillsRelease(state)
 		installed = clicompat.NewestRelease(installed, ref)
+		// A scope with only plugins has no skills release; its plugin records
+		// name the release they were installed with.
+		if state != nil {
+			for _, rec := range state.Plugins {
+				installed = clicompat.NewestRelease(installed, rec.Version)
+			}
+		}
 	}
 	return skills.ResolveRelease(ctx, installed, true)
 }

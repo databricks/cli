@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
@@ -87,6 +88,9 @@ type updateFlags struct {
 // runUpdate is the body of `databricks aitools update`. Auto-install runs it
 // too, to update an existing installation.
 func runUpdate(ctx context.Context, f updateFlags) error {
+	// Auto-install runs this outside an aitools command, so it sets up the
+	// lookup memo itself.
+	ctx = skills.WithLatestReleaseMemo(ctx)
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return err

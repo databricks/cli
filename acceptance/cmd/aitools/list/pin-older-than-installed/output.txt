@@ -32,3 +32,76 @@ Run 'databricks aitools update' to update.
 Databricks skills and plugins:
   Skills (global): v0.2.0 (1 skill, up to date)
   Last updated: [DATE]
+
+=== Each scope keeps its own release, and version, list and update agree
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+  Skills (project): v0.5.0 (1 skill, up to date)
+  Last updated: [DATE]
+
+>>> [CLI] aitools update --check --scope=both
+Updating global skills...
+No changes.
+Updating project skills...
+No changes.
+
+>>> [CLI] aitools update --scope=both
+Updating global skills...
+Updating project skills...
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+  Skills (project): v0.5.0 (1 skill, up to date)
+  Last updated: [DATE]
+
+=== Plugin records are compared with their own scope's release
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+  Plugin (Codex CLI, global): v0.9.0
+  Skills (project): v0.5.0 (1 skill, up to date)
+  Last updated: [DATE]
+  Plugin (Codex CLI, project): v0.5.0
+
+>>> [CLI] aitools update --check --scope=both
+Updating global skills...
+  Codex CLI  databricks plugin v0.9.0 (up to date)
+No changes.
+Updating project skills...
+  Codex CLI  databricks plugin v0.5.0 (up to date)
+No changes.
+
+>>> [CLI] aitools list
+Plugin installs:
+
+  AGENT      STATUS
+  Codex CLI  databricks plugin · v0.5.0 · up to date
+
+
+Available raw skill directories (v0.9.0):
+
+  NAME        VERSION  INSTALLED
+  test-skill  v1.0.0   v1.0.0 (up to date) (project, global)
+
+1/1 raw skill directories installed (global), 1/1 (project)
+
+>>> [CLI] aitools list --scope=project
+Plugin installs:
+
+  AGENT      STATUS
+  Codex CLI  databricks plugin · v0.5.0 · up to date
+
+
+Available raw skill directories (v0.5.0):
+
+  NAME        VERSION  INSTALLED
+  test-skill  v1.0.0   v1.0.0 (up to date)
+
+1/1 raw skill directories installed (project)
