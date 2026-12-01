@@ -20,8 +20,6 @@ API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
 
-Exit code: 1
-
 >>> print_requests.py --get //vector-search/endpoints //scim/v2/Me
 GET /api/2.0/preview/scim/v2/Me
 POST /api/2.0/vector-search/endpoints
