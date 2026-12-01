@@ -2,5 +2,6 @@ title "multiple trigger fields in one entry are rejected"
 trace musterr $CLI bundle validate
 
 title "an undefined variable is rejected"
-update_file.py databricks.yml '        triggers: [{on_file_change: watched.txt, on_value_change: "${var.value}"}]' '        triggers: [{on_value_change: "${var.missing}"}]'
+update_file.py databricks.yml '            on_file_change: watched.txt' '#           on_file_change: watched.txt'
+update_file.py databricks.yml '${var.value}' '${var.missing}'
 trace musterr $CLI bundle validate

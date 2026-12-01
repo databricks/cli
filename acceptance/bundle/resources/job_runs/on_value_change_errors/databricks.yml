@@ -18,4 +18,6 @@ resources:
     my_run:
       job_id: ${resources.jobs.my_job.id}
       lifecycle:
-        triggers: [{on_file_change: watched.txt, on_value_change: "${var.value}"}]
+        triggers:
+          - on_value_change: ${var.value}
+            on_file_change: watched.txt

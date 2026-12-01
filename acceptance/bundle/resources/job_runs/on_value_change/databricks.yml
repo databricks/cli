@@ -1,6 +1,8 @@
 bundle:
   name: job-runs-on-value-change
 
+# Lines prefixed with #<version># are alternatives; the script uncomments one
+# version of each block on a fresh copy of this file.
 variables:
   stamp:
     default: v1
@@ -10,7 +12,15 @@ variables:
     default: 42
   config:
     type: complex
-    default: {b: 1, a: [x, y]}
+    default:
+#C0#      b: 1
+#C0#      a:
+#C0#        - x
+#C0#        - y
+#C1#      a:
+#C1#        - x
+#C1#        - y
+#C1#      b: 1
 
 resources:
   jobs:
@@ -25,4 +35,17 @@ resources:
     my_run:
       job_id: ${resources.jobs.my_job.id}
       lifecycle:
-        triggers: [{on_file_change: watched.txt}, {on_value_change: "${var.stamp}"}, {on_value_change: "${var.other}"}, {on_value_change: "${var.number}"}, {on_value_change: "${var.config}"}, {on_value_change: "${workspace.root_path}"}]
+        triggers:
+#V0#          - on_file_change: watched.txt
+#V0#          - on_value_change: ${var.stamp}
+#V0#          - on_value_change: ${var.other}
+#V0#          - on_value_change: ${var.number}
+#V0#          - on_value_change: ${var.config}
+#V0#          - on_value_change: ${workspace.root_path}
+#V1#          - on_value_change: ${workspace.root_path}
+#V1#          - on_value_change: ${var.config}
+#V1#          - on_value_change: ${var.number}
+#V1#          - on_value_change: ${var.other}
+#V1#          - on_value_change: ${var.stamp}
+#V1#          - on_file_change: watched.txt
+#V2#          - on_file_change: watched.txt
