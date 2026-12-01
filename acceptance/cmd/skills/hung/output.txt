@@ -1,0 +1,27 @@
+
+=== With a warm cache inside the freshness window no request is made
+
+>>> python3 [TESTROOT]/cmd/skills/hung/timed.py 1 [CLI] skills list
+
+>>> grep -c connection hang.log
+0
+
+=== With a warm cache outside the window and a server that never answers, the cached copy is served within the budget
+
+>>> python3 [TESTROOT]/cmd/skills/hung/timed.py 0.5 [CLI] skills list
+Skills come from cached copy (release 1.0.0, fetched [AGE]). The live release was not used: live source timed out after 300ms. The skills may be out of date.
+Pick the skill whose description matches the task.
+Read the skill before you act on it.
+
+-foo: A skill whose name starts with a hyphen.
+demo-skill: A skill for tests.
+future-skill: A skill that needs a newer CLI.
+guide-skill: A skill with a supporting file.
+To read a skill, run: databricks skills read <name>
+finished within 0.5s: True
+
+=== With no cache and a server that never answers, the command stops waiting within the budget and names the cause
+
+>>> python3 [TESTROOT]/cmd/skills/hung/timed.py 1.7 [CLI] skills list
+Error: cannot get the skills: skills source unreachable: Get "http://127.0.0.1:[PORT]/v1.0.0/manifest.json": context deadline exceeded (there is no cached or bundled copy to use instead)
+finished within 1.7s: True
