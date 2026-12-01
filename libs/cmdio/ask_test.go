@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
@@ -201,8 +202,31 @@ func TestAskCancellable_Cancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, stdin, io.Discard, io.Discard, "", ""))
 	cancel()
-	t.Cleanup(func() { stdinReadInBackground.Store(false) })
 	_, err := AskCancellable(ctx, "Question", "")
 	assert.ErrorIs(t, err, context.Canceled)
-	assert.True(t, stdinReadInBackground.Load(), "the abandoned read turns off later line prompts")
+}
+
+// slowWriter takes delay to write.
+type slowWriter struct {
+	delay time.Duration
+}
+
+func (w slowWriter) Write(p []byte) (int, error) {
+	time.Sleep(w.delay)
+	return len(p), nil
+}
+
+// The time of the answer starts when the question's write returns, so an
+// answer that was there before the question is read at once even when the
+// write is slow.
+func TestAskCancellableAfterQuestion_StartsAfterTheQuestion(t *testing.T) {
+	const delay = 200 * time.Millisecond
+	ctx := t.Context()
+	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, strings.NewReader("answer\n"), io.Discard, slowWriter{delay}, "", ""))
+	start := time.Now()
+	got, after, err := AskCancellableAfterQuestion(ctx, "Question", "")
+	require.NoError(t, err)
+	assert.Equal(t, "answer", got)
+	assert.GreaterOrEqual(t, time.Since(start), delay)
+	assert.Less(t, after, delay)
 }

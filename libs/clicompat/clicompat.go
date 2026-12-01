@@ -63,6 +63,50 @@ type Entry struct {
 	// change reaches a machine on its first run of a version after the change.
 	// CLIs that predate the field ignore it.
 	AutoInstall bool `json:"auto_install,omitempty"`
+
+	// SkillsHints turns on the hints that point agents at the skills commands.
+	// Off when absent, so the switch ships off and can be turned on (or off
+	// again) remotely. It is read from a fresh local cache only; see
+	// internal/build/README.md. CLIs that predate the field ignore it.
+	SkillsHints bool `json:"skills_hints,omitempty"`
+
+	// UseLatest makes the range track the latest published skills release;
+	// AgentSkills is then the release to fall back to when the latest one cannot
+	// be resolved. CLIs that predate the field ignore it and install AgentSkills,
+	// which keeps the remote manifest valid for every released CLI, unlike the
+	// AgentSkillsLatest sentinel.
+	UseLatest bool `json:"use_latest,omitempty"`
+
+	// AllowDowngrade lets the range's AgentSkills pin replace a newer installed
+	// release, to roll back a bad skills release remotely. Without it, a pin
+	// older than the installed release keeps the installed one: CLIs up to
+	// 1.28.0 share the manifest cache and drop use_latest when they rewrite it,
+	// so an older pin can be the fallback of a range that tracks latest. Those
+	// CLIs drop this field the same way, so a rewritten cache keeps the safe
+	// default. CLIs that predate the field ignore it.
+	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
+}
+
+// AgentSkills is the skills selection of a manifest entry.
+type AgentSkills struct {
+	// Version is the pinned release or, when TrackLatest is set, the release to
+	// fall back to when the latest one cannot be resolved. It is empty for an
+	// entry that uses the AgentSkillsLatest sentinel.
+	Version string
+	// TrackLatest reports whether the entry tracks the latest published skills
+	// release instead of pinning Version.
+	TrackLatest bool
+	// AllowDowngrade reports whether a pinned Version may replace a newer
+	// installed release. See Entry.AllowDowngrade.
+	AllowDowngrade bool
+}
+
+// agentSkills returns the entry's skills selection.
+func (e Entry) agentSkills() AgentSkills {
+	if e.AgentSkills == AgentSkillsLatest {
+		return AgentSkills{TrackLatest: true}
+	}
+	return AgentSkills{Version: e.AgentSkills, TrackLatest: e.UseLatest, AllowDowngrade: e.AllowDowngrade}
 }
 
 // Manifest is the compatibility manifest: a map of CLI version strings to entries.
@@ -105,27 +149,16 @@ func FetchManifest(ctx context.Context) (Manifest, error) {
 // local cache both failed and the manifest is the embedded one, which may be
 // older than either.
 func fetchManifest(ctx context.Context) (m Manifest, fallback bool, err error) {
-	if force, ok := env.GetBool(ctx, "DATABRICKS_FORCE_EMBEDDED_COMPAT"); ok && force {
+	if forceEmbedded(ctx) {
 		log.Debugf(ctx, "Using embedded manifest (DATABRICKS_FORCE_EMBEDDED_COMPAT=true)")
 		m, err := parseEmbeddedManifest()
 		return m, false, err
 	}
 
-	cacheEnabled := true
-	if enabled, ok := env.GetBool(ctx, "DATABRICKS_CACHE_ENABLED"); ok {
-		cacheEnabled = enabled
-	}
-
 	localPath := manifestLocalPath(ctx)
 
 	// Read local file once — reuse across tiers.
-	var local cachedManifest
-	var localErr error
-	if cacheEnabled {
-		local, localErr = readLocalManifest(localPath)
-	} else {
-		localErr = errors.New("cache disabled")
-	}
+	local, localErr := readLocalCache(ctx)
 
 	// Tier 1: local file is fresh.
 	if localErr == nil && local.isFresh(cacheTTL) {
@@ -134,10 +167,10 @@ func fetchManifest(ctx context.Context) (m Manifest, fallback bool, err error) {
 	}
 
 	// Tier 2: fetch from remote (local file missing or stale).
-	m, fetchErr := fetchRemoteWithRetry(ctx)
+	m, data, fetchErr := fetchRemoteWithRetry(ctx)
 	if fetchErr == nil {
-		if cacheEnabled {
-			writeLocalManifest(ctx, localPath, m)
+		if cacheEnabled(ctx) {
+			writeLocalManifest(ctx, localPath, data)
 		}
 		return m, false, nil
 	}
@@ -179,9 +212,10 @@ func ResolveEmbeddedAppKitVersion() (string, error) {
 	return entry.AppKit, nil
 }
 
-// ResolveEmbeddedAgentSkillsVersion resolves the fallback for the current CLI
-// without fetching compatibility data. Ranges tracking latest use the tested
-// release compiled into the binary.
+// ResolveEmbeddedAgentSkillsVersion resolves the skills release to fall back to
+// for the current CLI without fetching compatibility data: the embedded
+// manifest's pin or, for a range that tracks latest, the newer of that pin and
+// the release known at build time.
 func ResolveEmbeddedAgentSkillsVersion() (string, error) {
 	m, err := parseEmbeddedManifest()
 	if err != nil {
@@ -191,10 +225,30 @@ func ResolveEmbeddedAgentSkillsVersion() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("embedded manifest resolve: %w", err)
 	}
-	if entry.AgentSkills == AgentSkillsLatest {
-		return build.AgentSkillsFallbackVersion, nil
+	sel := entry.agentSkills()
+	if !sel.TrackLatest {
+		return sel.Version, nil
 	}
-	return entry.AgentSkills, nil
+	return strings.TrimPrefix(NewestRelease(sel.Version, build.AgentSkillsFallbackVersion()), "v"), nil
+}
+
+// NewestRelease returns the newest of the given releases by semver as a
+// "v"-prefixed ref, ignoring empty and invalid ones. A release may be given
+// with or without the leading "v". It returns "" when no release is valid.
+func NewestRelease(releases ...string) string {
+	newest := ""
+	for _, r := range releases {
+		if r != "" && !strings.HasPrefix(r, "v") {
+			r = "v" + r
+		}
+		if !semver.IsValid(r) {
+			continue
+		}
+		if newest == "" || semver.Compare(r, newest) > 0 {
+			newest = r
+		}
+	}
+	return newest
 }
 
 // IsNotFoundError reports whether the error indicates a "not found" condition
@@ -294,13 +348,13 @@ func ResolveAppKitVersion(ctx context.Context) (string, error) {
 	return entry.AppKit, nil
 }
 
-// ResolveAgentSkillsVersion resolves the Agent Skills version for the current CLI.
-func ResolveAgentSkillsVersion(ctx context.Context) (string, error) {
+// ResolveAgentSkills resolves the skills selection for the current CLI.
+func ResolveAgentSkills(ctx context.Context) (AgentSkills, error) {
 	entry, err := resolveEntry(ctx, build.GetInfo().Version)
 	if err != nil {
-		return "", err
+		return AgentSkills{}, err
 	}
-	return entry.AgentSkills, nil
+	return entry.agentSkills(), nil
 }
 
 // ResolveAutoInstall reports whether the manifest entry for cliVersion turns on
@@ -322,7 +376,65 @@ func ResolveAutoInstall(ctx context.Context, cliVersion string) (bool, error) {
 	return entry.AutoInstall, nil
 }
 
+// ResolveSkillsHints reports whether the manifest entry for cliVersion turns on
+// skill hints. It never fetches and never uses the embedded manifest, so it
+// fails without a fresh cache; see internal/build/README.md.
+func ResolveSkillsHints(ctx context.Context, cliVersion string) (bool, error) {
+	m, err := freshLocalManifest(ctx)
+	if err != nil {
+		return false, err
+	}
+	entry, err := Resolve(m, cliVersion)
+	if err != nil {
+		return false, err
+	}
+	return entry.SkillsHints, nil
+}
+
+// freshLocalManifest returns the local cache when it is fresh (tier 1 of
+// FetchManifest). A stale cache is not used, because only a fetch can refresh it.
+func freshLocalManifest(ctx context.Context) (Manifest, error) {
+	if forceEmbedded(ctx) {
+		return nil, errors.New("DATABRICKS_FORCE_EMBEDDED_COMPAT is set")
+	}
+	local, err := readLocalCache(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !local.isFresh(cacheTTL) {
+		return nil, errors.New("the cached compatibility manifest is stale")
+	}
+	return local.manifest, nil
+}
+
+// forceEmbedded reports whether DATABRICKS_FORCE_EMBEDDED_COMPAT is a true value.
+func forceEmbedded(ctx context.Context) bool {
+	force, ok := env.GetBool(ctx, "DATABRICKS_FORCE_EMBEDDED_COMPAT")
+	return ok && force
+}
+
+// cacheEnabled is true unless DATABRICKS_CACHE_ENABLED is a false value.
+func cacheEnabled(ctx context.Context) bool {
+	enabled, ok := env.GetBool(ctx, "DATABRICKS_CACHE_ENABLED")
+	return !ok || enabled
+}
+
+// readLocalCache reads the locally cached manifest, fresh or stale. It fails
+// when the cache is disabled or there is no cached file.
+func readLocalCache(ctx context.Context) (cachedManifest, error) {
+	if !cacheEnabled(ctx) {
+		return cachedManifest{}, errors.New("cache disabled")
+	}
+	return readLocalManifest(manifestLocalPath(ctx))
+}
+
 // --- Local manifest cache ---
+
+// LocalManifestPath returns the path to the locally cached manifest file. Tests
+// in other packages use it to write the cache.
+func LocalManifestPath(ctx context.Context) string {
+	return manifestLocalPath(ctx)
+}
 
 // manifestLocalPath returns the path to the locally cached manifest file.
 func manifestLocalPath(ctx context.Context) string {
@@ -357,14 +469,13 @@ func readLocalManifest(path string) (cachedManifest, error) {
 	return cachedManifest{manifest: m, modTime: info.ModTime()}, nil
 }
 
-// writeLocalManifest writes the manifest to the local cache path atomically.
-func writeLocalManifest(ctx context.Context, path string, m Manifest) {
+// writeLocalManifest writes the manifest as fetched to the local cache path
+// atomically. Every CLI version on a machine shares the cache, so the bytes are
+// kept as they are: a field this CLI does not know survives for a newer CLI
+// that reads the cache. CLIs up to 1.28.0 re-encoded the manifest and dropped
+// such fields; see internal/build/README.md.
+func writeLocalManifest(ctx context.Context, path string, data []byte) {
 	if path == "" {
-		return
-	}
-	data, err := json.Marshal(m)
-	if err != nil {
-		log.Debugf(ctx, "Failed to marshal manifest for cache: %v", err)
 		return
 	}
 	if err := atomicfile.Write(path, data, 0o600, atomicfile.MkDir(0o700)); err != nil {
@@ -376,61 +487,69 @@ func writeLocalManifest(ctx context.Context, path string, m Manifest) {
 
 // fetchRemoteWithRetry wraps fetchRemote with retries on transient errors.
 // Client errors (4xx) are not retried since they will not recover.
-func fetchRemoteWithRetry(ctx context.Context) (Manifest, error) {
+func fetchRemoteWithRetry(ctx context.Context) (Manifest, []byte, error) {
 	var lastErr error
 	for attempt := range maxFetchAttempts {
 		if attempt > 0 {
 			log.Debugf(ctx, "Retrying manifest fetch (attempt %d/%d)", attempt+1, maxFetchAttempts)
 			select {
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return nil, nil, ctx.Err()
 			case <-time.After(fetchRetryBackoff):
 			}
 		}
-		m, err := fetchRemote(ctx)
+		m, data, err := fetchRemote(ctx)
 		if err == nil {
-			return m, nil
+			return m, data, nil
 		}
 		lastErr = err
 
 		// Do not retry client errors (4xx) — they won't resolve on retry.
 		if httpErr, ok := errors.AsType[*HTTPStatusError](err); ok && httpErr.StatusCode >= 400 && httpErr.StatusCode < 500 {
-			return nil, lastErr
+			return nil, nil, lastErr
 		}
 	}
-	return nil, lastErr
+	return nil, nil, lastErr
 }
 
-func fetchRemote(ctx context.Context) (Manifest, error) {
+// fetchRemote fetches and parses the manifest, returning the parsed manifest
+// together with the bytes as fetched, for the cache.
+func fetchRemote(ctx context.Context) (Manifest, []byte, error) {
 	log.Debugf(ctx, "Fetching compatibility manifest from %s", manifestURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", "databricks-cli/"+build.GetInfo().Version)
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, &HTTPStatusError{StatusCode: resp.StatusCode}
+		return nil, nil, &HTTPStatusError{StatusCode: resp.StatusCode}
 	}
 
 	// Cap response size to guard against corrupted or malicious responses.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	return parseManifest(body)
+	m, err := parseManifest(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	return m, body, nil
 }
 
 // AgentSkillsLatest is the sentinel value the skills field may take instead of a
 // concrete version, meaning "track the latest skills" rather than pinning a
-// release. The aitools installer maps it to the skills repo's latest release tag.
+// release. It is kept for manifests cached before Entry.UseLatest existed; the
+// published manifest must not use it, since CLIs before 1.6.0 reject the whole
+// manifest when any entry does. Set "use_latest": true next to a pin instead.
 const AgentSkillsLatest = "latest"
 
 func parseManifest(data []byte) (Manifest, error) {
