@@ -10,6 +10,7 @@ $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 pipeline_id="$(read_id.py my_pipeline)"
 rename_job_id="$(read_id.py rename_job)"
+other_job_id="$(read_id.py other_job)"
 
 title "Edit fields inherited through YAML merge keys"
 edit_resource.py jobs $job_id <<EOF2
@@ -21,8 +22,12 @@ for task in r["tasks"]:
         del task["max_retries"]
         task["depends_on"] = [d for d in task["depends_on"] if d["task_key"] != "prep"] + [{"task_key": "a_task", "outcome": "true"}]
         task["notebook_task"]["base_parameters"]["input_file_name"] = "other"
+        task["notebook_task"]["base_parameters"]["added"] = "b"
     if task["task_key"] == "c_task":
         task["depends_on"] = [d for d in task["depends_on"] if d["task_key"] != "setup"] + [{"task_key": "a_task"}]
+        task["notebook_task"]["base_parameters"]["added"] = "c"
+    if task["task_key"] == "a_task":
+        task["timeout_seconds"] = 60
 for cluster in r["job_clusters"]:
     if cluster["job_cluster_key"] == "derived":
         del cluster["new_cluster"]["num_workers"]
@@ -30,6 +35,10 @@ for cluster in r["job_clusters"]:
 EOF2
 edit_resource.py jobs $rename_job_id <<EOF2
 r["tasks"][0]["task_key"] = "main2"
+EOF2
+edit_resource.py jobs $other_job_id <<EOF2
+r["max_concurrent_runs"] = 10
+r["tasks"].append({"task_key": "extra", "notebook_task": {"notebook_path": "/Users/{{workspace_user_name}}/extra"}})
 EOF2
 edit_resource.py pipelines $pipeline_id <<EOF2
 del r["clusters"]
@@ -46,7 +55,7 @@ trace diff.py pipeline.yml.backup pipeline.yml
 rm databricks.yml.backup pipeline.yml.backup
 
 title "Effective configuration after the sync"
-$CLI bundle validate -o json | jq '.resources.jobs.my_job | {timeout_seconds, b_task: (.tasks[] | select(.task_key == "b_task") | {max_retries, min_retry_interval_millis, depends_on, input_file_name: .notebook_task.base_parameters.input_file_name})}'
+$CLI bundle validate -o json | jq '.resources.jobs.my_job | {timeout_seconds, max_concurrent_runs, task_keys: [.tasks[].task_key], b_task: (.tasks[] | select(.task_key == "b_task") | {max_retries, min_retry_interval_millis, depends_on, input_file_name: .notebook_task.base_parameters.input_file_name}), c_task: (.tasks[] | select(.task_key == "c_task") | {timeout_seconds, notebook_task})}'
 
 title "Edit inherited fields with and without a target override supplying them"
 edit_resource.py jobs $rename_job_id <<EOF2

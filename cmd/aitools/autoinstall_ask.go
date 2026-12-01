@@ -21,15 +21,18 @@ import (
 // promptTimeout bounds the wait for an answer at the question. Tests lower it.
 var promptTimeout = time.Minute
 
+// typedAheadWindow is how soon after the question is shown a reply counts as
+// typed before it was shown: a line typed ahead is read at once, while nobody
+// reads the question and answers it that fast. It covers the input that the
+// terminal flush of cmdio.AskCancellableAfterQuestion cannot discard. The
+// window starts when the question's write returns. Tests lower it.
+var typedAheadWindow = 300 * time.Millisecond
+
 // newID is autoinstall.NewID; tests replace it.
 var newID = autoinstall.NewID
 
 // boundUploadConfig is mcp.BoundUploadConfig; tests replace it.
 var boundUploadConfig = mcp.BoundUploadConfig
-
-// enterAgrees makes Enter, an empty reply, a "yes" at the question. The hint
-// of the question shows it (see consentHint).
-const enterAgrees = true
 
 // skippedNotice is printed when the question was answered with neither yes nor
 // no, or the answer could not be saved.
@@ -243,24 +246,20 @@ func asksMachine(id string) bool {
 }
 
 // askConsent asks whether to install for the agents names and stores the
-// answer. Only what is typed after the question is shown answers it: what
-// was typed before, such as the next command typed while the login ran or an
-// Enter pressed while recording the question waited for the state lock, is
-// discarded unread once the question is shown, right before the answer is
-// read. Where pending input cannot be discarded, the question is not asked;
-// that is checked first, so such a machine records nothing. The question is
-// recorded as asked before it is shown, so it is asked once even when it is
-// never answered: the process is killed, stdin is closed, Ctrl+C is pressed,
-// nobody answers within promptTimeout, or the answer is neither yes nor no.
+// answer. Only what is typed after the question is shown answers it: what was
+// typed at the terminal before, such as a "y" or an Enter typed while the
+// login ran, also a "y" not ended by Enter, is discarded once the question is
+// shown, and a line read within typedAheadWindow of the question is discarded
+// too (see askUntilReplied). The question has no default, and an empty reply
+// asks again. The question is recorded as asked before it is shown, so
+// it is asked once even when it is never answered: the process is killed,
+// stdin is closed, Ctrl+C is pressed, nobody answers within promptTimeout, or
+// the answer is neither yes nor no.
 //
 // A question that was shown makes the run upload its telemetry with profile.
 // The config for that resolves while the user answers (see startLoginUpload).
 // A question that Ctrl+C ended does not wait for it.
 func askConsent(ctx context.Context, names []string, profile string) loginAnswer {
-	if err := cmdio.DiscardInput(ctx); err != nil {
-		log.Debugf(ctx, "auto-install: not asking: could not discard the pending input: %v", err)
-		return loginAnswer{}
-	}
 	marked, err := autoinstall.MarkConsentAsked(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
@@ -284,7 +283,7 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	actx, stop := notifyInterrupt(actx, os.Interrupt)
 	// Stops catching Ctrl+C even after a panic; stopping again does nothing.
 	defer stop()
-	reply, err := cmdio.AskCancellableAfterQuestion(actx, "Install Databricks AI tools for "+strings.Join(names, ", ")+" and keep them up to date? "+consentHint(), "")
+	reply, err := askUntilReplied(actx, "Install Databricks AI tools for "+strings.Join(names, ", ")+" and keep them up to date? "+consentHint)
 	a.sig = stop()
 	if err == nil && a.sig != nil {
 		// Ctrl+C right after an answer: the user asked the CLI to stop.
@@ -333,13 +332,33 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 	return previous, true
 }
 
-// consentHint shows the answers to the question, with the one Enter gives in
-// capitals.
-func consentHint() string {
-	if enterAgrees {
-		return "[Y/n]"
+// consentHint shows the answers to the question. Neither is the default.
+const consentHint = "[y/n]"
+
+// askUntilReplied asks question until it gets a reply that is not empty and
+// was typed after the question was shown. What was typed at the stdin
+// terminal before the question is discarded (see
+// cmdio.AskCancellableAfterQuestion). A reply read within typedAheadWindow of
+// the question's write returning was typed before it where that cannot be
+// discarded, so it is discarded too and the question is asked again on a new
+// line. It stops when ctx is done or stdin is closed.
+func askUntilReplied(ctx context.Context, question string) (string, error) {
+	for {
+		reply, after, err := cmdio.AskCancellableAfterQuestion(ctx, question, "")
+		if err != nil {
+			return "", err
+		}
+		if after < typedAheadWindow {
+			log.Debugf(ctx, "auto-install: discarded a reply typed before the question")
+			// The typed-ahead line was echoed before the question, so the
+			// question's line has not ended.
+			cmdio.LogString(ctx, "")
+			continue
+		}
+		if strings.TrimSpace(reply) != "" {
+			return reply, nil
+		}
 	}
-	return "[y/n]"
 }
 
 // parseConsentAnswer returns the answer that reply gives: ConsentUnknown for
@@ -350,10 +369,6 @@ func parseConsentAnswer(reply string) autoinstall.Consent {
 		return autoinstall.ConsentGiven
 	case "n", "no":
 		return autoinstall.ConsentOptedOut
-	case "":
-		if enterAgrees {
-			return autoinstall.ConsentGiven
-		}
 	}
 	return autoinstall.ConsentUnknown
 }

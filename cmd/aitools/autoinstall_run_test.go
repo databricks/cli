@@ -870,6 +870,11 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 	isolateAgents(t, kv...)
 	t.Cleanup(func() { now = time.Now })
 	now = func() time.Time { return autoInstallTestNow }
+	// A test's stdin holds the answer before the question is shown, so the
+	// answer must not be discarded as typed ahead.
+	prevWindow := typedAheadWindow
+	t.Cleanup(func() { typedAheadWindow = prevWindow })
+	typedAheadWindow = 0
 
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	if state == "" {

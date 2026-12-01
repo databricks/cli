@@ -32,7 +32,7 @@ const unaskedState = `{"id": "treatment-machine"}`
 
 // cursorQuestion is the question for a machine where only Cursor would get
 // the tools.
-const cursorQuestion = "Install Databricks AI tools for Cursor and keep them up to date? [Y/n]: "
+const cursorQuestion = "Install Databricks AI tools for Cursor and keep them up to date? [y/n]: "
 
 // loginTerminal says which streams of a login are not terminals.
 type loginTerminal struct {
@@ -114,8 +114,17 @@ func TestAskAtLogin(t *testing.T) {
 		wantLookups int
 	}{
 		{
-			name:        "Enter agrees",
+			// The question has no default, so an Enter typed while the
+			// login ran cannot agree.
+			name:        "Enter does not agree",
 			input:       "\n",
+			wantState:   &autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer:  autoinstall.ConsentUnknown,
+			wantLookups: 1,
+		},
+		{
+			name:        "Enter asks again",
+			input:       "\n\ny\n",
 			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentGiven,
 			wantLookups: 1,
@@ -152,7 +161,7 @@ func TestAskAtLogin(t *testing.T) {
 		},
 		{
 			name:        "stdout need not be a terminal",
-			input:       "\n",
+			input:       "y\n",
 			term:        loginTerminal{stdoutRedirected: true},
 			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentGiven,
@@ -163,7 +172,7 @@ func TestAskAtLogin(t *testing.T) {
 			// next version at the latest.
 			name:        "a settled version still asks",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
-			input:       "\n",
+			input:       "y\n",
 			wantState:   &autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentGiven,
 			wantLookups: 1,
@@ -295,7 +304,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 			stubGate(t, !tc.gateOff, tc.gateErr)
 			t.Cleanup(func() { newID = autoinstall.NewID })
 			newID = func() string { return tc.drawn }
-			ctx, _, stderr := loginContext(t, strings.NewReader("\n"), loginTerminal{})
+			ctx, _, stderr := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
 
 			got := askAtLogin(ctx, false, "test")
 
@@ -340,29 +349,6 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentOptedOut),
 	}, telemetry.BufferedEvents(ctx))
-}
-
-// What was typed before the question is discarded before it is shown. Where
-// it cannot be, as on a pipe that counts as a terminal, the question is not
-// shown and nothing is recorded.
-func TestAskAtLoginWhenPendingInputCannotBeDiscarded(t *testing.T) {
-	home := setupAutoInstallHome(t, unaskedState)
-	stubGate(t, true, nil)
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = r.Close(); _ = w.Close() })
-	_, err = w.WriteString("y\n")
-	require.NoError(t, err)
-	var stderr bytes.Buffer
-	// NewTestIO counts the pipe as a terminal.
-	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(r, io.Discard, &stderr))
-	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
-
-	got := askAtLogin(ctx, false, "test")
-
-	assert.False(t, got.asked)
-	assert.NotContains(t, stderr.String(), cursorQuestion)
-	assert.Equal(t, unaskedState, readState(t, home))
 }
 
 // unansweredStdin is a stdin that nobody writes to. It closes read when the
@@ -477,7 +463,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 	}{
 		{
 			name:        "yes",
-			input:       "\n",
+			input:       "y\n",
 			wantInstall: true,
 			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
@@ -486,7 +472,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// A run settled the version before the user agreed (with the gate
 			// off, say) and installed nothing, so the yes still installs.
 			name:        "yes, after the version was settled",
-			input:       "\n",
+			input:       "y\n",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
 			wantInstall: true,
 			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
@@ -496,7 +482,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// A run failed to look the gate up before the user agreed and
 			// started no install, so the yes still installs.
 			name:        "yes, after a failed gate lookup",
-			input:       "\n",
+			input:       "y\n",
 			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d}`, autoinstall.MaxAttempts),
 			wantInstall: true,
 			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
@@ -506,7 +492,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// The failed install is the first attempt of the version: the
 			// failed gate lookup started none. It is retried on a later run.
 			name:        "yes, after a failed gate lookup, and the install fails",
-			input:       "\n",
+			input:       "y\n",
 			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d}`, autoinstall.MaxAttempts),
 			failInstall: true,
 			wantFailure: true,
@@ -517,7 +503,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// The user waits for the answer to take effect, so a failure
 			// is shown. The install is retried on a later run.
 			name:        "yes, and the install fails",
-			input:       "\n",
+			input:       "y\n",
 			failInstall: true,
 			wantFailure: true,
 			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
@@ -527,7 +513,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// Another CLI process runs auto-install, so this run installs
 			// nothing and says so.
 			name:        "yes, while another process holds the lock",
-			input:       "\n",
+			input:       "y\n",
 			holdLock:    true,
 			wantFailure: true,
 			wantState:   autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
@@ -697,8 +683,8 @@ func TestAskAtLoginLogsAPanicAfterTheQuestionWasShown(t *testing.T) {
 
 func TestParseConsentAnswer(t *testing.T) {
 	for reply, want := range map[string]autoinstall.Consent{
-		"":           autoinstall.ConsentGiven,
-		"  \r":       autoinstall.ConsentGiven,
+		"":           autoinstall.ConsentUnknown,
+		"  \r":       autoinstall.ConsentUnknown,
 		"y":          autoinstall.ConsentGiven,
 		"YES":        autoinstall.ConsentGiven,
 		"n":          autoinstall.ConsentOptedOut,
@@ -708,5 +694,38 @@ func TestParseConsentAnswer(t *testing.T) {
 	} {
 		assert.Equal(t, want, parseConsentAnswer(reply), "reply %q", reply)
 	}
-	assert.Equal(t, "[Y/n]", consentHint())
+}
+
+// slowQuestionWriter is stderr that takes delay to write the question.
+type slowQuestionWriter struct {
+	lockedBuffer
+	delay time.Duration
+}
+
+func (w *slowQuestionWriter) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), cursorQuestion) {
+		time.Sleep(w.delay)
+	}
+	return w.lockedBuffer.Write(p)
+}
+
+// A "y" typed before the question does not agree even when showing the
+// question takes longer than typedAheadWindow: the window starts once the
+// question's write returns, so the "y", read at once after it, is discarded.
+func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
+	setupAutoInstallHome(t, unaskedState)
+	typedAheadWindow = 100 * time.Millisecond
+	stderr := &slowQuestionWriter{delay: 3 * typedAheadWindow}
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(strings.NewReader("y\n")), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(stderr), "", ""))
+
+	got := askConsent(ctx, []string{"Cursor"}, "test")
+
+	require.True(t, got.asked)
+	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
+	assert.False(t, got.stored)
+	// The "y" is discarded, and stdin ends at the question asked again.
+	assert.Equal(t, cursorQuestion+"\n"+cursorQuestion+"\n", stderr.String())
+	s, err := autoinstall.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
 }
