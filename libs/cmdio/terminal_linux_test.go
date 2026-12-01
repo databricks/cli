@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +56,38 @@ func TestDiscardInput(t *testing.T) {
 	assert.Equal(t, "answer", line)
 }
 
+// waitForEcho waits until the terminal echoed s, which it does once it took
+// what was typed, also a line not ended by Enter yet.
+func waitForEcho(t *testing.T, controller *os.File, s string) {
+	require.NoError(t, controller.SetReadDeadline(time.Now().Add(5*time.Second)))
+	var echoed []byte
+	buf := make([]byte, 64)
+	for !strings.Contains(string(echoed), s) {
+		n, err := controller.Read(buf)
+		require.NoError(t, err, "the terminal did not echo %q", s)
+		echoed = append(echoed, buf[:n]...)
+	}
+}
+
+// A line typed without Enter is discarded too, so the Enter that ends the
+// answer does not end it.
+func TestDiscardInputOfAPartialLine(t *testing.T) {
+	controller, terminal := openPseudoTerminal(t)
+	ctx := InContext(t.Context(), NewIO(t.Context(), flags.OutputText, terminal, io.Discard, io.Discard, "", ""))
+
+	_, err := controller.WriteString("typed ahead")
+	require.NoError(t, err)
+	waitForEcho(t, controller, "typed ahead")
+	require.NoError(t, DiscardInput(ctx))
+
+	_, err = controller.WriteString("answer\n")
+	require.NoError(t, err)
+	waitForInput(t, terminal)
+	line, err := readLine(terminal)
+	require.NoError(t, err)
+	assert.Equal(t, "answer", line)
+}
+
 // pendingInput returns the number of bytes typed at the terminal and not read
 // yet.
 func pendingInput(t *testing.T, terminal *os.File) int {
@@ -78,7 +111,7 @@ func TestAskCancellableAfterQuestion(t *testing.T) {
 	}
 	answers := make(chan answer, 1)
 	go func() {
-		line, err := AskCancellableAfterQuestion(ctx, "Question", "")
+		line, _, err := AskCancellableAfterQuestion(ctx, "Question", "")
 		answers <- answer{line, err}
 	}()
 	// The line typed ahead is discarded once the question is printed.

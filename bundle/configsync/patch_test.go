@@ -711,6 +711,13 @@ func TestApplyChangeKeepsAnchors(t *testing.T) {
 			want:      "a: 2\nb: &x\n  k: 1\nc: *x\n",
 		},
 		{
+			name:      "replace commented anchored node",
+			content:   "a: &x 1 # c\nb: *x\n",
+			operation: OperationReplace,
+			path:      "a",
+			want:      "a: 2 # c\nb: &x 1\n",
+		},
+		{
 			name:      "remove ancestor of anchored node",
 			content:   "tasks:\n  - task_key: a\n    libraries: &libs\n      - whl: a.whl\n  - task_key: b\n    libraries: *libs\n",
 			operation: OperationRemove,
@@ -853,4 +860,56 @@ targets:
 	key, addPath := sourceDocs{}.written(filepath.Join(t.TempDir(), "missing.yml"), "a.b", "", false)
 	assert.True(t, key)
 	assert.Empty(t, addPath)
+}
+
+func TestSourceDocsAddSkipReason(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "databricks.yml")
+	require.NoError(t, os.WriteFile(file, []byte(`base: &base
+  a: 1
+  nested:
+    x: 1
+alias: *base
+merged:
+  <<: *base
+  b: 2
+anchored: &anchored
+  <<: *base
+chained:
+  <<: [*anchored]
+lonely: &lonely
+  d: 1
+empty:
+pinned:
+  c: &pin null
+scalar: ${var.value}
+targets:
+  dev:
+    merged:
+      b: 2
+`), 0o644))
+
+	scalarReason := "the file sets a parent of it to a scalar"
+	for _, tc := range []struct {
+		name, path, altPath string
+		want                string
+	}{
+		{"own mapping", "merged.c", "", ""},
+		{"inherited parent", "merged.nested.y", "", sharedAddReason},
+		{"new parent", "merged.other.y", "", ""},
+		{"inherited through a merged anchor", "chained.nested.y", "", sharedAddReason},
+		{"through alias", "alias.c", "", sharedAddReason},
+		{"under aliased anchor", "anchored.c", "", sharedAddReason},
+		{"under anchor nothing aliases", "lonely.e", "", ""},
+		{"null parent", "empty.c", "", ""},
+		{"alternative over inherited parent", "merged.nested.y", "targets.dev.merged.c", ""},
+		{"anchored key over shared alternative", "pinned.c", "alias.c", sharedAddReason},
+		{"anchored null parent", "pinned.c.x", "", sharedAddReason},
+		{"scalar parent", "scalar.c", "", scalarReason},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, sourceDocs{}.addSkipReason(file, tc.path, tc.altPath))
+		})
+	}
+
+	assert.Empty(t, sourceDocs{}.addSkipReason(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
 }

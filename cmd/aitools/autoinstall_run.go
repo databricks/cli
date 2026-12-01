@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -114,6 +115,11 @@ func AutoInstall(cmd *cobra.Command) os.Signal {
 	ctx := cmd.Context()
 	if sig := loginAnswerOf(ctx).sig; sig != nil {
 		return sig
+	}
+	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) installs nothing and asks nothing, so an eval
+	// baseline keeps its machine as it is.
+	if agent.NotAnAgent(ctx) {
+		return nil
 	}
 	defer func() {
 		if r := recover(); r != nil {

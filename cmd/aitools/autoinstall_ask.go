@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
@@ -21,19 +22,22 @@ import (
 // promptTimeout bounds the wait for an answer at the question. Tests lower it.
 var promptTimeout = time.Minute
 
+// typedAheadWindow is how soon after the question is shown a reply counts as
+// typed before it was shown: a line typed ahead is read at once, while nobody
+// reads the question and answers it that fast. It covers the input that the
+// terminal flush of cmdio.AskCancellableAfterQuestion cannot discard. The
+// window starts when the question's write returns. Tests lower it.
+var typedAheadWindow = 300 * time.Millisecond
+
 // newID is autoinstall.NewID; tests replace it.
 var newID = autoinstall.NewID
 
 // boundUploadConfig is mcp.BoundUploadConfig; tests replace it.
 var boundUploadConfig = mcp.BoundUploadConfig
 
-// enterAgrees makes Enter, an empty reply, a "yes" at the question. The hint
-// of the question shows it (see consentHint).
-const enterAgrees = true
-
 // skippedNotice is printed when the question was answered with neither yes nor
-// no, or the answer could not be saved.
-const skippedNotice = "Skipped. To install Databricks AI tools later, run: databricks aitools install"
+// no, or the answer could not be saved. It is indented as the card is.
+const skippedNotice = "  Skipped. To install Databricks AI tools later, run: databricks aitools install"
 
 // loginAnswerKey is the context key of the loginAnswer that AskAtLogin puts
 // in the context of its command for AutoInstall.
@@ -177,6 +181,11 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 	if !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
 		return loginAnswer{}
 	}
+	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a
+	// "yes" would promise what it does not do.
+	if agent.NotAnAgent(ctx) {
+		return loginAnswer{}
+	}
 	in := autoInstallInputs(ctx, skippedCommand)
 	if !autoinstall.Eligible(in) {
 		return loginAnswer{}
@@ -238,24 +247,21 @@ func asksMachine(id string) bool {
 }
 
 // askConsent asks whether to install for the agents names and stores the
-// answer. Only what is typed after the question is shown answers it: what
-// was typed before, such as the next command typed while the login ran or an
-// Enter pressed while recording the question waited for the state lock, is
-// discarded unread once the question is shown, right before the answer is
-// read. Where pending input cannot be discarded, the question is not asked;
-// that is checked first, so such a machine records nothing. The question is
-// recorded as asked before it is shown, so it is asked once even when it is
-// never answered: the process is killed, stdin is closed, Ctrl+C is pressed,
-// nobody answers within promptTimeout, or the answer is neither yes nor no.
+// answer. Only what is typed after the question is shown answers it: what was
+// typed at the terminal before, such as a "y" or an Enter typed while the
+// login ran, also a "y" not ended by Enter, is discarded once the question is
+// shown, and a line read within typedAheadWindow of the question is discarded
+// too (see askUntilReplied). The question has no default, and an empty reply
+// asks again: the card above the question is shown once, and only its last
+// line, which takes the answer, is asked again. The question is recorded as asked before it is shown, so
+// it is asked once even when it is never answered: the process is killed,
+// stdin is closed, Ctrl+C is pressed, nobody answers within promptTimeout, or
+// the answer is neither yes nor no.
 //
 // A question that was shown makes the run upload its telemetry with profile.
 // The config for that resolves while the user answers (see startLoginUpload).
 // A question that Ctrl+C ended does not wait for it.
 func askConsent(ctx context.Context, names []string, profile string) loginAnswer {
-	if err := cmdio.DiscardInput(ctx); err != nil {
-		log.Debugf(ctx, "auto-install: not asking: could not discard the pending input: %v", err)
-		return loginAnswer{}
-	}
 	marked, err := autoinstall.MarkConsentAsked(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
@@ -279,7 +285,8 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	actx, stop := notifyInterrupt(actx, os.Interrupt)
 	// Stops catching Ctrl+C even after a panic; stopping again does nothing.
 	defer stop()
-	reply, err := cmdio.AskCancellableAfterQuestion(actx, "Install Databricks AI tools for "+strings.Join(names, ", ")+" and keep them up to date? "+consentHint(), "")
+	cmdio.LogString(ctx, consentCard(ctx, names))
+	reply, err := askUntilReplied(actx, consentQuestion)
 	a.sig = stop()
 	if err == nil && a.sig != nil {
 		// Ctrl+C right after an answer: the user asked the CLI to stop.
@@ -324,17 +331,67 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 		cmdio.LogString(ctx, skippedNotice)
 		return previous, false
 	}
-	cmdio.LogString(ctx, "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
+	cmdio.LogString(ctx, "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
 	return previous, true
 }
 
-// consentHint shows the answers to the question, with the one Enter gives in
-// capitals.
-func consentHint() string {
-	if enterAgrees {
-		return "[Y/n]"
+// consentCard is the short card shown above consentQuestion: it says what is
+// installed for the agents names and how to turn automatic installs off. It
+// is shown once, however often the question is asked. It is written to
+// stderr, so its styling follows stderr.
+func consentCard(ctx context.Context, names []string) string {
+	return "\n" +
+		"  " + cmdio.CyanStderr(ctx, "✦") + " " + cmdio.BoldStderr(ctx, "Make your coding agents work better with Databricks") + "\n" +
+		"\n" +
+		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
+		"\n" +
+		"  To turn off automatic installs and updates: " + cmdio.BoldStderr(ctx, "databricks aitools auto-install disable") + "\n"
+}
+
+// consentQuestion is the line below consentCard that takes the answer.
+const consentQuestion = "  Install? " + consentHint
+
+// joinWithAnd joins names as a sentence lists them: "a", "a and b",
+// "a, b, and c". names is never empty: askAtLogin asks nothing when no
+// coding agent would get the tools.
+func joinWithAnd(names []string) string {
+	switch len(names) {
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
 	}
-	return "[y/n]"
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + ", and " + names[last]
+}
+
+// consentHint shows the answers to the question. Neither is the default.
+const consentHint = "[y/n]"
+
+// askUntilReplied asks question until it gets a reply that is not empty and
+// was typed after the question was shown. What was typed at the stdin
+// terminal before the question is discarded (see
+// cmdio.AskCancellableAfterQuestion). A reply read within typedAheadWindow of
+// the question's write returning was typed before it where that cannot be
+// discarded, so it is discarded too and the question is asked again on a new
+// line. It stops when ctx is done or stdin is closed.
+func askUntilReplied(ctx context.Context, question string) (string, error) {
+	for {
+		reply, after, err := cmdio.AskCancellableAfterQuestion(ctx, question, "")
+		if err != nil {
+			return "", err
+		}
+		if after < typedAheadWindow {
+			log.Debugf(ctx, "auto-install: discarded a reply typed before the question")
+			// The typed-ahead line was echoed before the question, so the
+			// question's line has not ended.
+			cmdio.LogString(ctx, "")
+			continue
+		}
+		if strings.TrimSpace(reply) != "" {
+			return reply, nil
+		}
+	}
 }
 
 // parseConsentAnswer returns the answer that reply gives: ConsentUnknown for
@@ -345,10 +402,6 @@ func parseConsentAnswer(reply string) autoinstall.Consent {
 		return autoinstall.ConsentGiven
 	case "n", "no":
 		return autoinstall.ConsentOptedOut
-	case "":
-		if enterAgrees {
-			return autoinstall.ConsentGiven
-		}
 	}
 	return autoinstall.ConsentUnknown
 }

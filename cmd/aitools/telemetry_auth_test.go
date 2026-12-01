@@ -343,10 +343,10 @@ func TestUpdateAndUninstallWorkWaitsForTelemetryAuth(t *testing.T) {
 		saveGlobalSkill(t)
 		release := blockTelemetryAuth(t)
 		resetUpdatePluginSeams(t)
-		origRef, origUpdateSkills := updateGetSkillsRefFn, updateSkillsFn
-		t.Cleanup(func() { updateGetSkillsRefFn, updateSkillsFn = origRef, origUpdateSkills })
-		updateGetSkillsRefFn = func(context.Context) (string, bool, error) {
-			return "v0.2.6", true, nil
+		origRef, origUpdateSkills := updateResolveReleaseFn, updateSkillsFn
+		t.Cleanup(func() { updateResolveReleaseFn, updateSkillsFn = origRef, origUpdateSkills })
+		updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+			return installer.Release{Ref: "v0.2.6", Pinned: true}, nil
 		}
 		updateSkillsFn = func(context.Context, installer.ManifestSource, []*agents.Agent, installer.UpdateOptions) (*installer.UpdateResult, error) {
 			time.AfterFunc(200*time.Millisecond, release)

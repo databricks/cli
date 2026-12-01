@@ -218,7 +218,7 @@ func TestAskAtLoginUploadsWithTheSavedProfile(t *testing.T) {
 
 			input, wantEvents := tc.input, tc.wantEvents
 			if input == "" {
-				input = "\n"
+				input = "y\n"
 				wantEvents = []string{"consent AUTH_LOGIN_QUESTION CONSENTED UNKNOWN", "install AUTO_FIRST_RUN", "auto-install INSTALLED"}
 			}
 
@@ -296,7 +296,7 @@ func TestAskAtLoginUploadFailureIsQuiet(t *testing.T) {
 	assert.Empty(t, run.log)
 	assert.NotEmpty(t, ws.received(), "the upload was tried")
 	_, after, _ := strings.Cut(run.stderr, cursorQuestion)
-	assert.Equal(t, "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", after)
+	assert.Equal(t, "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", after)
 }
 
 // stubBoundUploadConfig replaces the resolution of the config that the login
