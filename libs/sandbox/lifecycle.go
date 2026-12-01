@@ -30,6 +30,9 @@ func WaitForRunning(ctx context.Context, api LifecycleAPI, name string, opts Wai
 	initial := current != nil
 	started, progressed := false, false
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if current == nil {
 			var err error
 			current, err = api.GetSandbox(ctx, sdk.GetSandboxRequest{Name: name})

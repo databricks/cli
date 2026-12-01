@@ -73,7 +73,7 @@ func newLifecycleFaultAPI(t *testing.T, workspaceID string, handler http.Handler
 		handler(w, r)
 	}))
 	t.Cleanup(server.Close)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: workspaceID})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: workspaceID, RateLimitPerSecond: 10000})
 	require.NoError(t, err)
 	api, err := newSandboxAPI(w)
 	require.NoError(t, err)
