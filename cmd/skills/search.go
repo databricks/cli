@@ -61,9 +61,7 @@ func runSearch(cmd *cobra.Command, src skills.Source, words []string, experiment
 	if err != nil {
 		return err
 	}
-	if catalog.Stale {
-		cmdio.LogString(ctx, provenanceLine(catalog))
-	}
+	printProvenance(ctx, catalog)
 	matches := matchSkills(searchableSkills(catalog.Skills, experimental), words)
 	out := searchJSON{
 		Source:         catalog.Label,

@@ -1,0 +1,11 @@
+# The release cannot be reached, the cache is empty and the bundled snapshot of
+# a development build has no skills.
+Env.DATABRICKS_SKILLS_DIR = ""
+Env.DATABRICKS_SKILLS_REF = ""
+Env.DATABRICKS_SKILLS_BASE_URL = "http://127.0.0.1:1"
+Env.DATABRICKS_FORCE_EMBEDDED_COMPAT = "true"
+
+# A development build follows the skills release its compatibility data pins.
+[[Repls]]
+Old = '/v[0-9.]+/manifest.json'
+New = '/[SKILLS_REF]/manifest.json'

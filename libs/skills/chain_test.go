@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/env"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,18 +141,38 @@ func TestChainCachedFileReadMakesNoLiveCall(t *testing.T) {
 	live := &fakeSource{catalog: release("1.0.0"), files: map[string]string{"alpha/SKILL.md": "live body"}}
 	c, now := newTestChain(t, live, &fakeSource{})
 
+	_, err := c.Catalog(t.Context())
+	require.NoError(t, err)
 	data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
 	require.NoError(t, err)
 	assert.Equal(t, "live body", string(data))
 	calls := live.calls
 
-	// Past the catalog's freshness window, the cached file is still read without a live call.
+	// The command's catalog was read once, so the cached file needs no live call.
 	*now = now.Add(catalogFreshFor + time.Minute)
-	live.err = errLiveDown
 	data, err = c.ReadFile(t.Context(), "alpha", "SKILL.md")
 	require.NoError(t, err)
 	assert.Equal(t, "live body", string(data))
 	assert.Equal(t, calls, live.calls, "a cached file read asks the live source for nothing")
+}
+
+// A file read without a Catalog call first still checks a stale cache against
+// the live source, so a cached file is never served for an old release.
+func TestChainReadFileChecksStaleCacheAgainstLive(t *testing.T) {
+	live := &fakeSource{catalog: release("1.0.0"), files: map[string]string{"alpha/SKILL.md": "1.0.0 body"}}
+	c, now := newTestChain(t, live, &fakeSource{})
+	_, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	_, err = c.ReadFile(t.Context(), "alpha", "SKILL.md")
+	require.NoError(t, err)
+
+	fresh := newChain(live, c.cache, &fakeSource{}, func() time.Time { return *now })
+	*now = now.Add(catalogFreshFor + time.Minute)
+	live.catalog = release("2.0.0")
+	live.files = map[string]string{"alpha/SKILL.md": "2.0.0 body"}
+	data, err := fresh.ReadFile(t.Context(), "alpha", "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, "2.0.0 body", string(data))
 }
 
 func TestChainReadFileUnknownFileIsNotBundled(t *testing.T) {
@@ -183,7 +205,7 @@ func TestChainReadFileStaleCacheOtherBundledReleaseIsNotServed(t *testing.T) {
 	*now = now.Add(30 * time.Minute)
 
 	_, err = c.ReadFile(t.Context(), "alpha", "SKILL.md")
-	require.ErrorContains(t, err, "is not release 1.0.0", "0.9.0 bytes under a 1.0.0 catalog are not served")
+	require.ErrorContains(t, err, "not release 1.0.0", "0.9.0 bytes under a 1.0.0 catalog are not served")
 	require.ErrorIs(t, err, ErrSourceUnreachable, "the live failure is kept in the error")
 }
 
@@ -269,24 +291,82 @@ func TestChainFutureFetchedAtIsNotFresh(t *testing.T) {
 	assert.Equal(t, 2, live.calls, "a catalog fetched in the future is not fresh")
 }
 
-func TestChainReadFileLiveReleaseChangeIsNotCachedUnderCachedCatalog(t *testing.T) {
-	live := &fakeSource{catalog: release("1.0.0")}
+// pinnableSource is a live source that can read one release, as the release
+// source can.
+type pinnableSource struct {
+	releases map[string]map[string]string
+	latest   string
+}
+
+func (p *pinnableSource) Catalog(context.Context) (*Catalog, error) { return release(p.latest), nil }
+
+func (p *pinnableSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
+	return p.At(p.latest).ReadFile(ctx, skill, file)
+}
+
+func (p *pinnableSource) At(version string) Source {
+	return &fakeSource{catalog: release(version), files: p.releases[version]}
+}
+
+// A command reads its files at the release of the catalog it served, even when
+// the live source has moved on and removed the file.
+func TestChainReadFileReadsAtServedRelease(t *testing.T) {
+	live := &pinnableSource{latest: "1.0.0", releases: map[string]map[string]string{
+		"1.0.0": {"alpha/SKILL.md": "1.0.0 body"},
+		"2.0.0": {},
+	}}
 	c, now := newTestChain(t, live, &fakeSource{})
+	_, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+
+	*now = now.Add(time.Minute)
+	live.latest = "2.0.0"
+	data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+	require.NoError(t, err, "the file the newer release removed is still read at the served release")
+	assert.Equal(t, "1.0.0 body", string(data))
+	_, ok := c.cache.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.True(t, ok, "the file is cached under the release it was read at")
+}
+
+func TestChainFallsBackToBundledReadWhenLiveFileIsUnreachable(t *testing.T) {
+	live := &fakeSource{catalog: release("1.0.0"), readErr: errLiveDown}
+	bundled := &fakeSource{catalog: release("1.0.0"), files: map[string]string{"alpha/SKILL.md": "bundled body"}}
+	c, _ := newTestChain(t, live, bundled)
+
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.False(t, cat.Stale)
+	data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, "bundled body", string(data))
+	served := Served(c)
+	require.NotNil(t, served)
+	assert.True(t, served.Stale, "the bytes came from a copy the command did not print")
+	assert.NotEmpty(t, served.Reason)
+}
+
+func TestChainFallsBackOnRefusedConnection(t *testing.T) {
+	ctx := env.Set(t.Context(), baseURLEnv, "http://127.0.0.1:1")
+	ctx = env.Set(ctx, refEnv, "v1.0.0")
+	bundled := &fakeSource{catalog: release("1.0.0")}
+	c, _ := newTestChain(t, NewReleaseSource(), bundled)
+
+	cat, err := c.Catalog(ctx)
+	require.NoError(t, err)
+	assert.True(t, cat.Stale)
+	assert.Contains(t, cat.Reason, "could not be reached")
+}
+
+func TestChainLiveStaleCatalogIsNotServedAsFresh(t *testing.T) {
+	live := &fakeSource{catalog: release("1.0.0")}
+	live.catalog.Stale = true
+	c, _ := newTestChain(t, live, &fakeSource{})
 
 	_, err := c.Catalog(t.Context())
 	require.NoError(t, err)
-	// Live moves on to 2.0.0 while the 1.0.0 catalog is still fresh.
-	*now = now.Add(time.Minute)
-	live.catalog = release("2.0.0")
-	live.files = map[string]string{"alpha/SKILL.md": "2.0.0 body"}
-
-	data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+	_, err = c.Catalog(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, "2.0.0 body", string(data))
-	_, ok := c.cache.readFile("1.0.0", "alpha", "SKILL.md")
-	assert.False(t, ok, "2.0.0 bytes are not stored under the 1.0.0 catalog")
-	_, ok = c.cache.readFile("2.0.0", "alpha", "SKILL.md")
-	assert.False(t, ok, "the 2.0.0 bytes are not cached, since the catalog is 1.0.0")
+	assert.Equal(t, 2, live.calls, "a stale live catalog is not cached, so the next call reaches live again")
 }
 
 func TestChainCacheWriteFailureIsIgnored(t *testing.T) {

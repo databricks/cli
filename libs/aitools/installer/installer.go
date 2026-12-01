@@ -67,10 +67,11 @@ var fetchFileFn func(ctx context.Context, ref, repoDir, skillName, filePath stri
 // to exercise cross-device fallback paths without depending on host mounts.
 var renamePathFn = os.Rename
 
-// DisplaySkillsVersion renders a skills ref for humans: a pinned tag drops its
-// leading "v".
+// DisplaySkillsVersion renders a skills ref for humans: a release tag drops its
+// leading "v", and any other ref is shown as given. It is the version the
+// skills commands show too.
 func DisplaySkillsVersion(ref string) string {
-	return strings.TrimPrefix(ref, "v")
+	return skills.ReleaseVersion(ref)
 }
 
 // GetSkillsRef returns the skills ref to install from and whether it was

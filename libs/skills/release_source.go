@@ -19,7 +19,11 @@ import (
 // when GitHub does not answer. A variable so the tests can shorten it.
 var releaseTimeout = 5 * time.Second
 
-type releaseSource struct{}
+// releaseSource reads the published release. ref is empty to follow the
+// release GetSkillsRef resolves, and a release tag once At has pinned it.
+type releaseSource struct {
+	ref string
+}
 
 // NewReleaseSource returns a Source over the published skills release: the
 // release GetSkillsRef resolves, read from GetSkillsBaseURL. Each call reads
@@ -29,10 +33,22 @@ func NewReleaseSource() Source {
 	return releaseSource{}
 }
 
-func (releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
+// At returns the source that reads the release with the given Catalog.Version,
+// whatever the latest release is by now, so a command reads its files at the
+// release of the catalog it served. A version that is not a release tag (a
+// pinned branch or commit) is already fixed by DATABRICKS_SKILLS_REF, so the
+// source is returned as it is.
+func (s releaseSource) At(version string) Source {
+	if tag := "v" + version; semver.IsValid(tag) && ReleaseVersion(tag) == version {
+		return releaseSource{ref: tag}
+	}
+	return s
+}
+
+func (s releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, version, err := openRelease(ctx)
+	src, version, err := openRelease(ctx, s.ref)
 	if err != nil {
 		return nil, err
 	}
@@ -46,26 +62,30 @@ func (releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	return catalog, nil
 }
 
-func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
+func (s releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, _, err := openRelease(ctx)
+	src, _, err := openRelease(ctx, s.ref)
 	if err != nil {
 		return nil, err
 	}
 	return src.ReadFile(ctx, skill, file)
 }
 
-// openRelease resolves the release ref with GetSkillsRef and returns a Source
+// openRelease resolves the release ref with GetSkillsRef, unless ref is given,
+// and returns a Source
 // that reads that release's files over HTTP. It does not use the installer's
 // embedded-version fallback: a failed lookup is ErrSourceUnreachable, and the
 // caller decides what to serve instead. It also returns the release version: the
 // resolved ref without its leading "v" when the ref is a semantic version, and
 // the ref as given otherwise (a branch or commit).
-func openRelease(ctx context.Context) (Source, string, error) {
-	ref, _, err := GetSkillsRef(ctx)
-	if err != nil {
-		return nil, "", unreachable(err)
+func openRelease(ctx context.Context, ref string) (Source, string, error) {
+	if ref == "" {
+		var err error
+		ref, _, err = GetSkillsRef(ctx)
+		if err != nil {
+			return nil, "", unreachable(err)
+		}
 	}
 	base := GetSkillsBaseURL(ctx) + "/" + ref
 	return &fsSource{
@@ -75,15 +95,14 @@ func openRelease(ctx context.Context) (Source, string, error) {
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
 		label: base,
-	}, releaseVersion(ref), nil
+	}, ReleaseVersion(ref), nil
 }
 
-// releaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag,
+// ReleaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag,
 // including one with +build metadata. Any other ref, such as a branch named
-// vendor-fix or v2, is returned as given. This differs on purpose from the
-// installer's display helper, which strips one leading "v" from any ref, so
-// vendor-fix would become endor-fix.
-func releaseVersion(ref string) string {
+// vendor-fix or v2, is returned as given, so vendor-fix does not become
+// endor-fix. The installer shows versions with it too.
+func ReleaseVersion(ref string) string {
 	// semver.Canonical drops build metadata, so compare without it.
 	base, _, _ := strings.Cut(ref, "+")
 	if semver.IsValid(ref) && semver.Canonical(base) == base {
@@ -145,7 +164,12 @@ func fetchRelease(ctx context.Context, fileURL string, capped bool) ([]byte, err
 		return nil, fmt.Errorf("%w at %s: %w", errReleaseNotFound, fileURL, fs.ErrNotExist)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: HTTP %d from %s", ErrSourceUnreachable, resp.StatusCode, fileURL)
+		stage := FetchStageFile
+		if capped {
+			stage = FetchStageManifest
+		}
+		// A FetchError keeps the status, so a 403 or 429 can be told apart.
+		return nil, unreachable(NewHTTPFetchError(stage, resp, fmt.Errorf("HTTP %d from %s", resp.StatusCode, fileURL)))
 	}
 	var body io.Reader = resp.Body
 	if capped {

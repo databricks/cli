@@ -4,8 +4,11 @@ package skills
 
 import (
 	"context"
+	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
+	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -23,4 +26,21 @@ func buildCommand(_ context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListFilesCmd())
 	cmd.AddCommand(newReadFileCmd())
 	cmd.AddCommand(newSearchCmd())
+}
+
+// printProvenance says on stderr where a catalog that is not live came from. A
+// catalog from DATABRICKS_SKILLS_DIR is not stale and prints nothing.
+func printProvenance(ctx context.Context, catalog *libskills.Catalog) {
+	if catalog.Stale {
+		cmdio.LogString(ctx, libskills.ProvenanceLine(catalog, time.Now()))
+	}
+}
+
+// printReadProvenance does the same after a file read, when the bytes came from
+// another copy than the catalog the command printed, as when the read fell back
+// to the bundled copy.
+func printReadProvenance(ctx context.Context, src libskills.Source, catalog *libskills.Catalog) {
+	if served := libskills.Served(src); served != nil && served != catalog {
+		printProvenance(ctx, served)
+	}
 }

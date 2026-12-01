@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
@@ -48,9 +47,7 @@ func runList(cmd *cobra.Command, src libskills.Source, experimental bool) error 
 	if err != nil {
 		return err
 	}
-	if catalog.Stale {
-		cmdio.LogString(cmd.Context(), provenanceLine(catalog))
-	}
+	printProvenance(cmd.Context(), catalog)
 
 	list := visibleSkills(catalog.Skills, experimental)
 	if root.OutputType(cmd) == flags.OutputJSON {
@@ -76,20 +73,6 @@ func visibleSkills(all []libskills.Skill, experimental bool) []libskills.Skill {
 		list = append(list, s)
 	}
 	return list
-}
-
-// provenanceLine says where a stale catalog came from. A bundled copy was never
-// refreshed, so its line names no fetch time and claims no failed refresh.
-func provenanceLine(catalog *libskills.Catalog) string {
-	label := filepath.ToSlash(catalog.Label)
-	if catalog.Label == libskills.BundledLabel {
-		return fmt.Sprintf("Skills come from %s (release %s). The skills may be out of date.", label, catalog.Version)
-	}
-	if catalog.FetchedAt.IsZero() {
-		return fmt.Sprintf("Skills come from %s (release %s). The source could not be refreshed, so the list may be out of date.", label, catalog.Version)
-	}
-	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the list may be out of date.",
-		label, catalog.Version, catalog.FetchedAt.Format(time.RFC3339))
 }
 
 // renderText returns the text output of `skills list`: the catalog rules, then

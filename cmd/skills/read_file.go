@@ -38,7 +38,14 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	name, file := args[0], args[1]
+	// Catalog first, so the file is read at the release the command served.
+	catalog, err := src.Catalog(ctx)
+	if err != nil {
+		return err
+	}
+	printProvenance(ctx, catalog)
 	data, err := src.ReadFile(ctx, name, file)
+	printReadProvenance(ctx, src, catalog)
 	if err != nil {
 		return err
 	}

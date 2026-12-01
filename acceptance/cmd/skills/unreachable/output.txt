@@ -1,0 +1,5 @@
+
+=== No release, no cache and no bundled skills: the command fails and names the cause
+
+>>> [CLI] skills list
+Error: cannot get the skills: skills source unreachable: Get "http://127.0.0.1:1/[SKILLS_REF]/manifest.json": dial tcp 127.0.0.1:1: connect: connection refused (there is no cached or bundled copy to use instead)
