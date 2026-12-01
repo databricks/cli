@@ -261,7 +261,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			// agent that has the plugin, and records no plugin for it (see
 			// planTools), so an update leaves such an agent out too, unless
 			// the agent already has skill files of ours.
-			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, scope, fileAgents)
+			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, scope, fileAgents, state)
 			if err != nil {
 				return err
 			}
@@ -483,11 +483,14 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 // excludeUnrecordedPluginAgents splits off the agents that have the plugin in
 // this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
 // an update writes no skill files next to a plugin. An agent with skill files
-// of ours keeps them up to date. kept lists the agents split off.
-func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent) (rest, kept []*agents.Agent, err error) {
+// of ours keeps them up to date, and so does an agent the user put on raw
+// skills (install --skills-only), even when an edited skill means none of its
+// skill files count as ours. kept lists the agents split off.
+func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent, state *installer.InstallState) (rest, kept []*agents.Agent, err error) {
 	rest = make([]*agents.Agent, 0, len(fileAgents))
 	for _, a := range fileAgents {
-		if a.Plugin != nil && pluginAlreadyInstalledFn(ctx, a, scope) {
+		skillsOnly := state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name)
+		if a.Plugin != nil && !skillsOnly && pluginAlreadyInstalledFn(ctx, a, scope) {
 			hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, a, scope)
 			if err != nil {
 				return nil, nil, err

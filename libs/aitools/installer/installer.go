@@ -141,7 +141,8 @@ type InstallOptions struct {
 	// skill: the install state records the skills for all of them at once,
 	// so installing the rest would record skills that an agent lacks, and
 	// a later update, which reinstalls only skills whose version changed,
-	// would never give them to it.
+	// would never give them to it. A skill KeepModified keeps is not
+	// checked: the user's edits are what make an agent's copy differ.
 	KeepHandPlacedSkills bool
 	// KeepModified keeps a skill the install state records when its files
 	// are not exactly the ones the CLI recorded (see UpdateOptions.KeepModified):
@@ -356,8 +357,19 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		return true
 	})
 
+	// The skills KeepModified keeps as they are. An agent's copy of such a
+	// skill differs from the canonical one, so it is left out of the
+	// hand-placed check below, which would otherwise refuse the whole install.
+	keepModified := map[string]bool{}
+	if opts.KeepModified {
+		for _, name := range skillNames {
+			keepModified[name] = keepsModifiedSkill(ctx, state, name, params)
+		}
+	}
+
 	if opts.KeepHandPlacedSkills {
-		if agent, name, found := handPlacedSkill(ctx, targetAgents, skillNames, params); found {
+		checked := slices.DeleteFunc(slices.Clone(skillNames), func(name string) bool { return keepModified[name] })
+		if agent, name, found := handPlacedSkill(ctx, targetAgents, checked, params); found {
 			return &RefusedError{Err: fmt.Errorf("kept the %s skill in the skills directory of %s, which an install would move aside; run 'databricks aitools install' to replace it", name, agent.DisplayName)}
 		}
 	}
@@ -379,7 +391,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 
 		var records map[string]FileRecord
 		var failed map[*agents.Agent]error
-		if opts.KeepModified && keepsModifiedSkill(ctx, state, name, params) {
+		if keepModified[name] {
 			log.Warnf(ctx, "Warning: keeping %q at %s: its installed files were modified.", name, state.Skills[name])
 			failed = exposeSkill(ctx, name, agentsWithoutSkill(ctx, name, targetAgents, params), params, useSymlinksFor(params.scope, targetAgents))
 			kept = append(kept, name)

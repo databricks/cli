@@ -652,6 +652,45 @@ func TestInstallSkillsForAgentsKeepsModifiedSkills(t *testing.T) {
 	assert.Equal(t, before.Skills, after.Skills)
 }
 
+// A copy that differs from the global directory only because the user edited
+// the skill is kept, not refused as hand-placed, when KeepModified keeps the
+// skill: a later agent still gets it.
+func TestInstallSkillsForAgentsKeepsModifiedSkillsNextToACopy(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".later-agent"), 0o755))
+	first := testAgent(tmp)
+	later := &agents.Agent{
+		Name:        "later-agent",
+		DisplayName: "Later Agent",
+		ConfigDir:   func(context.Context) (string, error) { return filepath.Join(tmp, ".later-agent"), nil },
+	}
+	src := &mockManifestSource{manifest: testManifest()}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	// An earlier install gave the skills to one agent, which gets copies.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first}, InstallOptions{}))
+	firstCopy := filepath.Join(tmp, ".test-agent", "skills", "databricks-sql", "SKILL.md")
+	original, err := os.ReadFile(firstCopy)
+	require.NoError(t, err)
+	edited := filepath.Join(globalDir, "databricks-sql", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, later}, InstallOptions{KeepModified: true, KeepHandPlacedSkills: true}))
+
+	assertFileContent := func(path, want string) {
+		t.Helper()
+		got, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got), path)
+	}
+	assertFileContent(edited, "my edits")
+	assertFileContent(firstCopy, string(original))
+	assertFileContent(filepath.Join(tmp, ".later-agent", "skills", "databricks-sql", "SKILL.md"), "my edits")
+}
+
 // writeFiles writes files, keyed by their path relative to dir, under dir.
 func writeFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()

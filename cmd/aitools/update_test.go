@@ -423,63 +423,83 @@ func TestUpdateLeavesOutPluginAgentsWithoutManagedRawSkills(t *testing.T) {
 // Raw skills the user chose with install --skills-only stay raw skills: update
 // neither plans nor runs their migration to the plugin, and refreshes them.
 func TestUpdateKeepsSkillsOnlyAgentsOnRawSkills(t *testing.T) {
-	noTelemetryAuth(t)
-	setupTestAgents(t)
-	fakeBinsOnPath(t, "claude")
-	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
-	resetUpdatePluginSeams(t)
+	tests := []struct {
+		name string
+		// edited: Claude Code's copied skill was edited, so it has no skill
+		// files that count as ours, and the user has since installed the
+		// plugin through Claude itself.
+		edited bool
+	}{
+		{
+			name: "unedited copy",
+		},
+		{
+			name:   "edited copy with the plugin installed later",
+			edited: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			noTelemetryAuth(t)
+			setupTestAgents(t)
+			fakeBinsOnPath(t, "claude")
+			t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+			resetUpdatePluginSeams(t)
 
-	var rawUpdateAgents []string
-	origUpdateSkills := updateSkillsFn
-	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
-	updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, targetAgents []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-		if !opts.Check {
-			for _, a := range targetAgents {
-				rawUpdateAgents = append(rawUpdateAgents, a.Name)
+			var rawUpdateAgents []string
+			origUpdateSkills := updateSkillsFn
+			t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
+			updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, targetAgents []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
+				if !opts.Check {
+					for _, a := range targetAgents {
+						rawUpdateAgents = append(rawUpdateAgents, a.Name)
+					}
+				}
+				return &installer.UpdateResult{}, nil
 			}
-		}
-		return &installer.UpdateResult{}, nil
-	}
-	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
-		return nil, nil
-	}
-	updateInstallPluginForAgentFn = func(context.Context, *agents.Agent, string, string) (installer.PluginRecord, error) {
-		require.Fail(t, "must not migrate an agent the user put on raw skills")
-		return installer.PluginRecord{}, nil
-	}
-	updateRecordPluginInstallsFn = func(context.Context, string, map[string]installer.PluginRecord, string) error {
-		require.Fail(t, "must not record plugin installs without migration")
-		return nil
-	}
-	updateCleanupLegacyFn = func(context.Context, *agents.Agent, string) error {
-		require.Fail(t, "must not clean up the raw skills the user chose")
-		return nil
-	}
-	hasManagedRawSkillsForAgentFn = func(_ context.Context, a *agents.Agent, _ string) (bool, error) {
-		return a.Plugin != nil, nil
-	}
+			updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
+				return nil, nil
+			}
+			updateInstallPluginForAgentFn = func(context.Context, *agents.Agent, string, string) (installer.PluginRecord, error) {
+				require.Fail(t, "must not migrate an agent the user put on raw skills")
+				return installer.PluginRecord{}, nil
+			}
+			updateRecordPluginInstallsFn = func(context.Context, string, map[string]installer.PluginRecord, string) error {
+				require.Fail(t, "must not record plugin installs without migration")
+				return nil
+			}
+			updateCleanupLegacyFn = func(context.Context, *agents.Agent, string) error {
+				require.Fail(t, "must not clean up the raw skills the user chose")
+				return nil
+			}
+			hasManagedRawSkillsForAgentFn = func(_ context.Context, a *agents.Agent, _ string) (bool, error) {
+				return a.Plugin != nil && !tc.edited, nil
+			}
+			stubPluginAlreadyInstalled(t, tc.edited)
 
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	dir, err := installer.GlobalSkillsDir(ctx)
-	require.NoError(t, err)
-	require.NoError(t, installer.SaveState(dir, &installer.InstallState{
-		SchemaVersion:    2,
-		Release:          "v0.2.5",
-		Skills:           map[string]string{"databricks": "0.2.5"},
-		SkillsOnlyAgents: []string{agents.NameClaudeCode},
-	}))
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			dir, err := installer.GlobalSkillsDir(ctx)
+			require.NoError(t, err)
+			require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+				SchemaVersion:    2,
+				Release:          "v0.2.5",
+				Skills:           map[string]string{"databricks": "0.2.5"},
+				SkillsOnlyAgents: []string{agents.NameClaudeCode},
+			}))
 
-	check := NewUpdateCmd()
-	check.SetContext(ctx)
-	check.SetArgs([]string{"--scope", "global", "--check"})
-	require.NoError(t, check.Execute())
-	assert.NotContains(t, stderr.String(), "would migrate")
+			check := NewUpdateCmd()
+			check.SetContext(ctx)
+			check.SetArgs([]string{"--scope", "global", "--check"})
+			require.NoError(t, check.Execute())
+			assert.NotContains(t, stderr.String(), "would migrate")
 
-	update := NewUpdateCmd()
-	update.SetContext(ctx)
-	update.SetArgs([]string{"--scope", "global"})
-	require.NoError(t, update.Execute())
-	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCursor}, rawUpdateAgents)
+			update := NewUpdateCmd()
+			update.SetContext(ctx)
+			update.SetArgs([]string{"--scope", "global"})
+			require.NoError(t, update.Execute())
+			assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCursor}, rawUpdateAgents)
+		})
+	}
 }
 
 func TestUpdateNoPruneFlag(t *testing.T) {
