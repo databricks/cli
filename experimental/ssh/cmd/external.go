@@ -9,7 +9,9 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/client"
 	"github.com/databricks/cli/experimental/ssh/internal/keys"
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
 // ExternalServer is an SSH server that something other than `ssh connect` starts, such as the
@@ -27,18 +29,29 @@ type ExternalServer struct {
 	IDE string
 	// Arguments passed through to the ssh client.
 	AdditionalArgs []string
+	// Local directory with the server binaries to upload, as `ssh connect --releases-dir`. Empty
+	// means this version's published release.
+	ReleasesDir string
 }
 
 // PrepareExternalServer checks s and readies everything the server needs to start, before the
-// caller starts it: the connection's secret scope with the client key, and this CLI version's
-// server binaries, which the server runs. Checking first means bad options fail before anything
-// is created or started. It returns the scope, which the caller deletes if it then fails to
-// start the server.
+// caller starts it: this CLI version's server binaries, which the server runs, and the
+// connection's secret scope with the client key. It first runs the checks `ssh connect` makes
+// before it starts any compute (options, serverless port forwarding, the IDE), so a session that
+// can't work fails before anything is created or started. It returns the scope, which the
+// caller deletes with DeleteExternalServerScope if it then fails to start the server.
 //
 //deadcode:allow called by `air ssh`, which comes in the next PR
 func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s ExternalServer) (string, error) {
 	if err := validateExternalServer(w.Config.Profile, s); err != nil {
 		return "", err
+	}
+	if err := client.CheckExternalServerPreconditions(ctx, w, externalServerOptions(w.Config.Profile, s)); err != nil {
+		return "", err
+	}
+	// Uploaded before the scope exists, since it is the step most likely to fail.
+	if err := client.UploadTunnelReleases(ctx, w, build.GetInfo().Version, s.ReleasesDir); err != nil {
+		return "", fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
 	}
 	scope, err := keys.CreateKeysSecretScope(ctx, w, s.ConnectionName, true)
 	if err != nil {
@@ -46,12 +59,28 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 	}
 	_, _, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, clientPrivateKeyName, clientPublicKeyName)
 	if err != nil {
+		DeleteExternalServerScope(ctx, w, scope)
 		return "", fmt.Errorf("failed to create the SSH client key: %w", err)
 	}
-	if err := client.UploadTunnelReleases(ctx, w, build.GetInfo().Version, ""); err != nil {
-		return "", fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
-	}
 	return scope, nil
+}
+
+// DeleteExternalServerScope deletes a scope PrepareExternalServer created, for a server that was
+// then never started. Best effort: the failure that led here is the one to report.
+//
+//deadcode:allow called by `air ssh`, which comes in the next PR
+func DeleteExternalServerScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
+	if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope}); err != nil {
+		log.Warnf(ctx, "Failed to delete secret scope %s: %v", scope, err)
+	}
+}
+
+// IsNotConnected reports whether a ConnectToExternalServer error came before a session was
+// established, so the caller can stop the server it started for nobody.
+//
+//deadcode:allow called by `air ssh`, which comes in the next PR
+func IsNotConnected(err error) bool {
+	return client.IsNotConnected(err)
 }
 
 // ConnectToExternalServer waits for the server prepared by PrepareExternalServer and connects.

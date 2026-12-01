@@ -449,6 +449,11 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// picked up here via the named return.
 	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
 	defer func() {
+		// The caller of an external server started it, so it needs to know whether a session
+		// was ever established, for example to stop a run nobody connected to.
+		if retErr != nil && !outcome.isSuccess && opts.ExternalServerCheck != nil {
+			retErr = notConnectedError{retErr}
+		}
 		outcome.err = retErr
 		// A cancelled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
 		// child and reports *exec.ExitError, which does not wrap context.Canceled, so a step
@@ -1520,6 +1525,35 @@ func usagePolicyMatches(storedPolicy, requestedPolicy string) bool {
 // already running.
 func keepDetachedMatches(stored, requested bool) bool {
 	return !requested || stored
+}
+
+// notConnectedError marks a failure of an external-server connection before the tunnel was up.
+type notConnectedError struct{ error }
+
+func (e notConnectedError) Unwrap() error { return e.error }
+
+// IsNotConnected reports whether err ended an external-server connection before the tunnel was
+// established.
+func IsNotConnected(err error) bool {
+	_, ok := errors.AsType[notConnectedError](err)
+	return ok
+}
+
+// CheckExternalServerPreconditions runs the checks Run makes before it connects that depend on
+// the workspace and this machine, not on the server: serverless port forwarding and the IDE. A
+// caller that starts the server itself runs them first, so it doesn't start a server it can't
+// reach.
+func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
+	if err := checkPortForwardingToServerless(ctx, client); err != nil {
+		return err
+	}
+	if opts.IDE == "" {
+		return nil
+	}
+	if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
+		return err
+	}
+	return vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove)
 }
 
 // waitForExternalServer polls fetch until it returns the server's metadata, for a server this
