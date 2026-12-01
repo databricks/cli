@@ -203,7 +203,12 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	// Parent of the test directories both tasks create. Deleted here once the job is done:
 	// deleting them from the job while FUSE still uploads files fails it with AsyncFlushFailedException.
 	tmpRoot := path.Join("/Users", currentUser.UserName, "acceptance", time.Now().Format("2006-01-02T15-04-05")+"-"+uuid.New().String()[:8])
+	jobFinished := false
 	t.Cleanup(func() {
+		if !jobFinished {
+			t.Logf("Not deleting %s: the job may still be writing to it; the nightly cleanup removes it", tmpRoot)
+			return
+		}
 		err := w.Workspace.Delete(context.WithoutCancel(ctx), workspace.Delete{Path: tmpRoot, Recursive: true})
 		if err != nil && !errors.Is(err, apierr.ErrResourceDoesNotExist) {
 			t.Logf("Failed to delete %s: %v", tmpRoot, err)
@@ -342,6 +347,7 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		}
 		require.NoError(t, err)
 	}
+	jobFinished = true
 
 	t.Logf("Job completed. Status: %s", run.State.ResultState)
 

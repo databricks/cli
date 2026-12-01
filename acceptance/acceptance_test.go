@@ -305,8 +305,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
 	}
 
-	if WorkspaceTmpDir && WorkspaceTmpRoot == "" {
-		t.Fatal("-workspace-tmp-dir requires -workspace-tmp-root")
+	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
+		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
 	}
 
 	if !requirePrerequisites(t) {
