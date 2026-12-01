@@ -353,7 +353,9 @@ func hasAppChanges(entry *PlanEntry) bool {
 func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
 	// Prefix(1) so a nested diff (e.g. config.command) matches its top-level field.
 	if path.Prefix(1).String() == "config" {
-		if remote.ActiveDeployment == nil {
+		// remote is nil when the app was deleted out of band. The planner creates it
+		// then, so there is no drift to skip.
+		if remote != nil && remote.ActiveDeployment == nil {
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
