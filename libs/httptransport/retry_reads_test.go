@@ -57,12 +57,51 @@ func TestRetryReads(t *testing.T) {
 		// marked: the response says that the read was retried until RetryReads gave up.
 		marked bool
 	}{
-		{"GET succeeds on retry", http.MethodGet, nil, []int{500, 200}, 200, []string{"GET", "GET"}, false},
-		{"GET returns the 500 after two retries", http.MethodGet, nil, []int{500, 500, 500}, 500, []string{"GET", "GET", "GET"}, true},
-		{"HEAD succeeds on retry", http.MethodHead, nil, []int{500, 200}, 200, []string{"HEAD", "HEAD"}, false},
-		{"GET not retried after 502", http.MethodGet, nil, []int{502}, 502, []string{"GET"}, false},
-		{"POST not retried", http.MethodPost, strings.NewReader("{}"), []int{500}, 500, []string{"POST"}, false},
-		{"GET with a body not retried", http.MethodGet, strings.NewReader("{}"), []int{500}, 500, []string{"GET"}, false},
+		{
+			name:     "GET succeeds on retry",
+			method:   http.MethodGet,
+			statuses: []int{500, 200},
+			want:     200,
+			requests: []string{"GET", "GET"},
+		},
+		{
+			name:     "GET returns the 500 after two retries",
+			method:   http.MethodGet,
+			statuses: []int{500, 500, 500},
+			want:     500,
+			requests: []string{"GET", "GET", "GET"},
+			marked:   true,
+		},
+		{
+			name:     "HEAD succeeds on retry",
+			method:   http.MethodHead,
+			statuses: []int{500, 200},
+			want:     200,
+			requests: []string{"HEAD", "HEAD"},
+		},
+		{
+			name:     "GET not retried after 502",
+			method:   http.MethodGet,
+			statuses: []int{502},
+			want:     502,
+			requests: []string{"GET"},
+		},
+		{
+			name:     "POST not retried",
+			method:   http.MethodPost,
+			body:     strings.NewReader("{}"),
+			statuses: []int{500},
+			want:     500,
+			requests: []string{"POST"},
+		},
+		{
+			name:     "GET with a body not retried",
+			method:   http.MethodGet,
+			body:     strings.NewReader("{}"),
+			statuses: []int{500},
+			want:     500,
+			requests: []string{"GET"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
