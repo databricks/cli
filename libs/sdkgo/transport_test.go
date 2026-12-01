@@ -158,9 +158,10 @@ func TestOptionsSendClassicHeaders(t *testing.T) {
 	assert.Contains(t, modularUA, "sdk-go-core/")
 	assert.Contains(t, modularUA, "sdk-go-files/")
 
-	// The traceparent is random for each request.
-	assert.NotEmpty(t, classicHeader.Get("Traceparent"))
-	assert.NotEmpty(t, modularHeader.Get("Traceparent"))
+	// The traceparent is a random W3C trace context for each request.
+	traceparent := `^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`
+	assert.Regexp(t, traceparent, classicHeader.Get("Traceparent"))
+	assert.Regexp(t, traceparent, modularHeader.Get("Traceparent"))
 	for _, h := range []http.Header{classicHeader, modularHeader} {
 		h.Del("User-Agent")
 		h.Del("Traceparent")
@@ -324,4 +325,49 @@ func TestOptionsSendBodyOfGet(t *testing.T) {
 	require.Len(t, requests, 1)
 	assert.JSONEq(t, `{"path": "/a"}`, string(requests[0].body))
 	assert.Equal(t, "Bearer test-token", requests[0].header.Get("Authorization"))
+}
+
+// deadlineTransport records whether the context of each request at createPath has a deadline.
+type deadlineTransport struct {
+	mu        sync.Mutex
+	deadlines []bool
+}
+
+func (t *deadlineTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Path == createPath {
+		_, ok := req.Context().Deadline()
+		t.mu.Lock()
+		t.deadlines = append(t.deadlines, ok)
+		t.mu.Unlock()
+	}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestOptionsSetNoCallDeadline(t *testing.T) {
+	server := newTestServer(t)
+	recorder := &deadlineTransport{}
+	w, c := clients(t, server, &databricks.Config{HTTPTransport: recorder})
+
+	server.record(func() { require.NoError(t, createClassic(t.Context(), w)) }, created)
+	server.record(func() { require.NoError(t, createModular(t.Context(), c)) }, created)
+
+	// The classic client bounds attempts and the retry window but not a call, and sdk-go's
+	// 5-minute call deadline would show here.
+	assert.Equal(t, []bool{false, false}, recorder.deadlines)
+}
+
+func TestOptionsMaskAuthorizationInDebugHeaders(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{DebugHeaders: true})
+
+	classicCtx, classicLogs := captureLogs(t.Context())
+	server.record(func() { require.NoError(t, createClassic(classicCtx, w)) }, created)
+	modularCtx, modularLogs := captureLogs(t.Context())
+	server.record(func() { require.NoError(t, createModular(modularCtx, c)) }, created)
+
+	// The classic log shows the token, which the modular path masks.
+	assert.Contains(t, classicLogs.String(), "> * Authorization: Bearer test-token")
+	assert.Contains(t, modularLogs.String(), "> * Authorization: REDACTED")
+	assert.NotContains(t, modularLogs.String(), "test-token")
+	assert.Contains(t, modularLogs.String(), "> * X-Databricks-Workspace-Id: 1234")
 }

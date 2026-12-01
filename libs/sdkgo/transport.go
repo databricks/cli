@@ -5,18 +5,22 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	"github.com/databricks/databricks-sdk-go/logger"
 	"github.com/databricks/databricks-sdk-go/version"
 )
 
@@ -42,7 +46,12 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 	}
 	clientCfg.Transport = sendTransport{base: base}
 	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
-	return &http.Client{Transport: transport{api: httpclient.NewApiClient(clientCfg), base: base, host: host}}, nil
+	return &http.Client{Transport: transport{
+		api:               httpclient.NewApiClient(clientCfg),
+		base:              base,
+		host:              host,
+		maskAuthorization: cfg.DebugHeaders,
+	}}, nil
 }
 
 // newDefaultTransport returns a transport with the settings of the classic client's default
@@ -106,6 +115,10 @@ type transport struct {
 
 	// host is the config's host, the only one the classic client sends requests to.
 	host *url.URL
+
+	// maskAuthorization reports whether the debug log shows request headers, whose
+	// credentials the classic client logs unmasked.
+	maskAuthorization bool
 }
 
 func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -120,7 +133,11 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = t.api.Do(context.WithValue(req.Context(), exchangeKey{}, ex), req.Method, req.URL.String(), opts...)
+	ctx := context.WithValue(req.Context(), exchangeKey{}, ex)
+	if t.maskAuthorization {
+		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
+	}
+	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
 	if ex.stream != nil && !ex.sent {
@@ -253,4 +270,20 @@ func userAgent(classic, modular string) string {
 		return classic
 	}
 	return strings.Join(slices.Replace(segments, i, i+1, sdk...), " ")
+}
+
+// authorizationLine matches a request header line of the classic debug log that holds
+// credentials, the headers the classic log masks when it masks any.
+var authorizationLine = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?mi)^(> \* (?:Authorization|X-Databricks-Azure-Sp-Management-Token|X-Databricks-Gcp-Sa-Access-Token): ).*$`)
+})
+
+// maskingLogger is a classic SDK logger that masks the credentials in the request headers
+// of the debug log, which the classic client logs unmasked when it logs headers.
+type maskingLogger struct {
+	logger.Logger
+}
+
+func (l maskingLogger) Debugf(ctx context.Context, format string, v ...any) {
+	l.Logger.Debugf(ctx, "%s", authorizationLine().ReplaceAllString(fmt.Sprintf(format, v...), "${1}REDACTED"))
 }
