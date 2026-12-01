@@ -471,7 +471,7 @@ func TestAutoInstallFinishesAMixedInstallRefusedTheSkills(t *testing.T) {
 	assert.Empty(t, installState.Skills)
 	digest, err := installStateDigest(installState)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Installing: true, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Installing: true, InstallingPlugins: true, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
 	assert.NoFileExists(t, filepath.Join(handPlaced, "SKILL.md"))
 	assert.Equal(t, 1, pluginInstalls)
 
@@ -479,7 +479,7 @@ func TestAutoInstallFinishesAMixedInstallRefusedTheSkills(t *testing.T) {
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
 	outcomes, state = runAutoInstallAt(t, 0)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeKept}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", Installing: true, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", Installing: true, InstallingPlugins: true, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
 	assert.Equal(t, 1, pluginInstalls)
 
 	require.NoError(t, os.RemoveAll(handPlaced))
@@ -645,14 +645,15 @@ func TestAutoInstallAfterAYesStopsWhenInterrupted(t *testing.T) {
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.NotContains(t, stderr.String(), notInstalledAfterYes)
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, InstallingPlugins: true, ID: "treatment-machine"}, state)
 }
 
 // Ctrl+C during the plugin install, after Cursor got its skills, still leaves
-// the install unfinished: the version is not settled, so a later run gives
-// Claude Code its plugin.
+// the install unfinished: the version is not settled, so a later run, one
+// without the question, gives Claude Code its plugin, without a time limit and
+// without skill files.
 func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
-	_, pluginInstalls := claudeAndCursorHome(t)
+	home, pluginInstalls := claudeAndCursorHome(t)
 	origNotify := notifyInterrupt
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	var interrupt context.CancelFunc
@@ -682,6 +683,17 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
 	assert.Equal(t, 1, state.Attempts)
 	assert.True(t, state.Installing)
+	assert.True(t, state.InstallingPlugins)
+
+	notifyInterrupt = origNotify
+	installPluginForAgentFn = installPlugin
+	outcomes, state = runAutoInstallAt(t, 5*time.Minute)
+
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	assert.Equal(t, 2, *pluginInstalls)
+	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
+	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Consented: true, ID: "treatment-machine"}, state)
 }
 
 // On Unix a signal caught while the agent CLI runs ends the CLI before the
@@ -699,7 +711,8 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 		require.NoError(t, err)
 		require.True(t, killed.Installing)
 		require.NotEmpty(t, killed.InstallStateDigest)
-		next, err = planTools(ctx, killed, true)
+		// A later run has no yes at login.
+		next, err = planTools(ctx, killed, false)
 		require.NoError(t, err)
 		return installPlugin(ctx, a, scope, ref)
 	}
@@ -709,11 +722,12 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.True(t, next.fresh())
-	var planned []string
+	assert.True(t, next.plugins)
+	deliveries := map[string]delivery{}
 	for _, it := range next.plan {
-		planned = append(planned, it.agent.Name)
+		deliveries[it.agent.Name] = it.delivery
 	}
-	assert.Contains(t, planned, agents.NameClaudeCode)
+	assert.Equal(t, deliveryPlugin, deliveries[agents.NameClaudeCode])
 }
 
 // runAutoInstallAt runs the hook at autoInstallTestNow plus elapsed and returns

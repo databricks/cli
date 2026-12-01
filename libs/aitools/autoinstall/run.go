@@ -114,6 +114,7 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 	s.Attempts = attempts
 	if attempts == 0 {
 		s.Installing = false
+		s.InstallingPlugins = false
 		s.InstallStateDigest = ""
 		s.LastAttempt = time.Time{}
 	} else {
@@ -125,20 +126,25 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 }
 
 // RecordUnfinished settles version as Record does with attempts 0, but keeps
-// State.Installing and State.InstallStateDigest: the first install was
-// refused the skills, so an agent did not get its tools, and a later version
-// finishes the install.
+// State.Installing, State.InstallingPlugins and State.InstallStateDigest: the
+// first install was refused the skills, so an agent did not get its tools, and
+// a later version finishes the install.
 func RecordUnfinished(ctx context.Context, version, id string) error {
 	return updateState(ctx, func(s *State) {
-		installing, digest := s.Installing, s.InstallStateDigest
+		installing, plugins, digest := s.Installing, s.InstallingPlugins, s.InstallStateDigest
 		record(s, version, 0, id, time.Time{})
-		s.Installing, s.InstallStateDigest = installing, digest
+		s.Installing, s.InstallingPlugins, s.InstallStateDigest = installing, plugins, digest
 	})
 }
 
-// MarkInstalling sets State.Installing before a first install starts.
-func MarkInstalling(ctx context.Context) error {
-	return updateState(ctx, func(s *State) { s.Installing = true })
+// MarkInstalling sets State.Installing before a first install starts, and
+// State.InstallingPlugins to plugins: whether the install gives an agent that
+// has a plugin the plugin.
+func MarkInstalling(ctx context.Context, plugins bool) error {
+	return updateState(ctx, func(s *State) {
+		s.Installing = true
+		s.InstallingPlugins = plugins
+	})
 }
 
 // SaveInstallStateDigest sets State.InstallStateDigest before a first install

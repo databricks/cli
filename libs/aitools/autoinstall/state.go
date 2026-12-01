@@ -72,6 +72,12 @@ type State struct {
 	// uses it to finish the install instead of leaving the skills alone.
 	Installing bool `json:"installing,omitempty"`
 
+	// InstallingPlugins is set with Installing when the first install is the
+	// one after a yes at login, which gives an agent that has a plugin the
+	// plugin. A later run that finishes the install then gives it the plugin
+	// too, instead of skill files. It is cleared with Installing.
+	InstallingPlugins bool `json:"installing_plugins,omitempty"`
+
 	// InstallStateDigest is the digest of the install state that an
 	// unfinished first install saved (one that failed only for some agents,
 	// or that installed the plugins and was refused the skills).

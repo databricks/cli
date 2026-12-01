@@ -38,7 +38,8 @@ import (
 // (see planTools): one plugin install alone takes longer than this. One that
 // runs out of time counts as a failed attempt and is retried on a later run.
 // The install after a yes at login has no such bound: the user asked for it
-// and watches it.
+// and watches it. Nor has a later run that finishes that install, which gives
+// the plugins it did not get.
 const installTimeout = 10 * time.Second
 
 // gateTimeout bounds the gate lookup, one compatibility manifest fetch. Every
@@ -108,12 +109,13 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 // After a yes at login (see AskAtLogin) the run installs as `databricks
 // aitools install --scope=global` does: with the plugins, without a time
 // limit, and showing what it does on stderr. A run that installs nothing then
-// says so on stderr. Every other run stays within installTimeout and runs no
-// agent CLI.
+// says so on stderr. A later run that finishes that install, when it did not
+// finish, also installs the plugins without a time limit, but quietly. Every
+// other run stays within installTimeout and runs no agent CLI.
 //
 // It returns the signal that stopped it, if one did: Ctrl+C, a request to
-// terminate or the terminal closing during the gate lookup or during the
-// install after a yes at login. It records what it must first. It also
+// terminate or the terminal closing during the gate lookup or during an
+// install with the plugins. It records what it must first. It also
 // returns the Ctrl+C that ended the question of the command (see AskAtLogin),
 // and then does nothing else. The root command then ends the CLI by the
 // signal, so that the shell stops the script, loop or command list that ran
@@ -341,16 +343,25 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 	if err == nil && tools.fresh() {
 		// Skills an unfinished install leaves have no install state; the
 		// marker tells a later run that they are its own.
-		err = autoinstall.MarkInstalling(ctx)
+		err = autoinstall.MarkInstalling(ctx, tools.plugins)
 	}
 	var result installResult
 	var sig os.Signal
 	if err == nil {
-		if r.afterYes {
+		if r.afterYes || tools.plugins {
+			// The install after a yes at login, or a later run that finishes
+			// it with the plugins: an agent CLI runs, which takes longer than
+			// installTimeout, so the install has no time limit. Only the run
+			// after the yes shows what it does.
+			//
 			// Ctrl+C, a request to terminate or the terminal closing stops the
 			// install. The attempt is counted, so a later run retries it, and
 			// the signal is returned for the CLI to end by.
-			sigCtx, stop := notifyInterrupt(ctx, process.InterruptSignals()...)
+			ictx := qctx
+			if r.afterYes {
+				ictx = ctx
+			}
+			sigCtx, stop := notifyInterrupt(ictx, process.InterruptSignals()...)
 			result, err = tools.install(sigCtx)
 			sig = stop()
 			if sig != nil && err == nil {
@@ -582,8 +593,8 @@ type toolsPlan struct {
 	globalDir string
 	existing  *installer.InstallState
 	plan      []agentPlanItem
-	// plugins is set for the install after a yes at login, which shows what
-	// it does (see planTools).
+	// plugins is set for the install after a yes at login, and for a later
+	// run that finishes it (see planTools).
 	plugins bool
 	// skip, when set, is the outcome of a plan that changes nothing, and
 	// skipWhy says why.
@@ -601,8 +612,8 @@ func (t toolsPlan) fresh() bool {
 //
 // With plugins, the first install is what `databricks aitools install
 // --scope=global` runs without prompts: an agent that has a plugin gets it
-// through its own CLI. That is the install after a yes at login, which has no
-// time limit. Without plugins it is what `databricks aitools install
+// through its own CLI. That is the install after a yes at login, and a later
+// run that finishes it, which have no time limit. Without plugins it is what `databricks aitools install
 // --scope=global --skills-only` runs, except that it does not record the
 // choice of skill files over the plugin: an agent that has the plugin keeps it
 // and gets no skill files next to it, and every other agent gets skill files.
@@ -619,8 +630,11 @@ func (t toolsPlan) fresh() bool {
 // first install, even when it saved install state, as long as nothing else
 // rewrote that state since (see autoinstall.State.InstallStateDigest): update
 // reinstalls only the skills whose version changed, so it would never give the
-// skills to an agent that did not get them. Planning reads only local state;
-// prior is the auto-install state.
+// skills to an agent that did not get them. Such an install is planned with
+// plugins when it was the install after a yes (see
+// autoinstall.State.InstallingPlugins), so that an agent with a plugin gets
+// the plugin it would have got, not skill files. Planning reads only local
+// state; prior is the auto-install state.
 func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (toolsPlan, error) {
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
@@ -639,6 +653,9 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 			return toolsPlan{}, err
 		}
 		unfinished = digest == prior.InstallStateDigest
+	}
+	if unfinished && prior.InstallingPlugins {
+		plugins = true
 	}
 	if existing != nil && !unfinished {
 		return toolsPlan{globalDir: globalDir, existing: existing}, nil

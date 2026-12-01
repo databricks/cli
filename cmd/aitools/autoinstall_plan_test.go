@@ -46,8 +46,8 @@ func planDeliveries(plan []agentPlanItem) []delivery {
 	return deliveries
 }
 
-// Only the install after a yes at login runs agent CLIs. Every other first
-// install gives skill files to an agent that has no plugin, and leaves an
+// Only the install after a yes at login, and a later run that finishes it,
+// run agent CLIs. Every other first install gives skill files to an agent that has no plugin, and leaves an
 // agent alone that has one.
 func TestPlanToolsInstallsPluginsOnlyAfterAYes(t *testing.T) {
 	autoInstallHome(t)
