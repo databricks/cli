@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -876,6 +877,10 @@ func underlyingConfigStruct(t reflect.Type) reflect.Type {
 	return nil
 }
 
+func fieldUsesComputeOptions(path string) bool {
+	return path == "config.compute" || path == "config.compute.accelerator_type" || path == "config.compute.num_accelerators"
+}
+
 // renderConfigField writes a resolved field's documentation. An object lists its
 // immediate children; a leaf gets its type, required-ness, and description.
 func renderConfigField(w io.Writer, f configField, computeOptions []computeOption) {
@@ -883,17 +888,29 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
 	}
-	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type") && computeOptions != nil {
-		fmt.Fprintln(w, "\n  Supported accelerator types:")
+	showDocs := true
+	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
+		showDocs = len(computeOptions) == 0
+		heading := "Supported accelerator types:"
+		if f.path == "config.compute.num_accelerators" {
+			heading = "Supported num_accelerators by accelerator type:"
+		}
+		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
 			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
-			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, formatPerNodeAcceleratorCount(option), launchStageBadge(option.LaunchStage))
+			description := formatPerNodeAcceleratorCount(option)
+			if f.path == "config.compute.num_accelerators" {
+				var needsDocs bool
+				description, needsDocs = formatSupportedAcceleratorCounts(option)
+				showDocs = showDocs || needsDocs
+			}
+			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, description, launchStageBadge(option.LaunchStage))
 		}
 	}
 
-	if f.docs != "" {
+	if showDocs && f.docs != "" {
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
 			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
@@ -1047,6 +1064,20 @@ func formatPerNodeAcceleratorCount(option computeOption) string {
 		unit = "accelerator"
 	}
 	return fmt.Sprintf("%d %s per node", *count, unit)
+}
+
+func formatSupportedAcceleratorCounts(option computeOption) (description string, needsDocs bool) {
+	if option.PerNodeAcceleratorCount == nil || *option.PerNodeAcceleratorCount <= 0 || option.MultiNodeSupported == nil {
+		return "see Docs below", true
+	}
+	count := int64(*option.PerNodeAcceleratorCount)
+	if !*option.MultiNodeSupported {
+		return strconv.FormatInt(count, 10), false
+	}
+	if count == 1 {
+		return "positive integers (1, 2, 3, ...)", false
+	}
+	return fmt.Sprintf("multiples of %d (%d, %d, %d, ...)", count, count, 2*count, 3*count), false
 }
 
 func launchStageBadge(stage string) string {

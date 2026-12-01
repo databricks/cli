@@ -55,9 +55,20 @@ func TestBundledSourceFromFixture(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "# Guide\n\nRead this for details.\n", lf(string(data)))
 
+	size, err := src.(FileSizer).FileSize(t.Context(), "alpha", "references/guide.md")
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(data)), size)
+
 	_, err = src.ReadFile(t.Context(), "alpha", "missing.md")
 	assert.ErrorIs(t, err, ErrUnknownFile)
 
 	_, err = src.ReadFile(t.Context(), "gamma", "SKILL.md")
 	assert.ErrorIs(t, err, ErrUnknownSkill)
+}
+
+func TestBundledSourceFileSizeEmptySnapshot(t *testing.T) {
+	t.Parallel()
+	src := newBundledSource(fstest.MapFS{"manifest.json": {Data: []byte(`{"skills": {}}`)}})
+	_, err := src.(FileSizer).FileSize(t.Context(), "alpha", "SKILL.md")
+	assert.ErrorIs(t, err, ErrSourceUnreachable)
 }

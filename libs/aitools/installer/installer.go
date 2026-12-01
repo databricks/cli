@@ -73,10 +73,44 @@ func DisplaySkillsVersion(ref string) string {
 	return strings.TrimPrefix(ref, "v")
 }
 
-// GetSkillsRef returns the skills ref to install from and whether it was
-// explicitly pinned. See skills.GetSkillsRef.
-func GetSkillsRef(ctx context.Context) (ref string, explicit bool, err error) {
-	return skills.GetSkillsRef(ctx)
+// Release is the skills release a command works with. See skills.Release.
+type Release = skills.Release
+
+// ResolveRelease returns the skills release to install from. See
+// skills.ResolveRelease.
+func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool) (Release, error) {
+	return skills.ResolveRelease(ctx, installedRef, allowFallback)
+}
+
+// ResolveInstalledRelease is ResolveRelease, with fallback, against the newest
+// release installed in the given scopes. Commands that report on or record a
+// release use it, so they agree with what install and update install: a
+// compatibility pin older than the installed release keeps the installed one.
+// A scope whose state cannot be read counts as having nothing installed.
+func ResolveInstalledRelease(ctx context.Context, scopes ...string) (Release, error) {
+	installed := ""
+	for _, scope := range scopes {
+		dir, err := skillsDir(ctx, scope)
+		if err != nil {
+			continue
+		}
+		state, err := LoadState(dir)
+		if err != nil {
+			log.Debugf(ctx, "could not read the %s install state: %v", scope, err)
+			continue
+		}
+		ref, _ := installedSkillsRelease(state)
+		installed = clicompat.NewestRelease(installed, ref)
+	}
+	return skills.ResolveRelease(ctx, installed, true)
+}
+
+// WarnLookupFallback tells the user when a command works with the fallback
+// release because the latest one could not be resolved.
+func WarnLookupFallback(ctx context.Context, rel Release) {
+	if rel.LookupErr != nil {
+		log.Warnf(ctx, "Could not resolve the latest skills release (%v); using %s", rel.LookupErr, DisplaySkillsVersion(rel.Ref))
+	}
 }
 
 // GetSkillsBaseURL returns the manifest and skill fetch base URL.
@@ -265,17 +299,18 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 
 	installedRef, allowFallback := installedSkillsRelease(state)
 	allowFallback = allowFallback && !legacyInstall
-	ref, explicit, err := skills.ResolveSkillsRef(ctx, allowFallback)
+	rel, err := skills.ResolveRelease(ctx, installedRef, allowFallback)
 	if err != nil {
 		return err
 	}
-	cmdio.LogProgress(ctx, "Using skills version "+DisplaySkillsVersion(ref))
+	WarnLookupFallback(ctx, rel)
+	cmdio.LogProgress(ctx, "Using skills version "+DisplaySkillsVersion(rel.Ref))
 	cmdio.LogProgress(ctx, "Fetching skills manifest...")
-	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, ref, allowFallback && !explicit)
+	manifest, ref, err := FetchSkillsManifestWithFallback(ctx, src, rel.Ref, allowFallback && !rel.Pinned)
 	if err != nil {
 		return err
 	}
-	if err := checkSkillsDowngrade(installedRef, ref, explicit); err != nil {
+	if err := checkSkillsDowngrade(installedRef, ref, rel.Pinned); err != nil {
 		return err
 	}
 

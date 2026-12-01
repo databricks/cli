@@ -349,9 +349,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
-			addPaths, written := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, destinations)
-			if !written {
-				leaveUnapplied(ctx, configChange, fullPath, "the file does not write it where it is defined")
+			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason != "" {
+				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
 				if isRename {
 					skipped++
@@ -474,9 +474,10 @@ func leaveUnapplied(ctx context.Context, change *ConfigChangeDesc, fullPath, rea
 // merged config can locate a key the file does not write at that path, e.g. one
 // inherited through a merge key ('<<: *anchor'), which an edit cannot reach. Such a
 // replaced key can still be added next to the merge key: addPaths holds where, per
-// destination. Anything else unwritten makes written false. renameKey is the key field
-// a rename rewrites, empty for any other change.
-func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, operation OperationType, renameKey string, destinations []routeDestination) (addPaths []string, written bool) {
+// destination. Anything else unwritten, or an add that would change more than what it
+// adds, returns why the change is skipped instead. renameKey is the key field a rename
+// rewrites, empty for any other change. resourceFile is where an unrouted new key is added.
+func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, operation OperationType, renameKey, resourceFile string, destinations []routeDestination) (addPaths []string, skipReason string) {
 	addPaths = make([]string, len(destinations))
 	for i, destination := range destinations {
 		block := destination.block
@@ -492,6 +493,17 @@ func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, 
 		case !isDefinedInConfig && operation == OperationAdd && !addressesKey && block != nil:
 			// A new element goes into its sequence, which the block has to write.
 			file = block.file
+		case !isDefinedInConfig && addressesKey && operation != OperationRemove:
+			// A new key is added, also for a replace of a field the file does not declare.
+			file = resourceFile
+			if block != nil {
+				file = block.file
+			}
+			writePath, altWritePath := writeAddress(blocks, block, target, path)
+			if reason := docs.addSkipReason(file, writePath, altWritePath); reason != "" {
+				return nil, reason
+			}
+			continue
 		default:
 			continue
 		}
@@ -500,6 +512,10 @@ func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, 
 			path = path.Parent()
 		}
 		writePath, altWritePath := writeAddress(blocks, block, target, path)
+		if !isDefinedInConfig && !addressesKey && docs.aliased(file, writePath) {
+			// A new element would show up wherever an alias shares its sequence.
+			return nil, "the list it would be added to is shared through a YAML anchor"
+		}
 		// The target override wins the target merge, so a top-level key it also supplies
 		// would not take effect.
 		shadowed := addressesKey && operation == OperationReplace && (block == nil || !block.override) &&
@@ -519,10 +535,10 @@ func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, 
 		case addressesKey && operation == OperationReplace && parentPath != "":
 			addPaths[i] = parentPath
 		default:
-			return nil, false
+			return nil, "the file does not write it where it is defined"
 		}
 	}
-	return addPaths, true
+	return addPaths, ""
 }
 
 // translateWorkspacePaths recursively converts absolute workspace paths to relative

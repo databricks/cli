@@ -56,6 +56,10 @@ type TestConfig struct {
 	// This also sets -tail when -v is passed. It does not enable the cloud run on its own.
 	CloudSlow *bool
 
+	// If false, skip this test when Litebox serves DMS and the workspace API.
+	// Unlike Cloud, an unset value means the test runs.
+	Litebox *bool
+
 	// If set, current user will be set to a service principal-like UUID instead of email (default is false)
 	IsServicePrincipal *bool
 
@@ -159,8 +163,8 @@ type TestConfig struct {
 	// On CI, we want to increase timeout, to account for slower environment
 	TimeoutCIMultiplier float64
 
-	// If true, run this test when running on DBR / workspace file system.
-	// Tests must explicitly opt-in to run on DBR.
+	// Whether this test runs on DBR (-workspace-tmp-dir). Cloud runs on DBR are opt-in
+	// (true); local runs on DBR are opt-out (false).
 	RunsOnDbr *bool
 }
 

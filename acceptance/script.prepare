@@ -199,3 +199,15 @@ readplanarg() {
 unset_ci_env() {
     unset CI GITHUB_ACTIONS GITLAB_CI JENKINS_URL TF_BUILD CIRCLECI TRAVIS BITBUCKET_BUILD_NUMBER PROJECT_ID CODEBUILD_BUILD_ARN TFC_RUN_ID
 }
+
+# require_uc_warehouse skips a cloud run unless the workspace has Unity Catalog
+# and a SQL warehouse, and points the CLI at that warehouse. Tests that run SQL
+# on cloud call it: the shared classic warehouses of the non-UC workspaces are
+# unreliable to start, and CloudEnvs cannot tell azure-prod-ucws from azure-prod.
+require_uc_warehouse() {
+    if [ -n "${CLOUD_ENV:-}" ] && { [ -z "${TEST_METASTORE_ID:-}" ] || [ -z "${TEST_DEFAULT_WAREHOUSE_ID:-}" ]; }; then
+        echo "SKIP_TEST: needs a Unity Catalog workspace with a warehouse (TEST_METASTORE_ID, TEST_DEFAULT_WAREHOUSE_ID)"
+        exit 0
+    fi
+    export DATABRICKS_WAREHOUSE_ID=$TEST_DEFAULT_WAREHOUSE_ID
+}

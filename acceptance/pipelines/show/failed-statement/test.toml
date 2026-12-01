@@ -1,1 +1,4 @@
-Env.DATABRICKS_WAREHOUSE_ID = "wh-test"
+# Whether the real API accepts the synchronous Execute request of pipelines show,
+# and how it reports a missing table, are backend facts: run on every cloud.
+Cloud = true
+RecordRequests = true

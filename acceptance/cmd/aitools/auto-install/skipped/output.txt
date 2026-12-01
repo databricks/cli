@@ -28,6 +28,7 @@ Automatic installation of Databricks AI tools is disabled.
 >>> [CLI] jobs list
 
 >>> print_telemetry
+{"command":"aitools_auto-install_disable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_DISABLE","answer":"OPTED_OUT","previous":"UNKNOWN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT","holdout_arm":"TREATMENT","interactive":false}}
 
 >>> cursor_skills
@@ -41,6 +42,7 @@ Automatic installation of Databricks AI tools is enabled.
 >>> DATABRICKS_AITOOLS_AUTO_INSTALL=false [CLI] jobs list
 
 >>> print_telemetry
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"OPTED_OUT"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_OPTOUT","holdout_arm":"TREATMENT","interactive":false}}
 
 >>> auto_install_state
@@ -102,6 +104,7 @@ Automatic installation of Databricks AI tools is enabled.
 >>> [CLI] jobs list
 
 >>> print_telemetry
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
 {"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"SKIPPED_HOLDOUT","holdout_arm":"HOLDOUT","interactive":false}}
 
 >>> cursor_skills
@@ -115,3 +118,4 @@ Automatic installation of Databricks AI tools is enabled.
 >>> [CLI] jobs list
 
 >>> print_telemetry
+{"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
