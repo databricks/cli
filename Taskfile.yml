@@ -12,8 +12,8 @@ vars:
   TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
-  # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
-  # tasks that don't reference it pay nothing. testdata/ dirs are covered by
+  # computed by grepping `//go:embed` directives. Task evaluates it at startup for
+  # every task, so running any task needs a git checkout. testdata/ dirs are covered by
   # a separate static `**/testdata/**` glob, not this script.
   # Limitation: git grep only scans tracked files; new //go:embed directives in
   # untracked files are missed until the file is staged or committed.
@@ -354,17 +354,6 @@ tasks:
   # The root binary only imports bundle/, cmd/, experimental/, internal/, libs/,
   # so changes to test-only trees (acceptance/, integration/), separate modules
   # (tools/), and _test.go files don't affect the build.
-  build-yamlfmt:
-    desc: Build the yamlfmt binary used by acceptance tests
-    dir: tools
-    sources:
-      - go.mod
-      - go.sum
-    generates:
-      - yamlfmt{{.EXE_EXT}}
-    cmds:
-      - go build -o yamlfmt{{.EXE_EXT}} github.com/google/yamlfmt/cmd/yamlfmt
-
   build:
     desc: Build the CLI binary
     deps: ['tidy-root']
