@@ -157,6 +157,10 @@ type keyringStore struct {
 	// retryDelay is Lookup's first wait before it reads an incomplete split
 	// token again, splitLookupDelay if zero. It doubles on each attempt.
 	retryDelay time.Duration
+
+	// recheckDeletes makes Delete read the items of a split token back and
+	// delete again the ones that came back. Only Windows needs it.
+	recheckDeletes bool
 }
 
 // NewKeyringStore returns a Store backed by the OS-native secure store (via
@@ -166,6 +170,7 @@ func NewKeyringStore() Store {
 		backend:        zalandoBackend{},
 		timeout:        defaultKeyringTimeout,
 		keyringSvcName: keyringServiceName,
+		recheckDeletes: runtime.GOOS == "windows",
 	}
 }
 
@@ -277,12 +282,28 @@ func (k *keyringStore) putSplit(key string, fields entryFields) error {
 	return nil
 }
 
-// deleteAttempts is how many times Delete removes the items of a split token
-// that are still present after it removed them.
-const deleteAttempts = 3
+// restoredDeleteRounds is how many times Delete deletes again the items of a
+// split token that came back. If they are back after that, it fails.
+const restoredDeleteRounds = 2
+
+// deletedItem is an item that Delete removed, with the secret it held.
+type deletedItem struct {
+	account string
+	secret  string
+}
 
 // Delete implements the Store interface. Removing a missing entry is a no-op.
 func (k *keyringStore) Delete(key string) error {
+	var deleted []deletedItem
+	if k.recheckDeletes {
+		secret, err := k.get(key)
+		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return err
+		}
+		if err == nil {
+			deleted = append(deleted, deletedItem{key, secret})
+		}
+	}
 	err := k.remove(key)
 	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return err
@@ -293,70 +314,72 @@ func (k *keyringStore) Delete(key string) error {
 	// fails part way leaves parts that the next one still finds.
 	n := 0
 	for ; ; n++ {
-		_, err := k.get(accessTokenPartKey(key, n))
+		part, err := k.get(accessTokenPartKey(key, n))
 		if errors.Is(err, keyring.ErrNotFound) {
 			break
 		}
 		if err != nil {
 			return err
 		}
+		deleted = append(deleted, deletedItem{accessTokenPartKey(key, n), part})
 	}
-	if n == 0 {
-		return nil
-	}
-	accounts := []string{key}
 	for i := n - 1; i >= 0; i-- {
-		accounts = append(accounts, accessTokenPartKey(key, i))
-	}
-	if err := k.removeAll(accounts[1:]); err != nil {
-		return err
-	}
-
-	// Windows Credential Manager can bring back an item that a Delete call
-	// already removed when the next item is deleted. It happened about once
-	// in a thousand deletes on CI runners, and the item stayed. A logout
-	// would then keep the refresh token or leave a part that later Deletes
-	// do not find, so the items are checked and removed again.
-	for attempt := 1; ; attempt++ {
-		left, err := k.present(accounts)
-		if err != nil || len(left) == 0 {
-			return err
-		}
-		if attempt == deleteAttempts {
-			return fmt.Errorf("keyring still holds %s after %d deletes", strings.Join(left, ", "), deleteAttempts)
-		}
-		if err := k.removeAll(left); err != nil {
-			return err
-		}
-	}
-}
-
-// removeAll deletes the items under accounts in order. Missing items are
-// skipped.
-func (k *keyringStore) removeAll(accounts []string) error {
-	for _, account := range accounts {
-		err := k.remove(account)
+		err := k.remove(accessTokenPartKey(key, i))
 		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			return err
 		}
 	}
-	return nil
+	if !k.recheckDeletes || n == 0 {
+		return nil
+	}
+	return k.removeRestored(deleted)
 }
 
-// present returns which of accounts the keyring holds.
-func (k *keyringStore) present(accounts []string) ([]string, error) {
-	var left []string
-	for _, account := range accounts {
-		_, err := k.get(account)
+// removeRestored deletes again the items of a split token that came back
+// after Delete removed them. Windows Credential Manager sometimes brings back
+// the item deleted before when the next one is deleted, and the item stays:
+// on CI runners about once in a thousand deletes. A logout would then keep
+// the refresh token, or a part that later Deletes do not find.
+//
+// An item that holds another secret than the one deleted was written by
+// another login or refresh in the meantime, and stays. The check is best
+// effort: a read error leaves the items as they are, because every delete
+// already succeeded.
+func (k *keyringStore) removeRestored(deleted []deletedItem) error {
+	for round := 0; ; round++ {
+		restored, checked := k.restored(deleted)
+		if !checked || len(restored) == 0 {
+			return nil
+		}
+		if round == restoredDeleteRounds {
+			return fmt.Errorf("keyring still holds %s after deleting it", strings.Join(restored, ", "))
+		}
+		for _, account := range restored {
+			err := k.remove(account)
+			if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+				return err
+			}
+		}
+	}
+}
+
+// restored returns which of the deleted items hold their secret again. It
+// reports false if a read failed.
+func (k *keyringStore) restored(deleted []deletedItem) ([]string, bool) {
+	var restored []string
+	for _, d := range deleted {
+		secret, err := k.get(d.account)
 		if errors.Is(err, keyring.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, false
 		}
-		left = append(left, account)
+		if secret == d.secret {
+			restored = append(restored, d.account)
+		}
 	}
-	return left, nil
+	return restored, true
 }
 
 // Lookup implements the Store interface, returning ErrNotFound on a miss.

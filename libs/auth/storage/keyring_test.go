@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,7 +139,8 @@ func newTestStoreWithTimeout(backend keyringBackend, timeout time.Duration) *key
 		timeout:        timeout,
 		keyringSvcName: "databricks-cli",
 		// Tests make their own concurrent writes, so Lookup need not wait.
-		retryDelay: time.Nanosecond,
+		retryDelay:     time.Nanosecond,
+		recheckDeletes: runtime.GOOS == "windows",
 	}
 }
 
@@ -929,13 +931,21 @@ func restoreOnNextDelete(backend *fakeBackend, times int) {
 	}
 }
 
+// newRecheckingTestStore returns a store that rechecks deletes as on
+// Windows, on a fake backend that holds a split token under my-profile.
+func newRecheckingTestStore(t *testing.T) (*keyringStore, *fakeBackend) {
+	c, backend := newLimitedTestStore()
+	c.recheckDeletes = true
+	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+	return c, backend
+}
+
 // Delete checks that the items of a split token are gone, so a logout on
 // Windows removes the entry, with its refresh token, and every part.
 func TestKeyringStore_Delete_RemovesItemsThatCameBack(t *testing.T) {
 	for _, times := range []int{1, 2, 4} {
 		t.Run(strconv.Itoa(times), func(t *testing.T) {
-			c, backend := newLimitedTestStore()
-			require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+			c, backend := newRecheckingTestStore(t)
 			restoreOnNextDelete(backend, times)
 
 			require.NoError(t, c.Delete("my-profile"))
@@ -947,13 +957,60 @@ func TestKeyringStore_Delete_RemovesItemsThatCameBack(t *testing.T) {
 // When items keep coming back, Delete says which ones are left rather than
 // report a logout that did not happen.
 func TestKeyringStore_Delete_ReportsItemsThatKeepComingBack(t *testing.T) {
-	c, backend := newLimitedTestStore()
-	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+	c, backend := newRecheckingTestStore(t)
 	restoreOnNextDelete(backend, 1000)
 
 	err := c.Delete("my-profile")
 	require.ErrorContains(t, err, "keyring still holds")
 	assert.NotEmpty(t, backend.items)
+}
+
+// A login or refresh in another process that writes the profile again while
+// Delete runs keeps its token: only items that hold the deleted secrets are
+// deleted again.
+func TestKeyringStore_Delete_KeepsItemsWrittenSinceDeleted(t *testing.T) {
+	c, backend := newRecheckingTestStore(t)
+	backend.afterDelete = func(account string) {
+		if account == accessTokenPartKey("my-profile", 0) {
+			backend.items[itemKey(keyringServiceName, "my-profile")] = "fresh login"
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Equal(t, map[string]string{itemKey(keyringServiceName, "my-profile"): "fresh login"}, backend.items)
+}
+
+// The recheck is best effort: once every delete succeeded, a read error
+// while checking does not fail the logout.
+func TestKeyringStore_Delete_IgnoresReadErrorsWhileChecking(t *testing.T) {
+	boom := errors.New("backend boom")
+	c, backend := newRecheckingTestStore(t)
+	backend.afterDelete = func(account string) {
+		if account == accessTokenPartKey("my-profile", 0) {
+			backend.getErr = boom
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
+}
+
+// Without the recheck (macOS, Linux), Delete reads nothing back after its
+// last delete.
+func TestKeyringStore_Delete_ChecksOnlyWhenRechecking(t *testing.T) {
+	c, backend := newLimitedTestStore()
+	c.recheckDeletes = false
+	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+	lastDeleted := false
+	backend.afterDelete = func(account string) {
+		lastDeleted = account == accessTokenPartKey("my-profile", 0)
+	}
+	backend.afterGet = func(account string) {
+		assert.False(t, lastDeleted, "Delete read %q after its last delete", account)
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
 }
 
 func TestProbeKeyring(t *testing.T) {
