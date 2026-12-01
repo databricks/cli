@@ -1128,3 +1128,20 @@ func TestProbeKeyringRead(t *testing.T) {
 		})
 	}
 }
+
+// The entry holds the refresh token, so a failed read of it before the
+// recheck must not stop Delete from removing it.
+func TestKeyringStore_Delete_RemovesEntryItCannotRead(t *testing.T) {
+	boom := errors.New("backend boom")
+	c, backend := newRecheckingTestStore(t)
+	backend.getErr = boom
+	backend.errAccount = "my-profile"
+	backend.afterDelete = func(account string) {
+		if account == "my-profile" {
+			backend.getErr = nil
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
+}

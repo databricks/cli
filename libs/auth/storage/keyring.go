@@ -296,11 +296,9 @@ type deletedItem struct {
 func (k *keyringStore) Delete(key string) error {
 	var deleted []deletedItem
 	if k.recheckDeletes {
-		secret, err := k.get(key)
-		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			return err
-		}
-		if err == nil {
+		// Best effort: an entry that cannot be read is still removed below,
+		// only not checked afterwards.
+		if secret, err := k.get(key); err == nil {
 			deleted = append(deleted, deletedItem{key, secret})
 		}
 	}
