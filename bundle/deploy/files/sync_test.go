@@ -31,9 +31,9 @@ func TestProtectedSyncPaths(t *testing.T) {
 			assert.Empty(t, got, tc.statePath)
 			continue
 		}
-		for _, name := range []string{"deploy.lock", "resources.json", "terraform.tfstate", "terraform.tfstate.backup", "metadata.json", deploy.DeploymentStateFileName} {
+		for _, name := range []string{"deploy.lock", "resources.json", "terraform.tfstate", "terraform.tfstate.backup", "metadata.json", "resources.deployment.json", deploy.DeploymentStateFileName} {
 			assert.Contains(t, got, tc.dir+name, tc.statePath)
 		}
-		assert.Len(t, got, 6, tc.statePath)
+		assert.Len(t, got, 7, tc.statePath)
 	}
 }

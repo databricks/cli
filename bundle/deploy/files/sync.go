@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/metadata"
+	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/sync"
 )
@@ -76,11 +77,11 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 // replace them (a local deploy.lock replacing the lock the deploy holds) nor,
 // once removed, make sync delete them. Other files there are synced as usual.
 func protectedSyncPaths(b *bundle.Bundle) []string {
-	filePath := path.Clean(b.Config.Workspace.FilePath)
-	statePath := path.Clean(b.Config.Workspace.StatePath)
 	if b.Config.Workspace.FilePath == "" || b.Config.Workspace.StatePath == "" {
 		return nil
 	}
+	filePath := path.Clean(b.Config.Workspace.FilePath)
+	statePath := path.Clean(b.Config.Workspace.StatePath)
 
 	var rel string
 	if statePath != filePath {
@@ -97,6 +98,7 @@ func protectedSyncPaths(b *bundle.Bundle) []string {
 		bundle.TerraformStateFilename,
 		bundle.TerraformStateFilename + ".backup",
 		metadata.MetadataFileName,
+		dms.DeploymentNodeName,
 		// deploy.DeploymentStateFileName; that package imports this one.
 		"deployment.json",
 	}
