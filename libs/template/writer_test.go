@@ -45,6 +45,8 @@ func TestDefaultWriterConfigureOnDBR(t *testing.T) {
 }
 
 func TestDefaultWriterConfigureOnServerless(t *testing.T) {
+	// This test is not valid on windows because a DBR image is always based on
+	// Linux.
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping test on Windows")
 	}
