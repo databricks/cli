@@ -305,8 +305,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
 	}
 
-	if WorkspaceTmpDir && WorkspaceTmpRoot == "" {
-		t.Fatal("-workspace-tmp-dir requires -workspace-tmp-root")
+	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
+		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
 	}
 
 	if !requirePrerequisites(t) {
@@ -806,7 +806,7 @@ func getSkipReason(config *internal.TestConfig, configPath string, named bool) s
 
 	if WorkspaceTmpDir {
 		if isRunningOnCloud && !isTruePtr(config.RunsOnDbr) {
-			return "Disabled because RunsOnDbr is not set in " + configPath
+			return "Disabled because RunsOnDbr is not true in " + configPath
 		}
 		if !isRunningOnCloud && config.RunsOnDbr != nil && !*config.RunsOnDbr {
 			return "Disabled via RunsOnDbr = false in " + configPath
@@ -1126,8 +1126,8 @@ func runTest(t *testing.T,
 			// it immediately clear which test caused the internet access.
 			proxyURL = internal.StartRejectingProxy(t, "")
 		}
-		// Block both HTTP and HTTPS external traffic. NO_PROXY below exempts the
-		// local test server (http://127.0.0.1:PORT) so its traffic is not intercepted.
+		// Block both HTTP and HTTPS external traffic. NO_PROXY below exempts the local
+		// test server (http://127.0.0.1:PORT, or http://[::1]:PORT on DBR) so its traffic is not intercepted.
 		cmd.Env = append(cmd.Env, "HTTP_PROXY="+proxyURL)
 		cmd.Env = append(cmd.Env, "HTTPS_PROXY="+proxyURL)
 		// Python's urllib does not automatically bypass the proxy for loopback
