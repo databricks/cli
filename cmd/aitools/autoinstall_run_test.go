@@ -19,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -167,19 +166,13 @@ func TestAutoInstallWithConsent(t *testing.T) {
 				t.Setenv(k, v)
 			}
 			var stdout, stderr bytes.Buffer
-			outW, errW := cmdio.FakeTTY(&stdout), cmdio.FakeTTY(&stderr)
-			if tc.stdoutRedirected {
-				outW = &stdout
-			}
-			if tc.stderrRedirected {
-				errW = &stderr
-			}
 			// An answer to a question, which nobody asks.
-			var in io.Reader = strings.NewReader("n\n")
-			if !tc.stdinPiped {
-				in = cmdio.FakeTTYReader(in)
-			}
-			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, in, outW, errW, "", ""))
+			in := strings.NewReader("n\n")
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(in, &stdout, &stderr, cmdio.TestOptions{
+				StdinTTY:  !tc.stdinPiped,
+				StdoutTTY: !tc.stdoutRedirected,
+				StderrTTY: !tc.stderrRedirected,
+			}))
 			ctx = telemetry.WithNewLogger(ctx)
 			runAutoInstallHook(ctx)
 
@@ -256,13 +249,14 @@ func TestAutoInstallWithoutConsent(t *testing.T) {
 				return true, nil
 			}
 			var stderr bytes.Buffer
-			var in io.Reader = strings.NewReader("")
-			var out, errW io.Writer = io.Discard, &stderr
 			if tc.terminal {
 				t.Setenv("TERM", "xterm")
-				in, out, errW = cmdio.FakeTTYReader(in), cmdio.FakeTTY(out), cmdio.FakeTTY(errW)
 			}
-			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, in, out, errW, "", ""))
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{
+				StdinTTY:  tc.terminal,
+				StdoutTTY: tc.terminal,
+				StderrTTY: tc.terminal,
+			}))
 			ctx = telemetry.WithNewLogger(ctx)
 			assert.Nil(t, runAutoInstallHook(ctx))
 

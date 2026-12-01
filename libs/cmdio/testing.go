@@ -24,13 +24,20 @@ const (
 // [RunPrompt] / [Secret] / [SelectOrdered] entry points by wiring their own
 // streams; without forcing capabilities, the SupportsPrompt() gate would
 // reject non-TTY streams.
+//
+// Tests must build their cmdIO with NewTestIO, [NewTestIOWith] or [SetupTest],
+// not with [NewIO] and [FakeTTY] writers: NewIO reads the process environment
+// (NO_COLOR, TERM, CI), so its result depends on the machine or CI runner.
 func NewTestIO(in io.Reader, out, err io.Writer) *cmdIO {
+	return NewTestIOWith(in, out, err, TestOptions{PromptSupported: true})
+}
+
+// NewTestIOWith is NewTestIO with the streams' terminal and colour status
+// chosen by opts instead of forced on. It is environment-independent for the
+// same reason as NewTestIO.
+func NewTestIOWith(in io.Reader, out, err io.Writer, opts TestOptions) *cmdIO {
 	return &cmdIO{
-		capabilities: Capabilities{
-			stdinIsTTY:  true,
-			stdoutIsTTY: true,
-			stderrIsTTY: true,
-		},
+		capabilities: opts.capabilities(),
 		outputFormat: flags.OutputText,
 		in:           in,
 		out:          out,
@@ -53,10 +60,25 @@ type Test struct {
 }
 
 type TestOptions struct {
-	// PromptSupported indicates whether IsPromptSupported should return true
-	// for the test context. If false (default), prompting will fail as it would
-	// in a non-interactive environment (e.g., CI).
+	// PromptSupported makes all three streams terminals, so prompts work as
+	// they do in an interactive shell. If false (default), prompting fails as
+	// it would in a non-interactive environment (e.g., CI).
 	PromptSupported bool
+	// StdinTTY, StdoutTTY and StderrTTY make one stream a terminal, for tests
+	// of what a command does when only some streams are redirected.
+	StdinTTY, StdoutTTY, StderrTTY bool
+	// NoColor turns color off on the terminal streams, as NO_COLOR does.
+	NoColor bool
+}
+
+// capabilities returns the terminal capabilities opts describes.
+func (o TestOptions) capabilities() Capabilities {
+	return Capabilities{
+		stdinIsTTY:  o.PromptSupported || o.StdinTTY,
+		stdoutIsTTY: o.PromptSupported || o.StdoutTTY,
+		stderrIsTTY: o.PromptSupported || o.StderrTTY,
+		noColor:     o.NoColor,
+	}
 }
 
 // SetupTest creates a cmdio context with pipes for stdin/stdout/stderr.
@@ -70,15 +92,10 @@ func SetupTest(ctx context.Context, opts TestOptions) (context.Context, *Test) {
 	rerr, werr := io.Pipe()
 
 	cmdio := &cmdIO{
-		capabilities: Capabilities{
-			stdinIsTTY:  opts.PromptSupported,
-			stdoutIsTTY: opts.PromptSupported,
-			stderrIsTTY: opts.PromptSupported,
-			noColor:     !opts.PromptSupported,
-		},
-		in:  rin,
-		out: wout,
-		err: werr,
+		capabilities: opts.capabilities(),
+		in:           rin,
+		out:          wout,
+		err:          werr,
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
