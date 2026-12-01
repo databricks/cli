@@ -42,18 +42,42 @@ func resolveCodeSource(ctx context.Context, cfg *runConfig, configPath string) (
 // in which every pattern matches some line, or "". It reads the same source
 // submission packages: the pinned commit for git.commit and git.branch, else the
 // working tree. Patterns use the syntax Go's regexp and `git grep -E` share
-// (POSIX classes such as [[:space:]], no \s or \b).
+// (POSIX classes such as [[:space:]], no \s or \b), and match one line at a
+// time in both modes.
 func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPlan, patterns ...string) (string, error) {
-	res := make([]*regexp.Regexp, len(patterns))
-	for i, p := range patterns {
-		re, err := regexp.Compile("(?m)" + p)
-		if err != nil {
-			return "", err
+	res, err := compilePatterns(patterns)
+	if err != nil {
+		return "", err
+	}
+	return findPyFile(ctx, repoPath, plan, patterns, func(lines []string) bool {
+		for _, re := range res {
+			if firstMatchingLine(lines, re, 0) < 0 {
+				return false
+			}
 		}
-		res[i] = re
+		return true
+	})
+}
+
+// findPyFile returns the snapshot-relative path of the first .py file whose code
+// lines satisfy match, or "". Each prefilter pattern must match some line of a
+// file before match sees it; on a pinned commit, git grep applies them.
+func findPyFile(ctx context.Context, repoPath string, plan snapshotPlan, prefilter []string, match func(lines []string) bool) (string, error) {
+	res, err := compilePatterns(prefilter)
+	if err != nil {
+		return "", err
+	}
+	check := func(content []byte) bool {
+		lines := pyCodeLines(content)
+		for _, re := range res {
+			if firstMatchingLine(lines, re, 0) < 0 {
+				return false
+			}
+		}
+		return match(lines)
 	}
 	if plan.mode == modeGitArchive {
-		return findPyFileMatchingAllAtCommit(ctx, newGitRepo(repoPath), plan, patterns, res)
+		return findPyFileAtCommit(ctx, newGitRepo(repoPath), plan, prefilter, check)
 	}
 	files, err := snapshotFiles(ctx, repoPath, plan.includePaths, plan.isGitRepo)
 	if err != nil {
@@ -71,11 +95,23 @@ func findPyFileMatchingAll(ctx context.Context, repoPath string, plan snapshotPl
 		if err != nil {
 			continue
 		}
-		if matchesAll(content, res) {
+		if check(content) {
 			return filepath.ToSlash(f.rel), nil
 		}
 	}
 	return "", nil
+}
+
+func compilePatterns(patterns []string) ([]*regexp.Regexp, error) {
+	res := make([]*regexp.Regexp, len(patterns))
+	for i, p := range patterns {
+		re, err := regexp.Compile(p)
+		if err != nil {
+			return nil, err
+		}
+		res[i] = re
+	}
+	return res, nil
 }
 
 // pyTripleQuotedRe matches Python triple-quoted strings, which are usually
@@ -84,22 +120,28 @@ var pyTripleQuotedRe = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`(?s)""".*?"""|'''.*?'''`)
 })
 
-// matchesAll reports whether every pattern matches the file outside its
-// triple-quoted strings.
-func matchesAll(content []byte, res []*regexp.Regexp) bool {
-	content = pyTripleQuotedRe().ReplaceAll(content, nil)
-	for _, re := range res {
-		if !re.Match(content) {
-			return false
-		}
-	}
-	return true
+// pyCodeLines splits a file into lines after dropping its triple-quoted strings.
+// Patterns match one line at a time, as git grep does, so a [^#] in a pattern
+// can't run past the end of a line.
+func pyCodeLines(content []byte) []string {
+	return strings.Split(string(pyTripleQuotedRe().ReplaceAll(content, nil)), "\n")
 }
 
-// findPyFileMatchingAllAtCommit greps the .py files under the snapshot root (and
+// firstMatchingLine returns the index of the first line at or after from that re
+// matches, or -1.
+func firstMatchingLine(lines []string, re *regexp.Regexp, from int) int {
+	for i := from; i < len(lines); i++ {
+		if re.MatchString(lines[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
+// findPyFileAtCommit greps the .py files under the snapshot root (and
 // include_paths) at plan.commitSHA for candidates, then checks each candidate's
 // content like a working-tree file, so docstrings don't count.
-func findPyFileMatchingAllAtCommit(ctx context.Context, g gitRepo, plan snapshotPlan, patterns []string, res []*regexp.Regexp) (string, error) {
+func findPyFileAtCommit(ctx context.Context, g gitRepo, plan snapshotPlan, patterns []string, check func([]byte) bool) (string, error) {
 	bases := []string{plan.subtreePrefix}
 	if len(plan.includePaths) > 0 {
 		bases = nil
@@ -136,7 +178,7 @@ func findPyFileMatchingAllAtCommit(ctx context.Context, g gitRepo, plan snapshot
 			continue
 		}
 		content, err := g.runBytes(ctx, "show", plan.commitSHA+":"+file)
-		if err != nil || !matchesAll(content, res) {
+		if err != nil || !check(content) {
 			continue
 		}
 		if rel, ok := strings.CutPrefix(file, plan.subtreePrefix); ok && plan.subtreePrefix != "" {

@@ -10,31 +10,52 @@ import (
 )
 
 func TestTrainerMLflowRunWarning(t *testing.T) {
-	const startRun = "import mlflow, os\nmlflow.start_run(run_id=os.environ[\"MLFLOW_RUN_ID\"])\n"
+	const (
+		imports  = "import os\nimport mlflow\nfrom transformers import Trainer, TrainingArguments\n"
+		startRun = imports + "mlflow.start_run(run_id=os.environ[\"MLFLOW_RUN_ID\"])\n"
+		train    = "Trainer(args=args).train()\n"
+	)
 	cases := []struct {
-		name   string
-		script string
-		want   bool
+		name    string
+		version string
+		script  string
+		want    bool
 	}{
-		{"start_run and report_to mlflow", startRun + "args = TrainingArguments(output_dir='o', report_to=[\"mlflow\"])\n", true},
-		{"with block and report_to string", "with mlflow.start_run():\n    args = SFTConfig(report_to='mlflow')\n", true},
-		{"report_to all", startRun + "args = TrainingArguments(report_to=\"all\")\n", true},
-		{"report_to mlflow only", "args = TrainingArguments(report_to=[\"mlflow\"])\n", false},
-		{"start_run only", startRun + "mlflow.log_metric('loss', 1.0)\n", false},
-		{"reporting disabled", startRun + "args = TrainingArguments(report_to=[])\n", false},
-		{"commented out", startRun + "# args = TrainingArguments(report_to=[\"mlflow\"])\n", false},
-		{"docstring mention", startRun + "def train():\n    \"\"\"Do not use report_to=[\"mlflow\"] here.\"\"\"\n    args = TrainingArguments(report_to=[])\n", false},
-		{"single-quoted docstring", startRun + "'''\nreport_to=['mlflow'] clashes\n'''\n", false},
+		{name: "run ID and report_to mlflow", script: startRun + "args = TrainingArguments(output_dir='o', report_to=[\"mlflow\"])\n" + train, want: true},
+		{name: "positional run ID in a with block", script: imports + "with mlflow.start_run(os.environ['MLFLOW_RUN_ID']):\n    args = SFTConfig(report_to='mlflow')\n    trainer.train()\n", want: true},
+		{name: "report_to all", script: startRun + "args = TrainingArguments(report_to=\"all\")\n" + train, want: true},
+		// A bare start_run resumes the run and removes MLFLOW_RUN_ID, so the
+		// Trainer logs into it.
+		{name: "bare start_run", script: imports + "with mlflow.start_run():\n    args = SFTConfig(report_to='mlflow')\n    trainer.train()\n"},
+		{name: "keyword argument other than run_id", script: imports + "mlflow.start_run(nested=True)\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
+		{name: "MLFLOW_RUN_ID popped first", script: imports + "run_id = os.environ.pop('MLFLOW_RUN_ID')\nmlflow.start_run(run_id=run_id)\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
+		{name: "MLFLOW_RUN_ID deleted first", script: startRun + "del os.environ[\"MLFLOW_RUN_ID\"]\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
+		{name: "run started after training", script: imports + "args = TrainingArguments(report_to=['mlflow'])\n" + train + "with mlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID']):\n    mlflow.log_metric('acc', 1.0)\n"},
+		{name: "no start_run", script: imports + "args = TrainingArguments(report_to=[\"mlflow\"])\n" + train},
+		{name: "reporting disabled", script: startRun + "args = TrainingArguments(report_to=[])\n" + train},
+		// report_to=[] on one line must not combine with a later "mlflow" on another.
+		{name: "reporting disabled then mlflow logging", script: startRun + "args = TrainingArguments(report_to=[])\n" + train + "mlflow.log_metric('acc', 1.0)\n"},
+		{name: "commented out", script: startRun + "# args = TrainingArguments(report_to=[\"mlflow\"])\n" + train},
+		{name: "docstring mention", script: startRun + "def run():\n    \"\"\"Do not use report_to=[\"mlflow\"] here.\"\"\"\n    args = TrainingArguments(report_to=[])\n    " + train},
+		{name: "single-quoted docstring", script: startRun + "'''\nreport_to=['mlflow'] clashes\n'''\n" + train},
+		// transformers 4.x on AI v5 defaults report_to to "all", which includes MLflow.
+		{name: "default report_to on AI v5", version: "databricks_ai_v5", script: startRun + "args = TrainingArguments(output_dir='o')\n" + train, want: true},
+		{name: "default report_to on AI v6", version: "databricks_ai_v6", script: startRun + "args = TrainingArguments(output_dir='o')\n" + train},
+		{name: "default report_to without transformers", version: "databricks_ai_v5", script: "import os, mlflow, xgboost\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\nxgboost.train(params, dtrain)\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "train.py"), []byte(tc.script), 0o644))
-			cfg := writeTorchRunConfig(t, dir, "")
+			env := ""
+			if tc.version != "" {
+				env = "environment:\n  version: " + tc.version + "\n"
+			}
+			cfg := writeTorchRunConfig(t, dir, env)
 
 			got := trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(dir, "run.yaml"))
 			if tc.want {
-				assert.Contains(t, got, "Warning: train.py calls mlflow.start_run() and has a Hugging Face Trainer report to MLflow")
+				assert.Contains(t, got, "Warning: train.py passes a run ID to mlflow.start_run() and has a Hugging Face Trainer report to MLflow")
 			} else {
 				assert.Empty(t, got)
 			}
@@ -44,18 +65,18 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 
 func TestTrainerMLflowRunWarningScansPinnedCommit(t *testing.T) {
 	repo := newTestRepo(t)
-	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run()\nargs = TrainingArguments(report_to=['mlflow'])\n")
+	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run(run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\ntrainer.train()\n")
 	sha := commitAll(t, repo, "clash")
 	// The working tree is fixed, but the pinned commit is what gets submitted.
 	writeRepoFile(t, repo, "train.py", "args = TrainingArguments(report_to=['mlflow'])\n")
 	cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
-	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "train.py calls mlflow.start_run()")
+	assert.Contains(t, trainerMLflowRunWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "train.py passes a run ID to mlflow.start_run()")
 }
 
 func TestTrainerMLflowRunWarningPinnedCommitIgnoresDocstrings(t *testing.T) {
 	repo := newTestRepo(t)
-	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run()\n\"\"\"report_to=['mlflow'] would clash.\"\"\"\nargs = TrainingArguments(report_to=[])\n")
+	writeRepoFile(t, repo, "train.py", "import mlflow\nmlflow.start_run(run_id=rid)\n\"\"\"report_to=['mlflow'] would clash.\"\"\"\nargs = TrainingArguments(report_to=[])\ntrainer.train()\n")
 	sha := commitAll(t, repo, "fixed")
 	cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
