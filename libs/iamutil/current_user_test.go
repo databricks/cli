@@ -943,8 +943,10 @@ func TestSCIMGroupsReadMakesOneAttempt(t *testing.T) {
 }
 
 // cmd/root sets user-agent entries on the command context before the lookup, and the two identity
-// reads of the bundle path share it. Tagging the context once keeps them from writing the same
-// slot of its user-agent slice, which -race reports otherwise.
+// reads of the bundle path share it. Tagging the context once keeps this package's own tag out of
+// the shared slice. The SDK's request visitors still append to each request's context, which
+// derives from it. With three caller entries the slice is full once the CLI's tag is added, so the
+// SDK's appends reallocate and -race reports nothing; with two entries it reports a race.
 func TestGetUserPrincipalAndGroupsSharesCommandContextRace(t *testing.T) {
 	IsolateNotEnabledMemo(t)
 	server := testserver.New(t)

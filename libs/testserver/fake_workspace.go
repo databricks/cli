@@ -57,7 +57,8 @@ const (
 	// returns that group as the principal.
 	AssumedGroupTokenPrefix = "dbapi4"
 	// IdentityMeNotEnabledTokenPrefix marks a caller of a workspace that does not serve
-	// identity/me or its parent-groups endpoint yet: both answer 404, SCIM /Me still answers.
+	// identity/me or its parent-groups endpoint yet: both answer 501 NOT_IMPLEMENTED, as the
+	// service does for an account without identity/me, and SCIM /Me still answers.
 	IdentityMeNotEnabledTokenPrefix = "dbapi5"
 	UserID                          = "1000012345"
 	TestDefaultClusterId            = "0123-456789-cluster0"

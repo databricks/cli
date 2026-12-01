@@ -430,9 +430,11 @@ func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClien
 		log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")
 		return scimUserAndGroups(ctx, w)
 	}
-	// The identity reads are tagged once, before the goroutines share the context: InContext appends
-	// to the parent's slice, so two goroutines tagging the same parent would write the same slot.
-	// A tag already present is not appended again, so the tag in each read adds nothing.
+	// The CLI's identity tag is set once here, before the goroutines start, so this package's own
+	// tagging does not append to the shared context from both of them. The SDK's request visitors
+	// still append to each request's context, which derives from idCtx, and can race on that
+	// slice until the SDK copies before appending. Both goroutines write the same value, so the
+	// header stays the same.
 	idCtx := useragent.InContext(ctx, currentUserAPIKey, currentUserAPIIdentityMe) //nolint:fatcontext
 	g, gctx := errgroup.WithContext(idCtx)
 
