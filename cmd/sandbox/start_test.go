@@ -47,7 +47,6 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			name:          "stopped starts normally",
 			initialStatus: "Stopped",
 			steps: []requestStep{
-				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id" + "/start", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
 			},
@@ -58,7 +57,6 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			name:          "stopped starts synchronously",
 			initialStatus: "Stopped",
 			steps: []requestStep{
-				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id/start", status: "Running"},
 			},
 			wantStatus: "Running",
@@ -73,16 +71,14 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			wantStatus: "Running",
 		},
 		{
-			name:          "concurrent start is already running",
-			initialStatus: "Stopped",
+			name: "initial fetch observes running",
 			steps: []requestStep{
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
 			},
 			wantStatus: "Running",
 		},
 		{
-			name:          "concurrent start is pending",
-			initialStatus: "Stopped",
+			name: "initial fetch observes pending",
 			steps: []requestStep{
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
@@ -98,7 +94,6 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			name:          "stale stopped read after start is tolerated",
 			initialStatus: "Stopped",
 			steps: []requestStep{
-				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id/start", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
@@ -108,7 +103,6 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			name:          "stopped after start remains an error",
 			initialStatus: "Stopped",
 			steps: []requestStep{
-				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id" + "/start", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
@@ -154,7 +148,18 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			require.NoError(t, err)
 
 			ctx := cmdio.MockDiscard(t.Context())
-			got, err := ensureRunning(ctx, api, "test-id", tc.initialStatus)
+			var initial *sdk.Sandbox
+			var got *sdk.Sandbox
+			if tc.initialStatus == "" {
+				got, err = api.waitForRunning(ctx, "test-id", nil, true, nil)
+			} else {
+				state := sdk.SandboxState("SANDBOX_STATE_" + strings.ToUpper(tc.initialStatus))
+				if tc.initialStatus == "Creating" {
+					state = sdk.SandboxStateSandboxStatePending
+				}
+				initial = &sdk.Sandbox{Name: "sandboxes/test-id", DisplayName: "project", Status: &sdk.SandboxStatus{State: state}}
+				got, err = ensureRunning(ctx, api, "test-id", initial)
+			}
 			if tc.wantErr != "" {
 				require.EqualError(t, err, tc.wantErr)
 				assert.Nil(t, got)
@@ -162,6 +167,9 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 				require.NoError(t, err)
 				require.NotNil(t, got)
 				assert.Equal(t, tc.wantStatus, sandboxStatus(got))
+				if tc.initialStatus == "Running" {
+					assert.Same(t, initial, got)
+				}
 			}
 			assert.Equal(t, int32(len(tc.steps)), requestCount.Load())
 			assert.Equal(t, tc.wantStarts, startCount.Load())

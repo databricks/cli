@@ -3,7 +3,6 @@ package sandbox
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -78,13 +77,13 @@ Example:
 
 // ensureRunning starts the sandbox before port forwarding opens a connection.
 // The caller must not have a spinner open.
-func ensureRunning(ctx context.Context, api *sandboxAPI, id, currentStatus string) (*sdk.Sandbox, error) {
-	if strings.EqualFold(currentStatus, "running") {
-		return &sdk.Sandbox{Name: "sandboxes/" + id, Status: &sdk.SandboxStatus{State: sdk.SandboxStateSandboxStateRunning}}, nil
+func ensureRunning(ctx context.Context, api *sandboxAPI, id string, current *sdk.Sandbox) (*sdk.Sandbox, error) {
+	if sandboxStatus(current) == "Running" {
+		return current, nil
 	}
 	s := spin(ctx, "Starting "+cmdio.Bold(ctx, id)+"…")
 	defer s.Close()
-	sb, err := api.waitForRunning(ctx, id, nil, true, func(_ *sdk.Sandbox) { s.Update("Starting " + id + "…") })
+	sb, err := api.waitForRunning(ctx, id, current, true, func(_ *sdk.Sandbox) { s.Update("Starting " + id + "…") })
 	if err != nil {
 		s.fail("Failed to start " + id)
 		return nil, err
