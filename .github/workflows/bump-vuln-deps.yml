@@ -35,7 +35,7 @@ jobs:
         uses: ./.github/actions/setup-jfrog
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           # vulnbump lives in the tools module, which is what this job compiles.
           go-version-file: tools/go.mod
@@ -99,7 +99,7 @@ jobs:
       - name: Create pull request
         id: cpr
         if: steps.bump.outputs.needed == 'true' && !inputs.dry_run
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           # A fixed branch means a daily run updates the existing open PR in
           # place rather than opening a new one; no branch-suffix is needed.

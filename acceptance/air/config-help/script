@@ -21,6 +21,7 @@ trace $CLI air run -h config.environment.version
 
 title "leaf field"
 trace $CLI air run -h config.compute.accelerator_type
+trace $CLI air run -h config.compute.num_accelerators
 
 title "code source fields"
 trace $CLI air run -h config.code_source
