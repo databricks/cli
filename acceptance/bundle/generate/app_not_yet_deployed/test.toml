@@ -1,1 +1,6 @@
 Badness = "For an app that was never deployed, generate writes source_code_path: src/app but does not create src/app, so the generated bundle fails validate with 'stat src/app: no such file or directory'. The generated config should validate."
+
+# Windows reports the missing directory with a different error.
+[[Repls]]
+Old = 'GetFileAttributesEx src/app: The system cannot find the path specified\.'
+New = 'stat src/app: no such file or directory'
