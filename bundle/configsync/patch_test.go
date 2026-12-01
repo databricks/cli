@@ -711,6 +711,13 @@ func TestApplyChangeKeepsAnchors(t *testing.T) {
 			want:      "a: 2\nb: &x\n  k: 1\nc: *x\n",
 		},
 		{
+			name:      "replace commented anchored node",
+			content:   "a: &x 1 # c\nb: *x\n",
+			operation: OperationReplace,
+			path:      "a",
+			want:      "a: 2 # c\nb: &x 1\n",
+		},
+		{
 			name:      "remove ancestor of anchored node",
 			content:   "tasks:\n  - task_key: a\n    libraries: &libs\n      - whl: a.whl\n  - task_key: b\n    libraries: *libs\n",
 			operation: OperationRemove,
