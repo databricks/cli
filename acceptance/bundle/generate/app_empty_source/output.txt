@@ -1,4 +1,15 @@
 
+>>> [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/my_app
+
+>>> [CLI] apps create --json {"name": "my_app", "source_code_path": "/Workspace/Users/[USERNAME]/my_app"} --no-wait
+{
+  "name": "my_app",
+  "default_source_code_path": "/Workspace/Users/[USERNAME]/my_app"
+}
+
+>>> [CLI] workspace list /Workspace/Users/[USERNAME]/my_app
+ID  Type  Language  Path
+
 >>> [CLI] bundle generate app --existing-app-name my_app --key out --config-dir . --source-dir src/custom
 Loading app 'my_app' configuration
 App configuration successfully saved to out.app.yml

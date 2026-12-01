@@ -1,3 +1,9 @@
+# A deployed app whose workspace source folder is empty: nothing to download.
+src_path="/Workspace/Users/$CURRENT_USER_NAME/my_app"
+trace $CLI workspace mkdirs "$src_path"
+trace $CLI apps create --json "{\"name\": \"my_app\", \"source_code_path\": \"$src_path\"}" --no-wait | jq '{name, default_source_code_path}'
+trace $CLI workspace list "$src_path"
+
 trace $CLI bundle generate app --existing-app-name my_app --key out --config-dir . --source-dir src/custom
 trace find.py --dirs '^src/custom$' --expect 1
 trace $CLI bundle validate
