@@ -386,7 +386,7 @@ func TestUnlockAllowsLockFileNotExist(t *testing.T) {
 }
 
 // The stored lock carries the holder's own state, and after Unlock a locker that was refused takes
-// the lock with its state. The refusal's message is pinned by acceptance/bundle/deploy/lock.
+// the lock with its state.
 func TestLockIsExclusiveUntilUnlocked(t *testing.T) {
 	ctx := t.Context()
 	local, err := filer.NewLocalClient(t.TempDir())
@@ -396,7 +396,7 @@ func TestLockIsExclusiveUntilUnlocked(t *testing.T) {
 
 	require.NoError(t, holder.Lock(ctx, false))
 	assert.True(t, holder.Active)
-	require.Error(t, other.Lock(ctx, false))
+	require.ErrorContains(t, other.Lock(ctx, false), "deploy lock acquired by tester")
 	assert.False(t, other.Active)
 
 	// Read after the refusal, through the refused locker: the refused attempt left the lock as it was.
@@ -423,6 +423,8 @@ func TestLockIsExclusiveUntilUnlocked(t *testing.T) {
 // Two lockers for the same user and directory, as two deploys by one user create, must not share an
 // ID: the holder check tells them apart only by ID.
 func TestCreateLockerGivesEachLockerItsOwnID(t *testing.T) {
+	// CreateLocker sends no request, but building the client probes the host for its config; with no
+	// server there, that probe waits out the SDK's retries.
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
