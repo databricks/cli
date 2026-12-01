@@ -710,7 +710,15 @@ func TestEmitNoLogs(t *testing.T) {
 			name:   "active run without --follow",
 			req:    logRequest{printOnce: true},
 			status: logRunStatus{lifeCycleState: "PENDING"},
-			want:   "No logs available yet for run 7, which is still in state PENDING. Pass --follow to wait for logs and stream them\n",
+			want:   "No logs available yet for run 7, which is still in state PENDING. Run \"databricks air logs 7 --follow\" to stream logs until the run completes\n",
+		},
+		{
+			// --download-to rejects --follow, so the hint is a whole command that
+			// works from there too, with the profile in use but without --retry.
+			name:   "active run under --download-to with a profile",
+			req:    logRequest{printOnce: true, downloadTo: "out", profile: "dev", attempt: 1},
+			status: logRunStatus{lifeCycleState: "RUNNING", latestAttempt: 1},
+			want:   "No logs available yet for run 7, which is still in state RUNNING. Run \"databricks air logs 7 --follow -p dev\" to stream logs until the run completes\n",
 		},
 		{
 			name:   "terminal run without --follow",
@@ -743,6 +751,8 @@ func TestEmitNoLogs(t *testing.T) {
 			assert.Equal(t, tc.want, text.String())
 
 			wantNode := strings.Replace(tc.want, "for run 7", "for node 1 in run 7", 1)
+			wantNode = strings.Replace(wantNode, `--follow"`, `--follow --node 1"`, 1)
+			wantNode = strings.Replace(wantNode, `--follow -p dev"`, `--follow -p dev --node 1"`, 1)
 			nodeReq := req
 			nodeReq.node = 1
 			nodeReq.nodeSet = true
@@ -1024,4 +1034,19 @@ func TestProjectRunStatusRecordsAttemptOutcomes(t *testing.T) {
 	got := projectRunStatus(run)
 	assert.Equal(t, map[int]attemptOutcome{0: {resultState: "FAILED", message: "platform issue"}}, got.attemptOutcomes)
 	assert.Equal(t, 1, got.latestAttempt)
+}
+
+// resolveLogAttempt reads a retry's logs from the last task with that attempt
+// number, so its outcome must come from the same task.
+func TestProjectRunStatusOutcomeFromLastTaskOfAttempt(t *testing.T) {
+	run := &jobs.Run{
+		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
+		Tasks: []jobs.RunTask{
+			{TaskKey: "prep", AttemptNumber: 0, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateSuccess}},
+			{TaskKey: "train", AttemptNumber: 0, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed, StateMessage: "train failed"}},
+			{TaskKey: "train", AttemptNumber: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}},
+		},
+	}
+	got := projectRunStatus(run)
+	assert.Equal(t, attemptOutcome{resultState: "FAILED", message: "train failed"}, got.attemptOutcomes[0])
 }

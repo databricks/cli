@@ -142,6 +142,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			downloadTo:       downloadTo,
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
 			printOnce:        !follow,
+			profile:          cmdctx.WorkspaceClient(ctx).Config.Profile,
 		})
 		if downloadTo != "" || root.OutputType(cmd) == flags.OutputJSON {
 			return err

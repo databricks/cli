@@ -107,6 +107,8 @@ type logRequest struct {
 	// tailLines caps a completed run's output to the last N lines. Negative means
 	// --tail was unset (use the default cap); 0 prints no log lines.
 	tailLines int
+	// profile is the CLI profile in use, for commands printed in messages.
+	profile string
 	// downloadTo, when set, writes logs to that directory instead of stdout.
 	downloadTo string
 	// staticView renders snapshots and immutable past retries without following an active run.
@@ -291,13 +293,15 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 			}
 			s.attemptEndTimeMs[task.AttemptNumber] = max(s.attemptEndTimeMs[task.AttemptNumber], task.EndTime)
 		}
+		// The last task with an attempt number decides its outcome, matching the
+		// task resolveLogAttempt reads logs from.
 		if outcome, ok := taskOutcome(task); ok {
 			if s.attemptOutcomes == nil {
 				s.attemptOutcomes = map[int]attemptOutcome{}
 			}
-			if _, seen := s.attemptOutcomes[task.AttemptNumber]; !seen {
-				s.attemptOutcomes[task.AttemptNumber] = outcome
-			}
+			s.attemptOutcomes[task.AttemptNumber] = outcome
+		} else {
+			delete(s.attemptOutcomes, task.AttemptNumber)
 		}
 		if i > 0 && task.AttemptNumber <= s.latestAttempt {
 			continue

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -304,8 +305,10 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		msg = fmt.Sprintf("%s: %s", msg, status.stateMessage)
 	}
 	// Without --follow, air logs prints what exists and exits, so say how to wait.
+	// Give the whole command: --download-to rejects --follow, so "pass --follow"
+	// would not work there.
 	if req.printOnce && !status.terminal() {
-		msg = strings.TrimRight(msg, ".") + ". Pass --follow to wait for logs and stream them"
+		msg = fmt.Sprintf("%s. Run %q to stream logs until the run completes", strings.TrimRight(msg, "."), followLogsCommand(req))
 	}
 	// Only the latest attempt was checked; earlier ones may have logs.
 	if req.attempt < 0 && status.terminal() && status.latestAttempt > 0 {
@@ -316,6 +319,16 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		msg = fmt.Sprintf("%s. Earlier retries may have logs; pass --retry %s to see them", strings.TrimRight(msg, "."), retry)
 	}
 	emitLogMessage(out, req, msg)
+}
+
+// followLogsCommand is the air logs command that follows req's run, keeping
+// --node but not --retry: following streams the latest retry.
+func followLogsCommand(req logRequest) string {
+	cmd := airLogsCommand(req.profile, strconv.FormatInt(req.runID, 10))
+	if req.nodeSet {
+		cmd += fmt.Sprintf(" --node %d", req.node)
+	}
+	return cmd
 }
 
 // emitLogMessage writes a no-logs message as text, or as a JSONL ERROR under --json.
