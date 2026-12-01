@@ -2,6 +2,8 @@ package agents
 
 import (
 	"context"
+	"slices"
+	"sync"
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -31,9 +33,10 @@ func PrintSkillsTip(ctx context.Context) {
 // MaybeHint hints (Claude Code and the registry agents, see isHintedAgent) are
 // skipped: `version` is in hintExemptCommands, and the tip must not undo that
 // exemption for them. installedPlugins is a parameter because this package
-// cannot import the installer; callers pass installer.InstalledPluginAgents,
-// which counts a plugin recorded in the CLI install state with or without a
-// known version. No telemetry is logged: `databricks version` never resolves
+// cannot import the installer; callers pass installer.InstalledPluginAgents.
+// It counts only for an agent whose own records cannot be read (see
+// Agent.DatabricksTooling), so a record left by another agent home does not
+// hide the tip. No telemetry is logged: `databricks version` never resolves
 // auth, so the event would not be uploaded (see logHintShown).
 func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Context) []string) {
 	if agent.NotAnAgent(ctx) || isHintedAgent(useragent.AgentProvider()) {
@@ -42,24 +45,17 @@ func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Con
 	if dbr.HasDetection(ctx) && dbr.RunsOnRuntime(ctx) {
 		return
 	}
-	// Any recorded plugin returns first, so the install state is read once.
-	if len(installedPlugins(ctx)) > 0 || HasDatabricksToolingInstalled(ctx, noInstalledPlugins) {
+	if HasDatabricksToolingInstalled(ctx, installedPlugins) {
 		return
 	}
-	// Recorded plugins are checked above, so DatabricksTooling only needs the
-	// agent's own manifest, its skills dir and the project dirs up to the
-	// repository root.
+	recorded := sync.OnceValue(func() []string { return installedPlugins(ctx) })
 	for _, a := range Registry {
-		if a.DatabricksTooling(ctx, noRecordedPlugin) != ToolingNone {
+		if a.DatabricksTooling(ctx, func() bool { return slices.Contains(recorded(), a.Name) }) != ToolingNone {
 			return
 		}
 	}
 	cmdio.LogString(ctx, skillsTipText)
 }
-
-// noInstalledPlugins is the installedPlugins argument to
-// HasDatabricksToolingInstalled for a CLI install state that records no plugin.
-func noInstalledPlugins(context.Context) []string { return nil }
 
 // RecommendSkillsInstall checks if coding agents are detected without Databricks tooling (skills
 // or the databricks plugin) installed. Callers pass installer.InstalledPluginAgents as
