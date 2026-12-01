@@ -33,13 +33,11 @@ include:
 
 === The generated config is included and validated
 
->>> musterr [CLI] bundle validate
-Error: stat src/app: no such file or directory
-
+>>> [CLI] bundle validate
 Name: app_not_yet_deployed
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/app_not_yet_deployed/default
 
-Found 1 error
+Validation OK!
