@@ -525,18 +525,16 @@ func (b *attemptBody) Close() error {
 	return nil
 }
 
-// isSeekable reports whether r can be seeked, without moving it: a no-op
-// Seek(0, io.SeekCurrent) returns the current offset for a working seeker and
-// errors for a broken one. Probing this way (rather than seeking to the end and
-// back) guarantees the reader keeps its position, so a false result never leaves
-// it parked at EOF for the single-shot fallback, which reads from the current
-// offset and would otherwise upload a truncated object. The engine sizes the
-// stream itself once it takes over.
 // uploadEngineReader returns the reader to hand the upload engine for reader, or
 // false if the write takes the single-shot path. The engine sends a seekable
 // reader from its start, while Write sends from the reader's current offset, so
 // a reader that is not at its start is given as a section from that offset;
 // one without random access then takes the single-shot path.
+//
+// The probe is a no-op Seek(0, io.SeekCurrent), not a seek to the end and back,
+// so a reader that turns out not to be usable keeps its position: the
+// single-shot path reads from the current offset and would otherwise upload a
+// truncated object. A reader past its start is returned to that offset.
 func uploadEngineReader(ctx context.Context, reader io.Reader) (io.Reader, bool) {
 	if !MultipartUploadEnabled(ctx) {
 		return nil, false
@@ -564,15 +562,6 @@ func uploadEngineReader(ctx context.Context, reader io.Reader) (io.Reader, bool)
 		return nil, false
 	}
 	return io.NewSectionReader(ra, start, end-start), true
-}
-
-func isSeekable(r io.Reader) bool {
-	s, ok := r.(io.Seeker)
-	if !ok {
-		return false
-	}
-	_, err := s.Seek(0, io.SeekCurrent)
-	return err == nil
 }
 
 // mapUploadError translates the upload engine's already-exists sentinel into the

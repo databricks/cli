@@ -157,29 +157,35 @@ func TestFilesClientMkdirWhenFileExists(t *testing.T) {
 // non-seekable stream (e.g. a remote download body).
 type onlyReader struct{ io.Reader }
 
-func TestIsSeekable(t *testing.T) {
+func TestUploadEngineReader(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
 	in := []byte("hello, files API")
 
-	if !isSeekable(bytes.NewReader(in)) {
-		t.Fatal("bytes.Reader should be seekable")
-	}
-
-	// The position must be left at the start so a subsequent read covers every byte.
+	// A reader at its start goes to the engine as is, still at its start.
 	r := bytes.NewReader(in)
-	if !isSeekable(r) {
-		t.Fatal("bytes.Reader should be seekable")
-	}
+	got, ok := uploadEngineReader(ctx, r)
+	require.True(t, ok)
+	assert.Same(t, r, got)
 	b, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(b, in) {
-		t.Errorf("read %q after isSeekable, want %q (position not left at start)", b, in)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, in, b)
 
-	if isSeekable(onlyReader{bytes.NewReader(in)}) {
-		t.Error("a non-seekable reader should report false")
-	}
+	// A non-seekable stream and the kill switch take the single-shot path.
+	_, ok = uploadEngineReader(ctx, onlyReader{bytes.NewReader(in)})
+	assert.False(t, ok)
+	_, ok = uploadEngineReader(env.Set(ctx, multipartUploadEnvVar, "false"), bytes.NewReader(in))
+	assert.False(t, ok)
+
+	// A seeker without random access past its start takes the single-shot path
+	// and keeps its offset.
+	s := seekerOnly{bytes.NewReader(in)}
+	_, err = s.Seek(6, io.SeekStart)
+	require.NoError(t, err)
+	_, ok = uploadEngineReader(ctx, s)
+	assert.False(t, ok)
+	pos, err := s.Seek(0, io.SeekCurrent)
+	require.NoError(t, err)
+	assert.Equal(t, int64(6), pos)
 }
 
 func TestMultipartUploadEnabled(t *testing.T) {
