@@ -1094,10 +1094,13 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 	if len(pluginItems) > 0 {
 		// Plugins install from the agent's marketplace, so the skills ref only
 		// labels the recorded version. Record it as unknown when unresolved.
-		ref, _, err := installer.GetSkillsRef(ctx)
-		if err != nil {
+		ref := ""
+		if rel, err := installer.ResolveInstalledRelease(ctx, opts.Scope); err != nil {
 			log.Debugf(ctx, "Recording plugin version as unknown: %v", err)
-			ref = ""
+		} else if rel.LookupErr != nil {
+			log.Debugf(ctx, "Recording plugin version as unknown: %v", rel.LookupErr)
+		} else {
+			ref = rel.Ref
 		}
 		records := map[string]installer.PluginRecord{}
 		var failed []string

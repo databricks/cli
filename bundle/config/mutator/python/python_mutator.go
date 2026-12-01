@@ -270,7 +270,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	mutateDiagsHasError := errors.New("unexpected error")
 
 	err = b.Config.Mutate(func(leftRoot dyn.Value) (dyn.Value, error) {
-		pythonPath, err := detectExecutable(ctx, opts.venvPath)
+		pythonPath, err := detectExecutable(ctx, b.BundleRootPath, opts.venvPath)
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("failed to get Python interpreter path: %w", err)
 		}
@@ -612,7 +612,11 @@ func loadDiagnosticsFile(path string) (diag.Diagnostics, error) {
 }
 
 // detectExecutable lookups Python interpreter in virtual environment, or if not set, in PATH.
-func detectExecutable(ctx context.Context, venvPath string) (string, error) {
+// A relative venvPath is relative to the bundle root, not to the current directory,
+// because bundle commands can run from any directory inside the bundle.
+// The returned path is absolute: the interpreter runs with the bundle root as its working
+// directory, where a path relative to the current directory would not resolve.
+func detectExecutable(ctx context.Context, bundleRootPath, venvPath string) (string, error) {
 	if venvPath == "" {
 		interpreter, err := python.DetectExecutable(ctx)
 		if err != nil {
@@ -622,5 +626,21 @@ func detectExecutable(ctx context.Context, venvPath string) (string, error) {
 		return interpreter, nil
 	}
 
-	return python.DetectVEnvExecutable(venvPath)
+	if isRelativeToBundleRoot(venvPath) {
+		venvPath = filepath.Join(bundleRootPath, venvPath)
+	}
+
+	interpreter, err := python.DetectVEnvExecutable(venvPath)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Abs(interpreter)
+}
+
+// isRelativeToBundleRoot reports whether path can be joined with the bundle root.
+// Windows paths that are not absolute but still name a drive (C:venv) or the root
+// of the current drive (\venv) keep their meaning.
+func isRelativeToBundleRoot(path string) bool {
+	return !filepath.IsAbs(path) && filepath.VolumeName(path) == "" && !strings.HasPrefix(filepath.ToSlash(path), "/")
 }
