@@ -85,6 +85,29 @@ func HiBlack(ctx context.Context, msg string) string { return render(ctx, ansiHi
 // HiBlue renders msg in bright blue.
 func HiBlue(ctx context.Context, msg string) string { return render(ctx, ansiHiBlue, msg) }
 
+// stderrColorEnabled is colorEnabled for text written to stderr.
+func stderrColorEnabled(ctx context.Context) bool {
+	c, ok := ctx.Value(cmdIOKey).(*cmdIO)
+	if !ok {
+		return false
+	}
+	return c.capabilities.SupportsStderrColor()
+}
+
+func renderStderr(ctx context.Context, code, msg string) string {
+	if !stderrColorEnabled(ctx) {
+		return msg
+	}
+	return code + msg + ansiReset
+}
+
+// BoldStderr is Bold for text written to stderr, such as by LogString: it
+// follows whether stderr, not stdout, supports color.
+func BoldStderr(ctx context.Context, msg string) string { return renderStderr(ctx, ansiBold, msg) }
+
+// CyanStderr is Cyan for text written to stderr (see BoldStderr).
+func CyanStderr(ctx context.Context, msg string) string { return renderStderr(ctx, ansiCyan, msg) }
+
 // RenderFuncMap returns a template.FuncMap with color helpers bound to ctx.
 // Templates use the printf-style signature (`{{ green "%d" .JobId }}`) so the
 // helpers accept a format string + args.

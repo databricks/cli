@@ -454,6 +454,11 @@ func TestEmbeddedManifest_IsWellFormed(t *testing.T) {
 			"entry %q must pin a skills release, not %q", k, m[k].AgentSkills)
 	}
 
+	// The newest range covers current and future CLIs, which track the latest
+	// skills release. A bump that adds a range must keep "use_latest" on it.
+	newest := keys[len(keys)-1]
+	assert.True(t, m[newest].UseLatest, "the newest entry %q must set use_latest", newest)
+
 	// Keys must be in ascending semver order.
 	for i := 1; i < len(keys); i++ {
 		cmp := semver.Compare("v"+keys[i-1], "v"+keys[i])

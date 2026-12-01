@@ -977,6 +977,7 @@ func TestExecutePlanSkillsFailureOfAFallbackAgentSuggestsSkillsOnly(t *testing.T
 }
 
 func TestExecutePlanPluginWithUnresolvedSkillsRelease(t *testing.T) {
+	useRealSkillsReleaseLookup(t)
 	tmp := t.TempDir()
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	t.Setenv("DATABRICKS_FORCE_EMBEDDED_COMPAT", "false")
