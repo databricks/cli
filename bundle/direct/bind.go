@@ -298,9 +298,9 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 	}
 	slices.Sort(keys)
 
-	var removed []RemovedResource
+	var removed []string
 	for _, key := range keys {
-		removed = append(removed, RemovedResource{Key: key, ID: b.StateDB.GetResourceID(key)})
+		removed = append(removed, key)
 		if err := b.StateDB.DeleteState(ctx, key, false); err != nil {
 			return nil, err
 		}
@@ -325,15 +325,9 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 	return &DMSUnbindMetadata{Serial: serial, Removed: removed}, nil
 }
 
-// RemovedResource is a state entry an unbind dropped, by key and workspace id.
-type RemovedResource struct {
-	Key string
-	ID  string
-}
-
 // DMSUnbindMetadata holds unbinding data to publish after the unbind commits. It is nil when
-// deployment history is disabled or nothing was removed.
+// deployment history is disabled or nothing was removed. Removed lists the dropped state keys.
 type DMSUnbindMetadata struct {
 	Serial  int
-	Removed []RemovedResource
+	Removed []string
 }

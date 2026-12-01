@@ -221,9 +221,9 @@ func recordUnbindHistory(ctx context.Context, b *bundle.Bundle, metadata *direct
 		return nil, nil
 	}
 	staged := make([]bundledeployments.StagedOperation, 0, len(metadata.Removed))
-	for _, r := range metadata.Removed {
+	for _, key := range metadata.Removed {
 		staged = append(staged, bundledeployments.StagedOperation{
-			ResourceKey: strings.TrimPrefix(r.Key, dms.StatePrefix),
+			ResourceKey: strings.TrimPrefix(key, dms.StatePrefix),
 			ActionType:  bundledeployments.OperationActionTypeOperationActionTypeUpdate,
 		})
 	}
@@ -231,8 +231,9 @@ func recordUnbindHistory(ctx context.Context, b *bundle.Bundle, metadata *direct
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range metadata.Removed {
-		history.buffer.RecordOperation(ctx, r.Key, false, r.ID, nil)
+	// No state means the resource left the deployment, and the update then carries no id.
+	for _, key := range metadata.Removed {
+		history.buffer.RecordOperation(ctx, key, false, "", nil)
 	}
 	return history, history.buffer.Drain(ctx)
 }
