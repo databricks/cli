@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -82,9 +83,29 @@ func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog
 // {"comment": ""}; re-probe before adding anything else.
 var externalLocationForceSend = []string{"Comment"}
 
-// DoUpdate updates the external location in place and returns remote state.
-func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, id string, config *catalog.CreateExternalLocation, _ *PlanEntry) (*catalog.ExternalLocationInfo, error) {
-	updateRequest := catalog.UpdateExternalLocation{
+// externalLocationChangedBools are force-sent only when the plan changes them, following
+// the Terraform provider's force-send on change, so removing read_only: true from the
+// config sends false instead of omitting the field. Like externalLocationForceSend this is
+// not verified on a real workspace (no storage credential in the test workspaces).
+// enable_file_events is not listed: UC defaults it to true, so sending false for a field
+// the config does not set could turn file events off. A value set outside the bundle that
+// the config does not declare is planned as drift, so it is reset, as with comment.
+var externalLocationChangedBools = []struct {
+	path  *structpath.PathNode
+	field string
+}{
+	{structpath.MustParsePath("read_only"), "ReadOnly"},
+	{structpath.MustParsePath("fallback"), "Fallback"},
+}
+
+func makeUpdateExternalLocation(id string, config *catalog.CreateExternalLocation, entry *PlanEntry) catalog.UpdateExternalLocation {
+	forceSend := append(slices.Clone(externalLocationForceSend), config.ForceSendFields...)
+	for _, b := range externalLocationChangedBools {
+		if entry.Changes.HasChange(b.path) {
+			forceSend = append(forceSend, b.field)
+		}
+	}
+	return catalog.UpdateExternalLocation{
 		Comment:                   config.Comment,
 		CredentialName:            config.CredentialName,
 		EffectiveEnableFileEvents: false, // Output-only field; never sent in update payload.
@@ -101,33 +122,18 @@ func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, id string, conf
 		ReadOnly:                  config.ReadOnly,
 		SkipValidation:            config.SkipValidation,
 		Url:                       config.Url,
-		ForceSendFields:           utils.FilterFields[catalog.UpdateExternalLocation](append(slices.Clone(externalLocationForceSend), config.ForceSendFields...), "IsolationMode", "Owner"),
+		ForceSendFields:           utils.FilterFields[catalog.UpdateExternalLocation](forceSend, "IsolationMode", "Owner"),
 	}
+}
 
-	return r.client.ExternalLocations.Update(ctx, updateRequest)
+// DoUpdate updates the external location in place and returns remote state.
+func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, id string, config *catalog.CreateExternalLocation, entry *PlanEntry) (*catalog.ExternalLocationInfo, error) {
+	return r.client.ExternalLocations.Update(ctx, makeUpdateExternalLocation(id, config, entry))
 }
 
 // DoUpdateWithID updates the external location and returns the new ID if the name changes.
-func (r *ResourceExternalLocation) DoUpdateWithID(ctx context.Context, id string, config *catalog.CreateExternalLocation, _ *PlanEntry) (string, *catalog.ExternalLocationInfo, error) {
-	updateRequest := catalog.UpdateExternalLocation{
-		Comment:                   config.Comment,
-		CredentialName:            config.CredentialName,
-		EffectiveEnableFileEvents: false, // Output-only field; never sent in update payload.
-		EffectiveFileEventQueue:   nil,
-		EnableFileEvents:          config.EnableFileEvents,
-		EncryptionDetails:         config.EncryptionDetails,
-		Fallback:                  config.Fallback,
-		FileEventQueue:            config.FileEventQueue,
-		Force:                     false,
-		IsolationMode:             "", // Not supported by DABs
-		Name:                      id,
-		NewName:                   "", // Initialized below if needed
-		Owner:                     "", // Not supported by DABs
-		ReadOnly:                  config.ReadOnly,
-		SkipValidation:            config.SkipValidation,
-		Url:                       config.Url,
-		ForceSendFields:           utils.FilterFields[catalog.UpdateExternalLocation](append(slices.Clone(externalLocationForceSend), config.ForceSendFields...), "IsolationMode", "Owner"),
-	}
+func (r *ResourceExternalLocation) DoUpdateWithID(ctx context.Context, id string, config *catalog.CreateExternalLocation, entry *PlanEntry) (string, *catalog.ExternalLocationInfo, error) {
+	updateRequest := makeUpdateExternalLocation(id, config, entry)
 
 	if config.Name != id {
 		updateRequest.NewName = config.Name
