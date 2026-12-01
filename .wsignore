@@ -22,6 +22,12 @@ acceptance/selftest/record_cloud/volume-io/hello.txt
 acceptance/cmd/fs/basic/*/hello.txt
 acceptance/cmd/fs/basic/*/bye.txt
 
+# The SOURCE export of each notebook is compared byte for byte, without a trailing newline.
+acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.py
+acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.r
+acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.scala
+acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.sql
+
 # bundle commands leave empty lines at the end; too many to list individually:
 acceptance/**/out*.txt
 
