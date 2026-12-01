@@ -683,6 +683,38 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	assert.True(t, state.Installing)
 }
 
+// On Unix a signal caught while the agent CLI runs ends the CLI before the
+// install returns (see process.BackgroundInGroup). The state it ends with,
+// after Cursor's skills wrote install state, still has the digest of that
+// install state, so a later run finishes the install and gives Claude Code its
+// plugin.
+func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) {
+	_, pluginInstalls := claudeAndCursorHome(t)
+	installPlugin := installPluginForAgentFn
+	var next toolsPlan
+	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		// The state the CLI would end with here.
+		killed, err := autoinstall.Load(ctx)
+		require.NoError(t, err)
+		require.True(t, killed.Installing)
+		require.NotEmpty(t, killed.InstallStateDigest)
+		next, err = planTools(ctx, killed, true)
+		require.NoError(t, err)
+		return installPlugin(ctx, a, scope, ref)
+	}
+	ctx, _, _ := loginContext(t, strings.NewReader(""), loginTerminal{})
+
+	runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Equal(t, 1, *pluginInstalls)
+	assert.True(t, next.fresh())
+	var planned []string
+	for _, it := range next.plan {
+		planned = append(planned, it.agent.Name)
+	}
+	assert.Contains(t, planned, agents.NameClaudeCode)
+}
+
 // runAutoInstallAt runs the hook at autoInstallTestNow plus elapsed and returns
 // the reported outcomes and the stored state.
 func runAutoInstallAt(t *testing.T, elapsed time.Duration) ([]protos.AitoolsAutoInstallOutcome, autoinstall.State) {

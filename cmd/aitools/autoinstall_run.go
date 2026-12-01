@@ -709,7 +709,12 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// marker does not make it ours: the user may have added it after the
 	// install stopped.
 	opts := installer.InstallOptions{Scope: installer.ScopeGlobal, KeepHandPlacedSkills: true}
-	outcomes, err := executePlan(ctx, &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, !t.plugins)
+	// On Unix a signal caught while an agent CLI runs ends the CLI before
+	// executePlan returns (see process.BackgroundInGroup), so the caller never
+	// saves the digest of the install state the skills wrote. It is saved
+	// before the first agent CLI runs instead.
+	beforePlugins := func() { saveInstallStateDigest(ctx, t.globalDir) }
+	outcomes, err := executePlan(ctx, &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, !t.plugins, beforePlugins)
 	topErr := topLevelFailure(err)
 	logInstallEvent(ctx, t.plan, installOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, classifyInstallError(topErr), outcomes)
 	if err != nil && topErr == nil {
