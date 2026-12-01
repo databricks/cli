@@ -241,6 +241,10 @@ func resolveReferencePath(refStr string) (dyn.Path, bool) {
 func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *RestoreStats) any {
 	switch v := value.(type) {
 	case string, bool, int64:
+		// A config value the change keeps is already written as the file writes it.
+		if s, ok := value.(string); ok && dynvar.ContainsVariableReference(s) {
+			return value
+		}
 		if ref, ok := matchOriginalRef(value, preResolved, resolved); ok {
 			return ref
 		}
@@ -574,6 +578,18 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 		return dyn.InvalidValue, false
 	}
 	return v, true
+}
+
+// authoredValueAt returns the value of the field a plan change at fieldPath of resourceKey
+// addresses, as the file writes it in preResolved, or an invalid value when the config does
+// not define it.
+func authoredValueAt(b *bundle.Bundle, preResolved dyn.Value, resourceKey, fieldPath string) dyn.Value {
+	resolved, err := resolveSelectors(resourceConfigPath(resourceKey).String()+"."+fieldPath, b, OperationReplace)
+	if err != nil {
+		return dyn.InvalidValue
+	}
+	v, _ := preResolvedValueAt(preResolved, resolved.path.String())
+	return v
 }
 
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a

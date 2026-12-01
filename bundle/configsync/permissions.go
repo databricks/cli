@@ -94,7 +94,7 @@ func addDeclaredPermissionsChanges(changes Changes, b *bundle.Bundle, resourceKe
 		}
 
 		fieldPath := "permissions" + path
-		change, err := convertPlanChange(parentKey, fieldPath, changeDesc, "", b.Config.Presets.NamePrefix, false)
+		change, err := convertPlanChange(parentKey, fieldPath, changeDesc, "", b.Config.Presets.NamePrefix, false, dyn.InvalidValue)
 		if err != nil {
 			return fmt.Errorf("failed to compute config change for path %s: %w", resourceKey+"."+path, err)
 		}

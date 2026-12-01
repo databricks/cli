@@ -1,0 +1,81 @@
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove the first trigger in the UI, so the second moves to its position
+
+=== JSON output keeps the reference
+
+>>> jq .changes tmp.json
+{
+  "resources.jobs.my_job": {
+    "triggers": {
+      "operation": "replace",
+      "value": [
+        {
+          "table_update": {
+            "condition": "${var.condition}",
+            "table_names": [
+              "main.default.second"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
+
+>>> jq -r .files[].modifiedContent tmp.json
+bundle:
+  name: test-bundle-[UNIQUE_NAME]
+
+variables:
+  condition:
+    default: ALL_UPDATED
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+      # The Jobs API does not return table_update.condition, so config-remote-sync keeps
+      # the config's value, which must stay the reference the file writes.
+      triggers:
+        - table_update:
+            condition: ${var.condition}
+            table_names:
+              - main.default.second
+
+
+=== Sync
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  triggers: replace
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -17,8 +17,5 @@
+       triggers:
+         - table_update:
+-            table_names:
+-              - main.default.first
+-        - table_update:
++            condition: ${var.condition}
+             table_names:
+               - main.default.second
+-            condition: ${var.condition}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

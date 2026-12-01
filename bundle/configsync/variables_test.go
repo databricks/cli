@@ -23,6 +23,19 @@ func TestRestoreOriginalRefs_HardcodedFieldNotRewritten(t *testing.T) {
 	assert.Equal(t, "main", result)
 }
 
+// TestRestoreOriginalRefs_ReferenceKept fences a value already written as a reference, such as
+// a config value a change keeps, against the template of another element at its position.
+func TestRestoreOriginalRefs_ReferenceKept(t *testing.T) {
+	preResolved := dyn.V("tables-${var.suffix}")
+	resolved := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"suffix": dyn.V(map[string]dyn.Value{"value": dyn.V("a")}),
+		}),
+	})
+	result := restoreOriginalRefs("${var.condition}", preResolved, resolved, &RestoreStats{})
+	assert.Equal(t, "${var.condition}", result)
+}
+
 // TestRestoreFromSiblings_ValueMatchesVariableButDifferentPath fences the Add
 // false-positive guard: a new leaf's value matching a variable at a DIFFERENT
 // relative path in a sibling must not trigger restoration.

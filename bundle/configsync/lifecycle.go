@@ -8,6 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -24,7 +26,10 @@ import (
 // defaults pinned to allowed values are left out, and only when the config does not set them:
 // a field like node_type_id may be what the user picked in the UI. A field the config sets
 // keeps its config value when it is ignored, so replacing the whole object does not drop it.
-func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
+// authored is the config's value at fieldPath as the file writes it (see LoadPreResolvedConfig),
+// or an invalid value when it is not known: a kept config value is written back as the file
+// writes it, so a ${var.X} reference stays a reference.
+func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool, authored dyn.Value) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
 		return nil, err
@@ -67,9 +72,12 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 	if err != nil {
 		return nil, fmt.Errorf("failed to normalize config value: %w", err)
 	}
-	remoteValue = f.syncValue(path, remoteValue, newValue)
+	remoteValue = f.syncValue(path, remoteValue, newValue, authored)
 	if reflect.DeepEqual(stripFields(path, newValue, f.isIgnored), stripFields(path, remoteValue, f.isIgnored)) {
 		return nil, nil
+	}
+	for _, c := range f.copied {
+		c.parent[c.key] = withReferences(c.parent[c.key], c.authored)
 	}
 
 	synced := *cd
@@ -86,14 +94,25 @@ func isNestedPattern(path *structpath.PathNode, pattern *structpath.PatternNode)
 type nestedFieldFilter struct {
 	ignored  []*structpath.PatternNode
 	defaults dresources.ResourceLifecycleConfig
+	// copied lists the config values syncValue kept. They stay resolved until the
+	// comparison with the config is done.
+	copied []copiedField
+}
+
+// copiedField is a config value kept in parent[key], and authored, the same value as the
+// file writes it.
+type copiedField struct {
+	parent   map[string]any
+	key      string
+	authored dyn.Value
 }
 
 // syncValue returns remote, the normalized remote value at path, as it is written back over
 // config, the normalized config value there. An ignored field keeps the config's value, or is
 // left out when the config does not set it. A backend default is left out unless the config
 // sets the field, and one the config sets but the remote leaves out keeps the config's value.
-// A map left empty only by dropping fields becomes nil.
-func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config any) any {
+// A map left empty only by dropping fields becomes nil. authored is config as the file writes it.
+func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config any, authored dyn.Value) any {
 	switch r := remote.(type) {
 	case map[string]any:
 		c, _ := config.(map[string]any)
@@ -103,14 +122,14 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			configVal, configured := c[key]
 			if f.isIgnored(child, val) {
 				if configured {
-					result[key] = configVal
+					f.keepConfig(result, key, configVal, authored)
 				}
 				continue
 			}
 			if !configured && val != nil && f.defaults.IsBackendDefault(child, val) {
 				continue
 			}
-			if s := f.syncValue(child, val, configVal); s != nil || val == nil {
+			if s := f.syncValue(child, val, configVal, authored.Get(key)); s != nil || val == nil {
 				result[key] = s
 			}
 		}
@@ -122,7 +141,7 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			// spell out, such as disabled: false.
 			child := structpath.NewStringKey(path, key)
 			if f.isIgnored(child, configVal) || (configVal != nil && f.defaults.IsBackendDefault(child, configVal)) {
-				result[key] = configVal
+				f.keepConfig(result, key, configVal, authored)
 			}
 		}
 		if len(result) == 0 && len(r) > 0 {
@@ -134,27 +153,67 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 		pairs := f.pairElements(path, r, c)
 		result := make([]any, len(r))
 		for i, elem := range r {
-			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, pairs[i])
+			var configElem any
+			if pairs[i] >= 0 {
+				configElem = c[pairs[i]]
+			}
+			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, configElem, authored.Index(pairs[i]))
 		}
 		return result
 	}
 	return remote
 }
 
-// pairElements returns, for each remote element of the list at path, the config element it
-// stands for: one that matches it apart from ignored fields, else one with the same name. Pairing
-// by index would move config values to another element once one is added or removed.
-func (f *nestedFieldFilter) pairElements(path *structpath.PathNode, remote, config []any) []any {
-	pairs := make([]any, len(remote))
+// keepConfig keeps configVal, the config's value of key, in result, and records authored's
+// value of key, how the file writes it.
+func (f *nestedFieldFilter) keepConfig(result map[string]any, key string, configVal any, authored dyn.Value) {
+	result[key] = configVal
+	if a := authored.Get(key); a.IsValid() {
+		f.copied = append(f.copied, copiedField{parent: result, key: key, authored: a})
+	}
+}
+
+// withReferences returns value, a config value, with each part that authored, the same value
+// as the file writes it, writes as a reference, such as ${var.X}, replaced by that reference.
+func withReferences(value any, authored dyn.Value) any {
+	if s, ok := authored.AsString(); ok && dynvar.ContainsVariableReference(s) {
+		return s
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		result := make(map[string]any, len(v))
+		for key, val := range v {
+			result[key] = withReferences(val, authored.Get(key))
+		}
+		return result
+	case []any:
+		result := make([]any, len(v))
+		for i, val := range v {
+			result[i] = withReferences(val, authored.Index(i))
+		}
+		return result
+	}
+	return value
+}
+
+// pairElements returns, for each remote element of the list at path, the index of the config
+// element it stands for, or -1: one that matches it apart from ignored fields, else one with the
+// same name. Pairing by index would move config values to another element once one is added or
+// removed.
+func (f *nestedFieldFilter) pairElements(path *structpath.PathNode, remote, config []any) []int {
+	pairs := make([]int, len(remote))
+	for i := range pairs {
+		pairs[i] = -1
+	}
 	paired := make([]bool, len(config))
 	match := func(same func(i, j int) bool) {
 		for i := range remote {
-			if pairs[i] != nil {
+			if pairs[i] >= 0 {
 				continue
 			}
 			for j := range config {
 				if !paired[j] && same(i, j) {
-					pairs[i], paired[j] = config[j], true
+					pairs[i], paired[j] = j, true
 					break
 				}
 			}

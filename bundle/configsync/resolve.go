@@ -150,6 +150,16 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 	return resolvedChange{path: result, steps: steps, leaf: currentValue, operation: operation}, nil
 }
 
+// resourceConfigPath returns the config path of a plan resource key. Plan keys are unquoted;
+// only the first two dots separate resource components.
+func resourceConfigPath(resourceKey string) *structpath.PathNode {
+	var path *structpath.PathNode
+	for _, key := range strings.SplitN(resourceKey, ".", 3) {
+		path = structpath.NewStringKey(path, key)
+	}
+	return path
+}
+
 func pathDepth(pathStr string) int {
 	node, err := structpath.ParsePath(pathStr)
 	if err != nil {
@@ -219,11 +229,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
-		// Plan keys are unquoted; only the first two dots separate resource components.
-		var resourcePath *structpath.PathNode
-		for _, key := range strings.SplitN(resourceKey, ".", 3) {
-			resourcePath = structpath.NewStringKey(resourcePath, key)
-		}
+		resourcePath := resourceConfigPath(resourceKey)
 
 		fieldPaths := make([]string, 0, len(resourceChanges))
 		fieldPathsDepths := map[string]int{}

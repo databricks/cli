@@ -98,7 +98,9 @@ func isPermissionsOrGrantsSubResource(resourceKey string) bool {
 
 // ExtractChanges extracts the map of remote-vs-config changes from a deploy
 // plan, and the resources whose remote permissions could not be read.
-func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (Changes, []SkippedChange, error) {
+// preResolved is the merged config with ${...} references still literal (see
+// LoadPreResolvedConfig): a config value a change keeps is written as the file writes it.
+func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, preResolved dyn.Value) (Changes, []SkippedChange, error) {
 	changes := make(Changes)
 	// Read first: a job's ACL names the owner that skipJobRunAs compares run_as to.
 	remote, skipped := readRemotePermissions(ctx, b, plan)
@@ -121,7 +123,8 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource)
+				authored := authoredValueAt(b, preResolved, resourceKey, path)
+				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource, authored)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
@@ -147,8 +150,9 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
 // nothing to write back. owner is the principal the resource runs as by default, if it is a job,
-// and gitSource reports whether that job has git_source.
-func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) (*ConfigChangeDesc, error) {
+// gitSource reports whether that job has git_source, and authored is the config's value at path
+// as the file writes it.
+func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool, authored dyn.Value) (*ConfigChangeDesc, error) {
 	fullPath := resourceKey + "." + path
 	if changeDesc.Action == deployplan.Skip && changeDesc.Reason != deployplan.ReasonRemoteAddition &&
 		!keepSkippedRunAsChange(fullPath, changeDesc) {
@@ -158,7 +162,7 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if skipJobRunAs(fullPath, changeDesc, owner) {
 		return nil, nil
 	}
-	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
+	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource, authored)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
 	}

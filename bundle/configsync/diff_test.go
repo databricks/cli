@@ -482,7 +482,89 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource)
+			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource, dyn.InvalidValue)
+			require.NoError(t, err)
+			if got != nil {
+				got.LocalEdit = false
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestConvertPlanChangeKeepsAuthoredValues checks that a config value a change keeps is written
+// as the file writes it, taken from the config element it pairs with, while the comparison with
+// the config still uses resolved values.
+func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
+	task := map[string]any{"task_key": "t", "disabled": false, "max_retries": 1}
+	authoredTask := dyn.V(map[string]dyn.Value{
+		"task_key":    dyn.V("t"),
+		"disabled":    dyn.V("${var.disabled}"),
+		"max_retries": dyn.V(1),
+	})
+	env := []any{
+		map[string]any{"name": "A", "value": "x"},
+		map[string]any{"name": "B", "value": "prefix-y"},
+	}
+	authoredEnv := dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"name": dyn.V("A"), "value": dyn.V("${var.a}")}),
+		dyn.V(map[string]dyn.Value{"name": dyn.V("B"), "value": dyn.V("prefix-${var.b}")}),
+	})
+
+	tests := []struct {
+		name        string
+		resourceKey string
+		path        string
+		cd          *deployplan.ChangeDesc
+		authored    dyn.Value
+		want        *ConfigChangeDesc
+	}{
+		{
+			name:        "whole task replaced keeps a default the config writes as a reference",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='t']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    task,
+				Remote: map[string]any{"task_key": "t", "max_retries": 2},
+			},
+			authored: authoredTask,
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
+				"task_key":    "t",
+				"disabled":    "${var.disabled}",
+				"max_retries": int64(2),
+			}},
+		},
+		{
+			name:        "task the remote leaves as it is",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='t']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    task,
+				Remote: map[string]any{"task_key": "t", "max_retries": 1},
+			},
+			authored: authoredTask,
+		},
+		{
+			name:        "app env var removed in the UI keeps the other var's value as the file writes it",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    env,
+				Remote: []any{map[string]any{"name": "B"}},
+			},
+			authored: authoredEnv,
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
+				map[string]any{"name": "B", "value": "prefix-${var.b}"},
+			}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", false, tt.authored)
 			require.NoError(t, err)
 			if got != nil {
 				got.LocalEdit = false
@@ -702,7 +784,7 @@ func TestExtractChangesSkipsPermissionsAndGrants(t *testing.T) {
 		},
 	}}
 
-	changes, _, err := ExtractChanges(ctx, &bundle.Bundle{}, plan)
+	changes, _, err := ExtractChanges(ctx, &bundle.Bundle{}, plan, dyn.InvalidValue)
 	require.NoError(t, err)
 
 	_, hasPerms := changes["resources.jobs.my_job.permissions"]
@@ -766,7 +848,7 @@ resources:
 		},
 	}}
 
-	changes, _, err := ExtractChanges(t.Context(), b, plan)
+	changes, _, err := ExtractChanges(t.Context(), b, plan, dyn.InvalidValue)
 	require.NoError(t, err)
 	assert.Equal(t, Changes{
 		"resources.jobs.my_job": {
@@ -946,7 +1028,7 @@ resources:
 		},
 	}}
 
-	changes, _, err := ExtractChanges(t.Context(), b, plan)
+	changes, _, err := ExtractChanges(t.Context(), b, plan, dyn.InvalidValue)
 	require.NoError(t, err)
 	assert.Equal(t, Changes{
 		"resources.apps.my_app": {
@@ -1013,7 +1095,7 @@ func TestExtractChangesSkipsLifecycleFields(t *testing.T) {
 		},
 	}}
 
-	changes, _, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
+	changes, _, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan, dyn.InvalidValue)
 	require.NoError(t, err)
 
 	assert.Equal(t, ResourceChanges{
