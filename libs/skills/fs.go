@@ -118,8 +118,8 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 
 // manifest reads and checks the release manifest. Every path it names, the
 // skill files, repo_dir and catalog_rules, must stay inside the release. It
-// drops the skills whose name the installer would reject, so every reader sees
-// the same skills.
+// drops the skills whose name is not in the Agent Skills name format (see
+// IsSkillName), so every reader sees the same skills.
 func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	data, err := s.read(ctx, manifestFile)
 	if errors.Is(err, ErrManifestTooLarge) || errors.Is(err, errReleaseNotFound) {

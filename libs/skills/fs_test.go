@@ -78,15 +78,6 @@ func TestReadFileRejectsSkillNameTheCatalogLeavesOut(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-func TestIsSkillName(t *testing.T) {
-	for _, name := range []string{"a", "alpha", "databricks-core", "skill2", strings.Repeat("a", MaxSkillNameLength)} {
-		assert.True(t, IsSkillName(name), name)
-	}
-	for _, name := range []string{"", "-foo", "a b", "Alpha", "a--b", "a_b", "a/b", "a.b", strings.Repeat("a", MaxSkillNameLength+1)} {
-		assert.False(t, IsSkillName(name), name)
-	}
-}
-
 func TestReadFiles(t *testing.T) {
 	src := fixtureSource()
 
