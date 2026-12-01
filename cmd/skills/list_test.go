@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math/rand/v2"
+	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -152,6 +156,109 @@ func TestRenderTextKeepsWidestFittingWidth(t *testing.T) {
 	assert.NotContains(t, out, "databricks skills search")
 }
 
+// renderTextScan is a brute-force reference for the width search: it tries
+// every width from the widest down and keeps the first that fits. It shares
+// oneLineSkills and layoutText with renderText, so it checks the search only.
+func renderTextScan(rules string, list []libskills.Skill) string {
+	if len(list) == 0 {
+		return withRules(rules) + "No skills found.\n"
+	}
+	list = oneLineSkills(list)
+	names := layoutText(rules, list, 0)
+	if len(names)-len(searchHint)-1 > textBudget {
+		return names
+	}
+	maxLen := 0
+	for _, s := range list {
+		maxLen = max(maxLen, len(s.Description))
+	}
+	for w := min(maxLen, textBudget); w > 0; w-- {
+		if out := layoutText(rules, list, w); len(out) <= textBudget {
+			return out
+		}
+	}
+	return names
+}
+
+// randomCatalog returns a catalog whose sizes, names, descriptions and rules
+// vary with the random source, so the width search meets every case.
+func randomCatalog(r *rand.Rand) (string, []libskills.Skill) {
+	words := []string{"a", "deploy", "the", "workspace", "x", "notebook-run", "describes", "it.", "averyveryverylongwordthatkeepsgoing", "  "}
+	var rules string
+	if r.IntN(2) == 0 {
+		rules = strings.Repeat("Pick the skill whose description matches. ", 1+r.IntN(3))
+	}
+	// Some catalogs have names long enough that the names alone exceed the budget.
+	nameLen := 70
+	if r.IntN(6) == 0 {
+		nameLen = 200
+	}
+	var list []libskills.Skill
+	for i := range r.IntN(60) {
+		var desc []string
+		for range r.IntN(40) {
+			desc = append(desc, words[r.IntN(len(words))])
+		}
+		sep := " "
+		if r.IntN(10) == 0 {
+			sep = "\n"
+		}
+		text := strings.Join(desc, sep)
+		if r.IntN(8) == 0 {
+			// An unbreakable description has no word boundary to cut at.
+			text = strings.Repeat("x", r.IntN(300))
+		}
+		list = append(list, libskills.Skill{
+			Name:        fmt.Sprintf("skill-%d-%s", i, strings.Repeat("n", r.IntN(nameLen))),
+			Description: text,
+		})
+	}
+	return rules, list
+}
+
+func TestRenderTextMatchesWidthScan(t *testing.T) {
+	for seed := range uint64(300) {
+		r := rand.New(rand.NewPCG(seed, 1))
+		rules, list := randomCatalog(r)
+		want := renderTextScan(rules, list)
+		got := renderText(rules, list)
+		if !assert.Equal(t, want, got, "seed %d", seed) {
+			return
+		}
+	}
+}
+
+// fourHundredLongSkills returns 400 skills whose descriptions are each far
+// longer than the text budget.
+func fourHundredLongSkills() []libskills.Skill {
+	var list []libskills.Skill
+	for i := range 400 {
+		desc := strings.Repeat(fmt.Sprintf("word%d describes the skill in detail. ", i), 40)
+		list = append(list, libskills.Skill{Name: fmt.Sprintf("s%03d", i), Description: desc})
+	}
+	return list
+}
+
+func TestRenderTextFourHundredLongDescriptionsFitsBudget(t *testing.T) {
+	out := renderText("Pick the skill whose description matches the task.", fourHundredLongSkills())
+	assert.LessOrEqual(t, len(out), textBudget)
+	assert.Contains(t, out, "s399")
+	// Names alone would also fit, so check that descriptions are kept.
+	assert.Contains(t, out, "s000: word0")
+}
+
+// BenchmarkRenderTextFourHundredLongDescriptions measures the width search on
+// a 400-skill catalog with long descriptions. The time per op is the figure to
+// watch; the full width scan takes seconds on the same catalog.
+func BenchmarkRenderTextFourHundredLongDescriptions(b *testing.B) {
+	list := fourHundredLongSkills()
+	const rules = "Pick the skill whose description matches the task."
+	b.ReportAllocs()
+	for b.Loop() {
+		renderText(rules, list)
+	}
+}
+
 func TestRenderTextNoSearchHintWithoutDescriptions(t *testing.T) {
 	list := []libskills.Skill{{Name: "alpha"}, {Name: "beta"}}
 	assert.Equal(t, "alpha\nbeta\n"+readHint+"\n", renderText("", list))
@@ -217,10 +324,18 @@ func TestRunListStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 	assert.NotContains(t, stdout.String(), "Skills come from")
 }
 
-func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
-	catalog := &libskills.Catalog{Label: "bundled", Version: "1.2.3", Stale: true}
-	assert.Equal(t, "Skills come from bundled (release 1.2.3). The source could not be refreshed, so the list may be out of date.",
+// The bundled copy was never refreshed, so its line must not say a refresh failed.
+func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
+	catalog := &libskills.Catalog{Label: libskills.BundledLabel, Version: "1.2.3", Stale: true}
+	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The skills may be out of date.",
 		provenanceLine(catalog))
+}
+
+// A catalog with an unknown fetch time must not print the zero time.
+func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
+	catalog := &libskills.Catalog{Label: "other", Version: "1.2.3", Stale: true}
+	assert.NotContains(t, provenanceLine(catalog), "fetched")
+	assert.NotContains(t, readProvenance(catalog), "fetched")
 }
 
 func names(list []libskills.Skill) []string {
@@ -229,4 +344,28 @@ func names(list []libskills.Skill) []string {
 		out = append(out, s.Name)
 	}
 	return out
+}
+
+// With no skills folder set, `skills list` serves the bundled copy and says so,
+// without a fetch time.
+func TestListServesBundledCopyWithoutFetchTime(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
+	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
+	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+
+	require.NoError(t, newListCmd().RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.NotContains(t, stderr.String(), "fetched")
+	assert.NotEmpty(t, stdout.String())
+}
+
+// With an empty bundled copy, `skills list` has no source, as before.
+func TestListWithoutSourceFails(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(fstest.MapFS{}))
+	cmd, _, _ := listTestCmd(t, flags.OutputText)
+	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+
+	err := newListCmd().RunE(cmd, nil)
+	assert.ErrorIs(t, err, libskills.ErrNoSource)
 }
