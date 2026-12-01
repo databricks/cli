@@ -1,0 +1,24 @@
+trace $CLI bundle deploy
+DOMAIN_ID=$($CLI bundle summary -o json | jq -r .resources.domains.payments.id)
+PAGE_ID=$($CLI bundle summary -o json | jq -r .resources.pages.chargeback.id)
+
+title "Add a page to the domain outside of the bundle"
+REFUND_ID=$(MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/knowledge/pages --json "{\"domain\": \"domains/$DOMAIN_ID\", \"display_name\": \"Refund\"}" | jq -r .name | cut -d/ -f2)
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/knowledge/pages/$REFUND_ID | jq '{display_name, state}'
+print_requests.py > /dev/null
+
+title "The page of the bundle is deleted before its domain. The API refuses to delete a domain that still has a page, and the destroy stops with that error"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py //knowledge //domains
+
+title "The domain and the page that is not part of the bundle are still there; the page of the bundle is gone"
+trace $CLI domains get-domain domains/$DOMAIN_ID | jq '{tag_key}'
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/knowledge/pages/$REFUND_ID | jq '{display_name}'
+MSYS_NO_PATHCONV=1 trace musterr $CLI api get /api/2.0/knowledge/pages/$PAGE_ID
+
+title "Once the other page is deleted, the destroy goes through"
+MSYS_NO_PATHCONV=1 $CLI api delete /api/2.0/knowledge/pages/$REFUND_ID > /dev/null
+trace $CLI bundle destroy --auto-approve
+trace musterr $CLI domains get-domain domains/$DOMAIN_ID
+
+rm -f out.requests.txt

@@ -23,8 +23,10 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/domains"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 
+	"github.com/databricks/cli/libs/knowledge"
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/databricks-sdk-go/service/apps"
@@ -221,14 +223,18 @@ type FakeWorkspace struct {
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
 
-	Jobs                  map[int64]jobs.Job
-	JobRuns               map[int64]jobs.Run
-	JobRunOutputs         map[int64]jobs.RunOutput
-	JobRunIdempotency     map[string]int64
-	Pipelines             map[string]pipelines.GetPipelineResponse
-	PipelineUpdates       map[string]pipelines.UpdateInfo
-	Monitors              map[string]catalog.MonitorInfo
-	DataQualityMonitors   map[string]dataquality.Monitor
+	Jobs                map[int64]jobs.Job
+	JobRuns             map[int64]jobs.Run
+	JobRunOutputs       map[int64]jobs.RunOutput
+	JobRunIdempotency   map[string]int64
+	Pipelines           map[string]pipelines.GetPipelineResponse
+	PipelineUpdates     map[string]pipelines.UpdateInfo
+	Monitors            map[string]catalog.MonitorInfo
+	DataQualityMonitors map[string]dataquality.Monitor
+	Domains             map[string]domains.Domain
+	Pages               map[string]knowledge.Page
+	// PageCreateRequests maps the request_id of a page create to the ID of the page it created.
+	PageCreateRequests    map[string]string
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
 	Grants                map[string][]catalog.PrivilegeAssignment
@@ -544,6 +550,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
+		Domains:               map[string]domains.Domain{},
+		Pages:                 map[string]knowledge.Page{},
+		PageCreateRequests:    map[string]string{},
 		Apps:                  map[string]apps.App{},
 		Catalogs:              map[string]catalog.CatalogInfo{},
 		ExternalLocations:     map[string]catalog.ExternalLocationInfo{},
