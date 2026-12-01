@@ -1,3 +1,6 @@
+# AI tools hints and auto-install behave differently on DBR.
+RunsOnDbr = false
+
 # Automatic installation of Databricks AI tools on the first run of a new CLI
 # version. The mock server replaces raw.githubusercontent.com (skills manifest
 # and files) and the GitHub API (latest skills release).
