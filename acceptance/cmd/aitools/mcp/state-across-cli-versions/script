@@ -28,7 +28,8 @@ trace $CLI aitools mcp add --profile logfood --names system.ai.genie_one_mcp --a
 
 title "With the install record, serve refuses a profile that now points at another host"
 repoint
-trace errcode $CLI aitools mcp serve --profile logfood --service system.ai.genie_one_mcp --agent claude-code < requests.ndjson > LOG.stdout
+trace musterr $CLI aitools mcp serve --profile logfood --service system.ai.genie_one_mcp --agent claude-code < requests.ndjson > LOG.stdout
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 restore
 
 title "A CLI older than v1.28.0 runs aitools uninstall"
