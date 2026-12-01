@@ -35,8 +35,8 @@ var newID = autoinstall.NewID
 var boundUploadConfig = mcp.BoundUploadConfig
 
 // skippedNotice is printed when the question was answered with neither yes nor
-// no, or the answer could not be saved.
-const skippedNotice = "Skipped. To install Databricks AI tools later, run: databricks aitools install"
+// no, or the answer could not be saved. It is indented as the card is.
+const skippedNotice = "  Skipped. To install Databricks AI tools later, run: databricks aitools install"
 
 // loginAnswerKey is the context key of the loginAnswer that AskAtLogin puts
 // in the context of its command for AutoInstall.
@@ -251,7 +251,8 @@ func asksMachine(id string) bool {
 // login ran, also a "y" not ended by Enter, is discarded once the question is
 // shown, and a line read within typedAheadWindow of the question is discarded
 // too (see askUntilReplied). The question has no default, and an empty reply
-// asks again. The question is recorded as asked before it is shown, so
+// asks again: the card above the question is shown once, and only its last
+// line, which takes the answer, is asked again. The question is recorded as asked before it is shown, so
 // it is asked once even when it is never answered: the process is killed,
 // stdin is closed, Ctrl+C is pressed, nobody answers within promptTimeout, or
 // the answer is neither yes nor no.
@@ -283,7 +284,8 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	actx, stop := notifyInterrupt(actx, os.Interrupt)
 	// Stops catching Ctrl+C even after a panic; stopping again does nothing.
 	defer stop()
-	reply, err := askUntilReplied(actx, "Install Databricks AI tools for "+strings.Join(names, ", ")+" and keep them up to date? "+consentHint)
+	cmdio.LogString(ctx, consentCard(ctx, names))
+	reply, err := askUntilReplied(actx, consentQuestion)
 	a.sig = stop()
 	if err == nil && a.sig != nil {
 		// Ctrl+C right after an answer: the user asked the CLI to stop.
@@ -328,8 +330,38 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 		cmdio.LogString(ctx, skippedNotice)
 		return previous, false
 	}
-	cmdio.LogString(ctx, "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
+	cmdio.LogString(ctx, "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install")
 	return previous, true
+}
+
+// consentCard is the short card shown above consentQuestion: it says what is
+// installed for the agents names and how to turn automatic installs off. It
+// is shown once, however often the question is asked. It is written to
+// stderr, so its styling follows stderr.
+func consentCard(ctx context.Context, names []string) string {
+	return "\n" +
+		"  " + cmdio.CyanStderr(ctx, "✦") + " " + cmdio.BoldStderr(ctx, "Make your coding agents work better with Databricks") + "\n" +
+		"\n" +
+		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
+		"\n" +
+		"  To turn off automatic installs and updates: " + cmdio.BoldStderr(ctx, "databricks aitools auto-install disable") + "\n"
+}
+
+// consentQuestion is the line below consentCard that takes the answer.
+const consentQuestion = "  Install? " + consentHint
+
+// joinWithAnd joins names as a sentence lists them: "a", "a and b",
+// "a, b, and c". names is never empty: askAtLogin asks nothing when no
+// coding agent would get the tools.
+func joinWithAnd(names []string) string {
+	switch len(names) {
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + ", and " + names[last]
 }
 
 // consentHint shows the answers to the question. Neither is the default.
