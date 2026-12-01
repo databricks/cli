@@ -453,10 +453,14 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// most worth measuring. Each failing step sets outcome.errorCategory; the returned error is
 	// picked up here via the named return.
 	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
+	// Whether a session started: the IDE launched or the ssh client ran. Later than
+	// outcome.isSuccess, which marks the tunnel for telemetry, since local setup can still fail
+	// in between with nobody connected.
+	sessionStarted := false
 	defer func() {
 		// The caller of an external server started it, so it needs to know whether a session
 		// was ever established, for example to stop a run nobody connected to.
-		if retErr != nil && !outcome.isSuccess && opts.ExternalServerCheck != nil {
+		if retErr != nil && !sessionStarted && opts.ExternalServerCheck != nil {
 			retErr = notConnectedError{retErr}
 		}
 		outcome.err = retErr
@@ -651,9 +655,15 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		outcome.errorCategory = proxySessionEndCategory(proxyErr)
 		return proxyErr
 	} else if opts.IDE != "" {
-		return runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
+		if err := runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts); err != nil {
+			return err
+		}
+		sessionStarted = true
+		return nil
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
+		// The ssh client's own exit status is the session's: by then the user was connected.
+		sessionStarted = true
 		return spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	}
 }
@@ -1777,11 +1787,11 @@ func IsNotConnected(err error) bool {
 	return ok
 }
 
-// CheckExternalServerPreconditions runs the checks Run makes before it connects that depend on
-// the workspace and this machine, not on the server: serverless port forwarding, the IDE and its
-// settings, or the ssh client for a terminal session. A caller that starts the server itself
-// runs them first, so it doesn't start a server it can't reach. It then sets SkipSettingsCheck,
-// since the settings were already checked here.
+// CheckExternalServerPreconditions checks what a connection needs from the workspace and this
+// machine, not from the server: serverless port forwarding, the IDE with its extension and
+// settings, as Run checks them, and for a terminal session the ssh client on PATH. A caller that
+// starts the server itself runs them first, so it doesn't start a server it can't reach, then
+// passes SkipSettingsCheck to Run so the settings are not checked twice.
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
 	if err := checkPortForwardingToServerless(ctx, client); err != nil {
 		return err
