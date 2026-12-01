@@ -541,9 +541,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile("dbapi[0-9a-f]+"), New: "[DATABRICKS_TOKEN]"})
 
-	// On DBR the SDK appends runtime/<version> to the user agent.
 	if v := os.Getenv("DATABRICKS_RUNTIME_VERSION"); v != "" {
-		repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""})
+		repls.Repls = append(repls.Repls, dbrReplacements(v)...)
 	}
 
 	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
