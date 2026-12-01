@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/log"
+	"golang.org/x/mod/semver"
 )
 
 // releaseTimeout bounds one call to the published release, the release lookup
@@ -32,17 +33,24 @@ func NewReleaseSource() Source {
 func (releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, err := openRelease(ctx)
+	src, version, err := openRelease(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return src.Catalog(ctx)
+	catalog, err := src.Catalog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The manifest's version field is the manifest schema version, the same in
+	// every release, so the release tag names the release instead.
+	catalog.Version = version
+	return catalog, nil
 }
 
 func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, err := openRelease(ctx)
+	src, _, err := openRelease(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -52,11 +60,14 @@ func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, 
 // openRelease resolves the release with ResolveRelease and returns a Source
 // that reads that release's files over HTTP. When the latest release cannot be
 // resolved it reads the fallback release; a release that cannot be resolved at
-// all is ErrSourceUnreachable, and the caller decides what to serve instead.
-func openRelease(ctx context.Context) (Source, error) {
+// all is ErrSourceUnreachable, and the caller decides what to serve instead. It
+// also returns the release version: the resolved ref without its leading "v"
+// when the ref is a semantic version, and the ref as given otherwise (a branch
+// or commit).
+func openRelease(ctx context.Context) (Source, string, error) {
 	rel, err := ResolveRelease(ctx, "", true)
 	if err != nil {
-		return nil, unreachable(err)
+		return nil, "", unreachable(err)
 	}
 	if rel.LookupErr != nil {
 		log.Debugf(ctx, "could not resolve the latest skills release (%v); reading %s", rel.LookupErr, rel.Ref)
@@ -69,7 +80,21 @@ func openRelease(ctx context.Context) (Source, error) {
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
 		label: base,
-	}, nil
+	}, releaseVersion(rel.Ref), nil
+}
+
+// releaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag,
+// including one with +build metadata. Any other ref, such as a branch named
+// vendor-fix or v2, is returned as given. This differs on purpose from the
+// installer's display helper, which strips one leading "v" from any ref, so
+// vendor-fix would become endor-fix.
+func releaseVersion(ref string) string {
+	// semver.Canonical drops build metadata, so compare without it.
+	base, _, _ := strings.Cut(ref, "+")
+	if semver.IsValid(ref) && semver.Canonical(base) == base {
+		return strings.TrimPrefix(ref, "v")
+	}
+	return ref
 }
 
 // releaseFileURL returns the URL of the file name in the release at base.
