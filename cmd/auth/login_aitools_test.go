@@ -157,9 +157,9 @@ func completeDiscoveryLogin(t *testing.T, tm *termtest.Term[struct{}], output, i
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
-// A login that names its profile, with --profile or with a positional
-// argument that resolves to one, does not ask. A positional host is not a
-// profile.
+// A login that names its profile, with --profile, with a positional
+// argument that resolves to one, or with DATABRICKS_CONFIG_PROFILE, does not
+// ask. A positional host is not a profile.
 func TestLoginAsksAboutAIToolsOnlyWithoutANamedProfile(t *testing.T) {
 	server := newDeviceCodeServer(t)
 	config := "[test]\nhost = " + server.URL + "\n"
@@ -171,19 +171,37 @@ func TestLoginAsksAboutAIToolsOnlyWithoutANamedProfile(t *testing.T) {
 		// which the test answers with profile.
 		promptsForName bool
 		asks           bool
+		// env is the value of DATABRICKS_CONFIG_PROFILE, if set.
+		env string
+		// picks is set when the login shows the profile picker, which the
+		// test answers with its first entry.
+		picks bool
 	}{
 		{name: "--profile", args: []string{"--profile", "test"}, profile: "test"},
 		{name: "--profile of a new profile", args: []string{"--host", server.URL, "--profile", "newprof"}, profile: "newprof"},
 		{name: "positional profile", args: []string{"test"}, profile: "test"},
 		{name: "positional host", args: []string{server.URL}, profile: "newprof", promptsForName: true, asks: true},
+		{name: "DATABRICKS_CONFIG_PROFILE of an existing profile", env: "test", picks: true, profile: "test"},
+		{name: "DATABRICKS_CONFIG_PROFILE of a new profile", env: "newprof", args: []string{"--host", server.URL}, profile: "newprof", promptsForName: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.promptsForName {
+			if tc.picks || tc.promptsForName {
 				skipAfterAPromptOnWindows(t)
 			}
 			calls := stubAskAtLogin(t)
-			tm := startDeviceCodeLogin(t, config, tc.args...)
+			setUpLogin(t, config)
+			// After setUpLogin, which clears the environment.
+			if tc.env != "" {
+				t.Setenv("DATABRICKS_CONFIG_PROFILE", tc.env)
+			}
+			tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, runDeviceCodeLogin(ctx, tc.args...)
+			})
+			if tc.picks {
+				tm.WaitFor("Select a profile")
+				tm.Type(termtest.KeyEnter)
+			}
 			if tc.promptsForName {
 				tm.WaitFor("Databricks profile name")
 				tm.Type("newprof" + termtest.KeyEnter)

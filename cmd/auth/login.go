@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -281,7 +282,10 @@ a new profile is created.
 			}
 		}
 		// Before the profile picker and the profile name prompt set the name.
-		asksAboutAITools := loginAsksAboutAITools(profileName, nonInteractive)
+		// DATABRICKS_CONFIG_PROFILE counts as naming a profile here only; the
+		// login itself does not read it.
+		namedProfile := cmp.Or(profileName, env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"))
+		asksAboutAITools := loginAsksAboutAITools(namedProfile, nonInteractive)
 
 		// Resolve the cache before the browser step so an unavailable
 		// keyring surfaces here rather than after OAuth. The probe also
@@ -603,8 +607,10 @@ a new profile is created.
 
 // loginAsksAboutAITools reports whether a login asks about installing
 // Databricks AI tools after it saved the profile, given namedProfile, the
-// profile that the command named with --profile or with a positional argument
-// that resolved to one. Only a login that named no profile asks. The
+// profile that the command named with --profile, with a positional argument
+// that resolved to one, or with DATABRICKS_CONFIG_PROFILE. Only a login that
+// named no profile asks. A user or script that pins a profile through the
+// environment works with a named profile, as with --profile. The
 // non-interactive device code login never asks.
 func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
 	return namedProfile == "" && !nonInteractive
