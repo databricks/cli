@@ -277,6 +277,10 @@ func (k *keyringStore) putSplit(key string, fields entryFields) error {
 	return nil
 }
 
+// deleteAttempts is how many times Delete removes the items of a split token
+// that are still present after it removed them.
+const deleteAttempts = 3
+
 // Delete implements the Store interface. Removing a missing entry is a no-op.
 func (k *keyringStore) Delete(key string) error {
 	err := k.remove(key)
@@ -297,13 +301,62 @@ func (k *keyringStore) Delete(key string) error {
 			return err
 		}
 	}
+	if n == 0 {
+		return nil
+	}
+	accounts := []string{key}
 	for i := n - 1; i >= 0; i-- {
-		err := k.remove(accessTokenPartKey(key, i))
+		accounts = append(accounts, accessTokenPartKey(key, i))
+	}
+	if err := k.removeAll(accounts[1:]); err != nil {
+		return err
+	}
+
+	// Windows Credential Manager can bring back an item that a Delete call
+	// already removed when the next item is deleted. It happened about once
+	// in a thousand deletes on CI runners, and the item stayed. A logout
+	// would then keep the refresh token or leave a part that later Deletes
+	// do not find, so the items are checked and removed again.
+	for attempt := 1; ; attempt++ {
+		left, err := k.present(accounts)
+		if err != nil || len(left) == 0 {
+			return err
+		}
+		if attempt == deleteAttempts {
+			return fmt.Errorf("keyring still holds %s after %d deletes", strings.Join(left, ", "), deleteAttempts)
+		}
+		if err := k.removeAll(left); err != nil {
+			return err
+		}
+	}
+}
+
+// removeAll deletes the items under accounts in order. Missing items are
+// skipped.
+func (k *keyringStore) removeAll(accounts []string) error {
+	for _, account := range accounts {
+		err := k.remove(account)
 		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			return err
 		}
 	}
 	return nil
+}
+
+// present returns which of accounts the keyring holds.
+func (k *keyringStore) present(accounts []string) ([]string, error) {
+	var left []string
+	for _, account := range accounts {
+		_, err := k.get(account)
+		if errors.Is(err, keyring.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		left = append(left, account)
+	}
+	return left, nil
 }
 
 // Lookup implements the Store interface, returning ErrNotFound on a miss.
