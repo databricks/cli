@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -172,4 +173,14 @@ func TestValidateExternalServer(t *testing.T) {
 			assert.ErrorContains(t, opts.Validate(), tt.wantErr)
 		})
 	}
+}
+
+func TestIsNotConnected(t *testing.T) {
+	waitFailed := notConnectedError{errors.New("the SSH server did not start within 1h0m0s")}
+
+	assert.True(t, IsNotConnected(waitFailed))
+	assert.True(t, IsNotConnected(fmt.Errorf("air ssh: %w", waitFailed)))
+	assert.False(t, IsNotConnected(errors.New("ssh exited with status 255")))
+	// The original error stays reachable and its message unchanged.
+	assert.EqualError(t, waitFailed, "the SSH server did not start within 1h0m0s")
 }

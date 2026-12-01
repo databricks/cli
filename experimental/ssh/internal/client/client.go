@@ -454,6 +454,11 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// picked up here via the named return.
 	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
 	defer func() {
+		// The caller of an external server started it, so it needs to know whether a session
+		// was ever established, for example to stop a run nobody connected to.
+		if retErr != nil && !outcome.isSuccess && opts.ExternalServerCheck != nil {
+			retErr = notConnectedError{retErr}
+		}
 		outcome.err = retErr
 		// A canceled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
 		// child and reports *exec.ExitError, which does not wrap context.Canceled, so a step
@@ -1752,9 +1757,39 @@ func needNewServerFor(meta serverMetadata, running bool, baseEnvironment string,
 	return false, nil
 }
 
-// waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
-// fetch error but errDriverProxyForbidden is retried: a network blip during a long wait for
-// compute says nothing about the server.
+// notConnectedError marks a failure of an external-server connection before the tunnel was up.
+type notConnectedError struct{ error }
+
+func (e notConnectedError) Unwrap() error { return e.error }
+
+// IsNotConnected reports whether err ended an external-server connection before the tunnel was
+// established.
+func IsNotConnected(err error) bool {
+	_, ok := errors.AsType[notConnectedError](err)
+	return ok
+}
+
+// CheckExternalServerPreconditions runs the checks Run makes before it connects that depend on
+// the workspace and this machine, not on the server: serverless port forwarding and the IDE. A
+// caller that starts the server itself runs them first, so it doesn't start a server it can't
+// reach.
+func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
+	if err := checkPortForwardingToServerless(ctx, client); err != nil {
+		return err
+	}
+	if opts.IDE == "" {
+		return nil
+	}
+	if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
+		return err
+	}
+	return vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove)
+}
+
+// waitForExternalServer polls fetch until it returns the server's metadata, for a server this
+// client did not start. Like the post-submit wait, it retries every fetch error except
+// errDriverProxyForbidden, since a transient network failure during a long wait for compute says
+// nothing about the server. An error from check, cancellation or the timeout ends the wait.
 func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
