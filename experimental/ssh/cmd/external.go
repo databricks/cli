@@ -9,10 +9,13 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/client"
 	"github.com/databricks/cli/experimental/ssh/internal/keys"
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
+
+const scopeCleanupTimeout = 30 * time.Second
 
 // ExternalServer is an SSH server that something other than `ssh connect` starts, such as the
 // server inside an AIR interactive run. It runs this CLI's own `ssh server`, so it reads the
@@ -50,10 +53,15 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 		return "", err
 	}
 	// Uploaded before the scope exists, since it is the step most likely to fail.
-	if err := client.UploadTunnelReleases(ctx, w, build.GetInfo().Version, s.ReleasesDir); err != nil {
+	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+	sp.Update("Uploading binaries...")
+	err := client.UploadTunnelReleases(ctx, w, build.GetInfo().Version, s.ReleasesDir)
+	sp.Close()
+	if err != nil {
 		return "", fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
 	}
-	scope, err := keys.CreateKeysSecretScope(ctx, w, s.ConnectionName, true)
+	// A new scope only: the session name must be new, and the scope is deleted on failure.
+	scope, err := keys.CreateNewKeysSecretScope(ctx, w, s.ConnectionName)
 	if err != nil {
 		return "", fmt.Errorf("failed to create secret scope: %w", err)
 	}
@@ -70,6 +78,9 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 //
 //deadcode:allow called by `air ssh`, which comes in the next PR
 func DeleteExternalServerScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
+	// Often called because ctx was cancelled (Ctrl-C), so it gets its own bounded context.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCleanupTimeout)
+	defer cancel()
 	if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope}); err != nil {
 		log.Warnf(ctx, "Failed to delete secret scope %s: %v", scope, err)
 	}
@@ -121,5 +132,7 @@ func externalServerOptions(profile string, s ExternalServer) client.ClientOption
 		ClientPublicKeyName:   clientPublicKeyName,
 		ClientPrivateKeyName:  clientPrivateKeyName,
 		ServerPublicKeyName:   serverPublicKeyName,
+		// PrepareExternalServer already checked them, before the server was started.
+		SkipSettingsCheck: true,
 	}
 }

@@ -214,3 +214,27 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, "secret scope "+testScopeName+" is missing from the list of secret scopes", err.Error())
 }
+
+func TestCreateNewKeysSecretScopeCreatesScope(t *testing.T) {
+	m := newScopeMock(t)
+	m.GetMockSecretsAPI().EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(nil)
+
+	scope, err := keys.CreateNewKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+
+	require.NoError(t, err)
+	assert.Equal(t, testScopeName, scope)
+}
+
+func TestCreateNewKeysSecretScopeRefusesExistingScope(t *testing.T) {
+	m := newScopeMock(t)
+	// Never adopts an existing scope: the caller deletes it on failure, and it could be another
+	// session's.
+	m.GetMockSecretsAPI().EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(&apierr.APIError{
+		StatusCode: 400,
+		ErrorCode:  "RESOURCE_ALREADY_EXISTS",
+	})
+
+	_, err := keys.CreateNewKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
+
+	assert.ErrorContains(t, err, "failed to create secrets scope "+testScopeName)
+}

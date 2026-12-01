@@ -498,24 +498,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
 	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
 	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck {
-		err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.ConnectionName, opts.AutoApprove)
-		if err != nil {
-			cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
-			cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
-			cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
-			if opts.AutoApprove {
-				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
-				return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
-			}
-			shouldProceed, promptErr := cmdio.AskYesOrNo(ctx, "Do you want to proceed with the connection?")
-			if promptErr != nil {
-				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
-				return fmt.Errorf("failed to prompt user: %w", promptErr)
-			}
-			if !shouldProceed {
-				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
-				return errors.New("aborted: IDE settings need to be updated manually, user declined to proceed")
-			}
+		if err := checkIDESettings(ctx, opts); err != nil {
+			outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
+			return err
 		}
 	}
 
@@ -1527,6 +1512,29 @@ func keepDetachedMatches(stored, requested bool) bool {
 	return !requested || stored
 }
 
+// checkIDESettings checks, and with consent updates, the IDE settings a serverless connection
+// needs: the remote ports most localhost ports are blocked from, the platform, and extensions.
+func checkIDESettings(ctx context.Context, opts ClientOptions) error {
+	err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.ConnectionName, opts.AutoApprove)
+	if err == nil {
+		return nil
+	}
+	cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
+	cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
+	cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
+	if opts.AutoApprove {
+		return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
+	}
+	shouldProceed, promptErr := cmdio.AskYesOrNo(ctx, "Do you want to proceed with the connection?")
+	if promptErr != nil {
+		return fmt.Errorf("failed to prompt user: %w", promptErr)
+	}
+	if !shouldProceed {
+		return errors.New("aborted: IDE settings need to be updated manually, user declined to proceed")
+	}
+	return nil
+}
+
 // notConnectedError marks a failure of an external-server connection before the tunnel was up.
 type notConnectedError struct{ error }
 
@@ -1540,20 +1548,27 @@ func IsNotConnected(err error) bool {
 }
 
 // CheckExternalServerPreconditions runs the checks Run makes before it connects that depend on
-// the workspace and this machine, not on the server: serverless port forwarding and the IDE. A
-// caller that starts the server itself runs them first, so it doesn't start a server it can't
-// reach.
+// the workspace and this machine, not on the server: serverless port forwarding, the IDE and its
+// settings, or the ssh client for a terminal session. A caller that starts the server itself
+// runs them first, so it doesn't start a server it can't reach. It then sets SkipSettingsCheck,
+// since the settings were already checked here.
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
 	if err := checkPortForwardingToServerless(ctx, client); err != nil {
 		return err
 	}
 	if opts.IDE == "" {
+		if _, err := exec.LookPath("ssh"); err != nil {
+			return fmt.Errorf("the ssh client was not found on PATH: %w", err)
+		}
 		return nil
 	}
 	if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
 		return err
 	}
-	return vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove)
+	if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
+		return err
+	}
+	return checkIDESettings(ctx, opts)
 }
 
 // waitForExternalServer polls fetch until it returns the server's metadata, for a server this
