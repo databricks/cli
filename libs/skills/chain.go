@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"sync"
 	"time"
 
@@ -55,6 +54,11 @@ type releasePinner interface {
 // release is the catalog's release. A live source that cannot read one release
 // reads its latest, so with a fresh cached catalog an uncached file may come
 // from a newer release.
+//
+// Each live call is limited to a time budget: liveBudgetWithCache when a cached
+// catalog is on disk, liveBudgetNoCache otherwise, or the duration in
+// DATABRICKS_SKILLS_LIVE_TIMEOUT. A call that runs out of it falls back, and the
+// fallback is Stale with the reason "live source timed out after <budget>".
 //
 // Both fall back only for an error that wraps ErrSourceUnreachable, and not
 // once the caller's context is canceled.
@@ -121,7 +125,7 @@ func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, err
 			return &catalogRead{cat: fromCache(cached, false)}, nil
 		}
 	}
-	live, liveErr := c.live.Catalog(ctx)
+	live, liveErr := withLiveBudget(ctx, cached != nil, c.live.Catalog)
 	if liveErr == nil {
 		live.FetchedAt = c.now()
 		// A live source that itself served stale data must not be cached as fresh.
@@ -156,22 +160,6 @@ func noSkillsError(liveErr, bundledErr error) error {
 		return fmt.Errorf("cannot get the skills: %w (there is no cached or bundled copy to use instead)", liveErr)
 	}
 	return fmt.Errorf("cannot get the skills: %w (the bundled copy failed too: %w)", liveErr, bundledErr)
-}
-
-// staleReason says in a few words why the live source was not used.
-func staleReason(err error) string {
-	fetchErr, isFetch := errors.AsType[*FetchError](err)
-	netErr, isNet := errors.AsType[net.Error](err)
-	switch {
-	case isFetch && fetchErr.RateLimited:
-		return "GitHub rate limit reached"
-	case isFetch && fetchErr.StatusCode != 0:
-		return fmt.Sprintf("HTTP %d from the skills release", fetchErr.StatusCode)
-	case errors.Is(err, context.DeadlineExceeded) || (isNet && netErr.Timeout()):
-		return "the skills release did not answer in time"
-	default:
-		return "the skills release could not be reached"
-	}
 }
 
 // storedCopy returns the copy of live to cache. When a clock moved back has
@@ -220,7 +208,10 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	if p, ok := live.(releasePinner); ok {
 		live = p.At(version)
 	}
-	data, liveErr := live.ReadFile(ctx, skill, file)
+	// Only the bundled copy can stand in for a file, so a file read waits as long as a cold catalog.
+	data, liveErr := withLiveBudget(ctx, false, func(ctx context.Context) ([]byte, error) {
+		return live.ReadFile(ctx, skill, file)
+	})
 	if liveErr == nil {
 		if err := c.cache.writeFile(version, skill, file, data); err != nil {
 			log.Debugf(ctx, "[skills] cache file %q of skill %q: %v", file, skill, err)

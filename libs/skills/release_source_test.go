@@ -144,9 +144,6 @@ func TestReleaseSourceCallerCancelIsNotUnreachable(t *testing.T) {
 }
 
 func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
-	prev := releaseTimeout
-	releaseTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { releaseTimeout = prev })
 	// Without a pinned ref, the release is the latest one, which is looked up.
 	// A cached compatibility manifest that tracks latest keeps the test from
 	// reading a pinned version, and so from the network.
@@ -172,24 +169,24 @@ func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			LatestSkillsReleaseRefFn = lookup
 
-			_, err := NewReleaseSource().Catalog(t.Context())
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			_, err := NewReleaseSource().Catalog(ctx)
 			assert.ErrorIs(t, err, ErrSourceUnreachable)
 		})
 	}
 }
 
-func TestReleaseSourceTimeoutIsUnreachable(t *testing.T) {
-	prev := releaseTimeout
-	releaseTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { releaseTimeout = prev })
-
+func TestReleaseSourceDeadlineIsUnreachable(t *testing.T) {
 	serveRelease(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		// Answer only once the client gives up, so the release source's own
 		// timeout is what ends the call.
 		<-r.Context().Done()
 	}))
 
-	_, err := NewReleaseSource().ReadFile(t.Context(), "alpha", "SKILL.md")
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	_, err := NewReleaseSource().ReadFile(ctx, "alpha", "SKILL.md")
 	assert.ErrorIs(t, err, ErrSourceUnreachable)
 }
 

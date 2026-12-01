@@ -9,15 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"golang.org/x/mod/semver"
 )
-
-// releaseTimeout bounds one call to the published release, the release lookup
-// included, so an interactive command falls back to another source promptly
-// when GitHub does not answer. A variable so the tests can shorten it.
-var releaseTimeout = 5 * time.Second
 
 // releaseSource reads the published release. ref is empty to follow the
 // release GetSkillsRef resolves, and a release tag once At has pinned it.
@@ -27,8 +21,9 @@ type releaseSource struct {
 
 // NewReleaseSource returns a Source over the published skills release: the
 // release GetSkillsRef resolves, read from GetSkillsBaseURL. Each call reads
-// the release again. A release that cannot be reached, by a timeout, a refused
-// connection or a server error, fails with ErrSourceUnreachable.
+// the release again, with no time limit of its own: NewChain limits it. A
+// release that cannot be reached, by a timeout, a refused connection or a
+// server error, fails with ErrSourceUnreachable.
 func NewReleaseSource() Source {
 	return releaseSource{}
 }
@@ -46,8 +41,6 @@ func (s releaseSource) At(version string) Source {
 }
 
 func (s releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
-	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
-	defer cancel()
 	src, version, err := openRelease(ctx, s.ref)
 	if err != nil {
 		return nil, err
@@ -63,8 +56,6 @@ func (s releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 }
 
 func (s releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
-	defer cancel()
 	src, _, err := openRelease(ctx, s.ref)
 	if err != nil {
 		return nil, err
