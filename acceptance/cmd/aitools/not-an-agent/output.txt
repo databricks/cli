@@ -76,3 +76,15 @@ Before you work with Databricks, run: databricks skills list
   "method": "GET",
   "path": "/api/2.0/preview/scim/v2/Me"
 }
+
+=== The telemetry upload from a bundle directory follows the variable
+
+>>> DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 [CLI] selftest send-telemetry
+{
+  "path": "/telemetry-ext",
+  "headers": {
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/selftest_send-telemetry cmd-exec-id/[UUID][2] interactive/none auth/pat"
+    ]
+  }
+}

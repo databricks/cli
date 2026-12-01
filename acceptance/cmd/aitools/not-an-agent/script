@@ -45,3 +45,16 @@ trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI current-user me > /dev/null
 print_requests.py --get //api/2.0/preview/scim/v2/Me
 trace CLAUDECODE=1 $CLI current-user me > /dev/null
 print_requests.py --get //api/2.0/preview/scim/v2/Me
+
+# Telemetry upload builds its client from the bundle's workspace config, which is not the bundle's own client.
+title "The telemetry upload from a bundle directory follows the variable"
+mkdir bundle-dir
+cat > bundle-dir/databricks.yml <<'EOF'
+bundle:
+  name: not-an-agent
+EOF
+cd bundle-dir
+trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI selftest send-telemetry
+print_requests.py --get //telemetry-ext | jq '{path, headers}'
+cd ..
+rm -r bundle-dir

@@ -175,6 +175,9 @@ func (w *Workspace) Config(ctx context.Context) *config.Config {
 		WorkspaceID: w.WorkspaceID,
 	}
 	liteswap.Apply(ctx, cfg)
+	// Config is also used on its own (telemetry upload builds its client from it), so the header
+	// setting cannot be left to Client.
+	agent.ApplyNotAnAgentHeader(ctx, cfg)
 
 	for k := range config.ConfigAttributes {
 		attr := &config.ConfigAttributes[k]
