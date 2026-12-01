@@ -3,8 +3,14 @@ trace $CLI bundle init . --output-dir out
 # Compare the raw values: the output replaces both the user name and the short name with
 # [USERNAME], and any host with [DATABRICKS_URL], so the recorded lines alone can't tell them
 # apart. The identity (a user or a service principal) and the cloud differ between runs.
+$CLI current-user me | python3 expected_identity.py > expected.txt
+
+field() {
+  sed -n "s/^$1: //p" "$2" | sed 's/\r$//'
+}
+
 expect() {
-  actual=$(sed -n "s/^$1: //p" out/helpers.txt | tr -d '\r')
+  actual=$(field "$1" out/helpers.txt)
   if [ "$actual" = "$2" ]; then
     echo "$1: as expected"
   else
@@ -13,25 +19,10 @@ expect() {
   fi
 }
 
-expect user_name "$CURRENT_USER_NAME"
+expect user_name "$(field user_name expected.txt)"
+expect short_name "$(field short_name expected.txt)"
+expect is_service_principal "$(field is_service_principal expected.txt)"
 expect workspace_host "$DATABRICKS_HOST"
-
-# A service principal's user name is its application ID, a UUID.
-if echo "$CURRENT_USER_NAME" | grep -Eiq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
-  expect is_service_principal true
-else
-  expect is_service_principal false
-fi
-
-# The short name drops the domain of a user's name (a service principal has none).
-short_name=$(sed -n 's/^short_name: //p' out/helpers.txt | tr -d '\r')
-case "$short_name" in
-"" | *@*)
-  echo "short_name: got '$short_name', expected a name without a domain"
-  exit 1
-  ;;
-*) echo "short_name: has no domain" ;;
-esac
 
 # The local run is "aws": CLOUD_ENV_BASE defaults to it and the test server host is not an Azure or GCP one.
 case "$CLOUD_ENV_BASE" in
@@ -44,4 +35,4 @@ gcp) expect smallest_node_type n1-standard-4 ;;
   ;;
 esac
 
-rm -r out
+rm -r out expected.txt

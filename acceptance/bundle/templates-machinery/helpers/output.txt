@@ -2,7 +2,7 @@
 >>> [CLI] bundle init . --output-dir out
 ✨ Successfully initialized template
 user_name: as expected
-workspace_host: as expected
+short_name: as expected
 is_service_principal: as expected
-short_name: has no domain
+workspace_host: as expected
 smallest_node_type: as expected
