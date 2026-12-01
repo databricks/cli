@@ -49,10 +49,30 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 === The renamed location is tracked under its new name
 
 >>> [CLI] bundle summary --output json
+json.resources.external_locations.kept.id = "kept_loc";
+json.resources.external_locations.renamed.id = "new_loc";
+
+=== Both locations are still read-only with fallback on, and the next plan repeats the update
+
+>>> [CLI] api get /api/2.1/unity-catalog/external-locations/kept_loc
 {
-  "kept": "kept_loc",
-  "renamed": "new_loc"
+  "name": "kept_loc",
+  "read_only": true,
+  "fallback": true
 }
+
+>>> [CLI] api get /api/2.1/unity-catalog/external-locations/new_loc
+{
+  "name": "new_loc",
+  "read_only": true,
+  "fallback": true
+}
+
+>>> [CLI] bundle plan
+update external_locations.kept
+update external_locations.renamed
+
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

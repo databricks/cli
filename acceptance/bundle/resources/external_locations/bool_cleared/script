@@ -21,4 +21,10 @@ trace $CLI bundle deploy
 trace print_requests.py --sort --method PATCH //external-locations
 
 title "The renamed location is tracked under its new name"
-trace $CLI bundle summary --output json | jq '.resources.external_locations | map_values(.id)'
+trace $CLI bundle summary --output json | gron.py | grep 'external_locations.*\.id ='
+
+title "Both locations are still read-only with fallback on, and the next plan repeats the update"
+for name in kept_loc new_loc; do
+    MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.1/unity-catalog/external-locations/$name" | external_location_fields
+done
+trace $CLI bundle plan
