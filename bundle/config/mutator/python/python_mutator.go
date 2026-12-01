@@ -266,10 +266,11 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	// mutateDiags is used because Mutate returns 'error' instead of 'diag.Diagnostics'
 	var mutateDiags diag.Diagnostics
 	var result applyPythonOutputResult
+	var before, after dyn.Value
 	mutateDiagsHasError := errors.New("unexpected error")
 
 	err = b.Config.Mutate(func(leftRoot dyn.Value) (dyn.Value, error) {
-		pythonPath, err := detectExecutable(ctx, opts.venvPath)
+		pythonPath, err := detectExecutable(ctx, b.BundleRootPath, opts.venvPath)
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("failed to get Python interpreter path: %w", err)
 		}
@@ -297,6 +298,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("internal error when merging output of Python mutator: %w", err)
 		}
+		before, after = leftRoot, newRoot
 
 		for _, resourceKey := range result.AddedResources.ToArray() {
 			log.Debugf(ctx, "added resource at 'resources.%s.%s'", resourceKey.Type, resourceKey.Name)
@@ -350,6 +352,12 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	if logdiag.HasError(ctx) {
 		return mutateDiags
 	}
+
+	// Record what Python wrote, before the defaults of added resources are filled in:
+	// the resources it added, and the fields it set or changed on existing ones.
+	// Comparing with the config Python received leaves out the defaults those
+	// already had.
+	b.Bitmap.MarkChanges(before, after)
 
 	resourcemutator.NormalizeAndInitializeResources(ctx, b, result.AddedResources)
 	if logdiag.HasError(ctx) {
@@ -604,7 +612,11 @@ func loadDiagnosticsFile(path string) (diag.Diagnostics, error) {
 }
 
 // detectExecutable lookups Python interpreter in virtual environment, or if not set, in PATH.
-func detectExecutable(ctx context.Context, venvPath string) (string, error) {
+// A relative venvPath is relative to the bundle root, not to the current directory,
+// because bundle commands can run from any directory inside the bundle.
+// The returned path is absolute: the interpreter runs with the bundle root as its working
+// directory, where a path relative to the current directory would not resolve.
+func detectExecutable(ctx context.Context, bundleRootPath, venvPath string) (string, error) {
 	if venvPath == "" {
 		interpreter, err := python.DetectExecutable(ctx)
 		if err != nil {
@@ -614,5 +626,21 @@ func detectExecutable(ctx context.Context, venvPath string) (string, error) {
 		return interpreter, nil
 	}
 
-	return python.DetectVEnvExecutable(venvPath)
+	if isRelativeToBundleRoot(venvPath) {
+		venvPath = filepath.Join(bundleRootPath, venvPath)
+	}
+
+	interpreter, err := python.DetectVEnvExecutable(venvPath)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Abs(interpreter)
+}
+
+// isRelativeToBundleRoot reports whether path can be joined with the bundle root.
+// Windows paths that are not absolute but still name a drive (C:venv) or the root
+// of the current drive (\venv) keep their meaning.
+func isRelativeToBundleRoot(path string) bool {
+	return !filepath.IsAbs(path) && filepath.VolumeName(path) == "" && !strings.HasPrefix(filepath.ToSlash(path), "/")
 }

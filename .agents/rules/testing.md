@@ -24,7 +24,7 @@ Tests live in `acceptance/`, one directory per test, with sources (`script`, `te
 - Useful flags: `-v`, `-tail` (follow output, needs `-v`), `-logrequests` (log HTTP traffic, needs `-v`).
 - Run on cloud: `deco env run -i -n aws-prod-ucws -- <go test command>`.
 
-**RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr` and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
+**RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found) and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
 
 **RULE: Never edit generated output files directly; regenerate them with `-update` (or `./task test-update`).** Exception: a predictable mass string replacement that is much cheaper than re-running the suite. After regenerating, run `./task fmt` and `./task lint`; if they modify files in `acceptance/`, fix the source and regenerate.
 
@@ -47,7 +47,7 @@ Ignore = ["databricks.yml"]
 
 **RULE: Wrap commands whose invocation should appear in `output.txt` with `trace`**, and label phases of a long script with `title "TEXT"`.
 
-**RULE: Assert an expected failure with `musterr CMD`; capture a tolerated non-zero exit with `errcode CMD`.** Not `! cmd` (passes silently on success) or `cmd || true` (hides the exit code).
+**RULE: Assert every expected failure with `musterr CMD`; run commands expected to succeed without a wrapper.** Not `! cmd` as a statement (passes silently on success). Use `cmd || true` only for best-effort cleanup inside cleanup functions and EXIT traps, or where the exit code legitimately differs (e.g. local test server vs. cloud) and the next command asserts on the output; say why in a comment. `musterr` does not print the exit code; only when the exact code is what the test checks (a killed process, a passed-through script exit code), print it on the next line with `printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"`.
 
 **RULE: Use the `acceptance/bin/` helpers (on `PATH` during tests) instead of inline `jq`/`grep` pipelines.**
 
