@@ -32,16 +32,24 @@ import (
 // answered and was never asked.
 const unaskedState = `{"id": "treatment-machine"}`
 
-// cursorQuestion is the question for a machine where only Cursor would get
-// the tools.
-const cursorQuestion = "\n" +
+// cursorCard is the card shown above the question for a machine where only
+// Cursor would get the tools.
+const cursorCard = "\n" +
 	"  \x1b[36m✦\x1b[0m \x1b[1mMake your coding agents work better with Databricks\x1b[0m\n" +
 	"\n" +
 	"  Install Databricks AI tools for Cursor that automatically update.\n" +
 	"\n" +
 	"  To turn off updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
-	"\n" +
-	"  Install? [y/n]: "
+	"\n"
+
+// installQuestion is the line below the card that takes the answer. It is
+// the only line asked again.
+const installQuestion = "  Install? [y/n]: "
+
+// cursorQuestion is the question for a machine where only Cursor would get
+// the tools, as it is shown first: the card and the line that takes the
+// answer.
+const cursorQuestion = cursorCard + installQuestion
 
 // loginTerminal says which streams of a login are not terminals.
 type loginTerminal struct {
@@ -132,10 +140,13 @@ func TestAskAtLogin(t *testing.T) {
 			wantLookups: 1,
 		},
 		{
-			name:        "Enter asks again",
-			input:       "\n\ny\n",
-			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
+			name:       "Enter asks again",
+			input:      "\n\ny\n",
+			wantState:  &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer: autoinstall.ConsentGiven,
+			// The card is shown once; only the line that takes the answer
+			// is asked again.
+			wantStderr:  cursorQuestion + installQuestion + installQuestion,
 			wantLookups: 1,
 		},
 		{
@@ -727,14 +738,15 @@ func TestParseConsentAnswer(t *testing.T) {
 	}
 }
 
-// slowQuestionWriter is stderr that takes delay to write the question.
+// slowQuestionWriter is stderr that takes delay to write the line that takes
+// the answer.
 type slowQuestionWriter struct {
 	lockedBuffer
 	delay time.Duration
 }
 
 func (w *slowQuestionWriter) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), cursorQuestion) {
+	if strings.Contains(string(p), installQuestion) {
 		time.Sleep(w.delay)
 	}
 	return w.lockedBuffer.Write(p)
@@ -754,8 +766,9 @@ func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
 	require.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
 	assert.False(t, got.stored)
-	// The "y" is discarded, and stdin ends at the question asked again.
-	assert.Equal(t, cursorQuestion+"\n"+cursorQuestion+"\n", stderr.String())
+	// The "y" is discarded, and stdin ends at the question asked again. The
+	// card is shown once; only the line that takes the answer is asked again.
+	assert.Equal(t, cursorQuestion+"\n"+installQuestion+"\n", stderr.String())
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)

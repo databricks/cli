@@ -123,7 +123,8 @@ func TestAskAtLoginIgnoresAYesTypedWithoutEnterBeforeTheQuestion(t *testing.T) {
 	time.Sleep(2 * typedAheadWindow)
 	_, err = controller.WriteString("\n")
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return strings.Count(stderr.String(), cursorQuestion) == 2 }, 5*time.Second, time.Millisecond,
+	// Only the line that takes the answer is asked again, below the card.
+	require.Eventually(t, func() bool { return strings.Count(stderr.String(), installQuestion) == 2 }, 5*time.Second, time.Millisecond,
 		"the question was not asked again")
 	// Then declines.
 	time.Sleep(2 * typedAheadWindow)
@@ -139,7 +140,7 @@ func TestAskAtLoginIgnoresAYesTypedWithoutEnterBeforeTheQuestion(t *testing.T) {
 	require.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentOptedOut, got.answer)
 	assert.True(t, got.stored)
-	assert.Equal(t, cursorQuestion+cursorQuestion+"Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", stderr.String())
+	assert.Equal(t, cursorQuestion+installQuestion+"Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", stderr.String())
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)

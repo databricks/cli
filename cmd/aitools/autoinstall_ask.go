@@ -251,7 +251,8 @@ func asksMachine(id string) bool {
 // login ran, also a "y" not ended by Enter, is discarded once the question is
 // shown, and a line read within typedAheadWindow of the question is discarded
 // too (see askUntilReplied). The question has no default, and an empty reply
-// asks again. The question is recorded as asked before it is shown, so
+// asks again: the card above the question is shown once, and only its last
+// line, which takes the answer, is asked again. The question is recorded as asked before it is shown, so
 // it is asked once even when it is never answered: the process is killed,
 // stdin is closed, Ctrl+C is pressed, nobody answers within promptTimeout, or
 // the answer is neither yes nor no.
@@ -283,7 +284,8 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	actx, stop := notifyInterrupt(actx, os.Interrupt)
 	// Stops catching Ctrl+C even after a panic; stopping again does nothing.
 	defer stop()
-	reply, err := askUntilReplied(actx, consentQuestion(ctx, names))
+	cmdio.LogString(ctx, consentCard(ctx, names))
+	reply, err := askUntilReplied(actx, consentQuestion)
 	a.sig = stop()
 	if err == nil && a.sig != nil {
 		// Ctrl+C right after an answer: the user asked the CLI to stop.
@@ -332,19 +334,20 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 	return previous, true
 }
 
-// consentQuestion is the question whether to install for the agents names:
-// a short card that says what is installed and how to turn the updates off,
-// and the line that takes the answer.
-func consentQuestion(ctx context.Context, names []string) string {
+// consentCard is the short card shown above consentQuestion: it says what is
+// installed for the agents names and how to turn the updates off. It is shown
+// once, however often the question is asked.
+func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
 		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + " that automatically update.\n" +
 		"\n" +
-		"  To turn off updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n" +
-		"\n" +
-		"  Install? " + consentHint
+		"  To turn off updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
+
+// consentQuestion is the line below consentCard that takes the answer.
+const consentQuestion = "  Install? " + consentHint
 
 // joinWithAnd joins names as a sentence lists them: "a", "a and b",
 // "a, b, and c".
