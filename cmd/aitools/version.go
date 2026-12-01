@@ -49,9 +49,17 @@ func NewVersionCmd() *cobra.Command {
 				return nil
 			}
 
-			latestRef, _, err := installer.GetSkillsRef(ctx)
-			if err != nil {
+			// The fallback release is not the latest one, so an unresolved
+			// latest release shows no update line.
+			latestRef := ""
+			rel, err := installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
+			switch {
+			case err != nil:
 				log.Debugf(ctx, "could not resolve skills version: %v", err)
+			case rel.LookupErr != nil:
+				log.Debugf(ctx, "could not resolve the latest skills release: %v", rel.LookupErr)
+			default:
+				latestRef = rel.Ref
 			}
 			cmdio.LogString(ctx, "Databricks skills and plugins:")
 
