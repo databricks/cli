@@ -24,7 +24,7 @@ sync_and_show_diff
 # ownership. It fails unless that identity is a workspace admin, who would become the owner.
 # Before the sync wrote a permissions block, such a deploy left the ACL alone.
 title "The service principal takes over the deployment and deploys the synced config"
-trace errcode as-test-sp $CLI bundle deploy
+trace musterr as-test-sp $CLI bundle deploy
 
 title "The job's ACL after the deploy\n"
 print_acl jobs $job_id
