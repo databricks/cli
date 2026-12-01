@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -147,6 +148,11 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	}
 	if startupTimeout <= 0 {
 		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
+	}
+	// Jobs returns the existing run for a repeated token, and that run waits under its own,
+	// older session name, so this client would never find its server.
+	if cfg.IdempotencyToken != nil {
+		return errors.New("idempotency_token cannot be used with air ssh: each launch starts a new session")
 	}
 	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar} {
 		if _, ok := cfg.EnvVariables[name]; ok {
