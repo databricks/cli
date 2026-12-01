@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -35,9 +36,11 @@ type runResult struct {
 	Status string `json:"status"`
 	DryRun bool   `json:"dry_run,omitempty"`
 	// SnapshotFileCount is set on a dry run whose config has a code_source snapshot.
-	SnapshotFileCount *int   `json:"snapshot_file_count,omitempty"`
-	RunID             string `json:"run_id,omitempty"`
-	DashboardURL      string `json:"dashboard_url,omitempty"`
+	SnapshotFileCount *int `json:"snapshot_file_count,omitempty"`
+	// Note is set on a dry run: what was validated and what was not.
+	Note         string `json:"note,omitempty"`
+	RunID        string `json:"run_id,omitempty"`
+	DashboardURL string `json:"dashboard_url,omitempty"`
 }
 
 const experimentalContainersWarning = `+--------------------------------------------------------------------+
@@ -131,6 +134,16 @@ func renderDryRunCallerError(ctx context.Context, cmd *cobra.Command, err error)
 	return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 }
 
+// dryRunSuccessNote states what a --dry-run validated and what it did not do.
+// Text output wraps it in "Dry run: ... Not submitting."; JSON prints it as data.note.
+func dryRunSuccessNote(experimentName, file string, withOverrides bool) string {
+	source := filepath.ToSlash(file)
+	if withOverrides {
+		source += " with overrides"
+	}
+	return fmt.Sprintf("configuration for %q (%s) passed static and workspace validation; dependencies were not installed and code was not run.", experimentName, source)
+}
+
 func newRunCommand() *cobra.Command {
 	return newRunCommandWithValidationTimeout(dryRunValidationTimeout)
 }
@@ -191,7 +204,7 @@ databricks-ai-runtime skill:
 		}
 
 		var computeOptions []computeOption
-		if field.path == "config.compute" || field.path == "config.compute.accelerator_type" {
+		if fieldUsesComputeOptions(field.path) {
 			computeOptions = loadComputeOptionsForHelp(c, args)
 		}
 		renderConfigField(c.OutOrStdout(), field, computeOptions)
@@ -259,14 +272,15 @@ databricks-ai-runtime skill:
 				}
 				return renderError(ctx, cmd, "VALIDATION_UNAVAILABLE", kind, unavailable.retryable, validationErr)
 			}
+			note := dryRunSuccessNote(cfg.ExperimentName, file, len(overrides) > 0)
 			if root.OutputType(cmd) == flags.OutputText {
 				if snapshotFileCount != nil {
 					cmdio.LogString(ctx, fmt.Sprintf("Dry run: code_source snapshot would include %d file(s).", *snapshotFileCount))
 				}
-				cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for %q is valid; not submitting.", cfg.ExperimentName))
+				cmdio.LogString(ctx, "Dry run: "+note+" Not submitting.")
 				return nil
 			}
-			return renderEnvelope(ctx, runResult{Status: "DRY_RUN_OK", DryRun: true, SnapshotFileCount: snapshotFileCount})
+			return renderEnvelope(ctx, runResult{Status: "DRY_RUN_OK", DryRun: true, SnapshotFileCount: snapshotFileCount, Note: note})
 		}
 
 		warnExperimentalContainers(ctx, cfg)
