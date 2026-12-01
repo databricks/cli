@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -15,6 +18,9 @@ import (
 // keysExitCtrlC is the number of Ctrl+C presses that end the keys program.
 // A single press is recorded like any other key so it can be inspected.
 const keysExitCtrlC = 2
+
+// readerExitWait bounds the wait for the raw reader goroutine after Cancel.
+const readerExitWait = 500 * time.Millisecond
 
 // keysModel prints one line per key message. It draws nothing itself so the
 // output stays a plain log of decoded input. Lines are written directly from
@@ -58,7 +64,7 @@ func newKeysCmd() *cobra.Command {
 
 Uses the same tea.Program options as cmdio's prompts, so the output shows how
 this terminal encodes Esc, Alt+x, Shift+Enter, Ctrl+H vs Backspace, AltGr and
-bracketed paste. Exits on two Ctrl+C presses or after --timeout.
+bracketed paste. Exits on two Ctrl+C presses, when stdin ends, or after --timeout.
 
 With --raw, bubbletea is bypassed: when stdin is a terminal it is put in raw
 mode, and each chunk of bytes read is printed as hex and quoted text.`,
@@ -66,27 +72,15 @@ mode, and each chunk of bytes read is printed as hex and quoted text.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := cmd.InOrStdin()
 			out := cmd.ErrOrStderr()
+			// SIGTERM and SIGINT take the normal return path so the terminal is
+			// restored. Typed Ctrl+C is not a signal here: raw mode clears ISIG.
+			signals := make(chan os.Signal, 1)
+			signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
+			defer signal.Stop(signals)
 			if raw {
-				return runRawKeys(in, out, timeout)
+				return runRawKeys(in, out, timeout, signals)
 			}
-			// Mirrors cmdio's runTUI options. cmdio does not expose a way to run a
-			// custom model, so keep these in sync with libs/cmdio/io.go.
-			// Raw mode clears OPOST, so "\n" would not return the carriage.
-			eol := "\n"
-			if _, ok := rawInputFile(in); ok {
-				eol = "\r\n"
-			}
-			p := tea.NewProgram(&keysModel{out: out, eol: eol},
-				tea.WithInput(in),
-				tea.WithOutput(out),
-				tea.WithoutSignalHandler(),
-			)
-			if timeout > 0 {
-				timer := time.AfterFunc(timeout, p.Quit)
-				defer timer.Stop()
-			}
-			_, err := p.Run()
-			return err
+			return runDecodedKeys(in, out, timeout, signals)
 		},
 	}
 	cmd.Flags().BoolVar(&raw, "raw", false, "bypass bubbletea and print the raw bytes read from stdin")
@@ -109,13 +103,73 @@ func rawInputFile(in io.Reader) (*os.File, bool) {
 	return f, ok && term.IsTerminal(int(f.Fd())) //nolint:forbidigo // raw mode needs a real terminal, not what cmdio counts as one
 }
 
-// runRawKeys reads stdin in raw mode without bubbletea. After an early return
-// the reader goroutine can be blocked on Read or on sending a chunk; the
-// process exits once the command finishes, so it does not need to be joined.
-func runRawKeys(in io.Reader, out io.Writer, timeout time.Duration) error {
+// runDecodedKeys runs the bubbletea program. Its options mirror cmdio's
+// runTUI, which does not expose a way to run a custom model, so keep them in
+// sync with libs/cmdio/io.go.
+func runDecodedKeys(in io.Reader, out io.Writer, timeout time.Duration, signals <-chan os.Signal) error {
+	// Raw mode clears OPOST, so "\n" would not return the carriage. A pipe
+	// or file on stdin is wrapped so EOF ends the program: bubbletea v1 drops
+	// io.EOF from its read loop and keeps running. A terminal is left as is;
+	// it has no EOF in raw mode, and bubbletea needs the file to enter it.
+	var p *tea.Program
+	eol := "\n"
+	if _, ok := rawInputFile(in); ok {
+		eol = "\r\n"
+	} else {
+		in = eofQuitReader{r: in, quit: func() { p.Quit() }}
+	}
+	p = tea.NewProgram(&keysModel{out: out, eol: eol},
+		tea.WithInput(in),
+		tea.WithOutput(out),
+		tea.WithoutSignalHandler(),
+	)
+	// Bubbletea's own signal handler is disabled, so forward the signals to Quit
+	// to let Run return and restore the terminal.
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-signals:
+			p.Quit()
+		case <-stop:
+		}
+	}()
+	if timeout > 0 {
+		timer := time.AfterFunc(timeout, p.Quit)
+		defer timer.Stop()
+	}
+	_, err := p.Run()
+	return err
+}
+
+// eofQuitReader calls quit when the wrapped reader reports EOF.
+type eofQuitReader struct {
+	r    io.Reader
+	quit func()
+}
+
+func (e eofQuitReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if errors.Is(err, io.EOF) {
+		e.quit()
+	}
+	return n, err
+}
+
+// runRawKeys reads stdin in raw mode without bubbletea. It returns on EOF, on
+// timeout, after two Ctrl+C bytes, or when a signal arrives on signals.
+func runRawKeys(in io.Reader, out io.Writer, timeout time.Duration, signals <-chan os.Signal) error {
 	// Raw mode clears OPOST, so "\n" would not return the carriage. Print
 	// "\r\n" in that case so each line starts at column 0.
 	eol := "\n"
+	// A terminal's read is made cancelable, so the reader goroutine is stopped
+	// before the terminal is restored and cannot take what is typed into the
+	// shell afterwards. Other inputs are read directly: cancelreader refuses a
+	// regular file on Linux and, on Windows, reads the console in place of a
+	// redirected stdin. Their goroutine ends with the process.
+	r := in
+	var cancel func() bool
+	closeReader := func() {}
 	if f, ok := rawInputFile(in); ok {
 		state, err := term.MakeRaw(int(f.Fd()))
 		if err != nil {
@@ -123,18 +177,47 @@ func runRawKeys(in io.Reader, out io.Writer, timeout time.Duration) error {
 		}
 		defer func() { _ = term.Restore(int(f.Fd()), state) }()
 		eol = "\r\n"
+		cr, err := cancelreader.NewReader(f)
+		if err != nil {
+			return err
+		}
+		r, cancel, closeReader = cr, cr.Cancel, func() { _ = cr.Close() }
 	}
 
 	chunks := make(chan []byte)
 	readErr := make(chan error, 1)
+	stop := make(chan struct{})
+	exited := make(chan struct{})
+	// Registered after the restore above, so it runs first: the reader is stopped
+	// before the terminal is restored.
+	defer func() {
+		close(stop)
+		// Cancel reports whether a blocked Read can be interrupted. Where it
+		// cannot (cancelreader's fallback reader, which wraps anything other
+		// than stdin on Windows) the goroutine may stay blocked in Read, so
+		// waiting for it would hang the command. The wait is bounded for the
+		// same reason, as bubbletea bounds its own.
+		if cancel != nil && cancel() {
+			select {
+			case <-exited:
+			case <-time.After(readerExitWait):
+			}
+		}
+		closeReader()
+	}()
 	go func() {
+		defer close(exited)
 		buf := make([]byte, 256)
 		for {
-			n, err := in.Read(buf)
+			n, err := r.Read(buf)
 			if n > 0 {
 				chunk := make([]byte, n)
 				copy(chunk, buf[:n])
-				chunks <- chunk
+				select {
+				case chunks <- chunk:
+				case <-stop:
+					return
+				}
 			}
 			if err != nil {
 				readErr <- err
@@ -169,6 +252,8 @@ func runRawKeys(in io.Reader, out io.Writer, timeout time.Duration) error {
 			}
 			return err
 		case <-timeoutC:
+			return nil
+		case <-signals:
 			return nil
 		}
 	}
