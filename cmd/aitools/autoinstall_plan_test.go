@@ -92,19 +92,52 @@ func TestPlanToolsInstallsPluginsOnlyAfterAYes(t *testing.T) {
 }
 
 // Where stopping an agent CLI leaves its descendants running (Windows), no
-// first install runs an agent CLI: not the one after a yes, nor a later run
-// that finishes it.
+// first install runs an agent CLI, not even the one after a yes.
 func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
 	autoInstallHome(t)
 	setAgentCLIsStoppable(t, false)
 
-	for _, prior := range []autoinstall.State{{}, {Installing: true, InstallingPlugins: true}} {
+	for _, prior := range []autoinstall.State{{}, {Installing: true}} {
 		tools, err := planTools(t.Context(), prior, true)
 		require.NoError(t, err)
 		assert.False(t, tools.plugins)
+		assert.Empty(t, tools.pluginAgents)
 		assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
 		assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
 	}
+}
+
+// The install after a yes records the agents it gives their plugin. A later
+// run that finishes it runs no agent CLI: it leaves those agents out, and
+// gives skill files to the agents that install did not plan a plugin for,
+// such as Claude Code set up after it stopped.
+func TestPlanToolsFinishingAnInstallAfterAYesLeavesItsPluginAgents(t *testing.T) {
+	autoInstallHome(t)
+
+	tools, err := planTools(t.Context(), autoinstall.State{}, true)
+	require.NoError(t, err)
+	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents)
+
+	tools, err = planTools(t.Context(), autoinstall.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
+	require.NoError(t, err)
+	assert.True(t, tools.fresh())
+	assert.False(t, tools.plugins)
+	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents, "kept for a later run that finishes the install")
+	assert.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
+	assert.Equal(t, []delivery{deliverySkills}, planDeliveries(tools.plan))
+
+	// Claude Code was not set up when the install stopped.
+	tools, err = planTools(t.Context(), autoinstall.State{Installing: true}, false)
+	require.NoError(t, err)
+	assert.False(t, tools.plugins)
+	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
+	assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+
+	// With only the agent left for its plugin, nothing is left to do.
+	require.NoError(t, os.RemoveAll(filepath.Join(os.Getenv("HOME"), ".cursor")))
+	tools, err = planTools(t.Context(), autoinstall.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
+	require.NoError(t, err)
+	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, tools.skip)
 }
 
 // A first install that is not the one after a yes runs no agent CLI, and gives

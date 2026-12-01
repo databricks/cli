@@ -72,11 +72,14 @@ type State struct {
 	// uses it to finish the install instead of leaving the skills alone.
 	Installing bool `json:"installing,omitempty"`
 
-	// InstallingPlugins is set with Installing when the first install is the
-	// one after a yes at login, which gives an agent that has a plugin the
-	// plugin. A later run that finishes the install then gives it the plugin
-	// too, instead of skill files. It is cleared with Installing.
-	InstallingPlugins bool `json:"installing_plugins,omitempty"`
+	// PluginAgents names, with Installing, the agents that the first install
+	// after a yes at login planned to give their plugin. A later run that
+	// finishes the install runs no agent CLI, so it gives them nothing:
+	// neither the plugin nor skill files instead of it. A later `databricks
+	// aitools install` gives them the plugin. Every other agent gets skill
+	// files, as from a first install without plugins. It is cleared with
+	// Installing.
+	PluginAgents []string `json:"plugin_agents,omitempty"`
 
 	// InstallStateDigest is the digest of the install state that an
 	// unfinished first install saved (one that failed only for some agents,

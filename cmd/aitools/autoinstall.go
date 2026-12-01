@@ -28,7 +28,9 @@ Runtime, only touches the global scope, and asks nothing while it runs.
 
 After a "yes" to the question that 'databricks auth login' asks once, the CLI
 installs right away as 'databricks aitools install --scope=global' does, with
-the plugins.
+the plugins. When that install is stopped, a later run gives the skills to the
+agents that did not get them, and leaves an agent that was to get the plugin
+for 'databricks aitools install'.
 
 It runs only once the user agreed to it with 'databricks aitools auto-install
 enable', a global-scope 'databricks aitools install', or a "yes" to the skills

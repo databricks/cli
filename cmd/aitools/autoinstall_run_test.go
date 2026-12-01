@@ -471,7 +471,7 @@ func TestAutoInstallFinishesAMixedInstallRefusedTheSkills(t *testing.T) {
 	assert.Empty(t, installState.Skills)
 	digest, err := installStateDigest(installState)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Installing: true, InstallingPlugins: true, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Installing: true, PluginAgents: []string{agents.NameClaudeCode}, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
 	assert.NoFileExists(t, filepath.Join(handPlaced, "SKILL.md"))
 	assert.Equal(t, 1, pluginInstalls)
 
@@ -479,7 +479,7 @@ func TestAutoInstallFinishesAMixedInstallRefusedTheSkills(t *testing.T) {
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
 	outcomes, state = runAutoInstallAt(t, 0)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeKept}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", Installing: true, InstallingPlugins: true, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", Installing: true, PluginAgents: []string{agents.NameClaudeCode}, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
 	assert.Equal(t, 1, pluginInstalls)
 
 	require.NoError(t, os.RemoveAll(handPlaced))
@@ -645,13 +645,13 @@ func TestAutoInstallAfterAYesStopsWhenInterrupted(t *testing.T) {
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.NotContains(t, stderr.String(), notInstalledAfterYes)
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, InstallingPlugins: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, ID: "treatment-machine"}, state)
 }
 
 // Ctrl+C during the plugin install, after Cursor got its skills, still leaves
-// the install unfinished: the version is not settled, so a later run, one
-// without the question, gives Claude Code its plugin, without a time limit and
-// without skill files.
+// the install unfinished: the version is not settled. A later run, one without
+// the question, finishes it within installTimeout and runs no agent CLI: it
+// leaves Claude Code for its plugin, without skill files.
 func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	home, pluginInstalls := claudeAndCursorHome(t)
 	origNotify := notifyInterrupt
@@ -683,14 +683,26 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
 	assert.Equal(t, 1, state.Attempts)
 	assert.True(t, state.Installing)
-	assert.True(t, state.InstallingPlugins)
+	assert.Equal(t, []string{agents.NameClaudeCode}, state.PluginAgents)
 
 	notifyInterrupt = origNotify
 	installPluginForAgentFn = installPlugin
+	installSkills := installSkillsForAgentsFn
+	t.Cleanup(func() { installSkillsForAgentsFn = installSkills })
+	var skillsFor []string
+	installSkillsForAgentsFn = func(ctx context.Context, src installer.ManifestSource, targets []*agents.Agent, opts installer.InstallOptions) error {
+		_, limited := ctx.Deadline()
+		assert.True(t, limited, "the skills install has a time limit")
+		for _, a := range targets {
+			skillsFor = append(skillsFor, a.DisplayName)
+		}
+		return installSkills(ctx, src, targets, opts)
+	}
 	outcomes, state = runAutoInstallAt(t, 5*time.Minute)
 
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, 2, *pluginInstalls)
+	assert.Equal(t, 1, *pluginInstalls)
+	assert.Equal(t, []string{"Cursor"}, skillsFor)
 	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Consented: true, ID: "treatment-machine"}, state)
@@ -698,8 +710,8 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 
 // The later run, one without the question, that finishes an install stopped
 // after the skills keeps a skill the user edited since: Pi, set up after the
-// install stopped, gets the edited skill, and Claude Code still gets its
-// plugin.
+// install stopped, gets the edited skill, and Claude Code is still left for
+// its plugin.
 func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T) {
 	home, pluginInstalls := claudeAndCursorHome(t)
 	// Kiro gets the skills with Cursor, so both link to the global directory.
@@ -726,7 +738,7 @@ func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T)
 	ctx, _, _ := loginContext(t, strings.NewReader(""), loginTerminal{})
 	sig, _, state := runAutoInstallAfterLogin(t, afterYes(ctx))
 	require.Equal(t, os.Interrupt, sig)
-	require.True(t, state.InstallingPlugins)
+	require.Equal(t, []string{agents.NameClaudeCode}, state.PluginAgents)
 	if fi, err := os.Lstat(filepath.Join(home, ".cursor", "skills", "databricks-test")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Skip("cannot create symlinks")
 	}
@@ -739,7 +751,8 @@ func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T)
 	outcomes, state := runAutoInstallAt(t, 5*time.Minute)
 
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, 2, *pluginInstalls)
+	assert.Equal(t, 1, *pluginInstalls)
+	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
 	for _, path := range []string{edited, filepath.Join(home, ".pi", "agent", "skills", "databricks-test", "SKILL.md")} {
 		content, err := os.ReadFile(path)
 		require.NoError(t, err)
@@ -751,8 +764,8 @@ func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T)
 // On Unix a signal caught while the agent CLI runs ends the CLI before the
 // install returns (see process.BackgroundInGroup). The state it ends with,
 // after Cursor's skills wrote install state, still has the digest of that
-// install state, so a later run finishes the install and gives Claude Code its
-// plugin.
+// install state, and the agents the install gives their plugin, so a later run
+// finishes the install and leaves Claude Code for its plugin.
 func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) {
 	_, pluginInstalls := claudeAndCursorHome(t)
 	installPlugin := installPluginForAgentFn
@@ -774,12 +787,8 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.True(t, next.fresh())
-	assert.True(t, next.plugins)
-	deliveries := map[string]delivery{}
-	for _, it := range next.plan {
-		deliveries[it.agent.Name] = it.delivery
-	}
-	assert.Equal(t, deliveryPlugin, deliveries[agents.NameClaudeCode])
+	assert.False(t, next.plugins)
+	assert.Equal(t, []string{"Cursor"}, planAgentNames(next.plan))
 }
 
 // runAutoInstallAt runs the hook at autoInstallTestNow plus elapsed and returns
