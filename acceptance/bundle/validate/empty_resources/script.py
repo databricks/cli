@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 SECTIONS = [
@@ -22,9 +23,14 @@ CLI = os.environ["CLI"]
 TEMPLATE = os.path.join(os.path.dirname(__file__), "databricks.yml.tmpl")
 assert os.path.exists(TEMPLATE), TEMPLATE
 
+with open(TEMPLATE) as f:
+    template = f.read()
+
 for section in SECTIONS:
     os.environ["SECTION"] = section
-    os.system(f"envsubst < {TEMPLATE} > databricks.yml")
+    # Like envsubst (not installed on DBR): unset variables become empty.
+    with open("databricks.yml", "w") as f:
+        f.write(re.sub(r"\$(\w+)", lambda m: os.environ.get(m.group(1), ""), template))
     print(f"\n=== resources.{section}.rname ===", flush=True)
 
     ret = os.system(CLI + " bundle validate -o json | jq .resources")

@@ -48,8 +48,8 @@ type dbrTestConfig struct {
 	// If empty, all cloud tests are run.
 	cloudTestFilter string
 
-	// localTestFilter is a regex filter for local acceptance tests, which run against
-	// the fake server without CLOUD_ENV in a parallel task. If empty, no local tests run.
+	// localTestFilter is a regex filter for local acceptance tests, whose CLI talks to
+	// the fake server (no CLOUD_ENV), in a parallel task. If empty, no local tests run.
 	localTestFilter string
 
 	// timeout is the maximum duration to wait for the job to complete.
@@ -257,7 +257,8 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		var localLogPath string
 		localLogPath, localLogID = createDebugLog(ctx, t, w, debugLogsDir, "local")
 
-		// Local tests talk to the fake server only, so they get no CLOUD_ENV or workspace resource IDs.
+		// The CLI under test talks to the fake server, so local tests get no CLOUD_ENV or workspace
+		// resource IDs; the harness still uses the notebook's credentials for the workspace temp dir.
 		tasks = append(tasks, jobs.Task{
 			TaskKey:                 "local_tests",
 			EnvironmentKey:          "default",
@@ -312,9 +313,9 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	t.Log("")
 	t.Log("=== Job Started ===")
 	t.Logf("  Run URL: %s", runDetails.RunPageUrl)
-	t.Logf("  Cloud debug logs: %s/editor/files/%d", w.Config.Host, cloudLogID)
+	t.Logf("  Cloud debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, cloudLogID)
 	if localLogID != 0 {
-		t.Logf("  Local debug logs: %s/editor/files/%d", w.Config.Host, localLogID)
+		t.Logf("  Local debug logs (uploaded when the tests finish): %s/editor/files/%d", w.Config.Host, localLogID)
 	}
 	t.Log("")
 	t.Logf("Waiting for completion (timeout: %v)...", config.timeout)
