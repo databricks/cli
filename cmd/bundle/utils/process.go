@@ -19,7 +19,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -35,8 +34,6 @@ import (
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
-	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -257,7 +254,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if shouldReadState {
 		if opts.Deploy || opts.PreDeployChecks {
-			recordsHistory = recordsDeploymentHistory(ctx, b)
+			recordsHistory = phases.RecordsDeploymentHistory(ctx, b)
 		}
 
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
@@ -697,46 +694,6 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
 	}
 	return deployment, nil
-}
-
-// recordsDeploymentHistory delivers whether this deploy or plan records history: the bundle's own
-// setting when it has one, otherwise the workspace's enrollment, asked in the background.
-func recordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan bool {
-	var configured *bool
-	if b.Config.Experimental != nil {
-		configured = b.Config.Experimental.DeploymentHistory
-	}
-	if enabled, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured); explicit {
-		result := make(chan bool, 1)
-		result <- enabled
-		return result
-	}
-	return checkAutoEnrollment(ctx, b.WorkspaceClient(ctx), enrollmentCheckTimeout)
-}
-
-// enrollmentCheckTimeout caps the wait for the enrollment answer, so a slow service cannot
-// hold up a deploy.
-const enrollmentCheckTimeout = 5 * time.Second
-
-// checkAutoEnrollment asks, in the background, whether the workspace records deployment history
-// by default. Any failure reads as not enrolled; only an unexpected one warns.
-func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan bool {
-	result := make(chan bool, 1)
-	go func() {
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		enrollments, err := dms.CheckEnrollments(ctx, w, dms.FeatureRecordHistoryAuto)
-		switch {
-		case err == nil:
-		case errors.Is(err, apierr.ErrPermissionDenied), errors.Is(err, apierr.ErrNotFound):
-			// The service does not serve this workspace, or predates the API.
-			log.Debugf(ctx, "Deployment history enrollment: %s", err)
-		default:
-			log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", err)
-		}
-		result <- enrollments[dms.FeatureRecordHistoryAuto]
-	}()
-	return result
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly

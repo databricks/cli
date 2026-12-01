@@ -2,16 +2,19 @@ package phases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dms"
@@ -23,6 +26,46 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
+
+// RecordsDeploymentHistory delivers whether this command records history: the bundle's own
+// setting when it has one, otherwise the workspace's enrollment, asked in the background.
+func RecordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan bool {
+	var configured *bool
+	if b.Config.Experimental != nil {
+		configured = b.Config.Experimental.DeploymentHistory
+	}
+	if enabled, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured); explicit {
+		result := make(chan bool, 1)
+		result <- enabled
+		return result
+	}
+	return checkAutoEnrollment(ctx, b.WorkspaceClient(ctx), enrollmentCheckTimeout)
+}
+
+// enrollmentCheckTimeout caps the wait for the enrollment answer, so a slow service cannot
+// hold up a deploy.
+const enrollmentCheckTimeout = 5 * time.Second
+
+// checkAutoEnrollment asks, in the background, whether the workspace records deployment history
+// by default. Any failure reads as not enrolled; only an unexpected one warns.
+func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan bool {
+	result := make(chan bool, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		enrollments, err := dms.CheckEnrollments(ctx, w, dms.FeatureRecordHistoryAuto)
+		switch {
+		case err == nil:
+		case errors.Is(err, apierr.ErrPermissionDenied), errors.Is(err, apierr.ErrNotFound):
+			// The service does not serve this workspace, or predates the API.
+			log.Debugf(ctx, "Deployment history enrollment: %s", err)
+		default:
+			log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", err)
+		}
+		result <- enrollments[dms.FeatureRecordHistoryAuto]
+	}()
+	return result
+}
 
 // stagedOperations lists the resources the plan will touch, for CreateVersion to stage an
 // operation each. Skipped and undefined actions are left out: nothing is applied for them, so
