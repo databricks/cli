@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -629,6 +630,23 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 	}
 }
 
+// With DATABRICKS_NOT_AN_AGENT set, a coding agent's run is not an agent's call: auto-install neither asks nor
+// installs, and it does not look the gate up.
+func TestAutoInstallSkipsUnderNotAnAgent(t *testing.T) {
+	home := setupAutoInstallHome(t, "", "CLAUDECODE", "1")
+	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	gateOn = func(context.Context, string) (bool, error) {
+		t.Error("the gate was looked up")
+		return true, nil
+	}
+	ctx := cmdio.MockDiscard(t.Context())
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "1")
+	runAutoInstallHook(ctx)
+	assert.Empty(t, telemetry.BufferedEvents(ctx))
+	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
+}
+
 // Root running in a user's home (sudo with HOME kept) leaves the home alone:
 // it takes no lock, reads and writes no state, looks no gate up and installs
 // nothing, so the user's own runs can still write there. The same run as the
@@ -889,6 +907,11 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 	isolateAgents(t, kv...)
 	t.Cleanup(func() { now = time.Now })
 	now = func() time.Time { return autoInstallTestNow }
+	// A test's stdin holds the answer before the question is shown, so the
+	// answer must not be discarded as typed ahead.
+	prevWindow := typedAheadWindow
+	t.Cleanup(func() { typedAheadWindow = prevWindow })
+	typedAheadWindow = 0
 
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	if state == "" {

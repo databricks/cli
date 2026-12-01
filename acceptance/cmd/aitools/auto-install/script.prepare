@@ -58,11 +58,14 @@ use_home() {
 }
 
 # gate true|false [SKILLS] writes a compatibility manifest into the CLI cache
-# with that auto_install flag and skills version SKILLS (default: latest). A
-# fresh cache file replaces the remote manifest.
+# with that auto_install flag, pinned to the skills version SKILLS or, without
+# one, tracking the latest release. A fresh cache file replaces the remote
+# manifest.
 gate() {
     "$mkdir_bin" -p "$DATABRICKS_CACHE_DIR"
-    echo "{\"0.0.0\": {\"appkit\": \"0.84.0\", \"skills\": \"${2:-latest}\", \"auto_install\": $1}}" > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+    local skills="\"skills\": \"0.0.1\", \"use_latest\": true"
+    if [ -n "${2:-}" ]; then skills="\"skills\": \"$2\""; fi
+    echo "{\"0.0.0\": {\"appkit\": \"0.84.0\", $skills, \"auto_install\": $1}}" > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
 }
 
 # cursor_skills lists the skills installed for Cursor.

@@ -75,7 +75,8 @@ type Python struct {
 	// Example: ["my_project.mutators:add_default_cluster"]
 	Mutators []string `json:"mutators,omitempty"`
 
-	// VEnvPath is path to the virtual environment.
+	// VEnvPath is path to the virtual environment. A relative path is relative
+	// to the bundle root.
 	//
 	// If enabled, Python code will execute within this environment. If disabled,
 	// it defaults to using the Python interpreter available in the current shell.

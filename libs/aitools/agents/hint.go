@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/cmdio"
@@ -235,7 +236,8 @@ func (h *agentHint) nativeLine(ctx context.Context) string {
 // that turns out off or a failed install then still gets the hint. Otherwise
 // it returns nil.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func()) {
-	if skills.AgentFeaturesDisabled(ctx) {
+	// Both switches turn the install hint off, as they do the other aitools nudges.
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
 		return nil
 	}
 	hint := hintForAgent(useragent.AgentProvider(), pluginRecorded)

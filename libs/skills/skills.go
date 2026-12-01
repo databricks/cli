@@ -2,8 +2,9 @@
 // a skills release: a published release, a bundled snapshot or a local folder.
 //
 // The catalog and source code is source-neutral. The release lookup in ref.go
-// and the fetch helpers in fetch.go are the only code here that talks to GitHub
-// or reads DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL. They sit in
+// and the fetch helpers in fetch.go are the only code here that talks to GitHub.
+// Only ref.go and cache.go read DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL;
+// cache.go reads them to turn the cache off for a pinned source. They sit in
 // this package for now, next to the installer code that already uses them.
 package skills
 
@@ -59,7 +60,10 @@ type Catalog struct {
 	// paths, which the catalog does not check yet.
 	Skills []Skill
 
-	// Version is the release version.
+	// Version is the release version: the release tag without its leading "v"
+	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
+	// branch or commit is reported as given). A local folder and the
+	// bundled copy have no release tag and report the manifest's version field.
 	Version string
 
 	// Label says where the catalog came from.
@@ -73,8 +77,9 @@ type Catalog struct {
 	// Stale reports that the catalog is not the current release. The source
 	// served a cached copy it could not refresh, or it is the bundled copy,
 	// which may be older than the release. Sources that always read the
-	// release themselves leave it false.
-	Stale bool
+	// release themselves leave it false. It is not stored, so a cached catalog
+	// never reads back as stale.
+	Stale bool `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.
 	Rules string
@@ -82,6 +87,10 @@ type Catalog struct {
 
 // Source serves skills. Callers list skills and their files from the catalog,
 // and read file contents with ReadFile.
+//
+// A source that cannot reach its release returns an error that wraps
+// ErrSourceUnreachable. That is the only error the chain falls back on; any
+// other error is returned to the caller as it is.
 type Source interface {
 	Catalog(ctx context.Context) (*Catalog, error)
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
