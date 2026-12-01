@@ -68,6 +68,13 @@ type cmdIO struct {
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Styled output written outside a Bubble Tea program needs VT processing
+	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
+	for _, w := range []io.Writer{out, err} {
+		if f, ok := w.(*os.File); ok {
+			enableVirtualTerminalProcessing(f)
+		}
+	}
 	return &cmdIO{
 		capabilities:   newCapabilities(ctx, in, out, err),
 		outputFormat:   outputFormat,

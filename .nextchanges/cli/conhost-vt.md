@@ -1,0 +1,1 @@
+* Colors and styles now render in a classic Windows console window (PowerShell or Command Prompt outside Windows Terminal), where some output used to print escape codes such as `←[31m`. Windows Terminal and Git Bash are unchanged.
