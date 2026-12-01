@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -198,4 +199,46 @@ func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.NoError(t, runAliveCheck(w, 42)(t.Context()))
+}
+
+func TestRunStillUp(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state jobs.RunLifeCycleState
+		fail  bool
+		want  bool
+	}{
+		{
+			name:  "running",
+			state: jobs.RunLifeCycleStateRunning,
+			want:  true,
+		},
+		{
+			name:  "ended",
+			state: jobs.RunLifeCycleStateTerminated,
+		},
+		// A failed read doesn't say the run is up, so no hint is printed.
+		{
+			name: "read fails",
+			fail: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			t.Cleanup(server.Close)
+			server.Handle("GET", "/api/2.2/jobs/runs/get", func(req testserver.Request) any {
+				if tc.fail {
+					return testserver.Response{StatusCode: 404, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST"}}
+				}
+				return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+			require.NoError(t, err)
+
+			// A cancelled context must not change the answer: the session may have ended on Ctrl-C.
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			assert.Equal(t, tc.want, runStillUp(ctx, w, 42))
+		})
+	}
 }
