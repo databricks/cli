@@ -87,6 +87,32 @@
   }
 }
 
+=== list (json): experiment_name alias matches a case-insensitive glob
+
+>>> [CLI] air list --filter experiment_name=QWEN* -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "runs": [
+      {
+        "run_id": "334747067049496",
+        "task_key": null,
+        "run_name": "qwen-train",
+        "user": "[USERNAME]",
+        "status": "SUCCESS",
+        "started_at": "[TIMESTAMP]",
+        "is_sweep": false,
+        "experiment_name": "qwen-train",
+        "duration_seconds": 12,
+        "accelerator_type": "GPU_8xH100",
+        "num_accelerators": 8,
+        "dashboard_url": "[DATABRICKS_URL]/jobs/runs/334747067049496?o=[WORKSPACE_ID]"
+      }
+    ]
+  }
+}
+
 === list --all-status (text, via AiTrainingService index)
 
 >>> [CLI] air list --all-status
@@ -134,6 +160,40 @@ Error: unsupported --filter key "bogus": supported keys are accelerator_type, ex
     "code": "INVALID_ARGS",
     "kind": "PERMANENT",
     "message": "unsupported --filter key \"bogus\": supported keys are accelerator_type, experiment, num_accelerators, user",
+    "retryable": false
+  }
+}
+
+=== invalid experiment_name filter (text)
+
+>>> musterr [CLI] air list --filter experiment_name=
+Error: invalid --filter experiment_name="": value cannot be empty
+
+>>> musterr [CLI] air list --filter experiment_name=[
+Error: invalid --filter experiment_name="[": invalid glob pattern: syntax error in pattern
+
+=== invalid experiment_name filter (json)
+
+>>> musterr [CLI] air list --filter experiment_name= -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid --filter experiment_name=\"\": value cannot be empty",
+    "retryable": false
+  }
+}
+
+>>> musterr [CLI] air list --filter experiment_name=[ -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid --filter experiment_name=\"[\": invalid glob pattern: syntax error in pattern",
     "retryable": false
   }
 }
