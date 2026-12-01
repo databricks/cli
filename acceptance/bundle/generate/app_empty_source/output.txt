@@ -1,0 +1,23 @@
+
+>>> [CLI] bundle generate app --existing-app-name my_app --key out --config-dir .
+Loading app 'my_app' configuration
+App configuration successfully saved to out.app.yml
+Warning: Generated configuration is not included in the bundle
+
+The file out.app.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - *.yml
+
+
+=== The generated config is included and validated
+
+>>> [CLI] bundle validate
+Name: app_empty_source
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/app_empty_source/default
+
+Validation OK!

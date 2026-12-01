@@ -1,0 +1,5 @@
+trace $CLI bundle generate app --existing-app-name my_app --key out --config-dir .
+
+title "The generated config is included and validated"
+printf 'include:\n  - out.app.yml\n' >> databricks.yml
+trace $CLI bundle validate

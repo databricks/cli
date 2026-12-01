@@ -121,10 +121,11 @@ per target environment.`,
 			return err
 		}
 
-		// An app that was never deployed has nothing to download, but the generated
-		// source_code_path must exist or the bundle fails to load.
-		if app.GitRepository == nil && sourceCodePath == "" {
-			err = os.MkdirAll(sourceDir, 0o755)
+		// The generated source_code_path must exist or the bundle fails to load,
+		// even when there was nothing to download (app never deployed, or an
+		// empty workspace source folder).
+		if app.GitRepository == nil {
+			err = os.MkdirAll(filepath.Clean(sourceDir), 0o755)
 			if err != nil {
 				return err
 			}
