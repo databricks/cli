@@ -170,12 +170,12 @@ type ClientOptions struct {
 	KeepDetachedProcesses bool
 	// ExternalServerCheck, when set, means something other than this client starts the SSH
 	// server, for example an AIR interactive run. The client then never submits a server job:
-	// it waits for that server's metadata, calling ExternalServerCheck before each poll. It
-	// returns the compute ID that server will publish, or "" while that is not known yet; only
-	// metadata with that ID is accepted, so a server left under the same connection name by an
-	// earlier connection is never picked up. A non-nil error means the server will never come
-	// up (say, its run ended) and stops the wait. Serverless only.
-	ExternalServerCheck func(ctx context.Context) (string, error)
+	// it waits for that server's metadata, calling ExternalServerCheck before each poll. A
+	// non-nil error means the server will never come up (say, its run ended) and stops the wait.
+	// The first metadata found under the connection name is accepted, so the caller must use a
+	// connection name no earlier server used, or it could reach that server instead.
+	// Serverless only, since the compute ID comes from the server's metadata.
+	ExternalServerCheck func(ctx context.Context) error
 	// How long to wait for an externally started server, including any time its run waits for
 	// compute. Required with ExternalServerCheck.
 	ExternalServerTimeout time.Duration
@@ -1745,33 +1745,22 @@ func needNewServerFor(meta serverMetadata, running bool, baseEnvironment string,
 	return false, nil
 }
 
-// waitForExternalServer polls fetch until it returns the metadata of the server check names, for
-// a server this client did not start. Like the post-submit wait, it retries every fetch error
-// except errDriverProxyForbidden, since a transient network failure during a long wait for compute
-// says nothing about the server. An error from check, cancellation or the timeout ends the wait.
-func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) (string, error), timeout, interval time.Duration) (serverMetadata, error) {
+// waitForExternalServer polls fetch until it returns the server's metadata, for a server this
+// client did not start. Like the post-submit wait, it retries every fetch error except
+// errDriverProxyForbidden, since a transient network failure during a long wait for compute says
+// nothing about the server. An error from check, cancellation or the timeout ends the wait.
+func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
 	deadline := time.Now().Add(timeout)
-	lastErr := errors.New("the server's compute ID is not known yet")
 	for {
-		clusterID, err := check(ctx)
-		if err != nil {
+		if err := check(ctx); err != nil {
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
-		if clusterID != "" {
-			meta, err := fetch(ctx)
-			switch {
-			case errors.Is(err, errDriverProxyForbidden):
-				return serverMetadata{}, err
-			case err != nil:
-				lastErr = err
-			case meta.ClusterID != clusterID:
-				lastErr = fmt.Errorf("found the metadata of another SSH server (compute %s), waiting for the one on %s", meta.ClusterID, clusterID)
-			default:
-				return meta, nil
-			}
+		meta, err := fetch(ctx)
+		if err == nil || errors.Is(err, errDriverProxyForbidden) {
+			return meta, err
 		}
 		if time.Now().Add(interval).After(deadline) {
-			return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
+			return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, err)
 		}
 		select {
 		case <-ctx.Done():

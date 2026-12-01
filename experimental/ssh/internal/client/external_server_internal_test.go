@@ -25,7 +25,7 @@ func fetchSequence(results ...error) (func(context.Context) (serverMetadata, err
 	}, &calls
 }
 
-func runStarted(context.Context) (string, error) { return runComputeID, nil }
+func runAlive(context.Context) error { return nil }
 
 var notRunningYet = errors.Join(errServerMetadata, errors.New("metadata.json not found"))
 
@@ -33,45 +33,18 @@ func TestWaitForExternalServerRetriesUntilReady(t *testing.T) {
 	// A transient network error is retried like "not running yet": it says nothing about the server.
 	fetch, calls := fetchSequence(notRunningYet, errors.New("connection reset by peer"), nil)
 
-	got, err := waitForExternalServer(t.Context(), fetch, runStarted, time.Second, time.Millisecond)
+	got, err := waitForExternalServer(t.Context(), fetch, runAlive, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, runComputeID, got.ClusterID)
 	assert.Equal(t, 3, *calls)
 }
 
-func TestWaitForExternalServerFetchesOnlyOnceIDIsKnown(t *testing.T) {
-	fetch, calls := fetchSequence(nil)
-	checks := 0
-	check := func(context.Context) (string, error) {
-		checks++
-		if checks < 3 {
-			return "", nil
-		}
-		return runComputeID, nil
-	}
-
-	_, err := waitForExternalServer(t.Context(), fetch, check, time.Second, time.Millisecond)
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, *calls)
-}
-
-func TestWaitForExternalServerIgnoresAnotherServer(t *testing.T) {
-	// Metadata left under the same connection name by an earlier server must not be picked up.
-	fetch, _ := fetchSequence(nil)
-	check := func(context.Context) (string, error) { return "1201-000000-ffff-cnx", nil }
-
-	_, err := waitForExternalServer(t.Context(), fetch, check, 20*time.Millisecond, 5*time.Millisecond)
-
-	assert.ErrorContains(t, err, "found the metadata of another SSH server (compute "+runComputeID+")")
-}
-
 func TestWaitForExternalServerStopsWhenRunEnds(t *testing.T) {
 	fetch, calls := fetchSequence(notRunningYet)
 	runEnded := errors.New("run 123 ended: FAILED")
 
-	_, err := waitForExternalServer(t.Context(), fetch, func(context.Context) (string, error) { return "", runEnded }, time.Second, time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, func(context.Context) error { return runEnded }, time.Second, time.Millisecond)
 
 	require.ErrorIs(t, err, runEnded)
 	assert.Equal(t, 0, *calls)
@@ -80,7 +53,7 @@ func TestWaitForExternalServerStopsWhenRunEnds(t *testing.T) {
 func TestWaitForExternalServerForbiddenIsFinal(t *testing.T) {
 	fetch, calls := fetchSequence(errDriverProxyForbidden)
 
-	_, err := waitForExternalServer(t.Context(), fetch, runStarted, time.Second, time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, time.Second, time.Millisecond)
 
 	require.ErrorIs(t, err, errDriverProxyForbidden)
 	assert.Equal(t, 1, *calls)
@@ -89,7 +62,7 @@ func TestWaitForExternalServerForbiddenIsFinal(t *testing.T) {
 func TestWaitForExternalServerTimesOut(t *testing.T) {
 	fetch, _ := fetchSequence(notRunningYet)
 
-	_, err := waitForExternalServer(t.Context(), fetch, runStarted, 20*time.Millisecond, 5*time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, 20*time.Millisecond, 5*time.Millisecond)
 
 	require.ErrorIs(t, err, errServerMetadata)
 	assert.Contains(t, err.Error(), "did not start within 20ms")
@@ -98,7 +71,7 @@ func TestWaitForExternalServerTimesOut(t *testing.T) {
 func TestWaitForExternalServerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	fetch, _ := fetchSequence(notRunningYet)
-	check := func(context.Context) (string, error) { cancel(); return runComputeID, nil }
+	check := func(context.Context) error { cancel(); return nil }
 
 	_, err := waitForExternalServer(ctx, fetch, check, time.Hour, time.Minute)
 
@@ -109,7 +82,7 @@ func TestValidateExternalServer(t *testing.T) {
 	// The fields every connection needs, so only the external-server rules can fail.
 	valid := func() ClientOptions {
 		return ClientOptions{
-			ConnectionName: "air-run-1", ExternalServerCheck: runStarted, ExternalServerTimeout: time.Hour,
+			ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour,
 			MaxClients: 1, ShutdownDelay: time.Minute, HandoverTimeout: time.Minute, ServerTimeout: time.Hour,
 		}
 	}
