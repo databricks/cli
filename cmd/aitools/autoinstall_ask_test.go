@@ -190,6 +190,7 @@ func TestAskAtLogin(t *testing.T) {
 		{name: "redirected stderr does not ask", input: "\n", term: loginTerminal{stderrRedirected: true}},
 		{name: "TERM=dumb does not ask", input: "\n", env: []string{"TERM", "dumb"}},
 		{name: "a coding agent does not ask", input: "\n", env: []string{"CLAUDECODE", "1"}},
+		{name: "DATABRICKS_NOT_AN_AGENT does not ask", input: "\n", env: []string{"DATABRICKS_NOT_AN_AGENT", "1"}},
 		{name: "CI does not ask", input: "\n", env: []string{"CI", "true"}},
 		{name: "the environment opt-out does not ask", input: "\n", env: []string{autoinstall.EnvVar, "false"}},
 		{name: "a development build does not ask", input: "\n", env: []string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0-dev+abcdef123456"}},

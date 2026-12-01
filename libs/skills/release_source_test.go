@@ -143,7 +143,7 @@ func TestReleaseSourceCallerCancelIsNotUnreachable(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrSourceUnreachable)
 }
 
-func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
+func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
 	prev := releaseTimeout
 	releaseTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { releaseTimeout = prev })
@@ -157,6 +157,11 @@ func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
 	prevLookup := LatestSkillsReleaseRefFn
 	t.Cleanup(func() { LatestSkillsReleaseRefFn = prevLookup })
+	// A failed lookup falls back to a release, read from a server that refuses
+	// connections here, so the source is unreachable either way.
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+	server.Close()
 
 	tests := map[string]func(context.Context) (string, error){
 		"lookup fails": func(context.Context) (string, error) {
@@ -176,6 +181,28 @@ func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
 			assert.ErrorIs(t, err, ErrSourceUnreachable)
 		})
 	}
+}
+
+func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
+	// The cached compatibility manifest tracks latest with v1.2.0 as the
+	// release to fall back to.
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	cacheDir := t.TempDir()
+	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
+	manifest := `{"0.0.0": {"appkit": "0.24.0", "skills": "1.2.0", "use_latest": true}}`
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
+	prevLookup := LatestSkillsReleaseRefFn
+	t.Cleanup(func() { LatestSkillsReleaseRefFn = prevLookup })
+	LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+		return "", errors.New("HTTP 403")
+	}
+	server := httptest.NewServer(http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(os.DirFS("testdata/release")))))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+	catalog, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+	assert.NotNil(t, catalog)
 }
 
 func TestReleaseSourceTimeoutIsUnreachable(t *testing.T) {

@@ -856,3 +856,26 @@ func TestUpdateMCPOnlyStateReachesSkillsUpdate(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 	assert.Len(t, *calls, 1)
 }
+
+// The plugin check names its status for each recorded version, including when
+// the latest release could not be resolved.
+func TestPrintPluginCheckResults(t *testing.T) {
+	state := &installer.InstallState{Plugins: map[string]installer.PluginRecord{
+		agents.NameClaudeCode: {Plugin: "databricks", Version: "0.2.56"},
+	}}
+	for _, tc := range []struct {
+		name   string
+		latest string
+		want   string
+	}{
+		{name: "up to date", latest: "0.2.56", want: "(up to date)"},
+		{name: "newer release", latest: "0.2.57", want: "(update available)"},
+		{name: "latest release unknown", latest: "", want: "(latest release unknown)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			printPluginCheckResults(ctx, state, tc.latest)
+			assert.Contains(t, stderr.String(), "databricks plugin v0.2.56 "+tc.want)
+		})
+	}
+}
