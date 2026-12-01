@@ -216,7 +216,8 @@ type FakeWorkspace struct {
 	dbfs *fakeDbfs
 
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
-	sandboxFiles map[string]*fakeSandboxFs
+	sandboxFiles     map[string]*fakeSandboxFs
+	deletedSandboxes map[string]bool
 
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.

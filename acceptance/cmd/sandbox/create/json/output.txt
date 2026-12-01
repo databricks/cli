@@ -22,3 +22,16 @@
   status     running
   autostop   10m
 
+
+=== Native JSON resource names work as lifecycle arguments
+
+>>> [CLI] sandbox status sandboxes/[SANDBOX_ID]
+
+  id         [SANDBOX_ID]
+  name       my-project
+  status     running
+  autostop   10m
+
+
+>>> [CLI] sandbox delete sandboxes/[SANDBOX_ID] --auto-approve
+  ✓ Removed [SANDBOX_ID] (default cleared)

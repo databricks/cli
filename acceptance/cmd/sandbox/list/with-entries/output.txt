@@ -3,5 +3,5 @@
   ───────────────────────────────────────────────────────────────────
   creating-newt-9999    -             creating…   never       
   happy-panda-1234      my-project    running     15m         
-  sad-otter-5678        -             stopped     10m         
+  sad-otter-5678        -             stopping…   10m         
 

@@ -160,7 +160,7 @@ func checkIdleSecs(secs int64) (int64, error) {
 		// user typed (raw seconds like `86400s` reads as a different
 		// unit).
 		return 0, fmt.Errorf(
-			"idle-timeout must be 0 (clear) or between %s and %s, got %s",
+			"idle-timeout must be 0 (disable auto-stop) or between %s and %s, got %s",
 			formatDurationSecs(minIdleTimeoutSecs),
 			formatDurationSecs(maxIdleTimeoutSecs),
 			formatDurationSecs(secs),

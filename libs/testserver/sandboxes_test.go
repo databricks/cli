@@ -1,6 +1,8 @@
 package testserver_test
 
 import (
+	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,8 +31,14 @@ func TestSandboxLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "renamed", updated.DisplayName)
 	assert.Equal(t, 15*time.Minute, updated.Spec.Compute.InactivityTimeout.AsDuration())
-	_, err = api.StopSandbox(ctx, sandbox.StopSandboxRequest{Name: name})
+	stopping, err := api.StopSandbox(ctx, sandbox.StopSandboxRequest{Name: name})
 	require.NoError(t, err)
+	assert.Equal(t, sandbox.SandboxStateSandboxStateStopping, stopping.Status.State)
+	_, err = api.StartSandbox(ctx, sandbox.StartSandboxRequest{Name: name})
+	assert.ErrorIs(t, err, apierr.ErrBadRequest)
+	stopping, err = api.GetSandbox(ctx, sandbox.GetSandboxRequest{Name: name})
+	require.NoError(t, err)
+	assert.Equal(t, sandbox.SandboxStateSandboxStateStopping, stopping.Status.State)
 	stopped, err := api.GetSandbox(ctx, sandbox.GetSandboxRequest{Name: name})
 	require.NoError(t, err)
 	assert.Equal(t, sandbox.SandboxStateSandboxStateStopped, stopped.Status.State)
@@ -82,4 +90,18 @@ func TestSandboxInvalidRequests(t *testing.T) {
 	_, err = api.StartSandbox(t.Context(), sandbox.StartSandboxRequest{Name: "sandboxes/missing"})
 	assert.ErrorIs(t, err, apierr.ErrNotFound)
 	assert.ErrorIs(t, api.DeleteSandbox(t.Context(), sandbox.DeleteSandboxRequest{Name: "sandboxes/missing"}), apierr.ErrNotFound)
+}
+
+func TestDeletedSandboxFilesCannotReappear(t *testing.T) {
+	api := newSandboxAPI(t)
+	ctx := t.Context()
+	const name = "sandboxes/happy-panda-1234"
+	_, err := api.CreateSandbox(ctx, sandbox.CreateSandboxRequest{SandboxId: "happy-panda-1234"})
+	require.NoError(t, err)
+	require.NoError(t, api.UploadFile(ctx, sandbox.UploadFileRequest{Parent: name, Path: "/tmp/hello", Contents: io.NopCloser(strings.NewReader("hello"))}))
+	require.NoError(t, api.DeleteSandbox(ctx, sandbox.DeleteSandboxRequest{Name: name}))
+	err = api.UploadFile(ctx, sandbox.UploadFileRequest{Parent: name, Path: "/tmp/hello", Contents: io.NopCloser(strings.NewReader("hello"))})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+	_, err = api.GetMetadata(ctx, sandbox.GetMetadataRequest{Parent: name, Path: "/tmp/hello"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
 }

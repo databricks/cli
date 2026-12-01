@@ -47,8 +47,7 @@ Examples:
 				return err
 			}
 
-			// DELETE returns success on 404, so pre-check existence to
-			// surface typos clearly.
+			// Check existence before confirmation so typos remain actionable.
 			entry, err := api.get(ctx, sandboxID)
 			if err != nil {
 				if errors.Is(err, apierr.ErrNotFound) {
@@ -84,7 +83,7 @@ Examples:
 			s := spin(ctx, "Removing "+sandboxID+"…")
 			defer s.Close()
 
-			if err := api.delete(ctx, sandboxID); err != nil {
+			if err := api.delete(ctx, sandboxID); err != nil && !errors.Is(err, apierr.ErrNotFound) {
 				s.fail("Failed to delete " + sandboxID)
 				return fmt.Errorf("failed to delete sandbox %s: %w", sandboxID, err)
 			}

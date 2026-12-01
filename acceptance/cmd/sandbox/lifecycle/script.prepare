@@ -1,10 +1,10 @@
 # Keep the native SDK paths while excluding volatile backend fields.
 sandbox_fields() {
-  jq 'pick(.name, .display_name, .status.state, .spec.compute.inactivity_timeout)'
+  jq '{name, display_name, status: {state: .status.state}, spec: {compute: {inactivity_timeout: .spec.compute.inactivity_timeout}}}'
 }
 
 owned_sandboxes() {
-  jq --arg name "sandboxes/$id" '(. // []) | map(select(.name == $name) | pick(.name, .display_name, .status.state, .spec.compute.inactivity_timeout))'
+  jq --arg name "sandboxes/$id" '(. // []) | map(select(.name == $name) | {name, display_name, status: {state: .status.state}, spec: {compute: {inactivity_timeout: .spec.compute.inactivity_timeout}}})'
 }
 
 created_sandbox_id() {

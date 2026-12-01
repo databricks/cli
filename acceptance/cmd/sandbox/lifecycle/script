@@ -26,16 +26,13 @@ trap cleanup EXIT
 id=$($CLI sandbox create --name "$label" 2> LOG.create)
 add_repl "$id" SANDBOX_ID
 
-trace $CLI sandbox status "$id" --json | sandbox_fields
+trace $CLI sandbox status "sandboxes/$id" --json | sandbox_fields
 trace $CLI sandbox config "$id" --idle-timeout 15m
 trace $CLI sandbox config "$id" --name "renamed-project-$UNIQUE_NAME"
 trace $CLI sandbox config "$id" --no-autostop
 trace $CLI sandbox config "$id" --no-autostop=false
 trace $CLI sandbox stop "$id"
-# Stop accepts an asynchronous transition; start requires teardown to finish.
-retry --until '"state": "SANDBOX_STATE_STOPPED"' $CLI sandbox status "$id" --json > LOG.stopped
-sandbox_fields < LOG.stopped
-trace $CLI sandbox start "$id"
+trace $CLI sandbox start "sandboxes/$id"
 trace $CLI sandbox start "$id"
 trace retry --until "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list
 owned_sandboxes < LOG.list
@@ -43,6 +40,8 @@ trace $CLI sandbox delete "$id" --auto-approve
 deleted=true
 trace retry --until-not "\"sandboxes/$id\"" $CLI sandbox list --json > LOG.list-after-delete
 owned_sandboxes < LOG.list-after-delete
-trace musterr $CLI sandbox status "$id"
+export -f musterr
+trace retry bash -c 'musterr "$@"' _ "$CLI" sandbox status "$id" > LOG.deleted-status
+cat LOG.deleted-status
 
 trace print_requests.py //sandboxes

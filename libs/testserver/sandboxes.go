@@ -33,6 +33,7 @@ func (s *FakeWorkspace) SandboxesCreate(req Request) Response {
 	if _, exists := s.Sandboxes[id]; exists {
 		return sandboxFilesError(409, "RESOURCE_ALREADY_EXISTS", "Sandbox already exists")
 	}
+	delete(s.deletedSandboxes, id)
 	sb.Name = "sandboxes/" + id
 	sb.Status = &sandbox.SandboxStatus{State: sandbox.SandboxStateSandboxStatePending}
 	s.Sandboxes[id] = sb
@@ -49,6 +50,12 @@ func (s *FakeWorkspace) SandboxesGet(id string) Response {
 	if sb.Status != nil && sb.Status.State == sandbox.SandboxStateSandboxStatePending {
 		sb.Status = &sandbox.SandboxStatus{State: sandbox.SandboxStateSandboxStateRunning}
 		s.Sandboxes[id] = sb
+	}
+	// Expose STOPPING once before completing teardown on the next read.
+	if sb.Status != nil && sb.Status.State == sandbox.SandboxStateSandboxStateStopping {
+		stopped := sb
+		stopped.Status = &sandbox.SandboxStatus{State: sandbox.SandboxStateSandboxStateStopped}
+		s.Sandboxes[id] = stopped
 	}
 	return Response{Body: sb}
 }
@@ -131,6 +138,10 @@ func (s *FakeWorkspace) SandboxesDelete(id string) Response {
 	}
 	delete(s.Sandboxes, id)
 	delete(s.sandboxFiles, id)
+	if s.deletedSandboxes == nil {
+		s.deletedSandboxes = map[string]bool{}
+	}
+	s.deletedSandboxes[id] = true
 	return Response{}
 }
 
@@ -145,6 +156,8 @@ func (s *FakeWorkspace) SandboxesSetState(id string, state sandbox.SandboxState)
 	}
 	if state == sandbox.SandboxStateSandboxStateRunning {
 		state = sandbox.SandboxStateSandboxStatePending
+	} else if state == sandbox.SandboxStateSandboxStateStopped && sb.Status != nil && sb.Status.State != sandbox.SandboxStateSandboxStateStopped {
+		state = sandbox.SandboxStateSandboxStateStopping
 	}
 	sb.Status = &sandbox.SandboxStatus{State: state}
 	s.Sandboxes[id] = sb

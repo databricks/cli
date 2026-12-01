@@ -37,7 +37,6 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			initialStatus: "Stopping",
 			steps: []requestStep{
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
-				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id" + "/start", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
 			},
@@ -96,14 +95,25 @@ func TestEnsureRunningLifecycle(t *testing.T) {
 			wantStatus:    "Running",
 		},
 		{
+			name:          "stale stopped read after start is tolerated",
+			initialStatus: "Stopped",
+			steps: []requestStep{
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
+				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id/start", status: "Pending"},
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Running"},
+			}, wantStatus: "Running", wantStarts: 1,
+		},
+		{
 			name:          "stopped after start remains an error",
 			initialStatus: "Stopped",
 			steps: []requestStep{
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 				{method: http.MethodPost, path: "/api/2.0/sandboxes/test-id" + "/start", status: "Pending"},
+				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Pending"},
 				{method: http.MethodGet, path: "/api/2.0/sandboxes/test-id", status: "Stopped"},
 			},
-			wantErr:    `sandbox test-id reached unexpected state "Stopped" while starting`,
+			wantErr:    `sandbox sandboxes/test-id stopped before becoming ready`,
 			wantStarts: 1,
 		},
 	} {
@@ -168,6 +178,7 @@ func TestStartReportsWhetherSandboxWasAlreadyRunning(t *testing.T) {
 		{"asynchronous start", "STOPPED", "PENDING", "Started test-id", []string{"GET", "POST", "GET"}},
 		{"already running", "RUNNING", "", "Already running test-id", []string{"GET"}},
 		{"already pending", "PENDING", "", "Started test-id", []string{"GET", "GET"}},
+		{"stopping waits before start", "STOPPING", "PENDING", "Started test-id", []string{"GET", "GET", "POST", "GET"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requests []string
@@ -181,6 +192,9 @@ func TestStartReportsWhetherSandboxWasAlreadyRunning(t *testing.T) {
 				state := "RUNNING"
 				if len(requests) == 1 {
 					state = tc.initial
+				}
+				if tc.initial == "STOPPING" && len(requests) == 2 {
+					state = "STOPPED"
 				}
 				if r.Method == http.MethodPost {
 					state = tc.response

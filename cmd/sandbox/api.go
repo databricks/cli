@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/databrickscfg/profile"
+	lifecycle "github.com/databricks/cli/libs/sandbox"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -29,7 +30,10 @@ func sandboxName(id string) (string, error) {
 // SDK's default budget would otherwise retry for up to 5 minutes.
 const max503Attempts = 3
 
-type attempt503CounterKey struct{}
+type (
+	attempt503CounterKey struct{}
+	createRetriedKey     struct{}
+)
 
 // arm503Budget attaches the request's 503 attempt counter; retries of one
 // request run sequentially, so a plain *int suffices.
@@ -122,11 +126,18 @@ func newSandboxAPI(w *databricks.WorkspaceClient) (*sandboxAPI, error) {
 	}
 	defaultRetriable := clientCfg.ErrorRetriable
 	clientCfg.ErrorRetriable = func(ctx context.Context, err error) bool {
+		retry := false
 		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusServiceUnavailable {
-			return allow503Retry(ctx)
+			retry = allow503Retry(ctx)
+		} else {
+			retry = defaultRetriable(ctx, err)
 		}
-		return defaultRetriable(ctx, err)
+		if retried, ok := ctx.Value(createRetriedKey{}).(*bool); ok && retry {
+			*retried = true
+		}
+		return retry
 	}
+
 	c, err := client.NewWithClient(cfg, httpclient.NewApiClient(clientCfg))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create sandbox API client: %w", err)
@@ -148,6 +159,8 @@ func (a *sandboxAPI) headers() map[string]string {
 
 func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, error) {
 	id := generateSandboxID()
+	retried := false
+	ctx = context.WithValue(ctx, createRetriedKey{}, &retried)
 	sb, err := a.sandboxes.CreateSandbox(arm503Budget(ctx), sdk.CreateSandboxRequest{
 		SandboxId: id,
 		Sandbox: sdk.Sandbox{
@@ -156,10 +169,12 @@ func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, err
 		},
 	})
 	if err != nil {
-		// A timed-out response can leave an accepted resource behind. Report
-		// its generated ID so callers can inspect it without retrying creation.
+		if retried {
+			return &sdk.Sandbox{Name: "sandboxes/" + id}, fmt.Errorf("creation of sandbox %s may have succeeded; inspect it with `databricks sandbox status %s` before creating another: %w", id, id, translateError(err))
+		}
 		return nil, fmt.Errorf("sandbox %s: %w", id, translateError(err))
 	}
+
 	return sb, nil
 }
 
@@ -239,24 +254,20 @@ func (a *sandboxAPI) stop(ctx context.Context, id string) (*sdk.Sandbox, error) 
 	return sb, nil
 }
 
-// The boolean distinguishes an already-running sandbox from a synchronous start.
-func (a *sandboxAPI) start(ctx context.Context, id string) (*sdk.Sandbox, bool, error) {
-	current, err := a.get(ctx, id)
-	if err != nil {
-		return nil, false, err
-	}
-	// The public API rejects start on running or pending sandboxes; the CLI
-	// keeps start idempotent and lets its existing readiness poll finish.
-	if sandboxStatus(current) == "Running" || sandboxStatus(current) == "Creating" {
-		return current, sandboxStatus(current) == "Running", nil
-	}
+func (a *sandboxAPI) GetSandbox(ctx context.Context, req sdk.GetSandboxRequest) (*sdk.Sandbox, error) {
+	sb, err := a.sandboxes.GetSandbox(arm503Budget(ctx), req)
+	return sb, translateError(err)
+}
+
+func (a *sandboxAPI) StartSandbox(ctx context.Context, req sdk.StartSandboxRequest) (*sdk.Sandbox, error) {
+	sb, err := a.sandboxes.StartSandbox(arm503Budget(ctx), req)
+	return sb, translateError(err)
+}
+
+func (a *sandboxAPI) waitForRunning(ctx context.Context, id string, initial *sdk.Sandbox, start bool, progress func(*sdk.Sandbox)) (*sdk.Sandbox, error) {
 	name, err := sandboxName(id)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	sb, err := a.sandboxes.StartSandbox(arm503Budget(ctx), sdk.StartSandboxRequest{Name: name})
-	if err != nil {
-		return nil, false, translateError(err)
-	}
-	return sb, false, nil
+	return lifecycle.WaitForRunning(ctx, a, name, lifecycle.WaitOptions{Initial: initial, StartIfStopped: start, OnProgress: progress})
 }

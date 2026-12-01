@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/testserver"
@@ -52,7 +54,7 @@ func TestSandboxRejectsUnsafeIDsBeforeRequests(t *testing.T) {
 		require.ErrorContains(t, err, "invalid sandbox ID")
 		_, err = api.update(t.Context(), id, nil, nil, nil)
 		require.ErrorContains(t, err, "invalid sandbox ID")
-		_, _, err = api.start(t.Context(), id)
+		_, err = api.waitForRunning(t.Context(), id, nil, true, nil)
 		require.ErrorContains(t, err, "invalid sandbox ID")
 		_, err = api.stop(t.Context(), id)
 		require.ErrorContains(t, err, "invalid sandbox ID")
@@ -82,7 +84,7 @@ func newLifecycleFaultAPI(t *testing.T, workspaceID string, handler http.Handler
 func TestPublicSandboxCreateReadiness(t *testing.T) {
 	for _, tc := range []struct{ name, state, wantErr string }{
 		{name: "pending reaches running", state: "RUNNING"},
-		{name: "provisioning failure", state: "STOPPED", wantErr: `unexpected state "Stopped" while provisioning`},
+		{name: "provisioning failure", state: "STOPPED", wantErr: `stopped before becoming ready`},
 		{name: "cancel pending create", state: "PENDING", wantErr: "context deadline exceeded"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -186,4 +188,58 @@ func TestCreatePreservesIDLabelAndPersistencePolicy(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestCreateRetryKeepsUncertainIDWithoutAdoptingCollision(t *testing.T) {
+	calls := 0
+	var id string
+	api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		requested := r.URL.Query().Get("sandbox_id")
+		if calls == 0 {
+			id = requested
+		} else {
+			assert.Equal(t, id, requested)
+		}
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"error_code":"TEMPORARILY_UNAVAILABLE","message":"response lost"}`)
+		} else {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"error_code":"RESOURCE_ALREADY_EXISTS","message":"already exists"}`)
+		}
+	})
+	ctx, _ := stateCtx(t)
+	result, err := createAndWait(ctx, api, "my-project", nil)
+	require.ErrorContains(t, err, "may have succeeded")
+	assert.ErrorContains(t, err, "sandbox status "+id)
+	assert.Nil(t, result)
+	assert.Equal(t, 2, calls)
+	assert.Equal(t, []cachedSandbox{{ID: id}}, getSandboxes(ctx, api.c.Config.Host))
+	assert.Empty(t, getDefault(ctx, api.c.Config.Host))
+}
+
+func TestDeleteMissingAfterPrecheckClearsLocalState(t *testing.T) {
+	api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `{"name":"sandboxes/test-id","status":{"state":"SANDBOX_STATE_RUNNING"}}`)
+		} else {
+			assert.Equal(t, http.MethodDelete, r.Method)
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error_code":"NOT_FOUND","message":"already deleted"}`)
+		}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: api.c.Config.Host, Token: api.c.Config.Token})
+	require.NoError(t, err)
+	ctx, _ := stateCtx(t)
+	ctx = cmdio.MockDiscard(cmdctx.SetWorkspaceClient(ctx, w))
+	require.NoError(t, upsertSandbox(ctx, w.Config.Host, "test-id", "project"))
+	require.NoError(t, setDefault(ctx, w.Config.Host, "test-id"))
+	cmd := newDeleteCommand()
+	require.NoError(t, cmd.Flags().Set("auto-approve", "true"))
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, []string{"sandboxes/test-id"}))
+	assert.Empty(t, getSandboxes(ctx, w.Config.Host))
+	assert.Empty(t, getDefault(ctx, w.Config.Host))
 }

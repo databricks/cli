@@ -40,6 +40,13 @@ func cacheProfile(w *databricks.WorkspaceClient) string {
 // to find a name; it never causes the CLI to act on the wrong sandbox.
 // Run `sandbox list` to refresh.
 func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
+	if id, ok := strings.CutPrefix(arg, "sandboxes/"); ok {
+		arg = id
+		if err := validateSandboxID(arg); err != nil {
+			return "", err
+		}
+		return arg, nil
+	}
 	if arg == "" {
 		return "", errors.New("empty sandbox identifier")
 	}

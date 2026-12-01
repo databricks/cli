@@ -1,5 +1,5 @@
 
->>> [CLI] sandbox status [SANDBOX_ID] --json
+>>> [CLI] sandbox status sandboxes/[SANDBOX_ID] --json
 {
   "name": "sandboxes/[SANDBOX_ID]",
   "display_name": "my-project-[UNIQUE_NAME]",
@@ -42,21 +42,9 @@
 
 
 >>> [CLI] sandbox stop [SANDBOX_ID]
-  ✓ Stopped [SANDBOX_ID]
-{
-  "name": "sandboxes/[SANDBOX_ID]",
-  "display_name": "renamed-project-[UNIQUE_NAME]",
-  "status": {
-    "state": "SANDBOX_STATE_STOPPED"
-  },
-  "spec": {
-    "compute": {
-      "inactivity_timeout": "600s"
-    }
-  }
-}
+  ✓ Stopping [SANDBOX_ID]
 
->>> [CLI] sandbox start [SANDBOX_ID]
+>>> [CLI] sandbox start sandboxes/[SANDBOX_ID]
   ✓ Started [SANDBOX_ID]
 
 >>> [CLI] sandbox start [SANDBOX_ID]
@@ -84,7 +72,7 @@
 >>> retry --until-not "sandboxes/[SANDBOX_ID]" [CLI] sandbox list --json
 []
 
->>> musterr [CLI] sandbox status [SANDBOX_ID]
+>>> retry bash -c musterr "$@" _ [CLI] sandbox status [SANDBOX_ID]
 Error: no sandbox named "[SANDBOX_ID]" — `databricks sandbox list` shows available IDs
 
 >>> print_requests.py //sandboxes

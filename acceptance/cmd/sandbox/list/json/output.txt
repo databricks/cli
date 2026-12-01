@@ -26,7 +26,7 @@
       }
     },
     "status": {
-      "state": "SANDBOX_STATE_STOPPED"
+      "state": "SANDBOX_STATE_STOPPING"
     }
   }
 ]

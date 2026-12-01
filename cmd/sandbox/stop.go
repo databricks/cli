@@ -55,7 +55,11 @@ Example:
 
 			_ = upsertSandbox(ctx, profile, sandboxResourceID(updated), sandboxLabel(updated))
 
-			s.ok("Stopped " + cmdio.Bold(ctx, sandboxResourceID(updated)))
+			action := "Stopped "
+			if sandboxStatus(updated) == "Stopping" {
+				action = "Stopping "
+			}
+			s.ok(action + cmdio.Bold(ctx, sandboxResourceID(updated)))
 			return nil
 		},
 	}

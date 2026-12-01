@@ -108,19 +108,29 @@ Examples:
 
 func createAndWait(ctx context.Context, api *sandboxAPI, name string, s *spinner) (*sdk.Sandbox, error) {
 	result, err := api.create(ctx, name)
+	// A retry can hide an accepted create. Preserve its ID, but keep failures
+	// out of the default and do not adopt a potentially unrelated collision.
+	if result != nil {
+		profile := api.c.Config.Profile
+		if profile == "" {
+			profile = api.c.Config.Host
+		}
+		label := name
+		if err != nil {
+			label = ""
+		}
+		_ = upsertSandbox(ctx, profile, sandboxResourceID(result), label)
+	}
 	if err != nil {
 		return nil, err
 	}
-	// Provisioning may fail or be cancelled after creation was accepted. Keep the
-	// ID discoverable locally without making an unready sandbox the default.
-	profile := api.c.Config.Profile
-	if profile == "" {
-		profile = api.c.Config.Host
-	}
-	_ = upsertSandbox(ctx, profile, sandboxResourceID(result), name)
 
 	if sandboxStatus(result) != "Running" {
-		final, err := waitForState(ctx, api, s, sandboxResourceID(result), "Running", "Provisioning", "Stopped", "Terminated", "Failed")
+		final, err := api.waitForRunning(ctx, sandboxResourceID(result), result, false, func(_ *sdk.Sandbox) {
+			if s != nil {
+				s.Update("Provisioning " + sandboxResourceID(result) + "…")
+			}
+		})
 		if err != nil {
 			return nil, fmt.Errorf("sandbox %s was created but is not ready: %w", sandboxResourceID(result), err)
 		}
