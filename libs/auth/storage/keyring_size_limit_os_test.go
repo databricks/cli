@@ -70,7 +70,9 @@ func newRealKeyringStore(t *testing.T) (*keyringStore, keyringBackend, string) {
 			_ = backend.Delete(keyringServiceName, account)
 		}
 	})
-	return newTestStore(backend), backend, key
+	c := newTestStore(backend)
+	c.recheckDeletes = runtime.GOOS == "windows"
+	return c, backend, key
 }
 
 func TestKeyringStore_RealBackend_SplitTokenRoundTrips(t *testing.T) {
