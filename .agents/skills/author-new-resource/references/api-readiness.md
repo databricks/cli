@@ -313,6 +313,11 @@ overwrites it and records a new baseline. Also test edits after a saved plan and
 to verify concurrency protection. Read which fields the etag covers; metadata-only updates may
 leave a content etag unchanged. Keep any intentional difference from the dashboard policy explicit.
 
+For saved plans, test an edit before saving as well as an edit after saving. Trace the actual
+apply path: `--plan` skips `PreDeployChecks`, so a warning emitted while saving does not enforce
+refusal when applying. Applying a plan that already contains drift must still require explicit
+overwrite consent; the plan's current remote token alone cannot enforce that requirement.
+
 ### 2.12 References from existing resources
 
 **Check.** If an existing bundle resource already carries a field that names this new type (an app

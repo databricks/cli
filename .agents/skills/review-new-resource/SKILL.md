@@ -161,7 +161,9 @@ Table: `behaviour modelled | needed by the CLI? | evidence (server ref or cloud 
   Check a content edit, optional-field removal, remote drift repair, and a subsequent clean plan;
   etag protection needs an edit before planning that warns on plan and blocks ordinary deploy,
   plus explicit overwrite and a clean plan afterward. Re-planning alone must retain the warning.
-  Also check a saved plan rejects a concurrent edit after JSON reload.
+  For saved plans, test edits both before and after saving: `--plan` skips `PreDeployChecks`, so
+  verify applying a plan that already contains drift still requires explicit overwrite consent.
+  Also check it rejects a concurrent edit after JSON reload.
 - Any claim in this review that a test exists, or that a file does something, cites `path:line`
   you read. Verify counts with a command before stating them.
 Table: `expected test | present? | ran? (out.test.toml / CI check) | note`
