@@ -170,6 +170,11 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 		// and binaries as soon as the run does.
 		scope, err := tunnel.Prepare(ctx, w, server)
 		if err != nil {
+			// Prepare cleans up its own scope on failure, so only the message is left.
+			if ctx.Err() != nil {
+				cmdio.LogString(ctx, "Interrupted before the run was submitted.")
+				return root.ErrAlreadyPrinted
+			}
 			return err
 		}
 		if ctx.Err() != nil {
@@ -210,11 +215,15 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 			// cancellation.
 			cancelUnusedRun(ctx, w, runID)
 			tunnel.DeleteScope(ctx, w, scope)
+			if ctx.Err() != nil {
+				cmdio.LogString(ctx, "Interrupted before connecting.")
+				return root.ErrAlreadyPrinted
+			}
 			return err
 		}
 		// The run outlives the session: its node stays up until the time limit. Only worth
 		// saying while it is still up.
-		if runAliveCheck(w, runID)(ctx) == nil {
+		if runStillUp(ctx, w, runID) {
 			cmdio.LogString(ctx, "The run keeps its compute until its time limit. To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
 		}
 		return err
@@ -299,6 +308,16 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 		}
 		return runEndedError(run)
 	}
+}
+
+// runStillUp reports whether the run is known to be still running. It reads the run on its own
+// bounded context, since a session ended by Ctrl-C leaves ctx cancelled, and a failed read
+// counts as not known.
+func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
+	defer cancel()
+	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	return err == nil && runEndedError(run) == nil
 }
 
 // cancelUnusedRun cancels a run no session connected to. Best effort: the error or interrupt that
