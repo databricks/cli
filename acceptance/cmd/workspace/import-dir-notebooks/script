@@ -42,7 +42,7 @@ show_all
 title "export-dir reads every notebook back through the workspace filer"
 # The file extension comes from the reported language, which differs between the
 # cloud and the testserver for Jupyter notebooks (see above), so it is stripped.
-$CLI workspace export-dir "$DIR" "$TEST_TMP_DIR/export" > /dev/null
+$CLI workspace export-dir "$DIR" "$TEST_TMP_DIR/export" > LOG.export-dir 2>&1
 for f in $(ls "$TEST_TMP_DIR/export" | sort); do
     echo "--- ${f%.*}"
     jq -Rs . < "$TEST_TMP_DIR/export/$f"
