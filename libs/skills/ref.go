@@ -152,9 +152,10 @@ type latestReleaseMemoKey struct{}
 // WithLatestReleaseMemo returns a context in which ResolveRelease looks the
 // latest release up at most once, and answers later calls, failed lookups
 // included, with that result. A command that resolves the release for several
-// scopes uses it, so they agree on the latest release and an unreachable host
-// costs one timeout, not one per scope. A context that already has a memo is
-// returned as is.
+// scopes uses it, so they agree on the latest release and an unreachable
+// skills host costs one lookup timeout, not one per scope. It does not cover
+// the compatibility manifest, which each call still reads, usually from its
+// cache. A context that already has a memo is returned as is.
 func WithLatestReleaseMemo(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(latestReleaseMemoKey{}).(*latestReleaseMemo); ok {
 		return ctx

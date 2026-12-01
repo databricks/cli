@@ -11,14 +11,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestWithLatestReleaseMemoLooksUpOnce(t *testing.T) {
+// withCompatManifest makes ResolveRelease read a cached compatibility manifest
+// with entry as its only entry, with no DATABRICKS_SKILLS_REF pin, and restores
+// LatestSkillsReleaseRefFn after the test, which may replace it.
+func withCompatManifest(t *testing.T, entry string) {
+	t.Helper()
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	cacheDir := t.TempDir()
 	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	manifest := `{"0.0.0": {"appkit": "0.24.0", "skills": "1.0.0", "use_latest": true}}`
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(`{"0.0.0": `+entry+`}`), 0o644))
 	prev := LatestSkillsReleaseRefFn
 	t.Cleanup(func() { LatestSkillsReleaseRefFn = prev })
+}
+
+func TestWithLatestReleaseMemoLooksUpOnce(t *testing.T) {
+	withCompatManifest(t, `{"appkit": "0.24.0", "skills": "1.0.0", "use_latest": true}`)
 	lookups := 0
 	LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
 		lookups++
@@ -26,7 +33,7 @@ func TestWithLatestReleaseMemoLooksUpOnce(t *testing.T) {
 	}
 
 	ctx := WithLatestReleaseMemo(t.Context())
-	assert.Equal(t, ctx, WithLatestReleaseMemo(ctx), "a context with a memo keeps it")
+	assert.Same(t, ctx, WithLatestReleaseMemo(ctx), "a context with a memo keeps it")
 	// A failed lookup is remembered too, so an unreachable host costs one
 	// timeout per command. The installed release still applies per call.
 	rel, err := ResolveRelease(ctx, "v1.5.0", true)

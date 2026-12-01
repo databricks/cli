@@ -18,7 +18,7 @@ trace $CLI aitools version
 trace $CLI aitools update --scope=global
 trace $CLI aitools version
 
-title "Each scope keeps its own release, and version, list and update agree"
+title "Each scope keeps its own release, and version agrees with update"
 sethome home/two-scopes
 mkdir -p "${USERPROFILE:-$HOME}/.claude" "${USERPROFILE:-$HOME}/project"
 use_compat_manifest
@@ -40,3 +40,9 @@ trace $CLI aitools version
 trace $CLI aitools update --check --scope=both
 trace $CLI aitools list
 trace $CLI aitools list --scope=project
+
+title "A scope with skills ignores a plugin record labeled with another scope's release"
+# Before each scope resolved its own release, update labeled the plugins of
+# every scope with the newest release of both.
+add_plugin_record .databricks/aitools/skills 0.9.0
+trace $CLI aitools version

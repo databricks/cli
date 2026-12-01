@@ -226,13 +226,16 @@ func buildListOutput(ctx context.Context, scope string) (listOutput, error) {
 		states[installer.ScopeProject] = projectState
 	}
 	out.Agents = buildAgentEntries(ctx, states)
-	// The lookup of the latest release is memoized per command, so this costs
-	// no request.
+	// The command memoizes the latest-release lookup, so this repeats it only
+	// for the compatibility manifest, which is usually cached.
 	out.scopeReleases = map[string]string{}
-	for scope := range states {
-		if r, err := installer.ResolveInstalledRelease(ctx, scope); err == nil {
-			out.scopeReleases[scope] = installer.DisplaySkillsVersion(r.Ref)
+	for s := range states {
+		r, err := installer.ResolveInstalledRelease(ctx, s)
+		if err != nil {
+			log.Debugf(ctx, "could not resolve the %s skills release, comparing its plugins with %s: %v", s, out.Release, err)
+			continue
 		}
+		out.scopeReleases[s] = installer.DisplaySkillsVersion(r.Ref)
 	}
 
 	return out, nil

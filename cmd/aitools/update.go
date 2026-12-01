@@ -119,7 +119,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 	installed := agents.DetectInstalled(ctx)
 	src := &installer.GitHubManifestSource{}
-	skills := splitAndTrim(f.skills)
+	skillNames := splitAndTrim(f.skills)
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -236,7 +236,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				KeepModified: f.keepModified,
 				NoDowngrade:  f.keepModified,
 			}
-			opts.Skills = skills
+			opts.Skills = skillNames
 
 			targetAgents := installed
 			if scope == installer.ScopeProject {
