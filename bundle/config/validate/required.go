@@ -244,24 +244,32 @@ func errorForAppEnvWithoutSource(ctx context.Context, b *bundle.Bundle) diag.Dia
 
 	_, err := dyn.MapByPattern(
 		b.Config.Value(),
-		dyn.NewPattern(dyn.Key("resources"), dyn.Key("apps"), dyn.AnyKey(), dyn.Key("config"), dyn.Key("env"), dyn.AnyIndex()),
+		dyn.NewPattern(dyn.Key("resources"), dyn.Key("apps"), dyn.AnyKey()),
 		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			// A whole-entry reference (e.g. "${resources.apps.base.config.env[0]}") is resolved
-			// at deploy time; the referenced entry is checked where it is defined.
-			if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
+			// config or config.env can be a reference (e.g. "${resources.apps.base.config}")
+			// that is resolved at deploy time; the referenced entries are checked where they
+			// are defined.
+			env, ok := v.Get("config").Get("env").AsSequence()
+			if !ok {
 				return v, nil
 			}
-			if !isMissingOrEmptyString(v.Get("value")) || !isMissingOrEmptyString(v.Get("value_from")) {
-				return v, nil
+			for i, e := range env {
+				// Same for a whole-entry reference (e.g. "${resources.apps.base.config.env[0]}").
+				if s, ok := e.AsString(); ok && dynvar.IsPureVariableReference(s) {
+					continue
+				}
+				if !isMissingOrEmptyString(e.Get("value")) || !isMissingOrEmptyString(e.Get("value_from")) {
+					continue
+				}
+				name, _ := e.Get("name").AsString()
+				diags = diags.Append(diag.Diagnostic{
+					Severity:  diag.Error,
+					Summary:   fmt.Sprintf("app environment variable %q must set value or value_from", name),
+					Detail:    "Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported",
+					Locations: e.Locations(),
+					Paths:     dyn.ToStructPaths(p.Append(dyn.Key("config"), dyn.Key("env"), dyn.Index(i))),
+				})
 			}
-			name, _ := v.Get("name").AsString()
-			diags = diags.Append(diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   fmt.Sprintf("app environment variable %q must set value or value_from", name),
-				Detail:    "Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported",
-				Locations: v.Locations(),
-				Paths:     dyn.ToStructPaths(p),
-			})
 			return v, nil
 		},
 	)

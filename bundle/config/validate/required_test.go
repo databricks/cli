@@ -31,35 +31,43 @@ resources:
 
 func TestRequiredAppEnvSource(t *testing.T) {
 	tests := []struct {
-		name string
-		env  string
-		want []string
+		name   string
+		config string
+		want   []string
 	}{
 		{
-			name: "value",
-			env:  `{name: A, value: x}`,
+			name:   "value",
+			config: `{env: [{name: A, value: x}]}`,
 		},
 		{
-			name: "value_from",
-			env:  `{name: A, value_from: secret}`,
+			name:   "value_from",
+			config: `{env: [{name: A, value_from: secret}]}`,
 		},
 		{
-			name: "unresolved reference",
-			env:  `{name: A, value: "${resources.apps.other.name}"}`,
+			name:   "unresolved reference",
+			config: `{env: [{name: A, value: "${resources.apps.other.name}"}]}`,
 		},
 		{
-			name: "whole-entry reference",
-			env:  `"${resources.apps.other.config.env[0]}"`,
+			name:   "whole-entry reference",
+			config: `{env: ["${resources.apps.other.config.env[0]}"]}`,
 		},
 		{
-			name: "empty value",
-			env:  `{name: A, value: ""}`,
-			want: []string{"resources.apps.myapp.config.env[0]"},
+			name:   "whole-env reference",
+			config: `{env: "${resources.apps.other.config.env}"}`,
 		},
 		{
-			name: "no source",
-			env:  `{name: A}`,
-			want: []string{"resources.apps.myapp.config.env[0]"},
+			name:   "whole-config reference",
+			config: `"${resources.apps.other.config}"`,
+		},
+		{
+			name:   "empty value",
+			config: `{env: [{name: A, value: ""}]}`,
+			want:   []string{"resources.apps.myapp.config.env[0]"},
+		},
+		{
+			name:   "no source",
+			config: `{env: [{name: A}]}`,
+			want:   []string{"resources.apps.myapp.config.env[0]"},
 		},
 	}
 
@@ -70,9 +78,7 @@ resources:
   apps:
     myapp:
       name: myapp
-      config:
-        env:
-          - `+tc.env+`
+      config: `+tc.config+`
 `))
 			require.Empty(t, diags)
 			b := &bundle.Bundle{Config: *root}
