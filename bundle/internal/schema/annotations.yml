@@ -193,7 +193,8 @@ experimental:
             Example: ["my_project.resources:load_resources"]
         "venv_path":
           "description": |-
-            VEnvPath is path to the virtual environment.
+            VEnvPath is path to the virtual environment. A relative path is relative
+            to the bundle root.
 
             If enabled, Python code will execute within this environment. If disabled,
             it defaults to using the Python interpreter available in the current shell.

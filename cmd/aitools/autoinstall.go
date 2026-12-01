@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -82,5 +83,8 @@ func printAutoInstallSetting(ctx context.Context, enabled bool) {
 	cmdio.LogString(ctx, "Automatic installation of Databricks AI tools is enabled.")
 	if autoinstall.EnvOptedOut(ctx) {
 		cmdio.LogString(ctx, cmdio.Yellow(ctx, autoinstall.EnvVar+" still disables it in this environment; unset it to let it run."))
+	}
+	if agent.NotAnAgent(ctx) {
+		cmdio.LogString(ctx, cmdio.Yellow(ctx, agent.NotAnAgentEnv+" still stops it in this environment; unset it to let it run."))
 	}
 }
