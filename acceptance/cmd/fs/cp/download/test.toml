@@ -7,3 +7,5 @@ GOOS.windows = false
 RecordRequests = true
 IncludeRequestHeaders = ["Range"]
 Ignore = ["big.bin", "local", "tree"]
+# The progress lines fs cp prints for an upload to a Volume depend on timing.
+SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '

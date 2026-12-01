@@ -2,6 +2,7 @@ package filer
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -182,9 +183,12 @@ func TestIsSeekable(t *testing.T) {
 }
 
 func TestMultipartUploadEnabled(t *testing.T) {
+	// Unset for this test, whatever the shell sets.
+	t.Setenv(multipartUploadEnvVar, "")
+	require.NoError(t, os.Unsetenv(multipartUploadEnvVar))
 	ctx := t.Context()
-	if MultipartUploadEnabled(ctx) {
-		t.Error("multipart upload must be disabled by default")
+	if !MultipartUploadEnabled(ctx) {
+		t.Error("multipart upload must be enabled by default")
 	}
 	for _, on := range []string{"true", "1", "yes", "on"} {
 		if !MultipartUploadEnabled(env.Set(ctx, multipartUploadEnvVar, on)) {
@@ -272,8 +276,14 @@ func newFilesClientWithFastRetries(t *testing.T, server *testserver.Server) *Fil
 
 func ok(testserver.Request) any { return testserver.Response{} }
 
+// singleShotUploads returns a context with the multipart upload engine turned
+// off, for tests of the filer's own retries of the single-shot PUT.
+func singleShotUploads(t *testing.T) context.Context {
+	return env.Set(t.Context(), multipartUploadEnvVar, "false")
+}
+
 func TestFilesClientRetriesThrottledCalls(t *testing.T) {
-	ctx := t.Context()
+	ctx := singleShotUploads(t)
 	server := testserver.New(t)
 	var uploads []string
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", throttled(2, ok))
@@ -301,7 +311,7 @@ func TestFilesClientRetriesThrottledCalls(t *testing.T) {
 }
 
 func TestFilesClientRetriesThrottledUploadFromStartOffset(t *testing.T) {
-	ctx := t.Context()
+	ctx := singleShotUploads(t)
 	server := testserver.New(t)
 	var uploads []string
 	put := throttled(2, ok)
@@ -429,7 +439,7 @@ func failing(n, status int, handler func(req testserver.Request) any) func(req t
 }
 
 func TestFilesClientRetriesReadOnlyCallsOn500(t *testing.T) {
-	ctx := t.Context()
+	ctx := singleShotUploads(t)
 	server := testserver.New(t)
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", failing(2, 500, ok))
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", failing(2, 500, ok))
@@ -558,5 +568,35 @@ func TestFilesClientDeleteNotFoundAfterRetry(t *testing.T) {
 				assert.ErrorIs(t, dirErr, fs.ErrNotExist)
 			}
 		})
+	}
+}
+
+// seekerOnly hides a reader's io.ReaderAt.
+type seekerOnly struct{ io.ReadSeeker }
+
+func TestFilesClientUploadEngineSendsFromStartOffset(t *testing.T) {
+	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	f := newFilesClientWithFastRetries(t, server)
+	require.NoError(t, f.Mkdir(ctx, ""))
+
+	// A reader with random access goes to the engine as a section from its
+	// offset; one without takes the single-shot path. Both send only what
+	// follows the offset.
+	for name, reader := range map[string]io.ReadSeeker{
+		"readerat": strings.NewReader("skip:abc"),
+		"seeker":   seekerOnly{strings.NewReader("skip:abc")},
+	} {
+		_, err := reader.Seek(5, io.SeekStart)
+		require.NoError(t, err)
+		require.NoError(t, f.Write(ctx, name, reader, CreateParentDirectories))
+
+		r, err := f.Read(ctx, name)
+		require.NoError(t, err)
+		data, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.NoError(t, r.Close())
+		assert.Equal(t, "abc", string(data), name)
 	}
 }
