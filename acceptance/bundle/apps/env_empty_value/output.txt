@@ -32,9 +32,10 @@ Validation OK!
 >>> [CLI] bundle deploy --var warehouse_id=abc
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created apps.base
+Created apps.config_ref
 Created apps.myapp
-Files: 3 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Files: 4 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Run with the empty variable fails before calling the Deploy API
 
@@ -83,5 +84,33 @@ You can access the app at myapp-123.cloud.databricksapps.com
     ],
     "mode": "SNAPSHOT",
     "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+
+=== Run an app whose whole config is a reference sends the referenced env
+
+>>> [CLI] bundle run config_ref --var warehouse_id=abc
+✓ Getting the status of the app config-ref
+✓ App is in UNAVAILABLE state
+✓ App compute is in STOPPED state
+✓ Starting the app config-ref
+✓ App is starting...
+✓ App is started!
+✓ Deployment succeeded
+You can access the app at config-ref-123.cloud.databricksapps.com
+
+>>> print_requests.py //api/2.0/apps/config-ref/deployments
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/config-ref/deployments",
+  "body": {
+    "env_vars": [
+      {
+        "name": "MODE",
+        "value": "prod"
+      }
+    ],
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/config_ref_app"
   }
 }

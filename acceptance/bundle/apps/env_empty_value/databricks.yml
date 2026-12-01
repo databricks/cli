@@ -27,3 +27,8 @@ resources:
             value: ${var.warehouse_id}
           # A whole-entry reference resolves at deploy time; the base entry is checked instead.
           - ${resources.apps.base.config.env[0]}
+    config_ref:
+      name: config-ref
+      source_code_path: ./config_ref_app
+      # A whole-config reference resolves at deploy time; the base config is checked instead.
+      config: ${resources.apps.base.config}
