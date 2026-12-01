@@ -1,0 +1,110 @@
+package httptransport
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// scriptedTransport answers requests with the given statuses in order and records the method of
+// each request it received.
+func scriptedTransport(t *testing.T, statuses ...int) (http.RoundTripper, *[]string) {
+	var received []string
+	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		received = append(received, r.Method)
+		require.Less(t, len(received)-1, len(statuses), "unexpected request %d", len(received))
+		return &http.Response{
+			StatusCode: statuses[len(received)-1],
+			Body:       io.NopCloser(strings.NewReader("{}")),
+			Request:    r,
+		}, nil
+	}), &received
+}
+
+func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "https://example.test/api/2.0/x", body)
+	require.NoError(t, err)
+	resp, err := rt.RoundTrip(req)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	return resp, err
+}
+
+func TestRetryReads(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cases := []struct {
+		name     string
+		method   string
+		body     io.Reader
+		statuses []int
+		want     int
+		requests []string
+		// marked: the response says that the read was retried until RetryReads gave up.
+		marked bool
+	}{
+		{"GET succeeds on retry", http.MethodGet, nil, []int{500, 200}, 200, []string{"GET", "GET"}, false},
+		{"GET returns the 500 after two retries", http.MethodGet, nil, []int{500, 500, 500}, 500, []string{"GET", "GET", "GET"}, true},
+		{"HEAD succeeds on retry", http.MethodHead, nil, []int{500, 200}, 200, []string{"HEAD", "HEAD"}, false},
+		{"GET not retried after 502", http.MethodGet, nil, []int{502}, 502, []string{"GET"}, false},
+		{"POST not retried", http.MethodPost, strings.NewReader("{}"), []int{500}, 500, []string{"POST"}, false},
+		{"GET with a body not retried", http.MethodGet, strings.NewReader("{}"), []int{500}, 500, []string{"GET"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base, received := scriptedTransport(t, tc.statuses...)
+			cfg := &config.Config{HTTPTransport: base}
+			RetryReads(cfg)
+
+			resp, err := roundTrip(t, ctx, cfg.HTTPTransport, tc.method, tc.body)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, resp.StatusCode)
+			assert.Equal(t, tc.requests, *received)
+			assert.Equal(t, tc.marked, resp.Header.Get(retry.ReadRetriedHeader) != "")
+		})
+	}
+}
+
+func TestRetryReadsStopsWhenContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(env.Set(t.Context(), retry.IntervalMsVariable, "3600000"))
+	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		cancel()
+		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
+	})
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	_, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestRetryReadsWrapsOnce(t *testing.T) {
+	cfg := &config.Config{}
+	RetryReads(cfg)
+	wrapped := cfg.HTTPTransport
+	RetryReads(cfg)
+	assert.Same(t, wrapped, cfg.HTTPTransport)
+}
+
+func TestRetryReadsDefaultTransportFollowsSkipVerify(t *testing.T) {
+	cfg := &config.Config{}
+	RetryReads(cfg)
+	rt := cfg.HTTPTransport.(*readRetrier)
+	assert.Same(t, HealthChecked(false), rt.Unwrap())
+
+	// Set after RetryReads, as resolving the config does.
+	cfg.InsecureSkipVerify = true
+	assert.Same(t, HealthChecked(true), rt.Unwrap())
+}
