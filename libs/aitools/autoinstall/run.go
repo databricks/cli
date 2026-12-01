@@ -141,8 +141,8 @@ func MarkInstalling(ctx context.Context) error {
 	return updateState(ctx, func(s *State) { s.Installing = true })
 }
 
-// SaveInstallStateDigest sets State.InstallStateDigest after a first install
-// that did not finish.
+// SaveInstallStateDigest sets State.InstallStateDigest before a first install
+// runs an agent CLI, and after a first install that did not finish.
 func SaveInstallStateDigest(ctx context.Context, digest string) error {
 	return updateState(ctx, func(s *State) { s.InstallStateDigest = digest })
 }

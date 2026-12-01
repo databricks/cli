@@ -462,9 +462,10 @@ func existingInstallConsents(ctx context.Context, in autoinstall.Inputs) bool {
 }
 
 // saveInstallStateDigest records the digest of the install state that a first
-// install that did not finish saved, so that a later run can tell it from
-// install state that anything else wrote. Without the digest, a later run
-// updates that state instead of finishing the install.
+// install saved, before it runs an agent CLI or when it did not finish, so
+// that a later run can tell it from install state that anything else wrote.
+// Without the digest, a later run updates that state instead of finishing the
+// install.
 func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	existing, err := installer.LoadState(globalDir)
 	if err == nil && existing == nil {
