@@ -153,7 +153,8 @@ type TestConfig struct {
 	// For cloud+windows tests, max(Timeout, TimeoutWindows, TimeoutCloud) is used for timeout
 	TimeoutCloud time.Duration
 
-	// On CI, we want to increase timeout, to account for slower environment
+	// On CI and under -workspace-tmp-dir (DBR), the timeout is multiplied by this to
+	// account for the slower environment.
 	TimeoutCIMultiplier float64
 
 	// Whether this test runs on DBR (-workspace-tmp-dir). Cloud runs on DBR are opt-in
