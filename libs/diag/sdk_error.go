@@ -7,10 +7,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/libs/sdkerr"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
 
 func FormatAPIErrorSummary(e error) string {
+	e = sdkerr.Classic(e)
 	apiErr, ok := errors.AsType[*apierr.APIError](e)
 	if !ok {
 		return e.Error()
@@ -20,7 +22,7 @@ func FormatAPIErrorSummary(e error) string {
 }
 
 func FormatAPIErrorDetails(e error) string {
-	apiErr, ok := errors.AsType[*apierr.APIError](e)
+	apiErr, ok := sdkerr.APIError(e)
 	if !ok {
 		return ""
 	}
