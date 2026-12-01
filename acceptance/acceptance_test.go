@@ -312,6 +312,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
 		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
 	}
+	if WorkspaceTmpDir && !Dbr {
+		t.Fatal("-workspace-tmp-dir is only for DBR runs; pass -dbr too")
+	}
 
 	if !requirePrerequisites(t) {
 		// Don't run the suite against a stale toolchain; the failed subtest
