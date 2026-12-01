@@ -210,6 +210,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reject configured job_runs.idempotency_token; the CLI sets it on run-now.
 		validate.ValidateJobRunIdempotencyToken(),
 
+		// Reads (dynamic): resources.postgres_data_apis.*
+		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
+		validate.PostgresDataApiSettings(),
+
 		// Reject invalid job_runs.lifecycle.triggers (empty, false, prevent_destroy).
 		mutator.ValidateJobRunTriggers(),
 
@@ -275,4 +279,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Executes the post_init script hook defined in the bundle configuration
 		scripts.Execute(config.ScriptPostInit),
 	)
+
+	// Variables have their final values now; record them for the fields that
+	// were set through a ${var.*} reference.
+	b.Bitmap.ResolveVariables(b.Config.Value())
 }

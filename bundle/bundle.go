@@ -15,6 +15,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/direct"
@@ -34,7 +35,8 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-const internalFolder = ".internal"
+// InternalDirName is the name of the directory InternalDir returns, under the target's cache directory.
+const InternalDirName = ".internal"
 
 // QuietLevel is how much of the informational output to suppress, controlled by
 // repeating -q. Warnings and errors are never suppressed.
@@ -67,9 +69,11 @@ const terraformStateFilename = "terraform.tfstate"
 // This struct is used as a communication channel to collect metrics
 // from all over the bundle codebase to finally be emitted as telemetry.
 type Metrics struct {
-	ConfigurationFileCount   int64
-	TargetCount              int64
-	DeploymentId             uuid.UUID
+	ConfigurationFileCount int64
+	TargetCount            int64
+	DeploymentId           uuid.UUID
+	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
+	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -109,10 +113,6 @@ func (m *Metrics) SetBoolValue(key string, value bool) {
 	m.BoolValues = append(m.BoolValues, protos.BoolMapEntry{Key: key, Value: value})
 }
 
-func (m *Metrics) AddBoolValue(key string, value bool) {
-	m.BoolValues = append(m.BoolValues, protos.BoolMapEntry{Key: key, Value: value})
-}
-
 // AddDurationValue sets the value of a duration metric in milliseconds.
 // The value is added to the list of measurements.
 func (m *Metrics) AddDurationValue(key string, value time.Duration) {
@@ -143,6 +143,10 @@ type Bundle struct {
 	// https://git-scm.com/docs/git-worktree
 	WorktreeRoot vfs.Path
 
+	// InGitRepo reports whether the bundle root is inside a git repository.
+	// Nil when git detection did not run or failed.
+	InGitRepo *bool
+
 	// Config contains the bundle configuration.
 	// It is loaded from the bundle configuration files and mutators may update it.
 	Config config.Root
@@ -152,6 +156,14 @@ type Bundle struct {
 	// expanded list of loaded files, so this preserves the original patterns for
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string
+
+	// ComputeIdWrittenIn lists where the deprecated bundle.compute_id was written
+	// before ComputeIdToClusterId renamed it to cluster_id: "" for the root
+	// configuration, otherwise the target's name. ClusterIdWrittenIn lists where
+	// cluster_id was written next to it. The bundle bitmap counts what the user
+	// wrote, not what the rename produced.
+	ComputeIdWrittenIn []string
+	ClusterIdWrittenIn []string
 
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
@@ -226,6 +238,17 @@ type Bundle struct {
 	Cache *cache.Cache
 
 	Metrics Metrics
+
+	// Telemetry holds the boolean deploy telemetry flags; they feed both the
+	// deploy event's bool_values and the bundle bitmap.
+	Telemetry Telemetry
+
+	// Bitmap holds the config bits of the bundle bitmap: what users configure,
+	// not what the CLI derives. Loading with a target creates it from the files
+	// with the target merged in, before flags or Initialize set any field; the
+	// Python mutator adds the resources Python defines, and the end of Initialize
+	// adds the values of fields set through ${var.*} references.
+	Bitmap *bitmap.Builder
 }
 
 func Load(ctx context.Context, path string) (*Bundle, error) {
@@ -384,13 +407,35 @@ func (b *Bundle) InternalDir(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	dir := filepath.Join(cacheDir, internalFolder)
+	dir := filepath.Join(cacheDir, InternalDirName)
 	err = os.MkdirAll(dir, 0o700)
 	if err != nil {
 		return dir, err
 	}
 
 	return dir, nil
+}
+
+// GetSyncFiles lists files matching the bundle sync configuration.
+func (b *Bundle) GetSyncFiles(ctx context.Context) ([]fileset.File, error) {
+	includes, err := b.GetSyncIncludePatterns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.Config.Sync.Exclude)
+	if err != nil {
+		return nil, err
+	}
+	return list.Files(ctx)
+}
+
+// RemoteFilePath returns the workspace root for bundle files:
+// the sync root for in-place deployments, otherwise workspace.file_path.
+func (b *Bundle) RemoteFilePath() string {
+	if b.IsSourceLinkedDeployment() {
+		return filepath.ToSlash(b.SyncRootPath)
+	}
+	return b.Config.Workspace.FilePath
 }
 
 // GetSyncIncludePatterns returns a list of user defined includes
@@ -441,7 +486,7 @@ func (b *Bundle) SyncMode() config.SyncMode {
 	switch {
 	case b.Config.Workspace.SyncMode != "":
 		return b.Config.Workspace.SyncMode
-	case b.Config.Experimental != nil && b.Config.Experimental.ImmutableFolder:
+	case b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.ImmutableFolder):
 		return config.SyncModeImmutable
 	case config.IsExplicitlyEnabled(sourceLinked):
 		return config.SyncModeInPlace

@@ -16,7 +16,6 @@ import (
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/libraries"
-	"github.com/databricks/cli/bundle/metrics"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -28,35 +27,19 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
-var deployApprovalGroups = []approvalGroup{
-	{group: "schemas", message: deleteOrRecreateSchemaMessage, skipChildren: true},
-	{group: "pipelines", message: deleteOrRecreatePipelineMessage},
-	{group: "volumes", message: deleteOrRecreateVolumeMessage},
-	{group: "dashboards", message: deleteOrRecreateDashboardMessage},
-	{group: "database_instances", message: deleteOrRecreateDatabaseInstanceMessage},
-	{group: "synced_database_tables", message: deleteOrRecreateSyncedDatabaseTableMessage},
-	{group: "postgres_projects", message: deleteOrRecreatePostgresProjectMessage},
-	{group: "postgres_branches", message: deleteOrRecreatePostgresBranchMessage},
-	{group: "postgres_databases", message: deleteOrRecreatePostgresDatabaseMessage},
-	{group: "vector_search_indexes", message: deleteOrRecreateVectorSearchIndexMessage},
-	{group: "genie_spaces", message: deleteOrRecreateGenieSpaceMessage},
-	{group: "materialization_sets", message: deleteOrRecreateMaterializationSetMessage},
-	{group: "features", message: deleteOrRecreateFeatureMessage},
-}
-
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
 
 	// Deletes that only clean up the state (already gone remotely, or no delete
 	// operation) are not destructive and need no approval.
-	actions = slices.DeleteFunc(actions, func(a deployplan.Action) bool { return a.IsStateOnlyDelete() })
+	actions = slices.DeleteFunc(actions, func(a deployplan.Action) bool { return a.IsStateOnly() })
 
 	err := checkForPreventDestroy(b, actions)
 	if err != nil {
 		return false, err
 	}
 
-	total := logApprovalGroups(ctx, actions, deployApprovalGroups, false, deployplan.Recreate, deployplan.Delete)
+	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
 	if total == 0 {
 		// No destructive actions in any tracked group: skip the prompt.
 		return true, nil
@@ -152,6 +135,16 @@ func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]li
 	)
 }
 
+// uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources
+// out of the plan, it keeps the files already uploaded, which those resources still run.
+func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, libs map[string][]libraries.LocationToUpdate) {
+	cleanUp := artifacts.CleanUp()
+	if plan.NotSelected > 0 {
+		cleanUp = artifacts.CleanUpKeepingFiles()
+	}
+	bundle.ApplySeqContext(ctx, b, cleanUp, libraries.Upload(libs))
+}
+
 // The deploy phase deploys artifacts and resources.
 // If readPlanPath is provided, the plan is loaded from that file instead of being calculated.
 func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, dmsDeployment *bundledeployments.Deployment) {
@@ -188,10 +181,11 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	if !immutable {
 		if plan != nil {
 			// Applying a saved plan: upload the local artifact files the plan was
-			// computed against. LocalLibraryPaths expands any library globs that
-			// haven't been processed yet and computes patched paths for
-			// dynamic_version wheels from the cache left by "bundle plan".
-			planLocalPaths, err := libraries.LocalLibraryPaths(ctx, b)
+			// computed against. PlanLocalLibraryPaths expands any library globs that
+			// haven't been processed yet, computes patched paths for dynamic_version
+			// wheels from the cache left by "bundle plan", and adds or reports any
+			// other file the plan's resources reference.
+			planLocalPaths, err := libraries.PlanLocalLibraryPaths(ctx, b, plan)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return
@@ -200,7 +194,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			for _, p := range planLocalPaths {
 				planLibs[p] = nil
 			}
-			uploadLibraries(ctx, b, planLibs)
+			uploadPlanLibraries(ctx, b, plan, planLibs)
 		} else {
 			uploadLibraries(ctx, b, libs)
 		}
@@ -231,7 +225,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		deploy.StateUpdate(),
 		deploy.StatePush(),
 		permissions.ApplyWorkspaceRootPermissions(),
-		metrics.TrackUsedCompute(),
+		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)
 

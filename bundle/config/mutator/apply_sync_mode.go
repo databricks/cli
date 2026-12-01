@@ -75,7 +75,7 @@ func (m *applySyncMode) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 			return diags
 		}
 
-		b.Metrics.AddBoolValue("source_linked_set_for_non_development", b.Config.Bundle.Mode != config.Development)
+		b.Telemetry.SourceLinkedSetForNonDevelopment = new(b.Config.Bundle.Mode != config.Development)
 
 		if b.Config.Bundle.Mode != config.Development {
 			diags = diags.Append(
@@ -121,7 +121,7 @@ func warnDeprecatedSyncMode(b *bundle.Bundle) diag.Diagnostics {
 		override = syncModePath
 	}
 
-	if b.Config.Experimental != nil && b.Config.Experimental.ImmutableFolder {
+	if b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.ImmutableFolder) {
 		diags = diags.Append(deprecatedSyncModeWarning(b, immutableFolderPath, override))
 		if override == nil {
 			override = immutableFolderPath

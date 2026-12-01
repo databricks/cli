@@ -49,6 +49,7 @@ func allResourceTypes(t *testing.T) []string {
 			"database_instances",
 			"experiments",
 			"external_locations",
+			"feature_specs",
 			"features",
 			"genie_spaces",
 			"instance_pools",
@@ -64,6 +65,7 @@ func allResourceTypes(t *testing.T) []string {
 			"pipelines",
 			"postgres_branches",
 			"postgres_catalogs",
+			"postgres_data_apis",
 			"postgres_databases",
 			"postgres_endpoints",
 			"postgres_projects",
@@ -198,6 +200,7 @@ var allowList = []string{
 	"model_provider_services",
 	"postgres_branches",
 	"postgres_catalogs",
+	"postgres_data_apis",
 	"postgres_databases",
 	"postgres_endpoints",
 	"postgres_projects",
@@ -206,6 +209,7 @@ var allowList = []string{
 	"postgres_synced_tables",
 	"registered_models",
 	"experiments",
+	"feature_specs",
 	"features",
 	"genie_spaces",
 	"instance_pools",
@@ -340,6 +344,23 @@ func TestRunAsErrorForUnsupportedResources(t *testing.T) {
 		assert.Contains(t, diags.Error().Error(), "do not support a setting a run_as user that is different from the owner.\n"+
 			"Current identity: alice. Run as identity: bob.\n"+
 			"See https://docs.databricks.com/dev-tools/bundles/run-as.html to learn more about the run_as property.", rt)
+	}
+}
+
+func TestRunAsSupportListsAreComplete(t *testing.T) {
+	supported := config.SupportedResources()
+
+	// Every resource type needs an explicit decision: either it accepts a different
+	// run_as identity (allowList) or it is rejected (runAsUnsupportedResources).
+	for key := range supported {
+		inAllowList := slices.Contains(allowList, key)
+		inUnsupported := slices.Contains(runAsUnsupportedResources, key)
+		assert.NotEqual(t, inAllowList, inUnsupported, "%s must be in exactly one of allowList or runAsUnsupportedResources", key)
+	}
+
+	for _, key := range slices.Concat(allowList, runAsUnsupportedResources) {
+		_, ok := supported[key]
+		assert.True(t, ok, "%s is listed for run_as but is not a supported resource type", key)
 	}
 }
 
