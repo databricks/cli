@@ -42,12 +42,9 @@ func duplicateKeyWarnings(path string, dups []duplicateKey) diag.Diagnostics {
 //
 // Only string and null keys are compared: the others are rejected when the
 // mapping is loaded, and repeated merge keys ('<<') have their own error.
-// Aliases are not followed, so a mapping reused through aliases is reported
-// once, at its definition.
+// The walk descends only Content, which an alias node does not have, so a
+// mapping reused through aliases is reported once, at its definition.
 func findDuplicateKeys(node *yaml.Node, dups []duplicateKey) []duplicateKey {
-	if node.Kind == yaml.AliasNode {
-		return dups
-	}
 	if node.Kind == yaml.MappingNode {
 		firstKeys := make(map[string]*yaml.Node)
 		for i := 0; i < len(node.Content); i += 2 {

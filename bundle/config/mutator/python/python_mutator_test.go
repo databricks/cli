@@ -307,6 +307,45 @@ resources:
 	assert.EqualError(t, diag.Error(), "unknown field: unknown_property")
 }
 
+func TestPythonMutator_duplicateKeyInOutput(t *testing.T) {
+	pythonPath := withFakeVEnv(t, ".venv")
+	b := loadYaml("databricks.yml", `
+experimental:
+  python:
+    venv_path: .venv
+    resources:
+      - "resources:load_resources"
+resources:
+  jobs:
+    job0:
+      name: job_0`)
+
+	// json.dump writes the keys 1 and "1" of one Python dict as the same string.
+	ctx := withProcessStub(
+		t,
+		[]string{
+			pythonPath,
+			"-m",
+			"databricks.bundles.build",
+			"--phase",
+			"load_resources",
+		},
+		`{
+			"experimental": {"python": {"venv_path": ".venv", "resources": ["resources:load_resources"]}},
+			"resources": {"jobs": {"job0": {"name": "job_0"}, "job1": {"name": "job_1", "tags": {"1": "x", "1": "y"}}}}
+		}`, "", "")
+
+	mutator := PythonMutator(PythonMutatorPhaseLoadResources)
+	diags := bundle.Apply(ctx, b, mutator)
+
+	require.NoError(t, diags.Error())
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Warning, diags[0].Severity)
+	assert.Equal(t, diag.YAMLDuplicateKey, diags[0].ID)
+	assert.True(t, b.Telemetry.YAMLDuplicateKeys)
+	assert.Equal(t, map[string]string{"1": "y"}, b.Config.Resources.Jobs["job1"].Tags)
+}
+
 func TestPythonMutator_disabled(t *testing.T) {
 	b := loadYaml("databricks.yml", ``)
 

@@ -2,7 +2,9 @@ package bundle
 
 import (
 	"reflect"
+	"slices"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -223,4 +225,12 @@ func (s BoolSet) Values() []bool {
 		values = append(values, false)
 	}
 	return values
+}
+
+// MarkYAMLDuplicateKeys records whether loading a YAML document reported a
+// duplicate key.
+func (t *Telemetry) MarkYAMLDuplicateKeys(diags diag.Diagnostics) {
+	if slices.ContainsFunc(diags, func(d diag.Diagnostic) bool { return d.ID == diag.YAMLDuplicateKey }) {
+		t.YAMLDuplicateKeys = true
+	}
 }

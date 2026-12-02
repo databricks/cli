@@ -51,7 +51,8 @@ func TestYAMLDuplicateKeyLoadYAMLError(t *testing.T) {
 }
 
 func TestYAMLDuplicateKeyQuotedInFlowMapping(t *testing.T) {
-	_, diags, _ := yamlloader.LoadYAMLWithDiagnostics("file.yml", bytes.NewBufferString(`{a: 1, "a": 2}`))
+	_, diags, err := yamlloader.LoadYAMLWithDiagnostics("file.yml", bytes.NewBufferString(`{a: 1, "a": 2}`))
+	require.NoError(t, err)
 	require.Len(t, diags, 1)
 	assert.Contains(t, diags[0].Summary, `duplicate key "a" (first defined at line 1, column 2)`)
 }
@@ -70,7 +71,8 @@ func TestYAMLDuplicateKeyMergeOverrideIsNotDuplicate(t *testing.T) {
 }
 
 func TestYAMLDuplicateKeyThroughAliasReportedOnce(t *testing.T) {
-	_, diags, _ := yamlloader.LoadYAMLWithDiagnostics("file.yml", bytes.NewBufferString("base: &base\n  a: 1\n  a: 2\nx: *base\ny: *base\n"))
+	_, diags, err := yamlloader.LoadYAMLWithDiagnostics("file.yml", bytes.NewBufferString("base: &base\n  a: 1\n  a: 2\nx: *base\ny: *base\n"))
+	require.NoError(t, err)
 	require.Len(t, diags, 1)
 	assert.Equal(t, []diag.Location{{File: "file.yml", Line: 3, Column: 3}}, diags[0].Locations)
 }

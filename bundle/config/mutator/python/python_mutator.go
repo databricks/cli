@@ -289,6 +289,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 			authEnv:        authEnv,
 		})
 		mutateDiags = diags
+		b.Telemetry.MarkYAMLDuplicateKeys(diags)
 		if diags.HasError() {
 			return dyn.InvalidValue, mutateDiagsHasError
 		}
@@ -558,9 +559,11 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to get absolute path: %w", err))
 	}
 
-	generated, err := yamlloader.LoadYAML(virtualPath, outputFile)
+	// Python code can produce a duplicate key: json.dump writes the keys 1 and "1"
+	// of one dict as the same string.
+	generated, dupDiags, err := yamlloader.LoadYAMLWithDiagnostics(virtualPath, outputFile)
 	if err != nil {
-		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to parse output file: %w", err))
+		return dyn.InvalidValue, dupDiags.Extend(diag.FromErr(fmt.Errorf("failed to parse output file: %w", err)))
 	}
 
 	// generated has diag.Location as if it comes from generated YAML file
@@ -570,7 +573,8 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to update locations: %w", err))
 	}
 
-	return strictNormalize(config.Root{}, generatedWithLocations)
+	normalized, diags := strictNormalize(config.Root{}, generatedWithLocations)
+	return normalized, diags.Extend(dupDiags)
 }
 
 func strictNormalize(dst any, generated dyn.Value) (dyn.Value, diag.Diagnostics) {

@@ -9,9 +9,9 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// LoadYAML loads a YAML document that a program generated or that the CLI
-// ships, where a duplicate key is a bug: it is an error. For files that users
-// write, use LoadYAMLWithDiagnostics.
+// LoadYAML loads a YAML document that the CLI ships, where a duplicate key is
+// a bug: it is an error. For documents that users write or generate, use
+// LoadYAMLWithDiagnostics.
 func LoadYAML(path string, r io.Reader) (dyn.Value, error) {
 	node, err := decode(r)
 	if err != nil {
@@ -26,8 +26,9 @@ func LoadYAML(path string, r io.Reader) (dyn.Value, error) {
 	return newLoader(path).load(node)
 }
 
-// LoadYAMLWithDiagnostics loads a YAML document that a user wrote. Duplicate
-// keys are returned as warnings, even when loading fails.
+// LoadYAMLWithDiagnostics loads a YAML document that a user wrote or generated.
+// Duplicate keys are returned as warnings, also when the parsed document fails
+// to load; a document that fails to parse has none.
 func LoadYAMLWithDiagnostics(path string, r io.Reader) (dyn.Value, diag.Diagnostics, error) {
 	node, err := decode(r)
 	if err != nil {

@@ -7,7 +7,7 @@ Warning: duplicate key "name" (first defined at line 4, column 7); the last valu
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/in-include/default/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -21,14 +21,16 @@ Warning: duplicate key "name" (first defined at line 2, column 3); the last valu
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Files: 1 uploaded, 1 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/in-root/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 P   telemetry.yaml_duplicate_keys
 
 === No duplicate keys: the bit is not set
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/none/default/files...
+Created jobs.my_job
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
