@@ -54,20 +54,62 @@ func TestWorkspaceFilesExtensionsClientReadDir(t *testing.T) {
 		name    string
 		content string
 	}{
-		{"dir1/dir2/dir3/file.txt", "file content"},
-		{"dir1/notebook.py", "# Databricks notebook source\nprint('first upload'))"},
-		{"foo.py", "print('foo')"},
-		{"foo.r", "print('foo')"},
-		{"foo.scala", "println('foo')"},
-		{"foo.sql", "SELECT 'foo'"},
-		{"py1.ipynb", readNotebookFixture(t, "py1.ipynb")},
-		{"pyNb.py", "# Databricks notebook source\nprint('first upload'))"},
-		{"r1.ipynb", readNotebookFixture(t, "r1.ipynb")},
-		{"rNb.r", "# Databricks notebook source\nprint('first upload'))"},
-		{"scala1.ipynb", readNotebookFixture(t, "scala1.ipynb")},
-		{"scalaNb.scala", "// Databricks notebook source\n println(\"first upload\"))"},
-		{"sql1.ipynb", readNotebookFixture(t, "sql1.ipynb")},
-		{"sqlNb.sql", "-- Databricks notebook source\n SELECT \"first upload\""},
+		{
+			name:    "dir1/dir2/dir3/file.txt",
+			content: "file content",
+		},
+		{
+			name:    "dir1/notebook.py",
+			content: "# Databricks notebook source\nprint('first upload'))",
+		},
+		{
+			name:    "foo.py",
+			content: "print('foo')",
+		},
+		{
+			name:    "foo.r",
+			content: "print('foo')",
+		},
+		{
+			name:    "foo.scala",
+			content: "println('foo')",
+		},
+		{
+			name:    "foo.sql",
+			content: "SELECT 'foo'",
+		},
+		{
+			name:    "py1.ipynb",
+			content: readNotebookFixture(t, "py1.ipynb"),
+		},
+		{
+			name:    "pyNb.py",
+			content: "# Databricks notebook source\nprint('first upload'))",
+		},
+		{
+			name:    "r1.ipynb",
+			content: readNotebookFixture(t, "r1.ipynb"),
+		},
+		{
+			name:    "rNb.r",
+			content: "# Databricks notebook source\nprint('first upload'))",
+		},
+		{
+			name:    "scala1.ipynb",
+			content: readNotebookFixture(t, "scala1.ipynb"),
+		},
+		{
+			name:    "scalaNb.scala",
+			content: "// Databricks notebook source\n println(\"first upload\"))",
+		},
+		{
+			name:    "sql1.ipynb",
+			content: readNotebookFixture(t, "sql1.ipynb"),
+		},
+		{
+			name:    "sqlNb.sql",
+			content: "-- Databricks notebook source\n SELECT \"first upload\"",
+		},
 	} {
 		require.NoError(t, f.Write(ctx, file.name, strings.NewReader(file.content), filer.CreateParentDirectories))
 	}
@@ -103,15 +145,42 @@ func newWorkspaceFilesExtensionsFilerWithFixtures(t *testing.T) filer.Filer {
 		name    string
 		content string
 	}{
-		{"foo.py", "# Databricks notebook source\nprint('first upload'))"},
-		{"bar.py", "print('foo')"},
-		{"p1.ipynb", readNotebookFixture(t, "py1.ipynb")},
-		{"r1.ipynb", readNotebookFixture(t, "r1.ipynb")},
-		{"scala1.ipynb", readNotebookFixture(t, "scala1.ipynb")},
-		{"sql1.ipynb", readNotebookFixture(t, "sql1.ipynb")},
-		{"pretender", "not a notebook"},
-		{"dir/file.txt", "file content"},
-		{"scala-notebook.scala", "// Databricks notebook source\nprintln('first upload')"},
+		{
+			name:    "foo.py",
+			content: "# Databricks notebook source\nprint('first upload'))",
+		},
+		{
+			name:    "bar.py",
+			content: "print('foo')",
+		},
+		{
+			name:    "p1.ipynb",
+			content: readNotebookFixture(t, "py1.ipynb"),
+		},
+		{
+			name:    "r1.ipynb",
+			content: readNotebookFixture(t, "r1.ipynb"),
+		},
+		{
+			name:    "scala1.ipynb",
+			content: readNotebookFixture(t, "scala1.ipynb"),
+		},
+		{
+			name:    "sql1.ipynb",
+			content: readNotebookFixture(t, "sql1.ipynb"),
+		},
+		{
+			name:    "pretender",
+			content: "not a notebook",
+		},
+		{
+			name:    "dir/file.txt",
+			content: "file content",
+		},
+		{
+			name:    "scala-notebook.scala",
+			content: "// Databricks notebook source\nprintln('first upload')",
+		},
 	} {
 		require.NoError(t, f.Write(ctx, file.name, strings.NewReader(file.content), filer.CreateParentDirectories))
 	}
@@ -245,20 +314,29 @@ func TestWorkspaceFilesExtensionsClientNotebooksNeedTheirExtension(t *testing.T)
 		name string
 		op   func(t *testing.T, f filer.Filer, name string) error
 	}{
-		{"read", func(t *testing.T, f filer.Filer, name string) error {
-			r, err := f.Read(t.Context(), name)
-			if err == nil {
-				r.Close()
-			}
-			return err
-		}},
-		{"stat", func(t *testing.T, f filer.Filer, name string) error {
-			_, err := f.Stat(t.Context(), name)
-			return err
-		}},
-		{"delete", func(t *testing.T, f filer.Filer, name string) error {
-			return f.Delete(t.Context(), name)
-		}},
+		{
+			name: "read",
+			op: func(t *testing.T, f filer.Filer, name string) error {
+				r, err := f.Read(t.Context(), name)
+				if err == nil {
+					r.Close()
+				}
+				return err
+			},
+		},
+		{
+			name: "stat",
+			op: func(t *testing.T, f filer.Filer, name string) error {
+				_, err := f.Stat(t.Context(), name)
+				return err
+			},
+		},
+		{
+			name: "delete",
+			op: func(t *testing.T, f filer.Filer, name string) error {
+				return f.Delete(t.Context(), name)
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newWorkspaceFilesExtensionsTestFiler(t)
@@ -279,10 +357,30 @@ func TestWorkspaceFilesExtensionsClientExportFormatIsPreserved(t *testing.T) {
 		sourceContent string
 		jupyter       string
 	}{
-		{"python", "foo.py", "# Databricks notebook source\nprint('foo')", "py1.ipynb"},
-		{"r", "foo.r", "# Databricks notebook source\nprint('foo')", "r1.ipynb"},
-		{"scala", "foo.scala", "// Databricks notebook source\nprintln('foo')", "scala1.ipynb"},
-		{"sql", "foo.sql", "-- Databricks notebook source\nselect 'foo'", "sql1.ipynb"},
+		{
+			language:      "python",
+			sourceName:    "foo.py",
+			sourceContent: "# Databricks notebook source\nprint('foo')",
+			jupyter:       "py1.ipynb",
+		},
+		{
+			language:      "r",
+			sourceName:    "foo.r",
+			sourceContent: "# Databricks notebook source\nprint('foo')",
+			jupyter:       "r1.ipynb",
+		},
+		{
+			language:      "scala",
+			sourceName:    "foo.scala",
+			sourceContent: "// Databricks notebook source\nprintln('foo')",
+			jupyter:       "scala1.ipynb",
+		},
+		{
+			language:      "sql",
+			sourceName:    "foo.sql",
+			sourceContent: "-- Databricks notebook source\nselect 'foo'",
+			jupyter:       "sql1.ipynb",
+		},
 	} {
 		t.Run("source_"+tc.language, func(t *testing.T) {
 			ctx := t.Context()

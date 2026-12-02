@@ -29,7 +29,7 @@ title "get-status with return_export_info reports the format a notebook was impo
 # The extension-aware workspace filer (bundle sync roots and bundle init on DBR) tells
 # name.py from name.ipynb only by this field.
 for name in $SOURCE_NOTEBOOKS $JUPYTER_NOTEBOOKS; do
-    trace $CLI api get "/api/2.0/workspace/get-status?path=$DIR/$name&return_export_info=true" | jq -c '{object_type, repos_export_format}'
+    trace $CLI api get "/api/2.0/workspace/get-status?path=$DIR/$name&return_export_info=true" | export_info_fields
 done
 
 title "import-dir without --overwrite skips every existing notebook"
@@ -51,10 +51,8 @@ done
 
 title "list of a file returns the file, with its modification time"
 # The workspace filer tells a file from a directory by this, and reports modified_at as ModTime.
-printf 'plain file' > plain.txt
 $CLI workspace import "$DIR/plain.txt" --file plain.txt --format AUTO > LOG.import-plain 2>&1
-trace $CLI workspace list "$DIR/plain.txt" -o json | jq -c --arg p "$DIR/plain.txt" '.[] | {is_requested_path: (.path == $p), object_type, modified_after_1970: (.modified_at > 0)}'
-rm plain.txt
+trace $CLI workspace list "$DIR/plain.txt" -o json | list_self_fields "$DIR/plain.txt"
 
 title "delete removes the test directory"
 trace $CLI workspace delete --recursive "$DIR"

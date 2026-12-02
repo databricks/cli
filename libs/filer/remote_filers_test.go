@@ -74,11 +74,26 @@ var remoteTestFilers = []struct {
 	name string
 	new  newRemoteTestFiler
 }{
-	{"workspace files", newWorkspaceFilesTestFiler},
-	{"dbfs", newDbfsTestFiler},
-	{"files", newFilesTestFiler},
-	{"workspace files extensions", newWorkspaceFilesExtensionsTestFiler},
-	{"sandbox", newSandboxTestFiler},
+	{
+		name: "workspace files",
+		new:  newWorkspaceFilesTestFiler,
+	},
+	{
+		name: "dbfs",
+		new:  newDbfsTestFiler,
+	},
+	{
+		name: "files",
+		new:  newFilesTestFiler,
+	},
+	{
+		name: "workspace files extensions",
+		new:  newWorkspaceFilesExtensionsTestFiler,
+	},
+	{
+		name: "sandbox",
+		new:  newSandboxTestFiler,
+	},
 }
 
 func TestRemoteFilersReadWrite(t *testing.T) {
