@@ -202,7 +202,7 @@ func TestCapturePipelineDependencies(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &bundle.Bundle{Config: config.Root{Resources: tc.resources}}
 
-			// Normalization runs more than once, so applying the mutator again must not add anything.
+			// Applying the mutator a second time is an idempotence check: it must not duplicate entries.
 			for range 2 {
 				diags := bundle.Apply(t.Context(), b, CapturePipelineDependencies())
 				require.NoError(t, diags.Error())
