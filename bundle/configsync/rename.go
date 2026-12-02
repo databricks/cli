@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -40,7 +41,7 @@ type renameSet struct {
 // placed somewhere, and for an element defined in several blocks there is no
 // single right place. Recognising the pair turns it into a key rewrite, which
 // every defining block can apply to its own part.
-func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges) renameSet {
+func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, localLibraries []dyn.Path) renameSet {
 	set := renameSet{
 		byRemovePath:  map[string]renamedElement{},
 		addPaths:      map[string]struct{}{},
@@ -136,6 +137,12 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 		if len(edited) > 0 && multiBlockElement(blocks, candidate.resolved) {
 			set.holdBack(candidate.remove.path, addPaths(edited),
 				"a split element cannot be removed and recreated at once")
+		} else if len(edited) > 0 && touchesFields(localLibraries, candidate.resolved.path, OperationReplace) {
+			// The element holds a local library path the build could not resolve, so it
+			// never matches its renamed copy, which holds the deployed path. Recreating it
+			// would write that path over the local one.
+			set.holdBack(candidate.remove.path, addPaths(edited),
+				"the build could not resolve a library path in it")
 		}
 	}
 	return set

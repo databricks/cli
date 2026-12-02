@@ -36,6 +36,8 @@ Resource: resources.jobs.my_job
        tasks:
          - task_key: main
 
+=== Rename the task remotely
+
 === Sync when a library glob matches no files and a prebuilt file is missing
 Warning: lib/helper.whl: no matching files
   at artifacts.helper.files[0].source
@@ -67,14 +69,41 @@ Warning: file doesn't exist ./lib/helper.whl
         "value": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/helper.whl",
         "reason": "the build could not resolve a library path in it"
       },
+      "tasks[task_key='main']": {
+        "operation": "skip",
+        "reason": "the build could not resolve a library path in it"
+      },
       "tasks[task_key='main'].libraries[0].whl": {
         "operation": "skip",
-        "value": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/my_pkg-0.1-py3-none-any.whl",
+        "reason": "the build could not resolve a library path in it"
+      },
+      "tasks[task_key='renamed']": {
+        "operation": "skip",
+        "value": {
+          "libraries": [
+            {
+              "whl": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/my_pkg-0.1-py3-none-any.whl"
+            }
+          ],
+          "new_cluster": {
+            "node_type_id": "[NODE_TYPE_ID]",
+            "num_workers": 1,
+            "spark_version": "13.3.x-snapshot-scala2.12"
+          },
+          "notebook_task": {
+            "notebook_path": "/Users/{{workspace_user_name}}/notebook"
+          },
+          "task_key": "renamed"
+        },
         "reason": "the build could not resolve a library path in it"
       }
     }
   }
 }
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

@@ -264,7 +264,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		// add of the new one, with nothing linking them. Pairing them back up lets a
 		// rename be written as a key rewrite in every block that defines the element,
 		// which keeps a split element split instead of collapsing it into one scope.
-		renames := matchRenamingPairs(b, blocks, resourcePath.String(), resourceChanges)
+		renames := matchRenamingPairs(b, blocks, resourcePath.String(), resourceChanges, localLibraries)
 
 		indices := newIndexTracker()
 
