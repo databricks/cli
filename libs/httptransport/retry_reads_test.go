@@ -19,26 +19,57 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// scriptedTransport answers requests with the given statuses in order and records the method of
+// scriptedResponse is one answer of scriptedTransport.
+type scriptedResponse struct {
+	status int
+	// body defaults to "{}".
+	body        string
+	contentType string
+	// cut makes reading the body fail with io.ErrUnexpectedEOF after half of it.
+	cut bool
+}
+
+// scriptedTransport answers requests with the given responses in order and records the method of
 // each request it received.
-func scriptedTransport(t *testing.T, statuses ...int) (http.RoundTripper, *[]string) {
+func scriptedTransport(t *testing.T, responses ...scriptedResponse) (http.RoundTripper, *[]string) {
 	var received []string
 	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		received = append(received, r.Method)
-		require.Less(t, len(received)-1, len(statuses), "unexpected request %d", len(received))
+		require.Less(t, len(received)-1, len(responses), "unexpected request %d", len(received))
+		sr := responses[len(received)-1]
+		if sr.body == "" {
+			sr.body = "{}"
+		}
+		var body io.Reader = strings.NewReader(sr.body)
+		if sr.cut {
+			body = io.MultiReader(strings.NewReader(sr.body[:len(sr.body)/2]), errReader{io.ErrUnexpectedEOF})
+		}
+		header := http.Header{}
+		if sr.contentType != "" {
+			header.Set("Content-Type", sr.contentType)
+		}
 		return &http.Response{
-			StatusCode: statuses[len(received)-1],
-			Body:       io.NopCloser(strings.NewReader("{}")),
-			Request:    r,
+			StatusCode:    sr.status,
+			Header:        header,
+			Body:          io.NopCloser(body),
+			ContentLength: int64(len(sr.body)),
+			Request:       r,
 		}, nil
 	}), &received
 }
 
+// statuses returns scripted responses with the given statuses and the default body.
+func statuses(codes ...int) []scriptedResponse {
+	var out []scriptedResponse
+	for _, code := range codes {
+		out = append(out, scriptedResponse{status: code})
+	}
+	return out
+}
+
 // roundTrip sends a request through rt and returns the status and headers of the response.
 func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (int, http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "https://example.test/api/2.0/x", body)
-	require.NoError(t, err)
-	resp, err := rt.RoundTrip(req)
+	resp, err := sendRead(t, ctx, rt, method, body)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -46,64 +77,113 @@ func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method s
 	return resp.StatusCode, resp.Header, nil
 }
 
+func sendRead(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "https://example.test/api/2.0/x", body)
+	require.NoError(t, err)
+	return rt.RoundTrip(req)
+}
+
 func TestRetryReads(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	cases := []struct {
-		name     string
-		method   string
-		body     io.Reader
-		statuses []int
-		want     int
-		requests []string
+		name      string
+		method    string
+		body      io.Reader
+		responses []scriptedResponse
+		want      int
+		requests  []string
 	}{
 		{
-			name:     "GET succeeds on retry",
-			method:   http.MethodGet,
-			statuses: []int{500, 200},
+			name:      "GET succeeds on retry",
+			method:    http.MethodGet,
+			responses: statuses(500, 200),
+			want:      200,
+			requests:  []string{"GET", "GET"},
+		},
+		{
+			name:      "GET returns the 500 after two retries",
+			method:    http.MethodGet,
+			responses: statuses(500, 500, 500),
+			want:      500,
+			requests:  []string{"GET", "GET", "GET"},
+		},
+		{
+			name:      "HEAD succeeds on retry",
+			method:    http.MethodHead,
+			responses: statuses(500, 200),
+			want:      200,
+			requests:  []string{"HEAD", "HEAD"},
+		},
+		{
+			name:      "GET succeeds on retry after 502",
+			method:    http.MethodGet,
+			responses: statuses(502, 200),
+			want:      200,
+			requests:  []string{"GET", "GET"},
+		},
+		{
+			name:      "GET returns the 504 after two retries",
+			method:    http.MethodGet,
+			responses: statuses(504, 504, 504),
+			want:      504,
+			requests:  []string{"GET", "GET", "GET"},
+		},
+		{
+			name:   "GET 504 the SDK retries passed through",
+			method: http.MethodGet,
+			responses: []scriptedResponse{
+				{
+					status:      504,
+					body:        `{"error_code": "DEADLINE_EXCEEDED", "message": "deadline exceeded"}`,
+					contentType: "application/json",
+				},
+			},
+			want:     504,
+			requests: []string{"GET"},
+		},
+		{
+			name:      "GET not retried after 503",
+			method:    http.MethodGet,
+			responses: statuses(503),
+			want:      503,
+			requests:  []string{"GET"},
+		},
+		{
+			name:   "GET succeeds on retry after a cut-off body",
+			method: http.MethodGet,
+			responses: []scriptedResponse{
+				{
+					status: 200,
+					body:   `{"path": "/x"}`,
+					cut:    true,
+				},
+				{
+					status: 200,
+				},
+			},
 			want:     200,
 			requests: []string{"GET", "GET"},
 		},
 		{
-			name:     "GET returns the 500 after two retries",
-			method:   http.MethodGet,
-			statuses: []int{500, 500, 500},
-			want:     500,
-			requests: []string{"GET", "GET", "GET"},
+			name:      "POST not retried",
+			method:    http.MethodPost,
+			body:      strings.NewReader("{}"),
+			responses: statuses(500),
+			want:      500,
+			requests:  []string{"POST"},
 		},
 		{
-			name:     "HEAD succeeds on retry",
-			method:   http.MethodHead,
-			statuses: []int{500, 200},
-			want:     200,
-			requests: []string{"HEAD", "HEAD"},
-		},
-		{
-			name:     "GET not retried after 502",
-			method:   http.MethodGet,
-			statuses: []int{502},
-			want:     502,
-			requests: []string{"GET"},
-		},
-		{
-			name:     "POST not retried",
-			method:   http.MethodPost,
-			body:     strings.NewReader("{}"),
-			statuses: []int{500},
-			want:     500,
-			requests: []string{"POST"},
-		},
-		{
-			name:     "GET with a body not retried",
-			method:   http.MethodGet,
-			body:     strings.NewReader("{}"),
-			statuses: []int{500},
-			want:     500,
-			requests: []string{"GET"},
+			name:      "GET with a body not retried",
+			method:    http.MethodGet,
+			body:      strings.NewReader("{}"),
+			responses: statuses(500),
+			want:      500,
+			requests:  []string{"GET"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			base, received := scriptedTransport(t, tc.statuses...)
+			base, received := scriptedTransport(t, tc.responses...)
 			cfg := &config.Config{HTTPTransport: base}
 			RetryReads(cfg)
 
@@ -152,7 +232,7 @@ func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
 	// The pause would end after the deadline, so the 500 is returned at once.
 	ctx, cancel := context.WithTimeout(env.Set(t.Context(), retry.IntervalMsVariable, "3600000"), time.Minute)
 	defer cancel()
-	base, received := scriptedTransport(t, 500)
+	base, received := scriptedTransport(t, statuses(500)...)
 	// An HTTP timeout longer than the pause, so that only the deadline stops the retry.
 	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 7200}
 	RetryReads(cfg)
@@ -164,7 +244,7 @@ func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
 }
 
 func TestWithoutReadRetries(t *testing.T) {
-	base, received := scriptedTransport(t, 500)
+	base, received := scriptedTransport(t, statuses(500)...)
 	cfg := &config.Config{HTTPTransport: base}
 	RetryReads(cfg)
 
@@ -177,7 +257,7 @@ func TestWithoutReadRetries(t *testing.T) {
 
 func TestRetryReadsLeavesWellKnownReadsAlone(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	base, received := scriptedTransport(t, 500)
+	base, received := scriptedTransport(t, statuses(500)...)
 	cfg := &config.Config{HTTPTransport: base}
 	RetryReads(cfg)
 
@@ -188,4 +268,79 @@ func TestRetryReadsLeavesWellKnownReadsAlone(t *testing.T) {
 	defer resp.Body.Close()
 	assert.Equal(t, 500, resp.StatusCode)
 	assert.Equal(t, []string{"GET"}, *received)
+}
+
+func TestRetryReadsReturnsTheBody(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	base, _ := scriptedTransport(t,
+		scriptedResponse{status: 200, body: `{"a": 1}`, cut: true},
+		scriptedResponse{status: 200, body: `{"a": 2}`},
+	)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	resp, err := sendRead(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"a": 2}`, string(body))
+}
+
+func TestRetryReadsGivesUpOnACutOffBody(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cut := scriptedResponse{status: 200, body: `{"a": 1}`, cut: true}
+	base, received := scriptedTransport(t, cut, cut, cut)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	resp, err := sendRead(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Equal(t, `{"a"`, string(body))
+	assert.Len(t, *received, 3)
+}
+
+func TestRetryReadsStreamsLargeBodies(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	large := strings.Repeat("x", maxBufferedBody+2)
+	cases := []struct {
+		name          string
+		contentLength int64
+	}{
+		{
+			name:          "known length",
+			contentLength: int64(len(large)),
+		},
+		{
+			name:          "unknown length",
+			contentLength: -1,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				return &http.Response{
+					StatusCode:    http.StatusOK,
+					Body:          io.NopCloser(io.MultiReader(strings.NewReader(large), errReader{io.ErrUnexpectedEOF})),
+					ContentLength: tc.contentLength,
+					Request:       r,
+				}, nil
+			})
+			cfg := &config.Config{HTTPTransport: base}
+			RetryReads(cfg)
+
+			resp, err := sendRead(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			assert.Equal(t, large, string(body))
+			assert.Equal(t, 1, calls)
+		})
+	}
 }
