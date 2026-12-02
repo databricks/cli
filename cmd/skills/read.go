@@ -83,7 +83,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return cmdio.Render(ctx, readOutput{
 			Name:    name,
 			Version: skill.Version,
-			Source:  filepath.ToSlash(catalog.Label),
+			Source:  filepath.ToSlash(servedLabel(src, catalog)),
 			Content: string(content),
 			Files:   files,
 		})

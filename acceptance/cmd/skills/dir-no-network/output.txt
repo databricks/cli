@@ -4,4 +4,6 @@
 >>> [CLI] skills list
 
 >>> [CLI] skills read demo-skill
+
+>>> print_requests.py --get ^//telemetry-ext ^//.well-known
 No skills request reached the server

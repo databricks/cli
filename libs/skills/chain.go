@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 )
 
@@ -131,6 +132,14 @@ func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, err
 				log.Debugf(ctx, "[skills] cache catalog: %v", err)
 			}
 		}
+		if live.Stale && cached != nil {
+			// A live catalog that is itself a fallback (the latest release could
+			// not be looked up) is no better than the cached copy, which may be a
+			// newer release.
+			cat := fromCache(cached, true)
+			cat.Reason = live.Reason
+			return &catalogRead{cat: cat}, nil
+		}
 		return &catalogRead{cat: live}, nil
 	}
 	if !fallsBack(ctx, liveErr) {
@@ -218,7 +227,8 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 		return c.fallBack(ctx, read, skill, file)
 	}
 	live := c.live
-	if p, ok := live.(releasePinner); ok {
+	// A pinned ref names the release for catalog and files alike.
+	if p, ok := live.(releasePinner); ok && env.Get(ctx, refEnv) == "" {
 		live = p.At(version)
 	}
 	data, liveErr := live.ReadFile(ctx, skill, file)

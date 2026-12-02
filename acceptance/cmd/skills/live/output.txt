@@ -5,9 +5,8 @@
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
--foo: A skill whose name starts with a hyphen.
 demo-skill: A skill for tests.
-future-skill: A skill that needs a newer CLI.
+future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 To read a skill, run: databricks skills read <name>
 
@@ -18,6 +17,16 @@ To read a skill, run: databricks skills read <name>
 >>> grep -c manifest.json server.log
 1
 
+=== A skill is read through the chain, at the release of the catalog, with no provenance line
+
+>>> [CLI] skills read demo-skill
+---
+name: demo-skill
+description: A skill for tests.
+---
+
+# Demo skill
+
 === With the server down and a cached catalog older than the freshness window, the cached copy is served with a provenance line
 
 >>> [CLI] skills list
@@ -25,8 +34,7 @@ Skills come from cached copy (release 1.0.0, fetched [AGE]). The live release wa
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
--foo: A skill whose name starts with a hyphen.
 demo-skill: A skill for tests.
-future-skill: A skill that needs a newer CLI.
+future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 To read a skill, run: databricks skills read <name>

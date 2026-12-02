@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,6 +186,7 @@ func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
 	require.NoError(t, newReadCmd().RunE(cmd, []string{catalog.Skills[0].Name}))
 
 	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.Equal(t, 1, strings.Count(stderr.String(), "Skills come from"), "the bundled copy is named once")
 	assert.NotContains(t, stderr.String(), "fetched")
 	assert.NotEmpty(t, stdout.String())
 }

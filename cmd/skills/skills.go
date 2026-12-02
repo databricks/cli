@@ -50,7 +50,17 @@ func printProvenance(ctx context.Context, catalog *libskills.Catalog) {
 // another copy than the catalog the command printed, as when the read fell back
 // to the bundled copy.
 func printReadProvenance(ctx context.Context, src libskills.Source, catalog *libskills.Catalog) {
-	if served := libskills.Served(src); served != nil && served != catalog {
+	served := libskills.Served(src)
+	if served != nil && served != catalog && (served.Label != catalog.Label || served.Version != catalog.Version) {
 		printProvenance(ctx, served)
 	}
+}
+
+// servedLabel names the copy the bytes of a read came from: the label of the
+// catalog the command printed, unless the read fell back to another copy.
+func servedLabel(src libskills.Source, catalog *libskills.Catalog) string {
+	if served := libskills.Served(src); served != nil {
+		return served.Label
+	}
+	return catalog.Label
 }

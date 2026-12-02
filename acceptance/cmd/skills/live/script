@@ -14,6 +14,9 @@ title "A second call is served from the cache: the manifest was fetched once"
 trace $CLI skills list > /dev/null
 trace grep -c manifest.json server.log
 
+title "A skill is read through the chain, at the release of the catalog, with no provenance line"
+trace $CLI skills read demo-skill
+
 title "With the server down and a cached catalog older than the freshness window, the cached copy is served with a provenance line"
 kill $SERVER_PID
 wait $SERVER_PID 2>/dev/null || true

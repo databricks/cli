@@ -429,6 +429,23 @@ func TestChainLiveStaleCatalogStillReadsFileLive(t *testing.T) {
 	assert.Equal(t, "live body", string(data))
 }
 
+func TestChainStaleLiveCatalogYieldsToTheCachedCopy(t *testing.T) {
+	// The live source read a fallback release because the latest could not be
+	// looked up. A cached copy, which may be a newer release, is served instead.
+	live := &fakeSource{catalog: &Catalog{Version: "0.2.50", Stale: true, Reason: "lookup failed"}}
+	c, now := newTestChain(t, live, &fakeSource{})
+	require.NoError(t, c.cache.putCatalog(fetchedAt(release("0.2.58"), t0)))
+	*now = t0.Add(catalogFreshFor + time.Minute)
+
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "0.2.58", cat.Version)
+	assert.True(t, cat.Stale)
+	assert.Equal(t, "lookup failed", cat.Reason)
+	latest, _ := c.cache.Latest()
+	assert.Equal(t, "0.2.58", latest.Version, "the fallback release is not cached")
+}
+
 func TestChainLiveStaleCatalogIsNotCached(t *testing.T) {
 	live := &fakeSource{catalog: &Catalog{Version: "1.0.0", Stale: true}}
 	c, _ := newTestChain(t, live, &fakeSource{})

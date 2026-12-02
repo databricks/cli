@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-// bundledSnapshot is a skills release compiled into the binary. Resolve serves
-// it today when no skills folder is set; once the live release and the cache
-// exist it stays the last fallback. The repo holds only an empty manifest; the
-// release build fills the snapshot with the latest skills release.
+// bundledSnapshot is a skills release compiled into the binary. It is the last
+// fallback of the chain Resolve returns, behind the live release and the cache.
+// The repo holds only an empty manifest; the release build fills the snapshot
+// with the latest skills release.
 //
 // The all: prefix embeds files whose names start with "." or "_" too. Without
 // it the compiler drops them silently, and a skill file such as

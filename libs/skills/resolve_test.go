@@ -222,3 +222,20 @@ func TestReleaseSourceAtReadsWithoutLookingUpTheLatestRelease(t *testing.T) {
 	assert.NotEmpty(t, data)
 	assert.Zero(t, lookups)
 }
+
+// A ref without the "v" names one directory for the catalog and the files, so
+// a read must not look for the files under "v" + the version.
+func TestResolveReadsFilesOfAPinnedRefWithoutV(t *testing.T) {
+	serveReleases(t, map[string]fs.FS{"1.2.0": os.DirFS("testdata/release")})
+	t.Setenv(refEnv, "1.2.0")
+	t.Setenv(dirEnv, "")
+	ctx := env.Set(t.Context(), "DATABRICKS_CACHE_DIR", t.TempDir())
+
+	src, err := Resolve(ctx)
+	require.NoError(t, err)
+	_, err = src.Catalog(ctx)
+	require.NoError(t, err)
+	data, err := src.ReadFile(ctx, "alpha", "SKILL.md")
+	require.NoError(t, err)
+	assert.NotEmpty(t, data)
+}
