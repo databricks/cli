@@ -203,3 +203,37 @@ func TestChainCallerDeadlineIsNotTheBudget(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded, "the caller's own deadline is returned, not served from the bundle")
 	assert.NotContains(t, err.Error(), "timed out after")
 }
+
+// lateNotFoundSource waits for the budget to run out, then answers with a 404.
+type lateNotFoundSource struct{}
+
+func (lateNotFoundSource) Catalog(ctx context.Context) (*Catalog, error) {
+	<-ctx.Done()
+	return nil, errReleaseNotFound
+}
+
+func (lateNotFoundSource) ReadFile(ctx context.Context, _, _ string) ([]byte, error) {
+	<-ctx.Done()
+	return nil, errReleaseNotFound
+}
+
+// An error that is not the deadline, such as a 404 that arrives after the
+// budget ran out, is not a timeout and does not fall back.
+func TestChainLateNotFoundIsNotATimeout(t *testing.T) {
+	c, now := newTestChain(t, lateNotFoundSource{}, &fakeSource{catalog: release("0.9.0")})
+	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	*now = t0.Add(catalogFreshFor + time.Minute)
+
+	ctx := budgetCtx(t, "50ms")
+	_, err := c.Catalog(ctx)
+	require.ErrorIs(t, err, errReleaseNotFound)
+	assert.False(t, isTimeout(err))
+
+	fresh, _ := newTestChain(t, lateNotFoundSource{}, &fakeSource{catalog: release("0.9.0"), files: map[string]string{"alpha/SKILL.md": "bundled"}})
+	require.NoError(t, fresh.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	_, err = fresh.Catalog(t.Context())
+	require.NoError(t, err)
+	_, err = fresh.ReadFile(ctx, "alpha", "SKILL.md")
+	require.ErrorIs(t, err, errReleaseNotFound)
+	assert.False(t, isTimeout(err))
+}
