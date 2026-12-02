@@ -1,0 +1,28 @@
+# With python_wheel_wrapper a job installs its wheel from a generated notebook that the
+# file sync uploads. deploy --select syncs all files, so the notebook of a job that was
+# not selected is rewritten too, and names the wheel that was uploaded.
+trap "rm -fr dist" EXIT
+mkdir dist
+cp $TESTDIR/../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+INTERNAL="$($CLI bundle validate -o json | jq -r .workspace.artifact_path)/.internal"
+
+title "Deploy everything with my_test_code 0.0.1"
+trace $CLI bundle deploy
+replace_ids.py
+trace grep -h '%pip install' .databricks/bundle/default/.internal/notebook_1_b_main.py
+
+title "Build 0.0.2, change job a, and deploy only job a"
+cp dist/my_test_code-0.0.1-py3-none-any.whl dist/my_test_code-0.0.2-py3-none-any.whl
+update_file.py databricks.yml "description: first" "description: second"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --select jobs.a
+trace print_requests.py //workspace/delete //.internal/my_test_code //.internal/notebook_1_b_main | jq -c '[.method, .path, .body.path]'
+
+title "Job b was not selected, but its wrapper notebook now installs 0.0.2, which is uploaded"
+trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].notebook_task.notebook_path'
+trace grep -h '%pip install' .databricks/bundle/default/.internal/notebook_1_b_main.py
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort
+# Undefined: whether a resource that --select leaves out may change what it runs. Job b
+# runs 0.0.2 after this deploy although it was not deployed, because the file sync is
+# always complete. Without the wrapper (../unselected_libraries) it keeps naming the
+# deleted 0.0.1.

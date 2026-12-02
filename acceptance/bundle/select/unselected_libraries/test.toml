@@ -1,0 +1,4 @@
+Cloud = true
+RecordRequests = true
+# databricks.yml is generated at runtime; dist is created by the script.
+Ignore = [".databricks", ".gitignore", "databricks.yml", "dist"]
