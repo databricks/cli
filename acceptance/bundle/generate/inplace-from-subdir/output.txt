@@ -18,9 +18,15 @@ Writing dashboard to bundle/src/dash.lvdash.json
 {}
 {}
 
->>> find . -name *.json -not -path ./src/* -not -path ./.databricks/*
-./bundle/src/dash.lvdash.json
-./bundle/src/space.geniespace.json
+>>> cat ./bundle/src/dash.lvdash.json
+{
+  "from": "root"
+}
+
+>>> cat ./bundle/src/space.geniespace.json
+{
+  "from": "root"
+}
 
 === generate from the resources/ subdirectory
 
@@ -34,6 +40,12 @@ Writing dashboard to bundle/src/dash.lvdash.json
 {}
 {}
 
->>> find . -name *.json -not -path ./src/* -not -path ./.databricks/*
-./resources/bundle/src/dash.lvdash.json
-./resources/bundle/src/space.geniespace.json
+>>> cat ./resources/bundle/src/dash.lvdash.json
+{
+  "from": "subdir"
+}
+
+>>> cat ./resources/bundle/src/space.geniespace.json
+{
+  "from": "subdir"
+}
