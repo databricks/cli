@@ -54,7 +54,7 @@ hello.txt
 {"name":"dbfs:/tmp/fs-basic-[UNIQUE_NAME]/x","is_directory":true,"size":0}
 
 >>> [CLI] fs ls dbfs:/tmp/fs-basic-[UNIQUE_NAME] -o json
-{"name":"bye.txt","has_last_modified":true}
+{"name":"bye.txt","modified_after_1970":true}
 
 >>> [CLI] fs ls dbfs:/tmp/fs-basic-[UNIQUE_NAME]/a/hello.txt -o json
 Error: not a directory: /tmp/fs-basic-[UNIQUE_NAME]/a/hello.txt

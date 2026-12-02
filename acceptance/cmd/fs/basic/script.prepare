@@ -45,7 +45,8 @@ fs_basic() {
   trace $CLI fs ls $root/a
   trace $CLI fs ls $root -o json | ls_fields
   trace $CLI fs ls $root -o json --absolute | ls_fields
-  trace $CLI fs ls $root -o json | jq -c '.[] | select(.is_directory | not) | {name, has_last_modified: (.last_modified | startswith("0001-") | not)}'
+  # The year of last_modified: a missing time shows as 1970 (epoch) or 0001 (zero time).
+  trace $CLI fs ls $root -o json | jq -c '.[] | select(.is_directory | not) | {name, modified_after_1970: (.last_modified[0:4] | tonumber > 1970)}'
   musterr trace $CLI fs ls $root/a/hello.txt -o json
   musterr trace $CLI fs ls $root/nonexistent -o json
 

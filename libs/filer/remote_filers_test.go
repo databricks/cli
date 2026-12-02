@@ -8,7 +8,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/files"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,8 +57,14 @@ func newDbfsTestFiler(t *testing.T) filer.Filer {
 
 func newFilesTestFiler(t *testing.T) filer.Filer {
 	w := newTestserverWorkspaceClient(t)
+	_, err := w.Volumes.Create(t.Context(), catalog.CreateVolumeRequestContent{
+		CatalogName: "main",
+		SchemaName:  "default",
+		Name:        "filer",
+		VolumeType:  catalog.VolumeTypeManaged,
+	})
+	require.NoError(t, err)
 	const root = "/Volumes/main/default/filer"
-	require.NoError(t, w.Files.CreateDirectory(t.Context(), files.CreateDirectoryRequest{DirectoryPath: root}))
 	f, err := filer.NewFilesClient(t.Context(), w, root)
 	require.NoError(t, err)
 	return f
