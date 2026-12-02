@@ -290,7 +290,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
-		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo)
+		returnExportInfo := req.URL.Query().Get("return_export_info") == "true"
+		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo, returnExportInfo)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/list", func(req Request) any {

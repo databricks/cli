@@ -281,7 +281,8 @@ func (s *FakeWorkspace) DbfsDelete(req Request) Response {
 		}
 	}
 	if len(children) > 0 && !request.Recursive {
-		return dbfsError(400, "IO_ERROR", "Directory is not empty. Use recursive delete or remove contents first.")
+		// The real API used to answer IO_ERROR; it now sends BAD_REQUEST with this message.
+		return dbfsError(400, "BAD_REQUEST", "Directory is not empty. Use recursive delete or remove contents first.")
 	}
 	for _, child := range children {
 		delete(d.files, child)

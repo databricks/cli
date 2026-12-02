@@ -722,7 +722,7 @@ func isGitCliFolder(repoPath string) bool {
 	return !strings.HasPrefix(strings.TrimPrefix(repoPath, "/Workspace"), "/Repos/")
 }
 
-func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo bool) Response {
+func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, returnExportInfo bool) Response {
 	if !strings.HasPrefix(requestPath, "/") {
 		return Response{
 			StatusCode: 400,
@@ -736,6 +736,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 	cleaned := path.Clean(requestPath)
 
 	var info workspace.ObjectInfo
+	var exportFormat workspace.ExportFormat
 	// A Git folder root is reported as the repo, before any directory entry for
 	// the same path: mkdirs of a path inside a Git folder seeds its ancestors,
 	// which would otherwise shadow the root and report the wrong object id.
@@ -752,6 +753,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 		info = dirInfo
 	} else if entry, ok := s.files[cleaned]; ok {
 		info = entry.Info
+		exportFormat = notebookExportFormat(cleaned, entry)
 	} else if entry, ok := s.dashboardEntry(cleaned); ok {
 		info = entry.Info
 	} else {
@@ -793,7 +795,47 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 		}
 	}
 
+	if returnExportInfo && exportFormat != "" {
+		body, err := withExportFormat(info, exportFormat)
+		if err != nil {
+			return Response{
+				StatusCode: 500,
+				Body:       fmt.Sprintf("internal error: %s", err),
+			}
+		}
+		return Response{Body: body}
+	}
+
 	return Response{Body: info}
+}
+
+// notebookExportFormat returns the format get-status reports as repos_export_format
+// for a notebook: JUPYTER for one imported from a Jupyter notebook, SOURCE otherwise.
+// It is empty for objects other than notebooks.
+func notebookExportFormat(objectPath string, entry FileEntry) workspace.ExportFormat {
+	if entry.Info.ObjectType != workspace.ObjectTypeNotebook {
+		return ""
+	}
+	// Use the check that made the import store this body as a Jupyter notebook.
+	if _, isJupyter := detectJupyterNotebook(objectPath+".ipynb", entry.Data); isJupyter {
+		return workspace.ExportFormatJupyter
+	}
+	return workspace.ExportFormatSource
+}
+
+// withExportFormat adds the repos_export_format field that get-status returns with
+// return_export_info=true. The SDK's ObjectInfo has no such field.
+func withExportFormat(info workspace.ObjectInfo, format workspace.ExportFormat) (map[string]any, error) {
+	infoJSON, err := json.Marshal(info)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(infoJSON, &out); err != nil {
+		return nil, err
+	}
+	out["repos_export_format"] = format
+	return out, nil
 }
 
 func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
@@ -805,6 +847,13 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	// The real API 404s on a missing path rather than reporting an empty directory.
 	// Repos are listable but tracked outside s.directories, so admit them too.
 	// The root always exists in a real workspace.
+	// Listing a file or notebook returns that object alone.
+	if entry, ok := s.files[cleaned]; ok {
+		return Response{
+			Body: workspace.ListResponse{Objects: []workspace.ObjectInfo{entry.Info}},
+		}
+	}
+
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
 	if !isDir && !isRepo && cleaned != "/" {
@@ -857,9 +906,10 @@ func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
 	for filePath, entry := range s.files {
 		if path.Dir(filePath) == dirPath {
 			contents = append(contents, files.DirectoryEntry{
-				Name:     path.Base(filePath),
-				Path:     filePath,
-				FileSize: int64(len(entry.Data)),
+				Name:         path.Base(filePath),
+				Path:         filePath,
+				FileSize:     int64(len(entry.Data)),
+				LastModified: entry.Info.ModifiedAt,
 			})
 		}
 	}
@@ -1025,29 +1075,47 @@ func exportDirectory(dirPath string) []byte {
 
 // WorkspaceDelete implements POST /api/2.0/workspace/delete. As in the real API, a
 // non-recursive delete of a directory that still has children fails instead of removing
-// it, which is what lets a caller delete a directory only if it is empty.
-func (s *FakeWorkspace) WorkspaceDelete(path string, recursive bool) Response {
+// it, which is what lets a caller delete a directory only if it is empty, and a delete
+// of a path where nothing exists is a 404.
+func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Response {
 	defer s.LockUnlock()()
+	// The real API collapses duplicate slashes, as in get-status.
+	cleaned := path.Clean(requestPath)
+	_, isFile := s.files[cleaned]
+	_, isDir := s.directories[cleaned]
+	_, isRepo := s.repoIdByPath[cleaned]
+	_, isDashboard := s.dashboardEntry(cleaned)
+	if !isFile && !isDir && !isRepo && !isDashboard {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "RESOURCE_DOES_NOT_EXIST",
+				"message":    fmt.Sprintf("Path (%s) doesn't exist.", requestPath),
+			},
+		}
+	}
 	if !recursive {
-		if _, isDir := s.directories[path]; isDir && s.hasChildren(path) {
+		if _, isDir := s.directories[cleaned]; isDir && s.hasChildren(cleaned) {
 			return Response{
 				StatusCode: 400,
 				Body: map[string]string{
 					"error_code": "DIRECTORY_NOT_EMPTY",
-					"message":    "Folder (" + path + ") is not empty",
+					"message":    "Folder (" + requestPath + ") is not empty",
 				},
 			}
 		}
-		delete(s.files, path)
-		delete(s.directories, path)
+		delete(s.files, cleaned)
+		delete(s.directories, cleaned)
 	} else {
+		// Only the path and what lives under it: a sibling sharing the name as a
+		// prefix ("dir2" next to "dir") stays.
 		for key := range s.files {
-			if strings.HasPrefix(key, path) {
+			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
 				delete(s.files, key)
 			}
 		}
 		for key := range s.directories {
-			if strings.HasPrefix(key, path) {
+			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
 				delete(s.directories, key)
 			}
 		}
@@ -1258,8 +1326,39 @@ func importFileNotebookTaken(filePath string) Response {
 
 // FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
+// In a UC Volume the upload creates missing parent directories, which FilesClient.Write
+// relies on for CreateParentDirectories.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
+	if !strings.HasPrefix(filePath, "/") {
+		filePath = "/" + filePath
+	}
+	if strings.HasPrefix(filePath, "/Volumes/") {
+		s.createVolumeParents(filePath)
+	}
 	return s.importFile(filePath, body, overwrite, nil, importFileConflicts)
+}
+
+// createVolumeParents creates the missing directories above filePath. It stops at a
+// file in the way and leaves it to the upload to reject the path.
+func (s *FakeWorkspace) createVolumeParents(filePath string) {
+	defer s.LockUnlock()()
+	var missing []string
+	for dir := path.Dir(filePath); dir != "/" && dir != "."; dir = path.Dir(dir) {
+		if _, isFile := s.files[dir]; isFile {
+			return
+		}
+		if _, isDir := s.directories[dir]; isDir {
+			break
+		}
+		missing = append(missing, dir)
+	}
+	for _, dir := range missing {
+		s.directories[dir] = workspace.ObjectInfo{
+			ObjectType: "DIRECTORY",
+			Path:       dir,
+			ObjectId:   nextTreenodeID(),
+		}
+	}
 }
 
 // WorkspaceFilesImportFile mirrors the legacy import-file endpoint.
@@ -1456,11 +1555,10 @@ func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool,
 	// here as well.
 	// ref: https://docs.databricks.com/api/workspace/workspace/getstatus#language
 	s.files[filePath] = FileEntry{
-		Info: workspace.ObjectInfo{
+		Info: s.writtenObjectInfo(workspace.ObjectInfo{
 			ObjectType: "FILE",
 			Path:       filePath,
-			ObjectId:   nextTreenodeID(),
-		},
+		}),
 		Data: body,
 	}
 	return Response{}
@@ -1481,15 +1579,29 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 	}
 
 	s.files[notebookPath] = FileEntry{
-		Info: workspace.ObjectInfo{
+		Info: s.writtenObjectInfo(workspace.ObjectInfo{
 			ObjectType: "NOTEBOOK",
 			Path:       notebookPath,
 			Language:   language,
-			ObjectId:   nextTreenodeID(),
-		},
+		}),
 		Data: body,
 	}
 	return Response{}
+}
+
+// writtenObjectInfo stamps info, a file or notebook about to be stored at info.Path,
+// with a new object id and the timestamps the real API reports: created_at of the
+// first write (kept on overwrite) and modified_at of this one. The caller must hold
+// the lock.
+func (s *FakeWorkspace) writtenObjectInfo(info workspace.ObjectInfo) workspace.ObjectInfo {
+	now := nowMilli()
+	info.ObjectId = nextTreenodeID()
+	info.CreatedAt = now
+	if existing, ok := s.files[info.Path]; ok && existing.Info.CreatedAt != 0 {
+		info.CreatedAt = existing.Info.CreatedAt
+	}
+	info.ModifiedAt = now
+	return info
 }
 
 // isNotebookSourceName reports whether filePath is the source name of an
