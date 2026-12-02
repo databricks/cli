@@ -59,6 +59,6 @@
 1580 resources.job_runs.*.lifecycle.triggers_state.on_file_change
 1581 resources.job_runs.*.lifecycle.triggers_state.on_file_change.*
 1582 resources.job_runs.*.resolved_job_id
-5273 resources.job_runs.*.lifecycle.triggers[*].on_value_change
-5274 resources.job_runs.*.lifecycle.triggers_state.on_value_change
-5275 resources.job_runs.*.lifecycle.triggers_state.on_value_change.*
+5410 resources.job_runs.*.lifecycle.triggers[*].on_value_change
+5411 resources.job_runs.*.lifecycle.triggers_state.on_value_change
+5412 resources.job_runs.*.lifecycle.triggers_state.on_value_change.*
