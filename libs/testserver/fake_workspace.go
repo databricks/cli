@@ -657,7 +657,7 @@ func (s *FakeWorkspace) CurrentUser() iam.User {
 
 // gitInfoBlock is the git_info block get-status adds for return_git_info=true.
 // workspace.ObjectInfo does not model it (the field is undocumented), so it is
-// merged into the response separately, see withGitInfo.
+// merged into the response separately, see withExtraFields.
 //
 // A Git folder that has Git CLI access does not store the git metadata on the
 // workspace object, so Branch, HeadCommitID and URL are empty for one; only a
@@ -670,14 +670,15 @@ type gitInfoBlock struct {
 	URL          string `json:"url,omitempty"`
 }
 
-// withGitInfo returns info as an object with a git_info block added.
+// withExtraFields returns info as an object with the given fields added, such as the
+// git_info block or repos_export_format, which ObjectInfo has no field for.
 //
 // It cannot be a struct embedding workspace.ObjectInfo: ObjectInfo declares
 // MarshalJSON, which gets promoted to the embedding struct, so the outer
-// git_info field would be dropped from the output without any error. The
+// fields would be dropped from the output without any error. The
 // intermediate map holds json.RawMessage rather than any, so that large ids do
 // not lose precision by passing through float64.
-func withGitInfo(info workspace.ObjectInfo, gi gitInfoBlock) (any, error) {
+func withExtraFields(info workspace.ObjectInfo, extra map[string]any) (any, error) {
 	infoJSON, err := json.Marshal(info)
 	if err != nil {
 		return nil, err
@@ -686,11 +687,13 @@ func withGitInfo(info workspace.ObjectInfo, gi gitInfoBlock) (any, error) {
 	if err := json.Unmarshal(infoJSON, &out); err != nil {
 		return nil, err
 	}
-	giJSON, err := json.Marshal(gi)
-	if err != nil {
-		return nil, err
+	for key, value := range extra {
+		valueJSON, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = valueJSON
 	}
-	out["git_info"] = giJSON
 	return out, nil
 }
 
@@ -772,6 +775,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 		info.Path = strings.TrimPrefix(info.Path, "/Workspace")
 	}
 
+	extra := map[string]any{}
 	if returnGitInfo {
 		if repo, ok := s.gitFolderFor(cleaned); ok {
 			// The real API reports the Git folder root without the /Workspace mount
@@ -784,29 +788,24 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 				gi.HeadCommitID = repo.HeadCommitId
 				gi.URL = repo.Url
 			}
-			body, err := withGitInfo(info, gi)
-			if err != nil {
-				return Response{
-					StatusCode: 500,
-					Body:       fmt.Sprintf("internal error: %s", err),
-				}
-			}
-			return Response{Body: body}
+			extra["git_info"] = gi
 		}
 	}
-
 	if returnExportInfo && exportFormat != "" {
-		body, err := withExportFormat(info, exportFormat)
-		if err != nil {
-			return Response{
-				StatusCode: 500,
-				Body:       fmt.Sprintf("internal error: %s", err),
-			}
-		}
-		return Response{Body: body}
+		extra["repos_export_format"] = exportFormat
+	}
+	if len(extra) == 0 {
+		return Response{Body: info}
 	}
 
-	return Response{Body: info}
+	body, err := withExtraFields(info, extra)
+	if err != nil {
+		return Response{
+			StatusCode: 500,
+			Body:       fmt.Sprintf("internal error: %s", err),
+		}
+	}
+	return Response{Body: body}
 }
 
 // notebookExportFormat returns the format get-status reports as repos_export_format
@@ -821,21 +820,6 @@ func notebookExportFormat(objectPath string, entry FileEntry) workspace.ExportFo
 		return workspace.ExportFormatJupyter
 	}
 	return workspace.ExportFormatSource
-}
-
-// withExportFormat adds the repos_export_format field that get-status returns with
-// return_export_info=true. The SDK's ObjectInfo has no such field.
-func withExportFormat(info workspace.ObjectInfo, format workspace.ExportFormat) (map[string]any, error) {
-	infoJSON, err := json.Marshal(info)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{}
-	if err := json.Unmarshal(infoJSON, &out); err != nil {
-		return nil, err
-	}
-	out["repos_export_format"] = format
-	return out, nil
 }
 
 func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
@@ -1032,7 +1016,8 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 	defer s.LockUnlock()()
 	// The real mkdirs API creates all intermediate directories ("mkdir -p"),
 	// so seed every ancestor up to the root.
-	for dir := request.Path; dir != "/" && dir != "" && dir != "."; dir = path.Dir(dir) {
+	// Keys are stored cleaned, as get-status, list and delete look them up.
+	for dir := path.Clean(request.Path); dir != "/" && dir != "" && dir != "."; dir = path.Dir(dir) {
 		if _, exists := s.directories[dir]; !exists {
 			s.directories[dir] = workspace.ObjectInfo{
 				ObjectType: "DIRECTORY",
@@ -1327,23 +1312,32 @@ func importFileNotebookTaken(filePath string) Response {
 // FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
 // In a UC Volume the upload creates missing parent directories, which FilesClient.Write
-// relies on for CreateParentDirectories.
+// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
+// before, on the missing parent.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
 	if !strings.HasPrefix(filePath, "/") {
 		filePath = "/" + filePath
 	}
-	if strings.HasPrefix(filePath, "/Volumes/") {
-		s.createVolumeParents(filePath)
-	}
-	return s.importFile(filePath, body, overwrite, nil, importFileConflicts)
+	defer s.LockUnlock()()
+	s.createVolumeParents(filePath)
+	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
 }
 
-// createVolumeParents creates the missing directories above filePath. It stops at a
-// file in the way and leaves it to the upload to reject the path.
+// createVolumeParents creates the missing directories between filePath and the root
+// of its existing UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does nothing
+// outside a volume, when the volume doesn't exist, or when a file is in the way. The
+// caller must hold the lock.
 func (s *FakeWorkspace) createVolumeParents(filePath string) {
-	defer s.LockUnlock()()
+	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
+	if len(parts) < 5 || parts[0] != "Volumes" {
+		return
+	}
+	volumeRoot := "/" + path.Join(parts[:4]...)
+	if _, ok := s.directories[volumeRoot]; !ok {
+		return
+	}
 	var missing []string
-	for dir := path.Dir(filePath); dir != "/" && dir != "."; dir = path.Dir(dir) {
+	for dir := path.Dir(filePath); dir != volumeRoot; dir = path.Dir(dir) {
 		if _, isFile := s.files[dir]; isFile {
 			return
 		}
@@ -1525,7 +1519,11 @@ func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool,
 	}
 
 	defer s.LockUnlock()()
+	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)
+}
 
+// importFileLocked is importFile for a caller that holds the lock; filePath is absolute.
+func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
 	if resp, ok := s.requireParentDirectory(filePath); !ok {
 		return resp
 	}

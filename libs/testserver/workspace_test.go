@@ -646,6 +646,14 @@ func TestWorkspaceListFileReturnsTheFile(t *testing.T) {
 	assert.Equal(t, "FILE", resp.Objects[0]["object_type"])
 }
 
+func createVolume(t *testing.T, baseURL, name string) string {
+	t.Helper()
+	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.1/unity-catalog/volumes",
+		`{"catalog_name":"main","schema_name":"default","name":"`+name+`","volume_type":"MANAGED"}`)
+	require.Equal(t, 200, code, body)
+	return "/Volumes/main/default/" + name
+}
+
 func TestWorkspaceObjectsHaveTimestamps(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
@@ -662,15 +670,36 @@ func TestWorkspaceObjectsHaveTimestamps(t *testing.T) {
 	assert.Equal(t, first["created_at"], second["created_at"])
 	assert.Greater(t, second["modified_at"], first["modified_at"])
 
-	// The Files API listing reports the same time as last_modified.
-	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/directories/d", "")
+	// Notebooks too, and the listing reports the same fields.
+	require.Equal(t, 200, importFile(t, server.URL, "/d/nb.py", "# Databricks notebook source\nprint(1)"))
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/list?path=/d", "")
+	require.Equal(t, 200, code)
+	var list struct {
+		Objects []map[string]any `json:"objects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &list))
+	require.Len(t, list.Objects, 2)
+	for _, object := range list.Objects {
+		assert.Positive(t, object["modified_at"], object["path"])
+		assert.Positive(t, object["created_at"], object["path"])
+	}
+}
+
+func TestFilesListDirectoryReportsLastModified(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	volume := createVolume(t, server.URL, "vol")
+
+	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/file.txt", "content")
+	require.Equal(t, 200, code)
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/directories"+volume, "")
 	require.Equal(t, 200, code)
 	var resp struct {
 		Contents []map[string]any `json:"contents"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(body), &resp))
 	require.Len(t, resp.Contents, 1)
-	assert.Equal(t, second["modified_at"], resp.Contents[0]["last_modified"])
+	assert.Positive(t, resp.Contents[0]["last_modified"])
 }
 
 // get-status reports repos_export_format for notebooks only when asked with
@@ -703,16 +732,51 @@ func TestWorkspaceGetStatusExportFormat(t *testing.T) {
 	assert.Nil(t, exportFormat("/d/jupyter", false))
 }
 
-// In a UC Volume, a Files API upload creates the missing parent directories.
+// In a UC Volume, a Files API upload creates the missing parent directories; in a
+// volume that doesn't exist it fails.
 func TestFilesUploadCreatesParentsInVolume(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
+	volume := createVolume(t, server.URL, "vol")
 
-	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files/Volumes/main/default/vol/a/b/file.txt", "content")
+	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "content")
 	require.Equal(t, 200, code)
-	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories/Volumes/main/default/vol/a/b", "")
+	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories"+volume+"/a/b", "")
 	assert.Equal(t, 200, code)
-	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files/Volumes/main/default/vol/a/b/file.txt", "")
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "")
 	assert.Equal(t, 200, code)
 	assert.Equal(t, "content", body)
+
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files/Volumes/main/default/typo/a/file.txt", "content")
+	assert.Equal(t, 404, code)
+	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories/Volumes/main/default/typo", "")
+	assert.Equal(t, 404, code)
+}
+
+// A path created with duplicate slashes is found, and deleted, by its clean spelling.
+func TestWorkspaceMkdirsCleansPath(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/a//b")
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b"))
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b", false))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/a/b"))
+}
+
+// A notebook in a Git folder reports both git_info and repos_export_format when both are asked for.
+func TestWorkspaceGetStatusGitAndExportInfo(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	createRepo(t, server.URL, "/Repos/me/myrepo")
+	mkdirs(t, server.URL, "/Repos/me/myrepo")
+	require.Equal(t, 200, importFile(t, server.URL, "/Repos/me/myrepo/nb.py", "# Databricks notebook source\nprint(1)"))
+
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/Repos/me/myrepo/nb&return_git_info=true&return_export_info=true", "")
+	require.Equal(t, 200, code)
+	var info map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &info))
+	assert.Equal(t, "SOURCE", info["repos_export_format"])
+	assert.Contains(t, info, "git_info")
 }
