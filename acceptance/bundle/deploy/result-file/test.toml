@@ -1,3 +1,8 @@
 Env.DATABRICKS_AUTO_DEPLOY_RESULT_FILE = "result.json"
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
 Ignore = ['result.json']
+
+[[Repls]]
+# Windows:
+Old = 'The system cannot find the path specified.'
+New = 'no such file or directory'
