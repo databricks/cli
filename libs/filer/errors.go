@@ -1,6 +1,9 @@
 package filer
 
-import "io/fs"
+import (
+	"errors"
+	"io/fs"
+)
 
 // fileAlreadyExistsError is returned when attempting to write a file at a path
 // that already exists, without using the OverwriteIfExists WriteMode flag.
@@ -87,6 +90,13 @@ func (err directoryNotEmptyError) Error() string {
 
 func (err directoryNotEmptyError) Is(other error) bool {
 	return other == fs.ErrInvalid
+}
+
+// IsDirectoryNotEmpty reports whether err says a directory could not be
+// deleted because it is not empty.
+func IsDirectoryNotEmpty(err error) bool {
+	var target directoryNotEmptyError
+	return errors.As(err, &target)
 }
 
 // cannotDeleteRootError is returned when attempting to delete the root path

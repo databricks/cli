@@ -20,8 +20,8 @@ FILE dir1/dir2/dir3/foo.txt
 === Delete the local file: sync removes dir2 and dir3 but keeps dir1, which is not empty
 
 >>> [CLI] sync src /Users/[USERNAME]/sync-[UNIQUE_NAME]
+Warn: Remote directory dir1 was not deleted because it contains files that sync does not track
 Action: DELETE: dir1/dir2/dir3/foo.txt
-Deleted dir1
 Deleted dir1/dir2
 Deleted dir1/dir2/dir3
 Deleted dir1/dir2/dir3/foo.txt

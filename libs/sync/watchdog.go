@@ -34,9 +34,16 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 
 	if !s.DryRun {
 		err := s.filer.Delete(ctx, remoteName)
-		if err != nil {
-			// Directory deletion is opportunistic, so we ignore errors.
-			log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			// Directory deletion is opportunistic, so we don't fail the sync,
+			// but we must not report a directory that is still there as deleted.
+			// A directory that holds a protected path is expected to stay.
+			if filer.IsDirectoryNotEmpty(err) && !holdsProtectedPath(remoteName, s.ProtectedPaths) {
+				log.Warnf(ctx, "Remote directory %s was not deleted because it contains files that sync does not track", remoteName)
+			} else {
+				log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
+			}
+			return nil
 		}
 	}
 
