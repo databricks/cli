@@ -85,6 +85,9 @@ func signalScripts(sig syscall.Signal) {
 
 func relaySignals(ch chan os.Signal) {
 	sig := <-ch
+	// go test -json reads this output through go, which a SIGTERM to the group ends. A write to that
+	// broken pipe must then fail, not kill this process before it has stopped the scripts.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	signalScripts(syscall.SIGTERM)
 	stopped := make(chan struct{})
 	go func() {
