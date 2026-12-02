@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -153,7 +154,7 @@ func TestCanCompleteFromLogs(t *testing.T) {
 		},
 		{
 			name:   "task failed",
-			status: logRunStatus{latestTaskResultState: "FAILED"},
+			status: logRunStatus{attemptOutcomes: map[int]attemptOutcome{0: {resultState: "FAILED"}}},
 		},
 		{
 			name:   "parent failed",
@@ -172,6 +173,28 @@ func TestRunLogCompletionCancellation(t *testing.T) {
 		return completionTestLines("Time in container: 1.2s", "Completed at Tue Dec 1 12:00:00 UTC 2026"), nil
 	}))
 	assert.Nil(t, c.tails)
+}
+
+func TestCompletionUsesSelectedTaskOutcome(t *testing.T) {
+	for _, state := range []jobs.RunState{
+		{
+			LifeCycleState: jobs.RunLifeCycleStateTerminated,
+			ResultState:    jobs.RunResultStateFailed,
+		},
+		{
+			LifeCycleState: jobs.RunLifeCycleStateWaitingForRetry,
+		},
+	} {
+		t.Run(string(state.LifeCycleState), func(t *testing.T) {
+			run := &jobs.Run{Tasks: []jobs.RunTask{
+				{RunId: 1, State: &jobs.RunState{ResultState: jobs.RunResultStateSuccess}},
+				{RunId: 2, State: &state},
+			}}
+			status := projectRunStatus(run)
+			assert.Equal(t, string(state.LifeCycleState), status.latestTaskLifeCycleState)
+			assert.False(t, status.canCompleteFromLogs())
+		})
+	}
 }
 
 func TestRunLogCompletionBoundsConcurrentReads(t *testing.T) {

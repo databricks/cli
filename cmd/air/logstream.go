@@ -135,7 +135,6 @@ type logRequest struct {
 type logRunStatus struct {
 	lifeCycleState           string
 	latestTaskLifeCycleState string
-	latestTaskResultState    string
 	resultState              string
 	stateMessage             string
 	startTimeMs              int64
@@ -238,9 +237,10 @@ func (s logRunStatus) succeeded() bool {
 }
 
 func (s logRunStatus) canCompleteFromLogs() bool {
+	outcome, known := s.attemptOutcomes[s.latestAttempt]
 	return s.lifeCycleState != string(jobs.RunLifeCycleStateWaitingForRetry) &&
 		s.latestTaskLifeCycleState != string(jobs.RunLifeCycleStateWaitingForRetry) &&
-		(s.latestTaskResultState == "" || s.latestTaskResultState == "SUCCESS") &&
+		(!known || outcome.resultState == "SUCCESS") &&
 		(!s.terminal() || s.succeeded())
 }
 
@@ -316,15 +316,13 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		} else {
 			delete(s.attemptOutcomes, task.AttemptNumber)
 		}
-		if i > 0 && task.AttemptNumber <= s.latestAttempt {
+		if i > 0 && task.AttemptNumber < s.latestAttempt {
 			continue
 		}
 		s.latestAttempt = task.AttemptNumber
 		s.latestTaskLifeCycleState = ""
-		s.latestTaskResultState = ""
 		if task.State != nil {
 			s.latestTaskLifeCycleState = string(task.State.LifeCycleState)
-			s.latestTaskResultState = string(task.State.ResultState)
 		}
 	}
 	s.nodeCount, _ = nodeCountForRetry(run, s.latestAttempt)
