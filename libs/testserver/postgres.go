@@ -916,12 +916,24 @@ var postgresMapMaskPaths = []string{"spec.default_endpoint_settings.pg_settings"
 // enclosing message, the whole spec, or the wildcard) and the body carries it, or the
 // mask names a repeated field the body omits, which clears it.
 func maskApplies(mask string, body map[string]any, path string) bool {
+	if mask == "" {
+		// The real API rejects an update without update_mask (probed against a real
+		// workspace on 2026-12-02 for all five resources). The engine always sends one
+		// for a real change, but dresources' TestAll calls DoUpdate with no changes, so
+		// the fake applies the body as is, as echoedSpec does for an empty mask.
+		mask = "*"
+	}
 	for entry := range strings.SplitSeq(mask, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry != "*" && entry != path && !strings.HasPrefix(path, entry+".") {
 			continue
 		}
-		if bodyHasPath(body, strings.Split(path, ".")) {
+		if v, ok := bodyValue(body, strings.Split(path, ".")); ok {
+			// An empty map keeps the stored one, like an omitted map (probed against a
+			// real workspace on 2026-12-02 with "pg_settings": {}).
+			if m, isMap := v.(map[string]any); isMap && len(m) == 0 && slices.Contains(postgresMapMaskPaths, path) {
+				return false
+			}
 			return true
 		}
 		if entry == path && slices.Contains(postgresRepeatedMaskPaths, path) {
@@ -935,6 +947,34 @@ func requestBodyMap(req Request) map[string]any {
 	var body map[string]any
 	_ = json.Unmarshal(req.Body, &body)
 	return body
+}
+
+// roleAttributeMaskPaths are the leaves of spec.attributes.
+var roleAttributeMaskPaths = []string{"spec.attributes.bypassrls", "spec.attributes.createdb", "spec.attributes.createrole"}
+
+// missingRoleAttribute returns the first role attribute the mask covers but the body
+// omits. Probed against a real workspace: update_mask=spec.attributes (2026-11-19) and
+// update_mask=* (2026-12-02) require all three attributes, and a masked attribute is
+// required even when the body has no attributes message (2026-12-02). Under
+// update_mask=spec an omitted attribute keeps its value instead.
+func missingRoleAttribute(req Request) string {
+	body := requestBodyMap(req)
+	for path := range strings.SplitSeq(req.URL.Query().Get("update_mask"), ",") {
+		path = strings.TrimSpace(path)
+		var required []string
+		switch {
+		case path == "*" || path == "spec.attributes":
+			required = roleAttributeMaskPaths
+		case slices.Contains(roleAttributeMaskPaths, path):
+			required = []string{path}
+		}
+		for _, leaf := range required {
+			if !bodyHasPath(body, strings.Split(leaf, ".")) {
+				return leaf
+			}
+		}
+	}
+	return ""
 }
 
 // missingMaskedField returns the first update_mask path the API would reject
@@ -976,18 +1016,23 @@ func missingMaskedField(req Request, oneofGroups map[string][]string) string {
 	return ""
 }
 
-func bodyHasPath(node any, parts []string) bool {
+func bodyValue(node any, parts []string) (any, bool) {
 	for _, part := range parts {
 		m, ok := node.(map[string]any)
 		if !ok {
-			return false
+			return nil, false
 		}
 		node, ok = m[part]
 		if !ok {
-			return false
+			return nil, false
 		}
 	}
-	return true
+	return node, true
+}
+
+func bodyHasPath(node any, parts []string) bool {
+	_, ok := bodyValue(node, parts)
+	return ok
 }
 
 func missingMaskedFieldResponse(path string) Response {
@@ -1365,10 +1410,12 @@ func applyDatabaseSpecMask(existing, desired *postgres.DatabaseDatabaseStatus, p
 	}
 	result := *existing
 	for _, p := range paths {
+		if p == "spec" || p == "*" {
+			result = *desired
+			continue
+		}
 		field, _, _ := strings.Cut(strings.TrimPrefix(p, "spec."), ".")
 		switch field {
-		case "spec", "*":
-			result = *desired
 		case "postgres_database":
 			result.PostgresDatabase = desired.PostgresDatabase
 		case "role":
@@ -1901,10 +1948,12 @@ func (s *FakeWorkspace) PostgresRoleList(parent string) Response {
 
 // PostgresRoleUpdate updates a postgres role. The update_mask query parameter
 // selects which spec fields to apply; the request body always carries the full
-// desired spec. An empty update_mask updates all fields, matching the API
-// ("if unspecified, all fields will be updated when possible").
+// desired spec.
 func (s *FakeWorkspace) PostgresRoleUpdate(req Request, name string) Response {
 	if path := missingMaskedField(req, nil); path != "" {
+		return missingMaskedFieldResponse(path)
+	}
+	if path := missingRoleAttribute(req); path != "" {
 		return missingMaskedFieldResponse(path)
 	}
 

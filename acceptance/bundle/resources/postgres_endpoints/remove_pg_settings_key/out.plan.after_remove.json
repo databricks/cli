@@ -1,4 +1,9 @@
 {
-  "action": "skip",
-  "changes": null
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.main",
+      "label": "${resources.postgres_branches.main.id}"
+    }
+  ],
+  "action": "skip"
 }

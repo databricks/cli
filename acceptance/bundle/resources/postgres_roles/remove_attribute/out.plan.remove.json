@@ -1,5 +1,21 @@
 {
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.main",
+      "label": "${resources.postgres_branches.main.id}"
+    }
+  ],
   "action": "update",
+  "new_state": {
+    "value": {
+      "attributes": {
+        "createrole": true
+      },
+      "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
+      "postgres_role": "app_role",
+      "role_id": "test-role"
+    }
+  },
   "changes": {
     "attributes.createdb": {
       "action": "update",

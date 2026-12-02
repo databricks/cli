@@ -1,5 +1,19 @@
 {
   "action": "update",
+  "new_state": {
+    "value": {
+      "custom_tags": [
+        {
+          "key": "env",
+          "value": "test"
+        }
+      ],
+      "display_name": "Test Project for Custom Tags Removal",
+      "history_retention_duration": "604800s",
+      "pg_version": 16,
+      "project_id": "test-pg-proj-[UNIQUE_NAME]"
+    }
+  },
   "changes": {
     "custom_tags": {
       "action": "update",

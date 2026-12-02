@@ -11,11 +11,11 @@ trap cleanup EXIT
 # deploy outcome, the PATCH it sent, the resource read back, and the plan that follows.
 step() {
     local name=$1
-    $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_projects.my_project" | {action, changes}' > out.plan.$name.json
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.$name.json
     $CLI bundle deploy &> out.deploy.$name.txt
     print_requests.py --del-body project_id,branch_id,endpoint_id,role_id //postgres --method PATCH > out.requests.$name.json
     $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | jq '.status | {pg_settings: .default_endpoint_settings.pg_settings}' > out.get.$name.json
-    $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_projects.my_project" | {action, changes}' > out.plan.after_$name.json
+    $CLI bundle plan -o json | plan_filter.py resources.postgres_projects.my_project > out.plan.after_$name.json
 }
 
 title "Initial deployment"
