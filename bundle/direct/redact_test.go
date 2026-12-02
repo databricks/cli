@@ -419,3 +419,57 @@ func TestUnplannedReference(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckSensitivePlanValuesSkipsFailedReference checks that a secret that refers to a secret whose own restore
+// failed is not reported as missing from the config. The referenced secret's error is the one to report.
+func TestCheckSensitivePlanValuesSkipsFailedReference(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Secrets: map[string]*resources.Secret{
+			"sec_a": {Secret: catalog.Secret{Name: "sec_a"}},
+			"sec_b": {Secret: catalog.Secret{Name: "sec_b", Value: "${resources.secrets.sec_a.value}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.secrets.sec_a"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"sec_a","value":"[redacted]"}`)},
+	}
+	plan.Plan["resources.secrets.sec_b"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"sec_b","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.secrets.sec_a", Label: "${resources.secrets.sec_a.value}"},
+		},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>")
+}
+
+// TestCheckSensitivePlanValuesRefusesBuildOutput checks that a build output in a sensitive field of a planned
+// resource is refused before any upload. deploy --plan does not run the build, so the value cannot be resolved there.
+func TestCheckSensitivePlanValuesRefusesBuildOutput(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Secrets: map[string]*resources.Secret{
+			"s": {Secret: catalog.Secret{Name: "s", Value: "${artifacts.test_artifact.build}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.s: sensitive field value references build output ${artifacts.test_artifact.build}; deploy --plan cannot use a build output in a sensitive field, so run 'bundle deploy' without --plan")
+}
+
+// TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
+// apply, and a resource the restore has no state for is reported as not in the config.
+func TestRestoredTarget(t *testing.T) {
+	b := &DeploymentBundle{}
+	b.StateCache.Store("resources.secrets.s", &structvar.StructVar{})
+
+	assert.NoError(t, b.restoredTarget("resources.secrets.s"))
+	assert.ErrorIs(t, b.restoredTarget("artifacts.test_artifact.build"), errDelayed)
+	assert.EqualError(t, b.restoredTarget("resources.secrets.gone"), "resources.secrets.gone is not in the config; run 'bundle plan' again")
+}

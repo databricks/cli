@@ -434,3 +434,23 @@ Error: Sensitive resource field "resources.secrets.sec_a.value" is used in a non
 The field "resources.secrets.sec_a.value" is sensitive, so its value must not appear in plain text, but "resources.secrets.sec_b.comment" refers to it.
 A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.
 
+
+=== a dependent of a secret whose restore fails: only the failure of the secret is reported
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.sec_e
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> env BUNDLE_VAR_a=val-a [CLI] bundle plan -o json
+
+>>> env BUNDLE_VAR_a= [CLI] bundle deploy --plan .databricks/plan-restore-fail.json
+Error: resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
+

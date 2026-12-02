@@ -530,3 +530,36 @@ cp .databricks/comment-ref.yml databricks.yml
 musterr trace $CLI bundle validate
 musterr trace $CLI bundle plan -o json
 cp .databricks/base.yml databricks.yml
+
+# The value of sec_a is a variable that is empty at deploy --plan, so its restore fails. sec_b refers to that
+# value, which has no restored state. Only the error of sec_a is reported: sec_b is not resolved against a state
+# that was not restored, so it must not say that sec_a is not in the config.
+cat > .databricks/restore-fail.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  a:
+    description: Sensitive value for sec_a, supplied with BUNDLE_VAR_a.
+    sensitive: true
+
+resources:
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.a}
+    sec_b:
+      name: sec_b
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.sec_a.value}
+EOF2
+
+title "a dependent of a secret whose restore fails: only the failure of the secret is reported"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/restore-fail.yml databricks.yml
+trace env BUNDLE_VAR_a=val-a $CLI bundle plan -o json | contains.py "${SECRETS[@]}" "!val-a" > .databricks/plan-restore-fail.json
+musterr trace env BUNDLE_VAR_a= $CLI bundle deploy --plan .databricks/plan-restore-fail.json
+cp .databricks/base.yml databricks.yml
