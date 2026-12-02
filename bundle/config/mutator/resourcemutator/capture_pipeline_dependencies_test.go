@@ -8,13 +8,21 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// An app that waits for the permissions of the pipeline "load".
+func appWaitingOnPermissions() *resources.App {
+	app := &resources.App{}
+	app.Name = "app"
+	app.Lifecycle = &resources.LifecycleWithStarted{}
+	app.Lifecycle.DependsOn = []resources.DependsOn{{Resource: "pipelines.load.permissions"}}
+	return app
+}
 
 func TestCapturePipelineDependencies(t *testing.T) {
 	grants := func(principal string) []catalog.PrivilegeAssignment {
@@ -217,10 +225,7 @@ func TestCapturePipelineDependencies(t *testing.T) {
 			name: "grants that depend on an app which waits for the permissions of the referring pipeline are skipped",
 			resources: config.Resources{
 				Schemas: map[string]*resources.Schema{"src": schema(grants("${resources.apps.app.service_principal_client_id}"))},
-				Apps: map[string]*resources.App{"app": {
-					Lifecycle: &resources.LifecycleWithStarted{Lifecycle: resources.Lifecycle{DependsOn: []resources.DependsOn{{Resource: "pipelines.load.permissions"}}}},
-					App:       apps.App{Name: "app"},
-				}},
+				Apps:    map[string]*resources.App{"app": appWaitingOnPermissions()},
 				Pipelines: map[string]*resources.Pipeline{"load": {
 					CreatePipeline: pipeline().CreatePipeline,
 					Permissions:    []resources.PipelinePermission{{Level: "CAN_VIEW", GroupName: "users"}},

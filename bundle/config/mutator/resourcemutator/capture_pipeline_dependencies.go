@@ -136,40 +136,41 @@ func referencedNodes(b *bundle.Bundle, node string, keep func(field *structpath.
 		return nil, fmt.Errorf("parsing %q: %w", node, err)
 	}
 
-	v, err := dyn.GetByPath(b.Config.Value(), path)
-	if err != nil {
-		return nil, nil
-	}
-
 	var deps []string
-	err = dyn.WalkReadOnly(v, func(rel dyn.Path, val dyn.Value) error {
-		full := slices.Concat(path, rel)
-		if src, typ := config.GetNodeAndType(full); typ == "" || src.String() != node {
-			return nil
-		}
-		ref, ok := dynvar.NewRef(val)
-		if !ok {
-			return nil
-		}
-		if keep != nil {
-			field, err := structpath.ParsePath(rel.String())
-			if err != nil || !keep(field) {
+	// A node that is not in the config has no references.
+	if v, getErr := dyn.GetByPath(b.Config.Value(), path); getErr == nil {
+		err = dyn.WalkReadOnly(v, func(rel dyn.Path, val dyn.Value) error {
+			full := slices.Concat(path, rel)
+			if src, typ := config.GetNodeAndType(full); typ == "" || src.String() != node {
 				return nil
 			}
-		}
-		for _, r := range ref.References() {
-			refPath, err := dyn.NewPathFromString(r)
-			if err != nil {
-				return fmt.Errorf("parsing %q: %w", r, err)
+			ref, ok := dynvar.NewRef(val)
+			if !ok {
+				return nil
 			}
-			if target, typ := config.GetNodeAndType(refPath); typ != "" {
-				deps = append(deps, target.String())
+			if keep != nil {
+				field, err := structpath.ParsePath(rel.String())
+				if err != nil {
+					return fmt.Errorf("parsing field %q: %w", rel, err)
+				}
+				if !keep(field) {
+					return nil
+				}
 			}
+			for _, r := range ref.References() {
+				refPath, err := dyn.NewPathFromString(r)
+				if err != nil {
+					return fmt.Errorf("parsing %q: %w", r, err)
+				}
+				if target, typ := config.GetNodeAndType(refPath); typ != "" {
+					deps = append(deps, target.String())
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	return deps, nil
 }
