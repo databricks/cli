@@ -110,8 +110,10 @@ func (b *DeploymentBundle) restoredTarget(targetResourceKey string) error {
 	if _, ok := b.StateCache.Load(targetResourceKey); ok {
 		return nil
 	}
-	// Build outputs come from the build phase, which deploy --plan skips. Planning resolved them already, so the
-	// value is left for apply, as it is for an internal resource.
+	// deploy --plan skips the build, so a build output has no value here and the reference is left unresolved.
+	// A sensitive field that holds one is refused before the uploads (see restoreSavedPlanStates). A reference
+	// that reaches it through an unchanged resource is not sent either: apply does not write that resource, and
+	// the value comes from its remote state.
 	if isBuildOutput(targetResourceKey) || strings.HasPrefix(config.GetResourceTypeFromKey(targetResourceKey), "internal_") {
 		return errDelayed
 	}
@@ -204,7 +206,8 @@ func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan
 
 // restoreSavedPlanStates returns the typed state that apply deploys for each plan entry with a new state, with
 // the sensitive fields the plan redacted restored from root, and the set of states whose references are resolved
-// before deploy. Every problem is returned, one per resource.
+// before deploy. Every problem is returned, one per resource. A build output in a sensitive field of a planned
+// resource is refused, since deploy --plan does not run the build.
 //
 // Only the states with a reference in a sensitive field are resolved; planning resolved the other references
 // already or left them for apply, and deploy --plan does not resolve them again. An unchanged resource has no new
@@ -245,6 +248,11 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		if err != nil {
 			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
+			continue
+		}
+		if field, target, ok := sensitiveBuildOutput(adapter, sv); ok {
+			failed[resourceKey] = true
+			errs = append(errs, fmt.Errorf("resource %s: sensitive field %s references build output %s; deploy --plan cannot use a build output in a sensitive field, so run 'bundle deploy' without --plan", resourceKey, field, target))
 			continue
 		}
 		states[resourceKey] = sv

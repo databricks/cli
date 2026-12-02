@@ -67,6 +67,27 @@ func holdsSensitiveRef(adapter *dresources.Adapter, sv *structvar.StructVar) (bo
 	return false, nil
 }
 
+// sensitiveBuildOutput returns a sensitive field of sv that references a build output, with the field path and
+// the reference. deploy --plan does not run the build, so such a reference cannot be resolved before the uploads.
+func sensitiveBuildOutput(adapter *dresources.Adapter, sv *structvar.StructVar) (string, string, bool) {
+	for _, key := range slices.Sorted(maps.Keys(sv.Refs)) {
+		path, err := structpath.ParsePath(key)
+		if err != nil || !isSensitivePath(adapter.ResourceConfig().SensitiveFields, path) {
+			continue
+		}
+		refs, ok := dynvar.NewRef(dyn.V(sv.Refs[key]))
+		if !ok {
+			continue
+		}
+		for _, target := range refs.References() {
+			if isBuildOutput(target) {
+				return key, "${" + target + "}", true
+			}
+		}
+	}
+	return "", "", false
+}
+
 // redactSensitiveFields replaces (or zeros) scalar fields in s (a pointer to a typed struct)
 // that the adapter marks as sensitive. replacement is what to set the field to; pass
 // sensitiveRedactedValue for plan output display, or "" for state-file storage.
@@ -266,7 +287,8 @@ func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (stri
 		return "", false
 	}
 	for _, target := range r.References() {
-		// A build output is not a resource the plan depends on. Apply runs the build and resolves it.
+		// A build output is not a resource, so the plan has no dependency for it. restoreSavedPlanStates
+		// refuses one in a sensitive field before this check.
 		if isBuildOutput(target) {
 			continue
 		}

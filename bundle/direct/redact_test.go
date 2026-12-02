@@ -408,7 +408,7 @@ func TestUnplannedReference(t *testing.T) {
 	}{
 		{"planned resource", "${resources.jobs.j.id}", "", false},
 		{"resource the plan does not depend on", "${resources.secrets.s.value}", "resources.secrets.s", true},
-		{"build output is resolved by apply", "${artifacts.test_artifact.build}", "", false},
+		{"build output is not a plan dependency", "${artifacts.test_artifact.build}", "", false},
 		{"not a resource", "${bundle.name}", "bundle.name", true},
 	}
 	for _, tc := range tests {
