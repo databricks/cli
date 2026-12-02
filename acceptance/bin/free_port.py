@@ -78,6 +78,8 @@ def bind(family, host, port):
 
 
 ADDR_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
+# Windows reports Winsock codes in errno, so match both the CRT and the WSA value.
+NO_FAMILY = {errno.EAFNOSUPPORT, getattr(errno, "WSAEAFNOSUPPORT", errno.EAFNOSUPPORT)}
 
 
 def held_elsewhere(family, wildcard, port):
@@ -90,7 +92,7 @@ def held_elsewhere(family, wildcard, port):
     try:
         s = bind(family, wildcard, port)
     except OSError as e:
-        if e.errno == errno.EAFNOSUPPORT:
+        if e.errno in NO_FAMILY:
             return False
         raise
     if isinstance(s, OSError):
