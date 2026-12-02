@@ -27,6 +27,10 @@ import (
 // classicSDKSegment is the User-Agent segment that names the classic SDK.
 const classicSDKSegment = "databricks-sdk-go/" + version.Version
 
+// defaultHTTPTimeout is the classic client's per-request timeout when the config sets none
+// (httpclient.defaultHTTPTimeout, which is unexported).
+const defaultHTTPTimeout = 60 * time.Second
+
 // newHTTPClient returns the HTTP client for sdk-go. It hands each request to a classic API
 // client built from cfg exactly as a classic WorkspaceClient builds its own, so the classic
 // code decides the retries, timeouts and rate limit, authenticates each attempt and writes
@@ -48,10 +52,28 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
-		base:              base,
+		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
 		host:              host,
 		maskAuthorization: cfg.DebugHeaders,
 	}}, nil
+}
+
+// otherHostTransport returns the transport for requests to hosts other than the config's,
+// which the classic client doesn't send. sdk-go's call timeout is off, so it bounds the wait
+// for a response header by the classic per-request timeout. It doesn't bound the body, which
+// would cut a long transfer, as libs/filer's transfer client doesn't. A transport the config
+// sets that isn't an *http.Transport, as tests set, is used as is.
+func otherHostTransport(base http.RoundTripper, timeout time.Duration) http.RoundTripper {
+	t, ok := base.(*http.Transport)
+	if !ok {
+		return base
+	}
+	if timeout == 0 {
+		timeout = defaultHTTPTimeout
+	}
+	t = t.Clone()
+	t.ResponseHeaderTimeout = timeout
+	return t
 }
 
 // newDefaultTransport returns a transport with the settings of the classic client's default
@@ -110,8 +132,10 @@ func exchangeFrom(ctx context.Context) *exchange {
 
 // transport is the transport of sdk-go's HTTP client.
 type transport struct {
-	api  *httpclient.ApiClient
-	base http.RoundTripper
+	api *httpclient.ApiClient
+
+	// otherHosts sends the requests to hosts other than host.
+	otherHosts http.RoundTripper
 
 	// host is the config's host, the only one the classic client sends requests to.
 	host *url.URL
@@ -125,7 +149,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// The classic client sends a request to the config's host with the config's credentials
 	// whatever its URL, so a request to another host goes out as sdk-go built it.
 	if req.URL.Scheme != t.host.Scheme || req.URL.Host != t.host.Host {
-		return t.base.RoundTrip(req)
+		return t.otherHosts.RoundTrip(req)
 	}
 
 	ex := &exchange{request: req}

@@ -51,9 +51,16 @@ func newTestServer(t *testing.T) *testServer {
 }
 
 func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
-	// Config resolution asks for the host's metadata, which these tests don't count.
-	if r.URL.Path == "/.well-known/databricks-config" {
+	switch r.URL.Path {
+	case createPath:
+	case "/.well-known/databricks-config":
+		// Config resolution asks for the host's metadata, which these tests don't count.
 		_, _ = w.Write([]byte(`{}`))
+		return
+	default:
+		// Other requests, such as the probe of a port watcher (see
+		// testserver.IsLocalhostProbe), can come before a test installs its handlers.
+		http.NotFound(w, r)
 		return
 	}
 	body, _ := io.ReadAll(r.Body)
@@ -370,4 +377,23 @@ func TestOptionsMaskAuthorizationInDebugHeaders(t *testing.T) {
 	assert.Contains(t, modularLogs.String(), "> * Authorization: REDACTED")
 	assert.NotContains(t, modularLogs.String(), "test-token")
 	assert.Contains(t, modularLogs.String(), "> * X-Databricks-Workspace-Id: 1234")
+}
+
+func TestOptionsTimeOutOtherHosts(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	resp, err := httpClient.Get(other.URL + "/presigned")
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
 }

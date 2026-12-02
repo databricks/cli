@@ -16,12 +16,12 @@ import (
 const EnvVar = "DATABRICKS_CLI_GO_SDK"
 
 const (
-	classicSDK = "classic"
+	legacySDK  = "legacy"
 	modularSDK = "modular"
 )
 
 // UseModular reports whether the commands of group use the modular Go SDK. With
-// DATABRICKS_CLI_GO_SDK unset, group uses its entry in modularByDefault; "classic" and
+// DATABRICKS_CLI_GO_SDK unset, group uses its entry in modularByDefault; "legacy" and
 // "modular" select that SDK for every command that supports both. Any other value is an
 // error, which the command returns before it sends a request. Only the environment decides:
 // the CLI never switches SDKs by itself, as after a failure.
@@ -34,14 +34,14 @@ func useModular(ctx context.Context, group string, defaults map[string]bool) (bo
 	switch value := env.Get(ctx, EnvVar); value {
 	case "":
 		modular = defaults[group]
-	case classicSDK:
+	case legacySDK:
 		modular = false
 	case modularSDK:
 		modular = true
 	default:
-		return false, fmt.Errorf("invalid value %q for %s: valid values are %q and %q, or unset for the default of each command", value, EnvVar, classicSDK, modularSDK)
+		return false, fmt.Errorf("invalid value %q for %s: valid values are %q and %q, or unset for the default of each command", value, EnvVar, legacySDK, modularSDK)
 	}
-	sdk := classicSDK
+	sdk := legacySDK
 	if modular {
 		sdk = modularSDK
 	}
@@ -49,14 +49,14 @@ func useModular(ctx context.Context, group string, defaults map[string]bool) (bo
 	return modular, nil
 }
 
-// classicHint follows the text of an internal error of the modular Go SDK.
-const classicHint = "Set " + EnvVar + "=" + classicSDK + " to use the previous Go SDK, and report the issue at https://github.com/databricks/cli/issues."
+// legacyHint follows the text of an internal error of the modular Go SDK.
+const legacyHint = "Set " + EnvVar + "=" + legacySDK + " to use the previous Go SDK, and report the issue at https://github.com/databricks/cli/issues."
 
-// WithClassicHint returns err with a hint to switch back to the classic SDK when err is an
+// WithLegacyHint returns err with a hint to switch back to the legacy SDK when err is an
 // internal error of the modular SDK, such as a response it could not decode. An API error, a
-// failed request and a cancellation come from the server, the network or the caller, so they
-// are returned as is.
-func WithClassicHint(err error) error {
+// failed request, a credentials error and a cancellation come from the server, the network,
+// the CLI's login or the caller, so they are returned as is.
+func WithLegacyHint(err error) error {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
@@ -64,6 +64,9 @@ func WithClassicHint(err error) error {
 		return err
 	}
 	if _, ok := errors.AsType[*url.Error](err); ok {
+		return err
+	}
+	if _, ok := errors.AsType[credentialsError](err); ok {
 		return err
 	}
 	return modularError{err: err}
@@ -74,7 +77,7 @@ type modularError struct {
 }
 
 func (e modularError) Error() string {
-	return e.err.Error() + "\n\n" + classicHint
+	return e.err.Error() + "\n\n" + legacyHint
 }
 
 func (e modularError) Unwrap() error {
