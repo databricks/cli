@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/testserver"
@@ -478,4 +479,31 @@ func TestGetSerialWithHistoryUsesLatestCounter(t *testing.T) {
 		db.Data.Serial = 9
 		assert.Equal(t, 9, db.GetSerial(), "mode=%d: file serial is ahead", mode)
 	}
+}
+
+// A skipped resource keeps its ID and state when its depends_on is replaced.
+func TestUpdateDependsOnKeepsIDAndState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	key := "resources.pipelines.load"
+	oldEdges := []deployplan.DependsOnEntry{{Node: "resources.schemas.src.grants", Label: "depends_on"}}
+	newEdges := []deployplan.DependsOnEntry{{Node: "resources.apps.app", Label: "${resources.apps.app.name}"}}
+
+	var db DeploymentState
+	require.NoError(t, db.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
+	require.NoError(t, db.SaveState(t.Context(), key, "pipe-1", map[string]string{"name": "load"}, oldEdges))
+	mustFinalize(t, &db)
+
+	var db2 DeploymentState
+	require.NoError(t, db2.Open(t.Context(), path, WritingFile, WithRecovery(true), OpenDmsArgs{}))
+	require.NoError(t, db2.UpdateDependsOn(t.Context(), key, newEdges))
+	mustFinalize(t, &db2)
+
+	var db3 DeploymentState
+	require.NoError(t, db3.Open(t.Context(), path, ReadingFile, WithRecovery(false), OpenDmsArgs{}))
+	entry, ok := db3.GetResourceEntry(key)
+	require.True(t, ok)
+	assert.Equal(t, "pipe-1", entry.ID)
+	assert.JSONEq(t, `{"name":"load"}`, string(entry.State))
+	assert.Equal(t, newEdges, entry.DependsOn)
+	mustFinalize(t, &db3)
 }

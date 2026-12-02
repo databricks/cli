@@ -315,6 +315,12 @@ func NewDatabase(lineage string, serial int) Database {
 
 // SaveState records the resource's state after an operation was applied to it.
 func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
+	return db.saveState(ctx, key, newID, state, dependsOn, true)
+}
+
+// saveState is SaveState; record says whether the write is also recorded as an operation of the
+// deployment history.
+func (db *DeploymentState) saveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry, record bool) error {
 	db.AssertOpenedForWrite()
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -343,7 +349,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 	case WritingDeploymentHistoryOnly:
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; record && buf != nil {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -358,7 +364,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 			return err
 		}
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; record && buf != nil {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -370,6 +376,17 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 	default:
 		return fmt.Errorf("cannot save state in mode %d", db.mode)
 	}
+}
+
+// UpdateDependsOn replaces the depends_on edges recorded for a resource, keeping its ID and state. It is
+// for a resource that was skipped but whose edges changed: a skipped resource has no operation in the
+// deployment history, so the edges are written to the state only.
+func (db *DeploymentState) UpdateDependsOn(ctx context.Context, key string, dependsOn []deployplan.DependsOnEntry) error {
+	entry, ok := db.GetResourceEntry(key)
+	if !ok {
+		return fmt.Errorf("no state entry for %s", key)
+	}
+	return db.saveState(ctx, key, entry.ID, entry.State, dependsOn, false)
 }
 
 // DeleteState drops the resource's state entry: the resource is gone. inProgress records the
