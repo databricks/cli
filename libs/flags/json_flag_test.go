@@ -1,9 +1,13 @@
 package flags
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -127,6 +131,52 @@ const jsonData = `
     }
 }
 `
+
+// countingReader counts reads, to show when "@-" reads its input.
+type countingReader struct {
+	io.Reader
+	reads int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	r.reads++
+	return r.Reader.Read(p)
+}
+
+func TestJsonFlagStdin(t *testing.T) {
+	in := &countingReader{Reader: strings.NewReader(`{"foo": "bar"}`)}
+	var body JsonFlag
+	require.NoError(t, body.Set("@-"))
+	body.SetStdin(in)
+	// Reading is deferred to the first use, so --help and completion don't
+	// wait for EOF.
+	assert.Zero(t, in.reads)
+
+	var request any
+	diags := body.Unmarshal(&request)
+	assert.NoError(t, diags.Error())
+	assert.Equal(t, map[string]any{"foo": "bar"}, request)
+	assert.Equal(t, []byte(`{"foo": "bar"}`), body.Raw())
+	assert.NoError(t, body.Validate())
+}
+
+func TestJsonFlagStdinReplacedByLaterValue(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(strings.NewReader(`{"from": "stdin"}`))
+	require.NoError(t, body.Set("@-"))
+	require.NoError(t, body.Set(`{"from": "inline"}`))
+	assert.Equal(t, []byte(`{"from": "inline"}`), body.Raw())
+}
+
+func TestJsonFlagStdinReadError(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, body.Set("@-"))
+	assert.EqualError(t, body.Validate(), "read stdin: boom")
+	assert.Nil(t, body.Raw())
+	var request any
+	assert.EqualError(t, body.Unmarshal(&request).Error(), "read stdin: boom")
+}
 
 func TestJsonUnmarshalForRequest(t *testing.T) {
 	var body JsonFlag

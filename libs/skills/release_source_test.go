@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -42,6 +41,7 @@ func TestReleaseSourceCatalog(t *testing.T) {
 	catalog, err := NewReleaseSource().Catalog(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "3.4.5", catalog.Version)
+	assert.False(t, catalog.Stale)
 	assert.Equal(t, "Use the catalog before you read a skill.\n", lf(catalog.Rules))
 	require.Len(t, catalog.Skills, 2)
 	assert.Equal(t, "alpha", catalog.Skills[0].Name)
@@ -150,13 +150,7 @@ func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
 	// Without a pinned ref, the release is the latest one, which is looked up.
 	// A cached compatibility manifest that tracks latest keeps the test from
 	// reading a pinned version, and so from the network.
-	t.Setenv("DATABRICKS_SKILLS_REF", "")
-	cacheDir := t.TempDir()
-	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	manifest := `{"0.0.0": {"appkit": "0.24.0", "skills": "latest"}}`
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
-	prevLookup := LatestSkillsReleaseRefFn
-	t.Cleanup(func() { LatestSkillsReleaseRefFn = prevLookup })
+	withCompatManifest(t, `{"appkit": "0.24.0", "skills": "latest"}`)
 	// A failed lookup falls back to a release, read from a server that refuses
 	// connections here, so the source is unreachable either way.
 	server := httptest.NewServer(http.NotFoundHandler())
@@ -186,13 +180,7 @@ func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
 func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
 	// The cached compatibility manifest tracks latest with v1.2.0 as the
 	// release to fall back to.
-	t.Setenv("DATABRICKS_SKILLS_REF", "")
-	cacheDir := t.TempDir()
-	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	manifest := `{"0.0.0": {"appkit": "0.24.0", "skills": "1.2.0", "use_latest": true}}`
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
-	prevLookup := LatestSkillsReleaseRefFn
-	t.Cleanup(func() { LatestSkillsReleaseRefFn = prevLookup })
+	withCompatManifest(t, `{"appkit": "0.24.0", "skills": "1.2.0", "use_latest": true}`)
 	LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
 		return "", errors.New("HTTP 403")
 	}
@@ -202,7 +190,10 @@ func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
 
 	catalog, err := NewReleaseSource().Catalog(t.Context())
 	require.NoError(t, err)
-	assert.NotNil(t, catalog)
+	assert.Equal(t, "1.2.0", catalog.Version)
+	// The fallback can be older than the current release, so a chain must not
+	// cache it as fresh.
+	assert.True(t, catalog.Stale)
 }
 
 func TestReleaseSourceTimeoutIsUnreachable(t *testing.T) {

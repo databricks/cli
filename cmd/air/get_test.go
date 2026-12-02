@@ -550,6 +550,11 @@ func TestBuildGetDataTerminationReasonJSON(t *testing.T) {
 	canceled := buildGetData(&jobs.Run{RunId: 6, State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "user canceled"}})
 	body, err = json.Marshal(canceled)
 	require.NoError(t, err)
+	assert.Contains(t, string(body), `"termination_reason":"user canceled"`)
+
+	succeeded := buildGetData(&jobs.Run{RunId: 7, State: &jobs.RunState{ResultState: jobs.RunResultStateSuccess, StateMessage: "done"}})
+	body, err = json.Marshal(succeeded)
+	require.NoError(t, err)
 	assert.NotContains(t, string(body), "termination_reason")
 }
 
@@ -949,4 +954,17 @@ func TestSelectAirTaskErrors(t *testing.T) {
 	run, err := selectAirTask(&jobs.Run{RunId: 8, Tasks: []jobs.RunTask{notebookTask("prep", 80)}}, "")
 	require.NoError(t, err)
 	assert.Len(t, run.Tasks, 1, "a run without an AI Runtime task is shown as is")
+}
+
+func TestConfigCanSupplyMaxRetries(t *testing.T) {
+	submit := &jobs.Run{RunType: jobs.RunTypeSubmitRun, Tasks: []jobs.RunTask{{}}}
+	assert.True(t, configCanSupplyMaxRetries(submit))
+
+	// A job run takes its retries from the job settings, not the config.
+	job := &jobs.Run{RunType: jobs.RunTypeJobRun, Tasks: []jobs.RunTask{{}}}
+	assert.False(t, configCanSupplyMaxRetries(job))
+
+	// runs/get reported the limit, including an explicit 0.
+	reported := &jobs.Run{RunType: jobs.RunTypeSubmitRun, Tasks: []jobs.RunTask{{MaxRetries: 0, ForceSendFields: []string{"MaxRetries"}}}}
+	assert.False(t, configCanSupplyMaxRetries(reported))
 }

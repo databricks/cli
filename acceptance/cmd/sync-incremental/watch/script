@@ -1,0 +1,95 @@
+# One long-running "sync --watch" process picks up every local change on its own,
+# unlike the sibling tests where each step is a separate sync run.
+touch LOG.watch
+$CLI sync src "$remote_dir" --watch --output json > LOG.watch 2> LOG.watch.stderr &
+watch_pid=$!
+
+# Runs before script.prepare's trap deletes the remote directory, so the watcher cannot
+# upload into it after the delete.
+stop_watch() {
+    # Empty once the process was reaped below, so a reused PID is never signalled.
+    if [ -n "$watch_pid" ]; then
+        kill "$watch_pid" 2> /dev/null || true
+        wait "$watch_pid" 2> /dev/null || true
+    fi
+}
+trap stop_watch EXIT
+
+# retry (script.prepare) polls every 0.5s. Cloud runs get minutes per wait: the shared
+# workspace may throttle uploads, and the SDK retries 429s for up to 5 minutes. Local
+# waits stay well inside the harness timeout, so a stuck watcher fails the script while
+# its traps can still stop it and clean up.
+if [ -n "${CLOUD_ENV:-}" ]; then
+    export RETRY_MAX_ATTEMPTS=720
+else
+    export RETRY_MAX_ATTEMPTS=60
+fi
+
+# Waits for the watch loop to report the given iteration as complete and prints the
+# files that iteration uploaded and deleted. Iterations without changes report nothing,
+# so the n-th reported iteration is the n-th change. fromjson? skips a line the
+# watcher is still writing.
+wait_for_sync() {
+    retry --until '"put"' jq -cR --argjson seq "$1" 'fromjson? | select(.type == "complete" and .seq == $seq) | {put, delete}' LOG.watch | tr -d '\r'
+}
+
+# Each version of src/foo.txt gets a later mtime than the one before it: the watcher
+# only uploads a file whose mtime moved forward, and some filesystems store mtimes
+# with a coarse resolution. The file is replaced in one rename, so a poll never sees
+# it half-written.
+write_foo() {
+    printf '%s' "$2" > foo.txt.next
+    env -u MSYS_NO_PATHCONV setmtime.py "$1" foo.txt.next
+    retry mv foo.txt.next src/foo.txt
+}
+
+# Prints the remote foo.txt and checks it byte for byte against the local one: the
+# golden comparison normalizes line endings.
+remote_foo() {
+    remote_content foo.txt > foo.txt.remote
+    cat foo.txt.remote
+    cmp foo.txt.remote src/foo.txt
+    rm foo.txt.remote
+}
+
+title "Initial sync of an empty directory"
+trace wait_for_sync 0
+trace remote_tree
+
+title "New file"
+write_foo "2026-01-01 00:00:00.0" ""
+trace wait_for_sync 1
+trace remote_tree
+trace remote_foo
+trace snapshot_files
+trace snapshot_target
+
+title "Write to file"
+write_foo "2026-01-01 00:01:00.0" '{"statement": "Mi Gente"}'
+trace wait_for_sync 2
+trace remote_foo
+trace snapshot_files
+
+title "Write again"
+write_foo "2026-01-01 00:02:00.0" '{"statement": "Young Dumb & Broke"}'
+trace wait_for_sync 3
+trace remote_foo
+
+title "Delete"
+retry rm src/foo.txt
+trace wait_for_sync 4
+trace remote_tree
+trace snapshot_files
+trace snapshot_target
+
+title "The loop runs until a poll fails: removing the source directory stops it"
+retry rm -rf src
+# The error text after this prefix comes from the OS and differs on Windows, so the
+# full stderr goes to a log.
+trace retry --until "Error: cannot list files" cat LOG.watch.stderr > LOG.stderr
+musterr wait "$watch_pid"
+watch_pid=
+
+# Every line the watcher wrote is one JSON event. A single jq program, because jq
+# exits 0 after a line it could not parse when a later line parses.
+jq -enR 'all(inputs; fromjson | .type | IN("start", "progress", "complete"))' LOG.watch > /dev/null
