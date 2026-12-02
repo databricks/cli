@@ -753,12 +753,13 @@ tasks:
           --no-summary=skipped \
           --packages "./libs/ssh/... ./experimental/ssh/sandbox/..." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
+      # The help golden prints the ssh command summary.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh|TestAccept/^help$"
 
   test-pipelines:
     desc: Run pipelines unit and acceptance tests
