@@ -505,6 +505,21 @@ func (db *DeploymentState) RecordsHistory() bool {
 	}
 }
 
+// SetHistoryMarker makes the state carry the shadow history marker, or not, so UpgradeToWrite
+// picks the matching mode.
+func (db *DeploymentState) SetHistoryMarker(on bool) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if !on {
+		delete(db.Data.Features, FeatureDeploymentHistoryShadow)
+		return
+	}
+	if db.Data.Features == nil {
+		db.Data.Features = make(map[string]struct{})
+	}
+	db.Data.Features[FeatureDeploymentHistoryShadow] = struct{}{}
+}
+
 // GetOrInitLineage returns the deployment lineage, generating and storing a new
 // one if the state does not have one yet. It is the single place the lineage is
 // initialized, shared so the direct deployment engine (when it writes state, via

@@ -1,0 +1,42 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+job_id=$($CLI jobs create --json '{"name": "bind-target-'$UNIQUE_NAME'"}' | jq -r '.job_id')
+add_repl "$job_id" JOB_ID
+
+title "The bundle sets nothing and the workspace is enrolled, so the bind asks and records history"
+trace $CLI bundle deployment bind foo "$job_id" --auto-approve
+trace jq '{features}' .databricks/bundle/default/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "The unbind asks as well and records the removal"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deployment unbind foo
+trace jq '{features}' .databricks/bundle/default/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "The check fails from a recording state: the unbind keeps the marker and still records"
+# Bound again under the stub, so the state records history when the check below fails.
+$CLI bundle deployment bind foo "$job_id" --auto-approve > LOG.rebind 2>&1
+rm -f "$OUT_REQUESTS"
+trace fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 1000 INTERNAL_ERROR
+trace $CLI bundle deployment unbind foo
+trace fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 0
+trace jq '{features}' .databricks/bundle/default/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "An explicit false clears the marker and skips the check: this unbind neither asks nor records"
+$CLI bundle deployment bind foo "$job_id" --auto-approve >> LOG.rebind 2>&1
+rm -f "$OUT_REQUESTS"
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind foo
+trace jq '{features}' .databricks/bundle/default/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "The service does not serve this workspace: the bind asks, drops the marker, and records nothing"
+# An explicit true on an already unbound resource sets the marker back without binding anything.
+DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deployment unbind foo > LOG.mark 2>&1
+rm -f "$OUT_REQUESTS"
+trace fault.py "GET /api/2.0/bundle/enrollments:check" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle deployment bind foo "$job_id" --auto-approve
+trace jq '{features}' .databricks/bundle/default/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+rm -f "$OUT_REQUESTS"

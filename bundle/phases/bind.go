@@ -44,6 +44,9 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	log.Info(ctx, "Phase: bind")
 	engine := stateDesc.Engine
 
+	// Asked up front so the enrollment check overlaps the lock acquisition.
+	recordsHistory := RecordsDeploymentHistory(ctx, b)
+
 	bundle.ApplyContext(ctx, b, lock.Acquire(lock.GoalBind))
 	if logdiag.HasError(ctx) {
 		return
@@ -80,7 +83,7 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	resourceKey := fmt.Sprintf("resources.%s.%s", opts.Group, opts.ResourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
 
-	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId)
+	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId, historyChoice(ctx, <-recordsHistory, "bind"))
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -139,6 +142,17 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	statemgmt.PushResourcesState(ctx, b)
 }
 
+// historyChoice turns the enrollment answer into the marker decision for bind and unbind. A failed
+// check gives nil, so the state keeps recording or not as it did; deploy skips recording instead,
+// but an unbind that stopped recording would leave the service listing the resource for good.
+func historyChoice(ctx context.Context, decision HistoryDecision, command string) *bool {
+	if decision.Err != nil {
+		log.Warnf(ctx, "Could not check whether this workspace records deployment history, so this %s records it only if the bundle already did: %s", command, decision.Err)
+		return nil
+	}
+	return &decision.Records
+}
+
 // completeBindingHistory completes the recorded version after the remote state upload.
 func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bindingHistory, success bool) {
 	if history == nil {
@@ -172,6 +186,8 @@ func jsonDump(ctx context.Context, v any, field string) string {
 func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, engine engine.EngineType) {
 	log.Info(ctx, "Phase: unbind")
 
+	recordsHistory := RecordsDeploymentHistory(ctx, b)
+
 	bundle.ApplyContext(ctx, b, lock.Acquire(lock.GoalUnbind))
 	if logdiag.HasError(ctx) {
 		return
@@ -194,7 +210,7 @@ func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, en
 
 	fullResourceKey := fmt.Sprintf("resources.%s.%s", group, resourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
-	metadata, err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey)
+	metadata, err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey, historyChoice(ctx, <-recordsHistory, "unbind"))
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return

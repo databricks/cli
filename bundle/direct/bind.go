@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -69,7 +68,11 @@ type BindResult struct {
 // 5. Calculate plan again - this is the plan presented to the user
 //
 // Call Finalize to commit the state or Cancel to discard.
-func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, statePath, resourceKey, resourceID string) (*BindResult, error) {
+//
+// recordsHistory decides whether the bound state carries the history marker; the caller derives
+// it from the bundle's setting or the workspace's enrollment, as deploy does. nil keeps the
+// marker the state already has, for when the enrollment check failed.
+func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, statePath, resourceKey, resourceID string, recordsHistory *bool) (*BindResult, error) {
 	// Check if the resource is already managed (bound to a different ID)
 	var checkStateDB dstate.DeploymentState
 	if err := checkStateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
@@ -106,26 +109,10 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
-	var configured *bool
-	if configRoot.Experimental != nil {
-		configured = configRoot.Experimental.DeploymentHistory
-	}
-	// An explicit setting wins; otherwise bind follows the loaded state, like other non-deploy
-	// commands. Only deploy and plan consult the workspace's enrollment.
-	recordsHistory, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured)
-	if !explicit {
-		recordsHistory = b.StateDB.RecordsHistory()
-	}
-	if recordsHistory {
-		if b.StateDB.Data.Features == nil {
-			b.StateDB.Data.Features = make(map[string]struct{})
-		}
-		// Keep the history marker, but leave the recorder detached until approval.
-		b.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
-	} else {
-		// An explicit false stops recording, as it does for deploy; the marker alone would
-		// keep this bind recording history.
-		delete(b.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
+	// The marker follows the caller's decision, not the loaded state; the recorder stays
+	// detached until approval.
+	if recordsHistory != nil {
+		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		os.Remove(tmpStatePath)
@@ -279,9 +266,13 @@ func (result *BindResult) Cancel() {
 
 // Unbind removes a resource from direct engine state without deleting
 // the workspace resource. Also removes associated permissions/grants entries.
-func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string) (*DMSUnbindMetadata, error) {
+// recordsHistory decides whether the unbind records history, as for Bind.
+func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string, recordsHistory *bool) (*DMSUnbindMetadata, error) {
 	if err := b.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
 		return nil, err
+	}
+	if recordsHistory != nil {
+		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		return nil, err

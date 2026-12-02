@@ -2,16 +2,19 @@ package phases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dms"
@@ -23,6 +26,52 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
+
+// HistoryDecision is whether a command records deployment history. Err is set when the
+// enrollment check failed or timed out: Records is then false, and the caller decides what an
+// unknown answer means.
+type HistoryDecision struct {
+	Records bool
+	Err     error
+}
+
+// RecordsDeploymentHistory delivers whether this command records history: the bundle's own
+// setting when it has one, otherwise the workspace's enrollment, asked in the background.
+func RecordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan HistoryDecision {
+	var configured *bool
+	if b.Config.Experimental != nil {
+		configured = b.Config.Experimental.DeploymentHistory
+	}
+	if enabled, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured); explicit {
+		result := make(chan HistoryDecision, 1)
+		result <- HistoryDecision{Records: enabled}
+		return result
+	}
+	return checkAutoEnrollment(ctx, b.WorkspaceClient(ctx), enrollmentCheckTimeout)
+}
+
+// enrollmentCheckTimeout caps the wait for the enrollment answer, so a slow service cannot
+// hold up a deploy, bind or unbind.
+const enrollmentCheckTimeout = 5 * time.Second
+
+// checkAutoEnrollment asks, in the background, whether the workspace records deployment history
+// by default. A workspace the service does not serve reads as not enrolled; any other failure is
+// reported for the caller to handle.
+func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan HistoryDecision {
+	result := make(chan HistoryDecision, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		enrollments, err := dms.CheckEnrollments(ctx, w, dms.FeatureRecordHistoryAuto)
+		if errors.Is(err, apierr.ErrPermissionDenied) || errors.Is(err, apierr.ErrNotFound) {
+			// The service does not serve this workspace, or predates the API.
+			log.Debugf(ctx, "Deployment history enrollment: %s", err)
+			err = nil
+		}
+		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Err: err}
+	}()
+	return result
+}
 
 // stagedOperations lists the resources the plan will touch, for CreateVersion to stage an
 // operation each. Skipped and undefined actions are left out: nothing is applied for them, so
