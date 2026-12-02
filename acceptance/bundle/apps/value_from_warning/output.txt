@@ -1,5 +1,5 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: Use 'value_from' instead of 'valueFrom'
   at resources.apps.myapp.config.env[0]
   in databricks.yml:12:13
@@ -19,5 +19,3 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Found 1 error and 1 warning
-
-Exit code: 1
