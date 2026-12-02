@@ -76,7 +76,7 @@ func TestApplyRmdirCancelledFailsWithoutWarning(t *testing.T) {
 	cancel()
 
 	err := s.applyRmdir(ctx, "dir")
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
 	assert.Empty(t, warnings.String())
 	assert.Empty(t, notifier.events)
 }
@@ -105,6 +105,29 @@ func (f *cancelOnDeleteFiler) Delete(ctx context.Context, path string, mode ...f
 	return ctx.Err()
 }
 
+func newRunOnceTestSync(t *testing.T, localDir string) *Sync {
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  "https://example.test",
+		Token: "x",
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return &config.HostMetadata{}, nil
+		},
+	})
+	require.NoError(t, err)
+	s, err := New(t.Context(), SyncOptions{
+		WorktreeRoot:         vfs.MustNew(localDir),
+		LocalRoot:            vfs.MustNew(localDir),
+		Paths:                []string{"."},
+		RemotePath:           "/Workspace/remote",
+		SnapshotBasePath:     t.TempDir(),
+		WorkspaceClient:      w,
+		NoValidateRemotePath: true,
+	})
+	require.NoError(t, err)
+	t.Cleanup(s.Close)
+	return s
+}
+
 func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -127,25 +150,7 @@ func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
 			require.NoError(t, os.Mkdir(filepath.Join(localDir, "dir"), 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(localDir, "dir", "old.txt"), []byte("old"), 0o644))
 
-			w, err := databricks.NewWorkspaceClient(&databricks.Config{
-				Host:  "https://example.test",
-				Token: "x",
-				HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
-					return &config.HostMetadata{}, nil
-				},
-			})
-			require.NoError(t, err)
-			s, err := New(t.Context(), SyncOptions{
-				WorktreeRoot:         vfs.MustNew(localDir),
-				LocalRoot:            vfs.MustNew(localDir),
-				Paths:                []string{"."},
-				RemotePath:           "/Workspace/remote",
-				SnapshotBasePath:     t.TempDir(),
-				WorkspaceClient:      w,
-				NoValidateRemotePath: true,
-			})
-			require.NoError(t, err)
-			defer s.Close()
+			s := newRunOnceTestSync(t, localDir)
 			localFiler, err := filer.NewLocalClient(remoteDir)
 			require.NoError(t, err)
 			s.filer = localFiler
@@ -180,4 +185,36 @@ func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
 			assert.Equal(t, string(saved), string(current))
 		})
 	}
+}
+
+func TestRunOnceCancelledAfterLastStepSavesSnapshot(t *testing.T) {
+	localDir := t.TempDir()
+	remoteDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(localDir, "old.txt"), []byte("old"), 0o644))
+
+	s := newRunOnceTestSync(t, localDir)
+	localFiler, err := filer.NewLocalClient(remoteDir)
+	require.NoError(t, err)
+	s.filer = localFiler
+	_, err = s.RunOnce(t.Context())
+	require.NoError(t, err)
+
+	// The only step of the next run is the delete of old.txt. The cancel
+	// lands once it is done: the run skipped nothing, so it must save the
+	// snapshot, or the next run deletes old.txt again.
+	require.NoError(t, os.Remove(filepath.Join(localDir, "old.txt")))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.filer = &cancelOnDeleteFiler{
+		Filer:       localFiler,
+		cancelPath:  "old.txt",
+		deleteFirst: true,
+		cancel:      cancel,
+	}
+
+	_, err = s.RunOnce(ctx)
+	require.NoError(t, err)
+	saved, err := os.ReadFile(s.snapshot.snapshotPath)
+	require.NoError(t, err)
+	assert.NotContains(t, string(saved), "old.txt")
 }

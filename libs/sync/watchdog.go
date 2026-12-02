@@ -33,13 +33,14 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 	if !s.DryRun {
 		err := s.filer.Delete(ctx, remoteName)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			// Directory deletion is opportunistic, so we don't fail the sync,
-			// but we must not report a directory that is still there as deleted.
+			// Directory deletion is opportunistic, so apart from cancellation we
+			// don't fail the sync, but we must not report a directory that is
+			// still there as deleted.
 			switch {
 			case ctx.Err() != nil:
-				// The sync is being cancelled: fail it, so that RunOnce does not
-				// save a snapshot that records the work it skipped.
-				return err
+				// Fail the sync, so that RunOnce does not save a snapshot that
+				// records the work it skipped. The filer error may be unrelated.
+				return ctx.Err()
 			case filer.IsDirectoryNotEmpty(err):
 				// A directory that holds a protected path is expected to stay.
 				if holdsProtectedPath(remoteName, s.ProtectedPaths) {
@@ -99,11 +100,13 @@ func (s *Sync) applyPut(ctx context.Context, localName string) error {
 	return nil
 }
 
-func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.Context, string) error, path string) {
+// groupRunSingle schedules fn for path and reports false if it skipped path
+// because ctx is already cancelled.
+func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.Context, string) error, path string) bool {
 	// Return early if the context has already been cancelled.
 	select {
 	case <-ctx.Done():
-		return
+		return false
 	default:
 		// Proceed.
 	}
@@ -111,23 +114,29 @@ func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.
 	group.Go(func() error {
 		return fn(ctx, path)
 	})
+	return true
 }
 
 func groupRunParallel(ctx context.Context, paths []string, fn func(context.Context, string) error) error {
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(MaxRequestsInFlight)
 
+	skipped := false
 	for _, path := range paths {
-		groupRunSingle(groupCtx, group, fn, path)
+		if !groupRunSingle(groupCtx, group, fn, path) {
+			skipped = true
+			break
+		}
 	}
 
 	// Wait for goroutines to finish and return first non-nil error return if any.
 	err := group.Wait()
-	if err != nil {
+	if err != nil || !skipped {
 		return err
 	}
 
-	// groupRunSingle skips the remaining paths once ctx is cancelled.
+	// Without an error from fn, a path is skipped only when ctx is cancelled.
+	// Report it, so that RunOnce does not save a snapshot that records it.
 	return ctx.Err()
 }
 
