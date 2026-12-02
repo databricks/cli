@@ -152,6 +152,22 @@ func TestJsonFlagStdin(t *testing.T) {
 	assert.NoError(t, body.Validate())
 }
 
+func TestJsonFlagStdinReplacedByLaterValue(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	_, err = w.WriteString(`{"from": "stdin"}`)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	orig := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = orig })
+
+	var body JsonFlag
+	require.NoError(t, body.Set("@-"))
+	require.NoError(t, body.Set(`{"from": "inline"}`))
+	assert.Equal(t, []byte(`{"from": "inline"}`), body.Raw())
+}
+
 func TestJsonFlagStdinReadError(t *testing.T) {
 	r, w, err := os.Pipe()
 	require.NoError(t, err)

@@ -33,6 +33,9 @@ func (j *JsonFlag) Set(v string) error {
 	if v == "" {
 		return errors.New("expected inline JSON or @path/to/file, got an empty string")
 	}
+	// A later --json replaces an earlier "@-" that was not read yet.
+	j.pendingStdin = false
+	j.stdinErr = nil
 	// Load request from file if it starts with '@' (like curl).
 	if v[0] != '@' {
 		j.raw = []byte(v)
