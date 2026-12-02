@@ -95,8 +95,8 @@ func (err directoryNotEmptyError) Is(other error) bool {
 // IsDirectoryNotEmpty reports whether err says a directory could not be
 // deleted because it is not empty.
 func IsDirectoryNotEmpty(err error) bool {
-	var target directoryNotEmptyError
-	return errors.As(err, &target)
+	_, ok := errors.AsType[directoryNotEmptyError](err)
+	return ok
 }
 
 // cannotDeleteRootError is returned when attempting to delete the root path
