@@ -298,6 +298,11 @@ next: value
 			expected: "a: \"x\u2028y\rz\"\nb: \"one\n\n  two\"\nc: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: e\n",
 		},
 		{
+			name:     "plain scalars with blank lines between lone line breaks",
+			input:    "a: first\r\r  last\nb: one\u0085\u0085  two\nc: x\u2028\n\n  y\nd: |\n  one\n\n  two\n\n  three\ne: f\n",
+			expected: "a: first\r\r  last\nb: one\u0085\u0085  two\nc: x\u2028\n\n  y\nd: |\n  one\n\n  two\n\n  three\ne: f\n",
+		},
+		{
 			name:     "plain scalar with CRLF line endings before a block scalar",
 			input:    "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
 			expected: "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
