@@ -43,7 +43,9 @@ type Skill struct {
 
 	// Commands lists the CLI command groups the skill covers. Each entry is a
 	// group's path below the root command, such as "fs" or "bundle deployment".
-	// The match is exact: a skill for "bundle" is not shown on "bundle deployment".
+	// Help on a command shows the skills of its closest mapped path (see
+	// CommandSkills): a skill for "bundle" is shown on "bundle deployment" unless
+	// a skill lists "bundle deployment" itself.
 	Commands []string
 
 	Experimental bool

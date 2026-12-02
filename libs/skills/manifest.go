@@ -74,7 +74,7 @@ type SkillMeta struct {
 
 	// Commands lists the CLI command groups the skill covers (manifest field
 	// commands). Each entry is a group's path below the root command, such as
-	// "fs" or "bundle deployment"; the match is exact.
+	// "fs" or "bundle deployment". Subcommands inherit it (see CommandSkills).
 	Commands []string `json:"commands,omitempty"`
 
 	// SourceName is the upstream skill directory name within RepoDir.
