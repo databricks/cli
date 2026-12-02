@@ -1,0 +1,1 @@
+* Fix file sync replacing or deleting the deployment lock and state files when `workspace.state_path` is under `workspace.file_path`; local files with those names in the state directory (such as `deploy.lock` or `resources.json`) are no longer uploaded. ([#8236](https://github.com/databricks/cli/pull/8236))
