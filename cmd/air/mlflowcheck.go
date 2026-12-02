@@ -31,8 +31,8 @@ const (
 	// stands for a Hugging Face Trainer, unless the line is one of the other
 	// frameworks' trainers in otherTrainerPattern.
 	trainerPattern         = `^[^#]*[[:alnum:]_]*Trainer[[:space:]]*\(`
-	otherTrainerPattern    = `(^|[^[:alnum:]_])((Torch|XGBoost|LightGBM|TensorFlow)Trainer|(pl|L|lightning|pytorch_lightning)\.Trainer)[[:space:]]*\(`
-	hfTrainerImportPattern = `^[[:space:]]*(from|import)[[:space:]]+(transformers|trl)([^[:alnum:]_]|$)`
+	otherTrainerPattern    = `(^|[^[:alnum:]_])((Torch|XGBoost|LightGBM|TensorFlow)Trainer|(pl|L|lightning|pytorch_lightning|pytorch)\.Trainer)[[:space:]]*\(`
+	hfTrainerImportPattern = `^[[:space:]]*(from|import)[[:space:]](.*[^[:alnum:]_.])?(transformers|trl)([^[:alnum:]_]|$)`
 )
 
 var trainerMLflowRes = sync.OnceValue(func() map[string]*regexp.Regexp {
