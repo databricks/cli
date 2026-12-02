@@ -146,7 +146,7 @@
                     "x-since-version": "v1.2.0"
                   },
                   "compute_size": {
-                    "description": "Size of the compute instances the app runs on. Defaults to MEDIUM. Larger sizes provide more\nCPU and memory at a higher hourly cost. See\nhttps://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.",
+                    "description": "Size of the compute instances the app runs on. Defaults to MEDIUM. Larger sizes provide more\nCPU and memory at a higher hourly cost. Leave unset for an app in a space: apps in a space always\nrun on space compute and reject any other size. See\nhttps://docs.databricks.com/aws/en/dev-tools/databricks-apps/compute-size.",
                     "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/apps.ComputeSize",
                     "x-databricks-launch-stage": "GA",
                     "x-since-version": "v0.273.0"
@@ -1222,6 +1222,69 @@
                   "name"
                 ]
               },
+              "resources.GenieAgent": {
+                "type": "object",
+                "description": "A Genie Agent resource.",
+                "properties": {
+                  "definition": {
+                    "description": "[Private Preview] The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.",
+                    "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentDefinition",
+                    "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                    "doNotSuggest": true,
+                    "x-since-version": "v1.29.0"
+                  },
+                  "description": {
+                    "description": "[Private Preview] Description of the Genie Agent. The maximum length is 4,096 characters.",
+                    "$ref": "#/$defs/string",
+                    "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                    "doNotSuggest": true,
+                    "x-since-version": "v1.29.0"
+                  },
+                  "display_name": {
+                    "description": "[Private Preview] Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.",
+                    "$ref": "#/$defs/string",
+                    "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                    "doNotSuggest": true,
+                    "x-since-version": "v1.29.0"
+                  },
+                  "genie_agent_id": {
+                    "description": "Client-specified ID for the agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all zeros. Assigned by the server if omitted. Immutable: changing this field recreates the resource. After bundle destroy or deletion, the agent remains in trash with its ID reserved until permanently removed. Omit this field to let the server assign an ID.",
+                    "$ref": "#/$defs/string",
+                    "x-since-version": "v1.29.0"
+                  },
+                  "lifecycle": {
+                    "description": "Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.",
+                    "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle",
+                    "x-since-version": "v1.29.0"
+                  },
+                  "parent_path": {
+                    "description": "[Private Preview] Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.",
+                    "$ref": "#/$defs/string",
+                    "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                    "doNotSuggest": true,
+                    "x-since-version": "v1.29.0"
+                  },
+                  "permissions": {
+                    "description": "The permissions to apply to this resource.",
+                    "$ref": "#/$defs/slice/github.com/databricks/cli/bundle/config/resources.Permission",
+                    "markdownDescription": "A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.\n\nSee [permissions](https://docs.databricks.com/dev-tools/bundles/settings.html#permissions) and [link](https://docs.databricks.com/dev-tools/bundles/permissions.html).",
+                    "x-since-version": "v1.29.0"
+                  },
+                  "warehouse_id": {
+                    "description": "[Private Preview] ID of the SQL warehouse used by this Genie Agent.",
+                    "$ref": "#/$defs/string",
+                    "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                    "doNotSuggest": true,
+                    "x-since-version": "v1.29.0"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "definition",
+                  "display_name",
+                  "warehouse_id"
+                ]
+              },
               "resources.GenieSpace": {
                 "type": "object",
                 "properties": {
@@ -1838,13 +1901,6 @@
                   "materialized_features": {
                     "description": "[Private Preview] The materialized features in this set. Order is not significant.\nAn `UpdateMaterializationSet` request with `materialized_features` or `*`\nin its update mask deletes omitted materialized features.",
                     "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/ml.MaterializedFeature",
-                    "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                    "doNotSuggest": true,
-                    "x-since-version": "v1.24.0"
-                  },
-                  "notifications": {
-                    "description": "[Private Preview] Notification configuration around the materialization job or pipeline lifecycle. They are\napplied to every job and pipeline that materializes a feature in this set. Features which are\nmaterialized in the same pipeline will share the same notification.",
-                    "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.MaterializationNotifications",
                     "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                     "doNotSuggest": true,
                     "x-since-version": "v1.24.0"
@@ -4182,7 +4238,7 @@
               "type": "object",
               "properties": {
                 "deployment_history": {
-                  "description": "Whether to record deployment history using the deployment metadata service (DMS), which tracks what changed across deployments.",
+                  "description": "Whether to record deployment history using the deployment metadata service (DMS), which tracks what changed across deployments. When not set, history is recorded if Databricks has enrolled the workspace.",
                   "$ref": "#/$defs/bool",
                   "x-since-version": "v1.16.0"
                 },
@@ -4338,7 +4394,7 @@
                   "x-since-version": "v0.238.0"
                 },
                 "venv_path": {
-                  "description": "VEnvPath is path to the virtual environment.\n\nIf enabled, Python code will execute within this environment. If disabled,\nit defaults to using the Python interpreter available in the current shell.",
+                  "description": "VEnvPath is path to the virtual environment. A relative path is relative\nto the bundle root.\n\nIf enabled, Python code will execute within this environment. If disabled,\nit defaults to using the Python interpreter available in the current shell.",
                   "$ref": "#/$defs/string",
                   "x-since-version": "v0.238.0"
                 }
@@ -4413,6 +4469,11 @@
                   "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.Feature",
                   "markdownDescription": "The feature definitions for the bundle, where each key is the name of the feature.",
                   "x-since-version": "v1.22.0"
+                },
+                "genie_agents": {
+                  "description": "The Genie agent definitions for the bundle, where each key is the name of the agent.",
+                  "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.GenieAgent",
+                  "x-since-version": "v1.29.0"
                 },
                 "genie_spaces": {
                   "$ref": "#/$defs/map/github.com/databricks/cli/bundle/config/resources.GenieSpace",
@@ -8878,6 +8939,828 @@
               "required": [
                 "granularities",
                 "timestamp_column"
+              ]
+            },
+            "genieagents.GenieAgentBenchmarkAnswer": {
+              "type": "object",
+              "description": "The expected answer to a benchmark question.",
+              "properties": {
+                "content": {
+                  "description": "[Private Preview] The answer.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "format": {
+                  "description": "[Private Preview] The format of the answer.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkAnswerFormat",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "content",
+                "format"
+              ]
+            },
+            "genieagents.GenieAgentBenchmarkAnswerFormat": {
+              "type": "string",
+              "description": "The format of a benchmark answer.",
+              "enum": [
+                "GENIE_AGENT_BENCHMARK_ANSWER_FORMAT_SQL"
+              ],
+              "enumDescriptions": [
+                "[Private Preview]"
+              ]
+            },
+            "genieagents.GenieAgentBenchmarkQuestion": {
+              "type": "object",
+              "description": "A benchmark question with its expected answer.",
+              "properties": {
+                "answer": {
+                  "description": "[Private Preview] The expected answer. At most one answer is supported; omit it when the question has no\nexpected answer.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkAnswer",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "evaluation_note": {
+                  "description": "[Private Preview] Notes on how to evaluate answers to the question.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "id": {
+                  "description": "[Private Preview] Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "question": {
+                  "description": "[Private Preview] The question.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "question"
+              ]
+            },
+            "genieagents.GenieAgentBenchmarks": {
+              "type": "object",
+              "description": "Benchmarks for evaluating a Genie Agent.",
+              "properties": {
+                "questions": {
+                  "description": "[Private Preview] The benchmark questions, sorted by `id` in descending order.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkQuestion",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentColumnConfig": {
+              "type": "object",
+              "description": "Settings for one column of a table or metric view.",
+              "properties": {
+                "column": {
+                  "description": "[Private Preview] The name of the column. Must exist in the table or metric view.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "description": {
+                  "description": "[Private Preview] Description of the column, overriding its Unity Catalog comment.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "display_name": {
+                  "description": "[Private Preview] Display name of the column in the Genie Agent. Accepted only where column display names are\nenabled for the workspace.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "enable_entity_matching": {
+                  "description": "[Private Preview] Whether the Genie Agent indexes the column's values to match them in questions.",
+                  "$ref": "#/$defs/bool",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "enable_format_assistance": {
+                  "description": "[Private Preview] Whether the Genie Agent samples example values from the column to learn its format.",
+                  "$ref": "#/$defs/bool",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "exclude": {
+                  "description": "[Private Preview] Whether the column is hidden from the Genie Agent.",
+                  "$ref": "#/$defs/bool",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "synonyms": {
+                  "description": "[Private Preview] Synonyms for the column name.",
+                  "$ref": "#/$defs/slice/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "column"
+              ]
+            },
+            "genieagents.GenieAgentConfig": {
+              "type": "object",
+              "description": "General settings of a Genie Agent. The warehouse, display name, and description are separate\nfields of the Genie Agent.",
+              "properties": {
+                "sample_questions": {
+                  "description": "[Private Preview] Sample questions shown to users of the Genie Agent, sorted by `id`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSampleQuestion",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentDefinition": {
+              "type": "object",
+              "description": "The definition of a Genie Agent.",
+              "properties": {
+                "benchmarks": {
+                  "description": "[Private Preview] Benchmarks for evaluating the quality of the Genie Agent's answers.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarks",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "config": {
+                  "description": "[Private Preview] General settings of the Genie Agent.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentConfig",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "instructions": {
+                  "description": "[Private Preview] Instructions and SQL that guide how the Genie Agent answers questions.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentInstructions",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "resources": {
+                  "description": "[Private Preview] The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentResources",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentExampleQuestionSql": {
+              "type": "object",
+              "description": "An example question paired with the SQL that answers it.",
+              "properties": {
+                "id": {
+                  "description": "[Private Preview] Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "parameters": {
+                  "description": "[Private Preview] Parameters used in the SQL, in the order given.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameter",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "question": {
+                  "description": "[Private Preview] The question.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql": {
+                  "description": "[Private Preview] The SQL that answers the question.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "usage_guidance": {
+                  "description": "[Private Preview] Guidance on when to use this example.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "question",
+                "sql"
+              ]
+            },
+            "genieagents.GenieAgentInstructions": {
+              "type": "object",
+              "description": "Instructions and SQL that guide how a Genie Agent answers questions.",
+              "properties": {
+                "example_question_sqls": {
+                  "description": "[Private Preview] Example questions paired with the SQL that answers them.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentExampleQuestionSql",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "join_specs": {
+                  "description": "[Private Preview] Predefined joins between tables or metric views.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSpec",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql_snippets": {
+                  "description": "[Private Preview] Reusable SQL filters, expressions, and measures.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlSnippets",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "text_instruction": {
+                  "description": "[Private Preview] The general text instruction.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentTextInstruction",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentJoinRelationshipType": {
+              "type": "string",
+              "description": "How the rows of the two sides of a join relate.",
+              "enum": [
+                "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_ONE",
+                "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_MANY",
+                "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_ONE",
+                "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_MANY"
+              ],
+              "enumDescriptions": [
+                "[Private Preview]",
+                "[Private Preview]",
+                "[Private Preview]",
+                "[Private Preview]"
+              ]
+            },
+            "genieagents.GenieAgentJoinSource": {
+              "type": "object",
+              "description": "One side of a join.",
+              "properties": {
+                "alias": {
+                  "description": "[Private Preview] The alias the join condition uses for this side.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "identifier": {
+                  "description": "[Private Preview] The full three-level name of the table or metric view.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "identifier"
+              ]
+            },
+            "genieagents.GenieAgentJoinSpec": {
+              "type": "object",
+              "description": "A predefined join between two tables or metric views.",
+              "properties": {
+                "comment": {
+                  "description": "[Private Preview] Description of the join's purpose.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "id": {
+                  "description": "[Private Preview] Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "instruction": {
+                  "description": "[Private Preview] Guidance on when to use the join.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "left": {
+                  "description": "[Private Preview] The left side of the join.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSource",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "relationship_type": {
+                  "description": "[Private Preview] How the rows of the two sides relate.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinRelationshipType",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "right": {
+                  "description": "[Private Preview] The right side of the join.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSource",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql": {
+                  "description": "[Private Preview] The join condition, for example `orders.customer_id = customers.id`.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "left",
+                "right",
+                "sql"
+              ]
+            },
+            "genieagents.GenieAgentMcpConnection": {
+              "type": "object",
+              "description": "A Unity Catalog MCP connection the Genie Agent can use.",
+              "properties": {
+                "mcp_connection": {
+                  "description": "[Private Preview] The name of the Unity Catalog connection, for example `system.ai.google_calendar`.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "mcp_connection"
+              ]
+            },
+            "genieagents.GenieAgentResources": {
+              "type": "object",
+              "description": "The resources a Genie Agent can use.",
+              "properties": {
+                "mcp_connections": {
+                  "description": "[Private Preview] Unity Catalog MCP connections, sorted by `mcp_connection`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentMcpConnection",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql_functions": {
+                  "description": "[Private Preview] Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlFunction",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "tables": {
+                  "description": "[Private Preview] Unity Catalog tables, views, and metric views, sorted by `identifier`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentTable",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "volumes": {
+                  "description": "[Private Preview] Unity Catalog volumes, sorted by `path`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentVolume",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentSampleQuestion": {
+              "type": "object",
+              "description": "A sample question shown to users of the Genie Agent.",
+              "properties": {
+                "id": {
+                  "description": "[Private Preview] Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the\nGenie Agent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "question": {
+                  "description": "[Private Preview] The text of the question.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "question"
+              ]
+            },
+            "genieagents.GenieAgentSqlExpression": {
+              "type": "object",
+              "description": "A reusable non-aggregated SQL expression (dimension).",
+              "properties": {
+                "alias": {
+                  "description": "[Private Preview] The alias the Genie Agent uses for the expression in generated SQL.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "display_name": {
+                  "description": "[Private Preview] Display name of the expression.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "id": {
+                  "description": "[Private Preview] Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "instruction": {
+                  "description": "[Private Preview] Guidance on when to use the expression.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql": {
+                  "description": "[Private Preview] The SQL of the expression.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "synonyms": {
+                  "description": "[Private Preview] Synonyms for the expression.",
+                  "$ref": "#/$defs/slice/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "sql"
+              ]
+            },
+            "genieagents.GenieAgentSqlFilter": {
+              "type": "object",
+              "description": "A reusable SQL filter.",
+              "properties": {
+                "display_name": {
+                  "description": "[Private Preview] Display name of the filter.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "id": {
+                  "description": "[Private Preview] Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "instruction": {
+                  "description": "[Private Preview] Guidance on when to use the filter.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql": {
+                  "description": "[Private Preview] The SQL of the filter.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "synonyms": {
+                  "description": "[Private Preview] Synonyms for the filter.",
+                  "$ref": "#/$defs/slice/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "sql"
+              ]
+            },
+            "genieagents.GenieAgentSqlFunction": {
+              "type": "object",
+              "description": "A Unity Catalog SQL function the generated SQL may call.",
+              "properties": {
+                "id": {
+                  "description": "[Private Preview] Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "identifier": {
+                  "description": "[Private Preview] The full three-level name of the function, for example `catalog.schema.function`.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "identifier"
+              ]
+            },
+            "genieagents.GenieAgentSqlMeasure": {
+              "type": "object",
+              "description": "A reusable aggregated SQL measure.",
+              "properties": {
+                "alias": {
+                  "description": "[Private Preview] The alias the Genie Agent uses for the measure in generated SQL.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "display_name": {
+                  "description": "[Private Preview] Display name of the measure.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "id": {
+                  "description": "[Private Preview] Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "instruction": {
+                  "description": "[Private Preview] Guidance on when to use the measure.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "sql": {
+                  "description": "[Private Preview] The SQL of the measure.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "synonyms": {
+                  "description": "[Private Preview] Synonyms for the measure.",
+                  "$ref": "#/$defs/slice/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "sql"
+              ]
+            },
+            "genieagents.GenieAgentSqlParameter": {
+              "type": "object",
+              "description": "A parameter of a parameterized SQL example.",
+              "properties": {
+                "default_value": {
+                  "description": "[Private Preview] The parameter's default value.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameterDefaultValue",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "description": {
+                  "description": "[Private Preview] Description of the parameter.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "name": {
+                  "description": "[Private Preview] The name of the parameter in the SQL.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "type_hint": {
+                  "description": "[Private Preview] The parameter's data type, for example `STRING` or `INTEGER`.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ]
+            },
+            "genieagents.GenieAgentSqlParameterDefaultRange": {
+              "type": "object",
+              "description": "A range of default values for a SQL parameter.",
+              "properties": {
+                "max": {
+                  "description": "[Private Preview] The upper end of the range.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "min": {
+                  "description": "[Private Preview] The lower end of the range.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentSqlParameterDefaultValue": {
+              "type": "object",
+              "description": "The default value of a SQL parameter: a list of values or a range.",
+              "properties": {
+                "value_range": {
+                  "description": "[Private Preview] The default range.",
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameterDefaultRange",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "values": {
+                  "description": "[Private Preview] The default values. A single default is a one-element list.",
+                  "$ref": "#/$defs/slice/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentSqlSnippets": {
+              "type": "object",
+              "description": "Reusable SQL snippets.",
+              "properties": {
+                "expressions": {
+                  "description": "[Private Preview] Non-aggregated expressions (dimensions), such as `price * units`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlExpression",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "filters": {
+                  "description": "[Private Preview] Filters, such as `state = 'CA'`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlFilter",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "measures": {
+                  "description": "[Private Preview] Aggregated measures, such as `SUM(price * units)`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlMeasure",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false
+            },
+            "genieagents.GenieAgentTable": {
+              "type": "object",
+              "description": "A Unity Catalog table, view, or metric view the Genie Agent can access.",
+              "properties": {
+                "column_configs": {
+                  "description": "[Private Preview] Column settings for the table, sorted by `column`.",
+                  "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentColumnConfig",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "description": {
+                  "description": "[Private Preview] Description of the table.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "identifier": {
+                  "description": "[Private Preview] The full three-level name, for example `catalog.schema.table`.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "identifier"
+              ]
+            },
+            "genieagents.GenieAgentTextInstruction": {
+              "type": "object",
+              "description": "A general text instruction for the Genie Agent.",
+              "properties": {
+                "content": {
+                  "description": "[Private Preview] The text of the instruction.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "id": {
+                  "description": "[Private Preview] Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "content",
+                "id"
+              ]
+            },
+            "genieagents.GenieAgentVolume": {
+              "type": "object",
+              "description": "A Unity Catalog volume the Genie Agent can access.",
+              "properties": {
+                "description": {
+                  "description": "[Private Preview] Description of the volume.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                },
+                "path": {
+                  "description": "[Private Preview] The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file\nwithin the volume.",
+                  "$ref": "#/$defs/string",
+                  "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                  "doNotSuggest": true,
+                  "x-since-version": "v1.29.0"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "path"
               ]
             },
             "iam.PermissionLevel": {
@@ -19125,6 +20008,12 @@
                     "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.FeatureSpec"
                   }
                 },
+                "resources.GenieAgent": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.GenieAgent"
+                  }
+                },
                 "resources.GenieSpace": {
                   "type": "object",
                   "additionalProperties": {
@@ -19578,6 +20467,90 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/dataquality.DataProfilingCustomMetric"
+                }
+              },
+              "genieagents.GenieAgentBenchmarkAnswer": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkAnswer"
+                }
+              },
+              "genieagents.GenieAgentBenchmarkQuestion": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkQuestion"
+                }
+              },
+              "genieagents.GenieAgentColumnConfig": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentColumnConfig"
+                }
+              },
+              "genieagents.GenieAgentExampleQuestionSql": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentExampleQuestionSql"
+                }
+              },
+              "genieagents.GenieAgentJoinSpec": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSpec"
+                }
+              },
+              "genieagents.GenieAgentMcpConnection": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentMcpConnection"
+                }
+              },
+              "genieagents.GenieAgentSampleQuestion": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSampleQuestion"
+                }
+              },
+              "genieagents.GenieAgentSqlExpression": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlExpression"
+                }
+              },
+              "genieagents.GenieAgentSqlFilter": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlFilter"
+                }
+              },
+              "genieagents.GenieAgentSqlFunction": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlFunction"
+                }
+              },
+              "genieagents.GenieAgentSqlMeasure": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlMeasure"
+                }
+              },
+              "genieagents.GenieAgentSqlParameter": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameter"
+                }
+              },
+              "genieagents.GenieAgentTable": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentTable"
+                }
+              },
+              "genieagents.GenieAgentVolume": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentVolume"
                 }
               },
               "jobs.AiClassifyFunctionLabel": {
