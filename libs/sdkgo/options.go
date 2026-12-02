@@ -42,6 +42,8 @@ func Options(cfg *config.Config) ([]client.Option, error) {
 		return nil, err
 	}
 	return append(ConfigOptions(cfg),
+		// Takes the place of ConfigOptions' credentials, so a failed login is a loginError.
+		client.WithCredentials(configCredentials{cfg: cfg, markLoginErrors: true}),
 		client.WithHTTPClient(httpClient),
 		// The classic client bounds each attempt and the retry window but not a whole call, so
 		// sdk-go's call timeout, which would cut a retry window longer than it, is turned off.

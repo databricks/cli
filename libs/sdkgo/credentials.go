@@ -15,6 +15,9 @@ import (
 // already resolved instead of re-reading a profile.
 type configCredentials struct {
 	cfg *config.Config
+
+	// markLoginErrors makes AuthHeaders return a failure to authenticate as a loginError.
+	markLoginErrors bool
 }
 
 // Name reports the resolved auth mechanism (e.g. "pat", "oauth-m2m"), which an
@@ -37,6 +40,9 @@ func (c configCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, e
 		return nil, err
 	}
 	if err := c.cfg.Authenticate(req); err != nil {
+		if c.markLoginErrors {
+			return nil, loginError{err}
+		}
 		return nil, err
 	}
 
@@ -47,4 +53,14 @@ func (c configCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, e
 		}
 	}
 	return headers, nil
+}
+
+// loginError is a failure to authenticate with the CLI's credentials, which both Go SDKs share,
+// so WithLegacyHint returns it as is.
+type loginError struct {
+	error
+}
+
+func (e loginError) Unwrap() error {
+	return e.error
 }

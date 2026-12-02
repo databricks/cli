@@ -54,8 +54,8 @@ const legacyHint = "Set " + EnvVar + "=" + legacySDK + " to use the previous Go 
 
 // WithLegacyHint returns err with a hint to switch back to the legacy SDK when err is an
 // internal error of the modular SDK, such as a response it could not decode. An API error, a
-// failed request and a cancellation come from the server, the network or the caller, so they
-// are returned as is.
+// failed request, a failed login of a client built with Options and a cancellation come from
+// the server, the network, the CLI's credentials or the caller, so they are returned as is.
 func WithLegacyHint(err error) error {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
@@ -64,6 +64,9 @@ func WithLegacyHint(err error) error {
 		return err
 	}
 	if _, ok := errors.AsType[*url.Error](err); ok {
+		return err
+	}
+	if _, ok := errors.AsType[loginError](err); ok {
 		return err
 	}
 	return modularError{err: err}
