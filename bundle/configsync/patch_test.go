@@ -298,6 +298,11 @@ next: value
 			expected: "a: \"x\u2028y\rz\"\nb: \"one\n\n  two\"\nc: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: e\n",
 		},
 		{
+			name:     "plain scalar with CRLF line endings before a block scalar",
+			input:    "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
+			expected: "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
+		},
+		{
 			name:     "tab line before the first content line",
 			input:    "key: |\n  \t\n  line1\nnext: value\n",
 			expected: "key: |\n\n  line1\nnext: value\n",
@@ -384,7 +389,9 @@ resources:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, string(preserveBlankLines([]byte(tt.input))))
+			got, err := preserveBlankLines([]byte(tt.input))
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, string(got))
 		})
 	}
 }
@@ -508,7 +515,9 @@ resources:
         env: dev
         team: data-eng
 `)
-	assert.Equal(t, input, string(restoreBlankLines(preserveBlankLines([]byte(input)))))
+	preserved, err := preserveBlankLines([]byte(input))
+	require.NoError(t, err)
+	assert.Equal(t, input, string(restoreBlankLines(preserved)))
 }
 
 func TestApplyChangeScalarParents(t *testing.T) {
