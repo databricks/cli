@@ -49,6 +49,10 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 		// Hugging Face Trainer.
 		{name: "default report_to with a torch loop on AI v5", version: "databricks_ai_v5", script: startRun + "model = AutoModelForCausalLM.from_pretrained('m')\nmodel.train()\n"},
 		{name: "default report_to with Ray TorchTrainer on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = TorchTrainer(train_loop)\ntrainer.fit()\nmodel.train()\n"},
+		{name: "default report_to with a Trainer subclass on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = WeightedTrainer(model=m, args=args)\n" + "trainer.train()\n", want: true},
+		{name: "default report_to with RewardTrainer on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = RewardTrainer(model=m)\n" + "trainer.train()\n", want: true},
+		{name: "default report_to with Lightning on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = pl.Trainer(max_epochs=1)\nmodel.train()\ntrainer.fit(model)\n"},
+		{name: "default report_to with a Trainer but no transformers import on AI v5", version: "databricks_ai_v5", script: "import os, mlflow\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n"},
 		{name: "default report_to without transformers", version: "databricks_ai_v5", script: "import os, mlflow, xgboost\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\nxgboost.train(params, dtrain)\n"},
 	}
 	for _, tc := range cases {

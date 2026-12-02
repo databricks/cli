@@ -26,14 +26,18 @@ const (
 	trainCallPattern            = `^[^#]*\.train[[:space:]]*\(`
 	reportToPattern             = `^[^#]*report_to[[:space:]]*=`
 	trainerReportsMLflowPattern = `^[^#]*report_to[[:space:]]*=[^#]*(mlflow|["']all["'])`
-	// A Hugging Face Trainer constructed: Trainer(, Seq2SeqTrainer( or an
-	// all-caps prefix such as SFTTrainer(, but not Ray's TorchTrainer(.
-	hfTrainerPattern = `^[^#]*(^|[^[:alnum:]_])([A-Z0-9]*|Seq2Seq)Trainer[[:space:]]*\(`
+	// A Trainer constructed, including subclasses such as SFTTrainer( or a
+	// user's WeightedTrainer(. Together with a transformers or trl import, this
+	// stands for a Hugging Face Trainer, unless the line is one of the other
+	// frameworks' trainers in otherTrainerPattern.
+	trainerPattern         = `^[^#]*[[:alnum:]_]*Trainer[[:space:]]*\(`
+	otherTrainerPattern    = `(^|[^[:alnum:]_])((Torch|XGBoost|LightGBM|TensorFlow)Trainer|(pl|L|lightning|pytorch_lightning)\.Trainer)[[:space:]]*\(`
+	hfTrainerImportPattern = `^[[:space:]]*(from|import)[[:space:]]+(transformers|trl)([^[:alnum:]_]|$)`
 )
 
 var trainerMLflowRes = sync.OnceValue(func() map[string]*regexp.Regexp {
 	res := map[string]*regexp.Regexp{}
-	for _, p := range []string{startRunWithRunIDPattern, mlflowRunIDClearedPattern, trainCallPattern, reportToPattern, trainerReportsMLflowPattern, hfTrainerPattern} {
+	for _, p := range []string{startRunWithRunIDPattern, mlflowRunIDClearedPattern, trainCallPattern, reportToPattern, trainerReportsMLflowPattern, trainerPattern, otherTrainerPattern, hfTrainerImportPattern} {
 		res[p] = regexp.MustCompile(p)
 	}
 	return res
@@ -81,8 +85,24 @@ func trainerMLflowConflict(lines []string, defaultReportsMLflow bool) bool {
 		return true
 	}
 	return defaultReportsMLflow &&
-		firstMatchingLine(lines, res[hfTrainerPattern], 0) >= 0 &&
-		firstMatchingLine(lines, res[reportToPattern], 0) < 0
+		firstMatchingLine(lines, res[reportToPattern], 0) < 0 &&
+		constructsHFTrainer(lines)
+}
+
+// constructsHFTrainer reports whether lines import transformers or trl and
+// construct a Trainer that isn't another framework's, such as Ray's
+// TorchTrainer or Lightning's pl.Trainer.
+func constructsHFTrainer(lines []string) bool {
+	res := trainerMLflowRes()
+	if firstMatchingLine(lines, res[hfTrainerImportPattern], 0) < 0 {
+		return false
+	}
+	for _, line := range lines {
+		if res[trainerPattern].MatchString(line) && !res[otherTrainerPattern].MatchString(line) {
+			return true
+		}
+	}
+	return false
 }
 
 // aiVersionReportsMLflowByDefault reports whether the run's environment is an AI
