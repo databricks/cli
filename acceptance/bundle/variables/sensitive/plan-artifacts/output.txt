@@ -24,3 +24,40 @@ Uploading databricks.yml...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables-artifacts/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== a secret that references the unchanged job
+Building test_artifact...
+
+>>> jq -S .plan | map_values(.action) .databricks/plan-secret.json
+{
+  "resources.jobs.test-job": "skip",
+  "resources.secrets.sec": "create"
+}
+
+>>> [CLI] bundle deploy --plan .databricks/plan-secret.json
+Uploading databricks.yml...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables-artifacts/default/files...
+Created secrets.sec
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+=== a plain deploy creates the same secret
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.test-job
+  delete resources.secrets.sec
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables-artifacts/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Building test_artifact...
+Uploading databricks.yml...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables-artifacts/default/files...
+Created jobs.test-job
+Created secrets.sec
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"sec","value":"ID"}

@@ -266,11 +266,18 @@ func unplannedReference(dependsOn []deployplan.DependsOnEntry, ref string) (stri
 		return "", false
 	}
 	for _, target := range r.References() {
+		// A build output is not a resource the plan depends on. Apply runs the build and resolves it.
+		if isBuildOutput(target) {
+			continue
+		}
 		p, err := dyn.NewPathFromString(target)
 		if err != nil {
 			return target, true
 		}
 		node, _ := config.GetNodeAndType(p)
+		if node == nil {
+			return target, true
+		}
 		nodeKey := node.String()
 		if !slices.ContainsFunc(dependsOn, func(d deployplan.DependsOnEntry) bool { return d.Node == nodeKey }) {
 			return nodeKey, true

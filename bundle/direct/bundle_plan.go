@@ -112,11 +112,17 @@ func (b *DeploymentBundle) restoredTarget(targetResourceKey string) error {
 	}
 	// Build outputs come from the build phase, which deploy --plan skips. Planning resolved them already, so the
 	// value is left for apply, as it is for an internal resource.
-	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-	if targetGroup == "artifacts" || strings.HasPrefix(targetGroup, "internal_") {
+	if isBuildOutput(targetResourceKey) || strings.HasPrefix(config.GetResourceTypeFromKey(targetResourceKey), "internal_") {
 		return errDelayed
 	}
 	return fmt.Errorf("%s is not in the config; run 'bundle plan' again", targetResourceKey)
+}
+
+// isBuildOutput reports whether a reference target is a build output, such as artifacts.<name>.build. It is not a
+// resource, so config.GetResourceTypeFromKey does not parse it.
+func isBuildOutput(target string) bool {
+	p, err := dyn.NewPathFromString(target)
+	return err == nil && len(p) > 0 && p[0].Key() == "artifacts"
 }
 
 // restoreLookup resolves a reference from the state the restore built and the remote states the plan carries.
