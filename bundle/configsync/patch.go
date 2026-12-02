@@ -706,13 +706,19 @@ func flowScalarLines(lines []string) map[int]bool {
 	// go-yaml rejects some whitespace-only lines of block scalars that preserveBlankLines empties, so
 	// the file is parsed with them emptied.
 	normalized := make([]string, len(lines))
+	// go-yaml also breaks lines at a lone CR, NEL, LS and PS, so each of its lines is mapped to the
+	// line it is on here and the column it starts at.
+	var yamlLine, yamlCol []int
 	for i, line := range lines {
-		// go-yaml also breaks lines at these, so its line numbers would not match.
-		if strings.ContainsAny(strings.TrimSuffix(line, "\r"), "\r\u0085\u2028\u2029") {
-			return nil
-		}
 		if strings.TrimRight(line, " \t") != "" {
 			normalized[i] = line
+		}
+		yamlLine, yamlCol = append(yamlLine, i), append(yamlCol, 0)
+		r := []rune(line)
+		for j, c := range r {
+			if c == 0x85 || c == 0x2028 || c == 0x2029 || c == '\r' && j+1 < len(r) {
+				yamlLine, yamlCol = append(yamlLine, i), append(yamlCol, j+1)
+			}
 		}
 	}
 	var doc yaml.Node
@@ -724,7 +730,7 @@ func flowScalarLines(lines []string) map[int]bool {
 		if n.Kind != yaml.ScalarNode || n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || !strings.Contains(n.Value, "\n") {
 			return
 		}
-		start, col := scalarStart(lines, n.Line-1, n.Column-1)
+		start, col := scalarStart(lines, yamlLine[n.Line-1], yamlCol[n.Line-1]+n.Column-1)
 		end := start
 		switch {
 		case n.Style&yaml.DoubleQuotedStyle != 0:

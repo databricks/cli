@@ -293,9 +293,9 @@ next: value
 			expected: "a: |\n\n  line1\nb: \"one\n\n  two\"\n",
 		},
 		{
-			name:     "line separators go-yaml counts as line breaks",
-			input:    "a: \"x\u2028y\"\nb: \"m\\nn\"\nc: |\n  one\n\n  two\n\nd: e\n",
-			expected: "a: \"x\u2028y\"\nb: \"m\\nn\"\nc: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: e\n",
+			name:     "line breaks only go-yaml counts",
+			input:    "a: \"x\u2028y\rz\"\nb: \"one\n\n  two\"\nc: |\n  one\n\n  two\n\nd: e\n",
+			expected: "a: \"x\u2028y\rz\"\nb: \"one\n\n  two\"\nc: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: e\n",
 		},
 		{
 			name:     "tab line before the first content line",
@@ -703,14 +703,46 @@ func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
 		scalar string
 		want   string
 	}{
-		{"double-quoted", "\"first\n\n    last\"", `"first\nlast"`},
-		{"single-quoted", "'first\n\n    last'", "'first\n\n    last'"},
-		{"plain", "first\n\n    last", "|-\n    first\n    last"},
-		{"escapes and whitespace-only lines", "\"a\\n\\\n    \n\n    b # c\"", `"a\n\n\nb # c"`},
-		{"quote escapes and a block indicator", "&d !!str 'it''s\n\n    x: | # y\n    z'", "&d !!str 'it''s\n\n    x: | # y z'"},
-		{"in a flow sequence", "[p\n\n    q, \"r\n\n    s\"]", `["p\nq", "r\ns"]`},
-		{"after properties and a comment with quotes", "&d # it's \"shared\"\n\n    'first\n\n    last'", "&d 'first\n\n    last' # it's \"shared\""},
-		{"plain after properties on an earlier line", "!!str\n\n    first\n\n    last", "!!str |-\n    first\n    last"},
+		{
+			name:   "double-quoted",
+			scalar: "\"first\n\n    last\"",
+			want:   `"first\nlast"`,
+		},
+		{
+			name:   "single-quoted",
+			scalar: "'first\n\n    last'",
+			want:   "'first\n\n    last'",
+		},
+		{
+			name:   "plain",
+			scalar: "first\n\n    last",
+			want:   "|-\n    first\n    last",
+		},
+		{
+			name:   "escapes and whitespace-only lines",
+			scalar: "\"a\\n\\\n    \n\n    b # c\"",
+			want:   `"a\n\n\nb # c"`,
+		},
+		{
+			name:   "quote escapes and a block indicator",
+			scalar: "&d !!str 'it''s\n\n    x: | # y\n    z'",
+			want:   "&d !!str 'it''s\n\n    x: | # y z'",
+		},
+		{
+			name:   "in a flow sequence",
+			scalar: "[p\n\n    q, \"r\n\n    s\"]",
+			want:   `["p\nq", "r\ns"]`,
+		},
+		{
+			name:   "after properties and a comment with quotes",
+			scalar: "&d # it's \"shared\"\n\n    'first\n\n    last'",
+			want:   "&d 'first\n\n    last' # it's \"shared\"",
+		},
+		{
+			name:   "plain after properties on an earlier line",
+			scalar: "!!str\n\n    first\n\n    last",
+			want:   "!!str |-\n    first\n    last",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			content := "job:\n  name: old\n  description: " + tc.scalar + "\n\n  timeout_seconds: 10\n"
@@ -728,6 +760,20 @@ func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
 			assert.Equal(t, out, again)
 		})
 	}
+}
+
+func TestApplyChangeKeepsMultilineFlowScalarsAfterOtherLineBreaks(t *testing.T) {
+	// go-yaml also breaks lines at a lone CR and at LS, which moves the lines it reports.
+	content := "job:\n  name: old\n  note: \"x\u2028y\rz\"\n  description: \"first\n\n    last\"\n"
+	out, err := syncChanges(t, content, FieldChange{
+		WritePath: "job.name",
+		Change:    &ConfigChangeDesc{Operation: OperationReplace, Value: "new"},
+	})
+	require.NoError(t, err)
+
+	var doc map[string]map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(out), &doc))
+	assert.Equal(t, "first\nlast", doc["job"]["description"])
 }
 
 func TestApplyChangeKeepsBlankLinesAfterIndicatorsInComments(t *testing.T) {
