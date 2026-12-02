@@ -21,6 +21,14 @@ update-project update_mask=spec.custom_tags body={"spec":{"custom_tags":[{"key":
 update-project update_mask=spec body={"spec":{"display_name":"factcheck","pg_version":16}}
 {"custom_tags":[{"key":"team","value":"data"}]}
 
+=== project default_endpoint_settings.pg_settings (map)
+update-project update_mask=spec.default_endpoint_settings.pg_settings body={"spec":{"default_endpoint_settings":{"pg_settings":{"statement_timeout":"8000"}}}}
+update-project update_mask=spec.default_endpoint_settings.pg_settings body={"spec":{"default_endpoint_settings":{}}}
+{"pg_settings":{"statement_timeout":"8000"}}
+update-project update_mask=spec.default_endpoint_settings.pg_settings body={"spec":{"default_endpoint_settings":{"pg_settings":{"statement_timeout":"8000"}}}}
+update-project update_mask=spec body={"spec":{"display_name":"factcheck","pg_version":16}}
+{"pg_settings":{"statement_timeout":"8000"}}
+
 === branch is_protected (bool)
 update-branch update_mask=spec.is_protected body={"spec":{"is_protected":true}}
 update-branch update_mask=spec.is_protected body={"spec":{}}
@@ -48,6 +56,14 @@ update-endpoint update_mask=spec body={"spec":{"endpoint_type":"ENDPOINT_TYPE_RE
 update-endpoint update_mask=spec.disabled body={"spec":{"disabled":true}}
 update-endpoint update_mask=spec body={"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_WRITE","disabled":false}}
 {"disabled":false}
+
+=== endpoint settings.pg_settings (map)
+update-endpoint update_mask=spec.settings.pg_settings body={"spec":{"settings":{"pg_settings":{"statement_timeout":"8000"}}}}
+update-endpoint update_mask=spec.settings.pg_settings body={"spec":{"settings":{}}}
+{"settings":{"pg_settings":{"statement_timeout":"8000"}}}
+update-endpoint update_mask=spec.settings.pg_settings body={"spec":{"settings":{"pg_settings":{"statement_timeout":"8000"}}}}
+update-endpoint update_mask=spec body={"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_WRITE"}}
+{"settings":{"pg_settings":{"statement_timeout":"8000"}}}
 
 === role attributes.createdb (bool in a message)
 update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{"createdb":true}}}
