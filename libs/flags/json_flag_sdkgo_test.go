@@ -187,13 +187,15 @@ func TestJsonFlagUnmarshalSDKGoKeepsFields(t *testing.T) {
 
 	cases := []struct {
 		name    string
+		schema  string
 		input   string
-		classic *postgres.Endpoint
-		sdkGo   *postgresv1.Endpoint
+		classic any
+		sdkGo   SDKGoMessage
 		want    string
 	}{
 		{
 			name:    "top-level fields",
+			schema:  endpoint.schema,
 			input:   `{"name": "from-json"}`,
 			classic: &postgres.Endpoint{Name: "from-flag", Parent: "from-flag"},
 			sdkGo:   &postgresv1.Endpoint{Name: new("from-flag"), Parent: new("from-flag")},
@@ -201,13 +203,23 @@ func TestJsonFlagUnmarshalSDKGoKeepsFields(t *testing.T) {
 		},
 		{
 			name:    "nested objects merge",
+			schema:  endpoint.schema,
 			input:   `{"spec": {"disabled": true, "settings": {"pg_settings": {"b": "2"}}}}`,
 			classic: &postgres.Endpoint{Spec: &postgres.EndpointSpec{EndpointType: postgres.EndpointTypeEndpointTypeReadOnly, Settings: &postgres.EndpointSettings{PgSettings: map[string]string{"a": "1"}}}},
 			sdkGo:   &postgresv1.Endpoint{Spec: &postgresv1.EndpointSpec{EndpointType: postgresv1.EndpointType_EndpointTypeReadOnly, Settings: &postgresv1.EndpointSettings{PgSettings: map[string]string{"a": "1"}}}},
 			want:    `{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_ONLY", "disabled": true, "settings": {"pg_settings": {"a": "1", "b": "2"}}}}`,
 		},
 		{
+			name:    "list elements merge by index",
+			schema:  createPolicy.schema,
+			input:   `{"libraries": [{"pypi": {"package": "new"}}, {"jar": "a.jar"}]}`,
+			classic: &compute.CreatePolicy{Libraries: []compute.Library{{Pypi: &compute.PythonPyPiLibrary{Package: "old", Repo: "private"}}}},
+			sdkGo:   &clusterpoliciesv2.CreatePolicyRequest{Libraries: []clusterpoliciesv2.Library{{Lib: &clusterpoliciesv2.Library_Lib_Pypi{Pypi: clusterpoliciesv2.PythonPyPiLibrary{Package: new("old"), Repo: new("private")}}}}},
+			want:    `{"libraries": [{"pypi": {"package": "new", "repo": "private"}}, {"jar": "a.jar"}]}`,
+		},
+		{
 			name:    "null input",
+			schema:  endpoint.schema,
 			input:   `null`,
 			classic: &postgres.Endpoint{Name: "from-flag"},
 			sdkGo:   &postgresv1.Endpoint{Name: new("from-flag")},
@@ -217,7 +229,66 @@ func TestJsonFlagUnmarshalSDKGoKeepsFields(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assertSameDecoding(t, m, endpoint.schema, tc.input, tc.classic, tc.sdkGo, tc.want, nil)
+			assertSameDecoding(t, m, tc.schema, tc.input, tc.classic, tc.sdkGo, tc.want, nil)
+		})
+	}
+}
+
+// TestMergeMessage covers the merge of the types that the classic and sdk-go
+// requests above don't have.
+func TestMergeMessage(t *testing.T) {
+	m := &climod.Mapping{Schemas: map[string]*climod.Schema{
+		"test/v1.Message": {Fields: map[string]*climod.Field{
+			"value":    {Go: "Value", Type: climod.TypeAny},
+			"struct":   {Go: "Struct", Type: climod.TypeObject},
+			"messages": {Go: "Messages", Type: climod.TypeMap, Items: climod.TypeObject, Ref: "test/v1.Inner"},
+		}},
+		"test/v1.Inner": {Fields: map[string]*climod.Field{
+			"a": {Go: "A", Type: climod.TypeString},
+			"b": {Go: "B", Type: climod.TypeString},
+		}},
+	}}
+
+	cases := []struct {
+		name string
+		dst  string
+		src  string
+		want string
+	}{
+		{
+			name: "any replaces",
+			dst:  `{"value": {"old": 1}}`,
+			src:  `{"value": {"new": 2}}`,
+			want: `{"value": {"new": 2}}`,
+		},
+		{
+			name: "struct merges keys",
+			dst:  `{"struct": {"old": {"x": 1}}}`,
+			src:  `{"struct": {"new": 2}}`,
+			want: `{"struct": {"old": {"x": 1}, "new": 2}}`,
+		},
+		{
+			name: "map values replace",
+			dst:  `{"messages": {"k": {"a": "old", "b": "old"}, "other": {"a": "kept"}}}`,
+			src:  `{"messages": {"k": {"a": "new"}}}`,
+			want: `{"messages": {"k": {"a": "new"}, "other": {"a": "kept"}}}`,
+		},
+		{
+			name: "null clears",
+			dst:  `{"struct": {"old": 1}}`,
+			src:  `{"struct": null}`,
+			want: `{"struct": null}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var dst, src any
+			require.NoError(t, json.Unmarshal([]byte(tc.dst), &dst))
+			require.NoError(t, json.Unmarshal([]byte(tc.src), &src))
+			got, err := json.Marshal(mergeMessage(m, "test/v1.Message", dst, src))
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, string(got))
 		})
 	}
 }

@@ -24,9 +24,9 @@ type climodNormalizer struct {
 func (c climodNormalizer) normalizeField(f *climod.Field, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	switch f.Type {
 	case climod.TypeArray:
-		return c.normalizeArray(f, src, path)
+		return c.normalizeArray(f.Items, f.Ref, src, path)
 	case climod.TypeMap:
-		return c.normalizeMap(f, src, path)
+		return c.normalizeMap(f.Items, f.Ref, src, path)
 	default:
 		return c.normalizeValue(f.Type, f.Ref, src, path)
 	}
@@ -38,6 +38,10 @@ func (c climodNormalizer) normalizeValue(typ climod.Type, ref string, src dyn.Va
 	var n normalizeOptions
 	switch typ {
 	case climod.TypeObject:
+		// An object without a schema is a Struct, a map of any JSON values.
+		if ref == "" {
+			return c.normalizeMap(climod.TypeAny, "", src, path)
+		}
 		return c.normalizeObject(ref, src, path)
 	// An enum is a string here, as it is in the classic SDK. The classic SDK's
 	// well-known types are SDK native types, which [Normalize] handles as strings.
@@ -130,8 +134,9 @@ func (c climodNormalizer) normalizeObject(schema string, src dyn.Value, path dyn
 	return dyn.InvalidValue, diags.Append(typeMismatch(dyn.KindMap, src, path))
 }
 
-// normalizeMap follows the classic normalizeMap, with the value type of the field.
-func (c climodNormalizer) normalizeMap(f *climod.Field, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
+// normalizeMap follows the classic normalizeMap, where items and ref give the type
+// of its values.
+func (c climodNormalizer) normalizeMap(items climod.Type, ref string, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	switch src.Kind() {
@@ -142,7 +147,7 @@ func (c climodNormalizer) normalizeMap(f *climod.Field, src dyn.Value, path dyn.
 			pv := pair.Value
 
 			// Normalize the value according to the map element type.
-			nv, err := c.normalizeValue(f.Items, f.Ref, pv, path.Append(dyn.Key(pk.MustString())))
+			nv, err := c.normalizeValue(items, ref, pv, path.Append(dyn.Key(pk.MustString())))
 			if err != nil {
 				diags = diags.Extend(err)
 				// Skip the element if it cannot be normalized.
@@ -171,9 +176,9 @@ func (c climodNormalizer) normalizeMap(f *climod.Field, src dyn.Value, path dyn.
 	return dyn.InvalidValue, diags.Append(typeMismatch(dyn.KindMap, src, path))
 }
 
-// normalizeArray follows the classic normalizeSlice, with the element type of
-// the field.
-func (c climodNormalizer) normalizeArray(f *climod.Field, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
+// normalizeArray follows the classic normalizeSlice, where items and ref give the
+// type of its elements.
+func (c climodNormalizer) normalizeArray(items climod.Type, ref string, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	switch src.Kind() {
@@ -181,7 +186,7 @@ func (c climodNormalizer) normalizeArray(f *climod.Field, src dyn.Value, path dy
 		out := make([]dyn.Value, 0, len(src.MustSequence()))
 		for _, v := range src.MustSequence() {
 			// Normalize the value according to the slice element type.
-			v, err := c.normalizeValue(f.Items, f.Ref, v, path.Append(dyn.Index(len(out))))
+			v, err := c.normalizeValue(items, ref, v, path.Append(dyn.Index(len(out))))
 			if err != nil {
 				diags = diags.Extend(err)
 				// Skip the element if it cannot be normalized.

@@ -47,7 +47,8 @@ type Field struct {
 	Int64   bool `json:"int64,omitempty"`
 	Float32 bool `json:"float32,omitempty"`
 
-	// Ref is the Schemas key of an object, or of the items of an array or map.
+	// Ref is the Schemas key of an object, or of the items of an array or map. An
+	// object without one is a Struct, a map of any JSON values.
 	Ref string `json:"ref,omitempty"`
 
 	// Enum is the Enums key of a string that holds an enum, or of the items of
