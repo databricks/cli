@@ -23,16 +23,19 @@ trace fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 0
 trace jq '{features}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
-title "The service does not serve this workspace: the bind asks, drops the marker, and records nothing"
+title "An explicit false clears the marker and skips the check: this unbind neither asks nor records"
+$CLI bundle deployment bind foo "$job_id" --auto-approve >> LOG.rebind 2>&1
 rm -f "$OUT_REQUESTS"
-trace fault.py "GET /api/2.0/bundle/enrollments:check" 403 0 1 PERMISSION_DENIED
-trace $CLI bundle deployment bind foo "$job_id" --auto-approve
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind foo
 trace jq '{features}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
-title "An explicit setting skips the check: this unbind neither asks nor records"
+title "The service does not serve this workspace: the bind asks, drops the marker, and records nothing"
+# An explicit true on an already unbound resource sets the marker back without binding anything.
+DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deployment unbind foo > LOG.mark 2>&1
 rm -f "$OUT_REQUESTS"
-trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind foo
+trace fault.py "GET /api/2.0/bundle/enrollments:check" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle deployment bind foo "$job_id" --auto-approve
 trace jq '{features}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 

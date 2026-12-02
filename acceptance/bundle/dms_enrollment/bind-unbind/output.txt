@@ -42,7 +42,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> fault.py GET /api/2.0/bundle/enrollments:check 500 0 1000 INTERNAL_ERROR
 
 >>> [CLI] bundle deployment unbind foo
-Warn: Could not check whether this workspace records deployment history, so the state file's setting stands: checking enrollments: Fault injected by test.
+Warn: Could not check whether this workspace records deployment history, so this unbind records it only if the bundle already did: checking enrollments: Fault injected by test.
 
 >>> fault.py GET /api/2.0/bundle/enrollments:check 500 0 0
 
@@ -60,6 +60,17 @@ Warn: Could not check whether this workspace records deployment history, so the 
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations/jobs.foo", "q": {"update_mask": "state,error_message,status"}, "body": {"error_message": "", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
 
+=== An explicit false clears the marker and skips the check: this unbind neither asks nor records
+
+>>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deployment unbind foo
+
+>>> jq {features} .databricks/bundle/default/resources.json
+{
+  "features": null
+}
+
+>>> print_requests.py --dms //api/2.0/bundle --get --oneline
+
 === The service does not serve this workspace: the bind asks, drops the marker, and records nothing
 
 >>> fault.py GET /api/2.0/bundle/enrollments:check 403 0 1 PERMISSION_DENIED
@@ -75,14 +86,3 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> print_requests.py --dms //api/2.0/bundle --get --oneline
 {"method": "GET", "path": "/api/2.0/bundle/enrollments:check", "q": {"features": "record_history_auto"}}
-
-=== An explicit setting skips the check: this unbind neither asks nor records
-
->>> DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle deployment unbind foo
-
->>> jq {features} .databricks/bundle/default/resources.json
-{
-  "features": null
-}
-
->>> print_requests.py --dms //api/2.0/bundle --get --oneline

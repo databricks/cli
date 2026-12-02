@@ -49,7 +49,8 @@ trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databri
 trace print_requests.py --dms //versions
 
 title "An explicit true restores the marker"
-trace $CLI bundle deployment unbind foo
+# Unbound without recording, so the bind below is what brings the marker back.
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind foo
 rm -f "$OUT_REQUESTS"
 trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deployment bind foo "$job_id" --auto-approve
 trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
