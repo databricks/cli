@@ -86,16 +86,18 @@ func provenanceLine(catalog *libskills.Catalog) string {
 		return fmt.Sprintf("Skills come from %s (release %s). The skills may be out of date.", label, catalog.Version)
 	}
 	if catalog.FetchedAt.IsZero() {
-		return fmt.Sprintf("Skills come from %s (release %s). The source could not be refreshed, so the list may be out of date.", label, catalog.Version)
+		return fmt.Sprintf("Skills come from %s (release %s). The source could not be refreshed, so the skills may be out of date.",
+			label, catalog.Version)
 	}
-	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the list may be out of date.",
+	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the skills may be out of date.",
 		label, catalog.Version, catalog.FetchedAt.Format(time.RFC3339))
 }
 
 // renderText returns the text output of `skills list`: the catalog rules, then
-// one line per skill, then a line on how to read a skill. When the whole output
-// is over textBudget, descriptions are cut at a word boundary to the widest
-// width that fits. When even the names do not fit, only the names are printed.
+// one line per skill, then a line on how to read a skill. A skill that needs a
+// newer CLI keeps its line and gets a note after it. When the whole output is
+// over textBudget, descriptions are cut at a word boundary to the widest width
+// that fits. When even the names do not fit, only the names are printed.
 func renderText(rules string, list []libskills.Skill) string {
 	if len(list) == 0 {
 		return withRules(rules) + "No skills found.\n"
@@ -103,10 +105,14 @@ func renderText(rules string, list []libskills.Skill) string {
 	// Every width lays the list out again, so each description is joined into
 	// one line once, here.
 	list = oneLineSkills(list)
+	notes := make([]string, len(list))
+	for i, s := range list {
+		notes[i] = newerCLINote(s)
+	}
 	// A description only makes its line longer, and the search hint is the one
 	// line a wider width can leave out. So when the names do not fit even with
 	// the hint, no width does, and the names-only text is the answer.
-	names := layoutText(rules, list, 0)
+	names := layoutText(rules, list, notes, 0)
 	if len(names)-len(searchHint)-1 > textBudget {
 		return names
 	}
@@ -117,7 +123,7 @@ func renderText(rules string, list []libskills.Skill) string {
 	// No width above maxLen cuts a description, so the widest width to try is
 	// the smaller of maxLen and the budget.
 	top := min(maxLen, textBudget)
-	fits := func(w int) bool { return len(layoutText(rules, list, w)) <= textBudget }
+	fits := func(w int) bool { return len(layoutText(rules, list, notes, w)) <= textBudget }
 	// The length is not monotonic in width: once no description is left out, the
 	// search hint goes away, so a wider width can be shorter. Below the first
 	// width at which no description is left out the hint is always there, and from
@@ -125,10 +131,10 @@ func renderText(rules string, list []libskills.Skill) string {
 	// widest fitting width is searched in the upper part first, then the lower.
 	complete := 1 + sort.Search(top, func(i int) bool { return !dropsAny(list, i+1) })
 	if w := widestFitIn(complete, top, fits); w > 0 {
-		return layoutText(rules, list, w)
+		return layoutText(rules, list, notes, w)
 	}
 	if w := widestFitIn(1, complete-1, fits); w > 0 {
-		return layoutText(rules, list, w)
+		return layoutText(rules, list, notes, w)
 	}
 	return names
 }
@@ -156,33 +162,51 @@ func dropsAny(list []libskills.Skill, width int) bool {
 }
 
 // layoutText lays out the text output with descriptions cut to width. A width
-// of 0 leaves every description out. A skill is listed by its name alone when
-// its description is left out or has no word boundary within width, so one
-// long description does not drop the others. Descriptions must be one line.
+// of 0 leaves every description out. A skill is listed by its name, followed
+// by its newer-CLI note if it has one, when its description is left out or has
+// no word boundary within width, so one long description does not drop the
+// others. Descriptions must be one line.
 // The search hint must stay the only line a wider width can leave out: the
 // width search in renderText relies on it, together with dropsAny.
-func layoutText(rules string, list []libskills.Skill, width int) string {
+func layoutText(rules string, list []libskills.Skill, notes []string, width int) string {
 	var b strings.Builder
 	b.WriteString(withRules(rules))
 	dropped := false
-	for _, s := range list {
+	for i, s := range list {
 		desc := s.Description
 		cut := ""
 		if width > 0 {
 			cut = cutWords(desc, width)
 		}
-		if cut == "" {
+		note := notes[i]
+		switch {
+		case cut == "" && note == "":
 			b.WriteString(s.Name + "\n")
-			dropped = dropped || desc != ""
-		} else {
+		case cut == "":
+			// Keep the colon so the name is the text before it.
+			b.WriteString(s.Name + ": " + note + "\n")
+		case note == "":
 			fmt.Fprintf(&b, "%s: %s\n", s.Name, cut)
+		default:
+			fmt.Fprintf(&b, "%s: %s %s\n", s.Name, cut, note)
 		}
+		dropped = dropped || (cut == "" && desc != "")
 	}
 	if dropped {
 		b.WriteString(searchHint + "\n")
 	}
 	b.WriteString(readHint + "\n")
 	return b.String()
+}
+
+// newerCLINote returns the note that marks a skill which needs a newer CLI than
+// the running one, or "" when this CLI is new enough. The skill stays listed,
+// as `skills read` still serves it with a warning.
+func newerCLINote(s libskills.Skill) string {
+	if !needsNewerCLI(s) {
+		return ""
+	}
+	return fmt.Sprintf("(needs CLI %s or newer)", s.MinCLIVer)
 }
 
 // oneLineSkills returns list with each description joined into one line.
@@ -231,11 +255,12 @@ type listJSON struct {
 }
 
 type listJSONSkill struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Version     string   `json:"version"`
-	Files       []string `json:"files"`
-	Commands    []string `json:"commands"`
+	Name          string   `json:"name"`
+	Description   string   `json:"description"`
+	Version       string   `json:"version"`
+	MinCLIVersion string   `json:"min_cli_version,omitempty"`
+	Files         []string `json:"files"`
+	Commands      []string `json:"commands"`
 }
 
 // nonNilList keeps an absent list as [] in JSON rather than null.
@@ -254,11 +279,12 @@ func newListJSON(catalog *libskills.Catalog, list []libskills.Skill) listJSON {
 	}
 	for _, s := range list {
 		out.Skills = append(out.Skills, listJSONSkill{
-			Name:        s.Name,
-			Description: s.Description,
-			Version:     s.Version,
-			Files:       nonNilList(s.Files),
-			Commands:    nonNilList(s.Commands),
+			Name:          s.Name,
+			Description:   s.Description,
+			Version:       s.Version,
+			MinCLIVersion: s.MinCLIVer,
+			Files:         nonNilList(s.Files),
+			Commands:      nonNilList(s.Commands),
 		})
 	}
 	return out

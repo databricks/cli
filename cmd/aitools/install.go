@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -211,7 +212,10 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
   databricks aitools install --skills databricks-ai-runtime --path ./skills`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
-			ctx := cmd.Context()
+			// install is not wrapped by instrumentCommand, so it sets up the
+			// latest-release memo itself: the skills install and the plugin
+			// records resolve the release separately.
+			ctx := skills.WithLatestReleaseMemo(cmd.Context())
 			jsonMode := installOutputIsJSON(cmd)
 			if jsonMode {
 				// JSON mode emits only the structured result on stdout; silence all

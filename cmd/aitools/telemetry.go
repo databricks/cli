@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -112,6 +113,13 @@ func scopeType(scope string) protos.AitoolsInstallScope {
 // upload only if it has already finished) unless RunE calls
 // waitForTelemetryAuth, once the run gets past its cheap early exits.
 func instrumentCommand(cmd *cobra.Command, command protos.AitoolsCommand) *cobra.Command {
+	runE := cmd.RunE
+	// A command can resolve the skills release once per scope; one lookup of
+	// the latest release serves them all.
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cmd.SetContext(skills.WithLatestReleaseMemo(cmd.Context()))
+		return runE(cmd, args)
+	}
 	cmd.RunE = withCommandFunnel(command, cmd.RunE)
 	return uploadsTelemetry(cmd)
 }

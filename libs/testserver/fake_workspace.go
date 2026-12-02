@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
@@ -216,7 +217,8 @@ type FakeWorkspace struct {
 	dbfs *fakeDbfs
 
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
-	sandboxFiles map[string]*fakeSandboxFs
+	sandboxFiles     map[string]*fakeSandboxFs
+	deletedSandboxes map[string]bool
 
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
@@ -230,6 +232,7 @@ type FakeWorkspace struct {
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
+	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
 	Grants                map[string][]catalog.PrivilegeAssignment
@@ -547,6 +550,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
+		Sandboxes:             map[string]sandbox.Sandbox{},
 		Apps:                  map[string]apps.App{},
 		Catalogs:              map[string]catalog.CatalogInfo{},
 		ExternalLocations:     map[string]catalog.ExternalLocationInfo{},

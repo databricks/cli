@@ -3,9 +3,8 @@
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
--foo: A skill whose name starts with a hyphen.
 demo-skill: A skill for tests.
-future-skill: A skill that needs a newer CLI.
+future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 To read a skill, run: databricks skills read <name>
 
@@ -13,9 +12,8 @@ To read a skill, run: databricks skills read <name>
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
--foo: A skill whose name starts with a hyphen.
 demo-skill: A skill for tests.
-future-skill: A skill that needs a newer CLI.
+future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 preview-skill: An experimental skill for tests.
 To read a skill, run: databricks skills read <name>
@@ -25,17 +23,6 @@ To read a skill, run: databricks skills read <name>
   "source": "[TESTROOT]/cmd/skills/release",
   "release_version": "0.0.1",
   "skills": [
-    {
-      "name": "-foo",
-      "description": "A skill whose name starts with a hyphen.",
-      "version": "0.0.1",
-      "files": [
-        "SKILL.md"
-      ],
-      "commands": [
-        "jobs"
-      ]
-    },
     {
       "name": "demo-skill",
       "description": "A skill for tests.",
@@ -52,6 +39,7 @@ To read a skill, run: databricks skills read <name>
       "name": "future-skill",
       "description": "A skill that needs a newer CLI.",
       "version": "0.0.1",
+      "min_cli_version": "99.0.0",
       "files": [
         "SKILL.md"
       ],
@@ -77,17 +65,6 @@ To read a skill, run: databricks skills read <name>
   "release_version": "0.0.1",
   "skills": [
     {
-      "name": "-foo",
-      "description": "A skill whose name starts with a hyphen.",
-      "version": "0.0.1",
-      "files": [
-        "SKILL.md"
-      ],
-      "commands": [
-        "jobs"
-      ]
-    },
-    {
       "name": "demo-skill",
       "description": "A skill for tests.",
       "version": "0.0.1",
@@ -103,6 +80,7 @@ To read a skill, run: databricks skills read <name>
       "name": "future-skill",
       "description": "A skill that needs a newer CLI.",
       "version": "0.0.1",
+      "min_cli_version": "99.0.0",
       "files": [
         "SKILL.md"
       ],

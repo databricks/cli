@@ -1,1 +1,8 @@
 Error: failed to list sandboxes: the Databricks Sandbox feature is not available in your region. See https://docs.databricks.com/compute/serverless/sandbox
+{
+  "method": "GET",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "page_size": "100"
+  }
+}

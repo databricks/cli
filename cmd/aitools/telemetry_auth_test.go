@@ -345,7 +345,7 @@ func TestUpdateAndUninstallWorkWaitsForTelemetryAuth(t *testing.T) {
 		resetUpdatePluginSeams(t)
 		origRef, origUpdateSkills := updateResolveReleaseFn, updateSkillsFn
 		t.Cleanup(func() { updateResolveReleaseFn, updateSkillsFn = origRef, origUpdateSkills })
-		updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+		updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
 			return installer.Release{Ref: "v0.2.6", Pinned: true}, nil
 		}
 		updateSkillsFn = func(context.Context, installer.ManifestSource, []*agents.Agent, installer.UpdateOptions) (*installer.UpdateResult, error) {
