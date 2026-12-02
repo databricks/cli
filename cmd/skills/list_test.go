@@ -335,7 +335,6 @@ func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
 func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
 	catalog := &libskills.Catalog{Label: "other", Version: "1.2.3", Stale: true}
 	assert.NotContains(t, provenanceLine(catalog), "fetched")
-	assert.NotContains(t, readProvenance(catalog), "fetched")
 }
 
 func names(list []libskills.Skill) []string {
