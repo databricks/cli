@@ -46,6 +46,27 @@ These commands require workspace support for sandbox HTTP/WebSocket port
 forwarding. They do not connect to the legacy Gateway SSH endpoint or register
 keys with its registry.
 
+## Lifecycle output
+
+`sandbox create`, `sandbox status` and `sandbox list` return public Sandbox SDK
+resources with `--json` or `-o json`. List output aggregates all pages into the
+existing collection. Optional SDK data, including timestamps and metadata, is
+retained when provided by the API.
+
+Scripts using the previous JSON schema must migrate:
+
+| Previous field | SDK field |
+| --- | --- |
+| `sandboxId` | `name`, in the form `sandboxes/<id>` |
+| Display label in `name` | `display_name` |
+| String `status` | `status.state`, such as `SANDBOX_STATE_RUNNING` |
+| `idleTimeout` | `spec.compute.inactivity_timeout` |
+
+The synthetic `noAutostop` field is removed; a zero inactivity timeout disables
+auto-stop. Terminal text remains readable: create waits for Running and prints
+the short ID, and list/status keep their text layouts. SSH still accepts IDs,
+cached display labels and the saved default; `ssh-setup` is unchanged.
+
 ## Migrating from gateway key registration
 
 The legacy `databricks sandbox register`, `databricks sandbox ssh-key list`,
