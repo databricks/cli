@@ -105,7 +105,7 @@ func errorCategory(err error) protos.SkillsErrorCategory {
 		return protos.SkillsErrorCategoryFileNotFound
 	case errors.Is(err, fs.ErrPermission):
 		return protos.SkillsErrorCategoryPermissionDenied
-	case errors.Is(err, libskills.ErrNoSource), errors.Is(err, libskills.ErrSourceUnreachable):
+	case errors.Is(err, libskills.ErrSourceUnreachable):
 		return protos.SkillsErrorCategorySourceUnavailable
 	case errors.Is(err, libskills.ErrUnsafeManifestPath), errors.Is(err, libskills.ErrManifestTooLarge), syntax, typed:
 		return protos.SkillsErrorCategoryCatalogInvalid

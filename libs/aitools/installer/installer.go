@@ -67,10 +67,11 @@ var fetchFileFn func(ctx context.Context, ref, repoDir, skillName, filePath stri
 // to exercise cross-device fallback paths without depending on host mounts.
 var renamePathFn = os.Rename
 
-// DisplaySkillsVersion renders a skills ref for humans: a pinned tag drops its
-// leading "v".
+// DisplaySkillsVersion renders a skills ref for humans: a release tag drops its
+// leading "v", and any other ref is shown as given. It is the version the
+// skills commands show too.
 func DisplaySkillsVersion(ref string) string {
-	return strings.TrimPrefix(ref, "v")
+	return skills.ReleaseVersion(ref)
 }
 
 // Release is the skills release a command works with. See skills.Release.
@@ -230,7 +231,7 @@ func installedSkillsRelease(state *InstallState) (ref string, allowFallback bool
 	if state == nil || len(state.Skills) == 0 {
 		return "", true
 	}
-	ref = semver.Canonical("v" + DisplaySkillsVersion(state.Release))
+	ref = semver.Canonical("v" + strings.TrimPrefix(state.Release, "v"))
 	allowFallback = ref != ""
 	// Plugin installs can overwrite state.Release, and selective skill installs
 	// can leave files from a newer release. Keep their provenance in the check.
@@ -239,7 +240,7 @@ func installedSkillsRelease(state *InstallState) (ref string, allowFallback bool
 		if record.Origin == "" {
 			continue
 		}
-		origin := semver.Canonical("v" + DisplaySkillsVersion(record.Origin))
+		origin := semver.Canonical("v" + strings.TrimPrefix(record.Origin, "v"))
 		if origin == "" {
 			allowFallback = false
 		} else {

@@ -3,11 +3,11 @@
 //
 // The catalog and source code is source-neutral. The release lookup in ref.go
 // and the fetch helpers in fetch.go are the only code here that talks to GitHub.
-// Only ref.go and cache.go read DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL;
-// cache.go reads them to keep a pinned source out of the release folder: it
-// stores nothing for one or, in tests, stores it in a folder of its own. They
-// sit in this package for now, next to the installer code that already uses
-// them.
+// resolve.go reads DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL to
+// recognize a pinned source (no bundled fallback, and no cache unless a test
+// asks for one); cache.go hashes them into the folder of a pinned source that a
+// test caches. They sit in this package for now, next to the installer code that
+// already uses them.
 package skills
 
 import (
@@ -67,8 +67,10 @@ type Catalog struct {
 
 	// Version is the release version: the release tag without its leading "v"
 	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
-	// branch or commit is reported as given). A local folder and the
-	// bundled copy have no release tag and report the manifest's version field.
+	// branch or commit is reported as given). The bundled copy reports the tag
+	// its snapshot was built from, when the snapshot records one. A local
+	// folder has no release tag and reports the manifest's version field, which
+	// the cache never stores because a local folder bypasses it.
 	Version string
 
 	// Label says where the catalog came from.
@@ -86,6 +88,10 @@ type Catalog struct {
 	// reads the release it resolved leaves it false. It is not stored, so a
 	// cached catalog never reads back as stale.
 	Stale bool `json:"-"`
+
+	// Reason says in a few words why the live source was not used, for a stale
+	// catalog. Empty otherwise. It is not stored.
+	Reason string `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.
 	Rules string
