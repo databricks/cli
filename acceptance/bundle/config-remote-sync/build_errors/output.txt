@@ -28,7 +28,7 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -11,5 +11,5 @@
+@@ -14,5 +14,5 @@
    jobs:
      my_job:
 -      max_concurrent_runs: 1
@@ -36,15 +36,19 @@ Resource: resources.jobs.my_job
        tasks:
          - task_key: main
 
-=== Sync when a library glob matches no files and a dependency file does not exist
+=== Sync when a library glob matches no files and a prebuilt file is missing
+Warning: lib/helper.whl: no matching files
+  at artifacts.helper.files[0].source
+  in databricks.yml:11:17
+
 Building my_wheel...
 Warning: no files match pattern: dist/my_pkg-*.whl
   at resources.jobs.my_job.tasks[0].libraries[0].whl
-  in databricks.yml:23:15
+  in databricks.yml:26:15
 
 Warning: file doesn't exist ./lib/helper.whl
   at resources.jobs.my_job.environments[0].spec.dependencies[0]
-  in databricks.yml:29:17
+  in databricks.yml:32:17
 
 {
   "status": "success",

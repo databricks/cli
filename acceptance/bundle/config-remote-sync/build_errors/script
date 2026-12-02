@@ -3,6 +3,9 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
+  # Restore the prebuilt file for destroy, which still fails on a missing artifact file.
+  mkdir -p lib
+  touch lib/helper.whl
   trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
@@ -33,7 +36,7 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-title "Sync when a library glob matches no files and a dependency file does not exist"
+title "Sync when a library glob matches no files and a prebuilt file is missing"
 write_build 'mkdir -p dist && touch dist/renamed_pkg-0.2-py3-none-any.whl'
 rm -rf lib dist/my_pkg-0.1-py3-none-any.whl
 $CLI bundle config-remote-sync -o json | jq '{status, changes}'
