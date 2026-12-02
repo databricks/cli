@@ -20,7 +20,7 @@ func LoadYAML(path string, r io.Reader) (dyn.Value, error) {
 	if node == nil {
 		return dyn.NilValue, nil
 	}
-	if dups := findDuplicateKeys(node, nil); len(dups) > 0 {
+	if dups := findDuplicateKeys(node, dyn.EmptyPath, nil); len(dups) > 0 {
 		return dyn.InvalidValue, &LocationError{Loc: dups[0].location(path), Summary: dups[0].summary()}
 	}
 	return newLoader(path).load(node)
@@ -37,7 +37,7 @@ func LoadYAMLWithDiagnostics(path string, r io.Reader) (dyn.Value, diag.Diagnost
 	if node == nil {
 		return dyn.NilValue, nil, nil
 	}
-	diags := duplicateKeyWarnings(path, findDuplicateKeys(node, nil))
+	diags := duplicateKeyWarnings(path, findDuplicateKeys(node, dyn.EmptyPath, nil))
 	v, err := newLoader(path).load(node)
 	return v, diags, err
 }

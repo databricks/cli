@@ -3,6 +3,7 @@
 
 >>> [CLI] bundle deploy
 Warning: duplicate key "name" (first defined at line 4, column 7); the last value is used
+  at resources.jobs.my_job.name
   in resources.yml:5:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
@@ -17,6 +18,7 @@ P   telemetry.yaml_duplicate_keys
 
 >>> [CLI] bundle deploy
 Warning: duplicate key "name" (first defined at line 2, column 3); the last value is used
+  at bundle.name
   in databricks.yml:3:3
 
 YAML requires keys to be unique. A future release will reject duplicate keys.

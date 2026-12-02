@@ -574,7 +574,26 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 	}
 
 	normalized, diags := strictNormalize(config.Root{}, generatedWithLocations)
-	return normalized, diags.Extend(dupDiags)
+	return normalized, diags.Extend(pythonDuplicateKeyWarnings(dupDiags, locations))
+}
+
+// pythonDuplicateKeyWarnings points duplicate key warnings at the Python code
+// that defined the value, instead of the generated output, which is deleted.
+func pythonDuplicateKeyWarnings(diags diag.Diagnostics, locations *pythonLocations) diag.Diagnostics {
+	for i, d := range diags {
+		d.Detail = "Python code wrote the key twice to one mapping, for example as the keys 1 and \"1\" of a dict. A future release will reject duplicate keys."
+		if len(d.Paths) == 1 {
+			if path, ok := dyn.FromStructPath(d.Paths[0]); ok && len(path) > 0 {
+				// The position of the first key is in the generated output too.
+				d.Summary = fmt.Sprintf("duplicate key %q; the last value is used", path[len(path)-1].Key())
+				if loc, ok := findPythonLocation(locations, path); ok {
+					d.Locations = []diag.Location{loc}
+				}
+			}
+		}
+		diags[i] = d
+	}
+	return diags
 }
 
 func strictNormalize(dst any, generated dyn.Value) (dyn.Value, diag.Diagnostics) {

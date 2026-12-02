@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle validate
 Warning: duplicate key "tags" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.tags
   in databricks.yml:10:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.

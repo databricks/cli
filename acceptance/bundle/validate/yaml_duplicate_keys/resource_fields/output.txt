@@ -1,16 +1,19 @@
 
 >>> [CLI] bundle validate
 Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
+  at resources.jobs.j.name
   in databricks.yml:12:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Warning: duplicate key "max_concurrent_runs" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.max_concurrent_runs
   in databricks.yml:13:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Warning: duplicate key "tags" (first defined at line 9, column 7); the last value is used
+  at resources.jobs.j.tags
   in databricks.yml:14:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
@@ -25,16 +28,19 @@ Found 3 warnings
 
 >>> [CLI] bundle validate -o json
 Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
+  at resources.jobs.j.name
   in databricks.yml:12:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Warning: duplicate key "max_concurrent_runs" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.max_concurrent_runs
   in databricks.yml:13:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Warning: duplicate key "tags" (first defined at line 9, column 7); the last value is used
+  at resources.jobs.j.tags
   in databricks.yml:14:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
@@ -50,16 +56,19 @@ YAML requires keys to be unique. A future release will reject duplicate keys.
 
 >>> [CLI] bundle validate --strict
 Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
+  at resources.jobs.j.name
   in databricks.yml:12:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Warning: duplicate key "max_concurrent_runs" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.max_concurrent_runs
   in databricks.yml:13:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.
 
 Warning: duplicate key "tags" (first defined at line 9, column 7); the last value is used
+  at resources.jobs.j.tags
   in databricks.yml:14:7
 
 YAML requires keys to be unique. A future release will reject duplicate keys.

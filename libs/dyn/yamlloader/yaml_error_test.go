@@ -97,3 +97,15 @@ func TestYAMLDuplicateKeyWarningsKeptOnError(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Contains(t, diags[0].Summary, `duplicate key "tags"`)
 }
+
+func TestYAMLDuplicateKeyPaths(t *testing.T) {
+	input := "jobs:\n  - a: 1\n    a: 2\nm:\n  <<: {b: 1, b: 2}\nn:\n  <<: [{c: 1, c: 2}]\n"
+	_, diags, err := yamlloader.LoadYAMLWithDiagnostics("file.yml", bytes.NewBufferString(input))
+	require.NoError(t, err)
+	var paths []string
+	for _, d := range diags {
+		require.Len(t, d.Paths, 1)
+		paths = append(paths, d.Paths[0].String())
+	}
+	assert.Equal(t, []string{"jobs[0].a", "m.b", "n.c"}, paths)
+}

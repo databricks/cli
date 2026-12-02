@@ -308,7 +308,8 @@ resources:
 }
 
 func TestPythonMutator_duplicateKeyInOutput(t *testing.T) {
-	pythonPath := withFakeVEnv(t, ".venv")
+	rootPath := filepath.Join(t.TempDir(), "my_project")
+	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
 	b := loadYaml("databricks.yml", `
 experimental:
   python:
@@ -319,6 +320,7 @@ resources:
   jobs:
     job0:
       name: job_0`)
+	b.BundleRootPath = rootPath
 
 	// json.dump writes the keys 1 and "1" of one Python dict as the same string.
 	ctx := withProcessStub(
@@ -333,7 +335,9 @@ resources:
 		`{
 			"experimental": {"python": {"venv_path": ".venv", "resources": ["resources:load_resources"]}},
 			"resources": {"jobs": {"job0": {"name": "job_0"}, "job1": {"name": "job_1", "tags": {"1": "x", "1": "y"}}}}
-		}`, "", "")
+		}`, "",
+		`{"path": "resources.jobs.job1", "file": "src/job1.py", "line": 3, "column": 5}`,
+	)
 
 	mutator := PythonMutator(PythonMutatorPhaseLoadResources)
 	diags := bundle.Apply(ctx, b, mutator)
@@ -342,6 +346,9 @@ resources:
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.Warning, diags[0].Severity)
 	assert.Equal(t, diag.YAMLDuplicateKey, diags[0].ID)
+	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
+	assert.Equal(t, "resources.jobs.job1.tags.1", diags[0].Paths[0].String())
+	assert.Equal(t, []diag.Location{{File: filepath.Join(rootPath, "src", "job1.py"), Line: 3, Column: 5}}, diags[0].Locations)
 	assert.True(t, b.Telemetry.YAMLDuplicateKeys)
 	assert.Equal(t, map[string]string{"1": "y"}, b.Config.Resources.Jobs["job1"].Tags)
 }
