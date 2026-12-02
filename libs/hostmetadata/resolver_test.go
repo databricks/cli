@@ -229,3 +229,73 @@ func TestNewResolver_OtherFetchError_LogsWarn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for https://example")
 }
+
+func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
+	truncated := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte(`{"workspace_id":`))
+	}
+	internalError := func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+	notFound := func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusNotFound)
+	}
+	tests := []struct {
+		name      string
+		failures  []func(http.ResponseWriter)
+		wantHits  int32
+		wantFound bool
+	}{
+		{
+			name:      "truncated body",
+			failures:  []func(http.ResponseWriter){truncated},
+			wantHits:  2,
+			wantFound: true,
+		},
+		{
+			name:      "500",
+			failures:  []func(http.ResponseWriter){internalError},
+			wantHits:  2,
+			wantFound: true,
+		},
+		{
+			name:     "truncated body twice",
+			failures: []func(http.ResponseWriter){truncated, truncated},
+			wantHits: 2,
+		},
+		{
+			name:     "404 is not retried",
+			failures: []func(http.ResponseWriter){notFound},
+			wantHits: 1,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := int(hits.Add(1))
+				if n <= len(tc.failures) {
+					tc.failures[n-1](w)
+					return
+				}
+				_, _ = w.Write([]byte(`{"workspace_id":"123"}`))
+			}))
+			t.Cleanup(server.Close)
+
+			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+
+			m, err := r(t.Context(), server.URL)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantHits, hits.Load())
+			if tc.wantFound {
+				require.NotNil(t, m)
+				assert.Equal(t, "123", m.WorkspaceID)
+			} else {
+				assert.Nil(t, m)
+			}
+		})
+	}
+}

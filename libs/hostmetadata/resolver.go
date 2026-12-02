@@ -9,6 +9,7 @@ package hostmetadata
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -74,7 +75,7 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 				log.Debugf(ctx, "[hostmetadata] negative cache hit for %s", host)
 				return nil, errNegativeHit
 			}
-			return fetch(ctx, host)
+			return fetchWithRetry(ctx, fetch, host)
 		})
 		if err == nil {
 			return meta, nil
@@ -104,6 +105,26 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		cache.Put(ctx, negative, fp, &negativeSentinel{Error: true})
 		return nil, nil
 	}
+}
+
+// fetchWithRetry calls fetch and, if it fails with a transient error, calls it
+// once more. Without host metadata the CLI loses the workspace_id it gets from
+// the host, which changes the profile it picks, so a single bad response
+// should not cost the metadata for negativeCacheTTL. A timeout is not retried,
+// since the retry would make the user wait as long again.
+func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host string) (*config.HostMetadata, error) {
+	meta, err := fetch(ctx, host)
+	if err == nil || !isTransientHTTPError(err) && !isTruncatedResponse(err) {
+		return meta, err
+	}
+	log.Debugf(ctx, "[hostmetadata] retrying fetch for %s after: %v", host, err)
+	return fetch(ctx, host)
+}
+
+// isTruncatedResponse reports whether the connection closed before the whole
+// response body arrived.
+func isTruncatedResponse(err error) bool {
+	return errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // sdkInactivityTimeoutPrefix starts the error the SDK puts in a url.Error when
