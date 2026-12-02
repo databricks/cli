@@ -116,6 +116,8 @@ type copiedField struct {
 // left out when the config does not set it. A backend default is left out unless the config
 // sets the field, and one the config sets but the remote leaves out keeps the config's value.
 // A map left empty only by dropping fields becomes nil. authored is config as the file writes it.
+// Inside a value the file writes as a reference, nothing is kept: the config's values there are
+// the variable's, which can be secrets.
 func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config any, authored dyn.Value) any {
 	switch r := remote.(type) {
 	case map[string]any:
@@ -133,7 +135,7 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			if !configured && val != nil && f.defaults.IsBackendDefault(child, val) {
 				continue
 			}
-			if s := f.syncValue(child, val, configVal, authored.Get(key)); s != nil || val == nil {
+			if s := f.syncValue(child, val, configVal, authoredChild(authored, authored.Get(key))); s != nil || val == nil {
 				result[key] = s
 			}
 		}
@@ -161,7 +163,7 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 			if pairs[i] >= 0 {
 				configElem = c[pairs[i]]
 			}
-			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, configElem, authored.Index(pairs[i]))
+			result[i] = f.syncValue(structpath.NewIndex(path, i), elem, configElem, authoredChild(authored, authored.Index(pairs[i])))
 		}
 		return result
 	}
@@ -171,8 +173,25 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 // keepConfig keeps configVal, the config's value of key at path, in result, and records
 // authored's value of key, how the file writes it.
 func (f *nestedFieldFilter) keepConfig(result map[string]any, path *structpath.PathNode, key string, configVal any, authored dyn.Value) {
+	if isReference(authored) {
+		return
+	}
 	result[key] = configVal
 	f.copied = append(f.copied, copiedField{parent: result, key: key, path: path, authored: authored.Get(key)})
+}
+
+// authoredChild returns child, a value inside authored, or authored itself when it is a
+// reference, so the values below it are still known to be the variable's.
+func authoredChild(authored, child dyn.Value) dyn.Value {
+	if isReference(authored) {
+		return authored
+	}
+	return child
+}
+
+func isReference(authored dyn.Value) bool {
+	s, ok := authored.AsString()
+	return ok && dynvar.ContainsVariableReference(s)
 }
 
 // asAuthored returns value, a config value, as the file writes it in authored: a kept string is

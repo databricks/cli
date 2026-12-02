@@ -567,6 +567,21 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 				dyn.NewPath(dyn.Index(1), dyn.Key("value")),
 			}},
 		},
+		{
+			name:        "app env the file writes as a reference keeps none of its variable's values",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    env,
+				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "C"}},
+			},
+			authored: dyn.V("${var.env}"),
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
+				map[string]any{"name": "B"},
+				map[string]any{"name": "C"},
+			}},
+		},
 	}
 
 	for _, tt := range tests {
