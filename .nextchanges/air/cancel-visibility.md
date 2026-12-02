@@ -1,1 +1,0 @@
-* `databricks air cancel --all` now lists the runs it matches even with `--yes`, and its help says that `--all` includes runs started from other terminals, scripts and agents, and that runs can be cancelled by ID instead. `air get` now shows a "Cancel reason" for cancelled runs, such as "Run cancelled by user". ([#8233](https://github.com/databricks/cli/pull/8233))
