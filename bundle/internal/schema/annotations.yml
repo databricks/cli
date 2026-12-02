@@ -161,7 +161,7 @@ experimental:
   "$fields":
     "deployment_history":
       "description": |-
-        Whether to record deployment history using the deployment metadata service (DMS), which tracks what changed across deployments.
+        Whether to record deployment history using the deployment metadata service (DMS), which tracks what changed across deployments. When not set, history is recorded if Databricks has enrolled the workspace.
     "immutable_folder":
       "description": |-
         Whether to deploy bundle files and artifacts as a single immutable snapshot. When true, all files are packaged into a content-addressed archive and workspace.file_path and workspace.artifact_path are set to the resulting location.
@@ -193,7 +193,8 @@ experimental:
             Example: ["my_project.resources:load_resources"]
         "venv_path":
           "description": |-
-            VEnvPath is path to the virtual environment.
+            VEnvPath is path to the virtual environment. A relative path is relative
+            to the bundle root.
 
             If enabled, Python code will execute within this environment. If disabled,
             it defaults to using the Python interpreter available in the current shell.
@@ -354,6 +355,9 @@ resources:
             "user_name":
               "description": |-
                 The name of the user granted the permission level.
+        "thumbnail_path":
+          "description": |-
+            The local path of a PNG or JPEG image of at most 250 KB to show as the app's thumbnail in the Apps UI, relative to the defining YAML file. Removing it deletes the thumbnail.
     "catalogs":
       "description": |-
         PLACEHOLDER
@@ -863,6 +867,51 @@ resources:
         "time_window":
           "description": |-
             PLACEHOLDER
+    "genie_agents":
+      "description": |-
+        The Genie agent definitions for the bundle, where each key is the name of the agent.
+      "$fields":
+        "definition":
+          "description": |-
+            The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.
+        "description":
+          "description": |-
+            Description of the Genie Agent. The maximum length is 4,096 characters.
+        "display_name":
+          "description": |-
+            Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.
+        "genie_agent_id":
+          "description": |-
+            Client-specified ID for the agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all zeros. Assigned by the server if omitted. Immutable: changing this field recreates the resource. After bundle destroy or deletion, the agent remains in trash with its ID reserved until permanently removed. Omit this field to let the server assign an ID.
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "name":
+          "x-databricks-field-behaviors_output_only": |-
+            true
+        "parent_path":
+          "description": |-
+            Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.
+        "permissions":
+          "description": |-
+            The permissions to apply to this resource.
+          "markdown_description": |-
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+
+            See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
+          "markdown_examples": |-
+            ```yaml
+            permissions:
+              - level: CAN_VIEW
+                group_name: test-group
+              - level: CAN_MANAGE
+                user_name: someone@example.com
+              - level: CAN_RUN
+                service_principal_name: 123456-abcdef
+            ```
+        "warehouse_id":
+          "description": |-
+            ID of the SQL warehouse used by this Genie Agent.
     "genie_spaces":
       "description": |-
         PLACEHOLDER
@@ -1881,14 +1930,6 @@ resources:
       "markdown_description": |-
         The SQL warehouse definitions for the bundle, where each key is the name of the warehouse. See [\_](/dev-tools/bundles/resources.md#sql_warehouses).
       "$fields":
-        "channel":
-          "$fields":
-            "dbsql_version":
-              "description": |-
-                PLACEHOLDER
-            "name":
-              "description": |-
-                PLACEHOLDER
         "enable_photon":
           "description": |-
             Configures whether the warehouse should use Photon optimized clusters.
@@ -1927,18 +1968,6 @@ resources:
             "user_name":
               "description": |-
                 The name of the user granted the permission level.
-        "tags":
-          "$fields":
-            "custom_tags":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "key":
-                  "description": |-
-                    PLACEHOLDER
-                "value":
-                  "description": |-
-                    PLACEHOLDER
     "synced_database_tables":
       "description": |-
         PLACEHOLDER

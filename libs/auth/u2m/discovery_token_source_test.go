@@ -54,6 +54,11 @@ func TestDeriveHostFromIssuer(t *testing.T) {
 			want:   "http://127.0.0.1:12345",
 		},
 		{
+			name:   "http IPv6 localhost allowed",
+			issuer: "http://[::1]:12345/oidc",
+			want:   "http://[::1]:12345",
+		},
+		{
 			name:    "http non-local host rejected",
 			issuer:  "http://127.0.0.1.attacker.tld/oidc",
 			wantErr: true,

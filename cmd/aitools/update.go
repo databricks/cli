@@ -23,7 +23,7 @@ var updateSkillsFn = func(ctx context.Context, src installer.ManifestSource, ins
 }
 
 var (
-	updateGetSkillsRefFn          = installer.GetSkillsRef
+	updateResolveReleaseFn        = resolveLatestRelease
 	updatePluginsFn               = installer.UpdateInstalledPlugins
 	updateInstallPluginForAgentFn = installer.InstallPluginForAgent
 	updateRecordPluginInstallsFn  = installer.RecordPluginInstalls
@@ -39,6 +39,13 @@ type pluginMigrationCandidate struct {
 type pluginMigrationResult struct {
 	agent  *agents.Agent
 	record installer.PluginRecord
+}
+
+// resolveLatestRelease resolves the skills release that labels the plugin
+// records, against the installed releases, with the fallback release when the
+// latest one cannot be resolved.
+func resolveLatestRelease(ctx context.Context) (installer.Release, error) {
+	return installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
 }
 
 func NewUpdateCmd() *cobra.Command {
@@ -79,7 +86,10 @@ type updateFlags struct {
 	project, global              bool
 	// keepModified is not a flag: auto-install sets it (see
 	// installer.UpdateOptions.KeepModified). It also keeps the raw skills of
-	// agents that have, or could get, the plugin.
+	// agents that have, or could get, the plugin, and refuses a downgrade
+	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
+	// recorded plugins are not updated: the run has to fit installTimeout,
+	// and one plugin update alone can take longer.
 	keepModified bool
 }
 
@@ -116,9 +126,22 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	src := &installer.GitHubManifestSource{}
 	skills := splitAndTrim(f.skills)
 
-	// The plugin version recorded on update tracks the skills release.
-	// Tolerate a resolution error (skip plugin updates, still do skills).
-	ref, _, refErr := updateGetSkillsRefFn(ctx)
+	// The plugin version recorded on update tracks the skills release. When the
+	// latest release cannot be resolved, the plugins still update from the
+	// agent's marketplace and keep the version their records hold. refErr is
+	// set only when no release can be named at all; plugin updates are then
+	// skipped and the skills are still reconciled. The update of auto-install
+	// updates no plugin and migrates none, so it needs no release.
+	var rel installer.Release
+	var refErr error
+	if !f.keepModified {
+		rel, refErr = updateResolveReleaseFn(ctx)
+	}
+	ref := rel.Ref
+	if rel.LookupErr != nil {
+		log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
+		ref = ""
+	}
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -176,8 +199,9 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			firstErr = cmp.Or(firstErr, refErr)
 		}
 
-		// Update plugin agents through their own CLI (check mode skips this).
-		if !f.check && refErr == nil {
+		// Update plugin agents through their own CLI (check mode and
+		// auto-install skip this).
+		if !f.check && !f.keepModified && refErr == nil {
 			pluginUpdates, err := updatePluginsFn(ctx, scope, ref)
 			if err != nil {
 				return err
@@ -219,6 +243,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				Scope:   scope,
 
 				KeepModified: f.keepModified,
+				NoDowngrade:  f.keepModified,
 			}
 			opts.Skills = skills
 
@@ -228,10 +253,18 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				if err != nil {
 					return err
 				}
-				targetAgents = mergeAgents(installed, agents.DetectProjectInstalled(cwd))
+				targetAgents = projectUpdateAgents(installed, cwd, dir, state)
 			}
 
 			fileAgents, manifestPlugins := excludePluginAgents(ctx, scope, targetAgents, state)
+			// The first install of auto-install gives no skill files to an
+			// agent that has the plugin, and records no plugin for it (see
+			// planTools), so an update leaves such an agent out too, unless
+			// the agent already has skill files of ours.
+			fileAgents, keptPlugins, err := excludeUnrecordedPluginAgents(ctx, scope, fileAgents, state)
+			if err != nil {
+				return err
+			}
 			// Raw skills an earlier install gave an agent that now has the
 			// plugin would show every skill twice, so remove them as
 			// install does when it keeps the plugin. Auto-install leaves
@@ -249,8 +282,8 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			// fail the update with "no agents support project-scoped skills".
 			// Without install state the reconcile still runs, for the
 			// "no skills or plugins installed" and legacy-install guidance.
-			if state != nil && len(manifestPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
-				return scope != installer.ScopeProject || a.SupportsProjectScope
+			if state != nil && len(manifestPlugins)+len(keptPlugins) > 0 && !slices.ContainsFunc(fileAgents, func(a *agents.Agent) bool {
+				return scope != installer.ScopeProject || a.SupportsProjectSkills
 			}) {
 				continue
 			}
@@ -370,13 +403,39 @@ func printPluginCheckResults(ctx context.Context, state *installer.InstallState,
 	for _, name := range slices.Sorted(maps.Keys(state.Plugins)) {
 		rec := state.Plugins[name]
 		status := "up to date"
-		if rec.Version == "" {
+		switch {
+		case rec.Version == "":
 			status = "update may be available"
-		} else if rec.Version != latest {
+		case latest == "":
+			status = "latest release unknown"
+		case rec.Version != latest:
 			status = "update available"
 		}
 		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), status))
 	}
+}
+
+// projectUpdateAgents returns the agents a project-scope update reconciles skill
+// files for: the agents detected on the machine and the agents that have
+// databricks skills in the project. A default project install skips a plugin
+// agent whose plugin is user-only (Codex), so its project skill files come only
+// from an explicit --skills-only install. Such an agent is kept only when that
+// install recorded it in state.SkillsOnlyAgents or its project skills dir holds
+// skills the CLI wrote from baseDir; otherwise update would add skill files no
+// install gave it, next to a user-level plugin that already serves every skill.
+// Codex's .agents/skills is shared with other tools, so a databricks skill there
+// is not proof on its own. Agents without project skills (Copilot) stay in the
+// list, so UpdateSkills names them when it skips them.
+func projectUpdateAgents(installed []*agents.Agent, cwd, baseDir string, state *installer.InstallState) []*agents.Agent {
+	return slices.DeleteFunc(mergeAgents(installed, agents.DetectProjectInstalled(cwd)), func(a *agents.Agent) bool {
+		if a.Plugin == nil || a.SupportsProjectPlugin || !a.SupportsProjectSkills {
+			return false
+		}
+		if state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name) {
+			return false
+		}
+		return !installer.HasOwnSkillsIn(a.ProjectSkillsDir(cwd), baseDir, state)
+	})
 }
 
 // mergeAgents concatenates two agent lists, skipping duplicate names.
@@ -398,11 +457,12 @@ func mergeAgents(installed, project []*agents.Agent) []*agents.Agent {
 // excludePluginAgents splits off agents that have the plugin in this scope, so
 // the file-skills reconcile never drops duplicate skill files onto a plugin
 // agent. That is an agent the CLI recorded a plugin install for, or one whose
-// own manifest shows a plugin serving the scope (see manifestPluginActive) while
-// its CLI is missing: install keeps such a plugin, without recording it. With
-// the CLI on PATH, raw skills next to the plugin are the user's choice (install
-// --skills-only), so they are refreshed as before. manifestPlugins lists the
-// agents excluded for their manifest.
+// own records show a plugin serving the scope (see agentRecordsPlugin) while its
+// CLI is missing: install keeps such a plugin, without recording it. With
+// the CLI on PATH, raw skills next to the plugin are the user's choice (an
+// install --skills-only from before it skipped an agent with the plugin, or
+// one run before the plugin was added), so they are refreshed as before.
+// manifestPlugins lists the agents excluded for their own records.
 func excludePluginAgents(ctx context.Context, scope string, installed []*agents.Agent, state *installer.InstallState) (fileAgents, manifestPlugins []*agents.Agent) {
 	fileAgents = make([]*agents.Agent, 0, len(installed))
 	for _, a := range installed {
@@ -411,15 +471,38 @@ func excludePluginAgents(ctx context.Context, scope string, installed []*agents.
 				continue
 			}
 		}
-		if !a.HasBinary(ctx) {
-			if active, err := manifestPluginActive(ctx, a, scope); err == nil && active {
-				manifestPlugins = append(manifestPlugins, a)
-				continue
-			}
+		if !a.HasBinary(ctx) && agentRecordsPlugin(ctx, a, scope) {
+			manifestPlugins = append(manifestPlugins, a)
+			continue
 		}
 		fileAgents = append(fileAgents, a)
 	}
 	return fileAgents, manifestPlugins
+}
+
+// excludeUnrecordedPluginAgents splits off the agents that have the plugin in
+// this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
+// an update writes no skill files next to a plugin. An agent with skill files
+// of ours keeps them up to date, and so does an agent the user put on raw
+// skills (install --skills-only), even when an edited skill means none of its
+// skill files count as ours. kept lists the agents split off.
+func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent, state *installer.InstallState) (rest, kept []*agents.Agent, err error) {
+	rest = make([]*agents.Agent, 0, len(fileAgents))
+	for _, a := range fileAgents {
+		skillsOnly := state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name)
+		if a.Plugin != nil && !skillsOnly && pluginAlreadyInstalledFn(ctx, a, scope) {
+			hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, a, scope)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !hasRawSkills {
+				kept = append(kept, a)
+				continue
+			}
+		}
+		rest = append(rest, a)
+	}
+	return rest, kept, nil
 }
 
 // hasKnownPluginRecord reports whether state records a plugin for an agent this

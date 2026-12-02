@@ -117,6 +117,10 @@ Examples:
 					// changes are restricted to the selected resources.
 					selected, err := configsync.ResolveResourceSelectors(ctx, &deployBundle.StateDB, selectIDs)
 					if err != nil {
+						// Reported as skipped in JSON output, so it must not count as a load failure.
+						if errors.Is(err, configsync.ErrNoMatchingSelector) {
+							stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryNoMatchingSelector
+						}
 						return err
 					}
 					// A selected resource planned as a delete was renamed or removed in the
@@ -144,7 +148,8 @@ Examples:
 				}
 
 				// Loaded once and shared: ResolveChanges uses it to skip changes whose
-				// parent is a variable reference, RestoreVariableReferences to restore refs.
+				// parent is a variable reference and to find fields a mutator cleared,
+				// RestoreVariableReferences to restore refs.
 				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
 
 				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved)

@@ -11,6 +11,26 @@ for terminal SSH sessions as well as for IDE Remote Development: the tunnel runs
 attaches as a single user. Standard access mode (`USER_ISOLATION`), Dedicated-to-a-group, and
 no-isolation clusters all fail with `cluster '<id>' must be a dedicated single-user cluster`.
 
+## Network Requirements
+
+The server is the Linux build of the CLI with the client's version. The client downloads it and
+uploads it to `/Workspace/Users/<me>/.databricks/ssh-tunnel/<version>/` once per version, so the
+machine running `ssh connect` needs to reach one of:
+
+- GitHub (`github.com` and `release-assets.githubusercontent.com`), which serves the CLI release
+  archives, or
+- an HTTPS Python package index that serves the CLI wheels of the `databricks` package:
+  `PIP_INDEX_URL`, else an `index-url = <url>` line in the per-user pip config, else PyPI
+  (`pypi.org` and `files.pythonhosted.org`). The per-user pip config is the first of
+  `~/.config/pip/pip.conf` and `~/.pip/pip.conf` on Linux,
+  `~/Library/Application Support/pip/pip.conf` and those two on macOS, and
+  `%APPDATA%\pip\pip.ini` on Windows. `PIP_CONFIG_FILE`, `XDG_CONFIG_HOME`, `UV_INDEX_URL` and
+  system-wide pip config files are not read. The client falls back to the index when the GitHub
+  download fails, takes a wheel only if it matches the SHA-256 digest the index lists, and sends
+  credentials in the index URL only to the index host.
+
+Development builds are not published, so they need `--releases-dir` (see [Development](#development)).
+
 ## Usage
 A. With local ssh config setup:
 ```shell
@@ -35,6 +55,24 @@ the workspace is the authority on the key. The client reads it from there and pi
 file with `StrictHostKeyChecking yes`. Tunnel host keys therefore never land in
 `~/.ssh/known_hosts`, where a name - unique only within one workspace - would collide with an
 entry left by other compute.
+
+### The keys secret scope
+
+Each session keeps its keys in a secret scope named `<user>-<session>-ssh-tunnel-keys`, where
+the session is the cluster ID or the serverless `--name`. The CLI creates the scope if it is
+missing. It reuses an existing scope only if the scope is Databricks-backed and its ACL is
+exactly one entry, MANAGE for the current user, which is what a scope the CLI creates looks
+like; otherwise `ssh connect` fails. This keeps other principals from reading or replacing the
+keys while the scope is in use: the ACL of an Azure Key Vault-backed scope would not, because
+whoever controls the vault can read and replace the keys regardless of it. The checks do not
+show who created the scope or wrote the keys in it, and the CLI uses the keys an accepted scope
+holds as before.
+
+To recover, delete the scope with `databricks secrets delete-scope <scope>` and connect again
+once no SSH server for the session is running. A running server keeps authorizing the client
+key it read when it started, and the CLI reuses it, so connecting before it shuts down
+(`--shutdown-delay` after its last client disconnects) fails. On serverless you can instead
+connect with a different `--name`.
 
 ### Filesystem access
 
