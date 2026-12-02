@@ -348,7 +348,10 @@ resources:
 	assert.Equal(t, diag.YAMLDuplicateKey, diags[0].ID)
 	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
 	assert.Equal(t, "resources.jobs.job1.tags.1", diags[0].Paths[0].String())
-	assert.Equal(t, []diag.Location{{File: filepath.Join(rootPath, "src", "job1.py"), Line: 3, Column: 5}}, diags[0].Locations)
+	require.Len(t, diags[0].Locations, 1)
+	loc := diags[0].Locations[0]
+	assert.Equal(t, filepath.ToSlash(filepath.Join(rootPath, "src", "job1.py")), filepath.ToSlash(loc.File))
+	assert.Equal(t, []int{3, 5}, []int{loc.Line, loc.Column})
 	assert.True(t, b.Telemetry.YAMLDuplicateKeys)
 	assert.Equal(t, map[string]string{"1": "y"}, b.Config.Resources.Jobs["job1"].Tags)
 }
