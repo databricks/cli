@@ -187,6 +187,7 @@ Developer Tools
   bundle                                 Declarative Automation Bundles let you express data/AI/analytics projects as code.
   feedback                               Send feedback about the Databricks CLI to Databricks
   sandbox                                *Beta* Manage Databricks Sandbox environments
+  ssh                                    Connect to your Databricks compute and workspace via SSH
   sync                                   Synchronize a local directory to a workspace directory
 
 Additional Commands:
@@ -200,7 +201,6 @@ Additional Commands:
   help                                   Help about any command
   labs                                   Manage Databricks Labs installations
   quickstart                             Print an introduction to the Databricks CLI
-  ssh                                    Connect to your Databricks compute and workspace via SSH
   version                                Retrieve information about the current version of this CLI
 
 Flags:

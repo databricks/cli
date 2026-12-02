@@ -1,1 +1,1 @@
-* The `databricks ssh` command group is no longer hidden from `databricks --help`. ([#8298](https://github.com/databricks/cli/pull/8298))
+* `databricks ssh` now appears in `databricks --help`. ([#8298](https://github.com/databricks/cli/pull/8298))
