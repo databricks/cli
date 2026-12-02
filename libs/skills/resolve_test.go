@@ -239,3 +239,27 @@ func TestResolveReadsFilesOfAPinnedRefWithoutV(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, data)
 }
+
+// A ref or base URL the user chose makes the catalog's skill names their own, so a read through Resolve never records
+// one.
+func TestResolveRecordsNoSkillNameForPinnedSource(t *testing.T) {
+	tests := []struct {
+		name, ref, baseURL string
+	}{
+		{name: "non-default ref", ref: "v1.2.0", baseURL: "http://127.0.0.1:1"},
+		{name: "non-default base URL", baseURL: "http://127.0.0.1:1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
+			ctx := env.Set(offlineCtx(t), refEnv, tc.ref)
+			ctx = env.Set(ctx, baseURLEnv, tc.baseURL)
+			ctx, rec := WithRecord(ctx)
+
+			src, err := Resolve(ctx)
+			require.NoError(t, err)
+			_, _ = src.ReadFile(ctx, "alpha", "SKILL.md")
+			assert.Empty(t, rec.SkillName)
+		})
+	}
+}
