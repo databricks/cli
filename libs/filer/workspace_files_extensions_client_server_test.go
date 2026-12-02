@@ -39,7 +39,7 @@ func assertJupyterLanguage(t *testing.T, f filer.Filer, name, language string) {
 }
 
 func entryNames(entries []fs.DirEntry) []string {
-	names := []string{}
+	var names []string
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}

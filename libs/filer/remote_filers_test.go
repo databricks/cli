@@ -72,6 +72,7 @@ var remoteTestFilers = []struct {
 	{"dbfs", newDbfsTestFiler},
 	{"files", newFilesTestFiler},
 	{"workspace files extensions", newWorkspaceFilesExtensionsTestFiler},
+	{"sandbox", newSandboxTestFiler},
 }
 
 func TestRemoteFilersReadWrite(t *testing.T) {
@@ -237,6 +238,13 @@ func TestRemoteFilersRecursiveDelete(t *testing.T) {
 			require.NoError(t, f.Delete(ctx, "dir", filer.DeleteRecursively))
 			_, err = f.ReadDir(ctx, "dir")
 			assert.ErrorIs(t, err, fs.ErrNotExist)
+
+			// The root can't be deleted even when it is empty.
+			assert.ErrorIs(t, f.Delete(ctx, "/"), fs.ErrInvalid)
+			assert.ErrorIs(t, f.Delete(ctx, "/", filer.DeleteRecursively), fs.ErrInvalid)
+			entries, err = f.ReadDir(ctx, ".")
+			require.NoError(t, err)
+			assert.Empty(t, entries)
 		})
 	}
 }
