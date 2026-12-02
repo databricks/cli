@@ -142,26 +142,30 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 }
 
 // ucParents returns the catalogs and schemas that a schema or volume lives in, transitively, e.g. the
-// schema and the catalog of a volume. Their grants are needed to use the object.
+// schema and the catalog of a volume. Their grants are needed to use the object. Each node is visited
+// once, so a schema that refers back to itself, directly or through another schema, does not loop.
 func ucParents(b *bundle.Bundle, node string) ([]string, error) {
-	if !isUCObject(node) {
-		return nil, nil
-	}
-	deps, err := directDependencies(b, node)
-	if err != nil {
-		return nil, err
-	}
 	var parents []string
-	for _, dep := range deps {
-		if !isUCContainer(dep) {
+	visited := map[string]bool{node: true}
+	stack := []string{node}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if !isUCObject(n) {
 			continue
 		}
-		parents = append(parents, dep)
-		more, err := ucParents(b, dep)
+		deps, err := directDependencies(b, n)
 		if err != nil {
 			return nil, err
 		}
-		parents = append(parents, more...)
+		for _, dep := range deps {
+			if !isUCContainer(dep) || visited[dep] {
+				continue
+			}
+			visited[dep] = true
+			parents = append(parents, dep)
+			stack = append(stack, dep)
+		}
 	}
 	return parents, nil
 }
