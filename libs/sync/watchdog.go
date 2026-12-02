@@ -37,8 +37,9 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 			// but we must not report a directory that is still there as deleted.
 			switch {
 			case ctx.Err() != nil:
-				// The sync is being cancelled; the cancellation is reported instead.
-				log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
+				// The sync is being cancelled: fail it, so that RunOnce does not
+				// save a snapshot that records the work it skipped.
+				return err
 			case filer.IsDirectoryNotEmpty(err):
 				// A directory that holds a protected path is expected to stay.
 				if holdsProtectedPath(remoteName, s.ProtectedPaths) {
@@ -113,15 +114,21 @@ func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.
 }
 
 func groupRunParallel(ctx context.Context, paths []string, fn func(context.Context, string) error) error {
-	group, ctx := errgroup.WithContext(ctx)
+	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(MaxRequestsInFlight)
 
 	for _, path := range paths {
-		groupRunSingle(ctx, group, fn, path)
+		groupRunSingle(groupCtx, group, fn, path)
 	}
 
 	// Wait for goroutines to finish and return first non-nil error return if any.
-	return group.Wait()
+	err := group.Wait()
+	if err != nil {
+		return err
+	}
+
+	// groupRunSingle skips the remaining paths once ctx is cancelled.
+	return ctx.Err()
 }
 
 func (s *Sync) applyDiff(ctx context.Context, d diff) error {
