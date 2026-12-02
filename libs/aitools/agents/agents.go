@@ -327,7 +327,7 @@ var Registry = []*Agent{
 	{
 		Name:        NameCodex,
 		DisplayName: "Codex CLI",
-		ConfigDir:   homeSubdir(".codex"),
+		ConfigDir:   codexConfigDir,
 		// Codex reads repository skills from .agents/skills and follows
 		// symlinked skill folders, but its plugin (`codex plugin add`) has no
 		// scope option, so the plugin is user-only.
@@ -372,7 +372,7 @@ var Registry = []*Agent{
 	{
 		Name:                     NameCopilot,
 		DisplayName:              "GitHub Copilot",
-		ConfigDir:                homeSubdir(".copilot"),
+		ConfigDir:                copilotConfigDir,
 		Binary:                   "copilot",
 		Plugin:                   databricksPlugin(),
 		pluginConfigMarketplaces: copilotPluginMarketplaces,
@@ -465,6 +465,26 @@ func claudeConfigDir(ctx context.Context) (string, error) {
 		return dir, nil
 	}
 	return homeSubdir(".claude")(ctx)
+}
+
+// codexConfigDir returns Codex's home, which CODEX_HOME replaces, so skill
+// files are written to the home whose plugin config is read.
+// See https://learn.chatgpt.com/docs/config-file/config-advanced.
+func codexConfigDir(ctx context.Context) (string, error) {
+	if dir := env.Get(ctx, codexHomeEnv); dir != "" {
+		return dir, nil
+	}
+	return homeSubdir(".codex")(ctx)
+}
+
+// copilotConfigDir returns Copilot CLI's config directory, which COPILOT_HOME
+// replaces, so skill files are written to the home whose plugin config is read.
+// See https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference.
+func copilotConfigDir(ctx context.Context) (string, error) {
+	if dir := env.Get(ctx, copilotHomeEnv); dir != "" {
+		return dir, nil
+	}
+	return homeSubdir(".copilot")(ctx)
 }
 
 // piConfigDir returns Pi's agent config directory: PI_CODING_AGENT_DIR when set,
