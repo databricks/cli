@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"testing"
@@ -135,4 +136,25 @@ func TestRetryMessage(t *testing.T) {
 	assert.Equal(t, "retrying after x", retryMessage(errors.New("x")))
 	assert.Equal(t, "retrying after 504 Gateway Timeout", retryMessage(apiErr))
 	assert.Equal(t, "retrying after 504 Gateway Timeout: failed to upload /a/b: boom", retryMessage(fmt.Errorf("failed to upload /a/b: %w", apiErr)))
+}
+
+func TestDeleteMissingAfterRetryIsSuccess(t *testing.T) {
+	errs := []error{errTransient, fs.ErrNotExist}
+	calls := 0
+	err := Delete(testContext(t), isNotExist, func() error {
+		calls++
+		return errs[calls-1]
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+}
+
+func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
+	calls := 0
+	err := Delete(testContext(t), isNotExist, func() error {
+		calls++
+		return fs.ErrNotExist
+	})
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Equal(t, 1, calls)
 }

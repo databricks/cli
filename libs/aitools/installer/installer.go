@@ -158,6 +158,11 @@ type InstallOptions struct {
 	// finishes an earlier one that did not finish sets it: the user may have
 	// edited the skills that install wrote.
 	KeepModified bool
+	// AfterSave, when set, runs after each save of the install state: once
+	// per skill installed, and once at the end. A caller that keeps something
+	// in step with the install state updates it there, so that it still
+	// matches the state when the process is killed before the install returns.
+	AfterSave func()
 }
 
 func fetchSkillFile(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) {
@@ -383,30 +388,84 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
 
-	// Accumulate file provenance for skills we (re)fetch this run. Skipped
-	// (already-installed) skills keep their existing records via the merge below.
-	fileRecords := map[string]FileRecord{}
-	var refetched []string
-	var kept []string
+	// The state is merged into the existing one (loaded above), so skills from
+	// previous installs (e.g., experimental skills from a prior run) are
+	// preserved. Each skill is recorded once it is in place (see
+	// recordInstalledSkill), so an install that stops early, by cancellation or
+	// by an error on a later skill, keeps a record of the skills it finished,
+	// and the next install skips them (see the idempotency check above).
+	if state == nil {
+		state = &InstallState{SchemaVersion: CurrentSchemaVersion}
+	}
+	if state.Skills == nil {
+		state.Skills = make(map[string]string, len(targetSkills))
+	}
+	if state.RepoDirs == nil {
+		state.RepoDirs = make(map[string]string, len(state.Skills)+len(targetSkills))
+	}
+	if state.Files == nil {
+		state.Files = map[string]FileRecord{}
+	}
+	// setInstallInfo records how this install ran. Until the last skill is in,
+	// the release is left as it was: an existing state keeps its release, as the
+	// skills not reached yet are still at it, and a first install records none.
+	// A pinned update compares the release to tell whether it is done (see
+	// UpdateSkills), so a release recorded before every skill is in would make
+	// it skip the skills this install did not reach.
+	setInstallInfo := func(release string) {
+		if release != "" {
+			state.Release = release
+		}
+		state.LastUpdated = time.Now()
+		// IncludeExperimental reflects the last invocation's flag value. The
+		// Skills map may still contain experimental entries from a prior run
+		// with the flag enabled; this field does not retroactively remove them.
+		state.IncludeExperimental = opts.IncludeExperimental
+		state.Scope = scope
+		if opts.SkillsOnly {
+			for _, a := range targetAgents {
+				// Without its CLI on PATH the agent could not have had the
+				// plugin: install suggests --skills-only for that case too, and
+				// update should migrate the agent once the CLI is there.
+				if a.Plugin != nil && a.HasBinary(ctx) && !slices.Contains(state.SkillsOnlyAgents, a.Name) {
+					state.SkillsOnlyAgents = append(state.SkillsOnlyAgents, a.Name)
+				}
+			}
+			slices.Sort(state.SkillsOnlyAgents)
+		}
+	}
+	saveState := func() error {
+		if err := SaveState(baseDir, state); err != nil {
+			return err
+		}
+		if opts.AfterSave != nil {
+			opts.AfterSave()
+		}
+		return nil
+	}
+
 	failures := map[*agents.Agent]*AgentSkillsFailure{}
 
 	for _, name := range skillNames {
 		meta := targetSkills[name]
 
-		var records map[string]FileRecord
 		var failed map[*agents.Agent]error
 		if keepModified[name] {
+			// A kept skill keeps its recorded version and files.
 			log.Warnf(ctx, "Warning: keeping %q at %s: its installed files were modified.", name, state.Skills[name])
 			failed = exposeSkill(ctx, name, agentsWithoutSkill(ctx, name, targetAgents, params), params, useSymlinksFor(params.scope, targetAgents))
-			kept = append(kept, name)
 		} else {
 			sp.Update("Installing " + name + "...")
+			var records map[string]FileRecord
 			records, failed, err = installSkillForAgents(ctx, name, meta, targetAgents, params)
 			if err != nil {
 				return err
 			}
-			maps.Copy(fileRecords, records)
-			refetched = append(refetched, name)
+			recordInstalledSkill(state, name, meta, records)
+			setInstallInfo("")
+			if err := saveState(); err != nil {
+				return err
+			}
 		}
 		for a, agentErr := range failed {
 			f := failures[a]
@@ -418,57 +477,16 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		}
 	}
 
-	// Save state. Merge into existing state (loaded above) so skills from
-	// previous installs (e.g., experimental skills from a prior run) are preserved.
-	if state == nil {
-		state = &InstallState{
-			SchemaVersion: CurrentSchemaVersion,
-			Skills:        make(map[string]string, len(targetSkills)),
-			RepoDirs:      make(map[string]string, len(targetSkills)),
-		}
-	}
-	if state.Skills == nil {
-		state.Skills = make(map[string]string, len(targetSkills))
-	}
-	if state.RepoDirs == nil {
-		state.RepoDirs = make(map[string]string, len(state.Skills)+len(targetSkills))
-	}
-	if state.Files == nil {
-		state.Files = make(map[string]FileRecord, len(fileRecords))
-	}
-	state.Release = ref
-	state.LastUpdated = time.Now()
-	// IncludeExperimental reflects the last invocation's flag value. The Skills
-	// map may still contain experimental entries from a prior run with the flag
-	// enabled; this field does not retroactively remove them.
-	state.IncludeExperimental = opts.IncludeExperimental
-	state.Scope = scope
-	if opts.SkillsOnly {
-		for _, a := range targetAgents {
-			// Without its CLI on PATH the agent could not have had the plugin:
-			// install suggests --skills-only for that case too, and update
-			// should migrate the agent once the CLI is there.
-			if a.Plugin != nil && a.HasBinary(ctx) && !slices.Contains(state.SkillsOnlyAgents, a.Name) {
-				state.SkillsOnlyAgents = append(state.SkillsOnlyAgents, a.Name)
-			}
-		}
-		slices.Sort(state.SkillsOnlyAgents)
-	}
+	// Skills skipped as already installed are recorded at their version.
 	for name, meta := range targetSkills {
-		// A kept skill keeps its recorded version and files.
-		if slices.Contains(kept, name) {
+		if keepModified[name] {
 			continue
 		}
 		state.Skills[name] = meta.Version
 		state.RepoDirs[name] = meta.RepoDir
 	}
-	// Drop stale provenance for refetched skills before recording the fresh set,
-	// so files removed/renamed in a new version don't leave orphaned records.
-	for _, name := range refetched {
-		clearFileRecords(state.Files, name)
-	}
-	maps.Copy(state.Files, fileRecords)
-	if err := SaveState(baseDir, state); err != nil {
+	setInstallInfo(ref)
+	if err := saveState(); err != nil {
 		return err
 	}
 
@@ -501,6 +519,16 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		}
 	}
 	return agentsErr
+}
+
+// recordInstalledSkill records skill name, which was just installed at meta
+// with the files records, in state. Its stale file records are dropped first,
+// so files removed or renamed in a new version don't leave orphaned records.
+func recordInstalledSkill(state *InstallState, name string, meta SkillMeta, records map[string]FileRecord) {
+	state.Skills[name] = meta.Version
+	state.RepoDirs[name] = meta.RepoDir
+	clearFileRecords(state.Files, name)
+	maps.Copy(state.Files, records)
 }
 
 // skillsDir returns the base skills directory for the given scope.

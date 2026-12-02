@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io/fs"
 
-	"github.com/databricks/cli/cmd/aitools"
+	"github.com/databricks/cli/libs/aitools/agents"
+
+	"github.com/databricks/cli/cmd/root"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -19,7 +21,7 @@ func recordRuns(group *cobra.Command) {
 	for _, c := range group.Commands() {
 		command := commandType(c.Name())
 		run := c.RunE
-		var auth *aitools.TelemetryAuth
+		var auth *root.TelemetryAuth
 		c.RunE = func(cmd *cobra.Command, args []string) error {
 			if telemetry.Disabled(cmd.Context()) {
 				return run(cmd, args)
@@ -34,7 +36,7 @@ func recordRuns(group *cobra.Command) {
 			return err
 		}
 		// Wrapped last, so its wrapper runs outside ours and sees WaitAtExit after the run.
-		auth = aitools.WithTelemetryAuth(c)
+		auth = root.WithTelemetryAuth(c)
 	}
 }
 
@@ -59,7 +61,7 @@ func logEvent(cmd *cobra.Command, command protos.SkillsCommand, rec *libskills.R
 	ctx := cmd.Context()
 	event := skillsEvent(command, rec, err)
 	telemetry.Log(ctx, protos.DatabricksCliLog{SkillsCommandEvent: &event})
-	if agent := aitools.CallingAgentType(); agent != protos.AitoolsAgentTypeUnspecified {
+	if agent := agents.CallingAgentType(); agent != protos.AitoolsAgentTypeUnspecified {
 		telemetry.SetCallingAgent(ctx, agent)
 	}
 }

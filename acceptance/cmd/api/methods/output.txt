@@ -15,9 +15,6 @@
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
     ],
-    "Content-Type": [
-      "application/json"
-    ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_get cmd-exec-id/[UUID][0] interactive/none auth/pat"
     ],
@@ -44,9 +41,6 @@
     ],
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
-    ],
-    "Content-Type": [
-      "application/json"
     ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_get cmd-exec-id/[UUID][1] interactive/none auth/pat"
@@ -77,9 +71,6 @@ null
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
     ],
-    "Content-Type": [
-      "application/json"
-    ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_head cmd-exec-id/[UUID][2] interactive/none auth/pat"
     ],
@@ -104,9 +95,6 @@ null
     ],
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
-    ],
-    "Content-Type": [
-      "application/json"
     ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_head cmd-exec-id/[UUID][3] interactive/none auth/pat"
@@ -138,9 +126,6 @@ null
     ],
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
-    ],
-    "Content-Type": [
-      "application/json"
     ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_post cmd-exec-id/[UUID][4] interactive/none auth/pat"
@@ -203,9 +188,6 @@ null
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
     ],
-    "Content-Type": [
-      "application/json"
-    ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_put cmd-exec-id/[UUID][6] interactive/none auth/pat"
     ],
@@ -266,9 +248,6 @@ null
     ],
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
-    ],
-    "Content-Type": [
-      "application/json"
     ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_patch cmd-exec-id/[UUID][8] interactive/none auth/pat"
@@ -331,9 +310,6 @@ null
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
     ],
-    "Content-Type": [
-      "application/json"
-    ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_delete cmd-exec-id/[UUID][10] interactive/none auth/pat"
     ],
@@ -360,9 +336,6 @@ null
     ],
     "Authorization": [
       "Bearer [DATABRICKS_TOKEN]"
-    ],
-    "Content-Type": [
-      "application/json"
     ],
     "User-Agent": [
       "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/api_delete cmd-exec-id/[UUID][11] interactive/none auth/pat"
