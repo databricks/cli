@@ -12,3 +12,6 @@ musterr trace $CLI air ssh -f timeout.yaml
 
 title "ssh arguments are rejected with --ide, which runs no remote command"
 musterr trace $CLI air ssh -f valid.yaml --ide vscode -- echo hello
+
+title "--auto-approve is rejected without --ide, the only path with prompts to answer"
+musterr trace $CLI air ssh -f valid.yaml --auto-approve

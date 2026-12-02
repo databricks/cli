@@ -32,3 +32,8 @@ Error: timeout_minutes cannot be used with air ssh: use --time-limit
 
 >>> [CLI] air ssh -f valid.yaml --ide vscode -- echo hello
 Error: arguments after -- cannot be used with --ide: they are passed to a terminal ssh session
+
+=== --auto-approve is rejected without --ide, the only path with prompts to answer
+
+>>> [CLI] air ssh -f valid.yaml --auto-approve
+Error: --auto-approve can only be used with --ide
