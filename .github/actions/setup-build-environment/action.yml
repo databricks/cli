@@ -82,11 +82,6 @@ runs:
     - name: Install Python versions for tests
       run: go tool -modfile=tools/task/go.mod task install-pythons
       shell: bash
-      env:
-        # Python builds download from GitHub release assets, which return
-        # HTTP 500 for a few minutes at a time. The default 3 retries give up
-        # after ~5s; 10 retries with uv's exponential backoff wait several minutes.
-        UV_HTTP_RETRIES: "10"
 
     - name: Install ruff (Python linter and formatter)
       uses: astral-sh/ruff-action@278981a28ce3188b1e39527901f38254bf3aac89 # v4.1.0
