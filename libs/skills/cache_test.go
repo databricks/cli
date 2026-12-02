@@ -351,3 +351,24 @@ func TestChainSameSchemaVersionGetsOneFolderPerRelease(t *testing.T) {
 	assert.Equal(t, "1.2.0", entries[0].Name())
 	assert.Equal(t, "1.3.0", entries[1].Name())
 }
+
+// With the release-layout value, a source pinned only by a base URL gets the
+// folder and the file caching of a user's cache. A pinned ref does not.
+func TestNewCacheReleaseLayoutForTests(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), pinnedCacheEnv, releaseLayoutCache)
+	plain := NewCache(ctx)
+	require.NotNil(t, plain)
+
+	mirror := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080"))
+	require.NotNil(t, mirror)
+	assert.Equal(t, plain.dir, mirror.dir, "a mirror uses the release folder")
+	require.NoError(t, mirror.writeFile("1.0.0", "alpha", "SKILL.md", []byte("body")))
+	data, ok := mirror.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.True(t, ok)
+	assert.Equal(t, "body", string(data), "files are cached")
+
+	pinnedRef := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"))
+	require.NotNil(t, pinnedRef)
+	assert.NotEqual(t, plain.dir, pinnedRef.dir, "a pinned ref keeps its own folder")
+	assert.True(t, pinnedRef.pinned)
+}

@@ -49,6 +49,13 @@ type Cache struct {
 // pinned source stores nothing.
 const pinnedCacheEnv = "DATABRICKS_SKILLS_TEST_PINNED_CACHE"
 
+// releaseLayoutCache is the value of pinnedCacheEnv that gives a source pinned
+// only by a base URL the layout a user's cache has: the release folder, keyed by
+// release version, with files cached. With the ref unpinned too, a test then
+// covers the lookup of the latest release, the cached files and the read of a
+// file at the served release. A pinned ref keeps its own folder.
+const releaseLayoutCache = "release"
+
 // pinnedDir is the folder, beside the release folder, with one folder in it for
 // each pinned source.
 const pinnedDir = "skills-pinned"
@@ -61,7 +68,9 @@ const pinnedDir = "skills-pinned"
 // files are not a release. A pinned source (a pinned ref or a custom base URL)
 // stores nothing unless pinnedCacheEnv is set; then it stores catalogs in a
 // folder keyed by the source, never in the release folder, which is keyed by
-// release version only. The returned nil Cache stores nothing.
+// release version only. The returned nil Cache stores nothing. Tests that need
+// the layout of a user's cache against a fake server set pinnedCacheEnv to
+// releaseLayoutCache.
 func NewCache(ctx context.Context) *Cache {
 	if !Enabled(ctx) {
 		return nil
@@ -73,7 +82,9 @@ func NewCache(ctx context.Context) *Cache {
 		return nil
 	}
 	pinned := pinnedSource(ctx)
-	if pinned && !envTrue(ctx, pinnedCacheEnv) {
+	testValue := env.Get(ctx, pinnedCacheEnv)
+	releaseLayout := testValue == releaseLayoutCache && env.Get(ctx, refEnv) == ""
+	if pinned && !envTrue(ctx, pinnedCacheEnv) && testValue != releaseLayoutCache {
 		return nil
 	}
 	base, err := cache.BaseDir(ctx)
@@ -82,7 +93,7 @@ func NewCache(ctx context.Context) *Cache {
 		return nil
 	}
 	version := build.GetInfo().GetSanitizedVersion()
-	if pinned {
+	if pinned && !releaseLayout {
 		return &Cache{dir: filepath.Join(base, version, pinnedDir, sourceKey(ctx)), pinned: true}
 	}
 	return &Cache{dir: filepath.Join(base, version, "skills")}
