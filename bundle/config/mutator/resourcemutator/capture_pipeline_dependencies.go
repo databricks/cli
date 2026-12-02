@@ -11,9 +11,11 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type capturePipelineDependencies struct{}
@@ -99,31 +101,9 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 		return nil, fmt.Errorf("parsing %q: %w", node, err)
 	}
 
-	var deps []string
-	if v, err := dyn.GetByPath(b.Config.Value(), path); err == nil {
-		err := dyn.WalkReadOnly(v, func(rel dyn.Path, val dyn.Value) error {
-			full := slices.Concat(path, rel)
-			if src, typ := config.GetNodeAndType(full); typ == "" || src.String() != node {
-				return nil
-			}
-			ref, ok := dynvar.NewRef(val)
-			if !ok {
-				return nil
-			}
-			for _, r := range ref.References() {
-				refPath, err := dyn.NewPathFromString(r)
-				if err != nil {
-					return fmt.Errorf("parsing %q: %w", r, err)
-				}
-				if target, typ := config.GetNodeAndType(refPath); typ != "" {
-					deps = append(deps, target.String())
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
+	deps, err := referencedNodes(b, node, nil)
+	if err != nil {
+		return nil, err
 	}
 
 	if len(path) == 3 {
@@ -138,12 +118,72 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 			}
 		}
 	}
+
 	// The planner gives grants and permissions an edge to their owner, which the references above do
 	// not include. Waiting on the grants means waiting on the owner.
 	if len(path) == 4 && (strings.HasSuffix(node, ".grants") || strings.HasSuffix(node, ".permissions")) {
 		deps = append(deps, path[:3].String())
 	}
 	return deps, nil
+}
+
+// referencedNodes returns the nodes that the fields of the resource at node refer to. A field is only
+// considered when keep returns true for it; nil keeps every field. References from nested grants or
+// permissions are left out, they belong to those nodes.
+func referencedNodes(b *bundle.Bundle, node string, keep func(field *structpath.PathNode) bool) ([]string, error) {
+	path, err := dyn.NewPathFromString(node)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %q: %w", node, err)
+	}
+
+	v, err := dyn.GetByPath(b.Config.Value(), path)
+	if err != nil {
+		return nil, nil
+	}
+
+	var deps []string
+	err = dyn.WalkReadOnly(v, func(rel dyn.Path, val dyn.Value) error {
+		full := slices.Concat(path, rel)
+		if src, typ := config.GetNodeAndType(full); typ == "" || src.String() != node {
+			return nil
+		}
+		ref, ok := dynvar.NewRef(val)
+		if !ok {
+			return nil
+		}
+		if keep != nil {
+			field, err := structpath.ParsePath(rel.String())
+			if err != nil || !keep(field) {
+				return nil
+			}
+		}
+		for _, r := range ref.References() {
+			refPath, err := dyn.NewPathFromString(r)
+			if err != nil {
+				return fmt.Errorf("parsing %q: %w", r, err)
+			}
+			if target, typ := config.GetNodeAndType(refPath); typ != "" {
+				deps = append(deps, target.String())
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return deps, nil
+}
+
+// parentNodes returns the catalogs and schemas that the schema or volume at node refers to in its
+// parent ID fields. Other references, e.g. from a comment, do not make a parent. The fields are the
+// parent_id_fields of the resource's lifecycle config in dresources/configs.
+func parentNodes(b *bundle.Bundle, node string) ([]string, error) {
+	rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(node)).ParentIDFields
+	return referencedNodes(b, node, func(field *structpath.PathNode) bool {
+		return slices.ContainsFunc(rules, func(r dresources.FieldRule) bool {
+			return field.HasPatternPrefix(r.Field)
+		})
+	})
 }
 
 // ucParents returns the catalogs and schemas that a schema or volume lives in, transitively, e.g. the
@@ -159,7 +199,7 @@ func ucParents(b *bundle.Bundle, node string) ([]string, error) {
 		if !isUCObject(n) {
 			continue
 		}
-		deps, err := directDependencies(b, n)
+		deps, err := parentNodes(b, n)
 		if err != nil {
 			return nil, err
 		}
