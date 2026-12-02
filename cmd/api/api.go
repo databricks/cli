@@ -276,12 +276,12 @@ func appendQuery(path, query string) string {
 // otherwise (CSV, XML, an event stream, plain text), except with --output json.
 func renderResponse(ctx context.Context, w io.Writer, outputFormat flags.Output, contentType string, body []byte) error {
 	if len(body) == 0 {
-		if !isJSONContentType(contentType) && !isHTMLContentType(contentType) {
+		if outputFormat != flags.OutputJSON && !isJSONContentType(contentType) && !isHTMLContentType(contentType) {
 			// An empty text body (an empty CSV export) stays empty.
 			return nil
 		}
-		// Empty body (204, HEAD, or an empty 200). Render `null`, as the
-		// decode-into-any path did.
+		// Empty body (204, HEAD, an empty 200, or any empty body with
+		// --output json). Render `null`, as the decode-into-any path did.
 		return cmdio.Render(ctx, nil)
 	}
 	// Unmarshaling into a json.RawMessage validates the body and keeps its
@@ -303,7 +303,8 @@ func renderResponse(ctx context.Context, w io.Writer, outputFormat flags.Output,
 		return fmt.Errorf("failed to unmarshal response body: %w", err)
 	}
 	if outputFormat == flags.OutputJSON {
-		return fmt.Errorf("the response is %s, not JSON; run without --output json to print it", contentType)
+		mediaType, _, _ := mime.ParseMediaType(contentType)
+		return fmt.Errorf("the response is %s, not JSON; run without --output json to print it", mediaType)
 	}
 	_, err = w.Write(body)
 	return err

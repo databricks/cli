@@ -22,6 +22,14 @@ type JsonFlag struct {
 	// parsing for --help and shell completion does not wait for EOF.
 	pendingStdin bool
 	stdinErr     error
+	// stdin is the stream "@-" reads; the root command sets it to the
+	// command's input stream. Nil means os.Stdin.
+	stdin io.Reader
+}
+
+// SetStdin sets the stream that "@-" reads.
+func (j *JsonFlag) SetStdin(r io.Reader) {
+	j.stdin = r
 }
 
 func (j *JsonFlag) String() string {
@@ -64,7 +72,11 @@ func (j *JsonFlag) Set(v string) error {
 func (j *JsonFlag) readStdin() error {
 	if j.pendingStdin {
 		j.pendingStdin = false
-		buf, err := io.ReadAll(os.Stdin)
+		in := j.stdin
+		if in == nil {
+			in = os.Stdin
+		}
+		buf, err := io.ReadAll(in)
 		if err != nil {
 			j.stdinErr = fmt.Errorf("read stdin: %w", err)
 		} else {

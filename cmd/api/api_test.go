@@ -1,9 +1,10 @@
 package api
 
 import (
+	"errors"
 	"net/http"
-	"os"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
@@ -287,18 +288,11 @@ func TestBuildRequest(t *testing.T) {
 
 	// A failed read of --json @- is an error, not a request without a body.
 	t.Run("stdin read error is reported", func(t *testing.T) {
-		r, w, err := os.Pipe()
-		require.NoError(t, err)
-		require.NoError(t, w.Close())
-		require.NoError(t, r.Close())
-		orig := os.Stdin
-		os.Stdin = r
-		t.Cleanup(func() { os.Stdin = orig })
-
 		var p flags.JsonFlag
+		p.SetStdin(iotest.ErrReader(errors.New("boom")))
 		require.NoError(t, p.Set("@-"))
-		_, _, err = buildRequest(http.MethodPost, "/x", &p)
-		assert.ErrorContains(t, err, "read stdin")
+		_, _, err := buildRequest(http.MethodPost, "/x", &p)
+		assert.EqualError(t, err, "read stdin: boom")
 	})
 
 	// Malformed JSON is rejected client-side with the positioned error, on
@@ -323,7 +317,6 @@ func TestEncodeQuery(t *testing.T) {
 		{
 			name: "null sends no parameters",
 			json: `null`,
-			want: "",
 		},
 		{
 			name: "keys sorted, spaces as %20, null fields dropped, zero values kept",
@@ -371,9 +364,8 @@ func TestAppendQuery(t *testing.T) {
 		want  string
 	}{
 		{
-			path:  "/x",
-			query: "",
-			want:  "/x",
+			path: "/x",
+			want: "/x",
 		},
 		{
 			path:  "/x",
@@ -467,9 +459,8 @@ func TestRenderResponse(t *testing.T) {
 			body:        "\r\n<!DOCTYPE html><html></html>",
 		},
 		{
-			name:        "HTML-looking body with no Content-Type",
-			contentType: "",
-			body:        "\n<html></html>",
+			name: "HTML-looking body with no Content-Type",
+			body: "\n<html></html>",
 		},
 		{
 			name:        "non-HTML body with an HTML Content-Type",
@@ -497,11 +488,17 @@ func TestRenderResponse(t *testing.T) {
 		assert.Empty(t, out.String())
 	})
 
-	t.Run("text body with --output json is an error", func(t *testing.T) {
+	t.Run("text body with --output json names the media type", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		err := renderResponse(ctx, out, flags.OutputJSON, "text/csv", []byte("a,b"))
+		err := renderResponse(ctx, out, flags.OutputJSON, "text/csv; charset=utf-8", []byte("a,b"))
 		assert.EqualError(t, err, "the response is text/csv, not JSON; run without --output json to print it")
 		assert.Empty(t, out.String())
+	})
+
+	t.Run("empty text body with --output json renders null", func(t *testing.T) {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		require.NoError(t, renderResponse(ctx, out, flags.OutputJSON, "text/csv", nil))
+		assert.Equal(t, "null\n", out.String())
 	})
 }
 

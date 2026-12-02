@@ -1,9 +1,13 @@
 package flags
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -128,21 +132,25 @@ const jsonData = `
 }
 `
 
-func TestJsonFlagStdin(t *testing.T) {
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	orig := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = orig })
+// countingReader counts reads, to show when "@-" reads its input.
+type countingReader struct {
+	io.Reader
+	reads int
+}
 
-	// Set returns before stdin is written to or closed: reading is deferred
-	// to the first use, so --help and completion don't wait for EOF.
+func (r *countingReader) Read(p []byte) (int, error) {
+	r.reads++
+	return r.Reader.Read(p)
+}
+
+func TestJsonFlagStdin(t *testing.T) {
+	in := &countingReader{Reader: strings.NewReader(`{"foo": "bar"}`)}
 	var body JsonFlag
 	require.NoError(t, body.Set("@-"))
-
-	_, err = w.WriteString(`{"foo": "bar"}`)
-	require.NoError(t, err)
-	require.NoError(t, w.Close())
+	body.SetStdin(in)
+	// Reading is deferred to the first use, so --help and completion don't
+	// wait for EOF.
+	assert.Zero(t, in.reads)
 
 	var request any
 	diags := body.Unmarshal(&request)
@@ -153,36 +161,21 @@ func TestJsonFlagStdin(t *testing.T) {
 }
 
 func TestJsonFlagStdinReplacedByLaterValue(t *testing.T) {
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	_, err = w.WriteString(`{"from": "stdin"}`)
-	require.NoError(t, err)
-	require.NoError(t, w.Close())
-	orig := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = orig })
-
 	var body JsonFlag
+	body.SetStdin(strings.NewReader(`{"from": "stdin"}`))
 	require.NoError(t, body.Set("@-"))
 	require.NoError(t, body.Set(`{"from": "inline"}`))
 	assert.Equal(t, []byte(`{"from": "inline"}`), body.Raw())
 }
 
 func TestJsonFlagStdinReadError(t *testing.T) {
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	require.NoError(t, w.Close())
-	require.NoError(t, r.Close())
-	orig := os.Stdin
-	os.Stdin = r
-	t.Cleanup(func() { os.Stdin = orig })
-
 	var body JsonFlag
+	body.SetStdin(iotest.ErrReader(errors.New("boom")))
 	require.NoError(t, body.Set("@-"))
-	assert.ErrorContains(t, body.Validate(), "read stdin")
+	assert.EqualError(t, body.Validate(), "read stdin: boom")
 	assert.Nil(t, body.Raw())
 	var request any
-	assert.ErrorContains(t, body.Unmarshal(&request).Error(), "read stdin")
+	assert.EqualError(t, body.Unmarshal(&request).Error(), "read stdin: boom")
 }
 
 func TestJsonUnmarshalForRequest(t *testing.T) {
