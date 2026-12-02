@@ -214,6 +214,8 @@ func (b *DeploymentBundle) resolvePlanRefs(ctx context.Context, plan *deployplan
 func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor func(string) (*dresources.Adapter, error)) (map[string]*structvar.StructVar, map[string]bool, []error) {
 	states := make(map[string]*structvar.StructVar)
 	resolve := make(map[string]bool)
+	// failed holds the resources whose restore reported an error, so that a reference to one is not reported again.
+	failed := make(map[string]bool)
 	var errs []error
 	for _, resourceKey := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[resourceKey]
@@ -222,26 +224,30 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		adapter, err := adapterFor(resourceKey)
 		if err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("converting plan entry %s: %w", resourceKey, err))
 			continue
 		}
 		sv, err := entry.NewState.ToStructVar(adapter.StateType())
 		if err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("loading plan entry %s: %w", resourceKey, err))
 			continue
 		}
 		// The references are the plan entry's own map. Resolving them must not change the plan.
 		sv.Refs = maps.Clone(sv.Refs)
 		if err := restoreSensitiveFields(adapter, resourceKey, entry.DependsOn, sv, root); err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, err)
 			continue
 		}
-		states[resourceKey] = sv
 		holds, err := holdsSensitiveRef(adapter, sv)
 		if err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
 			continue
 		}
+		states[resourceKey] = sv
 		if holds {
 			resolve[resourceKey] = true
 		}
@@ -255,6 +261,7 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		adapter, err := adapterFor(resourceKey)
 		if err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("converting plan entry %s: %w", resourceKey, err))
 			continue
 		}
@@ -263,6 +270,7 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		state, err := buildUnchangedState(root, adapter, resourceKey)
 		if err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, err)
 			continue
 		}
@@ -271,6 +279,7 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 		holds, err := holdsSensitiveRef(adapter, state)
 		if err != nil {
+			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
 			continue
 		}
@@ -294,11 +303,13 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 			}
 			adapter, err := adapterFor(target)
 			if err != nil {
+				failed[target] = true
 				errs = append(errs, fmt.Errorf("converting plan entry %s: %w", target, err))
 				continue
 			}
 			state, err := buildUnchangedState(root, adapter, target)
 			if err != nil {
+				failed[target] = true
 				errs = append(errs, err)
 				continue
 			}
@@ -308,6 +319,14 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 			states[target] = state
 			resolve[target] = true
 			queue = append(queue, target)
+		}
+	}
+
+	// A state that refers to a resource whose restore failed is not resolved: that resource's error is reported,
+	// and the reference would otherwise be reported again as a resource that is not in the config.
+	for resourceKey := range resolve {
+		if slices.ContainsFunc(referencedResources(states[resourceKey]), func(target string) bool { return failed[target] }) {
+			delete(resolve, resourceKey)
 		}
 	}
 	return states, resolve, errs
