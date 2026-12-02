@@ -863,6 +863,43 @@ func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the version is not settled")
 }
 
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns auto-install off: no gate lookup, no install.
+func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		disabled []string
+		install  bool
+	}{
+		{name: "unset", install: true},
+		{name: "true", disabled: []string{"DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agentEnv := append([]string{"CLAUDECODE", "1"}, tc.disabled...)
+			home := setupAutoInstallHome(t, "", agentEnv...)
+			lookups := 0
+			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			gateOn = func(context.Context, string) (bool, error) {
+				lookups++
+				return true, nil
+			}
+			ctx := cmdio.MockDiscard(t.Context())
+			ctx = telemetry.WithNewLogger(ctx)
+			runAutoInstallHook(ctx)
+			if tc.install {
+				assert.Equal(t, 1, lookups)
+				assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+				return
+			}
+			assert.Zero(t, lookups)
+			assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
+			assert.Empty(t, telemetry.BufferedEvents(ctx))
+			state, err := autoinstall.Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the seeded state is left as it was")
+		})
+	}
+}
+
 // With DATABRICKS_NOT_AN_AGENT set, a coding agent's run is not an agent's call: auto-install neither asks nor
 // installs, and it does not look the gate up.
 func TestAutoInstallSkipsUnderNotAnAgent(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -177,8 +178,9 @@ func (a loginAnswer) agreed() bool {
 // gateOn and asksMachine allow asking for this version and machine. If gateOn
 // fails, it asks nothing and records nothing. profile is that of AskAtLogin.
 func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
-	// Most logins stop here, before anything is read.
-	if !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
+	// Most logins stop here, before anything is read. The agent features
+	// switch turns the question off like any other nudge.
+	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
 		return loginAnswer{}
 	}
 	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a

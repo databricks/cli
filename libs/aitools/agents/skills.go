@@ -31,12 +31,13 @@ const (
 // plugin installed for another project does not load for the app being
 // created. For Codex and Copilot it is the plugin their own config records
 // (see Agent.DatabricksPluginConfigured), installed for the user and so for
-// every project, or one the CLI install state records, so a plugin later
-// removed with the agent's own CLI still counts until the record is cleared.
+// every project. The CLI install state counts only when that config cannot be
+// read (see Agent.DatabricksTooling).
 // installedPlugins is a parameter because this package cannot import the
 // installer; callers pass installer.InstalledPluginAgents. It is called only
-// once a detected agent has no plugin manifest reader and no plugin in its
-// config. It also reports true when no agent is detected.
+// once a detected agent has no plugin manifest reader, no plugin in its
+// config and a config that cannot be read. It also reports true when no agent
+// is detected.
 func HasDatabricksToolingInstalled(ctx context.Context, installedPlugins func(context.Context) []string) bool {
 	installed := DetectInstalled(ctx)
 	if len(installed) == 0 || hasSharedSkills(ctx) {
@@ -49,14 +50,11 @@ func HasDatabricksToolingInstalled(ctx context.Context, installedPlugins func(co
 	recorded := sync.OnceValue(func() []string { return installedPlugins(ctx) })
 	for _, a := range installed {
 		if a.pluginInstalls == nil {
-			// An unreadable config counts as no plugin, as for the manifest.
-			if configured, _ := a.DatabricksPluginConfigured(ctx); configured {
+			configured, err := a.DatabricksPluginConfigured(ctx)
+			if configured || (err != nil && slices.Contains(recorded(), a.Name)) {
 				continue
 			}
-			if !slices.Contains(recorded(), a.Name) {
-				return false
-			}
-			continue
+			return false
 		}
 		// An unreadable manifest counts as no plugin, as before.
 		if active, _ := a.DatabricksPluginActiveIn(ctx, cwd); !active {

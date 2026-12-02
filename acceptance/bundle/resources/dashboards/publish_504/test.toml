@@ -1,0 +1,13 @@
+Cloud = false
+RecordRequests = true
+EnvMatrix.READPLAN = []
+Env.DATABRICKS_BUNDLE_ENGINE = "direct"
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+# The stale first read of a new dashboard (a 404) would hide it from the plan and destroy that follow
+# each deploy here.
+Env.INJECT_STALE_ON_DIRECT = "0"
+SuppressLines.warn_retry = ""
+
+[[Repls]]
+Old = "[0-9a-f]{32}"
+New = "[DASHBOARD_ID]"

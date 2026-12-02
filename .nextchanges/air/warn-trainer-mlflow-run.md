@@ -1,1 +1,0 @@
-* `databricks air run` now warns when code passes a run ID to `mlflow.start_run()` before training a Hugging Face Trainer that reports to MLflow, which fails the job with "Run ... is already active" when training begins. ([#8234](https://github.com/databricks/cli/pull/8234))
