@@ -287,7 +287,9 @@ may yet be retried.`,
 				// for callers that merge it into stdout.
 				enrichCtx = withQuietEnrichment(ctx)
 			}
-			enrichRunDetails(enrichCtx, w, run, &data, ids, root.OutputType(cmd) == flags.OutputText || includeConfig)
+			// The config is read in every mode so JSON reports the retry limit
+			// that runs/get omits; JSON prints the config only with --include-config.
+			enrichRunDetails(enrichCtx, w, run, &data, ids, true)
 		}
 
 		if root.OutputType(cmd) != flags.OutputText {
