@@ -3,3 +3,14 @@ echo "my job is $job_id"
 trace add_repl.py $job_id JOB_ID
 trace add_repl.py ABCD:EFG MY_TEXT
 trace add_repl.py SECOND MY_TEXT
+
+# A value that starts or ends with a letter or digit is replaced only as a whole alphanumeric
+# run: not inside the commit hash or the longer number.
+short_id=339
+trace add_repl.py $short_id SHORT_ID
+echo "id $short_id, commit 33939489e027, number 3390"
+echo "job_$short_id deploy-$short_id /$short_id/ $short_id,$short_id"
+
+# diff.py applies the same rule in Python. Only commit.txt has the full hash: a substring match
+# would turn it into the text of mangled.txt, and the diff would be empty.
+trace diff.py commit.txt mangled.txt
