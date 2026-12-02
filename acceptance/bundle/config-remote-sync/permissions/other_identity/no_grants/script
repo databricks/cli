@@ -7,7 +7,7 @@ trap cleanup EXIT
 
 title "The service principal deploys a job that declares no permissions"
 trace as-test-sp $CLI bundle deploy
-job_id=$(as-test-sp $CLI bundle summary -o json | jq -r '.resources.jobs.my_job.id')
+job_id=$(read_id.py my_job)
 
 title "Nobody changes the job's ACL: the deployer is its owner\n"
 # The backend makes the creator of a job its owner. The testserver does not record that, so set

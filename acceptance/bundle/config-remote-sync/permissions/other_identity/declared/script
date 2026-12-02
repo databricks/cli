@@ -7,7 +7,7 @@ trap cleanup EXIT
 
 title "The service principal deploys a job that declares permissions"
 trace as-test-sp $CLI bundle deploy
-job_id=$(as-test-sp $CLI bundle summary -o json | jq -r '.resources.jobs.my_job.id')
+job_id=$(read_id.py my_job)
 
 title "The job's ACL after the deploy\n"
 print_acl jobs $job_id
