@@ -70,6 +70,11 @@ not blocked, and leaves the FeatureSpec stale:`
 This action will result in the deletion or recreation of the following FeatureSpecs.
 Feature Serving endpoints and training code that use a deleted FeatureSpec can no longer
 load it, and a recreated one loses the grants the bundle does not declare:`
+
+	// Every change to a secret scope recreates it: the Secrets API has no update.
+	deleteOrRecreateSecretScopeMessage = `
+This action will result in the deletion or recreation of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:`
 )
 
 // DataLossWarning is the warning shown when a non-interactive command is about
@@ -129,4 +134,7 @@ Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the
 
 	deleteFeatureSpecMessage = `This action will result in the deletion of the following FeatureSpecs.
 Feature Serving endpoints and training code that use them can no longer load them:`
+
+	deleteSecretScopeMessage = `This action will result in the deletion of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:`
 )

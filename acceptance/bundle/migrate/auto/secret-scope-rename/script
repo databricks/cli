@@ -14,8 +14,11 @@ title "Rename the secret scope (a provided id field) and plan: the plan migrates
 update_file.py databricks.yml "test-scope-$UNIQUE_NAME" "test-scope-$UNIQUE_NAME-renamed"
 trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle plan
 
-title "Deploy on direct without --auto-approve"
-trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle deploy
+title "Deploy on direct without --auto-approve: recreating the scope loses its secrets, so deploy asks and fails without a prompt"
+musterr trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle deploy
+
+title "Deploy on direct with --auto-approve"
+trace DATABRICKS_BUNDLE_ENGINE=direct $CLI bundle deploy --auto-approve
 
 title "Secret scopes in the workspace after the deploy"
 trace $CLI secrets list-scopes -o json | jq -r '.[].name' | sort

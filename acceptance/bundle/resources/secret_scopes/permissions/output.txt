@@ -35,7 +35,11 @@
 
 >>> [CLI] bundle plan
 
->>> [CLI] bundle deploy -qq
+>>> [CLI] bundle deploy --auto-approve -qq
+
+This action will result in the deletion or recreation of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+  recreate resources.secret_scopes.my_scope
 
 >>> [CLI] secrets list-scopes -o json
 {
@@ -50,6 +54,10 @@
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.secret_scopes.my_scope
+
+This action will result in the deletion of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
   delete resources.secret_scopes.my_scope
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/secret-scope-permissions-[UNIQUE_NAME]/default

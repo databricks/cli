@@ -27,7 +27,7 @@ export SECRET_SCOPE_NAME="test-scope-$UNIQUE_NAME-2"
 envsubst < databricks.yml.tmpl > databricks.yml
 
 trace $CLI bundle plan -o json | nostamp | gron.py --sort-arrays acls > out.plan2.txt
-trace $CLI bundle deploy -qq
+trace $CLI bundle deploy --auto-approve -qq
 
 # Capture API requests for verification. Terraform cleans up ACLs before deleting the scope, but direct does not, hence the difference in requests.
 trace print_requests.py //secrets > out.recreate-requests.txt

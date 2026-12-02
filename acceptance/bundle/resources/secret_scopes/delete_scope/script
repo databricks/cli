@@ -14,5 +14,9 @@ grep -v DELETE < databricks.yml > databricks.yml.tmp && mv databricks.yml.tmp da
 trace $CLI bundle plan &> out.plan.txt
 rm "$OUT_REQUESTS"
 
-trace $CLI bundle deploy -qq
+title "deleting a secret scope loses its secrets, so deploy asks for approval and fails without a prompt"
+musterr trace $CLI bundle deploy
+
+title "with --auto-approve the scope is deleted"
+trace $CLI bundle deploy --auto-approve -qq
 trace print_requests.py '^//api/2.0/bundle' '^//import-file/' '^//workspace/' '^//telemetry-ext' &> out.deploy.requests.txt

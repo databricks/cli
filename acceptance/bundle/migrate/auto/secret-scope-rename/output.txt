@@ -13,16 +13,37 @@ update secret_scopes.foo.permissions
 
 Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 
-=== Deploy on direct without --auto-approve
+=== Deploy on direct without --auto-approve: recreating the scope loses its secrets, so deploy asks and fails without a prompt
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+  recreate resources.secret_scopes.foo
+Warn: Migration not committed, keeping Terraform state
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
+To proceed, use --auto-approve after reviewing the plan above.
+
+Files: 2 uploaded, 0 deleted
+
+=== Deploy on direct with --auto-approve
+
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy --auto-approve
+Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
+Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+  recreate resources.secret_scopes.foo
 Migrated 2 resources to direct deployment engine.
 Recreated secret_scopes.foo
 Updated secret_scopes.foo.permissions
-Files: 2 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
 
 === Secret scopes in the workspace after the deploy
@@ -44,6 +65,10 @@ secret_scopes foo id='test-scope-[UNIQUE_NAME]-renamed' scope='test-scope-[UNIQU
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.secret_scopes.foo
+
+This action will result in the deletion of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
   delete resources.secret_scopes.foo
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default

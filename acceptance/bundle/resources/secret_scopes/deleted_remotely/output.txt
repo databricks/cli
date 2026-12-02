@@ -24,6 +24,10 @@ test-scope
 The following resources will be deleted:
   delete resources.secret_scopes.my_scope
 
+This action will result in the deletion of the following secret scopes.
+All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+  delete resources.secret_scopes.my_scope
+
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Destroy: 1 deleted

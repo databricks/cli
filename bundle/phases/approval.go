@@ -50,6 +50,7 @@ var approvalTable = []approvalEntry{
 	{group: "materialization_sets", deployMessage: deleteOrRecreateMaterializationSetMessage},
 	{group: "features", deployMessage: deleteOrRecreateFeatureMessage, destroyMessage: deleteFeatureMessage},
 	{group: "feature_specs", deployMessage: deleteOrRecreateFeatureSpecMessage, destroyMessage: deleteFeatureSpecMessage},
+	{group: "secret_scopes", deployMessage: deleteOrRecreateSecretScopeMessage, destroyMessage: deleteSecretScopeMessage},
 }
 
 // deployApprovalGroups returns the groups deploy asks for approval on.
