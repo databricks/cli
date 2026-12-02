@@ -53,6 +53,9 @@ hello.txt
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt","is_directory":false,"size":3}
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x","is_directory":true,"size":0}
 
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json
+{"name":"bye.txt","has_last_modified":true}
+
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt -o json
 Error: not a directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt
 

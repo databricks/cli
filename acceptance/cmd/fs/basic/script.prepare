@@ -45,6 +45,7 @@ fs_basic() {
   trace $CLI fs ls $root/a
   trace $CLI fs ls $root -o json | ls_fields
   trace $CLI fs ls $root -o json --absolute | ls_fields
+  trace $CLI fs ls $root -o json | jq -c '.[] | select(.is_directory | not) | {name, has_last_modified: (.last_modified | startswith("0001-") | not)}'
   musterr trace $CLI fs ls $root/a/hello.txt -o json
   musterr trace $CLI fs ls $root/nonexistent -o json
 
