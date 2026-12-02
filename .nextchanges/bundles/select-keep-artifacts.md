@@ -1,1 +1,1 @@
-* Keep the files already in the artifact upload directory on `bundle deploy --select`, so the resources the selection leaves out can still install their libraries; a full deploy still empties it. ([#8294](https://github.com/databricks/cli/pull/8294))
+* Keep the files already in the artifact upload directory on `bundle deploy --select`, so the resources the selection leaves out can still install their libraries; a deploy without `--select` still empties it. ([#8294](https://github.com/databricks/cli/pull/8294))
