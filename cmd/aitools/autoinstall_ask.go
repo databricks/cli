@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/mcp"
@@ -83,24 +84,24 @@ func AskAtLogin(cmd *cobra.Command, profile string) {
 // that the login just saved, as `aitools mcp` uploads with the profile it
 // bound. It runs while the user answers, so the end of the question rarely
 // waits for it. The config never refreshes a token and makes no request until
-// the upload, except a host metadata lookup bounded by telemetryAuthBudget,
+// the upload, except a host metadata lookup bounded by root.TelemetryAuthBudget,
 // which the CLI usually has cached from the login. A profile that does not
 // resolve uploads nothing, and says so only in the debug log. Nothing is
 // resolved when telemetry is disabled.
-func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
+func startLoginUpload(ctx context.Context, profile string) *root.PendingAuth {
 	if telemetry.Disabled(ctx) {
 		return nil
 	}
 	// The login saves the profile to this file, or to ~/.databrickscfg when it
 	// is unset.
 	configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE")
-	budget := telemetryAuthBudget
-	p := &pendingAuth{done: make(chan struct{}), deadline: time.Now().Add(budget)}
+	budget := root.TelemetryAuthBudget
+	p := &root.PendingAuth{Done: make(chan struct{}), Deadline: time.Now().Add(budget)}
 	resolve := boundUploadConfig
 	go func() {
 		// Logged once the resolution counts as finished.
 		defer log.Debugf(ctx, "telemetry: finished resolving profile %s to upload with", profile)
-		defer close(p.done)
+		defer close(p.Done)
 		defer func() {
 			if r := recover(); r != nil {
 				log.Debugf(ctx, "telemetry: resolving profile %s to upload with panicked: %v", profile, r)
@@ -111,7 +112,7 @@ func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
 			log.Debugf(ctx, "telemetry: cannot resolve profile %s to upload with: %s", profile, err)
 			return
 		}
-		p.cfg = cfg
+		p.Cfg = cfg
 	}()
 	return p
 }
@@ -120,20 +121,20 @@ func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
 // startLoginUpload resolved, if it resolved one. With wait set, it waits for
 // an unfinished resolution until its deadline; otherwise only a resolution
 // that has finished counts.
-func (p *pendingAuth) setUpload(ctx context.Context, wait bool) {
+func setUpload(ctx context.Context, p *root.PendingAuth, wait bool) {
 	if p == nil {
 		return
 	}
-	if wait && !p.wait() {
-		log.Debugf(ctx, "telemetry: profile not resolved within %s; not uploading telemetry", telemetryAuthBudget)
+	if wait && !p.Wait() {
+		log.Debugf(ctx, "telemetry: profile not resolved within %s; not uploading telemetry", root.TelemetryAuthBudget)
 		return
 	}
-	if !wait && !p.finished() {
+	if !wait && !p.Finished() {
 		log.Debugf(ctx, "telemetry: profile not resolved yet; not uploading telemetry")
 		return
 	}
-	if p.cfg != nil {
-		telemetry.SetUploadConfig(ctx, p.cfg)
+	if p.Cfg != nil {
+		telemetry.SetUploadConfig(ctx, p.Cfg)
 	}
 }
 
@@ -276,7 +277,7 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	upload := startLoginUpload(ctx, profile)
 	// However the question ends, also by a panic, it is logged with the answer
 	// it got by then, and the run is then set to upload it.
-	defer func() { upload.setUpload(ctx, a.sig == nil) }()
+	defer func() { setUpload(ctx, upload, a.sig == nil) }()
 	defer logLoginAnswer(ctx, &a)
 	actx, cancel := context.WithTimeout(ctx, promptTimeout)
 	defer cancel()
