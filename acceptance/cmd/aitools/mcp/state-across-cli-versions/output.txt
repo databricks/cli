@@ -18,11 +18,13 @@ Error: MCP server genie_one_mcp-logfood was set up for [DATABRICKS_URL], but pro
 
 Exit code: 2
 
-=== A CLI older than v1.28.0 runs aitools uninstall
+=== list shows both servers before the older CLI runs
 
 >>> [CLI] aitools mcp list
 Profile logfood  ([DATABRICKS_URL], config file [TEST_TMP_DIR]/.databrickscfg)
   genie_one_mcp-logfood    system.ai.genie_one_mcp        Claude Code, Cursor
+
+=== A CLI older than v1.28.0 runs aitools uninstall
 
 === list shows the servers as not installed by this CLI
 

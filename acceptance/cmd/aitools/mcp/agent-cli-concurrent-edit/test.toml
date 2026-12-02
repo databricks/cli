@@ -2,4 +2,4 @@ Badness = "aitools mcp add replaces, and remove deletes, a same-name entry that 
 
 # bin/claude is a shell script, which a PATH lookup on Windows does not find.
 GOOS.windows = false
-Ignore = ["home", "concurrent.log", "second-add.txt"]
+Ignore = ["concurrent.log", "second-add.txt"]

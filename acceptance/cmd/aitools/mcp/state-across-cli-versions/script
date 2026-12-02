@@ -32,12 +32,14 @@ trace musterr $CLI aitools mcp serve --profile logfood --service system.ai.genie
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 restore
 
+title "list shows both servers before the older CLI runs"
+trace $CLI aitools mcp list
+
 title "A CLI older than v1.28.0 runs aitools uninstall"
 # The MCP records are a section of the state file that the skills installer also writes. A CLI older than v1.28.0 does
 # not know the section: v1.27.0's aitools uninstall deletes a state file that holds no skills or plugins, and its
 # install, update and uninstall --skills write the file back without the section. No such binary is here, so the script
 # deletes the file, as v1.27.0's uninstall does.
-trace $CLI aitools mcp list
 rm -f $state
 
 title "list shows the servers as not installed by this CLI"
@@ -63,8 +65,9 @@ restore
 
 title "This CLI saves a state file that a newer CLI wrote"
 # Undefined: what a CLI does with a state file whose schema version is newer than its own. This CLI reads it without a
-# version check and writes it back without the sections it does not know, which is how the older CLI above loses the
-# MCP records. The next section added to the file is lost the same way.
+# version check and writes it back without the sections it does not know, as v1.27.0's install, update and uninstall
+# --skills drop the MCP records (the case above deletes the file instead, as v1.27.0's uninstall does). schema_version
+# stays at 4, since this CLI only raises it, so a newer CLI would trust a file that lost a section.
 # Adding the server again writes the record again, so there is a state file for the newer CLI to have written.
 $CLI aitools mcp add --profile logfood --names system.ai.genie_one_mcp --agents claude-code,cursor &> LOG.add-again
 jq '.schema_version = 4 | .future_section = {"records": ["written by a newer CLI"]}' $state > state.tmp
