@@ -199,6 +199,41 @@ func TestAppUpdateMask_ComputeSizeFollowsBody(t *testing.T) {
 	}
 }
 
+func TestAppUpdateMask_UserApiScopes(t *testing.T) {
+	tests := []struct {
+		name       string
+		scopes     []string
+		changes    deployplan.Changes
+		wantScopes bool
+	}{
+		{name: "declared", scopes: []string{"sql"}, wantScopes: true},
+		{name: "undeclared", wantScopes: false},
+		{
+			name:       "undeclared, remote-only scopes skipped",
+			changes:    deployplan.Changes{"user_api_scopes": {Action: deployplan.Skip}},
+			wantScopes: false,
+		},
+		{
+			name:       "removed from config",
+			changes:    deployplan.Changes{"user_api_scopes": {Action: deployplan.Update}},
+			wantScopes: true,
+		},
+		{
+			name:       "unrelated change",
+			changes:    deployplan.Changes{"description": {Action: deployplan.Update}},
+			wantScopes: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := &PlanEntry{Changes: tt.changes}
+			mask := strings.Split(appUpdateMask(&apps.App{UserApiScopes: tt.scopes}, entry), ",")
+			assert.Equal(t, tt.wantScopes, slices.Contains(mask, "user_api_scopes"))
+			assert.Contains(t, mask, "description")
+		})
+	}
+}
+
 // TestAppRequestBody_StripsEmptySourceCodePathFromForceSendFields verifies that an empty
 // SourceCodePath is removed from ForceSendFields even when the plan JSON round-trip has
 // forced it in — reproduces the v1.14.0 regression (#6401) where "source_code_path": ""

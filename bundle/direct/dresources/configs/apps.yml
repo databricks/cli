@@ -15,11 +15,11 @@ backend_defaults:
   # drift detection applies (e.g. detecting out-of-band stop).
   - field: lifecycle
   - field: lifecycle.started
-ignore_remote_changes:
-  # Scopes can be added out-of-band (e.g. "jobs" via account-level custom-app-integration update,
-  # which a bundle cannot declare). Remote-only drift alone does not plan an update.
+  # Scopes can be added out of band (e.g. "jobs" through the account-level custom app
+  # integration API, which a bundle cannot declare). When the config omits the field, the
+  # remote value is not drift. Declared scopes still diff, and a deploy replaces the remote list.
   - field: user_api_scopes
-    reason: managed
+ignore_remote_changes:
   - field: space # This field is not yet supported by Update APIs but exposed in the API spec. TODO: fix when update APIs supports it.
     reason: managed
   # The Apps API returns deployment env vars with their name only: value and value_from are
