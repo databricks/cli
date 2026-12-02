@@ -412,6 +412,39 @@ func TestChainCacheWriteFailureIsIgnored(t *testing.T) {
 	assert.Equal(t, "live body", string(data))
 }
 
+func TestChainReadsLiveWhenCacheHoldsAnAliasedFile(t *testing.T) {
+	// On a case-insensitive filesystem a cached SKILL.md also answers for
+	// skill.md. Seed the cache the way that would leave it, and check the reads
+	// go live.
+	tests := map[string]struct {
+		files []string
+		file  string
+		want  string
+	}{
+		"unportable skill":    {files: []string{"SKILL.md", "skill.md"}, file: "SKILL.md", want: "upper"},
+		"unlisted file":       {files: []string{"SKILL.md"}, file: "SKILL.md.", want: ""},
+		"unlisted case alias": {files: []string{"SKILL.md"}, file: "skill.md", want: ""},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			cat := &Catalog{Version: "1.0.0", Skills: []Skill{{Name: "alpha", Files: tc.files}}}
+			live := &fakeSource{catalog: cat, files: map[string]string{"alpha/SKILL.md": "upper"}}
+			c, _ := newTestChain(t, live, &fakeSource{})
+			_, err := c.Catalog(t.Context())
+			require.NoError(t, err)
+			require.NoError(t, c.cache.writeFile("1.0.0", "alpha", tc.file, []byte("cached alias")))
+
+			data, err := c.ReadFile(t.Context(), "alpha", tc.file)
+			if tc.want == "" {
+				require.ErrorIs(t, err, ErrUnknownFile)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(data))
+		})
+	}
+}
+
 func TestChainRolledBackReleaseIsServedAsLatest(t *testing.T) {
 	// The compatibility data can roll the CLI back to an older release. The
 	// release fetched last is the one to serve, even with a newer one cached.

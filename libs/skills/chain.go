@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -49,7 +50,9 @@ type releasePinner interface {
 // ReadFile reads a file at the release of the catalog the last Catalog call
 // served, or of the catalog it serves itself when Catalog was not called. It
 // serves the cached file when there is one, and otherwise reads the file from
-// that release, never from a newer one, and caches it. A cached catalog older
+// that release, never from a newer one, and caches it. A file the catalog does
+// not list, and the files of a skill that is not portable to every OS, are read
+// live each time and never cached. A cached catalog older
 // than catalogFreshFor is checked against the live source first, so a command
 // that reads a file should call Catalog before. When the live source is
 // unreachable, ReadFile serves the bundled copy, even when it is another release
@@ -220,7 +223,7 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	version := read.cat.Version
 	// A skill that is not portable to every OS is read live each time: on a
 	// case-insensitive filesystem the cache could return another file's bytes.
-	cacheFiles := portableSkill(read.cat, skill)
+	cacheFiles := cacheableFile(read.cat, skill, file)
 	if cacheFiles {
 		if data, ok := c.cache.readFile(version, skill, file); ok {
 			return data, nil
@@ -253,12 +256,15 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	return c.fallBack(ctx, read, skill, file)
 }
 
-// portableSkill reports whether the files of the named skill in cat can be
-// cached: the skill is listed and UnportableSkill finds nothing wrong with it.
-func portableSkill(cat *Catalog, name string) bool {
+// cacheableFile reports whether the file of the named skill in cat may be read
+// from and written to the cache: the catalog lists the file, and UnportableSkill
+// finds nothing wrong with the skill. A file it does not list always goes live,
+// so on a case-insensitive filesystem a request for "skill.md" cannot return
+// the cached bytes of "SKILL.md".
+func cacheableFile(cat *Catalog, name, file string) bool {
 	for _, s := range cat.Skills {
 		if s.Name == name {
-			return UnportableSkill(name, s.Files) == ""
+			return slices.Contains(s.Files, file) && UnportableSkill(name, s.Files) == ""
 		}
 	}
 	return false
