@@ -1,1 +1,0 @@
-* `databricks auth login` now asks about installing Databricks AI tools with a short card that names the coding agents that get them and says how to turn automatic installs off. An empty reply asks only the card's last line again. ([#8242](https://github.com/databricks/cli/pull/8242))

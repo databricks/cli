@@ -49,32 +49,20 @@ func NewVersionCmd() *cobra.Command {
 				return nil
 			}
 
-			// The fallback release is not the latest one, so an unresolved
-			// latest release shows no update line.
-			latestRef := ""
-			rel, err := installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
-			switch {
-			case err != nil:
-				log.Debugf(ctx, "could not resolve skills version: %v", err)
-			case rel.LookupErr != nil:
-				log.Debugf(ctx, "could not resolve the latest skills release: %v", rel.LookupErr)
-			default:
-				latestRef = rel.Ref
-			}
 			cmdio.LogString(ctx, "Databricks skills and plugins:")
 
 			// Always label the scope (global / project) for both skills and
 			// plugins so it is unambiguous where each thing is installed.
 			if globalState != nil {
 				if len(globalState.Skills) > 0 {
-					printVersionLine(ctx, "Skills (global)", globalState, latestRef)
+					printVersionLine(ctx, "Skills (global)", globalState, latestSkillsRef(ctx, installer.ScopeGlobal))
 				}
 				printPluginLines(ctx, globalState, "global")
 			}
 
 			if projectState != nil {
 				if len(projectState.Skills) > 0 {
-					printVersionLine(ctx, "Skills (project)", projectState, latestRef)
+					printVersionLine(ctx, "Skills (project)", projectState, latestSkillsRef(ctx, installer.ScopeProject))
 				}
 				printPluginLines(ctx, projectState, "project")
 			}
@@ -84,6 +72,22 @@ func NewVersionCmd() *cobra.Command {
 	}
 
 	return instrumentCommand(cmd, protos.AitoolsCommandVersion)
+}
+
+// latestSkillsRef returns the release that update would install in scope, or ""
+// when it cannot be resolved. The fallback release is not the latest one, so an
+// unresolved latest release shows no update line.
+func latestSkillsRef(ctx context.Context, scope string) string {
+	rel, err := installer.ResolveInstalledRelease(ctx, scope)
+	switch {
+	case err != nil:
+		log.Debugf(ctx, "could not resolve skills version: %v", err)
+		return ""
+	case rel.LookupErr != nil:
+		log.Debugf(ctx, "could not resolve the latest skills release: %v", rel.LookupErr)
+		return ""
+	}
+	return rel.Ref
 }
 
 // printPluginLines prints one line per plugin recorded in the scope's state,

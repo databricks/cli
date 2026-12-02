@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -508,6 +509,29 @@ func AddDefaultHandlers(server *Server) {
 		return data
 	})
 
+	// Sandbox lifecycle APIs share state across requests and command invocations.
+	server.Handle("POST", "/api/2.0/sandboxes", func(req Request) any {
+		return req.Workspace.SandboxesCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/sandboxes", func(req Request) any {
+		return req.Workspace.SandboxesList(req)
+	})
+	server.Handle("GET", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesGet(req.Vars["sandbox_id"])
+	})
+	server.Handle("PATCH", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesUpdate(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("DELETE", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesDelete(req.Vars["sandbox_id"])
+	})
+	server.Handle("POST", "/api/2.0/sandboxes/{sandbox_id}/start", func(req Request) any {
+		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateRunning)
+	})
+	server.Handle("POST", "/api/2.0/sandboxes/{sandbox_id}/stop", func(req Request) any {
+		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateStopped)
+	})
+
 	// Sandbox file APIs:
 	sandboxFiles := "/api/2.0/sandbox-files/sandboxes/{sandbox_id}"
 	server.Handle("PUT", sandboxFiles+"/content", func(req Request) any {
@@ -752,6 +776,20 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("DELETE", "/api/2.0/genie/spaces/{space_id}", func(req Request) any {
 		return req.Workspace.GenieSpaceTrash(req)
+	})
+
+	// Genie Agents:
+	server.Handle("GET", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentGet(req)
+	})
+	server.Handle("POST", "/api/2.0/genie/agents", func(req Request) any {
+		return req.Workspace.GenieAgentCreate(req)
+	})
+	server.Handle("PATCH", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentDelete(req)
 	})
 
 	// Pipelines:

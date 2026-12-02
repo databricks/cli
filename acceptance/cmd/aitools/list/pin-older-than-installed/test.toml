@@ -15,3 +15,10 @@ name: test-skill
 [[Repls]]
 Old = 'Last updated: \d{4}-\d{2}-\d{2}'
 New = 'Last updated: [DATE]'
+
+[[Server]]
+Pattern = "GET /v0.5.0/skills/test-skill/SKILL.md"
+Response.Body = '''---
+name: test-skill
+---
+'''

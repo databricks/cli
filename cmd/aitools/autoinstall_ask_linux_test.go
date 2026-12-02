@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -64,7 +63,7 @@ func TestAskAtLoginIgnoresAYesTypedBeforeTheQuestion(t *testing.T) {
 	typedAheadWindow = 300 * time.Millisecond
 	controller, terminal := openPseudoTerminal(t)
 	var stderr lockedBuffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, terminal, cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(terminal, io.Discard, &stderr))
 
 	_, err := controller.WriteString("y\n")
 	require.NoError(t, err)
@@ -108,7 +107,7 @@ func TestAskAtLoginIgnoresAYesTypedWithoutEnterBeforeTheQuestion(t *testing.T) {
 	typedAheadWindow = 300 * time.Millisecond
 	controller, terminal := openPseudoTerminal(t)
 	var stderr lockedBuffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, terminal, cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(terminal, io.Discard, &stderr))
 
 	_, err := controller.WriteString("y")
 	require.NoError(t, err)
