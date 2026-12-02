@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -56,20 +55,9 @@ const FetchConcurrency = 8
 var HTTPClient = sync.OnceValue(func() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConnsPerHost = FetchConcurrency * 2
-	// A call whose context asks for a connect timeout (the skills chain does)
-	// gives up on a connection that does not open in time.
-	dial := t.DialContext
-	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if d, ok := connectTimeout(ctx); ok {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, d)
-			defer cancel()
-		}
-		return dial(ctx, network, addr)
-	}
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: t,
+		Transport: answerTransport{base: t},
 	}
 })
 

@@ -26,4 +26,8 @@ trace python3 $TESTDIR/timed.py 3 $CLI skills list
 
 title "With no cache and a server that never answers, the command stops waiting within the budget and names the cause"
 export DATABRICKS_CACHE_DIR=$PWD/empty-cache
+# A development build has no bundled skills, so nothing stands in for the live
+# release and the budget is the long one; a release build gets 1.5 s from its
+# bundled copy.
+export DATABRICKS_SKILLS_LIVE_TIMEOUT=1500ms
 musterr trace python3 $TESTDIR/timed.py 3 $CLI skills list

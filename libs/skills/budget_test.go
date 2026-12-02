@@ -2,6 +2,10 @@ package skills
 
 import (
 	"context"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -13,13 +17,10 @@ import (
 // hangSource never answers until the caller's context ends.
 type hangSource struct {
 	calls int
-	// connect is the connect timeout the last call's context asked for.
-	connect time.Duration
 }
 
 func (h *hangSource) Catalog(ctx context.Context) (*Catalog, error) {
 	h.calls++
-	h.connect, _ = connectTimeout(ctx)
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
@@ -34,22 +35,23 @@ func budgetCtx(t *testing.T, budget string) context.Context {
 	return env.Set(t.Context(), liveTimeoutEnv, budget)
 }
 
-func TestLiveBudget(t *testing.T) {
-	budget := func(ctx context.Context, cached bool) time.Duration {
-		d, err := liveBudget(ctx, cached)
+func TestPlanBudget(t *testing.T) {
+	plan := func(ctx context.Context, cached, bundled bool) budgetPlan {
+		p, err := planBudget(ctx, cached, bundled)
 		require.NoError(t, err)
-		return d
+		return p
 	}
 	ctx := t.Context()
-	assert.Equal(t, 300*time.Millisecond, budget(ctx, true))
-	assert.Equal(t, 1500*time.Millisecond, budget(ctx, false))
-	assert.Equal(t, 2*time.Second, budget(budgetCtx(t, "2s"), true))
-	assert.Equal(t, 2*time.Second, budget(budgetCtx(t, "2s"), false))
+	assert.Equal(t, budgetPlan{300 * time.Millisecond, 1500 * time.Millisecond}, plan(ctx, true, true), "a cached catalog: short wait for the first answer, long total")
+	assert.Equal(t, budgetPlan{1500 * time.Millisecond, 1500 * time.Millisecond}, plan(ctx, false, true), "only the bundled copy")
+	assert.Equal(t, budgetPlan{5 * time.Second, 5 * time.Second}, plan(ctx, false, false), "nothing can stand in")
+	assert.Equal(t, budgetPlan{2 * time.Second, 2 * time.Second}, plan(budgetCtx(t, "2s"), true, true))
+	assert.Equal(t, budgetPlan{2 * time.Second, 2 * time.Second}, plan(budgetCtx(t, "2s"), false, false))
 }
 
-func TestLiveBudgetRejectsAnInvalidOverride(t *testing.T) {
+func TestPlanBudgetRejectsAnInvalidOverride(t *testing.T) {
 	for _, bad := range []string{"soon", "0s", "-1s", "5"} {
-		_, err := liveBudget(budgetCtx(t, bad), true)
+		_, err := planBudget(budgetCtx(t, bad), true, true)
 		assert.ErrorContains(t, err, liveTimeoutEnv+"="+`"`+bad+`"`, bad)
 	}
 	live := &fakeSource{catalog: release("1.0.0")}
@@ -60,14 +62,79 @@ func TestLiveBudgetRejectsAnInvalidOverride(t *testing.T) {
 	assert.Zero(t, live.calls)
 }
 
+// slowServer answers every request after delay.
+func slowServer(t *testing.T, delay time.Duration, fsys fs.FS) {
+	t.Helper()
+	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(fsys)))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(delay)
+		files.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
+}
+
+// A server that answers each request in 200 ms is slow, not hung. The refresh
+// takes longer than the 300 ms first-answer wait in all, and still completes
+// and is cached, so a slow network that works converges.
+func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
+	slowServer(t, 200*time.Millisecond, os.DirFS("testdata/release"))
+	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
+	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	*now = t0.Add(catalogFreshFor + time.Minute)
+
+	start := time.Now()
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.0", cat.Version)
+	assert.False(t, cat.Stale)
+	assert.Greater(t, time.Since(start), 300*time.Millisecond, "the refresh outlasts the first-answer wait")
+	latest, ok := c.cache.Latest()
+	require.True(t, ok)
+	assert.Equal(t, "1.2.0", latest.Version, "the refresh is stored")
+}
+
+// A catalog call that ran out of time with a cached release served still tries
+// the file live at that release: the server may be slow rather than down.
+func TestChainCatalogTimeoutStillReadsTheFileLive(t *testing.T) {
+	live := &catalogHangSource{files: map[string]string{"alpha/SKILL.md": "live body"}}
+	c, now := newTestChain(t, live, &fakeSource{catalog: release("0.9.0")})
+	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	*now = t0.Add(catalogFreshFor + time.Minute)
+
+	ctx := budgetCtx(t, "50ms")
+	cat, err := c.Catalog(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "1.0.0", cat.Version)
+	assert.True(t, cat.Stale)
+
+	data, err := c.ReadFile(ctx, "alpha", "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, "live body", string(data))
+}
+
+// catalogHangSource never answers a catalog call, and serves files.
+type catalogHangSource struct {
+	files map[string]string
+}
+
+func (s *catalogHangSource) Catalog(ctx context.Context) (*Catalog, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (s *catalogHangSource) ReadFile(_ context.Context, skill, file string) ([]byte, error) {
+	return []byte(s.files[skill+"/"+file]), nil
+}
+
 func TestChainWarmCacheTimeoutServesCachedCopyWithReason(t *testing.T) {
 	live := &fakeSource{catalog: release("1.0.0")}
 	c, now := newTestChain(t, live, &fakeSource{catalog: release("0.9.0")})
 	_, err := c.Catalog(t.Context())
 	require.NoError(t, err)
 
-	hang := &hangSource{}
-	c.live = hang
+	c.live = &hangSource{}
 	*now = now.Add(catalogFreshFor + time.Minute)
 	start := time.Now()
 	cat, err := c.Catalog(budgetCtx(t, "50ms"))
@@ -77,7 +144,6 @@ func TestChainWarmCacheTimeoutServesCachedCopyWithReason(t *testing.T) {
 	assert.Equal(t, cacheLabel, cat.Label)
 	assert.True(t, cat.Stale)
 	assert.Equal(t, "live source timed out after 50ms", cat.Reason)
-	assert.Equal(t, liveConnectTimeout, hang.connect)
 }
 
 func TestChainColdTimeoutServesBundledCopyWithReason(t *testing.T) {

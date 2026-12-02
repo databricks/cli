@@ -20,6 +20,12 @@ func BenchmarkChainCatalog(b *testing.B) {
 	fastServer := httptest.NewServer(mux)
 	b.Cleanup(fastServer.Close)
 
+	slowServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond)
+		mux.ServeHTTP(w, r)
+	}))
+	b.Cleanup(slowServer.Close)
+
 	stop := make(chan struct{})
 	hungServer := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
@@ -49,6 +55,7 @@ func BenchmarkChainCatalog(b *testing.B) {
 	}{
 		{"warm cache inside the window", fastServer.URL, true, time.Minute, false},
 		{"warm cache outside the window, fast server", fastServer.URL, true, time.Hour, true},
+		{"warm cache outside the window, slow server (200 ms per request)", slowServer.URL, true, time.Hour, true},
 		{"warm cache outside the window, hung server", hungServer.URL, true, time.Hour, false},
 		{"cold, hung server", hungServer.URL, false, 0, false},
 		{"offline", refusedURL, false, 0, false},

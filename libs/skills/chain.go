@@ -129,7 +129,11 @@ func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, err
 			return &catalogRead{cat: fromCache(cached, false)}, nil
 		}
 	}
-	live, liveErr := withLiveBudget(ctx, cached != nil, c.live.Catalog)
+	plan, err := planBudget(ctx, cached != nil, c.hasBundled(ctx))
+	if err != nil {
+		return nil, err
+	}
+	live, liveErr := withLiveBudget(ctx, plan, c.live.Catalog)
 	if liveErr == nil {
 		// A live source that itself served stale data keeps its own fetch time
 		// and is not cached, so it is not served as fresh later.
@@ -219,7 +223,10 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	}
 	// The live source already failed while reading the catalog, so it is not asked again.
 	// Stale alone does not mean that: a live source that is itself a cache can report Stale.
-	if read.liveErr != nil {
+	// A catalog call that only ran out of time is the exception when a cached
+	// release is served: the server may be slow rather than down, so the file is
+	// tried live at that release under the file budget.
+	if read.liveErr != nil && (!isTimeout(read.liveErr) || read.cat.Label != cacheLabel) {
 		return c.fallBack(ctx, read, skill, file)
 	}
 	live := c.live
@@ -227,8 +234,13 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	if p, ok := live.(releasePinner); ok && env.Get(ctx, refEnv) == "" {
 		live = p.At(version)
 	}
-	// Only the bundled copy can stand in for a file, so a file read waits as long as a cold catalog.
-	data, liveErr := withLiveBudget(ctx, false, func(ctx context.Context) ([]byte, error) {
+	// Only the bundled copy can stand in for a file, so a file read gets the
+	// budget of a catalog with no cache.
+	plan, err := planBudget(ctx, false, c.hasBundled(ctx))
+	if err != nil {
+		return nil, err
+	}
+	data, liveErr := withLiveBudget(ctx, plan, func(ctx context.Context) ([]byte, error) {
 		return live.ReadFile(ctx, skill, file)
 	})
 	if liveErr == nil {
@@ -259,6 +271,19 @@ func cacheableFile(cat *Catalog, name, file string) bool {
 		}
 	}
 	return false
+}
+
+// hasBundled reports whether the bundled copy has skills to stand in for the
+// live source. A run pinned to a release has none.
+func (c *chain) hasBundled(ctx context.Context) bool {
+	_, err := c.bundled.Catalog(ctx)
+	return err == nil
+}
+
+// isTimeout reports whether err is a live call that ran out of its budget.
+func isTimeout(err error) bool {
+	_, ok := errors.AsType[*timeoutError](err)
+	return ok
 }
 
 // readCatalog returns the catalog the next read is at: the one the last
