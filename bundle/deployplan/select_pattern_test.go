@@ -13,47 +13,184 @@ func TestMatchSelectorPattern(t *testing.T) {
 		want      bool
 	}{
 		// Name only, across types.
-		{"*", "jobs.a", true},
-		{"a*b*c", "jobs.a1bc", true},
-		{"a*b*c", "pipelines.ab2c", true},
-		{"a*b*c", "jobs.abc", true},
-		{"a*b*c", "jobs.a1b2c3", false},
-		{"a*b*c", "jobs.xabc", false},
-		{"a*b*c", "jobs.ac", false},
-		{"a*", "jobs.a", true},
-		{"*a", "jobs.a", true},
-		{"a*a", "jobs.a", false},
-		{"a*a", "jobs.aa", true},
-		{"**", "jobs.x", true},
-		{"a**b", "jobs.ab", true},
-		{"*ab*", "jobs.xaxabx", true},
-		{"jobs", "jobs.a", false},
-		{"job*", "jobs.a", false},
-		{"job*", "pipelines.job_etl", true},
+		{
+			pattern:   "*",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "a*b*c",
+			qualified: "jobs.a1bc",
+			want:      true,
+		},
+		{
+			pattern:   "a*b*c",
+			qualified: "pipelines.ab2c",
+			want:      true,
+		},
+		{
+			pattern:   "a*b*c",
+			qualified: "jobs.abc",
+			want:      true,
+		},
+		{
+			pattern:   "a*b*c",
+			qualified: "jobs.a1b2c3",
+		},
+		{
+			pattern:   "a*b*c",
+			qualified: "jobs.xabc",
+		},
+		{
+			pattern:   "a*b*c",
+			qualified: "jobs.ac",
+		},
+		{
+			pattern:   "a*",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "*a",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "a*a",
+			qualified: "jobs.a",
+		},
+		{
+			pattern:   "a*a",
+			qualified: "jobs.aa",
+			want:      true,
+		},
+		{
+			pattern:   "**",
+			qualified: "jobs.x",
+			want:      true,
+		},
+		{
+			pattern:   "a**b",
+			qualified: "jobs.ab",
+			want:      true,
+		},
+		{
+			pattern:   "*ab*",
+			qualified: "jobs.xaxabx",
+			want:      true,
+		},
+		{
+			pattern:   "jobs",
+			qualified: "jobs.a",
+		},
+		{
+			pattern:   "job*",
+			qualified: "jobs.a",
+		},
+		{
+			pattern:   "job*",
+			qualified: "pipelines.job_etl",
+			want:      true,
+		},
 		// Qualified.
-		{"jobs.*", "jobs.a", true},
-		{"jobs.*", "pipelines.a", false},
-		{"jobs.*", "jobss.a", false},
-		{"jobs.pre*", "jobs.prefix", true},
-		{"jobs.pre*", "jobs.pre", true},
-		{"jobs.pre*", "jobs.xprefix", false},
-		{"jobs.*fix", "jobs.suffix", true},
-		{"jobs.*fix", "jobs.suffixx", false},
-		{"jobs.a*b*c", "jobs.a1b2c", true},
-		{"jobs.a*b*c", "jobs.a1b2cd", false},
-		{"j*.a", "jobs.a", true},
-		{"*s.a", "jobs.a", true},
-		{"*s.a", "job.a", false},
-		{"*.*", "jobs.a", true},
-		{"*", "jobs.", true},
+		{
+			pattern:   "jobs.*",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "jobs.*",
+			qualified: "pipelines.a",
+		},
+		{
+			pattern:   "jobs.*",
+			qualified: "jobss.a",
+		},
+		{
+			pattern:   "jobs.pre*",
+			qualified: "jobs.prefix",
+			want:      true,
+		},
+		{
+			pattern:   "jobs.pre*",
+			qualified: "jobs.pre",
+			want:      true,
+		},
+		{
+			pattern:   "jobs.pre*",
+			qualified: "jobs.xprefix",
+		},
+		{
+			pattern:   "jobs.*fix",
+			qualified: "jobs.suffix",
+			want:      true,
+		},
+		{
+			pattern:   "jobs.*fix",
+			qualified: "jobs.suffixx",
+		},
+		{
+			pattern:   "jobs.a*b*c",
+			qualified: "jobs.a1b2c",
+			want:      true,
+		},
+		{
+			pattern:   "jobs.a*b*c",
+			qualified: "jobs.a1b2cd",
+		},
+		{
+			pattern:   "j*.a",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "*s.a",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "*s.a",
+			qualified: "job.a",
+		},
+		{
+			pattern:   "*.*",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "*",
+			qualified: "jobs.",
+			want:      true,
+		},
 		// "*" does not cross the "." between type and name.
-		{"*.a", "jobs.a", true},
-		{"j*a", "jobs.a", false},
-		{"jobs.*.x", "jobs.a", false},
+		{
+			pattern:   "*.a",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "j*a",
+			qualified: "jobs.a",
+		},
+		{
+			pattern:   "jobs.*.x",
+			qualified: "jobs.a",
+		},
 		// Without "*" it is an exact match.
-		{"jobs.a", "jobs.a", true},
-		{"a", "jobs.a", true},
-		{"a", "jobs.ab", false},
+		{
+			pattern:   "jobs.a",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "a",
+			qualified: "jobs.a",
+			want:      true,
+		},
+		{
+			pattern:   "a",
+			qualified: "jobs.ab",
+		},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, matchSelectorPattern(tt.pattern, tt.qualified), "%q vs %q", tt.pattern, tt.qualified)
