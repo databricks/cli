@@ -356,6 +356,22 @@ resources:
 	assert.Equal(t, map[string]string{"1": "y"}, b.Config.Resources.Jobs["job1"].Tags)
 }
 
+func TestPythonDuplicateKeyWarningsWithoutPythonLocation(t *testing.T) {
+	// A Python mutator can write a duplicate into a job defined in YAML, which
+	// has no Python location; the generated output is deleted, so drop it.
+	diags := diag.Diagnostics{{
+		ID:        diag.YAMLDuplicateKey,
+		Severity:  diag.Warning,
+		Locations: []diag.Location{{File: filepath.Join("root", generatedFileName), Line: 1, Column: 2}},
+		Paths:     dyn.ToStructPaths(dyn.MustPathFromString("resources.jobs.job0.tags.1")),
+	}}
+
+	diags = pythonDuplicateKeyWarnings(diags, newPythonLocations())
+
+	assert.Empty(t, diags[0].Locations)
+	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
+}
+
 func TestPythonMutator_disabled(t *testing.T) {
 	b := loadYaml("databricks.yml", ``)
 

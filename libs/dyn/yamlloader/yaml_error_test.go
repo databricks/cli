@@ -109,3 +109,14 @@ func TestYAMLDuplicateKeyPaths(t *testing.T) {
 	}
 	assert.Equal(t, []string{"jobs[0].a", "m.b", "n.c"}, paths)
 }
+
+func TestYAMLDuplicateKeyEmptyKeyHasNoPath(t *testing.T) {
+	// dyn.Key("") would read as an index, so no path is set under an empty key.
+	input := "tags:\n  \"\": a\n  \"\": b\nx:\n  \"\":\n    c: 1\n    c: 2\n"
+	_, diags, err := yamlloader.LoadYAMLWithDiagnostics("file.yml", bytes.NewBufferString(input))
+	require.NoError(t, err)
+	require.Len(t, diags, 2)
+	assert.Empty(t, diags[0].Paths)
+	assert.Empty(t, diags[1].Paths)
+	assert.Equal(t, diag.Location{File: "file.yml", Line: 7, Column: 5}, diags[1].Locations[0])
+}

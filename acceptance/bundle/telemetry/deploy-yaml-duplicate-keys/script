@@ -8,14 +8,14 @@ deploy_bits() {
 
 title "Duplicate key in an included file"
 deploy_bits in_include
-$CLI bundle bitmap decode < LOG.bitmap | grep ' telemetry\.yaml'
+$CLI bundle bitmap decode < LOG.bitmap | contains.py telemetry.yaml_duplicate_keys > LOG.decode-include
 
 title "Duplicate key in databricks.yml"
 deploy_bits in_root
-$CLI bundle bitmap decode < LOG.bitmap | grep ' telemetry\.yaml'
+$CLI bundle bitmap decode < LOG.bitmap | contains.py telemetry.yaml_duplicate_keys > LOG.decode-root
 
 title "No duplicate keys: the bit is not set"
 deploy_bits none
-$CLI bundle bitmap decode < LOG.bitmap | musterr grep ' telemetry\.yaml'
+$CLI bundle bitmap decode < LOG.bitmap | contains.py '!telemetry.yaml_duplicate_keys' > LOG.decode-none
 
 rm -r LOG.bitmap in_include/.databricks in_root/.databricks none/.databricks

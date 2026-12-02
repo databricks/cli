@@ -162,8 +162,9 @@ type Telemetry struct {
 	HasClassicJobCompute             *bool `metric:"has_classic_job_compute"`
 	HasClassicInteractiveCompute     *bool `metric:"has_classic_interactive_compute"`
 
-	// Whether a configuration file has a key repeated in a mapping. It is a
-	// warning for now; this measures how many deploys an error would break.
+	// Whether a configuration file, or the output of Python code, has a key
+	// repeated in a mapping. It is a warning for now; this measures how many
+	// deploys an error would break.
 	YAMLDuplicateKeys bool
 }
 

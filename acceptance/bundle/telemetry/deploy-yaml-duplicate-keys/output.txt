@@ -12,7 +12,6 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/in-include/default
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-P   telemetry.yaml_duplicate_keys
 
 === Duplicate key in databricks.yml
 
@@ -27,7 +26,6 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/in-root/default/fi
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-P   telemetry.yaml_duplicate_keys
 
 === No duplicate keys: the bit is not set
 

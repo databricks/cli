@@ -582,6 +582,7 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 func pythonDuplicateKeyWarnings(diags diag.Diagnostics, locations *pythonLocations) diag.Diagnostics {
 	for i, d := range diags {
 		d.Detail = "Python code wrote the key twice to one mapping, for example as the keys 1 and \"1\" of a dict. A future release will reject duplicate keys."
+		d.Locations = removeVirtualLocations(d.Locations)
 		if len(d.Paths) == 1 {
 			if path, ok := dyn.FromStructPath(d.Paths[0]); ok && len(path) > 0 {
 				// The position of the first key is in the generated output too.
