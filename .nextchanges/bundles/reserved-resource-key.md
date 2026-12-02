@@ -1,1 +1,1 @@
-* Warn about resource keys containing `*`; `--select` refuses patterns while such a key exists, but still selects it by its exact name.
+* Warn about resource keys containing `*`; `--select` refuses patterns while such a key exists, but still selects it by its exact name. ([#7977](https://github.com/databricks/cli/pull/7977), [#8304](https://github.com/databricks/cli/pull/8304))

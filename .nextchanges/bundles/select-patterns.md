@@ -1,1 +1,1 @@
-* Support patterns with `*` in `bundle deploy --select` and `bundle plan --select`: `'jobs.*'` selects every job, `'jobs.etl_*'` the jobs whose name starts with `etl_`, and `'etl_*'` matching resources of any type.
+* Support patterns with `*` in `bundle deploy --select` and `bundle plan --select`: `'jobs.*'` selects every job, `'jobs.etl_*'` the jobs whose name starts with `etl_`, and `'etl_*'` matching resources of any type. ([#7977](https://github.com/databricks/cli/pull/7977), [#8304](https://github.com/databricks/cli/pull/8304))
