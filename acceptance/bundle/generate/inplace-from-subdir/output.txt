@@ -9,21 +9,15 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === generate from the bundle root
 
 >>> [CLI] bundle generate genie-space --resource test_genie_space --force
-Writing genie space to bundle/src/space.geniespace.json
+Writing genie space to src/space.geniespace.json
 
 >>> [CLI] bundle generate dashboard --resource test_dashboard --force
-Writing dashboard to bundle/src/dash.lvdash.json
+Writing dashboard to src/dash.lvdash.json
 
 >>> cat src/space.geniespace.json src/dash.lvdash.json
-{}
-{}
-
->>> cat ./bundle/src/dash.lvdash.json
 {
   "from": "root"
 }
-
->>> cat ./bundle/src/space.geniespace.json
 {
   "from": "root"
 }
@@ -31,21 +25,15 @@ Writing dashboard to bundle/src/dash.lvdash.json
 === generate from the resources/ subdirectory
 
 >>> [CLI] bundle generate genie-space --resource test_genie_space --force
-Writing genie space to bundle/src/space.geniespace.json
+Writing genie space to src/space.geniespace.json
 
 >>> [CLI] bundle generate dashboard --resource test_dashboard --force
-Writing dashboard to bundle/src/dash.lvdash.json
+Writing dashboard to src/dash.lvdash.json
 
 >>> cat src/space.geniespace.json src/dash.lvdash.json
-{}
-{}
-
->>> cat ./resources/bundle/src/dash.lvdash.json
 {
   "from": "subdir"
 }
-
->>> cat ./resources/bundle/src/space.geniespace.json
 {
   "from": "subdir"
 }
