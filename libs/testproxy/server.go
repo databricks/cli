@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -292,32 +291,15 @@ func (s *ProxyServer) notifyNoResponse(request *testserver.Request) {
 // resetConnection closes the client connection with RST, so the client reads
 // "connection reset by peer".
 func (s *ProxyServer) resetConnection(w http.ResponseWriter) {
-	conn := s.hijack(w)
-	if conn == nil {
-		return
+	if err := testserver.ResetConnection(w); err != nil {
+		s.t.Errorf("testproxy: %s", err)
 	}
-	_ = conn.SetLinger(0)
-	_ = conn.Close()
 }
 
 // truncateResponse promises a body with the upstream status and closes the connection before
 // sending it, so the client reads "unexpected EOF".
 func (s *ProxyServer) truncateResponse(w http.ResponseWriter, status int) {
-	conn := s.hijack(w)
-	if conn == nil {
-		return
+	if err := testserver.WriteTruncated(w, status, http.Header{"Content-Type": {"application/json"}}, nil); err != nil {
+		s.t.Errorf("testproxy: %s", err)
 	}
-	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n", status, http.StatusText(status))
-	_ = conn.Close()
-}
-
-// hijack takes over the client connection. httptest serves plain HTTP/1.1 over TCP, so the
-// writer is always an http.Hijacker and the connection is always a *net.TCPConn.
-func (s *ProxyServer) hijack(w http.ResponseWriter) *net.TCPConn {
-	conn, _, err := w.(http.Hijacker).Hijack()
-	if err != nil {
-		s.t.Errorf("testproxy: hijack failed: %s", err)
-		return nil
-	}
-	return conn.(*net.TCPConn)
 }

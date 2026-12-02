@@ -1,0 +1,282 @@
+package internal
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/stretchr/testify/require"
+)
+
+// Fault mode (-faultcount, -faultcountchanged, -fault) checks that the CLI and the tests survive a single backend error. Each
+// test first runs as usual: its outputs must match and its requests are recorded. Then it runs again
+// as subtests fault=1, fault=2, ..., each with one request failed (see testserver.RequestFaults),
+// and must produce the same outputs. Retry warnings are suppressed by SuppressLines.warn_retry, and
+// the failed attempt is dropped from out.requests.txt.
+//
+// A fault is a pair of a request and a kind (testserver.RequestFaultKinds). A request is named by
+// its key (RequestKey) and its occurrence among the requests with that key. All pairs of the clean
+// run are sorted by a hash of the seed, the test name and the pair, and fault=k gets the k-th. So
+// the faults of a test are distinct, they don't depend on the order the test made its requests in,
+// and fault=k is the same fault whatever the count.
+
+// FaultCountFlag is the -faultcount flag: the number of fault runs per test, or "all" for every
+// pair. Empty or "0" means none.
+var FaultCountFlag string
+
+// FaultCountChangedFlag is the -faultcountchanged flag: like -faultcount, for the tests the branch
+// changes (see the selection package). It applies when larger than -faultcount.
+var FaultCountChangedFlag string
+
+// FaultSeedFlag is the -faultseed flag: the seed of the draw. Empty means the current git commit.
+var FaultSeedFlag string
+
+// FaultFlag is the -fault flag: one fault to run, as "METHOD /path #occurrence kind", instead of a
+// draw. Each fault run prints it in its rerun command.
+var FaultFlag string
+
+var (
+	// faultCount and faultCountChanged are the parsed counts: 0 for none, -1 for all.
+	faultCount        int
+	faultCountChanged int
+	faultSeed         string
+	// fixedFault is -fault parsed.
+	fixedFault *testserver.RequestFault
+)
+
+// faultSpec is the form of -fault and of the faults in the rerun commands.
+var faultSpec = regexp.MustCompile(`^(\S+ \S+) #(\d+) (\S+)$`)
+
+// FormatFault returns fault in the form -fault takes.
+func FormatFault(fault testserver.RequestFault) string {
+	return fmt.Sprintf("%s #%d %s", fault.Request, fault.Occurrence, fault.Kind)
+}
+
+func parseFaultCount(flag, value string) (int, error) {
+	switch value {
+	case "", "0":
+		return 0, nil
+	case "all":
+		return -1, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%s must be a number of fault runs or \"all\", got %q", flag, value)
+	}
+	return n, nil
+}
+
+// ParseFaultFlags parses the fault flags. It must run before any test starts.
+func ParseFaultFlags() error {
+	var err error
+	if faultCount, err = parseFaultCount("-faultcount", FaultCountFlag); err != nil {
+		return err
+	}
+	if faultCountChanged, err = parseFaultCount("-faultcountchanged", FaultCountChangedFlag); err != nil {
+		return err
+	}
+	fixedFault = nil
+	if FaultFlag != "" {
+		m := faultSpec.FindStringSubmatch(FaultFlag)
+		if m == nil {
+			return fmt.Errorf("-fault must be \"METHOD /path #occurrence kind\", got %q", FaultFlag)
+		}
+		occurrence, _ := strconv.Atoi(m[2])
+		fixedFault = &testserver.RequestFault{Request: m[1], Occurrence: occurrence, Kind: m[3]}
+		if faultCount != 0 || faultCountChanged != 0 || FaultSeedFlag != "" {
+			return errors.New("-fault runs one fault and cannot be combined with -faultcount, -faultcountchanged or -faultseed")
+		}
+		return nil
+	}
+	if faultCount == 0 && faultCountChanged == 0 {
+		if FaultSeedFlag != "" {
+			return errors.New("-faultseed requires -faultcount or -faultcountchanged")
+		}
+		return nil
+	}
+	faultSeed = FaultSeedFlag
+	if faultSeed == "" {
+		out, err := exec.Command("git", "rev-parse", "--short=12", "HEAD").Output()
+		if err != nil {
+			return fmt.Errorf("-faultseed is not set and the git commit is unknown: %w", err)
+		}
+		faultSeed = strings.TrimSpace(string(out))
+	}
+	return nil
+}
+
+// FaultMode reports whether any fault flag is set. On the shared testserver, a test's requests
+// are told apart by its token, so requests without one, such as host metadata or OAuth, are only
+// failed for tests with a testserver of their own.
+func FaultMode() bool {
+	return faultCount != 0 || faultCountChanged != 0 || fixedFault != nil
+}
+
+// FaultModeSummary describes the fault flags in effect, for the log.
+func FaultModeSummary() string {
+	if fixedFault != nil {
+		return "-fault '" + FormatFault(*fixedFault) + "'"
+	}
+	return fmt.Sprintf("-faultcount %q -faultcountchanged %q -faultseed %s", FaultCountFlag, FaultCountChangedFlag, faultSeed)
+}
+
+// SelectsChangedTests reports whether fault mode needs the tests the branch changes.
+func SelectsChangedTests() bool {
+	return faultCountChanged != 0
+}
+
+// FaultCount returns the number of fault runs (-1 for all) for a test, changed or not.
+func FaultCount(changed bool) int {
+	count := faultCount
+	if changed && faultCountChanged != 0 && (faultCountChanged < 0 || (count >= 0 && faultCountChanged > count)) {
+		count = faultCountChanged
+	}
+	return count
+}
+
+// These match ids that the output replacements do not cover, such as the testserver's job ids,
+// which come from a counter shared by all tests: a path segment that is a number or a long hex
+// string, or a long run of hex or of digits within a segment, as in "<sha256>.json" or
+// "deploy-8795960485732011403".
+var (
+	longNumber     = regexp.MustCompile(`^\d{5,}$`)
+	longHex        = regexp.MustCompile(`^[0-9a-f]{16,}$`)
+	embeddedHex    = regexp.MustCompile(`[0-9a-f]{16,}`)
+	embeddedNumber = regexp.MustCompile(`\d{10,}`)
+)
+
+// RequestKey names a request: its method and its path with replace (the test's output
+// replacements) applied and remaining ids generalized, so the same request has the same key in
+// every run.
+func RequestKey(replace func(string) string, method, path string) string {
+	segments := strings.Split(replace(path), "/")
+	for i, segment := range segments {
+		switch {
+		case longNumber.MatchString(segment):
+			segments[i] = "[NUMID]"
+		case longHex.MatchString(segment):
+			segments[i] = "[HEXID]"
+		default:
+			segment = embeddedHex.ReplaceAllStringFunc(segment, func(id string) string {
+				if strings.Trim(id, "0123456789") == "" {
+					return "[NUMID]"
+				}
+				return "[HEXID]"
+			})
+			segments[i] = embeddedNumber.ReplaceAllString(segment, "[NUMID]")
+		}
+	}
+	return method + " " + strings.Join(segments, "/")
+}
+
+// FaultRun carries fault mode through a run of a test: the fault to inject, if any, and the
+// request faults of the test's testserver, or of its scope on the shared one, once it has one.
+type FaultRun struct {
+	Planned *testserver.RequestFault
+	faults  *testserver.RequestFaults
+}
+
+// attach arms the planned fault in faults, and reports whether a fault is planned. A nil run, as
+// outside fault mode, does nothing.
+func (r *FaultRun) attach(t *testing.T, faults *testserver.RequestFaults) bool {
+	if r == nil {
+		return false
+	}
+	r.faults = faults
+	if r.Planned != nil {
+		require.NoError(t, faults.Set(*r.Planned))
+	}
+	return r.Planned != nil
+}
+
+// Arm makes the testserver name requests with RequestKey, using replace. It must run once the
+// replacements are complete and before the test makes requests.
+func (r *FaultRun) Arm(replace func(string) string) {
+	if r != nil && r.faults != nil {
+		r.faults.SetKey(func(method, path string) string {
+			return RequestKey(replace, method, path)
+		})
+	}
+}
+
+// Fired returns the request that the planned fault was injected into, or nil if no request
+// matched it.
+func (r *FaultRun) Fired() *testserver.FiredRequestFault {
+	if r == nil || r.faults == nil {
+		return nil
+	}
+	return r.faults.Fired()
+}
+
+// ErrNoFaults marks a test that fault mode leaves out; the error says why.
+var ErrNoFaults = errors.New("no fault runs")
+
+// DrawFaults returns count faults (-1 for all) for a test after its clean run, or an error
+// wrapping ErrNoFaults that says why it has none. With -fault, it returns that fault.
+func DrawFaults(t *testing.T, config TestConfig, clean *FaultRun, count int) ([]testserver.RequestFault, error) {
+	if fixedFault != nil {
+		return []testserver.RequestFault{*fixedFault}, nil
+	}
+	if count == 0 {
+		return nil, fmt.Errorf("%w: no fault count for this test", ErrNoFaults)
+	}
+	if config.FaultInjection != nil && !*config.FaultInjection {
+		return nil, fmt.Errorf("%w: FaultInjection = false", ErrNoFaults)
+	}
+	// Such a test asserts the retries it causes itself, so an extra retry changes its output.
+	if pattern, set := config.SuppressLines["warn_retry"]; set && pattern == "" {
+		return nil, fmt.Errorf("%w: SuppressLines.warn_retry is off", ErrNoFaults)
+	}
+	var requests []string
+	if clean != nil && clean.faults != nil {
+		if clean.faults.SelfFaulted() {
+			return nil, fmt.Errorf("%w: the test kills or fails requests itself through /__testserver/", ErrNoFaults)
+		}
+		requests = clean.faults.Keys()
+	}
+	faults := drawFaults(faultSeed, t.Name(), requests, config.FaultSkip, count)
+	if len(faults) == 0 {
+		return nil, fmt.Errorf("%w: no requests to fail", ErrNoFaults)
+	}
+	return faults, nil
+}
+
+// drawFaults returns the first count faults (all with -1) of the pairs of requests and kinds, in
+// the order of their hash with seed and test. Requests whose key matches a skip pattern are left
+// out.
+func drawFaults(seed, test string, requests, skip []string, count int) []testserver.RequestFault {
+	type candidate struct {
+		fault testserver.RequestFault
+		hash  [sha256.Size]byte
+	}
+	var candidates []candidate
+	occurrences := map[string]int{}
+	for _, key := range requests {
+		occurrences[key]++
+		if slices.ContainsFunc(skip, func(pattern string) bool { return testserver.MatchesRequestPattern(pattern, key) }) {
+			continue
+		}
+		for _, kind := range testserver.RequestFaultKinds {
+			fault := testserver.RequestFault{Request: key, Occurrence: occurrences[key], Kind: kind}
+			hash := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%d\x00%s", seed, test, key, fault.Occurrence, kind))
+			candidates = append(candidates, candidate{fault: fault, hash: hash})
+		}
+	}
+	slices.SortFunc(candidates, func(a, b candidate) int { return bytes.Compare(a.hash[:], b.hash[:]) })
+	if count >= 0 && count < len(candidates) {
+		candidates = candidates[:count]
+	}
+	faults := make([]testserver.RequestFault, len(candidates))
+	for i, c := range candidates {
+		faults[i] = c.fault
+	}
+	return faults
+}
