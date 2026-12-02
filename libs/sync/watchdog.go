@@ -33,14 +33,13 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 	if !s.DryRun {
 		err := s.filer.Delete(ctx, remoteName)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			// Directory deletion is opportunistic, so apart from cancellation we
-			// don't fail the sync, but we must not report a directory that is
-			// still there as deleted.
+			// Directory deletion is opportunistic, so we don't fail the sync,
+			// but we must not report a directory that is still there as deleted.
 			switch {
 			case ctx.Err() != nil:
-				// Fail the sync, so that RunOnce does not save a snapshot that
-				// records the work it skipped. The filer error may be unrelated.
-				return ctx.Err()
+				// The sync is being cancelled. The snapshot does not track
+				// directories; groupRunParallel fails the run if later work is skipped.
+				log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
 			case filer.IsDirectoryNotEmpty(err):
 				// A directory that holds a protected path is expected to stay.
 				if holdsProtectedPath(remoteName, s.ProtectedPaths) {

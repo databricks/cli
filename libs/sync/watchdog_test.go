@@ -68,7 +68,7 @@ func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
 	assert.Empty(t, notifier.events)
 }
 
-func TestApplyRmdirCancelledFailsWithoutWarning(t *testing.T) {
+func TestApplyRmdirCancelledDoesNotWarn(t *testing.T) {
 	notifier := &recordingNotifier{}
 	s := newRmdirTestSync(notifier)
 	var warnings bytes.Buffer
@@ -76,7 +76,7 @@ func TestApplyRmdirCancelledFailsWithoutWarning(t *testing.T) {
 	cancel()
 
 	err := s.applyRmdir(ctx, "dir")
-	assert.ErrorIs(t, err, context.Canceled)
+	assert.NoError(t, err)
 	assert.Empty(t, warnings.String())
 	assert.Empty(t, notifier.events)
 }
@@ -179,7 +179,7 @@ func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
 			// new.txt was not uploaded, so a saved snapshot that tracks it
 			// would keep the next run from uploading it.
 			_, err = os.Stat(filepath.Join(remoteDir, "new.txt"))
-			require.ErrorIs(t, err, os.ErrNotExist)
+			assert.ErrorIs(t, err, os.ErrNotExist)
 			current, err := os.ReadFile(s.snapshot.snapshotPath)
 			require.NoError(t, err)
 			assert.Equal(t, string(saved), string(current))
@@ -188,33 +188,57 @@ func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
 }
 
 func TestRunOnceCancelledAfterLastStepSavesSnapshot(t *testing.T) {
-	localDir := t.TempDir()
-	remoteDir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(localDir, "old.txt"), []byte("old"), 0o644))
+	// The cancel lands during the run's last step, after every file delete
+	// succeeded: the run skipped nothing the snapshot tracks, so it must save
+	// the snapshot, or the next run deletes the file again.
+	for _, tc := range []struct {
+		name        string
+		file        string
+		cancelPath  string
+		deleteFirst bool
+	}{
+		{
+			name:        "after file delete",
+			file:        "old.txt",
+			cancelPath:  "old.txt",
+			deleteFirst: true,
+		},
+		{
+			// The directory stays, as when its delete fails for another reason.
+			name:       "during directory delete",
+			file:       "dir/old.txt",
+			cancelPath: "dir",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			localDir := t.TempDir()
+			remoteDir := t.TempDir()
+			localFile := filepath.Join(localDir, filepath.FromSlash(tc.file))
+			require.NoError(t, os.MkdirAll(filepath.Dir(localFile), 0o755))
+			require.NoError(t, os.WriteFile(localFile, []byte("old"), 0o644))
 
-	s := newRunOnceTestSync(t, localDir)
-	localFiler, err := filer.NewLocalClient(remoteDir)
-	require.NoError(t, err)
-	s.filer = localFiler
-	_, err = s.RunOnce(t.Context())
-	require.NoError(t, err)
+			s := newRunOnceTestSync(t, localDir)
+			localFiler, err := filer.NewLocalClient(remoteDir)
+			require.NoError(t, err)
+			s.filer = localFiler
+			_, err = s.RunOnce(t.Context())
+			require.NoError(t, err)
 
-	// The only step of the next run is the delete of old.txt. The cancel
-	// lands once it is done: the run skipped nothing, so it must save the
-	// snapshot, or the next run deletes old.txt again.
-	require.NoError(t, os.Remove(filepath.Join(localDir, "old.txt")))
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	s.filer = &cancelOnDeleteFiler{
-		Filer:       localFiler,
-		cancelPath:  "old.txt",
-		deleteFirst: true,
-		cancel:      cancel,
+			require.NoError(t, os.Remove(localFile))
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			s.filer = &cancelOnDeleteFiler{
+				Filer:       localFiler,
+				cancelPath:  tc.cancelPath,
+				deleteFirst: tc.deleteFirst,
+				cancel:      cancel,
+			}
+
+			_, err = s.RunOnce(ctx)
+			require.NoError(t, err)
+			saved, err := os.ReadFile(s.snapshot.snapshotPath)
+			require.NoError(t, err)
+			assert.NotContains(t, string(saved), "old.txt")
+		})
 	}
-
-	_, err = s.RunOnce(ctx)
-	require.NoError(t, err)
-	saved, err := os.ReadFile(s.snapshot.snapshotPath)
-	require.NoError(t, err)
-	assert.NotContains(t, string(saved), "old.txt")
 }
