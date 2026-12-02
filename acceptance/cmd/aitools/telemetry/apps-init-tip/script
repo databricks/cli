@@ -19,14 +19,20 @@ trace $CLI apps init --template ./template --skip-install --name app-plugin > LO
 trace print_telemetry
 rm -rf app-plugin
 
-title "codex and copilot plugins recorded by aitools install: no tip, no event"
-# Codex and Copilot have no plugin manifest the CLI can read, so the plugin
-# record in the committed recorded-plugin-home/.databricks/aitools/skills/.state.json
-# is what counts for them.
-sethome ./recorded-plugin-home
+title "codex plugin in its own home, also recorded by aitools install: no tip, no event"
+sethome ./codex-plugin-home
 # CLAUDECODE from the first case would make the calling-agent install hint
 # fire, since this home has no Claude Code plugin.
 unset CLAUDECODE
+trace $CLI apps init --template ./template --skip-install --name app-codex > LOG.apps-init-codex
+trace print_telemetry
+rm -rf app-codex
+
+title "plugins only recorded by aitools install, agent homes without them: tip and event"
+# The record in recorded-plugin-home/.databricks/aitools/skills/.state.json is
+# machine-wide. It does not show that these Codex and Copilot homes have the
+# plugin, so it must not hide the tip.
+sethome ./recorded-plugin-home
 trace $CLI apps init --template ./template --skip-install --name app-recorded > LOG.apps-init-recorded
 trace print_telemetry
 rm -rf app-recorded

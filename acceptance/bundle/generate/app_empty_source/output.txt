@@ -1,0 +1,27 @@
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/my_app
+
+>>> [CLI] apps create --json {"name": "my_app", "source_code_path": "/Workspace/Users/[USERNAME]/my_app"} --no-wait
+{
+  "name": "my_app",
+  "default_source_code_path": "/Workspace/Users/[USERNAME]/my_app"
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/my_app
+ID  Type  Language  Path
+
+>>> [CLI] bundle generate app --existing-app-name my_app --key out --config-dir . --source-dir src/custom
+Loading app 'my_app' configuration
+App configuration successfully saved to out.app.yml
+
+>>> find.py --dirs ^src/custom$ --expect 1
+src/custom
+
+>>> [CLI] bundle validate
+Name: app_empty_source
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/app_empty_source/default
+
+Validation OK!

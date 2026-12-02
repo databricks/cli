@@ -1,0 +1,28 @@
+bundle:
+  name: select-unselected-wheel
+
+resources:
+  jobs:
+    a:
+      name: job-a
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          notebook_task:
+            notebook_path: /Workspace/Shared/notebook
+    b:
+      name: job-b
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl

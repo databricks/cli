@@ -109,6 +109,13 @@ Dry run: configuration for "smoke-test" (torch-standard.yaml) passed static and 
 Dry run: code_source snapshot would include 1 file(s).
 Dry run: configuration for "smoke-test" (torch-databricks-ai.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
+=== passing a run ID to mlflow.start_run before training a Trainer that reports to MLflow warns before submitting
+
+>>> [CLI] air run -f hf-mlflow.yaml --dry-run
+Warning: train.py passes a run ID to mlflow.start_run() and has a Hugging Face Trainer report to MLflow. With a run ID passed in, MLFLOW_RUN_ID stays set, so the Trainer also starts that run and the job fails when training begins with "Run ... is already active". Call mlflow.start_run() without a run ID; it resumes the AI Runtime run and the Trainer logs into it.
+Dry run: code_source snapshot would include 1 file(s).
+Dry run: configuration for "smoke-test" (hf-mlflow.yaml) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
 === git.remote is rejected
 
 >>> [CLI] air run -f git-remote.yaml --dry-run
