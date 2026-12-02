@@ -80,9 +80,12 @@ Examples:
 		)
 
 		b, _, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
-			ReadState:  true,
-			Build:      true,
-			AlwaysPull: true,
+			ReadState: true,
+			Build:     true,
+			// A library or artifact that cannot be built must not fail the sync: the
+			// fields left with a local path are skipped by ResolveChanges.
+			BuildErrorsAsWarnings: true,
+			AlwaysPull:            true,
 			InitFunc: func(b *bundle.Bundle) {
 				b.SkipLocalFileValidation = true
 			},

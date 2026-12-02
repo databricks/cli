@@ -91,6 +91,10 @@ type ProcessOptions struct {
 	PreDeployChecks bool
 	Deploy          bool
 
+	// If true, errors from phases.Build are logged as warnings and processing continues.
+	// Libraries the build could not resolve keep their local paths.
+	BuildErrorsAsWarnings bool
+
 	// Path to pre-computed plan JSON file (direct engine only).
 	// When set, skips Build and PreDeployChecks phases (except the deployment state
 	// pull), and loads the plan from the file instead of calculating it. Artifact
@@ -126,6 +130,21 @@ func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
 	}
 	_, err := deployplan.ResolveSelectors(slices.Values(keys), b.Select)
 	return err
+}
+
+// buildWithErrorsAsWarnings runs phases.Build in an isolated diagnostics context and logs
+// its errors as warnings.
+func buildWithErrorsAsWarnings(ctx context.Context, b *bundle.Bundle) phases.LibLocationMap {
+	buildCtx := logdiag.IsolatedContext(ctx)
+	logdiag.SetCollect(buildCtx, true)
+	libs := phases.Build(buildCtx, b)
+	for _, d := range logdiag.FlushCollected(buildCtx) {
+		if d.Severity == diag.Error {
+			d.Severity = diag.Warning
+		}
+		logdiag.LogDiag(ctx, d)
+	}
+	return libs
 }
 
 func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle, stateDesc *statemgmt.StateDesc, retErr error) {
@@ -333,7 +352,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	if opts.Build {
 		t2 := time.Now()
-		libs = phases.Build(ctx, b)
+		if opts.BuildErrorsAsWarnings {
+			libs = buildWithErrorsAsWarnings(ctx, b)
+		} else {
+			libs = phases.Build(ctx, b)
+		}
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "phases.Build",
 			Value: time.Since(t2).Milliseconds(),

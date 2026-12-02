@@ -1,0 +1,39 @@
+#!/bin/bash
+
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+write_build() {
+  printf '#!/bin/bash\n%s\n' "$1" > build.sh
+  chmod +x build.sh
+}
+
+write_build 'mkdir -p dist && touch dist/my_pkg-0.1-py3-none-any.whl'
+mkdir -p lib
+touch lib/helper.whl
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Edit the job remotely"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 5
+r["environments"][0]["spec"]["dependencies"].append("requests==2.32.0")
+EOF2
+
+title "Sync when the artifact build fails"
+write_build 'echo "build tool is not installed"; exit 1'
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "Sync when a library glob matches no files and a dependency file does not exist"
+write_build 'mkdir -p dist && touch dist/renamed_pkg-0.2-py3-none-any.whl'
+rm -rf lib dist/my_pkg-0.1-py3-none-any.whl
+$CLI bundle config-remote-sync -o json | jq '{status, changes}'

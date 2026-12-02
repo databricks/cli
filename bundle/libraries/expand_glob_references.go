@@ -90,6 +90,8 @@ func expandLibraries(ctx context.Context, b *bundle.Bundle, p dyn.Path, v dyn.Va
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
 			diags = diags.Append(matchError(lp, lib.Locations(), err.Error()))
+			// Keep the entry for callers that go on past the error (config-remote-sync).
+			output = append(output, lib)
 			continue
 		}
 
@@ -122,6 +124,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
 			diags = diags.Append(matchError(lp, dep.Locations(), err.Error()))
+			output = append(output, dep)
 			continue
 		}
 
