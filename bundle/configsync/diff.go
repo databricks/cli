@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -167,6 +168,12 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if skipJobRunAs(fullPath, changeDesc, owner) {
 		return nil, nil
 	}
+	// The plan also reports each field that differs inside an object the config and the remote
+	// both hold, so the object is left to those changes and the fields they do not touch stay as
+	// the file writes them.
+	if diffedByField(changeDesc.New, changeDesc.Remote) {
+		return nil, nil
+	}
 	synced, kept, err := applyLifecycle(resourceKey, path, changeDesc, gitSource, authored)
 	if errors.Is(err, errInsideReference) {
 		return &ConfigChangeDesc{Operation: OperationSkip, Reason: err.Error()}, nil
@@ -194,4 +201,31 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
 	change.kept = kept
 	return change, nil
+}
+
+// diffedByField reports whether config and remote are both set and the same struct or
+// string-keyed map, which the plan's diff compares field by field.
+func diffedByField(config, remote any) bool {
+	c, r := indirect(reflect.ValueOf(config)), indirect(reflect.ValueOf(remote))
+	if !c.IsValid() || !r.IsValid() || c.Type() != r.Type() {
+		return false
+	}
+	switch c.Kind() {
+	case reflect.Struct:
+		return !structdiff.IsOpaqueStruct(c.Type())
+	case reflect.Map:
+		return c.Type().Key().Kind() == reflect.String && !c.IsNil() && !r.IsNil()
+	default:
+		return false
+	}
+}
+
+func indirect(v reflect.Value) reflect.Value {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return reflect.Value{}
+		}
+		v = v.Elem()
+	}
+	return v
 }

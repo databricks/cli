@@ -97,7 +97,6 @@ Detected changes in 1 resource(s):
 Resource: resources.jobs.readd_job
   tasks[task_key='a']: remove
   tasks[task_key='m']: add
-  tasks[task_key='z']: replace
   tasks[task_key='z'].max_retries: add
 
 
@@ -113,14 +112,13 @@ Resource: resources.jobs.readd_job
 -        - task_key: a
 -          notebook_task:
 -            notebook_path: /Users/{{workspace_user_name}}/a
--        - task_key: z
 +        - notebook_task:
 +            notebook_path: /Users/[USERNAME]/m
 +          task_key: m
-+        - max_retries: 2
+         - task_key: z
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/k
-+          task_key: z
++          max_retries: 2
 readd_job config: m z
 readd_job remote: m z
 

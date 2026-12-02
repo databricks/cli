@@ -25,8 +25,10 @@ import (
 // the plan reports a whole object, such as a task added in the UI, these fields are left out
 // of it, and the change is skipped if nothing else differs. Inside such an object, only
 // defaults pinned to allowed values are left out, and only when the config does not set them:
-// a field like node_type_id may be what the user picked in the UI. A field the config sets
-// keeps its config value when it is ignored, so replacing the whole object does not drop it.
+// a field like node_type_id may be what the user picked in the UI. In a list replaced as a
+// whole, a field the config sets in an element keeps its config value when it is ignored, so
+// the replace does not drop it. An object the config and the remote both hold never gets here
+// (see convertPlanChange).
 // authored is the config's value at fieldPath as the file writes it (see alignAuthored),
 // or an invalid value when it is not known: a kept config value is written back as the file
 // writes it, so a ${var.X} reference stays a reference. The paths of the kept values, relative

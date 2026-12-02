@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -15,7 +16,9 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -236,7 +239,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			}},
 		},
 		{
-			name:        "whole task replaced keeps the defaults and ignored fields the config sets",
+			name:        "task the config and the remote both hold is left to its per-field changes",
 			resourceKey: "resources.jobs.my_job",
 			path:        "tasks[task_key='new']",
 			cd: &deployplan.ChangeDesc{
@@ -267,18 +270,6 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 					},
 				},
 			},
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
-				"task_key":        "new",
-				"max_retries":     int64(2),
-				"timeout_seconds": int64(60),
-				"notebook_task":   map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
-				"new_cluster": map[string]any{
-					"spark_version":       "16.4.x-scala2.12",
-					"enable_elastic_disk": false,
-					"data_security_mode":  "SINGLE_USER",
-					"aws_attributes":      map[string]any{"availability": "ON_DEMAND"},
-				},
-			}},
 		},
 		{
 			name:        "task added by an earlier sync and not deployed yet",
@@ -316,37 +307,6 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 					},
 				},
 			},
-		},
-		{
-			name:        "default set in the config of a task changed in the UI",
-			resourceKey: "resources.jobs.my_job",
-			path:        "tasks[task_key='new']",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New:    map[string]any{"task_key": "new", "run_if": "ALL_SUCCESS", "max_retries": 1},
-				Remote: map[string]any{"task_key": "new", "run_if": "ALL_SUCCESS", "max_retries": 2, "timeout_seconds": 0},
-			},
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
-				"task_key":    "new",
-				"run_if":      "ALL_SUCCESS",
-				"max_retries": int64(2),
-			}},
-		},
-		{
-			name:        "whole task replaced keeps a default the config sets and the remote leaves out",
-			resourceKey: "resources.jobs.my_job",
-			path:        "tasks[task_key='new']",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New:    map[string]any{"task_key": "new", "disabled": false, "timeout_seconds": 0, "max_retries": 1},
-				Remote: map[string]any{"task_key": "new", "max_retries": 2},
-			},
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
-				"task_key":        "new",
-				"disabled":        false,
-				"timeout_seconds": int64(0),
-				"max_retries":     int64(2),
-			}},
 		},
 		{
 			name:        "pipeline storage set locally before a deploy",
@@ -497,12 +457,6 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 // as the file writes it, taken from the config element it pairs with, while the comparison with
 // the config still uses resolved values.
 func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
-	task := map[string]any{"task_key": "t", "disabled": false, "max_retries": 1}
-	authoredTask := dyn.V(map[string]dyn.Value{
-		"task_key":    dyn.V("t"),
-		"disabled":    dyn.V("${var.disabled}"),
-		"max_retries": dyn.V(1),
-	})
 	env := []any{
 		map[string]any{"name": "A", "value": "x"},
 		map[string]any{"name": "B", "value": "prefix-y"},
@@ -522,33 +476,6 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 		authored    dyn.Value
 		want        *ConfigChangeDesc
 	}{
-		{
-			name:        "whole task replaced keeps a default the config writes as a reference",
-			resourceKey: "resources.jobs.my_job",
-			path:        "tasks[task_key='t']",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New:    task,
-				Remote: map[string]any{"task_key": "t", "max_retries": 2},
-			},
-			authored: authoredTask,
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{
-				"task_key":    "t",
-				"disabled":    "${var.disabled}",
-				"max_retries": int64(2),
-			}, kept: []dyn.Path{dyn.NewPath(dyn.Key("disabled"))}},
-		},
-		{
-			name:        "task the remote leaves as it is",
-			resourceKey: "resources.jobs.my_job",
-			path:        "tasks[task_key='t']",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New:    task,
-				Remote: map[string]any{"task_key": "t", "max_retries": 1},
-			},
-			authored: authoredTask,
-		},
 		{
 			name:        "app env var removed in the UI keeps the other vars' values as the file writes them",
 			resourceKey: "resources.apps.my_app",
@@ -655,6 +582,29 @@ resources:
 
 // TestSyncRulesFields validates that every field pattern in defaults.yml exists in the
 // StateType of its resource, so a typo does not turn a rule off.
+func TestDiffedByField(t *testing.T) {
+	tests := []struct {
+		name           string
+		config, remote any
+		want           bool
+	}{
+		{"task in the config and the remote", jobs.Task{TaskKey: "a"}, &jobs.Task{TaskKey: "a", MaxRetries: 2}, true},
+		{"string-keyed map", map[string]string{"a": "1"}, map[string]string{"a": "2"}, true},
+		{"task added in the UI", nil, &jobs.Task{TaskKey: "a"}, false},
+		{"task removed in the UI", &jobs.Task{TaskKey: "a"}, (*jobs.Task)(nil), false},
+		{"map the config leaves empty", map[string]string(nil), map[string]string{"a": "1"}, false},
+		{"list", []jobs.Task{{TaskKey: "a"}}, []jobs.Task{{TaskKey: "b"}}, false},
+		{"scalar", 1, 2, false},
+		{"opaque struct", *duration.New(time.Second), *duration.New(time.Minute), false},
+		{"different types", jobs.Task{}, jobs.JobCluster{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, diffedByField(tt.config, tt.remote))
+		})
+	}
+}
+
 func TestSyncRulesFields(t *testing.T) {
 	rules := loadSyncRules()
 	assert.NotEmpty(t, rules)

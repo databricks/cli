@@ -43,7 +43,7 @@ for task in r["tasks"]:
         task.pop("disabled", None)
 EOF2
 
-title "Rename k to a in the config too, without deploying, so a is replaced as a whole"
+title "Rename k to a in the config too, without deploying, so the plan reports a as a whole"
 update_file.py databricks.yml "- task_key: k" "- task_key: a"
 
 title "JSON output keeps each task's own disabled value"
