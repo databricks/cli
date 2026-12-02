@@ -293,6 +293,11 @@ next: value
 			expected: "a: |\n\n  line1\nb: \"one\n\n  two\"\n",
 		},
 		{
+			name:     "line separators go-yaml counts as line breaks",
+			input:    "a: \"x\u2028y\"\nb: \"m\\nn\"\nc: |\n  one\n\n  two\n\nd: e\n",
+			expected: "a: \"x\u2028y\"\nb: \"m\\nn\"\nc: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: e\n",
+		},
+		{
 			name:     "tab line before the first content line",
 			input:    "key: |\n  \t\n  line1\nnext: value\n",
 			expected: "key: |\n\n  line1\nnext: value\n",
@@ -704,6 +709,8 @@ func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
 		{"escapes and whitespace-only lines", "\"a\\n\\\n    \n\n    b # c\"", `"a\n\n\nb # c"`},
 		{"quote escapes and a block indicator", "&d !!str 'it''s\n\n    x: | # y\n    z'", "&d !!str 'it''s\n\n    x: | # y z'"},
 		{"in a flow sequence", "[p\n\n    q, \"r\n\n    s\"]", `["p\nq", "r\ns"]`},
+		{"after properties and a comment with quotes", "&d # it's \"shared\"\n\n    'first\n\n    last'", "&d 'first\n\n    last' # it's \"shared\""},
+		{"plain after properties on an earlier line", "!!str\n\n    first\n\n    last", "!!str |-\n    first\n    last"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			content := "job:\n  name: old\n  description: " + tc.scalar + "\n\n  timeout_seconds: 10\n"

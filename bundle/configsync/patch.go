@@ -588,16 +588,8 @@ func hasComment(s string) bool {
 // preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
 func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
-	// go-yaml rejects some whitespace-only lines of block scalars, so the scalars are found after
-	// those are normalized.
-	normalized := strings.Join(markBlankLines(lines, nil, ""), "\n")
-	return []byte(strings.Join(markBlankLines(lines, flowScalarLines([]byte(normalized), lines), blankLineMarker), "\n"))
-}
-
-// markBlankLines replaces blank lines outside scalars with marker and normalizes the
-// whitespace-only lines of block scalars. Lines in inFlowScalar stay as they are.
-func markBlankLines(lines []string, inFlowScalar map[int]bool, marker string) []string {
 	result := make([]string, 0, len(lines))
+	inFlowScalar := flowScalarLines(lines)
 
 	inBlockScalar := false
 	blockScalarIndent := 0
@@ -654,7 +646,7 @@ func markBlankLines(lines []string, inFlowScalar map[int]bool, marker string) []
 			}
 		} else {
 			for range pendingBlanks {
-				result = append(result, marker)
+				result = append(result, blankLineMarker)
 			}
 		}
 		pendingBlanks = nil
@@ -676,7 +668,7 @@ func markBlankLines(lines []string, inFlowScalar map[int]bool, marker string) []
 		result = append(result, line)
 	}
 
-	return result
+	return []byte(strings.Join(result, "\n"))
 }
 
 // appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab
@@ -710,9 +702,21 @@ func blockScalarParentIndent(line string) int {
 
 // flowScalarLines returns the lines after the first one of each quoted or plain scalar with a
 // blank line in it. A marker on such a line would end up in a quoted value or end a plain one.
-func flowScalarLines(content []byte, lines []string) map[int]bool {
+func flowScalarLines(lines []string) map[int]bool {
+	// go-yaml rejects some whitespace-only lines of block scalars that preserveBlankLines empties, so
+	// the file is parsed with them emptied.
+	normalized := make([]string, len(lines))
+	for i, line := range lines {
+		// go-yaml also breaks lines at these, so its line numbers would not match.
+		if strings.ContainsAny(strings.TrimSuffix(line, "\r"), "\r\u0085\u2028\u2029") {
+			return nil
+		}
+		if strings.TrimRight(line, " \t") != "" {
+			normalized[i] = line
+		}
+	}
 	var doc yaml.Node
-	if yaml.Unmarshal(content, &doc) != nil {
+	if yaml.Unmarshal([]byte(strings.Join(normalized, "\n")), &doc) != nil {
 		return nil
 	}
 	inside := map[int]bool{}
@@ -720,13 +724,13 @@ func flowScalarLines(content []byte, lines []string) map[int]bool {
 		if n.Kind != yaml.ScalarNode || n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || !strings.Contains(n.Value, "\n") {
 			return
 		}
-		start := n.Line - 1
+		start, col := scalarStart(lines, n.Line-1, n.Column-1)
 		end := start
 		switch {
 		case n.Style&yaml.DoubleQuotedStyle != 0:
-			end = quotedScalarEnd(lines, start, n.Column-1, '"')
+			end = quotedScalarEnd(lines, start, col, '"')
 		case n.Style&yaml.SingleQuotedStyle != 0:
-			end = quotedScalarEnd(lines, start, n.Column-1, '\'')
+			end = quotedScalarEnd(lines, start, col, '\'')
 		default:
 			// Every line feed of a plain value comes from a blank line inside it.
 			for blanks := strings.Count(n.Value, "\n"); blanks > 0 && end+1 < len(lines); end++ {
@@ -742,21 +746,40 @@ func flowScalarLines(content []byte, lines []string) map[int]bool {
 	return inside
 }
 
-// quotedScalarEnd returns the line holding the closing quote of the scalar that opens at or after
-// column col (in runes, from 0) of lines[start].
+// scalarStart returns the line and column (in runes, from 0) where a scalar's content starts. A
+// node's position is that of its anchor or tag, which comments and line breaks can follow.
+func scalarStart(lines []string, line, col int) (int, int) {
+	for ; line < len(lines); line, col = line+1, 0 {
+		r := []rune(lines[line])
+		for col < len(r) {
+			switch r[col] {
+			case ' ', '\t':
+				col++
+			case '&', '!':
+				for col < len(r) && r[col] != ' ' && r[col] != '\t' {
+					col++
+				}
+			case '#':
+				col = len(r)
+			default:
+				return line, col
+			}
+		}
+	}
+	return len(lines) - 1, 0
+}
+
+// quotedScalarEnd returns the line holding the closing quote of the scalar whose opening quote is
+// at column col (in runes, from 0) of lines[start].
 func quotedScalarEnd(lines []string, start, col int, quote rune) int {
-	open := false
 	for i := start; i < len(lines); i++ {
 		line := []rune(lines[i])
 		j := 0
 		if i == start {
-			j = col
+			j = col + 1
 		}
 		for ; j < len(line); j++ {
-			c := line[j]
-			switch {
-			case !open:
-				open = c == quote
+			switch c := line[j]; {
 			case quote == '"' && c == '\\', quote == '\'' && c == '\'' && j+1 < len(line) && line[j+1] == '\'':
 				j++
 			case c == quote:
