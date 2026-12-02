@@ -373,24 +373,24 @@ func TestResolveAutoInstallFailsOnTheEmbeddedFallback(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestManifestTurnsAutoInstallOnFrom1290 checks that auto_install is on from
-// CLI 1.29.0, the first release with the consent rules and the login
-// question, and off for every older CLI. The remote manifest is this same file
-// on main, so moving that boundary is a launch decision: change this test in
-// the PR that makes it.
-func TestManifestTurnsAutoInstallOnFrom1290(t *testing.T) {
+// TestManifestTurnsAutoInstallOnFrom1300 checks that auto_install is on from
+// CLI 1.30.0, the first release whose automatic install has a time budget and
+// resumes an interrupted attempt, and off for every older CLI. The remote
+// manifest is this same file on main, so moving that boundary is a launch
+// decision: change this test in the PR that makes it.
+func TestManifestTurnsAutoInstallOnFrom1300(t *testing.T) {
 	m, err := parseManifest(build.CLICompatManifestJSON)
 	require.NoError(t, err)
 	for version, entry := range m {
-		on := semver.Compare("v"+version, "v1.29.0") >= 0
+		on := semver.Compare("v"+version, "v1.30.0") >= 0
 		assert.Equal(t, on, entry.AutoInstall, "auto_install for the %s entry", version)
 	}
-	for _, version := range []string{"1.28.0", "1.28.5"} {
+	for _, version := range []string{"1.29.0", "1.29.5"} {
 		entry, err := Resolve(m, version)
 		require.NoError(t, err)
 		assert.False(t, entry.AutoInstall, "auto_install is on for CLI %s", version)
 	}
-	for _, version := range []string{"1.29.0", "1.30.2"} {
+	for _, version := range []string{"1.30.0", "1.31.2"} {
 		entry, err := Resolve(m, version)
 		require.NoError(t, err)
 		assert.True(t, entry.AutoInstall, "auto_install is off for CLI %s", version)
