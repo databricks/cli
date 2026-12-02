@@ -89,9 +89,10 @@ type Agent struct {
 	// pluginInstalls reads the databricks plugin's install records from the
 	// agent's own plugin manifest. Each agent's manifest format differs, so it is
 	// set per agent (only for formats we have verified); when nil,
-	// DatabricksPluginVersion reports no version and DatabricksTooling falls
-	// back to the CLI install state. New agents extend support by providing
-	// their own reader here. found is false when the manifest has no databricks
+	// DatabricksPluginVersion reports no version, and for an agent with a Plugin
+	// DatabricksTooling uses the agent's config (see pluginConfigMarketplaces),
+	// then the CLI install state only when that config cannot be read. New agents
+	// extend support by providing their own reader here. found is false when the manifest has no databricks
 	// entry or does not exist; an error means it exists but could not be read.
 	pluginInstalls func(ctx context.Context, a *Agent) (installs []pluginInstall, found bool, err error)
 	// pluginConfigMarketplaces reads the marketplaces the agent's own

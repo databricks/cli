@@ -35,8 +35,10 @@ func PrintSkillsTip(ctx context.Context) {
 // skipped: `version` is in hintExemptCommands, and the tip must not undo that
 // exemption for them. installedPlugins is a parameter because this package
 // cannot import the installer; callers pass installer.InstalledPluginAgents.
-// The CLI install state counts as in Agent.DatabricksTooling. No telemetry is logged: `databricks version` never resolves
-// auth, so the event would not be uploaded (see logHintShown).
+// As in Agent.DatabricksTooling, a plugin recorded in the CLI install state
+// counts only for an agent whose own config cannot be read. No telemetry is
+// logged: `databricks version` never resolves auth, so the event would not be
+// uploaded (see logHintShown).
 func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Context) []string) {
 	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) || isHintedAgent(useragent.AgentProvider()) {
 		return
@@ -44,10 +46,11 @@ func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Con
 	if dbr.HasDetection(ctx) && dbr.RunsOnRuntime(ctx) {
 		return
 	}
-	if HasDatabricksToolingInstalled(ctx, installedPlugins) {
+	// One read of the install state serves both checks below.
+	recorded := sync.OnceValue(func() []string { return installedPlugins(ctx) })
+	if HasDatabricksToolingInstalled(ctx, func(context.Context) []string { return recorded() }) {
 		return
 	}
-	recorded := sync.OnceValue(func() []string { return installedPlugins(ctx) })
 	for _, a := range Registry {
 		if a.DatabricksTooling(ctx, func() bool { return slices.Contains(recorded(), a.Name) }) != ToolingNone {
 			return
