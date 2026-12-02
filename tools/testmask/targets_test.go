@@ -17,10 +17,10 @@ func TestGetTargets(t *testing.T) {
 		targets []string
 	}{
 		{
-			name: "experimental_ssh",
+			name: "ssh",
 			files: []string{
-				"experimental/ssh/main.go",
-				"experimental/ssh/lib/server.go",
+				"libs/ssh/main.go",
+				"libs/ssh/lib/server.go",
 			},
 			targets: []string{"test-exp-ssh"},
 		},
@@ -78,7 +78,7 @@ func TestGetTargets(t *testing.T) {
 		{
 			name: "go_mod_with_other_files_triggers_all",
 			files: []string{
-				"experimental/ssh/main.go",
+				"libs/ssh/main.go",
 				"go.mod",
 			},
 			targets: []string{"test", "test-exp-aitools", "test-exp-ssh", "test-pipelines", "test-sandbox"},

@@ -1,0 +1,223 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/ssh/internal/proxy"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestServerSupportsResume(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   bool
+	}{
+		{"old server", http.StatusNotFound, "not found", false},
+		{"faulty v1 server", http.StatusOK, `{"resume":true}`, false},
+		{"corrected protocol", http.StatusOK, `{"resume_version":2}`, true},
+		{"unknown protocol", http.StatusOK, `{"resume_version":3}`, false},
+		{"invalid response", http.StatusOK, `{`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/capabilities", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, serverSupportsResume(t.Context(), client, "cluster", 7772, ""))
+		})
+	}
+}
+
+func TestCreateWebsocketConnectionReattachRejected(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		rejected bool
+	}{
+		{http.StatusGone, true},
+		{http.StatusConflict, true},
+		{http.StatusUnauthorized, false},
+		{http.StatusForbidden, false},
+		{http.StatusRequestTimeout, false},
+		{http.StatusTooManyRequests, false},
+		{http.StatusServiceUnavailable, false},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/ssh", func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+			})
+			server := httptest.NewServer(mux)
+			defer server.Close()
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+			require.NoError(t, err)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			_, err = createWebsocketConnection(ctx, client, proxy.DialRequest{ConnID: "test", ResumeCapable: true, Reattach: true}, "cluster", 7772, "")
+			require.Error(t, err)
+			if tc.rejected {
+				assert.ErrorIs(t, err, proxy.ErrReattachRejected)
+			} else {
+				assert.NotErrorIs(t, err, proxy.ErrReattachRejected)
+			}
+		})
+	}
+}
+
+func TestCreateWebsocketConnectionRetriesRequestTimeout(t *testing.T) {
+	var reattachments atomic.Int32
+	// The server does not track hijacked connections, so server.Close does not wait for the
+	// handlers. The test waits for them itself, so their assertions run before it returns.
+	var handlers sync.WaitGroup
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /driver-proxy-api/o/123/cluster/7772/ssh", func(w http.ResponseWriter, r *http.Request) {
+		handlers.Add(1)
+		defer handlers.Done()
+		reattach := r.URL.Query().Get("reattach") == "1"
+		if reattach && reattachments.Add(1) == 1 {
+			w.WriteHeader(http.StatusRequestTimeout)
+			return
+		}
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if !assert.NoError(t, err) {
+			return
+		}
+		defer conn.Close()
+		// Read every frame the client sends before closing. Closing a socket with unread data
+		// makes the OS reset the connection, and on Windows the reset discards what the client
+		// had not read yet, so the frames written here could be lost and the test would see an
+		// extra drop.
+		assert.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+		if !reattach {
+			assert.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("before")))
+			// Drop the connection only once the client has acknowledged "before".
+			waitForDelivered(t, conn, 6)
+			return
+		}
+		assert.Equal(t, "6", r.URL.Query().Get("delivered"))
+		assert.NoError(t, conn.WriteJSON(map[string]int{"delivered": 0}))
+		assert.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("after")))
+		assert.NoError(t, conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "finished")))
+		// Wait for the client's close frame, discarding its acknowledgments.
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				assert.True(t, websocket.IsCloseError(err, websocket.CloseNormalClosure), "unexpected read error: %v", err)
+				return
+			}
+		}
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	input, writer := io.Pipe()
+	defer writer.Close()
+	var output bytes.Buffer
+	err = proxy.RunClientProxy(ctx, input, &output, func() <-chan time.Time { return nil }, time.Hour, true,
+		func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
+			return createWebsocketConnection(ctx, client, req, "cluster", 7772, "")
+		})
+	// The client dials nothing more once RunClientProxy returns, so no handler can start after
+	// this Wait begins.
+	handlersDone := make(chan struct{})
+	go func() {
+		handlers.Wait()
+		close(handlersDone)
+	}()
+	select {
+	case <-handlersDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for the server handlers to return")
+	}
+	require.NoError(t, err)
+	assert.NoError(t, ctx.Err())
+	assert.Equal(t, int32(2), reattachments.Load())
+	assert.Equal(t, "beforeafter", output.String())
+}
+
+// waitForDelivered reads the client's acknowledgments until one reports exactly delivered bytes
+// written to its output, failing the test if the read deadline passes first.
+func waitForDelivered(t *testing.T, conn *websocket.Conn, delivered int) {
+	for {
+		var msg struct {
+			Delivered int `json:"delivered"`
+		}
+		if err := conn.ReadJSON(&msg); !assert.NoError(t, err) {
+			return
+		}
+		if msg.Delivered == delivered {
+			return
+		}
+	}
+}
+
+func TestBuildProxyWebsocketURL(t *testing.T) {
+	tests := []struct {
+		name string
+		host string
+		dial proxy.DialRequest
+		want string
+	}{
+		{
+			name: "https host is dialed over wss",
+			host: "https://my-workspace.cloud.databricks.test",
+			dial: proxy.DialRequest{ConnID: "conn-1"},
+			want: "wss://my-workspace.cloud.databricks.test/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?id=conn-1",
+		},
+		{
+			name: "plaintext http host is dialed over ws",
+			host: "http://127.0.0.1:8080",
+			dial: proxy.DialRequest{ConnID: "conn-1"},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?id=conn-1",
+		},
+		{
+			// A server that does not speak the resume protocol must see the URL it always saw,
+			// so no resume parameters leak out when the capability probe said no.
+			name: "a non-resumable dial carries no resume parameters",
+			host: "http://127.0.0.1:8080",
+			dial: proxy.DialRequest{ConnID: "conn-1", Delivered: 4096, Reattach: true},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?id=conn-1",
+		},
+		{
+			// The offset travels on every dial, not just a reattach: its presence is what tells
+			// the server to start buffering its own output for replay.
+			name: "a resumable dial always carries the delivered offset",
+			host: "http://127.0.0.1:8080",
+			dial: proxy.DialRequest{ConnID: "conn-1", ResumeCapable: true},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?delivered=0&id=conn-1&resume_version=2",
+		},
+		{
+			name: "a reattach states its intent and its offset",
+			host: "http://127.0.0.1:8080",
+			dial: proxy.DialRequest{ConnID: "conn-1", ResumeCapable: true, Delivered: 4096, Reattach: true},
+			want: "ws://127.0.0.1:8080/driver-proxy-api/o/900800700600/1234-567890-abc/7772/ssh?delivered=4096&id=conn-1&reattach=1&resume_version=2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := buildProxyWebsocketURL(tt.host, "900800700600", "1234-567890-abc", 7772, tt.dial)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
