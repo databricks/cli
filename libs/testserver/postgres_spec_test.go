@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -65,10 +66,10 @@ func TestMaskAppliesWildcardCoversEveryField(t *testing.T) {
 func TestApplyRoleSpecMaskWildcardIsWholeSpec(t *testing.T) {
 	existing := roleStatusFromSpec(&postgres.RoleRoleSpec{Attributes: &postgres.RoleAttributes{Createdb: true}})
 	desired := roleStatusFromSpec(&postgres.RoleRoleSpec{Attributes: &postgres.RoleAttributes{Createrole: true}})
-	body := map[string]any{"spec": map[string]any{"attributes": map[string]any{"createrole": true}}}
+	body := map[string]any{"spec": map[string]any{"attributes": map[string]any{"bypassrls": false, "createdb": false, "createrole": true}}}
 	status := applyRoleSpecMask(existing, desired, []string{"*"}, body)
 	assert.True(t, status.Attributes.Createrole)
-	assert.True(t, status.Attributes.Createdb, "an omitted attribute keeps its value, as under spec")
+	assert.False(t, status.Attributes.Createdb, "* applies every attribute, which it requires in the body")
 }
 
 func TestApplyDatabaseSpecMaskWildcardIsWholeSpec(t *testing.T) {
@@ -77,4 +78,46 @@ func TestApplyDatabaseSpecMaskWildcardIsWholeSpec(t *testing.T) {
 	status := applyDatabaseSpecMask(existing, desired, []string{"*"})
 	assert.Equal(t, "b", status.PostgresDatabase)
 	assert.Equal(t, "r2", status.Role)
+}
+
+func maskedRequest(mask, body string) Request {
+	return Request{URL: &url.URL{RawQuery: url.Values{"update_mask": {mask}}.Encode()}, Body: []byte(body)}
+}
+
+func TestMaskAppliesEmptyMaskIsWholeBody(t *testing.T) {
+	body := map[string]any{"spec": map[string]any{"is_protected": true}}
+	assert.True(t, maskApplies("", body, "spec.is_protected"))
+	assert.False(t, maskApplies("", body, "spec.disabled"))
+}
+
+func TestMissingRoleAttribute(t *testing.T) {
+	assert.Equal(t, "spec.attributes.bypassrls", missingRoleAttribute(maskedRequest("*", `{"spec":{"attributes":{"createrole":true}}}`)))
+	assert.Equal(t, "spec.attributes.bypassrls", missingRoleAttribute(maskedRequest("spec.attributes", `{"spec":{"attributes":{"createdb":true,"createrole":true}}}`)))
+	assert.Equal(t, "spec.attributes.createdb", missingRoleAttribute(maskedRequest("spec.attributes.createdb", `{"spec":{}}`)))
+	assert.Empty(t, missingRoleAttribute(maskedRequest("spec.attributes", `{"spec":{"attributes":{"bypassrls":false,"createdb":false,"createrole":true}}}`)))
+	assert.Empty(t, missingRoleAttribute(maskedRequest("spec", `{"spec":{"attributes":{"createrole":true}}}`)), "spec keeps an omitted attribute")
+}
+
+func TestMaskAppliesEmptyMapKeepsStored(t *testing.T) {
+	body := map[string]any{"spec": map[string]any{"settings": map[string]any{"pg_settings": map[string]any{}}}}
+	assert.False(t, maskApplies("spec.settings.pg_settings", body, "spec.settings.pg_settings"))
+	body = map[string]any{"spec": map[string]any{"settings": map[string]any{"pg_settings": map[string]any{"a": "1"}}}}
+	assert.True(t, maskApplies("spec.settings.pg_settings", body, "spec.settings.pg_settings"))
+}
+
+func TestApplyDatabaseSpecMaskMatchesWholeToken(t *testing.T) {
+	existing := &postgres.DatabaseDatabaseStatus{PostgresDatabase: "a", Role: "r1"}
+	desired := &postgres.DatabaseDatabaseStatus{PostgresDatabase: "b"}
+	status := applyDatabaseSpecMask(existing, desired, []string{"*.typo"})
+	assert.Equal(t, "r1", status.Role, "a malformed path is not the wildcard")
+}
+
+func TestEchoedSpecMaskedMapOmittedLeavesEcho(t *testing.T) {
+	stored := echoedSpec[postgres.EndpointSpec](nil, []byte(`{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_WRITE","settings":{"pg_settings":{"a":"1"}}}}`), "", endpointOneofGroups)
+	for _, body := range []string{`{"spec":{"settings":{}}}`, `{"spec":{"settings":{"pg_settings":{}}}}`} {
+		spec := echoedSpec(stored, []byte(body), "spec.settings.pg_settings", endpointOneofGroups)
+		require.NotNil(t, spec)
+		assert.Empty(t, spec.Settings.PgSettings, body)
+		assert.Equal(t, postgres.EndpointType("ENDPOINT_TYPE_READ_WRITE"), spec.EndpointType, "fields outside the mask stay")
+	}
 }

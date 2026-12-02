@@ -12,8 +12,8 @@ import (
 // endpoints, databases and roles (catalogs, data APIs and synced tables were not
 // observed to change and still return status only): the fields the
 // caller set (under a field mask, a field masked but absent from the body keeps its
-// previous value, except a repeated field, which is cleared; the whole-spec mask
-// replaces the echoed spec with the body),
+// previous value, except a repeated field or a map, which leaves the echo; the
+// whole-spec mask replaces the echoed spec with the body),
 // minus inputOnly fields that are consulted once and never echoed. Defaults the
 // backend materializes appear only in status, not in spec.
 //
@@ -49,7 +49,8 @@ func echoedSpec[T any](stored *T, body []byte, mask string, oneofGroups map[stri
 			if path == "spec" || path == "*" {
 				// The whole-spec mask replaces the echoed spec with the body, even though the
 				// fields it omits keep their value in status (probed against a real workspace
-				// for projects on 2026-11-19 and for roles on 2026-12-02).
+				// for projects on 2026-11-19, and for roles, branches, endpoints and
+				// databases on 2026-12-02).
 				result = maps.Clone(bodySpec)
 				continue
 			}
@@ -67,9 +68,17 @@ func echoedSpec[T any](stored *T, body []byte, mask string, oneofGroups map[stri
 				continue
 			}
 			parts := strings.Split(rel, ".")
-			if v, ok := specMapGet(bodySpec, parts); ok {
+			v, ok := specMapGet(bodySpec, parts)
+			if m, isMap := v.(map[string]any); isMap && len(m) == 0 && slices.Contains(postgresMapMaskPaths, path) {
+				ok = false
+			}
+			switch {
+			case ok:
 				specMapSet(result, parts, v)
-			} else if slices.Contains(postgresRepeatedMaskPaths, path) {
+			case slices.Contains(postgresRepeatedMaskPaths, path) || slices.Contains(postgresMapMaskPaths, path):
+				// A masked repeated field or map the body omits (or sends empty) leaves
+				// the echoed spec; status clears the repeated field but keeps the map
+				// (probed against a real workspace on 2026-12-02).
 				specMapDelete(result, parts)
 			}
 		}
