@@ -336,6 +336,11 @@ func TestEncodeQuery(t *testing.T) {
 			wantErr: `--json field "tags" for a GET request is an array`,
 		},
 		{
+			name:    "array field with a key that needs escaping",
+			json:    `{"a b\n": ["x"]}`,
+			wantErr: `(for example ?a%20b%0A=a&a%20b%0A=b)`,
+		},
+		{
 			name:    "object field",
 			json:    `{"nested": {"k": true}}`,
 			wantErr: `--json field "nested" for a GET request is an object`,

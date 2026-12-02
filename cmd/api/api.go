@@ -235,7 +235,7 @@ func encodeQuery(method string, raw []byte) (string, error) {
 		case string, bool, json.Number:
 			parts = append(parts, queryEscape(key)+"="+queryEscape(fmt.Sprint(v)))
 		case []any:
-			return "", fmt.Errorf("--json field %q for a %s request is an array, but query parameters can only be strings, numbers or booleans; put it in the path's query string instead (for example ?%s=a&%s=b)", key, method, key, key)
+			return "", fmt.Errorf("--json field %q for a %s request is an array, but query parameters can only be strings, numbers or booleans; put it in the path's query string instead (for example ?%s=a&%s=b)", key, method, queryEscape(key), queryEscape(key))
 		default:
 			return "", fmt.Errorf("--json field %q for a %s request is an object, but query parameters can only be strings, numbers or booleans; put its fields in the path's query string instead", key, method)
 		}
