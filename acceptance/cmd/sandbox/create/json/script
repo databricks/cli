@@ -1,0 +1,11 @@
+$CLI sandbox create --name my-project $JSON_FLAGS > LOG.created
+cat LOG.created
+
+title "JSON creation retains text output, short default IDs and cached labels"
+trace $CLI sandbox list | contains.py "*" > LOG.list
+trace $CLI sandbox status my-project
+
+resource_name=$(jq -r .name < LOG.created)
+title "Native JSON resource names work as lifecycle arguments"
+trace $CLI sandbox status "$resource_name"
+trace $CLI sandbox delete "$resource_name" --auto-approve

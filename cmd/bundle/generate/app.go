@@ -2,6 +2,7 @@ package generate
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/databricks/cli/bundle/generate"
@@ -118,6 +119,16 @@ per target environment.`,
 		err = downloader.FlushToDisk(ctx, force)
 		if err != nil {
 			return err
+		}
+
+		// The generated source_code_path must exist or the bundle fails to load,
+		// even when there was nothing to download (app never deployed, or an
+		// empty workspace source folder).
+		if app.GitRepository == nil {
+			err = os.MkdirAll(filepath.Clean(sourceDir), 0o755)
+			if err != nil {
+				return err
+			}
 		}
 
 		filename := filepath.Join(configDir, appKey+".app.yml")
