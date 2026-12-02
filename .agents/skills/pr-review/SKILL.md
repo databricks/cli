@@ -42,6 +42,15 @@ PR, that thread is part of the intent. Still form your own view first, then
 read it and check the new text answers the ask made there; if it answers a
 different question, say which.
 
+If you reviewed an earlier commit of this PR, this is a re-review. Read only
+your own earlier reviews' states and commit ids first, so you know the bar
+before the passes. Review what changed since then:
+`git diff <reviewed-sha> "$TARGET"`. After a rebase, compare the PR-only
+diffs instead, each head against its own merge base; if they match, only the
+base moved. After the passes, read your earlier threads and the replies, and
+check each ask was answered or addressed. Re-check the description against
+the new commits.
+
 Judge the code at `TARGET`. Separately, check what a merge into the PR's
 base branch would hit: `git rev-list --count "$BASE"..origin/main` and
 `git merge-tree --write-tree "$TARGET" origin/main`, with
@@ -262,6 +271,11 @@ with weak ones to look thorough. A problem row in the worksheet is dropped
 only if re-checking the code shows it is wrong, already handled, or
 documented as intended (in a comment, a test, or the description); say which
 in the Evidence section.
+
+On a re-review the bar is higher. Comment only on what users can hit, data
+loss, a security or compatibility problem, an earlier ask left unanswered,
+or, once, an earlier ask of yours the new commits left incomplete. List the
+rest under Evidence as not raised. If nothing remains, post no comments.
 
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
