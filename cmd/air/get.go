@@ -59,8 +59,9 @@ type getData struct {
 	ESTPercentComplete  *int   `json:"est_percent_complete"`
 
 	// The fields below carry the values of the text view's Configuration and
-	// Metadata boxes and its sweep summary. Missing values are null; config-based
-	// retry limits require opting in to reading the stored config.
+	// Metadata boxes and its sweep summary. Missing values are null. The stored
+	// config is read for a retry limit runs/get omits, but it is printed only
+	// with --include-config.
 	User            *string `json:"user"`
 	AcceleratorType *string `json:"accelerator_type"`
 	NumAccelerators *int    `json:"num_accelerators"`
@@ -287,9 +288,8 @@ may yet be retried.`,
 				// for callers that merge it into stdout.
 				enrichCtx = withQuietEnrichment(ctx)
 			}
-			// The config is read in every mode so JSON reports the retry limit
-			// that runs/get omits; JSON prints the config only with --include-config.
-			enrichRunDetails(enrichCtx, w, run, &data, ids, true)
+			readConfig := root.OutputType(cmd) == flags.OutputText || includeConfig || configCanSupplyMaxRetries(run)
+			enrichRunDetails(enrichCtx, w, run, &data, ids, readConfig)
 		}
 
 		if root.OutputType(cmd) != flags.OutputText {
@@ -435,10 +435,20 @@ func setAccelerators(data *getData, accelType string, count int) {
 	data.AcceleratorsDisplay = orNA(acceleratorLabel(accelType, count))
 }
 
+// configCanSupplyMaxRetries reports whether resolveMaxRetries would read the
+// retry limit from the run's stored config: a submit run whose runs/get response
+// omits max_retries. JSON downloads the config only then (or with
+// --include-config), since agents poll air get -o json.
+func configCanSupplyMaxRetries(run *jobs.Run) bool {
+	_, reported := reportedMaxRetries(run)
+	return !reported && run.RunType == jobs.RunTypeSubmitRun
+}
+
 // enrichRunDetails resolves the single-run values that need requests beyond the
 // typed GetRun: the environment (raw GetRun), the stored config (download) and
-// the retry limit and the MLflow run name. When readConfig is false, only a
-// server-reported retry limit is available. Each read is best-effort.
+// the retry limit and the MLflow run name. When readConfig is false, the config
+// isn't downloaded, so only a server-reported retry limit is available. Each
+// read is best-effort.
 func enrichRunDetails(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run, data *getData, ids *mlflowIdentifiers, readConfig bool) {
 	data.detailsResolved = true
 
