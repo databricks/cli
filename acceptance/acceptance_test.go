@@ -1998,19 +1998,21 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 
 	cmd.Cancel = func() error {
 		processErrCh <- fmt.Errorf("Test script killed due to a timeout (%s)", timeout)
-		_ = cmd.Process.Kill()
+		_ = killScript(cmd)
 		_ = w.Close()
 		return nil
 	}
 
 	start := time.Now()
-	err := cmd.Start()
+	err := startScript(cmd)
 	if err != nil {
 		return "", err
 	}
 
 	go func() {
-		processErrCh <- cmd.Wait()
+		err := cmd.Wait()
+		scriptExited(cmd)
+		processErrCh <- err
 		_ = w.Close()
 	}()
 
