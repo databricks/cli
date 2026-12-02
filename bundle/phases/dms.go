@@ -238,7 +238,8 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			OriginUrl: git.OriginURL,
 		}
 	}
-	version, err := b.WorkspaceClient(ctx).BundleDeployments.CreateVersion(ctx, bundledeployments.CreateVersionRequest{
+	w := b.WorkspaceClient(ctx)
+	req := bundledeployments.CreateVersionRequest{
 		Parent:    dms.DeploymentName(deploymentID),
 		VersionId: strconv.Itoa(versionID),
 		Version: bundledeployments.Version{
@@ -248,11 +249,40 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			GitInfo:           gitInfo,
 			Operations:        staged,
 		},
+	}
+	version, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Version, error) {
+		return w.BundleDeployments.CreateVersion(ctx, req)
 	})
 	if err != nil {
+		if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, err); version != nil {
+			return version, nil
+		}
 		return nil, fmt.Errorf("failed to create deployment version: %w", err)
 	}
 	return version, nil
+}
+
+// recoverCreatedVersion returns the version a failed CreateVersion may still have made, or nil.
+// As with CreateDeployment, the server can apply the create and lose the response; the retry is
+// then rejected because versionID is taken. The deploy lock keeps other runs from claiming it, so
+// an in-progress version at versionID that continues the same chain is the one this run sent.
+// The lookup runs after any error, since the SDK retries a reset connection without saying so.
+func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, createErr error) *bundledeployments.Version {
+	version, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Version, error) {
+		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: dms.VersionName(deploymentID, versionID)})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not look up the deployment version after a failed create: %s", err)
+		return nil
+	}
+	if version.Status != bundledeployments.VersionStatusVersionStatusInProgress ||
+		version.PreviousVersionId != sent.PreviousVersionId ||
+		version.VersionType != sent.VersionType ||
+		version.CliVersion != sent.CliVersion {
+		return nil
+	}
+	log.Debugf(ctx, "Deployment version create failed (%s), but version %d exists; using it", createErr, versionID)
+	return version
 }
 
 // logDeploymentVersion logs the deployment version URL. Workspace ID is omitted

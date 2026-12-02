@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -247,11 +250,20 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	b.heartbeat.renew()
 
 	w := cmdctx.WorkspaceClient(ctx)
-	result, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
-		Name:       OperationName(b.deploymentID, b.versionNum, key),
-		Operation:  entry.update.operation(b.sequenceIDs[key]),
-		UpdateMask: entry.update.Fields.Mask(),
+	name := OperationName(b.deploymentID, b.versionNum, key)
+	sequenceID := b.sequenceIDs[key]
+	result, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Operation, error) {
+		return w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
+			Name:       name,
+			Operation:  entry.update.operation(sequenceID),
+			UpdateMask: entry.update.Fields.Mask(),
+		})
 	})
+	if err != nil {
+		if recovered := recoverAppliedUpdate(ctx, w, name, sequenceID, entry.update); recovered != nil {
+			result, err = recovered, nil
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	state := recordingSucceeded
@@ -269,6 +281,27 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	// The next write for this resource echoes the sequence id this one earned.
 	b.sequenceIDs[key] = result.SequenceId
 	return nil
+}
+
+// recoverAppliedUpdate returns the operation if the failed update sent at sequenceID was applied
+// anyway, or nil. The server can apply an update and lose the response; the retry then carries a
+// sequence id the server already moved past and is rejected as outdated. This buffer is the only
+// writer of the version's operations, so an operation one past sequenceID with the status sent
+// holds this update. The lookup runs after any error, since the SDK retries a reset connection
+// without saying so.
+func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
+	operation, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Operation, error) {
+		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not look up %s after a failed update: %s", name, err)
+		return nil
+	}
+	if operation.SequenceId != sequenceID+1 || (update.Fields.Has(FieldStatus) && operation.Status != update.Status) {
+		return nil
+	}
+	log.Debugf(ctx, "Update of %s failed, but the service holds it at sequence id %d; using it", name, operation.SequenceId)
+	return operation
 }
 
 // Drain waits for buffered uploads before version completion.
