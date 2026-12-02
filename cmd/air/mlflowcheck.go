@@ -32,7 +32,7 @@ const (
 	// frameworks' trainers in otherTrainerPattern.
 	trainerPattern         = `^[^#]*[[:alnum:]_]*Trainer[[:space:]]*\(`
 	otherTrainerPattern    = `(^|[^[:alnum:]_])((Torch|XGBoost|LightGBM|TensorFlow)Trainer|(pl|L|lightning|pytorch_lightning|pytorch)\.Trainer)[[:space:]]*\(`
-	hfTrainerImportPattern = `^[[:space:]]*(from|import)[[:space:]](.*[^[:alnum:]_.])?(transformers|trl)([^[:alnum:]_]|$)`
+	hfTrainerImportPattern = `^[[:space:]]*(from[[:space:]]+(transformers|trl)([.[:space:]]|$)|import[[:space:]]+([^#]*,[[:space:]]*)?(transformers|trl)([^[:alnum:]_]|$))`
 )
 
 var trainerMLflowRes = sync.OnceValue(func() map[string]*regexp.Regexp {

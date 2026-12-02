@@ -53,9 +53,39 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 		{name: "default report_to with RewardTrainer on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = RewardTrainer(model=m)\n" + "trainer.train()\n", want: true},
 		{name: "default report_to with Lightning on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = pl.Trainer(max_epochs=1)\nmodel.train()\ntrainer.fit(model)\n"},
 		{name: "default report_to with a Trainer but no transformers import on AI v5", version: "databricks_ai_v5", script: "import os, mlflow\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n"},
-		{name: "default report_to with transformers.Trainer on AI v5", version: "databricks_ai_v5", script: "import os, mlflow, transformers\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = transformers.Trainer(model=m)\ntrainer.train()\n", want: true},
-		{name: "default report_to with lightning.pytorch on AI v5", version: "databricks_ai_v5", script: startRun + "trainer = lightning.pytorch.Trainer(max_epochs=1)\nmodel.train()\n"},
-		{name: "default report_to with a module named like transformers on AI v5", version: "databricks_ai_v5", script: "import os, mlflow\nfrom mypkg.transformers import Block\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n"},
+		{
+			name:    "default report_to with transformers.Trainer on AI v5",
+			version: "databricks_ai_v5",
+			script:  "import os, mlflow, transformers\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = transformers.Trainer(model=m)\ntrainer.train()\n",
+			want:    true,
+		},
+		{
+			name:    "default report_to with lightning.pytorch on AI v5",
+			version: "databricks_ai_v5",
+			script:  startRun + "trainer = lightning.pytorch.Trainer(max_epochs=1)\nmodel.train()\n",
+		},
+		// Only transformers or trl themselves count, not a module or name that
+		// shares the name, and not a mention in a comment.
+		{
+			name:    "default report_to with a module named like transformers on AI v5",
+			version: "databricks_ai_v5",
+			script:  "import os, mlflow\nfrom mypkg.transformers import Block\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n",
+		},
+		{
+			name:    "default report_to with a local transformers module on AI v5",
+			version: "databricks_ai_v5",
+			script:  "import os, mlflow\nfrom mypkg import transformers\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n",
+		},
+		{
+			name:    "default report_to with a relative trl import on AI v5",
+			version: "databricks_ai_v5",
+			script:  "import os, mlflow\nfrom . import trl\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n",
+		},
+		{
+			name:    "default report_to with transformers in a comment on AI v5",
+			version: "databricks_ai_v5",
+			script:  "import os, mlflow\nimport torch  # no transformers here\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\ntrainer = MyTrainer()\ntrainer.train()\n",
+		},
 		{name: "default report_to without transformers", version: "databricks_ai_v5", script: "import os, mlflow, xgboost\nmlflow.start_run(run_id=os.environ['MLFLOW_RUN_ID'])\nxgboost.train(params, dtrain)\n"},
 	}
 	for _, tc := range cases {
