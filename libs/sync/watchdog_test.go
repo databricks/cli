@@ -47,7 +47,7 @@ func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
 	// for the directory and warns with the error.
 	err := s.applyRmdir(warnLogger(t.Context(), &warnings), "dir")
 	assert.NoError(t, err)
-	assert.Contains(t, warnings.String(), "Remote directory dir was not deleted: not implemented")
+	assert.Contains(t, warnings.String(), "Failed to delete remote directory dir: not implemented")
 	assert.Empty(t, events)
 }
 

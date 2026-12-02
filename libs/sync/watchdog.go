@@ -47,7 +47,7 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 					log.Warnf(ctx, "Remote directory %s was not deleted because it is not empty", remoteName)
 				}
 			default:
-				log.Warnf(ctx, "Remote directory %s was not deleted: %s", remoteName, err)
+				log.Warnf(ctx, "Failed to delete remote directory %s: %s", remoteName, err)
 			}
 			return nil
 		}
