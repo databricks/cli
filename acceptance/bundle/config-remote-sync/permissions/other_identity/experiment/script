@@ -7,7 +7,7 @@ trap cleanup EXIT
 
 title "The service principal deploys an experiment that declares no permissions"
 trace as-test-sp $CLI bundle deploy
-experiment_id=$(as-test-sp $CLI bundle summary -o json | jq -r '.resources.experiments.my_experiment.id')
+experiment_id=$(read_id.py my_experiment)
 
 title "The current identity is granted CAN_MANAGE on the experiment, outside the bundle\n"
 $CLI permissions set experiments $experiment_id --json '{"access_control_list":[

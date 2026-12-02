@@ -9,8 +9,8 @@ trap cleanup EXIT
 title "Deploy a job that declares no permissions to two targets"
 trace $CLI bundle deploy -t staging
 trace $CLI bundle deploy -t prod
-staging_job_id=$($CLI bundle summary -t staging -o json | jq -r '.resources.jobs.my_job.id')
-prod_job_id=$($CLI bundle summary -t prod -o json | jq -r '.resources.jobs.my_job.id')
+staging_job_id=$(read_id.py -t staging my_job)
+prod_job_id=$(read_id.py -t prod my_job)
 
 title "Each target's job gets its own grant, outside the bundle\n"
 $CLI permissions set jobs $staging_job_id --json '{"access_control_list":[
