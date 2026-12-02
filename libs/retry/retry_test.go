@@ -184,3 +184,9 @@ func TestIsTransientSkipsReadsRetriedByTransport(t *testing.T) {
 	}
 	assert.True(t, IsTransient(t.Context(), notRetried))
 }
+
+func TestIntervalOverridesGivenPause(t *testing.T) {
+	ctx := t.Context()
+	assert.Equal(t, time.Second, Interval(ctx, time.Second))
+	assert.Equal(t, 100*time.Millisecond, Interval(env.Set(ctx, IntervalMsVariable, "100"), time.Second))
+}
