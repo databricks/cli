@@ -48,32 +48,3 @@ func (c configCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, e
 	}
 	return headers, nil
 }
-
-// modularCredentials are the configCredentials of the clients that Options builds. They mark
-// a failure to authenticate as a credentialsError, so WithLegacyHint doesn't blame the
-// modular SDK for an error of the credentials that both Go SDKs share. The files client
-// takes configCredentials, so its errors stay as they were.
-type modularCredentials struct {
-	configCredentials
-}
-
-func (c modularCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, error) {
-	headers, err := c.configCredentials.AuthHeaders(ctx)
-	if err != nil {
-		return nil, credentialsError{err: err}
-	}
-	return headers, nil
-}
-
-// credentialsError is an error of the CLI's credentials.
-type credentialsError struct {
-	err error
-}
-
-func (e credentialsError) Error() string {
-	return e.err.Error()
-}
-
-func (e credentialsError) Unwrap() error {
-	return e.err
-}

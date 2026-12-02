@@ -13,11 +13,7 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/config"
-	"github.com/databricks/databricks-sdk-go/config/credentials"
 	"github.com/databricks/sdk-go/core/apierr"
-	files "github.com/databricks/sdk-go/files/v2"
-	"github.com/databricks/sdk-go/options/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -135,11 +131,6 @@ func TestWithLegacyHint(t *testing.T) {
 			want: context.Canceled,
 		},
 		{
-			name: "credentials error",
-			err:  credentialsError{err: errors.New("refresh token is invalid")},
-			want: credentialsError{err: errors.New("refresh token is invalid")},
-		},
-		{
 			name: "decoding error",
 			err:  decodeErr,
 			want: modularError{err: decodeErr},
@@ -163,56 +154,4 @@ func TestWithLegacyHintOnUndecodableResponse(t *testing.T) {
 	err = WithLegacyHint(err)
 	assert.ErrorAs(t, err, &syntaxErr)
 	assert.ErrorContains(t, err, "\n\nSet DATABRICKS_CLI_GO_SDK=legacy to use the previous Go SDK, and report the issue at https://github.com/databricks/cli/issues.")
-}
-
-// failingCredentials is a classic credentials strategy that fails, as an expired login does.
-type failingCredentials struct {
-	err error
-}
-
-func (c failingCredentials) Name() string {
-	return "failing"
-}
-
-func (c failingCredentials) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
-	return nil, c.err
-}
-
-// loginError returns the error that a files/v2 call through a client built with options
-// returns for a failed login, and the error that config.Authenticate returns for it.
-func loginError(t *testing.T, options func(*config.Config) ([]client.Option, error)) (callErr, authErr error) {
-	server := newTestServer(t)
-	errLogin := errors.New("refresh token is invalid")
-	newConfig := func() *config.Config {
-		return &config.Config{Host: server.URL, Credentials: failingCredentials{err: errLogin}}
-	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
-	require.NoError(t, err)
-	authErr = newConfig().Authenticate(req)
-	require.ErrorIs(t, authErr, errLogin)
-
-	opts, err := options(newConfig())
-	require.NoError(t, err)
-	c, err := files.NewClient(t.Context(), opts...)
-	require.NoError(t, err)
-	callErr = createModular(t.Context(), c)
-	require.ErrorIs(t, callErr, errLogin)
-	return callErr, authErr
-}
-
-func TestConfigOptionsReturnLoginErrorsUnchanged(t *testing.T) {
-	// The files client builds its client with ConfigOptions, and returns the error of
-	// config.Authenticate as it did before it moved onto this package.
-	callErr, authErr := loginError(t, func(cfg *config.Config) ([]client.Option, error) {
-		return ConfigOptions(cfg), nil
-	})
-	assert.Equal(t, authErr, callErr)
-	_, marked := errors.AsType[credentialsError](callErr)
-	assert.False(t, marked)
-}
-
-func TestWithLegacyHintKeepsLoginErrors(t *testing.T) {
-	callErr, authErr := loginError(t, Options)
-	assert.Equal(t, credentialsError{err: authErr}, callErr)
-	assert.Equal(t, callErr, WithLegacyHint(callErr))
 }
