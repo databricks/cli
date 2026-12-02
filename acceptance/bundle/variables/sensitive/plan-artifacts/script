@@ -1,0 +1,12 @@
+# A job whose name uses a build output is unchanged by the time of the saved plan. deploy --plan does not run the
+# build, so the reference is not resolvable there. An unchanged resource is not rebuilt for a reference unless a
+# sensitive field needs it, so the saved plan applies as it does without sensitive fields.
+title "deploy the job"
+trace $CLI bundle deploy
+
+title "the job is unchanged in the plan"
+$CLI bundle plan -o json > .databricks/plan.json
+trace jq -S '.plan | map_values(.action)' .databricks/plan.json
+
+title "deploy --plan applies the unchanged job"
+trace $CLI bundle deploy --plan .databricks/plan.json
