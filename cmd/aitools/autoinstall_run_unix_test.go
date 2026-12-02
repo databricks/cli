@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
@@ -140,8 +141,11 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, helper.Start())
 
-	// The card is styled for the helper's terminal; the question line is not.
+	// The card and the line that takes the answer are two writes, and the
+	// debug logs of the config that resolves meanwhile can come between them.
 	output := waitForOutput(t, stderr, installQuestion)
+	// The card is styled for the helper's terminal; the question line is not.
+	require.Contains(t, ansi.Strip(output), cursorCard)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
 	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {
