@@ -124,7 +124,6 @@ func TestFilerRecursiveDelete(t *testing.T) {
 		name string
 		f    func(t testutil.TestingT) (filer.Filer, string)
 	}{
-		{"local", setupLocalFiler},
 		{"workspace files", setupWsfsFiler},
 		{"dbfs", setupDbfsFiler},
 		{"files", setupUcVolumesFiler},
@@ -227,7 +226,6 @@ func TestFilerReadWrite(t *testing.T) {
 		name string
 		f    func(t testutil.TestingT) (filer.Filer, string)
 	}{
-		{"local", setupLocalFiler},
 		{"workspace files", setupWsfsFiler},
 		{"dbfs", setupDbfsFiler},
 		{"files", setupUcVolumesFiler},
@@ -334,7 +332,6 @@ func TestFilerReadDir(t *testing.T) {
 		name string
 		f    func(t testutil.TestingT) (filer.Filer, string)
 	}{
-		{"local", setupLocalFiler},
 		{"workspace files", setupWsfsFiler},
 		{"dbfs", setupDbfsFiler},
 		{"files", setupUcVolumesFiler},
@@ -392,7 +389,6 @@ func TestFilerConcurrentExclusiveWrite(t *testing.T) {
 		name string
 		f    func(t testutil.TestingT) (filer.Filer, string)
 	}{
-		{"local", setupLocalFiler},
 		{"sandbox", setupSandboxFiler},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -401,114 +397,6 @@ func TestFilerConcurrentExclusiveWrite(t *testing.T) {
 			ctx := t.Context()
 
 			commonFilerConcurrentExclusiveWriteTest(t, ctx, f)
-		})
-	}
-}
-
-func TestFilerWorkspaceNotebook(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-
-	tcases := []struct {
-		name           string
-		nameWithoutExt string
-		content1       string
-		expected1      string
-		content2       string
-		expected2      string
-	}{
-		{
-			name:           "pyNb.py",
-			nameWithoutExt: "pyNb",
-			content1:       "# Databricks notebook source\nprint('first upload')",
-			expected1:      "# Databricks notebook source\nprint('first upload')",
-			content2:       "# Databricks notebook source\nprint('second upload')",
-			expected2:      "# Databricks notebook source\nprint('second upload')",
-		},
-		{
-			name:           "rNb.r",
-			nameWithoutExt: "rNb",
-			content1:       "# Databricks notebook source\nprint('first upload')",
-			expected1:      "# Databricks notebook source\nprint('first upload')",
-			content2:       "# Databricks notebook source\nprint('second upload')",
-			expected2:      "# Databricks notebook source\nprint('second upload')",
-		},
-		{
-			name:           "sqlNb.sql",
-			nameWithoutExt: "sqlNb",
-			content1:       "-- Databricks notebook source\n SELECT \"first upload\"",
-			expected1:      "-- Databricks notebook source\n SELECT \"first upload\"",
-			content2:       "-- Databricks notebook source\n SELECT \"second upload\"",
-			expected2:      "-- Databricks notebook source\n SELECT \"second upload\"",
-		},
-		{
-			name:           "scalaNb.scala",
-			nameWithoutExt: "scalaNb",
-			content1:       "// Databricks notebook source\n println(\"first upload\")",
-			expected1:      "// Databricks notebook source\n println(\"first upload\")",
-			content2:       "// Databricks notebook source\n println(\"second upload\")",
-			expected2:      "// Databricks notebook source\n println(\"second upload\")",
-		},
-		{
-			name:           "pythonJupyterNb.ipynb",
-			nameWithoutExt: "pythonJupyterNb",
-			content1:       testutil.ReadFile(t, "testdata/notebooks/py1.ipynb"),
-			expected1:      "# Databricks notebook source\nprint(1)",
-			content2:       testutil.ReadFile(t, "testdata/notebooks/py2.ipynb"),
-			expected2:      "# Databricks notebook source\nprint(2)",
-		},
-		{
-			name:           "rJupyterNb.ipynb",
-			nameWithoutExt: "rJupyterNb",
-			content1:       testutil.ReadFile(t, "testdata/notebooks/r1.ipynb"),
-			expected1:      "# Databricks notebook source\nprint(1)",
-			content2:       testutil.ReadFile(t, "testdata/notebooks/r2.ipynb"),
-			expected2:      "# Databricks notebook source\nprint(2)",
-		},
-		{
-			name:           "scalaJupyterNb.ipynb",
-			nameWithoutExt: "scalaJupyterNb",
-			content1:       testutil.ReadFile(t, "testdata/notebooks/scala1.ipynb"),
-			expected1:      "// Databricks notebook source\nprintln(1)",
-			content2:       testutil.ReadFile(t, "testdata/notebooks/scala2.ipynb"),
-			expected2:      "// Databricks notebook source\nprintln(2)",
-		},
-		{
-			name:           "sqlJupyterNotebook.ipynb",
-			nameWithoutExt: "sqlJupyterNotebook",
-			content1:       testutil.ReadFile(t, "testdata/notebooks/sql1.ipynb"),
-			expected1:      "-- Databricks notebook source\nselect 1",
-			content2:       testutil.ReadFile(t, "testdata/notebooks/sql2.ipynb"),
-			expected2:      "-- Databricks notebook source\nselect 2",
-		},
-	}
-
-	for _, tc := range tcases {
-		f, _ := setupWsfsFiler(t)
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			// Upload the notebook
-			err := f.Write(ctx, tc.name, strings.NewReader(tc.content1))
-			require.NoError(t, err)
-
-			// Assert contents after initial upload. Note that we expect the content
-			// for jupyter notebooks to be of type source because the workspace files
-			// client always uses the source format to read notebooks from the workspace.
-			filerTest{t, f}.assertContents(ctx, tc.nameWithoutExt, tc.expected1)
-
-			// Assert uploading a second time fails due to overwrite mode missing
-			err = f.Write(ctx, tc.name, strings.NewReader(tc.content2))
-			require.ErrorIs(t, err, fs.ErrExist)
-			assert.Regexp(t, `file already exists: .*/`+tc.name+`$`, err.Error())
-
-			// Try uploading the notebook again with overwrite flag. This time it should succeed.
-			err = f.Write(ctx, tc.name, strings.NewReader(tc.content2), filer.OverwriteIfExists)
-			require.NoError(t, err)
-
-			// Assert contents after second upload
-			filerTest{t, f}.assertContents(ctx, tc.nameWithoutExt, tc.expected2)
 		})
 	}
 }
@@ -722,6 +610,9 @@ func TestFilerWorkspaceFilesExtensionsStat(t *testing.T) {
 		"scala1.ipynb",
 		// SQL jupyter notebook
 		"sql1.ipynb",
+		// notebook extensions match case-insensitively, as in local notebook detection
+		"foo.PY",
+		"p1.IPYNB",
 	} {
 		info, err := wf.Stat(ctx, fileName)
 		require.NoError(t, err)

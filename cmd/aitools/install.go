@@ -394,7 +394,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				}, classifyInstallError(topLevelFailure(runErr)), outcomes)
 			}()
 
-			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode)
+			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
 			// Auto-install keeps only the global scope up to date.
 			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
 				storeInstallConsent(ctx)
@@ -979,8 +979,9 @@ func topLevelFailure(runErr error) error {
 // could not be installed is a warning, unless the agent was explicitly named
 // via --agents, which is an error. A run that sets up no agent at all is an
 // error too, so callers never mistake it for success. The per-agent recovery
-// steps repeat rerun for the agent at hand.
-func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool) ([]agentOutcome, error) {
+// steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
+// before the first agent CLI does.
+func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool, beforePlugins func()) ([]agentOutcome, error) {
 	var skillsAgents []*agents.Agent
 	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []agentPlanItem
 	skillsExplicit := false
@@ -1108,6 +1109,9 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 		}
 		records := map[string]installer.PluginRecord{}
 		var failed []string
+		if beforePlugins != nil {
+			beforePlugins()
+		}
 		for _, it := range pluginItems {
 			if !quiet {
 				cmdio.LogString(ctx, fmt.Sprintf("Installing databricks plugin for %s...", it.agent.DisplayName))

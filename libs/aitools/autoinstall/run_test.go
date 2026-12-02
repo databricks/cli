@@ -144,32 +144,34 @@ func TestSetConsentWithoutLocks(t *testing.T) {
 func TestRecordClearsInstallingWhenSettled(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 
-	require.NoError(t, MarkInstalling(ctx))
+	require.NoError(t, MarkInstalling(ctx, []string{"claude-code"}))
 	require.NoError(t, SaveInstallStateDigest(ctx, "digest"))
 	// A failed attempt leaves the marker for the next run.
 	require.NoError(t, Record(ctx, "1.30.0", 1, "machine", time.Now()))
 	s, err := Load(ctx)
 	require.NoError(t, err)
 	assert.True(t, s.Installing)
+	assert.Equal(t, []string{"claude-code"}, s.PluginAgents)
 	assert.Equal(t, "digest", s.InstallStateDigest)
 
 	require.NoError(t, Record(ctx, "1.30.0", 0, "machine", time.Now()))
 	s, err = Load(ctx)
 	require.NoError(t, err)
 	assert.False(t, s.Installing)
+	assert.Empty(t, s.PluginAgents)
 	assert.Empty(t, s.InstallStateDigest)
 }
 
 func TestRecordUnfinishedSettlesAndKeepsInstalling(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 
-	require.NoError(t, MarkInstalling(ctx))
+	require.NoError(t, MarkInstalling(ctx, []string{"claude-code"}))
 	require.NoError(t, SaveInstallStateDigest(ctx, "digest"))
 	require.NoError(t, Record(ctx, "1.30.0", 1, "machine", time.Now()))
 	require.NoError(t, RecordUnfinished(ctx, "1.30.0", "machine"))
 	s, err := Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, State{LastVersion: "1.30.0", Installing: true, InstallStateDigest: "digest", ID: "machine"}, s)
+	assert.Equal(t, State{LastVersion: "1.30.0", Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest", ID: "machine"}, s)
 }
 
 func TestRecordStoresTheLastFailedAttempt(t *testing.T) {

@@ -40,19 +40,20 @@ import (
 )
 
 var (
-	KeepTmp         bool
-	NoRepl          bool
-	VerboseTest     bool = os.Getenv("VERBOSE_TEST") != ""
-	Tail            bool
-	Forcerun        bool
-	LogRequests     bool
-	LogConfig       bool
-	UseVersion      string
-	CLIPath         string
-	WorkspaceTmpDir bool
-	OnlyOutTestToml bool
-	Subset          bool
-	DebugSandbox    bool
+	KeepTmp          bool
+	NoRepl           bool
+	VerboseTest      bool = os.Getenv("VERBOSE_TEST") != ""
+	Tail             bool
+	Forcerun         bool
+	LogRequests      bool
+	LogConfig        bool
+	UseVersion       string
+	CLIPath          string
+	WorkspaceTmpDir  bool
+	WorkspaceTmpRoot string
+	OnlyOutTestToml  bool
+	Subset           bool
+	DebugSandbox     bool
 )
 
 // In order to debug CLI running under acceptance test, search for TestInprocessMode and update
@@ -84,6 +85,7 @@ func init() {
 	// DABs in the workspace runs on the workspace file system. This flags does the same for acceptance tests
 	// to simulate an identical environment.
 	flag.BoolVar(&WorkspaceTmpDir, "workspace-tmp-dir", false, "Run tests on the workspace file system (For DBR testing).")
+	flag.StringVar(&WorkspaceTmpRoot, "workspace-tmp-root", "", "Workspace file system directory for -workspace-tmp-dir test directories; the caller deletes it.")
 	flag.BoolVar(&OnlyOutTestToml, "only-out-test-toml", false, "Only regenerate out.test.toml files without running tests")
 	flag.BoolVar(&Subset, "subset", false, "Select a subset of EnvMatrix variants that cover all output files. Auto-enabled on -update (unless -run specifies a variant with '=').")
 	flag.BoolVar(&DebugSandbox, "debugsandbox", false, "Use a per-test blocking proxy instead of a shared one; shows exactly which test caused unexpected internet access (slower)")
@@ -306,6 +308,15 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// that the goldens expect, so the acceptance run starts without it.
 	os.Unsetenv("DATABRICKS_NOT_AN_AGENT") //nolint:usetesting // t.Setenv cannot unset
 
+	// DBR notebooks force color output, which the goldens assume is off.
+	for _, v := range []string{"CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR"} {
+		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
+	}
+
+	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
+		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
+	}
+
 	if !requirePrerequisites(t) {
 		// Don't run the suite against a stale toolchain; the failed subtest
 		// has already marked the parent test as failed.
@@ -523,6 +534,11 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	repls.SetPath(cwd, "[TESTROOT]")
 
 	repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile("dbapi[0-9a-f]+"), New: "[DATABRICKS_TOKEN]"})
+
+	// On DBR the SDK appends runtime/<version> to the user agent.
+	if v := os.Getenv("DATABRICKS_RUNTIME_VERSION"); v != "" {
+		repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""})
+	}
 
 	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
 	t.Setenv("DEFAULT_SPARK_VERSION", "13.3.x-snapshot-scala2.12")
@@ -788,8 +804,16 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 		return ""
 	}
 
-	if WorkspaceTmpDir && !isTruePtr(config.RunsOnDbr) {
-		return "Disabled because RunsOnDbr is not set in " + configPath
+	cloudEnv := os.Getenv("CLOUD_ENV")
+	isRunningOnCloud := cloudEnv != ""
+
+	if WorkspaceTmpDir {
+		if isRunningOnCloud && !isTruePtr(config.RunsOnDbr) {
+			return "Disabled because RunsOnDbr is not true in " + configPath
+		}
+		if !isRunningOnCloud && config.RunsOnDbr != nil && !*config.RunsOnDbr {
+			return "Disabled via RunsOnDbr = false in " + configPath
+		}
 	}
 
 	isEnabled, isPresent := config.GOOS[runtime.GOOS]
@@ -800,9 +824,6 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 	if liteboxConfigured && config.Litebox != nil && !*config.Litebox {
 		return "Disabled via Litebox setting in " + configPath
 	}
-
-	cloudEnv := os.Getenv("CLOUD_ENV")
-	isRunningOnCloud := cloudEnv != ""
 
 	if isRunningOnCloud {
 		cloudEnvBase := getCloudEnvBase(cloudEnv)
@@ -937,7 +958,7 @@ func runTest(t *testing.T,
 		// If the test is being run on DBR, auth is already configured
 		// by the dbr_runner notebook by reading a token from the notebook context and
 		// setting DATABRICKS_TOKEN and DATABRICKS_HOST environment variables.
-		tmpDir = workspaceTmpDir(t.Context(), t)
+		tmpDir = workspaceTmpDir(t)
 
 		// Run DBR tests on the workspace file system to mimic usage from
 		// DABs in the workspace.
@@ -1113,14 +1134,16 @@ func runTest(t *testing.T,
 			proxyURL = internal.StartRejectingProxy(t, "")
 		}
 		// Block both HTTP and HTTPS external traffic. NO_PROXY below exempts the
-		// local test server (http://127.0.0.1:PORT) so its traffic is not intercepted.
+		// local test server (http://127.0.0.1:PORT, or http://[::1]:PORT on DBR)
+		// so its traffic is not intercepted.
 		cmd.Env = append(cmd.Env, "HTTP_PROXY="+proxyURL)
 		cmd.Env = append(cmd.Env, "HTTPS_PROXY="+proxyURL)
 		// Python's urllib does not automatically bypass the proxy for loopback
 		// addresses the way Go does, so the test-server helper scripts
 		// (kill_after.py, callserver.py, …) would route their requests through
 		// the blocking proxy. NO_PROXY exempts them.
-		cmd.Env = append(cmd.Env, "NO_PROXY=127.0.0.1,localhost")
+		// [::1] covers servers listening on testserver.LoopbackHostEnvVar=::1.
+		cmd.Env = append(cmd.Env, "NO_PROXY=127.0.0.1,localhost,::1,[::1]")
 	}
 	// Run from outputDir so the entry-point script isn't a bundle source; the script
 	// cd's into tmpDir (the bundle dir) as its first line.
