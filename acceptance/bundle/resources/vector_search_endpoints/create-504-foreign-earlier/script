@@ -11,10 +11,18 @@ cleanup() {
 trap cleanup EXIT
 
 # The testserver creates the endpoint when the bundle's create request arrives, with a create time
-# 30 seconds before. So the endpoint is 30 seconds older than the request, whatever the speed of
-# the machine.
+# shifted by --clock-offset-ms. So the endpoint is that much older than the request, whatever the
+# speed of the machine. The second step shows the shift matters: 90 seconds is outside the
+# one-minute window deploy accepts.
 title "The bundle's create request fails with a 504 that the backend did not apply. An endpoint with the name the bundle uses was created outside the bundle 30 seconds before the request: deploy takes it"
 fault.py "POST /api/2.0/vector-search/endpoints" 504 0 1 TEMPORARILY_UNAVAILABLE
 hook.py --clock-offset-ms -30000 "POST /api/2.0/vector-search/endpoints" 0 1 "POST /api/2.0/vector-search/endpoints" "{\"name\": \"$ENDPOINT\", \"endpoint_type\": \"STANDARD\"}"
 trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "Destroy, then the same with an endpoint created 90 seconds before the request, outside the window deploy accepts: deploy refuses it"
+trace $CLI bundle destroy --auto-approve
+fault.py "POST /api/2.0/vector-search/endpoints" 504 0 1 TEMPORARILY_UNAVAILABLE
+hook.py --clock-offset-ms -90000 "POST /api/2.0/vector-search/endpoints" 0 1 "POST /api/2.0/vector-search/endpoints" "{\"name\": \"$ENDPOINT\", \"endpoint_type\": \"STANDARD\"}"
+trace musterr $CLI bundle deploy
 trace $CLI bundle plan
