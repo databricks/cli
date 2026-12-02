@@ -128,11 +128,9 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 //
 // It returns the signal that stopped it, if one did: Ctrl+C, a request to
 // terminate or the terminal closing during the gate lookup or during the
-// install after a yes at login. It records what it must first. A signal during
-// any other install stops that install and is not returned: the command it
-// follows succeeded, so the CLI exits with that command's code. It also
-// returns the Ctrl+C that ended the question of the command (see AskAtLogin),
-// and then does nothing else. The root command then ends the CLI by the
+// install. It records what it must first: the install records the skills it
+// finished. It also returns the Ctrl+C that ended the question of the command
+// (see AskAtLogin), and then does nothing else. The root command then ends the CLI by the
 // signal, so that the shell stops the script, loop or command list that ran
 // the command, as it would have without auto-install.
 func AutoInstall(cmd *cobra.Command) os.Signal {
@@ -338,8 +336,8 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 }
 
 // attempt installs or updates the tools and reports the outcome. prior is the
-// state the run was decided on. It returns the signal that stopped the install
-// after a yes at login, if one did, and whether it installed or updated the
+// state the run was decided on. It returns the signal that stopped the
+// install, if one did, and whether it installed or updated the
 // tools for some agent.
 func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
 	attempt := autoinstall.NextAttempt(prior, r.version)
@@ -386,7 +384,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 				err = withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 			}
 		} else {
-			result, err = installAfterCommand(ctx, qctx, tools)
+			result, sig, err = installAfterCommand(ctx, qctx, tools)
 		}
 		if tools.fresh() && (err != nil || result.unfinished) {
 			saveInstallStateDigest(ctx, tools.globalDir)
@@ -443,9 +441,9 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 //
 // Ctrl+C, a request to terminate or the terminal closing stops the install:
 // the installer records the skills it finished, and the attempt fails with the
-// interrupted category, so a later run retries it after the usual wait. The
-// signal is not returned (see AutoInstall).
-func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installResult, error) {
+// interrupted category, so a later run retries it after the usual wait, and
+// the signal is returned for the CLI to end by (see AutoInstall).
+func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installResult, os.Signal, error) {
 	sigCtx, stop := notifyInterrupt(qctx, process.InterruptSignals()...)
 	runCtx, cancel := context.WithTimeout(sigCtx, installTimeout)
 	defer cancel()
@@ -454,9 +452,9 @@ func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installRes
 	stopNotice()
 	if sig := stop(); sig != nil {
 		log.Debugf(ctx, "auto-install: stopped by %v", sig)
-		return installResult{}, withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+		return installResult{}, sig, withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 	}
-	return result, err
+	return result, nil, err
 }
 
 // noticeAfter prints line on stderr once delay has passed, unless the

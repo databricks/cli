@@ -1350,8 +1350,8 @@ func TestAutoInstallFinishesAFirstInstallKilledPartway(t *testing.T) {
 
 // Ctrl+C, a request to terminate or the terminal closing during the install
 // after a command stops it. The skills it finished are recorded, the attempt
-// fails with the interrupted category, and the signal is not returned: the
-// command already succeeded, so the CLI exits with its code.
+// fails with the interrupted category, and the signal is returned so that the
+// CLI ends by it and the shell stops the script that ran the command.
 func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
 	src := serveTwoSkills(t)
@@ -1383,7 +1383,7 @@ func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	}
 	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
 
-	assert.Nil(t, runAutoInstallHook(ctx), "the signal is not returned")
+	assert.Equal(t, os.Interrupt, runAutoInstallHook(ctx))
 
 	assert.Equal(t, process.InterruptSignals(), caught)
 	events := autoInstallEvents(ctx)
