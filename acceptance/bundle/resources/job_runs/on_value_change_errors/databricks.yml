@@ -19,5 +19,9 @@ resources:
       job_id: ${resources.jobs.my_job.id}
       lifecycle:
         triggers:
+          #R#- on_value_change: ${resources.jobs.my_job.tasks}
+          #R#- on_value_change: x-${resources.jobs.my_job.tags}
+          #R#- on_value_change: ${resources.jobs.my_job.email_notifications}
+          #R#- on_value_change: ${resources.jobs.my_job.tasks[0].task_key}
           - on_value_change: ${var.value}
             on_file_change: watched.txt

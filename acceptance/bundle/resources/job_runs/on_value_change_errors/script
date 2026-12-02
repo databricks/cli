@@ -5,3 +5,8 @@ title "an undefined variable is rejected"
 update_file.py databricks.yml '            on_file_change: watched.txt' '#           on_file_change: watched.txt'
 update_file.py databricks.yml '${var.value}' '${var.missing}'
 trace musterr $CLI bundle validate
+
+title "a resource field that is a list, a map or an object is rejected; a field inside one is not"
+update_file.py databricks.yml '${var.missing}' '${var.value}'
+update_file.py databricks.yml '#R#' ''
+trace musterr $CLI bundle validate
