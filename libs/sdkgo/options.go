@@ -35,14 +35,16 @@ func ConfigOptions(cfg *config.Config) []client.Option {
 // Options returns ConfigOptions plus an HTTP client that sends every request through a classic
 // SDK API client built from cfg, so that each request gets the classic path's retries,
 // per-request timeout, rate limit, User-Agent and --debug logs. Clients built from the same
-// options share one rate limit, as the services of one classic WorkspaceClient do.
+// options share one rate limit, as the services of one classic WorkspaceClient do. Their
+// credentials return a failed login as a loginError, which WithLegacyHint returns as is.
 func Options(cfg *config.Config) ([]client.Option, error) {
 	httpClient, err := newHTTPClient(cfg)
 	if err != nil {
 		return nil, err
 	}
 	return append(ConfigOptions(cfg),
-		// Takes the place of ConfigOptions' credentials, so a failed login is a loginError.
+		// sdk-go keeps the last WithCredentials, so this replaces the credentials of
+		// ConfigOptions. It must stay after ConfigOptions(cfg).
 		client.WithCredentials(configCredentials{cfg: cfg, markLoginErrors: true}),
 		client.WithHTTPClient(httpClient),
 		// The classic client bounds each attempt and the retry window but not a whole call, so
