@@ -192,16 +192,6 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      acceptance harness or to CI test selection, a green cell shows the
      suite passed, not that the new path ran: grep the job log for the line
      the change adds (`gh run view --job <id> --log`).
-   - The eng-dev-ecosystem-bot "Integration test report" comment counts, per
-     cloud, the acceptance tests that passed or were skipped, and names in
-     its per-test table only those with another result: a changed test
-     missing from that table is not proof it ran. Use the report when the
-     deco run itself is not readable. In it, flaky means fail-then-pass
-     on rerun and RECOVERED means the test is listed in `known_failures.txt`
-     on the `ciconfig` branch and passed. On a flake-fix PR, read that file
-     (and its commit history) before treating a flaky mark on the changed
-     tests as evidence the fix did not work; the entry often names a
-     different error.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
@@ -235,6 +225,16 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      template or helper; for that one, or when there is no cloud run and the
      description does not mention a real workspace, ask whether it was
      verified against one.
+   - The eng-dev-ecosystem-bot "Integration test report" comment counts, per
+     cloud, the acceptance tests that passed or were skipped, and names in
+     its per-test table only those with another result: a changed test
+     missing from that table is not proof it ran. Use the report when the
+     PR cloud run itself is not readable. In it, flaky means fail-then-pass
+     on rerun and RECOVERED means the test is listed in `known_failures.txt`
+     on the `ciconfig` branch and passed. On a flake-fix PR, read that file
+     (and its commit history) before treating a flaky mark on the changed
+     tests as evidence the fix did not work; the entry often names a
+     different error.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
