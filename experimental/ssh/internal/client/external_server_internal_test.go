@@ -184,3 +184,15 @@ func TestIsNotConnected(t *testing.T) {
 	// The original error stays reachable and its message unchanged.
 	assert.EqualError(t, waitFailed, "the SSH server did not start within 1h0m0s")
 }
+
+func TestSpawnSSHClientDoesNotReportAStartWhenSSHNeverRuns(t *testing.T) {
+	// An empty PATH has no ssh, so the process fails to start and no session began.
+	t.Setenv("PATH", t.TempDir())
+	opts := ClientOptions{ConnectionName: "air-ssh-0123456789abcdef", AdditionalArgs: []string{"true"}}
+	started := false
+
+	err := spawnSSHClient(t.Context(), nil, "user", "key", "known_hosts", 7772, runComputeID, opts, func() { started = true })
+
+	require.Error(t, err)
+	assert.False(t, started)
+}

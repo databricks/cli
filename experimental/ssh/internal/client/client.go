@@ -662,9 +662,11 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return nil
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
-		// The ssh client's own exit status is the session's: by then the user was connected.
-		sessionStarted = true
-		return spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
+		// The session starts when the ssh process does, so a failure before that (building the
+		// ProxyCommand, starting ssh, a Ctrl-C) means nobody connected. From then on ssh's exit
+		// status is the session's, including 255: ssh also exits 255 when a session that ran
+		// drops, and that run may hold work the user left running.
+		return spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts, func() { sessionStarted = true })
 	}
 }
 
@@ -1228,9 +1230,16 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 
 // runSSHClient runs the local ssh client. It is a variable so tests can record the command
 // spawnSSHClient builds instead of running a real ssh.
-var runSSHClient = (*exec.Cmd).Run
+var runSSHClient = func(cmd *exec.Cmd, onStart func()) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	onStart()
+	return cmd.Wait()
+}
 
-func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// spawnSSHClient runs ssh through the tunnel and calls onStart once the ssh process has started.
+func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions, onStart func()) error {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
 	optsWithMetadata.ServerMetadata = FormatMetadata(userName, serverPort, clusterID)
@@ -1269,7 +1278,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	stderrTail := &tailWriter{maxBytes: hostKeyStderrTailBytes}
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
-	err = runSSHClient(sshCmd)
+	err = runSSHClient(sshCmd, onStart)
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
@@ -1761,7 +1770,10 @@ func checkIDESettings(ctx context.Context, opts ClientOptions) error {
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
 	cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
-	cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
+	// A caller with an external server (`air ssh`) has no --skip-settings-check flag to offer.
+	if opts.ExternalServerCheck == nil {
+		cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
+	}
 	if opts.AutoApprove {
 		return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
 	}

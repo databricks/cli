@@ -38,10 +38,26 @@ func TestValidateExternalServer(t *testing.T) {
 		modify  func(*ExternalServer)
 		wantErr string
 	}{
-		{"no check", func(s *ExternalServer) { s.Check = nil }, "needs a check"},
-		{"no timeout", func(s *ExternalServer) { s.Timeout = 0 }, "positive wait timeout"},
-		{"bad name", func(s *ExternalServer) { s.ConnectionName = "my conn" }, "must consist of letters"},
-		{"bad IDE", func(s *ExternalServer) { s.IDE = "vim" }, "invalid IDE value"},
+		{
+			name:    "no check",
+			modify:  func(s *ExternalServer) { s.Check = nil },
+			wantErr: "needs a check",
+		},
+		{
+			name:    "no timeout",
+			modify:  func(s *ExternalServer) { s.Timeout = 0 },
+			wantErr: "positive wait timeout",
+		},
+		{
+			name:    "bad name",
+			modify:  func(s *ExternalServer) { s.ConnectionName = "my conn" },
+			wantErr: "must consist of letters",
+		},
+		{
+			name:    "bad IDE",
+			modify:  func(s *ExternalServer) { s.IDE = "vim" },
+			wantErr: "invalid IDE value",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := valid

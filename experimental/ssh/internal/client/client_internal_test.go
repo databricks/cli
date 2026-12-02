@@ -1222,7 +1222,7 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			var gotArgs []string
 			orig := runSSHClient
 			t.Cleanup(func() { runSSHClient = orig })
-			runSSHClient = func(cmd *exec.Cmd) error {
+			runSSHClient = func(cmd *exec.Cmd, _ func()) error {
 				gotArgs = cmd.Args
 				return nil
 			}
@@ -1235,7 +1235,7 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 
 			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
-			err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts, func() {})
 			require.NoError(t, err)
 
 			require.GreaterOrEqual(t, len(gotArgs), 3)
