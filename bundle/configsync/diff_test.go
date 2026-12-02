@@ -568,7 +568,7 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 			}},
 		},
 		{
-			name:        "app env the file writes as a reference keeps none of its variable's values",
+			name:        "app env the file writes as a reference is left unapplied, so its variable's values stay out of the file",
 			resourceKey: "resources.apps.my_app",
 			path:        "config.env",
 			cd: &deployplan.ChangeDesc{
@@ -577,10 +577,7 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "C"}},
 			},
 			authored: dyn.V("${var.env}"),
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
-				map[string]any{"name": "B"},
-				map[string]any{"name": "C"},
-			}},
+			want:     &ConfigChangeDesc{Operation: OperationSkip, Reason: "the field is a variable reference"},
 		},
 	}
 
@@ -606,6 +603,9 @@ resources:
           timeout_seconds: 60
         - task_key: b
           timeout_seconds: ${var.timeout}
+  apps:
+    my_app:
+      config: ${var.app_config}
 `))
 	require.NoError(t, err)
 	b := &bundle.Bundle{}
@@ -615,6 +615,7 @@ resources:
 	assert.Equal(t, "${var.timeout}", got.Get("timeout_seconds").MustString())
 	assert.False(t, authoredValueAt(b, value, "resources.jobs.my.job", "tasks[task_key='c']").IsValid())
 	assert.False(t, authoredValueAt(b, dyn.InvalidValue, "resources.jobs.my.job", "tasks[task_key='b']").IsValid())
+	assert.Equal(t, "${var.app_config}", authoredValueAt(b, value, "resources.apps.my_app", "config.env").MustString())
 }
 
 // TestAuthoredValueAtVariableTaskKey fences a task whose key is a reference: it sorts first in

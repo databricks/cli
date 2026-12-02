@@ -9,9 +9,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === JSON output keeps each task's own disabled value
 
->>> jq -c .changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: .value.value.disabled?} tmp.json
+>>> jq -c .changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: (.value.value | if type == "object" then .disabled else null end)} tmp.json
 {"path":"tasks[task_key='a']","operation":"replace","disabled":false}
 {"path":"tasks[task_key='a'].disabled","operation":"remove","disabled":null}
+{"path":"tasks[task_key='a'].max_retries","operation":"add","disabled":null}
 {"path":"tasks[task_key='from_workspace']","operation":"add","disabled":null}
 {"path":"tasks[task_key='loop']","operation":"add","disabled":null}
 

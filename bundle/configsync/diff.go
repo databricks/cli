@@ -2,6 +2,7 @@ package configsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -167,6 +168,9 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		return nil, nil
 	}
 	synced, kept, err := applyLifecycle(resourceKey, path, changeDesc, gitSource, authored)
+	if errors.Is(err, errInsideReference) {
+		return &ConfigChangeDesc{Operation: OperationSkip, Reason: err.Error()}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
 	}

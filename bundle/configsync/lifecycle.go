@@ -1,6 +1,7 @@
 package configsync
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -29,7 +30,9 @@ import (
 // authored is the config's value at fieldPath as the file writes it (see alignAuthored),
 // or an invalid value when it is not known: a kept config value is written back as the file
 // writes it, so a ${var.X} reference stays a reference. The paths of the kept values, relative
-// to the change, are returned so reference restoration leaves them alone.
+// to the change, are returned so reference restoration leaves them alone. A value the config sets
+// inside a value the file writes as a reference cannot be kept, so such a change returns
+// errInsideReference: writing it would replace the reference without the variable's values.
 func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool, authored dyn.Value) (*deployplan.ChangeDesc, []dyn.Path, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
@@ -77,6 +80,9 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 	if reflect.DeepEqual(stripFields(path, newValue, f.isIgnored), stripFields(path, remoteValue, f.isIgnored)) {
 		return nil, nil, nil
 	}
+	if f.dropped {
+		return nil, nil, errInsideReference
+	}
 	var kept []dyn.Path
 	for _, c := range f.copied {
 		c.parent[c.key] = asAuthored(c.parent[c.key], c.authored)
@@ -100,7 +106,11 @@ type nestedFieldFilter struct {
 	// copied lists the config values syncValue kept. They stay resolved until the
 	// comparison with the config is done.
 	copied []copiedField
+	// dropped reports a config value syncValue could not keep, as it is inside a reference.
+	dropped bool
 }
+
+var errInsideReference = errors.New("the field is a variable reference")
 
 // copiedField is a config value kept in parent[key] at path, and authored, the same value as
 // the file writes it.
@@ -174,6 +184,7 @@ func (f *nestedFieldFilter) syncValue(path *structpath.PathNode, remote, config 
 // authored's value of key, how the file writes it.
 func (f *nestedFieldFilter) keepConfig(result map[string]any, path *structpath.PathNode, key string, configVal any, authored dyn.Value) {
 	if isReference(authored) {
+		f.dropped = true
 		return
 	}
 	result[key] = configVal

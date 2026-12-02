@@ -48,7 +48,7 @@ update_file.py databricks.yml "- task_key: k" "- task_key: a"
 
 title "JSON output keeps each task's own disabled value"
 $CLI bundle config-remote-sync -o json > tmp.json
-trace jq -c '.changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: .value.value.disabled?}' tmp.json
+trace jq -c '.changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: (.value.value | if type == "object" then .disabled else null end)}' tmp.json
 rm tmp.json
 
 title "Sync"

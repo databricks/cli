@@ -597,7 +597,25 @@ func authoredValueAt(b *bundle.Bundle, authored dyn.Value, resourceKey, fieldPat
 	if err != nil {
 		return dyn.InvalidValue
 	}
-	v, _ := preResolvedValueAt(authored, resolved.path.String())
+	node, err := structpath.ParsePath(resolved.path.String())
+	if err != nil {
+		return dyn.InvalidValue
+	}
+	p, ok := dyn.FromStructPath(node)
+	if !ok {
+		return dyn.InvalidValue
+	}
+	// Below a value the file writes as a reference, the reference is what the file writes.
+	v := authored
+	for _, c := range p {
+		if isReference(v) {
+			return v
+		}
+		v, err = dyn.GetByPath(v, dyn.Path{c})
+		if err != nil {
+			return dyn.InvalidValue
+		}
+	}
 	return v
 }
 
