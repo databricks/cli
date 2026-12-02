@@ -57,7 +57,8 @@ func (t Tooling) String() string {
 }
 
 // DatabricksTooling reports the Databricks plugin or skills in this agent's own
-// locations; read errors count as not installed. Claude Code's manifest is
+// locations; a manifest or skills directory that cannot be read counts as not
+// installed. Claude Code's manifest is
 // authoritative because `claude plugin uninstall` leaves a stale CLI install
 // record. For Codex and Copilot the plugin is the one their own config records
 // (see DatabricksPluginConfigured), which follows the agent's home (CODEX_HOME,
@@ -81,8 +82,7 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 			return ToolingPlugin
 		}
 	case a.Plugin != nil:
-		configured, err := a.DatabricksPluginConfigured(ctx)
-		if configured || (err != nil && pluginRecorded()) {
+		if a.pluginConfiguredOrRecorded(ctx, pluginRecorded) {
 			return ToolingPlugin
 		}
 	}
@@ -97,6 +97,14 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 		}
 	}
 	return ToolingNone
+}
+
+// pluginConfiguredOrRecorded reports whether an agent without a plugin manifest
+// reader has the plugin: the one its own config records, or, only when that
+// config cannot be read, the one the CLI install state records.
+func (a *Agent) pluginConfiguredOrRecorded(ctx context.Context, pluginRecorded func() bool) bool {
+	configured, err := a.DatabricksPluginConfigured(ctx)
+	return configured || (err != nil && pluginRecorded())
 }
 
 // noRecordedPlugin is the pluginRecorded argument to DatabricksTooling for

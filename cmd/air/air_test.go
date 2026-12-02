@@ -166,3 +166,28 @@ func TestHelpSkillsFooterForNestedGroup(t *testing.T) {
 	assert.Contains(t, airOut.String(), "  Coding agent skill       databricks aitools install")
 	assert.NotContains(t, airOut.String(), "databricks skills read")
 }
+
+// A config field page, which `air --help` points agents to for writing the
+// workload YAML, ends with the skill footer too, as `air run --help` does.
+func TestRunFieldHelpHasSkillsFooter(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `{"version": "0.0.1", "skills": {"air-skill": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["air"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+
+	databricks := &cobra.Command{Use: "databricks"}
+	cmd := root.NewCommand(ctx, Spec)
+	databricks.AddCommand(cmd)
+	databricks.SetContext(ctx)
+	cmd.SetContext(ctx)
+	run := findSubcommand(t, cmd, "run")
+	run.SetContext(ctx)
+	require.NoError(t, run.ParseFlags([]string{"config"}))
+	var out bytes.Buffer
+	run.SetOut(&out)
+	run.HelpFunc()(run, nil)
+	assert.Contains(t, out.String(), "Coding agents: read the skills for this command group before you use it.\n  databricks skills read air-skill\n")
+}

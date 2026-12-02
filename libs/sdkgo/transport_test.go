@@ -1,0 +1,399 @@
+package sdkgo
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go"
+	classicapierr "github.com/databricks/databricks-sdk-go/apierr"
+	classicfiles "github.com/databricks/databricks-sdk-go/service/files"
+	"github.com/databricks/databricks-sdk-go/useragent"
+	"github.com/databricks/sdk-go/core/apierr"
+	files "github.com/databricks/sdk-go/files/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const createPath = "/api/2.0/dbfs/create"
+
+// recordedRequest is a request the test server received at createPath.
+type recordedRequest struct {
+	header http.Header
+	body   []byte
+}
+
+// testServer answers the n-th request at createPath with the n-th of its handlers, and every
+// later one with the last handler.
+type testServer struct {
+	*httptest.Server
+
+	mu       sync.Mutex
+	handlers []http.HandlerFunc
+	requests []recordedRequest
+}
+
+func newTestServer(t *testing.T) *testServer {
+	s := &testServer{}
+	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case createPath:
+	case "/.well-known/databricks-config":
+		// Config resolution asks for the host's metadata, which these tests don't count.
+		_, _ = w.Write([]byte(`{}`))
+		return
+	default:
+		// Other requests, such as the probe of a port watcher (see
+		// testserver.IsLocalhostProbe), can come before a test installs its handlers.
+		http.NotFound(w, r)
+		return
+	}
+	body, _ := io.ReadAll(r.Body)
+	s.mu.Lock()
+	s.requests = append(s.requests, recordedRequest{header: r.Header.Clone(), body: body})
+	handler := s.handlers[min(len(s.requests), len(s.handlers))-1]
+	s.mu.Unlock()
+	handler(w, r)
+}
+
+// record runs call against handlers and returns the requests it made.
+func (s *testServer) record(call func(), handlers ...http.HandlerFunc) []recordedRequest {
+	s.mu.Lock()
+	s.handlers = handlers
+	s.requests = nil
+	s.mu.Unlock()
+	call()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requests
+}
+
+func respond(status int, header map[string]string, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		for k, v := range header {
+			w.Header().Set(k, v)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}
+}
+
+var created = respond(http.StatusOK, nil, `{"handle": 7}`)
+
+// resetConnection closes the connection with a TCP reset instead of a response.
+func resetConnection(w http.ResponseWriter, r *http.Request) {
+	conn, _, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		panic(err)
+	}
+	_ = conn.(*net.TCPConn).SetLinger(0)
+	_ = conn.Close()
+}
+
+// clients returns a classic workspace client for the server and an sdk-go files client built
+// with Options from the classic client's config.
+func clients(t *testing.T, server *testServer, cfg *databricks.Config) (*databricks.WorkspaceClient, *files.Client) {
+	cfg.Host = server.URL
+	cfg.Token = "test-token"
+	cfg.WorkspaceID = "1234"
+	w, err := databricks.NewWorkspaceClient(cfg)
+	require.NoError(t, err)
+	opts, err := Options(w.Config)
+	require.NoError(t, err)
+	c, err := files.NewClient(t.Context(), opts...)
+	require.NoError(t, err)
+	return w, c
+}
+
+func createClassic(ctx context.Context, w *databricks.WorkspaceClient) error {
+	_, err := w.Dbfs.Create(ctx, classicfiles.Create{Path: "/a", Overwrite: true})
+	return err
+}
+
+func createModular(ctx context.Context, c *files.Client) error {
+	path, overwrite := "/a", true
+	_, err := c.Create(ctx, files.CreateRequest{Path: &path, Overwrite: &overwrite})
+	return err
+}
+
+// segmentsWithoutSDK returns the segments of userAgent other than those that name an SDK.
+func segmentsWithoutSDK(userAgent string) []string {
+	var segments []string
+	for segment := range strings.FieldsSeq(userAgent) {
+		if !strings.HasPrefix(segment, "databricks-sdk-go/") && !strings.HasPrefix(segment, "sdk-go-") {
+			segments = append(segments, segment)
+		}
+	}
+	return segments
+}
+
+func TestOptionsSendClassicHeaders(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{})
+	ctx := useragent.InContext(t.Context(), "cmd", "sdkgo-test")
+
+	classic := server.record(func() { require.NoError(t, createClassic(ctx, w)) }, created)
+	modular := server.record(func() { require.NoError(t, createModular(ctx, c)) }, created)
+	require.Len(t, classic, 1)
+	require.Len(t, modular, 1)
+	classicHeader, modularHeader := classic[0].header, modular[0].header
+
+	classicUA, modularUA := classicHeader.Get("User-Agent"), modularHeader.Get("User-Agent")
+	assert.ElementsMatch(t, segmentsWithoutSDK(classicUA), segmentsWithoutSDK(modularUA))
+	// The product comes first in both.
+	assert.Equal(t, segmentsWithoutSDK(classicUA)[0], strings.Fields(classicUA)[0])
+	assert.Equal(t, strings.Fields(classicUA)[0], strings.Fields(modularUA)[0])
+	assert.Contains(t, segmentsWithoutSDK(modularUA), "cmd/sdkgo-test")
+	assert.Contains(t, classicUA, classicSDKSegment)
+	assert.NotContains(t, modularUA, "databricks-sdk-go/")
+	assert.Contains(t, modularUA, "sdk-go-core/")
+	assert.Contains(t, modularUA, "sdk-go-files/")
+
+	// The traceparent is a random W3C trace context for each request.
+	traceparent := `^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`
+	assert.Regexp(t, traceparent, classicHeader.Get("Traceparent"))
+	assert.Regexp(t, traceparent, modularHeader.Get("Traceparent"))
+	for _, h := range []http.Header{classicHeader, modularHeader} {
+		h.Del("User-Agent")
+		h.Del("Traceparent")
+	}
+	assert.Equal(t, classicHeader, modularHeader)
+	assert.Equal(t, "Bearer test-token", modularHeader.Get("Authorization"))
+	assert.Equal(t, "1234", modularHeader.Get("X-Databricks-Workspace-Id"))
+	assert.JSONEq(t, string(classic[0].body), string(modular[0].body))
+}
+
+func TestOptionsRetryLikeClassic(t *testing.T) {
+	tooManyRequests := respond(http.StatusTooManyRequests, map[string]string{"Retry-After": "1"},
+		`{"error_code": "TOO_MANY_REQUESTS", "message": "slow down"}`)
+	unavailable := respond(http.StatusServiceUnavailable, nil,
+		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+
+	testCases := []struct {
+		name string
+		// retryTimeoutSeconds is the classic retry window.
+		retryTimeoutSeconds int
+		handlers            []http.HandlerFunc
+		wantAttempts        int
+		wantStatus          int
+	}{
+		{
+			name:         "429 with Retry-After",
+			handlers:     []http.HandlerFunc{tooManyRequests, created},
+			wantAttempts: 2,
+		},
+		{
+			name:         "503",
+			handlers:     []http.HandlerFunc{unavailable, created},
+			wantAttempts: 2,
+		},
+		{
+			name:         "connection reset",
+			handlers:     []http.HandlerFunc{resetConnection, created},
+			wantAttempts: 2,
+		},
+		{
+			// The first retry waits at least 1s, past the end of a 1s retry window.
+			name:                "503 past the retry window",
+			retryTimeoutSeconds: 1,
+			handlers:            []http.HandlerFunc{unavailable},
+			wantAttempts:        1,
+			wantStatus:          http.StatusServiceUnavailable,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			w, c := clients(t, server, &databricks.Config{RetryTimeoutSeconds: tc.retryTimeoutSeconds})
+
+			var classicErr, modularErr error
+			classic := server.record(func() { classicErr = createClassic(t.Context(), w) }, tc.handlers...)
+			modular := server.record(func() { modularErr = createModular(t.Context(), c) }, tc.handlers...)
+
+			assert.Len(t, modular, len(classic))
+			// Go on Windows reports a reset as "forcibly closed", which the classic client
+			// doesn't retry.
+			if tc.name != "connection reset" || runtime.GOOS != "windows" {
+				assert.Len(t, classic, tc.wantAttempts)
+			}
+			assert.Equal(t, classicErr == nil, modularErr == nil)
+			if tc.wantStatus == 0 {
+				return
+			}
+			classicAPIErr, ok := errors.AsType[*classicapierr.APIError](classicErr)
+			require.True(t, ok, "classic error: %v", classicErr)
+			modularAPIErr, ok := errors.AsType[*apierr.APIError](modularErr)
+			require.True(t, ok, "modular error: %v", modularErr)
+			assert.Equal(t, tc.wantStatus, classicAPIErr.StatusCode)
+			assert.Equal(t, tc.wantStatus, modularAPIErr.HTTPStatusCode())
+			assert.Equal(t, classicAPIErr.Message, modularAPIErr.Message())
+		})
+	}
+}
+
+// captureLogs returns a context whose debug logs go to the returned buffer, without times.
+func captureLogs(ctx context.Context) (context.Context, *bytes.Buffer) {
+	var buf bytes.Buffer
+	handler := slog.NewTextHandler(&buf, &slog.HandlerOptions{
+		Level: log.LevelDebug,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	})
+	return log.NewContext(ctx, slog.New(handler)), &buf
+}
+
+func TestOptionsLogLikeClassic(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{})
+	withToken := respond(http.StatusOK, nil, `{"handle": 7, "token": "dapi-secret-value"}`)
+
+	classicCtx, classicLogs := captureLogs(t.Context())
+	server.record(func() { require.NoError(t, createClassic(classicCtx, w)) }, withToken)
+	modularCtx, modularLogs := captureLogs(t.Context())
+	server.record(func() { require.NoError(t, createModular(modularCtx, c)) }, withToken)
+
+	assert.Equal(t, classicLogs.String(), modularLogs.String())
+	assert.Equal(t, 1, strings.Count(modularLogs.String(), "POST "+createPath))
+	assert.Contains(t, modularLogs.String(), "**REDACTED**")
+	assert.NotContains(t, modularLogs.String(), "dapi-secret-value")
+}
+
+func TestOptionsTimeOutLikeClassic(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1})
+	stall := func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+
+	var classicErr, modularErr error
+	classic := server.record(func() { classicErr = createClassic(t.Context(), w) }, stall)
+	modular := server.record(func() { modularErr = createModular(t.Context(), c) }, stall)
+
+	assert.Len(t, classic, 1)
+	assert.Len(t, modular, 1)
+	require.ErrorContains(t, classicErr, "request timed out after 1s of inactivity")
+	require.Error(t, modularErr)
+	assert.Equal(t, classicErr.Error(), modularErr.Error())
+}
+
+func TestOptionsSendOtherHostsUnchanged(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	var header http.Header
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header = r.Header.Clone()
+	}))
+	t.Cleanup(other.Close)
+
+	resp, err := httpClient.Get(other.URL + "/presigned")
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Empty(t, header.Get("Authorization"))
+	assert.Empty(t, header.Get("Traceparent"))
+}
+
+func TestOptionsSendBodyOfGet(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	requests := server.record(func() {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+createPath, strings.NewReader(`{"path": "/a"}`))
+		require.NoError(t, err)
+		resp, err := httpClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}, created)
+
+	require.Len(t, requests, 1)
+	assert.JSONEq(t, `{"path": "/a"}`, string(requests[0].body))
+	assert.Equal(t, "Bearer test-token", requests[0].header.Get("Authorization"))
+}
+
+// deadlineTransport records whether the context of each request at createPath has a deadline.
+type deadlineTransport struct {
+	mu        sync.Mutex
+	deadlines []bool
+}
+
+func (t *deadlineTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Path == createPath {
+		_, ok := req.Context().Deadline()
+		t.mu.Lock()
+		t.deadlines = append(t.deadlines, ok)
+		t.mu.Unlock()
+	}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestOptionsSetNoCallDeadline(t *testing.T) {
+	server := newTestServer(t)
+	recorder := &deadlineTransport{}
+	w, c := clients(t, server, &databricks.Config{HTTPTransport: recorder})
+
+	server.record(func() { require.NoError(t, createClassic(t.Context(), w)) }, created)
+	server.record(func() { require.NoError(t, createModular(t.Context(), c)) }, created)
+
+	// The classic client bounds attempts and the retry window but not a call, and sdk-go's
+	// 5-minute call deadline would show here.
+	assert.Equal(t, []bool{false, false}, recorder.deadlines)
+}
+
+func TestOptionsMaskAuthorizationInDebugHeaders(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{DebugHeaders: true})
+
+	classicCtx, classicLogs := captureLogs(t.Context())
+	server.record(func() { require.NoError(t, createClassic(classicCtx, w)) }, created)
+	modularCtx, modularLogs := captureLogs(t.Context())
+	server.record(func() { require.NoError(t, createModular(modularCtx, c)) }, created)
+
+	// The classic log shows the token, which the modular path masks.
+	assert.Contains(t, classicLogs.String(), "> * Authorization: Bearer test-token")
+	assert.Contains(t, modularLogs.String(), "> * Authorization: REDACTED")
+	assert.NotContains(t, modularLogs.String(), "test-token")
+	assert.Contains(t, modularLogs.String(), "> * X-Databricks-Workspace-Id: 1234")
+}
+
+func TestOptionsTimeOutOtherHosts(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	resp, err := httpClient.Get(other.URL + "/presigned")
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
+}

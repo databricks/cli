@@ -4,3 +4,4 @@ export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
 trace $CLI --help | contains.py "!databricks skills" > /dev/null
 trace $CLI fs --help | contains.py "!databricks skills" > /dev/null
 trace $CLI air --help | contains.py "Coding agent skill" > /dev/null
+trace $CLI fs ls --help | contains.py "!databricks skills" > /dev/null

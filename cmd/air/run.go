@@ -221,6 +221,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			computeOptions = loadComputeOptionsForHelp(c, args)
 		}
 		renderConfigField(c.OutOrStdout(), field, computeOptions, agentSkill)
+		root.WriteSkillsHint(c)
 	})
 
 	// List flags in declaration order (most used first) rather than alphabetically.

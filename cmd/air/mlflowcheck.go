@@ -22,10 +22,15 @@ const (
 	// positional argument (one that isn't a keyword argument such as nested=True).
 	startRunWithRunIDPattern = `^[^#]*mlflow\.start_run[[:space:]]*\((([^)]*,)?[[:space:]]*run_id[[:space:]]*=|[[:space:]]*[^)[:space:]][^=,)]*[,)])`
 	// Code that removes MLFLOW_RUN_ID, after which the Trainer doesn't start the run.
-	mlflowRunIDClearedPattern   = `^[^#]*(\.pop[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID|del[[:space:]]+os\.environ[[:space:]]*\[[[:space:]]*["']MLFLOW_RUN_ID|unsetenv[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID)`
-	trainCallPattern            = `^[^#]*\.train[[:space:]]*\(`
-	reportToPattern             = `^[^#]*report_to[[:space:]]*=`
-	trainerReportsMLflowPattern = `^[^#]*report_to[[:space:]]*=[^#]*(mlflow|["']all["'])`
+	mlflowRunIDClearedPattern = `^[^#]*(\.pop[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID|del[[:space:]]+os\.environ[[:space:]]*\[[[:space:]]*["']MLFLOW_RUN_ID|unsetenv[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID)`
+	trainCallPattern          = `^[^#]*\.train[[:space:]]*\(`
+	// report_to set as a keyword argument (report_to=...), a dict item
+	// (args["report_to"] = ...) or a dict literal entry ("report_to": ...). Only
+	// a quoted key takes the dict forms, so a bare report_to followed by a colon,
+	// as in `if args.report_to:` or an annotated field, doesn't count, and
+	// neither does a comparison with ==.
+	reportToPattern             = `^[^#]*(report_to[[:space:]]*=|["']report_to["']([[:space:]]*:|[[:space:]]*\][[:space:]]*=))([^=]|$)`
+	trainerReportsMLflowPattern = `^[^#]*(report_to[[:space:]]*=|["']report_to["']([[:space:]]*:|[[:space:]]*\][[:space:]]*=))([^=][^#]*)?(mlflow|["']all["'])`
 	// A Trainer constructed, including subclasses such as SFTTrainer( or a
 	// user's WeightedTrainer(. Together with a transformers or trl import, this
 	// stands for a Hugging Face Trainer, unless the line is one of the other
