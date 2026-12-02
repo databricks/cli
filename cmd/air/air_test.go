@@ -124,7 +124,9 @@ func TestRunErrorOmitsDebugTipWhenDebugEnabled(t *testing.T) {
 }
 
 func TestRunHelpPointsToAgentSkill(t *testing.T) {
-	run := findSubcommand(t, root.NewCommand(t.Context(), Spec), "run")
+	// This test does not isolate the host environment, so an exported switch would hide the skill line.
+	ctx := env.Set(t.Context(), "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
+	run := findSubcommand(t, root.NewCommand(ctx, Spec), "run")
 	var out bytes.Buffer
 	run.SetOut(&out)
 	run.HelpFunc()(run, nil)
