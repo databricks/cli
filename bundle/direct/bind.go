@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
@@ -288,31 +287,29 @@ func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey st
 		return nil, err
 	}
 
-	// The resource and its permissions/grants entries, which are stored as
-	// "resources.jobs.foo.permissions" or "resources.schemas.bar.grants". Sorted so the
-	// recorded operations come out in a stable order.
-	var keys []string
-	for key := range b.StateDB.Data.State {
-		if key == resourceKey || strings.HasPrefix(key, resourceKey+".") {
-			keys = append(keys, key)
-		}
+	// Delete the main resource. An already unbound resource is still deleted so the serial moves,
+	// as it always has, but only entries the state held are recorded as removed.
+	_, held := b.StateDB.Data.State[resourceKey]
+	if err := b.StateDB.DeleteState(ctx, resourceKey, false); err != nil {
+		return nil, err
 	}
-	slices.Sort(keys)
-
+	log.Infof(ctx, "Unbound %s", resourceKey)
 	var removed []string
-	for _, key := range keys {
-		removed = append(removed, key)
+	if held {
+		removed = append(removed, resourceKey)
+	}
+
+	// Also delete associated permissions/grants if they exist
+	// These are stored as "resources.jobs.foo.permissions" or "resources.schemas.bar.grants"
+	for _, key := range []string{resourceKey + ".permissions", resourceKey + ".grants"} {
+		if _, ok := b.StateDB.Data.State[key]; !ok {
+			continue
+		}
 		if err := b.StateDB.DeleteState(ctx, key, false); err != nil {
 			return nil, err
 		}
 		log.Infof(ctx, "Unbound %s", key)
-	}
-	if len(keys) == 0 {
-		// Nothing to remove; still write the state so the serial moves, as it always has.
-		if err := b.StateDB.DeleteState(ctx, resourceKey, false); err != nil {
-			return nil, err
-		}
-		log.Infof(ctx, "Unbound %s", resourceKey)
+		removed = append(removed, key)
 	}
 
 	// Finalize commits the WAL under the next serial and then clears Data, so take it now.
