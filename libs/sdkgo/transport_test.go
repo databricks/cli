@@ -29,14 +29,18 @@ import (
 
 const createPath = "/api/2.0/dbfs/create"
 
-// recordedRequest is a request the test server received at createPath.
+// clustersGetPath is the path of a GET whose "does not exist" 400 the classic SDK makes a
+// missing resource.
+const clustersGetPath = "/api/2.1/clusters/get"
+
+// recordedRequest is a request the test server received at createPath or clustersGetPath.
 type recordedRequest struct {
 	header http.Header
 	body   []byte
 }
 
-// testServer answers the n-th request at createPath with the n-th of its handlers, and every
-// later one with the last handler.
+// testServer answers the n-th request at createPath or clustersGetPath with the n-th of its
+// handlers, and every later one with the last handler.
 type testServer struct {
 	*httptest.Server
 
@@ -53,9 +57,16 @@ func newTestServer(t *testing.T) *testServer {
 }
 
 func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
-	// Config resolution asks for the host's metadata, which these tests don't count.
-	if r.URL.Path == "/.well-known/databricks-config" {
+	switch r.URL.Path {
+	case createPath, clustersGetPath:
+	case "/.well-known/databricks-config":
+		// Config resolution asks for the host's metadata, which these tests don't count.
 		_, _ = w.Write([]byte(`{}`))
+		return
+	default:
+		// Other requests, such as the probe of a port watcher (see
+		// testserver.IsLocalhostProbe), can come before a test installs its handlers.
+		http.NotFound(w, r)
 		return
 	}
 	body, _ := io.ReadAll(r.Body)
@@ -388,7 +399,7 @@ func TestOptionsGiveErrorsTheirClassicRequest(t *testing.T) {
 	}, notFound)
 	var modular error
 	server.record(func() {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/api/2.1/clusters/get?cluster_id=abc", nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+clustersGetPath+"?cluster_id=abc", nil)
 		require.NoError(t, err)
 		resp, err := httpClient.Do(req)
 		require.NoError(t, err)
@@ -408,4 +419,23 @@ func TestOptionsGiveErrorsTheirClassicRequest(t *testing.T) {
 	assert.Equal(t, classicReq.Method, modularReq.Method)
 	assert.Equal(t, classicReq.URL.String(), modularReq.URL.String())
 	assert.Equal(t, classic.Error(), sdkerr.Classic(modular).Error())
+}
+
+func TestOptionsTimeOutOtherHosts(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	resp, err := httpClient.Get(other.URL + "/presigned")
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
 }
