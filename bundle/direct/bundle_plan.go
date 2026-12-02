@@ -1413,7 +1413,13 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
-		return structaccess.Get(remoteState, fieldPath)
+		value, err := structaccess.Get(remoteState, fieldPath)
+		if err != nil {
+			// The remote state lacks the field (e.g. a model with no tags). Delaying it keeps planning
+			// working: a skipped dependent never needs the value, and a deployed one fails at apply.
+			return nil, errDelayed
+		}
+		return value, nil
 	}
 
 	localConfig := sv.Value

@@ -1,0 +1,10 @@
+title "Deploy two models without tags"
+trace $CLI bundle deploy
+
+title "Give both a tag: m1's references a new job, m2's references m1's. Model tag changes are ignored, so both models are skipped, and m1 has no remote tag for m2 to read"
+update_file.py databricks.yml "#TO_ADD:" ""
+trace $CLI bundle plan
+trace $CLI bundle deploy
+
+title "Plan after the deploy"
+trace $CLI bundle plan

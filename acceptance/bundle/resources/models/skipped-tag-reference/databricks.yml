@@ -1,0 +1,19 @@
+bundle:
+  name: skipped-model-tag-reference
+
+resources:
+  models:
+    m1:
+      name: skipped-model-tag-reference-1
+      #TO_ADD:tags:
+      #TO_ADD:  - key: owner
+      #TO_ADD:    value: ${resources.jobs.new_job.id}
+    m2:
+      name: skipped-model-tag-reference-2
+      #TO_ADD:tags:
+      #TO_ADD:  - key: owner
+      #TO_ADD:    value: ${resources.models.m1.tags[0].value}
+
+  #TO_ADD:jobs:
+  #TO_ADD:  new_job:
+  #TO_ADD:    name: new job
