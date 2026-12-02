@@ -224,12 +224,15 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 	phases.Build(buildCtx, b)
 	diags := logdiag.FlushCollected(buildCtx)
 
-	// The wheel wrapper rewrites wheel tasks only in a successful build, so after a failed
-	// one the plan would write the deployed wrapper notebook over the wheel task.
+	// Two bundles keep failing with the build's own errors: the wheel wrapper rewrites wheel
+	// tasks only in a successful build, so the plan would write the deployed wrapper
+	// notebook over the wheel task, and a ${artifacts.*} reference in a resource is
+	// resolved only by the build, so the plan cannot be computed without it.
 	failed := diags.HasError()
-	wrapper := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
+	fatal := failed && (b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper) ||
+		refersToArtifacts(before))
 	for _, d := range diags {
-		if !wrapper && d.Severity == diag.Error {
+		if !fatal && d.Severity == diag.Error {
 			d.Severity = diag.Warning
 		}
 		logdiag.LogDiag(ctx, d)
@@ -237,7 +240,7 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 	if !failed {
 		return nil, nil
 	}
-	if wrapper {
+	if fatal {
 		return nil, root.ErrAlreadyPrinted
 	}
 
@@ -248,4 +251,14 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
 		return nil, err
 	}
 	return configsync.LocalLibraryFields(b), nil
+}
+
+func refersToArtifacts(v dyn.Value) bool {
+	found := false
+	_ = dyn.WalkReadOnly(v.Get("resources"), func(_ dyn.Path, v dyn.Value) error {
+		s, ok := v.AsString()
+		found = found || ok && strings.Contains(s, "${artifacts.")
+		return nil
+	})
+	return found
 }
