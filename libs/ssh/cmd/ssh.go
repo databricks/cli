@@ -9,9 +9,10 @@ import (
 
 // Spec declares the ssh command.
 var Spec = root.CommandSpec{
-	Use:   "ssh",
-	Short: "Connect to your Databricks compute and workspace via SSH",
-	Build: buildCommand,
+	Use:     "ssh",
+	Short:   "Connect to your Databricks compute and workspace via SSH",
+	GroupID: "development",
+	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
