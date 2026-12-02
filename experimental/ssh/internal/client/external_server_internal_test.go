@@ -68,6 +68,19 @@ func TestWaitForExternalServerTimesOut(t *testing.T) {
 	assert.Contains(t, err.Error(), "did not start within 20ms")
 }
 
+func TestWaitForExternalServerBoundsAHungFetch(t *testing.T) {
+	// A fetch that only returns when its context ends still can't hold the wait past the timeout.
+	hung := func(ctx context.Context) (serverMetadata, error) {
+		<-ctx.Done()
+		return serverMetadata{}, ctx.Err()
+	}
+
+	_, err := waitForExternalServer(t.Context(), hung, runAlive, 20*time.Millisecond, time.Hour)
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Contains(t, err.Error(), "did not start within 20ms")
+}
+
 func TestWaitForExternalServerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	fetch, _ := fetchSequence(notRunningYet)

@@ -166,7 +166,9 @@ type ClientOptions struct {
 	// it waits for that server's metadata, calling ExternalServerCheck before each poll. A
 	// non-nil error means the server will never come up (say, its run ended) and stops the wait.
 	// The first metadata found under the connection name is accepted, so the caller must use a
-	// connection name no earlier server used, or it could reach that server instead.
+	// connection name no earlier server used, or it could reach that server instead. The server
+	// must write its metadata under this client's version and the current user, as one running
+	// the binaries this client uploaded does; otherwise the wait runs out its timeout.
 	// Serverless only, since the compute ID comes from the server's metadata.
 	ExternalServerCheck func(ctx context.Context) error
 	// How long to wait for an externally started server, including any time its run waits for
@@ -1508,24 +1510,31 @@ func keepDetachedMatches(stored, requested bool) bool {
 // errDriverProxyForbidden, since a transient network failure during a long wait for compute says
 // nothing about the server. An error from check, cancellation or the timeout ends the wait.
 func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
-	deadline := time.Now().Add(timeout)
-	for {
-		if err := check(ctx); err != nil {
+	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	lastErr := context.DeadlineExceeded
+	for waitCtx.Err() == nil {
+		if err := check(waitCtx); err != nil {
+			if waitCtx.Err() != nil {
+				break
+			}
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
-		meta, err := fetch(ctx)
+		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
 		}
-		if time.Now().Add(interval).After(deadline) {
-			return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, err)
-		}
+		lastErr = err
 		select {
-		case <-ctx.Done():
-			return serverMetadata{}, ctx.Err()
+		case <-waitCtx.Done():
 		case <-time.After(interval):
 		}
 	}
+	if ctx.Err() != nil {
+		return serverMetadata{}, ctx.Err()
+	}
+	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }
 
 func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName string, opts ClientOptions) (string, int, string, error) {
@@ -1538,7 +1547,11 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 		}
 		cmdio.LogString(ctx, "Waiting for the SSH server to start...")
+		// The wait can last as long as the run waits for compute, so show that time passes.
+		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+		sp.Update("Waiting for the SSH server to start...")
 		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, opts.ExternalServerTimeout, serverMetadataPollInterval)
+		sp.Close()
 		if err != nil {
 			return "", 0, "", err
 		}
