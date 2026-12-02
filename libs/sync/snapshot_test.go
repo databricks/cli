@@ -579,3 +579,60 @@ func TestLatestVersionSnapshotGetsLoaded(t *testing.T) {
 	assert.Equal(t, "www.foobar.test", snapshot.Host)
 	assert.Equal(t, "/Repos/foo/bar", snapshot.RemotePath)
 }
+
+func TestDiffKeepsProtectedPaths(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	fileSet, err := git.NewFileSetAtRoot(ctx, vfs.MustNew(projectDir))
+	require.NoError(t, err)
+
+	// The previous sync, by a CLI that did not protect them, uploaded
+	// state/deploy.lock and a notebook stored as deploy.lock; both are gone locally.
+	state := Snapshot{
+		SnapshotState: &SnapshotState{
+			LastModifiedTimes:  map[string]time.Time{"state/deploy.lock": {}, "deploy.lock.py": {}},
+			LocalToRemoteNames: map[string]string{"state/deploy.lock": "state/deploy.lock", "deploy.lock.py": "deploy.lock"},
+			RemoteToLocalNames: map[string]string{"state/deploy.lock": "state/deploy.lock", "deploy.lock": "deploy.lock.py"},
+		},
+		protected: []string{"state/deploy.lock", "deploy.lock"},
+	}
+
+	other := testfile.CreateFile(t, filepath.Join(projectDir, "hello.txt"))
+	defer other.Close(t)
+
+	files, err := fileSet.Files()
+	require.NoError(t, err)
+	change, err := state.diff(ctx, files)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hello.txt"}, change.put)
+	assert.Empty(t, change.delete)
+	assert.Empty(t, change.rmdir)
+}
+
+func TestDiffDoesNotUploadUnreadableNotebookToProtectedPath(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	fileSet, err := git.NewFileSetAtRoot(ctx, vfs.MustNew(projectDir))
+	require.NoError(t, err)
+
+	// An older CLI uploaded the notebook as deploy.lock; now its JSON is broken,
+	// so its type cannot be read and it would keep that remote name.
+	state := Snapshot{
+		SnapshotState: &SnapshotState{
+			LastModifiedTimes:  map[string]time.Time{"deploy.lock.ipynb": {}},
+			LocalToRemoteNames: map[string]string{"deploy.lock.ipynb": "deploy.lock"},
+			RemoteToLocalNames: map[string]string{"deploy.lock": "deploy.lock.ipynb"},
+		},
+		protected: []string{"deploy.lock"},
+	}
+	nb := testfile.CreateFile(t, filepath.Join(projectDir, "deploy.lock.ipynb"))
+	nb.Overwrite(t, "{not json")
+	defer nb.Close(t)
+
+	files, err := fileSet.Files()
+	require.NoError(t, err)
+	change, err := state.diff(ctx, withoutProtected(files, state.protected))
+	require.NoError(t, err)
+	assert.Empty(t, change.put)
+	assert.Empty(t, change.delete)
+}
