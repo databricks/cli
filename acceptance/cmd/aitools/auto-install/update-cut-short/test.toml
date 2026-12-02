@@ -1,0 +1,87 @@
+# An installed skill set at 1.0.0 (ref old-ref), then an update to 2.0.0
+# (ref new-ref) that fails part-way, then recovers. Under /failing the last
+# skill's 2.0.0 file answers 500. Without the prefix that file is served, and
+# the 2.0.0 files of the skills the first attempt updated answer 500: a second
+# attempt that fetched them again would fail.
+
+[[Repls]]
+Old = '"last_attempt": "[^"]+"'
+New = '"last_attempt": "[LAST_ATTEMPT]"'
+
+[[Server]]
+Pattern = "GET /old-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "databricks-a": {"version": "1.0.0", "description": "Skill A", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-b": {"version": "1.0.0", "description": "Skill B", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-c": {"version": "1.0.0", "description": "Skill C", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /old-ref/skills/databricks-a/SKILL.md"
+Response.Body = "a 1.0.0\n"
+
+[[Server]]
+Pattern = "GET /old-ref/skills/databricks-b/SKILL.md"
+Response.Body = "b 1.0.0\n"
+
+[[Server]]
+Pattern = "GET /old-ref/skills/databricks-c/SKILL.md"
+Response.Body = "c 1.0.0\n"
+
+[[Server]]
+Pattern = "GET /failing/new-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "databricks-a": {"version": "2.0.0", "description": "Skill A", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-b": {"version": "2.0.0", "description": "Skill B", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-c": {"version": "2.0.0", "description": "Skill C", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /new-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "databricks-a": {"version": "2.0.0", "description": "Skill A", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-b": {"version": "2.0.0", "description": "Skill B", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "databricks-c": {"version": "2.0.0", "description": "Skill C", "files": ["SKILL.md"], "repo_dir": "skills"}
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /failing/new-ref/skills/databricks-a/SKILL.md"
+Response.Body = "a 2.0.0\n"
+
+[[Server]]
+Pattern = "GET /failing/new-ref/skills/databricks-b/SKILL.md"
+Response.Body = "b 2.0.0\n"
+
+[[Server]]
+Pattern = "GET /failing/new-ref/skills/databricks-c/SKILL.md"
+Response.StatusCode = 500
+
+[[Server]]
+Pattern = "GET /new-ref/skills/databricks-a/SKILL.md"
+Response.StatusCode = 500
+
+[[Server]]
+Pattern = "GET /new-ref/skills/databricks-b/SKILL.md"
+Response.StatusCode = 500
+
+[[Server]]
+Pattern = "GET /new-ref/skills/databricks-c/SKILL.md"
+Response.Body = "c 2.0.0\n"
