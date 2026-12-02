@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/sdk-go/core/apierr"
@@ -27,7 +27,6 @@ import (
 	"github.com/databricks/sdk-go/core/ops"
 	files "github.com/databricks/sdk-go/files/v2"
 	"github.com/databricks/sdk-go/options/call"
-	"github.com/databricks/sdk-go/options/client"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -359,19 +358,10 @@ func newTransferClient(n int) *http.Client {
 // newFilesAPIClient builds the files/v2 client from the CLI's already resolved
 // config, reusing its auth instead of re-reading a profile. cfg is passed by
 // pointer because config.Config embeds a sync.Mutex and must not be copied.
+// It takes only sdkgo.ConfigOptions because the filer retries its calls itself
+// and relies on the files/v2 call timeouts.
 func newFilesAPIClient(ctx context.Context, cfg *config.Config) (*files.Client, error) {
-	copts := []client.Option{
-		client.WithHost(cfg.Host),
-		client.WithCredentials(configCredentials{cfg: cfg}),
-		client.WithoutConfigFile(),
-		client.WithoutEnv(),
-	}
-	// The workspace routing header is needed on unified ("SPOG") hosts; the CLI's
-	// "none" sentinel means "no workspace ID", so it is not forwarded.
-	if id := cfg.WorkspaceID; id != "" && id != profile.WorkspaceIDNone {
-		copts = append(copts, client.WithWorkspaceID(id))
-	}
-	return files.NewClient(ctx, copts...)
+	return files.NewClient(ctx, sdkgo.ConfigOptions(cfg)...)
 }
 
 func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {

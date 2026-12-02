@@ -172,7 +172,7 @@ func (a loginAnswer) agreed() bool {
 }
 
 // askAtLogin asks the question of AskAtLogin when all of these hold: the user
-// can see and answer it, no coding agent runs the CLI, the run is eligible
+// can see and answer it (stdin, stdout and stderr are terminals), no coding agent runs the CLI, the run is eligible
 // (see autoinstall.Eligible), the user never answered and was never asked, a
 // first install would give tools to at least one coding agent, and both
 // gateOn and asksMachine allow asking for this version and machine. If gateOn
@@ -180,7 +180,9 @@ func (a loginAnswer) agreed() bool {
 func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
 	// Most logins stop here, before anything is read. The agent features
 	// switch turns the question off like any other nudge.
-	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
+	// A login with stdout redirected or piped is not watched at a terminal:
+	// nothing is asked, so nothing is recorded either.
+	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPagerSupported(ctx) || useragent.AgentProvider() != "" {
 		return loginAnswer{}
 	}
 	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a
@@ -342,12 +344,12 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 // installed for the agents names and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
 // stderr, but its styling follows stdout, as the cmdio colour helpers do:
-// with stdout redirected it is plain.
+// with NO_COLOR set it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
 		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
-		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
+		"  Install Databricks AI tools for " + joinWithAnd(names) + ".\n" +
 		"\n" +
 		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }

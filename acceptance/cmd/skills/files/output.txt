@@ -59,10 +59,10 @@ Error: unknown skill file: "private.md" in skill "demo-skill"
 === an unknown skill is named
 
 >>> [CLI] skills list-files missing-skill
-Error: unknown skill: "missing-skill"
+Error: unknown skill "missing-skill": run "databricks skills list" to see the available skills
 
 >>> [CLI] skills read-file missing-skill SKILL.md
-Error: unknown skill: "missing-skill"
+Error: unknown skill "missing-skill": run "databricks skills list" to see the available skills
 
 === an unknown file is named
 
