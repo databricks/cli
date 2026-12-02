@@ -1,6 +1,7 @@
-# The cycle check for plan and deploy runs after the file triggers are fingerprinted, so it
-# sees the config the plan sees.
-printf 'seed\n' > seed.txt
+# ResolveJobRunFileTriggers replaces a job run's triggers_state with the file hashes, so the
+# reference to the run's own id in it never reaches the plan. The cycle check in validate, plan
+# and deploy runs after that, so none of them reports it.
+trace $CLI bundle validate
 trace $CLI bundle plan
 trace $CLI bundle deploy
 read_id.py my_job > /dev/null

@@ -17,7 +17,8 @@ type dependencyCycle struct {
 }
 
 // DependencyCycle rejects resources whose references or lifecycle.depends_on form a cycle, for
-// "bundle validate". The plan rejects them too, but only after deploy has uploaded the files.
+// "bundle validate", which runs no build. The plan rejects them too, but only after deploy has
+// uploaded the files.
 func DependencyCycle() bundle.ReadOnlyMutator {
 	return &dependencyCycle{}
 }
