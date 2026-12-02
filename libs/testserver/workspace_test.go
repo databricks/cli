@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -754,16 +756,15 @@ func TestFilesUploadCreatesParentsInVolume(t *testing.T) {
 	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/f.txt", "file")
 	require.Equal(t, 200, code)
 	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/f.txt/sub/file.txt", "content")
-	assert.NotEqual(t, 200, code)
+	assert.Equal(t, 404, code)
+	// So does creating a directory below it.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/directories"+volume+"/f.txt/sub", "")
+	assert.Equal(t, 409, code)
 	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories"+volume+"/f.txt/sub", "")
 	assert.Equal(t, 404, code)
 	code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/f.txt", "")
 	assert.Equal(t, 200, code)
 	assert.Equal(t, "file", body)
-
-	// A path that leaves the volume is not created either.
-	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/../other/file.txt", "content")
-	assert.Equal(t, 404, code)
 
 	// Nor in a volume deleted through UC.
 	code, _ = doRequest(t, http.MethodDelete, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", "")
@@ -798,6 +799,10 @@ func TestWorkspacePathsAreCleaned(t *testing.T) {
 	assert.Equal(t, 200, status)
 	assert.Contains(t, content, "print(1)")
 
+	// A relative path, which the real API rejects, matches nothing.
+	assert.Equal(t, 404, workspaceDelete(t, server.URL, "a/b/f.txt", false))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/f.txt"))
+
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b//f.txt", false))
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a/b//nb", false))
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b", false))
@@ -819,4 +824,17 @@ func TestWorkspaceGetStatusGitAndExportInfo(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &info))
 	assert.Equal(t, "SOURCE", info["repos_export_format"])
 	assert.Contains(t, info, "git_info")
+}
+
+// An upload path that leaves its volume creates nothing outside it. It is called on the
+// fake directly: in a URL the mux would clean the ".." away before the handler.
+func TestFilesUploadOutsideVolumeCreatesNothing(t *testing.T) {
+	w := testserver.NewFakeWorkspace("http://localhost", "token")
+	w.Volumes["main.default.vol"] = catalog.VolumeInfo{CatalogName: "main", SchemaName: "default", Name: "vol"}
+	w.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Volumes/main/default/vol"})
+
+	resp := w.FilesUpload("/Volumes/main/default/vol/../other/dir/file.txt", []byte("content"), false)
+	assert.Equal(t, 404, resp.StatusCode)
+	assert.False(t, w.DirectoryExists("/Volumes/main/default/other"))
+	assert.False(t, w.DirectoryExists("/Volumes/main/default/other/dir"))
 }

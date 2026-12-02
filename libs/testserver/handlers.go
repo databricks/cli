@@ -78,6 +78,8 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 // workspaceImport serves POST /api/2.0/workspace/import for both its JSON and
 // multipart request bodies.
 func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
+	// Dispatch, validate and store under the same clean spelling.
+	form.Path = cleanWorkspacePath(form.Path)
 	var resp Response
 	switch form.Format {
 	case string(workspace.ImportFormatRaw):
@@ -454,13 +456,14 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := cleanWorkspacePath(req.Vars["path"])
+		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
 
-		// The API rejects creating a directory where a file already exists; it is
-		// idempotent only over directories. Mirror that so callers observe the 409.
-		if _, isFile := req.Workspace.files[dirPath]; isFile {
+		// The API rejects creating a directory where a file already exists, at the
+		// path or above it; it is idempotent only over directories. Mirror that so
+		// callers observe the 409.
+		if req.Workspace.fileAtOrAbove(dirPath) {
 			return Response{
 				StatusCode: 409,
 				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
