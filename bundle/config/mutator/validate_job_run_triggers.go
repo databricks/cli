@@ -103,7 +103,7 @@ func (f resourceFieldTypes) composite(expr string) []string {
 	var summaries []string
 	for _, reference := range ref.References() {
 		path, err := structpath.ParsePath(reference)
-		if err != nil || path.Len() < 4 || path.Prefix(1).String() != "resources" {
+		if err != nil || path.Len() < 3 || path.Prefix(1).String() != "resources" {
 			continue
 		}
 		typ, ok := f.fieldType(path.Prefix(2).SkipPrefix(1).String(), path.SkipPrefix(3))
