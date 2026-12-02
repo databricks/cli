@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
 )
 
@@ -233,7 +234,7 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.detailLoading = false
 		if msg.err != nil {
-			m.detailContent = fmt.Sprintf("Error: %v", msg.err)
+			m.detailContent = "Error: " + textutil.EscapeControl(msg.err.Error())
 		} else {
 			m.detailContent = msg.body
 		}

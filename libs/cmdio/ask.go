@@ -56,8 +56,8 @@ func ask(ctx context.Context, question, defaultVal string, discardTypedAhead boo
 	}
 	question += `: `
 
-	// Print prompt.
-	_, err := io.WriteString(c.err, question)
+	// Print prompt. The question can name a remote object; see LogString.
+	_, err := io.WriteString(c.err, escapeComposed(question, c.colorsInLogs()))
 	if err != nil {
 		return "", 0, err
 	}
