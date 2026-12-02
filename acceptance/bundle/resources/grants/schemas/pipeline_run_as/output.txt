@@ -88,7 +88,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-grants-pipe
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 5 unchanged
 
->>> print_requests.py --get --summary //unity-catalog/permissions
+>>> print_requests.py --get --summary --sort //unity-catalog/permissions
 GET /api/2.1/unity-catalog/permissions/catalog/catalog_grants_pipeline_[UNIQUE_NAME]
 GET /api/2.1/unity-catalog/permissions/schema/catalog_grants_pipeline_[UNIQUE_NAME].src
 

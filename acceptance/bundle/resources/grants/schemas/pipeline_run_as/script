@@ -31,6 +31,6 @@ trace print_requests.py --summary //unity-catalog/schemas //unity-catalog/permis
 # Nothing changes on a second deploy: the pipeline and the grants it waits for are skipped. The grants
 # are not read back, so no GET is sent for them.
 trace $CLI bundle deploy
-trace print_requests.py --get --summary //unity-catalog/permissions
+trace print_requests.py --get --summary --sort //unity-catalog/permissions
 
 trace $CLI bundle plan
