@@ -750,6 +750,17 @@ func TestFilesUploadCreatesParentsInVolume(t *testing.T) {
 	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files/Volumes/main/default/typo/a/file.txt", "content")
 	assert.Equal(t, 404, code)
 
+	// Nor below a file: the upload fails and the file stays a file.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/f.txt", "file")
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/f.txt/sub/file.txt", "content")
+	assert.NotEqual(t, 200, code)
+	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories"+volume+"/f.txt/sub", "")
+	assert.Equal(t, 404, code)
+	code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/f.txt", "")
+	assert.Equal(t, 200, code)
+	assert.Equal(t, "file", body)
+
 	// A path that leaves the volume is not created either.
 	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/../other/file.txt", "content")
 	assert.Equal(t, 404, code)
@@ -763,16 +774,32 @@ func TestFilesUploadCreatesParentsInVolume(t *testing.T) {
 	assert.Equal(t, 404, code)
 }
 
-// A path created with duplicate slashes is found, and deleted, by its clean spelling.
-func TestWorkspaceMkdirsCleansPath(t *testing.T) {
+// Every route stores and looks up a path by its clean spelling, so an object written
+// with duplicate slashes is found, exported and deleted by either spelling. The paths
+// go in request bodies and query strings: in a URL path the mux would redirect them.
+func TestWorkspacePathsAreCleaned(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 
 	mkdirs(t, server.URL, "/a//b")
 	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b"))
-	require.Equal(t, 200, importFile(t, server.URL, "/a//b//f.txt", "content"))
+
+	status, body := workspaceImport(t, server.URL, map[string]any{"path": "/a//b//f.txt", "content": "file", "format": "AUTO"})
+	require.Equal(t, 200, status, body)
+	status, body = workspaceImport(t, server.URL, map[string]any{"path": "/a//b//nb", "content": "print(1)", "format": "SOURCE", "language": "PYTHON"})
+	require.Equal(t, 200, status, body)
 	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/f.txt"))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/nb"))
+
+	status, content := workspaceExport(t, server.URL, "//a/b/f.txt", "AUTO")
+	assert.Equal(t, 200, status)
+	assert.Equal(t, "file", content)
+	status, content = workspaceExport(t, server.URL, "/a/b//nb", "SOURCE")
+	assert.Equal(t, 200, status)
+	assert.Contains(t, content, "print(1)")
+
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b//f.txt", false))
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a/b//nb", false))
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b", false))
 	assert.Equal(t, 404, getStatus(t, server.URL, "/a/b"))
 }

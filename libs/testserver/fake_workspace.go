@@ -725,6 +725,13 @@ func isGitCliFolder(repoPath string) bool {
 	return !strings.HasPrefix(strings.TrimPrefix(repoPath, "/Workspace"), "/Repos/")
 }
 
+// cleanWorkspacePath returns the key a workspace or Files API path is stored and looked
+// up under: absolute, with duplicate slashes and dot segments collapsed, as the real
+// APIs resolve them. Every handler that takes a path from a request goes through it.
+func cleanWorkspacePath(p string) string {
+	return path.Clean("/" + p)
+}
+
 func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, returnExportInfo bool) Response {
 	if !strings.HasPrefix(requestPath, "/") {
 		return Response{
@@ -826,7 +833,7 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	defer s.LockUnlock()()
 
 	// The real API collapses duplicate slashes, so look up the cleaned path.
-	cleaned := path.Clean(listPath)
+	cleaned := cleanWorkspacePath(listPath)
 
 	// The real API 404s on a missing path rather than reporting an empty directory.
 	// Repos are listable but tracked outside s.directories, so admit them too.
@@ -872,9 +879,7 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 // FsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is
 // not a directory, including one pointing at a file, is a 404, as it is for HEAD.
 func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
-	if !strings.HasPrefix(dirPath, "/") {
-		dirPath = "/" + dirPath
-	}
+	dirPath = cleanWorkspacePath(dirPath)
 
 	defer s.LockUnlock()()
 
@@ -918,9 +923,7 @@ func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
 
 // FsDeleteFile implements DELETE /api/2.0/fs/files/{path}.
 func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	filePath = cleanWorkspacePath(filePath)
 
 	defer s.LockUnlock()()
 
@@ -939,9 +942,7 @@ func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
 // real API it deletes only empty directories: a non-empty one gets 400 with the
 // FILES_API_DIRECTORY_IS_NOT_EMPTY reason, and a missing one gets 404.
 func (s *FakeWorkspace) FsDeleteDirectory(dirPath string) Response {
-	if !strings.HasPrefix(dirPath, "/") {
-		dirPath = "/" + dirPath
-	}
+	dirPath = cleanWorkspacePath(dirPath)
 
 	defer s.LockUnlock()()
 
@@ -1017,7 +1018,7 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 	// The real mkdirs API creates all intermediate directories ("mkdir -p"),
 	// so seed every ancestor up to the root.
 	// Keys are stored cleaned, as get-status, list and delete look them up.
-	for dir := path.Clean(request.Path); dir != "/" && dir != "" && dir != "."; dir = path.Dir(dir) {
+	for dir := cleanWorkspacePath(request.Path); dir != "/"; dir = path.Dir(dir) {
 		if _, exists := s.directories[dir]; !exists {
 			s.directories[dir] = workspace.ObjectInfo{
 				ObjectType: "DIRECTORY",
@@ -1032,6 +1033,7 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 // format, nil when nothing is at path, or a non-zero Response when the real API
 // rejects the export.
 func (s *FakeWorkspace) WorkspaceExport(path string, format workspace.ExportFormat) ([]byte, Response) {
+	path = cleanWorkspacePath(path)
 	defer s.LockUnlock()()
 	if _, isDir := s.directories[path]; isDir {
 		return exportDirectory(path), Response{}
@@ -1065,7 +1067,7 @@ func exportDirectory(dirPath string) []byte {
 func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Response {
 	defer s.LockUnlock()()
 	// The real API collapses duplicate slashes, as in get-status.
-	cleaned := path.Clean(requestPath)
+	cleaned := cleanWorkspacePath(requestPath)
 	_, isFile := s.files[cleaned]
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
@@ -1315,7 +1317,7 @@ func importFileNotebookTaken(filePath string) Response {
 // relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
 // before, on the missing parent.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
-	filePath = path.Clean("/" + filePath)
+	filePath = cleanWorkspacePath(filePath)
 	defer s.LockUnlock()()
 	s.createVolumeParents(filePath)
 	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
@@ -1369,9 +1371,7 @@ func (s *FakeWorkspace) WorkspaceFilesImportFile(filePath string, body []byte, o
 // entry is imported into the archive's parent folder, the archive itself is not
 // stored, and directories must have their own entry.
 func (s *FakeWorkspace) importFileZip(zipPath string, body []byte, overwrite bool) Response {
-	if !strings.HasPrefix(zipPath, "/") {
-		zipPath = "/" + zipPath
-	}
+	zipPath = cleanWorkspacePath(zipPath)
 
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
@@ -1516,7 +1516,7 @@ func (s *FakeWorkspace) WorkspaceImportRawFile(filePath string, body []byte, ove
 // detect always stores a file.
 func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
 	// Keys are stored cleaned, as get-status, list and delete look them up.
-	filePath = path.Clean("/" + filePath)
+	filePath = cleanWorkspacePath(filePath)
 
 	defer s.LockUnlock()()
 	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)
@@ -1640,9 +1640,7 @@ func (s *FakeWorkspace) requireParentDirectory(objectPath string) (Response, boo
 // the notebook language is provided explicitly rather than sniffed from a
 // "# Databricks notebook source" header.
 func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, language workspace.Language, overwrite bool) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	filePath = cleanWorkspacePath(filePath)
 
 	defer s.LockUnlock()()
 
@@ -1654,9 +1652,7 @@ func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, la
 }
 
 func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
+	path = cleanWorkspacePath(path)
 
 	defer s.LockUnlock()()
 
@@ -1665,9 +1661,7 @@ func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
 
 // FileExists checks if a file exists at the given path.
 func (s *FakeWorkspace) FileExists(path string) bool {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
+	path = cleanWorkspacePath(path)
 
 	defer s.LockUnlock()()
 
@@ -1677,9 +1671,7 @@ func (s *FakeWorkspace) FileExists(path string) bool {
 
 // DirectoryExists checks if a directory exists at the given path.
 func (s *FakeWorkspace) DirectoryExists(path string) bool {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
+	path = cleanWorkspacePath(path)
 
 	defer s.LockUnlock()()
 
