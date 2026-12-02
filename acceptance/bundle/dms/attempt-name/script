@@ -4,8 +4,10 @@ trap "trace '$CLI' bundle destroy --auto-approve || true" EXIT
 
 title "With DATABRICKS_AUTO_DEPLOY_ATTEMPT set, the version the deploy creates records the attempt"
 trace DATABRICKS_AUTO_DEPLOY_ATTEMPT=$attempt $CLI bundle deploy
-add_repl "$($CLI bundle summary -o json | jq -r .bundle.deployment.deployment_id)" DEPLOYMENT_ID
+deployment_id=$($CLI bundle summary -o json | jq -r .bundle.deployment.deployment_id)
+add_repl "$deployment_id" DEPLOYMENT_ID
 trace print_requests.py --dms //versions ^//operations ^//complete
+trace $CLI bundle-deployments get-version "deployments/$deployment_id/versions/1" -o json | version_fields
 
 title "Without it, the request has no attempt"
 trace update_file.py databricks.yml 'name: foo' 'name: renamed'

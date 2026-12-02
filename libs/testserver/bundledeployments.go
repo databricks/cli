@@ -430,6 +430,23 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	return Response{Body: version}
 }
 
+func (s *FakeWorkspace) GetVersion(deploymentID, versionID string) Response {
+	defer s.LockUnlock()()
+
+	d, ok := s.DmsDeployments[deploymentID]
+	if !ok {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	v, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID)
+	}
+
+	version := *v
+	version.Operations = nil // The service only accepts operations on create.
+	return Response{Body: version}
+}
+
 func (s *FakeWorkspace) CompleteVersion(req Request, deploymentID, versionID string) Response {
 	var completeReq bundledeployments.CompleteVersionRequest
 	if err := json.Unmarshal(req.Body, &completeReq); err != nil {
