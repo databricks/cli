@@ -138,6 +138,11 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 			}
 		}
 	}
+	// The planner gives grants and permissions an edge to their owner, which the references above do
+	// not include. Waiting on the grants means waiting on the owner.
+	if len(path) == 4 && (strings.HasSuffix(node, ".grants") || strings.HasSuffix(node, ".permissions")) {
+		deps = append(deps, path[:3].String())
+	}
 	return deps, nil
 }
 
