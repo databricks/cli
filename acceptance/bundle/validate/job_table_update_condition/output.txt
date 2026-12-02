@@ -9,15 +9,21 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle validate -t invalid
-Error: trigger.table_update.condition is required when table_names has more than one table
-  at resources.jobs.two_tables.trigger.table_update
-  in databricks.yml:59:15
+Error: table_update.condition is required when table_names has more than one table
+  at resources.jobs.triggers_two_tables.triggers[1].table_update
+  in databricks.yml:88:17
 
 Set condition to ANY_UPDATED or ALL_UPDATED.
 
-Error: trigger.table_update.condition is required when table_names has more than one table
+Error: table_update.condition is required when table_names has more than one table
+  at resources.jobs.two_tables.trigger.table_update
+  in databricks.yml:69:15
+
+Set condition to ANY_UPDATED or ALL_UPDATED.
+
+Error: table_update.condition is required when table_names has more than one table
   at resources.jobs.two_tables_from_variable.trigger.table_update
-  in databricks.yml:68:15
+  in databricks.yml:78:15
 
 Set condition to ANY_UPDATED or ALL_UPDATED.
 
@@ -27,32 +33,44 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/invalid
 
-Found 2 errors
+Found 3 errors
 
 >>> [CLI] bundle plan -t invalid
-Error: trigger.table_update.condition is required when table_names has more than one table
-  at resources.jobs.two_tables.trigger.table_update
-  in databricks.yml:59:15
+Error: table_update.condition is required when table_names has more than one table
+  at resources.jobs.triggers_two_tables.triggers[1].table_update
+  in databricks.yml:88:17
 
 Set condition to ANY_UPDATED or ALL_UPDATED.
 
-Error: trigger.table_update.condition is required when table_names has more than one table
+Error: table_update.condition is required when table_names has more than one table
+  at resources.jobs.two_tables.trigger.table_update
+  in databricks.yml:69:15
+
+Set condition to ANY_UPDATED or ALL_UPDATED.
+
+Error: table_update.condition is required when table_names has more than one table
   at resources.jobs.two_tables_from_variable.trigger.table_update
-  in databricks.yml:68:15
+  in databricks.yml:78:15
 
 Set condition to ANY_UPDATED or ALL_UPDATED.
 
 
 >>> [CLI] bundle deploy -t invalid
-Error: trigger.table_update.condition is required when table_names has more than one table
-  at resources.jobs.two_tables.trigger.table_update
-  in databricks.yml:59:15
+Error: table_update.condition is required when table_names has more than one table
+  at resources.jobs.triggers_two_tables.triggers[1].table_update
+  in databricks.yml:88:17
 
 Set condition to ANY_UPDATED or ALL_UPDATED.
 
-Error: trigger.table_update.condition is required when table_names has more than one table
+Error: table_update.condition is required when table_names has more than one table
+  at resources.jobs.two_tables.trigger.table_update
+  in databricks.yml:69:15
+
+Set condition to ANY_UPDATED or ALL_UPDATED.
+
+Error: table_update.condition is required when table_names has more than one table
   at resources.jobs.two_tables_from_variable.trigger.table_update
-  in databricks.yml:68:15
+  in databricks.yml:78:15
 
 Set condition to ANY_UPDATED or ALL_UPDATED.
 

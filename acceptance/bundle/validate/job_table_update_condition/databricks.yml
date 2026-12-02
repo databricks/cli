@@ -44,6 +44,16 @@ resources:
         table_update:
           table_names: ${resources.jobs.one_table.trigger.table_update.table_names}
 
+    # triggers entries use the same table_update configuration as trigger.
+    triggers_two_tables_with_condition:
+      name: triggers_two_tables_with_condition
+      triggers:
+        - table_update:
+            condition: ALL_UPDATED
+            table_names:
+              - main.default.table_a
+              - main.default.table_b
+
 targets:
   valid:
     default: true
@@ -66,3 +76,15 @@ targets:
           trigger:
             table_update:
               table_names: ${var.tables}
+
+        # The error points at the triggers entry that lacks the condition.
+        triggers_two_tables:
+          name: triggers_two_tables
+          triggers:
+            - periodic:
+                interval: 1
+                unit: HOURS
+            - table_update:
+                table_names:
+                  - main.default.table_a
+                  - main.default.table_b
