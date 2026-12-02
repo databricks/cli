@@ -394,8 +394,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 	// recordInstalledSkill), so an install that stops early, by cancellation or
 	// by an error on a later skill, keeps a record of the skills it finished,
 	// and the next install skips them (see the idempotency check above).
-	firstInstall := state == nil
-	if firstInstall {
+	if state == nil {
 		state = &InstallState{SchemaVersion: CurrentSchemaVersion}
 	}
 	if state.Skills == nil {
@@ -408,8 +407,11 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		state.Files = map[string]FileRecord{}
 	}
 	// setInstallInfo records how this install ran. Until the last skill is in,
-	// an existing state keeps its release: the skills not reached yet are still
-	// at it.
+	// the release is left as it was: an existing state keeps its release, as the
+	// skills not reached yet are still at it, and a first install records none.
+	// A pinned update compares the release to tell whether it is done (see
+	// UpdateSkills), so a release recorded before every skill is in would make
+	// it skip the skills this install did not reach.
 	setInstallInfo := func(release string) {
 		if release != "" {
 			state.Release = release
@@ -432,11 +434,6 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 			slices.Sort(state.SkillsOnlyAgents)
 		}
 	}
-	partialRelease := ""
-	if firstInstall {
-		partialRelease = ref
-	}
-
 	saveState := func() error {
 		if err := SaveState(baseDir, state); err != nil {
 			return err
@@ -465,7 +462,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 				return err
 			}
 			recordInstalledSkill(state, name, meta, records)
-			setInstallInfo(partialRelease)
+			setInstallInfo("")
 			if err := saveState(); err != nil {
 				return err
 			}
