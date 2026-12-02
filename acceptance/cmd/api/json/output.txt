@@ -52,29 +52,32 @@ Error: error decoding JSON at (inline):1:8: invalid character ',' looking for be
   }
 }
 
-=== --json @file on a GET is serialized into the query string, arrays and objects with Go's %v
+=== --json @file on a GET with an object field is rejected: a query parameter cannot hold it
+Error: --json field "nested" for a GET request is an object; its fields are sent as query parameters, which can only be strings, numbers or booleans
 
->>> [CLI] api get /api/2.0/test/echo --json @body.json
+=== --json on a GET with an array field is rejected
+Error: --json field "tags" for a GET request is an array; its fields are sent as query parameters, which can only be strings, numbers or booleans
+
+=== --json @- reads the body from stdin
+
+>>> [CLI] api post /api/2.0/test/echo --json @-
 {
   "ok": true
 }
 
->>> print_requests.py --get //test/echo --del-field headers
+>>> print_requests.py //test/echo --del-field headers
 {
-  "method": "GET",
+  "method": "POST",
   "path": "/api/2.0/test/echo",
-  "q": {
-    "name": "from-file",
-    "nested": "map[k:true]",
-    "tags": "[x y]"
+  "body": {
+    "a": 1
   }
 }
 
-=== --json @- is not stdin; it is read as a file named '-'
+=== Malformed --json @- is rejected with stdin as the source
+Error: error decoding JSON at (stdin):1:8: invalid character ',' looking for beginning of value
 
-OK: '-' was opened as a file
-
-=== --json on a GET whose path already has a query string
+=== --json on a GET whose path already has a query string adds to it
 
 >>> [CLI] api get /api/2.0/test/echo?a=1 --json {"b": 2}
 {
@@ -86,7 +89,8 @@ OK: '-' was opened as a file
   "method": "GET",
   "path": "/api/2.0/test/echo",
   "q": {
-    "a": "1?b=2"
+    "a": "1",
+    "b": "2"
   }
 }
 
@@ -127,4 +131,4 @@ OK: '-' was opened as a file
 }
 
 === --json that is not an object is rejected on a GET
-Error: request marshal: unsupported query string data: []interface {}{"1", "2"}
+Error: --json for a GET request must be a JSON object: its fields are sent as query parameters

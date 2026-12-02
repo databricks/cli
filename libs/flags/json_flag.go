@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 
@@ -34,6 +35,17 @@ func (j *JsonFlag) Set(v string) error {
 		return nil
 	}
 	filePath := v[1:]
+	// "@-" reads standard input, as in curl. A file named "-" is still
+	// reachable as "@./-".
+	if filePath == "-" {
+		buf, err := io.ReadAll(os.Stdin)
+		j.source = "(stdin)"
+		if err != nil {
+			return fmt.Errorf("read stdin: %w", err)
+		}
+		j.raw = buf
+		return nil
+	}
 	buf, err := os.ReadFile(filePath)
 	j.source = filePath
 	if err != nil {

@@ -1,13 +1,13 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -234,19 +234,20 @@ func TestResolveOrgID(t *testing.T) {
 	}
 }
 
-// TestBuildRequestBody covers how --json is turned into the value passed to
-// the SDK: verbatim bytes for body methods (so large integers survive), a
-// UseNumber decode for query-string methods (so they survive there too), and
+// TestBuildRequest covers how --json is turned into the path and body passed
+// to the SDK: verbatim bytes for body methods (so large integers survive),
+// query parameters for query-string methods (exact integers too), and
 // client-side rejection of malformed JSON with a positioned error.
-func TestBuildRequestBody(t *testing.T) {
+func TestBuildRequest(t *testing.T) {
 	// A >2^53 integer whose low digits a float64 round-trip would drop.
 	const bigJSON = `{"job_id": 18000000000000000123}`
 
 	t.Run("no --json -> nil body", func(t *testing.T) {
 		var p flags.JsonFlag
-		got, err := buildRequestBody(http.MethodPost, &p)
+		path, body, err := buildRequest(http.MethodPost, "/x", &p)
 		require.NoError(t, err)
-		assert.Nil(t, got)
+		assert.Equal(t, "/x", path)
+		assert.Nil(t, body)
 	})
 
 	// Body methods send the bytes verbatim, unchanged from the flag.
@@ -254,9 +255,10 @@ func TestBuildRequestBody(t *testing.T) {
 		t.Run(method+" sends verbatim bytes", func(t *testing.T) {
 			var p flags.JsonFlag
 			require.NoError(t, p.Set(bigJSON))
-			got, err := buildRequestBody(method, &p)
+			path, body, err := buildRequest(method, "/x?a=1", &p)
 			require.NoError(t, err)
-			assert.Equal(t, []byte(bigJSON), got)
+			assert.Equal(t, "/x?a=1", path)
+			assert.Equal(t, []byte(bigJSON), body)
 		})
 	}
 
@@ -264,21 +266,21 @@ func TestBuildRequestBody(t *testing.T) {
 	t.Run("body method maps null to no body", func(t *testing.T) {
 		var p flags.JsonFlag
 		require.NoError(t, p.Set(`null`))
-		got, err := buildRequestBody(http.MethodPost, &p)
+		_, body, err := buildRequest(http.MethodPost, "/x", &p)
 		require.NoError(t, err)
-		assert.Nil(t, got)
+		assert.Nil(t, body)
 	})
 
-	// Query-string methods decode with UseNumber, so a large integer stays an
-	// exact json.Number (not a float64 that makeQueryString would render as
-	// 1.8e+19).
+	// Query-string methods keep a large integer exact (not 1.8e+19) and send
+	// no body.
 	for _, method := range []string{http.MethodGet, http.MethodDelete, http.MethodHead} {
-		t.Run(method+" decodes with UseNumber", func(t *testing.T) {
+		t.Run(method+" sends exact integers as query parameters", func(t *testing.T) {
 			var p flags.JsonFlag
 			require.NoError(t, p.Set(bigJSON))
-			got, err := buildRequestBody(method, &p)
+			path, body, err := buildRequest(method, "/x", &p)
 			require.NoError(t, err)
-			assert.Equal(t, map[string]any{"job_id": json.Number("18000000000000000123")}, got)
+			assert.Equal(t, "/x?job_id=18000000000000000123", path)
+			assert.Nil(t, body)
 		})
 	}
 
@@ -288,26 +290,139 @@ func TestBuildRequestBody(t *testing.T) {
 		t.Run(method+" rejects malformed JSON with a positioned error", func(t *testing.T) {
 			var p flags.JsonFlag
 			require.NoError(t, p.Set(`{"a": 1,}`))
-			_, err := buildRequestBody(method, &p)
+			_, _, err := buildRequest(method, "/x", &p)
 			assert.ErrorContains(t, err, "error decoding JSON at (inline):1:8")
 		})
 	}
 }
 
-// TestRenderResponse covers the two paths of the response renderer: an empty
-// body renders `null` (as the decode-into-any path did), and a non-empty body
-// is re-indented with its integer literals intact.
+func TestEncodeQuery(t *testing.T) {
+	cases := []struct {
+		name    string
+		json    string
+		want    string
+		wantErr string
+	}{
+		{
+			name: "null sends no parameters",
+			json: `null`,
+			want: "",
+		},
+		{
+			name: "keys sorted, spaces as %20, null fields dropped, zero values kept",
+			json: `{"z": "a b", "a": false, "n": 0, "e": "", "x": null}`,
+			want: "a=false&e=&n=0&z=a%20b",
+		},
+		{
+			name:    "array field",
+			json:    `{"tags": ["x"]}`,
+			wantErr: `--json field "tags" for a GET request is an array`,
+		},
+		{
+			name:    "object field",
+			json:    `{"nested": {"k": true}}`,
+			wantErr: `--json field "nested" for a GET request is an object`,
+		},
+		{
+			name:    "not an object",
+			json:    `[1, 2]`,
+			wantErr: "--json for a GET request must be a JSON object",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := encodeQuery(http.MethodGet, []byte(tc.json))
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestAppendQuery(t *testing.T) {
+	cases := []struct {
+		path  string
+		query string
+		want  string
+	}{
+		{
+			path:  "/x",
+			query: "",
+			want:  "/x",
+		},
+		{
+			path:  "/x",
+			query: "b=2",
+			want:  "/x?b=2",
+		},
+		{
+			path:  "/x?a=1",
+			query: "b=2",
+			want:  "/x?a=1&b=2",
+		},
+		{
+			path:  "/x?",
+			query: "b=2",
+			want:  "/x?b=2",
+		},
+		{
+			path:  "/x?a=1&",
+			query: "b=2",
+			want:  "/x?a=1&b=2",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.path, func(t *testing.T) {
+			assert.Equal(t, tc.want, appendQuery(tc.path, tc.query))
+		})
+	}
+}
+
+// TestRenderResponse covers the paths of the response renderer: an empty
+// body renders `null`, a JSON body is re-indented with its integer literals
+// intact, and a non-JSON body is an error or printed as is depending on the
+// Content-Type.
 func TestRenderResponse(t *testing.T) {
 	t.Run("empty body renders null", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, renderResponse(ctx, nil))
+		require.NoError(t, renderResponse(ctx, out, "application/json", nil))
 		assert.Equal(t, "null\n", out.String())
 	})
 
 	t.Run("large integer preserved and indented", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, renderResponse(ctx, json.RawMessage(`{"job_id":18000000000000000123}`)))
+		require.NoError(t, renderResponse(ctx, out, "application/json", []byte(`{"job_id":18000000000000000123}`+"\n")))
 		assert.Equal(t, "{\n  \"job_id\": 18000000000000000123\n}\n", out.String())
+	})
+
+	t.Run("JSON body with a text Content-Type is still rendered as JSON", func(t *testing.T) {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		require.NoError(t, renderResponse(ctx, out, "text/plain; charset=utf-8", []byte(`{"a":1}`)))
+		assert.Equal(t, "{\n  \"a\": 1\n}\n", out.String())
+	})
+
+	t.Run("text body with a text Content-Type is printed as is", func(t *testing.T) {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		require.NoError(t, renderResponse(ctx, out, "text/csv; charset=utf-8", []byte("a,b\n1,2\n")))
+		assert.Equal(t, "a,b\n1,2\n", out.String())
+	})
+
+	for _, contentType := range []string{"", "application/json", "application/problem+json", "not a media type;;"} {
+		t.Run("text body with Content-Type "+contentType+" is an error", func(t *testing.T) {
+			ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+			err := renderResponse(ctx, out, contentType, []byte("a,b"))
+			assert.ErrorContains(t, err, "failed to unmarshal response body")
+			assert.Empty(t, out.String())
+		})
+	}
+
+	t.Run("HTML body is the SDK's HTML error", func(t *testing.T) {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		err := renderResponse(ctx, out, "text/html", []byte("<html></html>"))
+		assert.ErrorIs(t, err, httpclient.ErrHTMLContent)
 	})
 }
 

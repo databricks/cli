@@ -128,6 +128,26 @@ const jsonData = `
 }
 `
 
+func TestJsonFlagStdin(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	_, err = w.WriteString(`{"foo": "bar"}`)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	orig := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = orig })
+
+	var body JsonFlag
+	require.NoError(t, body.Set("@-"))
+
+	var request any
+	diags := body.Unmarshal(&request)
+	assert.NoError(t, diags.Error())
+	assert.Equal(t, map[string]any{"foo": "bar"}, request)
+	assert.Equal(t, "(stdin)", body.source)
+}
+
 func TestJsonUnmarshalForRequest(t *testing.T) {
 	var body JsonFlag
 
