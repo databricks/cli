@@ -1,1 +1,1 @@
-* Reject `*` as a resource key; `--select '<type>.*'` reserves it for every resource of a type.
+* Warn about resource keys containing `*`; `--select` refuses patterns while such a key exists, but still selects it by its exact name.

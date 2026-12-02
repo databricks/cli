@@ -7,6 +7,9 @@ musterr trace $CLI bundle plan --select no_such_resource
 # Qualified name whose resource does not exist.
 musterr trace $CLI bundle plan --select jobs.no_such_job
 
-# Type selector whose type has no resources, and one whose type does not exist.
+# Patterns that match no resource: a type with no resources, a type that does not
+# exist, and names that match nothing.
 musterr trace $CLI bundle plan --select 'pipelines.*'
 musterr trace $CLI bundle plan --select 'job.*'
+musterr trace $CLI bundle plan --select 'jobs.other_*'
+musterr trace $CLI bundle plan --select '*_other'

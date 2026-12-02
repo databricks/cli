@@ -5,9 +5,11 @@ resources:
   jobs:
     "*":
       name: star job
-    # Only the exact key "*" is reserved.
     "my*job":
       name: my job
+    # Only resource keys are checked, not other fields.
+    plain_job:
+      name: "plain * job"
 
 targets:
   dev:

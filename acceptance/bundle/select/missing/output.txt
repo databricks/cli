@@ -14,3 +14,11 @@ Error: no resources match pipelines.*
 >>> [CLI] bundle plan --select job.*
 Error: no resources match job.*
 
+
+>>> [CLI] bundle plan --select jobs.other_*
+Error: no resources match jobs.other_*
+
+
+>>> [CLI] bundle plan --select *_other
+Error: no resources match *_other
+

@@ -2,19 +2,24 @@ package validate
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 )
 
-// ReservedResourceKey rejects a resource keyed "*". The selector "<type>.*" of
-// --select means every resource of that type, so "*" cannot also name one resource.
-func ReservedResourceKey() bundle.ReadOnlyMutator {
+// ReservedResourceKey warns about a resource key containing "*" and records it in
+// telemetry. A --select selector containing "*" is a pattern (e.g. "jobs.*" or
+// "etl_*"), and patterns are refused while such a key exists (see
+// deployplan.ResolveSelectors).
+func ReservedResourceKey() bundle.Mutator {
 	return &reservedResourceKey{}
 }
 
-type reservedResourceKey struct{ bundle.RO }
+type reservedResourceKey struct{}
 
 func (v *reservedResourceKey) Name() string {
 	return "validate:reserved_resource_key"
@@ -25,17 +30,26 @@ func (v *reservedResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Di
 
 	_, err := dyn.MapByPattern(
 		b.Config.Value(),
-		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.Key("*")),
+		dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()),
 		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			key := p[len(p)-1].Key()
+			if !strings.Contains(key, "*") {
+				return v, nil
+			}
+			b.Telemetry.ResourceKeyHasStar = true
 			diags = append(diags, diag.Diagnostic{
-				Severity:  diag.Error,
-				Summary:   `resource key "*" is reserved for --select '<type>.*'; rename this resource`,
+				Severity:  diag.Warning,
+				Summary:   fmt.Sprintf("resource key %q contains \"*\"; --select patterns cannot be used until it is renamed", key),
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})
 			return v, nil
 		},
 	)
+	// Map iteration order is random; keep the output stable.
+	slices.SortFunc(diags, func(a, b diag.Diagnostic) int {
+		return strings.Compare(a.Paths[0].String(), b.Paths[0].String())
+	})
 	if err != nil {
 		diags = append(diags, diag.FromErr(err)...)
 	}

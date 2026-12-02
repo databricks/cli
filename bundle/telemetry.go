@@ -41,6 +41,8 @@ type Telemetry struct {
 	DeploymentHistoryEnabled     *bool   `metric:"deployment_history_enabled"`
 	SqlWarehouseLifecycleStarted BoolSet `metric:"sql_warehouse_lifecycle_started"`
 	SelectUsed                   bool    `metric:"select_used"`
+	// Whether a resource key contains "*", which makes --select refuse patterns.
+	ResourceKeyHasStar bool
 
 	// Whether the deploy registered an immutable snapshot. Derived from the snapshot
 	// resource, not from experimental.immutable_folder: the flag may change, and the

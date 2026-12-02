@@ -1,0 +1,15 @@
+bundle:
+  name: select-star-key
+
+resources:
+  jobs:
+    "*":
+      name: star-job
+    "my*job":
+      name: my-star-job
+    foo:
+      name: foo-job
+
+  pipelines:
+    etl:
+      name: etl-pipeline

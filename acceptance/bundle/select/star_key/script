@@ -1,0 +1,13 @@
+# Keys containing "*" are accepted with a warning and recorded in telemetry.
+trace $CLI bundle validate
+$CLI bundle bitmap bitmap -o text 2>/dev/null | grep resource_key_has_star
+
+# A selector that names a resource exactly is not a pattern.
+trace $CLI bundle plan --select '*'
+trace $CLI bundle plan --select 'jobs.*'
+trace $CLI bundle plan --select 'my*job'
+trace $CLI bundle plan --select foo,pipelines.etl
+
+# Any other selector containing "*" is refused while such keys exist.
+musterr trace $CLI bundle plan --select 'f*'
+musterr trace $CLI bundle plan --select 'pipelines.*'
