@@ -1,1 +1,1 @@
-* Warn about duplicate keys in bundle YAML files: YAML requires keys to be unique, and the later value silently replaced the earlier one. A future release will make this an error; `bundle validate --strict` fails on the warning now.
+* Warn about duplicate keys in bundle YAML files: YAML requires keys to be unique, and the later value silently replaced the earlier one. A future release will make this an error; `bundle validate --strict` fails on the warning now. ([#8305](https://github.com/databricks/cli/pull/8305))
