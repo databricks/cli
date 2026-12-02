@@ -36,8 +36,9 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-title "Rename the task remotely, add a field to it and update the task that depends on it"
+title "Rename the task remotely, add a field to it, update the task that depends on it and edit the job"
 edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 3
 tasks = {t["task_key"]: t for t in r["tasks"]}
 tasks["main"]["task_key"] = "renamed"
 tasks["main"]["timeout_seconds"] = 600
