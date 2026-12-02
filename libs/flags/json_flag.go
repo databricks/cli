@@ -1,6 +1,7 @@
 package flags
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,7 +9,9 @@ import (
 	"os"
 	"reflect"
 
+	"github.com/databricks/cli/libs/climod"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -158,6 +161,94 @@ func (j *JsonFlag) Unmarshal(v any) diag.Diagnostics {
 	}
 
 	return diags
+}
+
+// SDKGoMessage is a message of the modular Go SDK (github.com/databricks/sdk-go),
+// which has its own JSON methods.
+type SDKGoMessage interface {
+	json.Marshaler
+	json.Unmarshaler
+}
+
+// UnmarshalSDKGo is [JsonFlag.Unmarshal] for a message of the modular Go SDK,
+// whose structs have no JSON tags. It normalizes the input against the message's
+// schema in the climod mapping, where schema is the message's key in m.Schemas,
+// and decodes the result with v's UnmarshalJSON. Like Unmarshal, it keeps the
+// fields of v that the input doesn't set.
+func (j *JsonFlag) UnmarshalSDKGo(v SDKGoMessage, m *climod.Mapping, schema string) diag.Diagnostics {
+	if err := j.readStdin(); err != nil {
+		return diag.FromErr(err)
+	}
+	if j.raw == nil {
+		return nil
+	}
+
+	dv, err := jsonloader.LoadJSON(j.raw, j.source)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	nv, diags := convert.NormalizeMessage(m, schema, dv)
+	if diags.HasError() {
+		return diags
+	}
+
+	if !nv.IsValid() {
+		return diags.Append(diag.Diagnostic{
+			Severity: diag.Error,
+			Summary:  "Invalid command input",
+			Detail:   fmt.Sprintf("expected JSON object, received %s", dv.Kind()),
+		})
+	}
+
+	// Unmarshal leaves v as it is for a null input.
+	if nv.Kind() == dyn.KindNil {
+		return diags
+	}
+
+	// UnmarshalJSON replaces all of v, so set the input over v's own JSON first.
+	current, err := v.MarshalJSON()
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+	decoder := json.NewDecoder(bytes.NewReader(current))
+	// Keep int64 values above 2^53 exact.
+	decoder.UseNumber()
+	var currentValue any
+	err = decoder.Decode(&currentValue)
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+
+	data, err := json.Marshal(mergeJSON(currentValue, nv.AsAny()))
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+
+	err = v.UnmarshalJSON(data)
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+
+	return diags
+}
+
+// mergeJSON sets src over dst as encoding/json decodes into an existing value,
+// which is what Unmarshal does: objects merge key by key, and any other value
+// replaces the one in dst.
+func mergeJSON(dst, src any) any {
+	d, ok := dst.(map[string]any)
+	if !ok {
+		return src
+	}
+	s, ok := src.(map[string]any)
+	if !ok {
+		return src
+	}
+	for k, v := range s {
+		d[k] = mergeJSON(d[k], v)
+	}
+	return d
 }
 
 func (j *JsonFlag) Type() string {
