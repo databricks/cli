@@ -589,6 +589,7 @@ func hasComment(s string) bool {
 func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
 	result := make([]string, 0, len(lines))
+	inFlowScalar := flowScalarLines(content, lines)
 
 	inBlockScalar := false
 	blockScalarIndent := 0
@@ -600,6 +601,11 @@ func preserveBlankLines(content []byte) []byte {
 	var pendingBlanks []string
 
 	for i, line := range lines {
+		if inFlowScalar[i] {
+			result = append(result, line)
+			continue
+		}
+
 		trimmed := strings.TrimRight(line, " \t")
 
 		// Buffer blank lines (except the trailing empty element from Split).
@@ -692,6 +698,65 @@ func blockScalarParentIndent(line string) int {
 		rest = item
 	}
 	return indent
+}
+
+// flowScalarLines returns the lines after the first one of each quoted or plain scalar with a
+// blank line in it. A marker on such a line would end up in a quoted value or end a plain one.
+func flowScalarLines(content []byte, lines []string) map[int]bool {
+	var doc yaml.Node
+	if yaml.Unmarshal(content, &doc) != nil {
+		return nil
+	}
+	inside := map[int]bool{}
+	walkYAML(&doc, func(n *yaml.Node) {
+		if n.Kind != yaml.ScalarNode || n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || !strings.Contains(n.Value, "\n") {
+			return
+		}
+		start := n.Line - 1
+		end := start
+		switch {
+		case n.Style&yaml.DoubleQuotedStyle != 0:
+			end = quotedScalarEnd(lines, start, n.Column-1, '"')
+		case n.Style&yaml.SingleQuotedStyle != 0:
+			end = quotedScalarEnd(lines, start, n.Column-1, '\'')
+		default:
+			// Every line feed of a plain value comes from a blank line inside it.
+			for blanks := strings.Count(n.Value, "\n"); blanks > 0 && end+1 < len(lines); end++ {
+				if strings.TrimRight(lines[end+1], " \t") == "" {
+					blanks--
+				}
+			}
+		}
+		for i := start + 1; i <= end; i++ {
+			inside[i] = true
+		}
+	})
+	return inside
+}
+
+// quotedScalarEnd returns the line holding the closing quote of the scalar that opens at or after
+// column col (in runes, from 0) of lines[start].
+func quotedScalarEnd(lines []string, start, col int, quote rune) int {
+	open := false
+	for i := start; i < len(lines); i++ {
+		line := []rune(lines[i])
+		j := 0
+		if i == start {
+			j = col
+		}
+		for ; j < len(line); j++ {
+			c := line[j]
+			switch {
+			case !open:
+				open = c == quote
+			case quote == '"' && c == '\\', quote == '\'' && c == '\'' && j+1 < len(line) && line[j+1] == '\'':
+				j++
+			case c == quote:
+				return i
+			}
+		}
+	}
+	return len(lines) - 1
 }
 
 // flushBlanks appends blank lines to result. When markers are present,

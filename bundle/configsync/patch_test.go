@@ -283,6 +283,11 @@ next: value
 			expected: "a: |\n\n  line1\nb: |2\n      \n  line1\n",
 		},
 		{
+			name:     "blank lines inside quoted and plain scalars",
+			input:    "a: \"one\n\n  two\"\n\nb: 'one\n  \n  two'\n\nc: one\n\n  two\n\nd: \"x\\n\\\n\n  y\"\n",
+			expected: "a: \"one\n\n  two\"\n# __YAMLPATCH_BLANK_LINE__\nb: 'one\n  \n  two'\n# __YAMLPATCH_BLANK_LINE__\nc: one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: \"x\\n\\\n\n  y\"\n",
+		},
+		{
 			name:     "tab line before the first content line",
 			input:    "key: |\n  \t\n  line1\nnext: value\n",
 			expected: "key: |\n\n  line1\nnext: value\n",
@@ -675,6 +680,41 @@ func TestApplyChangeKeepsSpaceOnlyLinesOfUntouchedBlockScalars(t *testing.T) {
 		out := syncField(t, script+"tags: null\n", "tags.key", "value")
 		assert.Equal(t, script+"tags:\n  key: value\n", out)
 		assert.Equal(t, out, syncField(t, out, "tags.key", "value"))
+	}
+}
+
+func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
+	rename := FieldChange{
+		WritePath: "job.name",
+		Change:    &ConfigChangeDesc{Operation: OperationReplace, Value: "new"},
+	}
+	for _, tc := range []struct {
+		name   string
+		scalar string
+		want   string
+	}{
+		{"double-quoted", "\"first\n\n    last\"", `"first\nlast"`},
+		{"single-quoted", "'first\n\n    last'", "'first\n\n    last'"},
+		{"plain", "first\n\n    last", "|-\n    first\n    last"},
+		{"escapes and whitespace-only lines", "\"a\\n\\\n    \n\n    b # c\"", `"a\n\n\nb # c"`},
+		{"quote escapes and a block indicator", "&d !!str 'it''s\n\n    x: | # y\n    z'", "&d !!str 'it''s\n\n    x: | # y z'"},
+		{"in a flow sequence", "[p\n\n    q, \"r\n\n    s\"]", `["p\nq", "r\ns"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := "job:\n  name: old\n  description: " + tc.scalar + "\n\n  timeout_seconds: 10\n"
+			out, err := syncChanges(t, content, rename)
+			require.NoError(t, err)
+			assert.Equal(t, "job:\n  name: new\n  description: "+tc.want+"\n\n  timeout_seconds: 10\n", out)
+
+			var before, after map[string]map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(content), &before))
+			require.NoError(t, yaml.Unmarshal([]byte(out), &after))
+			assert.Equal(t, before["job"]["description"], after["job"]["description"])
+
+			again, err := syncChanges(t, out, rename)
+			require.NoError(t, err)
+			assert.Equal(t, out, again)
+		})
 	}
 }
 
