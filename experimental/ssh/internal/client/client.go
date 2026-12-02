@@ -1562,6 +1562,7 @@ func IsNotConnected(err error) bool {
 // settings, as Run checks them, and for a terminal session the ssh client on PATH. A caller that
 // starts the server itself runs them first, so it doesn't start a server it can't reach, then
 // passes SkipSettingsCheck to Run so the settings are not checked twice.
+//deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
 	if err := checkPortForwardingToServerless(ctx, client); err != nil {
 		return err
