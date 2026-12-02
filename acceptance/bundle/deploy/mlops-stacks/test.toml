@@ -4,10 +4,7 @@ Cloud=true
 # (which also has serverless jobs). Gate on UC so it skips on the non-UC cloud
 # envs instead of failing with METASTORE_DOES_NOT_EXIST.
 
-# Expected: every command on a freshly initialized mlops-stacks bundle warns twice, because the template's own
-# config has an empty dev workspace host (targets.dev.workspace.host is null) and sets description on an
-# experiment, which is not an experiment field. Both warnings are accurate for that config; removing them needs
-# a change in the upstream mlops-stacks template (pinned in template.REVISION), not in the CLI.
+Badness = "A freshly initialized mlops-stacks bundle warns on every command: 'expected a string value, found null' at targets.dev.workspace.host and 'unknown field: description' at resources.experiments.experiment. A new bundle from the template should validate without warnings."
 
 Ignore = [
     "config.json"
