@@ -25,6 +25,13 @@ title "import-dir creates a notebook for each source and Jupyter file"
 trace $CLI workspace import-dir ./testdata/v1 "$DIR"
 show_all
 
+title "get-status with return_export_info reports the format a notebook was imported in"
+# The extension-aware workspace filer (bundle sync roots and bundle init on DBR) tells
+# name.py from name.ipynb only by this field.
+for name in pyNb pythonJupyterNb; do
+    trace $CLI api get "/api/2.0/workspace/get-status?path=$DIR/$name&return_export_info=true" | jq -c '{object_type, repos_export_format}'
+done
+
 title "import-dir without --overwrite skips every existing notebook"
 trace $CLI workspace import-dir ./testdata/v2 "$DIR"
 show_all

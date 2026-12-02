@@ -37,6 +37,14 @@ Import complete
 {"object_type":"NOTEBOOK","language":"PYTHON"}
 "-- Databricks notebook source\nselect 1"
 
+=== get-status with return_export_info reports the format a notebook was imported in
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pyNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pythonJupyterNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+
 === import-dir without --overwrite skips every existing notebook
 
 >>> [CLI] workspace import-dir ./testdata/v2 /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]

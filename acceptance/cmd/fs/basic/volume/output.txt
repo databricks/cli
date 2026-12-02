@@ -110,6 +110,16 @@ Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]
 x
 
+=== rm --recursive of parents that an upload created implicitly
+
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep/x/y
+file.txt
+
+>>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep --recursive
+
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
+Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
+
 === cleanup
 
 >>> [CLI] volumes delete main.default.fs-basic-[UNIQUE_NAME]
