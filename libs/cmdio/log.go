@@ -11,12 +11,16 @@ func Log(ctx context.Context, str fmt.Stringer) {
 	LogString(ctx, str.String())
 }
 
-// LogString writes str to the error writer, followed by a newline.
+// LogString writes str to the error writer, followed by a newline. str is
+// usually the CLI's own text around a value from an API response (a name, a
+// state message), so terminal control characters in it are escaped; the colors
+// the CLI added are kept.
 func LogString(ctx context.Context, str string) {
 	// Callers style str with cmdio.Yellow and friends, which check stdout's
 	// color support, but str goes to stderr. Every escape in str is stripped
 	// whenever stderr has no color.
-	_, _ = io.WriteString(fromContext(ctx).stderrWriter(), str+"\n")
+	c := fromContext(ctx)
+	_, _ = io.WriteString(c.stderrWriter(), escapeComposed(str, c.colorsInLogs())+"\n")
 }
 
 // LogRawString writes str to the error writer as is, followed by a newline. It

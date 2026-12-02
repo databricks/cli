@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -90,7 +91,7 @@ func runLogsSnapshotOf(ctx context.Context, w *databricks.WorkspaceClient, run *
 		return "", fmt.Errorf("failed to fetch logs: %w", err)
 	}
 	if ids := mlflowIDs(ctx, w, run); ids != nil {
-		fmt.Fprintf(&buf, "\nMLflow URL%s: %s\n", ids.retryNote(), mlflowLogsURL(w.Config.Host, ids))
+		fmt.Fprintf(&buf, "\nMLflow URL%s: %s\n", ids.retryNote(), textutil.EscapeControlOneLine(mlflowLogsURL(w.Config.Host, ids)))
 	}
 	return buf.String(), nil
 }
