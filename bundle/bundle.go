@@ -176,6 +176,16 @@ type Bundle struct {
 	// to end in those two segments does not count.
 	RootPathIsNameTargetScoped bool
 
+	// JobRunValueTriggers maps each job_run's resolved on_value_change values to the
+	// expressions that resolved to them, recorded around every variable resolution of
+	// resources. ResolveJobRunValueTriggers keys triggers_state by these expressions.
+	JobRunValueTriggers map[string]map[string][]string
+
+	// JobRunValueTriggerExpressions holds, from SnapshotJobRunValueTriggers until
+	// RecordJobRunValueTriggers, the unresolved on_value_change expressions per job_run
+	// and trigger index.
+	JobRunValueTriggerExpressions map[string]map[int]string
+
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
 	// a bundle deployment.
