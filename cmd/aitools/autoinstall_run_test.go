@@ -19,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -167,19 +166,13 @@ func TestAutoInstallWithConsent(t *testing.T) {
 				t.Setenv(k, v)
 			}
 			var stdout, stderr bytes.Buffer
-			outW, errW := cmdio.FakeTTY(&stdout), cmdio.FakeTTY(&stderr)
-			if tc.stdoutRedirected {
-				outW = &stdout
-			}
-			if tc.stderrRedirected {
-				errW = &stderr
-			}
 			// An answer to a question, which nobody asks.
-			var in io.Reader = strings.NewReader("n\n")
-			if !tc.stdinPiped {
-				in = cmdio.FakeTTYReader(in)
-			}
-			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, in, outW, errW, "", ""))
+			in := strings.NewReader("n\n")
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(in, &stdout, &stderr, cmdio.TestOptions{
+				StdinTTY:  !tc.stdinPiped,
+				StdoutTTY: !tc.stdoutRedirected,
+				StderrTTY: !tc.stderrRedirected,
+			}))
 			ctx = telemetry.WithNewLogger(ctx)
 			runAutoInstallHook(ctx)
 
@@ -256,13 +249,14 @@ func TestAutoInstallWithoutConsent(t *testing.T) {
 				return true, nil
 			}
 			var stderr bytes.Buffer
-			var in io.Reader = strings.NewReader("")
-			var out, errW io.Writer = io.Discard, &stderr
 			if tc.terminal {
 				t.Setenv("TERM", "xterm")
-				in, out, errW = cmdio.FakeTTYReader(in), cmdio.FakeTTY(out), cmdio.FakeTTY(errW)
 			}
-			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, in, out, errW, "", ""))
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{
+				StdinTTY:  tc.terminal,
+				StdoutTTY: tc.terminal,
+				StderrTTY: tc.terminal,
+			}))
 			ctx = telemetry.WithNewLogger(ctx)
 			assert.Nil(t, runAutoInstallHook(ctx))
 
@@ -867,6 +861,43 @@ func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	state, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the version is not settled")
+}
+
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns auto-install off: no gate lookup, no install.
+func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		disabled []string
+		install  bool
+	}{
+		{name: "unset", install: true},
+		{name: "true", disabled: []string{"DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agentEnv := append([]string{"CLAUDECODE", "1"}, tc.disabled...)
+			home := setupAutoInstallHome(t, "", agentEnv...)
+			lookups := 0
+			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			gateOn = func(context.Context, string) (bool, error) {
+				lookups++
+				return true, nil
+			}
+			ctx := cmdio.MockDiscard(t.Context())
+			ctx = telemetry.WithNewLogger(ctx)
+			runAutoInstallHook(ctx)
+			if tc.install {
+				assert.Equal(t, 1, lookups)
+				assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+				return
+			}
+			assert.Zero(t, lookups)
+			assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
+			assert.Empty(t, telemetry.BufferedEvents(ctx))
+			state, err := autoinstall.Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the seeded state is left as it was")
+		})
+	}
 }
 
 // With DATABRICKS_NOT_AN_AGENT set, a coding agent's run is not an agent's call: auto-install neither asks nor

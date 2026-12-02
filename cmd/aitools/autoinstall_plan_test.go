@@ -515,7 +515,7 @@ func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
 	// Without a plugin to update, the release lookup is not needed.
 	origResolve := updateResolveReleaseFn
 	t.Cleanup(func() { updateResolveReleaseFn = origResolve })
-	updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+	updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
 		t.Error("unexpected release lookup")
 		return installer.Release{}, nil
 	}

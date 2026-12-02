@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -27,6 +28,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/log/handler"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/versioncheck"
@@ -125,6 +127,9 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 // the command, as it would have without auto-install.
 func AutoInstall(cmd *cobra.Command) os.Signal {
 	ctx := cmd.Context()
+	if skills.AgentFeaturesDisabled(ctx) {
+		return nil
+	}
 	if sig := loginAnswerOf(ctx).sig; sig != nil {
 		return sig
 	}
@@ -806,7 +811,7 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 func updateTools(ctx context.Context, globalDir string, before *installer.InstallState) (installResult, error) {
 	uctx := telemetry.WithNewLogger(ctx)
 	uctx = context.WithValue(uctx, funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
-	uctx = context.WithValue(uctx, telemetryAuthKey{}, &telemetryAuth{})
+	uctx = context.WithValue(uctx, telemetryAuthKey{}, &root.TelemetryAuth{})
 	// A refusal of the raw skills changed nothing: the caller reports it as
 	// kept.
 	if err := runUpdate(uctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true}); err != nil {

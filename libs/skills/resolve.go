@@ -23,10 +23,12 @@ var ErrNoSource = errors.New("no skills source is available in this build")
 //
 // The live release and the cache come later. They will sit in front of the
 // bundled copy, which stays the last fallback.
+//
+// On a context from WithRecord, the source records what it reads into the Record.
 func Resolve(ctx context.Context) (Source, error) {
 	dir := env.Get(ctx, dirEnv)
 	if dir != "" {
-		return NewFSSource(os.DirFS(dir), filepath.ToSlash(dir)), nil
+		return record(ctx, NewFSSource(os.DirFS(dir), filepath.ToSlash(dir)), OriginFolder), nil
 	}
 
 	bundled := NewBundledSource()
@@ -37,7 +39,7 @@ func Resolve(ctx context.Context) (Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	return bundled, nil
+	return record(ctx, bundled, OriginBundled), nil
 }
 
 // LocalCatalog returns the freshest catalog that needs no network call: the

@@ -243,6 +243,9 @@ databricks-ai-runtime skill:
 		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
+		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
 
 		if dryRun {
 			// Local and credential-free, so it runs before workspace validation.

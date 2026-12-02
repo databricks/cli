@@ -125,6 +125,15 @@ like catalogs, schemas, and compute configurations per target.`,
 			return err
 		}
 
+		// The generated root_path must exist or the bundle fails to load,
+		// even when the workspace root folder had no files to download.
+		if remoteRootPath != "" {
+			err = os.MkdirAll(filepath.Clean(sourceDir), 0o755)
+			if err != nil {
+				return err
+			}
+		}
+
 		oldFilename := filepath.Join(configDir, pipelineKey+".yml")
 		filename := filepath.Join(configDir, pipelineKey+".pipeline.yml")
 

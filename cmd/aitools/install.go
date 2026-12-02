@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -164,7 +165,7 @@ func newInstallCmd(recordSkillsOnly bool) *cobra.Command {
 	var skillsFlag, agentsFlag, scopeFlag, pathFlag string
 	var includeExperimental, skillsOnly bool
 	var projectFlag, globalFlag bool
-	var auth *telemetryAuth
+	var auth *root.TelemetryAuth
 
 	cmd := &cobra.Command{
 		Use:   "install",
@@ -211,7 +212,10 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
   databricks aitools install --skills databricks-ai-runtime --path ./skills`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
-			ctx := cmd.Context()
+			// install is not wrapped by instrumentCommand, so it sets up the
+			// latest-release memo itself: the skills install and the plugin
+			// records resolve the release separately.
+			ctx := skills.WithLatestReleaseMemo(cmd.Context())
 			jsonMode := installOutputIsJSON(cmd)
 			if jsonMode {
 				// JSON mode emits only the structured result on stdout; silence all
@@ -379,7 +383,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// so it stays instant. The funnel therefore under-counts the fastest
 			// early exits (which usually end before auth resolves), and their
 			// STARTED events, relative to slower ones such as a cancelled prompt.
-			auth.waitAtExit = true
+			auth.WaitAtExit = true
 
 			var outcomes []agentOutcome
 			var runErr error
@@ -449,7 +453,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 	cmd.Flags().BoolVar(&globalFlag, "global", false, "Install globally (default)")
 	markScopeBoolsDeprecated(cmd)
 	// Resolve auth best-effort and time-bounded so telemetry can upload.
-	auth = withTelemetryAuth(cmd)
+	auth = root.WithTelemetryAuth(cmd)
 	return cmd
 }
 
