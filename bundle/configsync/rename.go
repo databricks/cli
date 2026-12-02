@@ -31,6 +31,15 @@ type renameSet struct {
 	// fields into a scope the user did not choose, so neither half is applied. The
 	// value is the reason, for reporting.
 	unpairedPaths map[string]string
+	// held are the key changes held back, whose references are held back with them.
+	held []heldKeyChange
+}
+
+// heldKeyChange is a suspected key change that is held back.
+type heldKeyChange struct {
+	keyField string
+	oldKey   string
+	newKeys  []string
 }
 
 // matchRenamingPairs matches removes of keyed elements against adds in the same sequence
@@ -41,7 +50,7 @@ type renameSet struct {
 // placed somewhere, and for an element defined in several blocks there is no
 // single right place. Recognising the pair turns it into a key rewrite, which
 // every defining block can apply to its own part.
-func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, localLibraries []dyn.Path) renameSet {
+func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, unresolvedLibraries []dyn.Path) renameSet {
 	set := renameSet{
 		byRemovePath:  map[string]renamedElement{},
 		addPaths:      map[string]struct{}{},
@@ -115,7 +124,7 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 			// holding them back would drop the rename and leave anything referring to
 			// them by key (depends_on) pointing at keys that no longer exist.
 			if ambiguityCrossesBlocks(blocks, candidates, matches[i], matchedBy) {
-				set.holdBack(candidate.remove.path, addPaths(matches[i]),
+				set.holdBack(candidate.remove, matches[i],
 					"several elements with the same contents were renamed at once, in different blocks")
 			}
 			continue
@@ -128,14 +137,16 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 		// one, collapsing the split and moving fields into a scope the user did not
 		// choose.
 		//
-		// An element holding a local library path the build could not resolve never matches
-		// its renamed copy, which holds the deployed path and may have other fields edited
-		// too, so any addition next to it can be that copy. Recreating it would write the
-		// deployed path over the local one.
-		unresolved := touchesFields(localLibraries, candidate.resolved.path, OperationReplace)
+		// An element holding a library path a failed build left local never matches its
+		// renamed copy, which holds the deployed path there and may have other fields
+		// edited too, so any addition that holds that field can be the copy. Recreating
+		// it would write the deployed path over the local one.
+		unresolved := fieldsUnder(unresolvedLibraries, candidate.resolved.path)
 		couldBeEdited := sameFieldsApartFromKey
-		if unresolved {
-			couldBeEdited = func(map[string]any, keyedElement) bool { return true }
+		if len(unresolved) > 0 {
+			couldBeEdited = func(_ map[string]any, add keyedElement) bool {
+				return slices.ContainsFunc(unresolved, func(field dyn.Path) bool { return valueAt(add.value, field) != nil })
+			}
 		}
 		var edited []keyedElement
 		for _, add := range matchingAdds(candidate, adds, couldBeEdited) {
@@ -145,13 +156,12 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 			}
 		}
 		if len(edited) > 0 && multiBlockElement(blocks, candidate.resolved) {
-			set.holdBack(candidate.remove.path, addPaths(edited),
-				"a split element cannot be removed and recreated at once")
-		} else if len(edited) > 0 && unresolved {
-			set.holdBack(candidate.remove.path, addPaths(edited),
-				"the build could not resolve a library path in it")
+			set.holdBack(candidate.remove, edited, "a split element cannot be removed and recreated at once")
+		} else if len(edited) > 0 && len(unresolved) > 0 {
+			set.holdBack(candidate.remove, edited, unresolvedLibraryReason)
 		}
 	}
+	set.holdBackReferences(changes)
 	return set
 }
 
@@ -217,19 +227,93 @@ func competingRemovals(matches []keyedElement, matchedBy map[string][]int) []int
 
 // holdBack refuses both halves of a suspected key change, so a rename is never applied
 // as a removal that lands without its matching addition.
-func (s renameSet) holdBack(removePath string, addPaths []string, reason string) {
-	s.unpairedPaths[removePath] = reason
-	for _, path := range addPaths {
+func (s *renameSet) holdBack(remove keyedElement, adds []keyedElement, reason string) {
+	held := heldKeyChange{keyField: remove.keyField, oldKey: remove.key}
+	s.unpairedPaths[remove.path] = reason
+	for _, add := range adds {
+		s.unpairedPaths[add.path] = reason
+		held.newKeys = append(held.newKeys, add.key)
+	}
+	s.held = append(s.held, held)
+}
+
+// holdBackReferences holds back the changes that follow a held-back key change, such as
+// another task's depends_on or a task's environment_key moving to the new key: applied
+// without it, they would point at a key the configuration does not have.
+func (s *renameSet) holdBackReferences(changes ResourceChanges) {
+	pairOfAdd := map[string]string{}
+	for removePath, rename := range s.byRemovePath {
+		pairOfAdd[rename.addPath] = removePath
+	}
+	for _, path := range slices.Sorted(maps.Keys(changes)) {
+		if _, ok := s.unpairedPaths[path]; ok {
+			continue
+		}
+		if !slices.ContainsFunc(s.held, func(held heldKeyChange) bool { return held.followedBy(path, changes[path]) }) {
+			continue
+		}
+		const reason = "the key change it refers to is held back"
+		removePath, paired := pairOfAdd[path]
+		if !paired {
+			removePath = path
+		}
+		if rename, ok := s.byRemovePath[removePath]; ok {
+			delete(s.byRemovePath, removePath)
+			delete(s.addPaths, rename.addPath)
+			s.unpairedPaths[removePath] = reason
+			s.unpairedPaths[rename.addPath] = reason
+		}
 		s.unpairedPaths[path] = reason
 	}
 }
 
-func addPaths(adds []keyedElement) []string {
-	paths := make([]string, 0, len(adds))
-	for _, add := range adds {
-		paths = append(paths, add.path)
+// followedBy reports whether the change at path moves a reference from the old key to a
+// new one: it removes or adds an element keyed by the same field, or writes a new key into
+// a field of that name.
+func (h heldKeyChange) followedBy(path string, change *ConfigChangeDesc) bool {
+	node, err := structpath.ParsePath(path)
+	if err != nil {
+		return false
 	}
-	return paths
+	if keyField, key, ok := node.KeyValue(); ok {
+		return keyField == h.keyField && (change.Operation == OperationRemove && key == h.oldKey ||
+			change.Operation == OperationAdd && slices.Contains(h.newKeys, key))
+	}
+	field, ok := node.StringKey()
+	value, isString := change.Value.(string)
+	return ok && field == h.keyField && change.Operation == OperationReplace && isString && slices.Contains(h.newKeys, value)
+}
+
+// fieldsUnder returns the fields under path, a merged-index path, relative to it.
+func fieldsUnder(fields []dyn.Path, path *structpath.PatternNode) []dyn.Path {
+	prefix, wildcard := dynPrefix(path)
+	if wildcard {
+		return nil
+	}
+	var out []dyn.Path
+	for _, field := range fields {
+		if len(field) > len(prefix) && field.HasPrefix(prefix) {
+			out = append(out, field[len(prefix):])
+		}
+	}
+	return out
+}
+
+// valueAt returns the value at path in a normalized remote value, or nil.
+func valueAt(value any, path dyn.Path) any {
+	for _, c := range path {
+		if key := c.Key(); key != "" {
+			m, _ := value.(map[string]any)
+			value = m[key]
+		} else {
+			s, _ := value.([]any)
+			if c.Index() >= len(s) {
+				return nil
+			}
+			value = s[c.Index()]
+		}
+	}
+	return value
 }
 
 // multiBlockElement reports whether the element the change addresses is assembled

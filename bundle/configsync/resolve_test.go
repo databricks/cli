@@ -278,3 +278,28 @@ func TestTouchesFields(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldKeyChangeFollowedBy(t *testing.T) {
+	held := heldKeyChange{keyField: "task_key", oldKey: "main", newKeys: []string{"renamed"}}
+	env := heldKeyChange{keyField: "environment_key", oldKey: "default", newKeys: []string{"gpu"}}
+
+	tests := []struct {
+		held   heldKeyChange
+		path   string
+		change ConfigChangeDesc
+		want   bool
+	}{
+		{held, "tasks[task_key='after'].depends_on[task_key='main']", ConfigChangeDesc{Operation: OperationRemove}, true},
+		{held, "tasks[task_key='after'].depends_on[task_key='renamed']", ConfigChangeDesc{Operation: OperationAdd}, true},
+		{held, "tasks[task_key='after'].depends_on[task_key='other']", ConfigChangeDesc{Operation: OperationAdd}, false},
+		{held, "tasks[task_key='after'].depends_on[task_key='renamed']", ConfigChangeDesc{Operation: OperationRemove}, false},
+		{env, "tasks[task_key='after'].environment_key", ConfigChangeDesc{Operation: OperationReplace, Value: "gpu"}, true},
+		{env, "tasks[task_key='after'].environment_key", ConfigChangeDesc{Operation: OperationReplace, Value: "cpu"}, false},
+		{env, "tasks[task_key='after'].job_cluster_key", ConfigChangeDesc{Operation: OperationReplace, Value: "gpu"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path+" "+string(tt.change.Operation), func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.held.followedBy(tt.path, &tt.change))
+		})
+	}
+}

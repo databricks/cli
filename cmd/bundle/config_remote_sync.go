@@ -11,12 +11,16 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/configsync"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -79,15 +83,18 @@ Examples:
 			skippedChanges []configsync.SkippedChange
 		)
 
+		var unresolvedLibraries []dyn.Path
 		b, _, err := utils.ProcessBundleRet(cmd, utils.ProcessOptions{
-			ReadState: true,
-			Build:     true,
-			// A library or artifact that cannot be built must not fail the sync: the
-			// fields left with a local path are skipped by ResolveChanges.
-			BuildErrorsAsWarnings: true,
-			AlwaysPull:            true,
+			ReadState:  true,
+			AlwaysPull: true,
 			InitFunc: func(b *bundle.Bundle) {
 				b.SkipLocalFileValidation = true
+			},
+			// The sync builds the bundle itself, so a build error does not fail it.
+			PostInitFunc: func(ctx context.Context, b *bundle.Bundle) error {
+				var err error
+				unresolvedLibraries, err = buildForSync(ctx, b)
+				return err
 			},
 			PostStateFunc: func(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
 				stats.Engine = stateDesc.Engine
@@ -155,7 +162,7 @@ Examples:
 				// RestoreVariableReferences to restore refs.
 				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
 
-				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved)
+				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResolveFailed
 					return fmt.Errorf("failed to resolve field changes: %w", err)
@@ -203,4 +210,42 @@ Examples:
 	}
 
 	return cmd
+}
+
+// buildForSync runs the build, which points local libraries such as ./dist/*.whl at their
+// deployed paths, the ones the plan compares with the remote. A sync often runs where an
+// artifact's build tool or prebuilt files are missing, so a failed build is logged as
+// warnings and undone, and the library fields left with a local path are returned for
+// ResolveChanges to skip.
+func buildForSync(ctx context.Context, b *bundle.Bundle) ([]dyn.Path, error) {
+	buildCtx := logdiag.IsolatedContext(ctx)
+	logdiag.SetCollect(buildCtx, true)
+	before := b.Config.Value()
+	phases.Build(buildCtx, b)
+	diags := logdiag.FlushCollected(buildCtx)
+
+	// The wheel wrapper rewrites wheel tasks only in a successful build, so after a failed
+	// one the plan would write the deployed wrapper notebook over the wheel task.
+	failed := diags.HasError()
+	wrapper := b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.PythonWheelWrapper)
+	for _, d := range diags {
+		if !wrapper && d.Severity == diag.Error {
+			d.Severity = diag.Warning
+		}
+		logdiag.LogDiag(ctx, d)
+	}
+	if !failed {
+		return nil, nil
+	}
+	if wrapper {
+		return nil, root.ErrAlreadyPrinted
+	}
+
+	err := b.Config.Mutate(func(dyn.Value) (dyn.Value, error) {
+		return before, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return configsync.LocalLibraryFields(b), nil
 }

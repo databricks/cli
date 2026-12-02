@@ -130,45 +130,6 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 	return libs, diags
 }
 
-// FindFieldsWithLocalLibraries returns the config paths of the library and dependency
-// lists, and of the AI Runtime code sources, that hold a local path. After a successful
-// build there are none: ReplaceWithRemotePath points each local library at its upload
-// location.
-func FindFieldsWithLocalLibraries(b *bundle.Bundle) []dyn.Path {
-	patterns := []dyn.Pattern{
-		taskLibrariesPattern,
-		forEachTaskLibrariesPattern,
-		clusterLibrariesPattern,
-		envDepsPattern,
-		pipelineEnvDepsPattern,
-		pipelineTestingEnvDepsPattern,
-		aiRuntimeCodeSourcePattern,
-		forEachAiRuntimeCodeSourcePattern,
-	}
-
-	var paths []dyn.Path
-	for _, pattern := range patterns {
-		_, _ = dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			if holdsLocalLibrary(v) {
-				paths = append(paths, p)
-			}
-			return v, nil
-		})
-	}
-	return paths
-}
-
-func holdsLocalLibrary(v dyn.Value) bool {
-	isLocal := func(v dyn.Value) bool {
-		s, ok := v.AsString()
-		return ok && IsLibraryLocal(s)
-	}
-	seq, _ := v.AsSequence()
-	return isLocal(v) || slices.ContainsFunc(seq, func(lib dyn.Value) bool {
-		return isLocal(lib) || isLocal(lib.Get("whl")) || isLocal(lib.Get("jar"))
-	})
-}
-
 // Collect all libraries from the bundle configuration and their config paths.
 // By this stage all glob references are expanded and we have a list of all libraries that need to be uploaded.
 // We collect them from task libraries, foreach task libraries, environment dependencies, and artifacts.

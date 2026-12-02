@@ -36,17 +36,19 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-title "Rename the task remotely and add a field to it"
+title "Rename the task remotely, add a field to it and update the task that depends on it"
 edit_resource.py jobs $job_id <<EOF2
-r["tasks"][0]["task_key"] = "renamed"
-r["tasks"][0]["timeout_seconds"] = 600
+tasks = {t["task_key"]: t for t in r["tasks"]}
+tasks["main"]["task_key"] = "renamed"
+tasks["main"]["timeout_seconds"] = 600
+tasks["after"]["depends_on"][0]["task_key"] = "renamed"
 EOF2
 
 title "Sync when a library glob matches no files and a prebuilt file is missing"
 write_build 'mkdir -p dist && touch dist/renamed_pkg-0.2-py3-none-any.whl'
 rm -rf lib dist/my_pkg-0.1-py3-none-any.whl
 cp databricks.yml databricks.yml.backup
-$CLI bundle config-remote-sync --save -o json | jq '{status, changes}'
+$CLI bundle config-remote-sync --save -o json | sync_result
 
 title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
