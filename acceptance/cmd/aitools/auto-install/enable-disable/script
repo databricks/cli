@@ -19,6 +19,9 @@ trace DATABRICKS_AITOOLS_AUTO_INSTALL=false $CLI aitools auto-install enable
 # The consent was stored already, so nothing changed and nothing is logged.
 trace print_consent_events
 
+title "enable names the agent features switch when it still turns it off"
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI aitools auto-install enable
+
 title "disable replaces a state file it cannot read"
 echo "not json" > "${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
 trace $CLI aitools auto-install disable

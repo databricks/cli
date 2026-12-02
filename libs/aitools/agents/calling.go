@@ -60,11 +60,13 @@ func (t Tooling) String() string {
 // locations; read errors count as not installed. Claude Code's manifest is
 // authoritative because `claude plugin uninstall` leaves a stale CLI install
 // record. For Codex and Copilot the plugin is the one their own config records
-// (see DatabricksPluginConfigured), which covers one installed with the
-// agent's own CLI, or one pluginRecorded (the CLI install state) reports, so a
-// plugin later removed with the agent's own CLI still counts until the record
-// is cleared. The shared skills store is not consulted: it cannot attribute
-// skills.
+// (see DatabricksPluginConfigured), which follows the agent's home (CODEX_HOME,
+// COPILOT_HOME) and covers one installed with the agent's own CLI. The CLI
+// install record (pluginRecorded) is machine-wide, not tied to that home, so a
+// fresh or isolated agent home would inherit another home's install from it; it
+// is consulted only when the agent's own records cannot be read, so that an
+// unknown answer does not prompt for an install the agent may already have. The
+// shared skills store is not consulted: it cannot attribute skills.
 // The install hint uses it too, so Claude Code is hinted exactly when it loads
 // no Databricks tooling.
 func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() bool) Tooling {
@@ -79,7 +81,8 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 			return ToolingPlugin
 		}
 	case a.Plugin != nil:
-		if configured, _ := a.DatabricksPluginConfigured(ctx); configured || pluginRecorded() {
+		configured, err := a.DatabricksPluginConfigured(ctx)
+		if configured || (err != nil && pluginRecorded()) {
 			return ToolingPlugin
 		}
 	}

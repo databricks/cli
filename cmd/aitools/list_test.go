@@ -184,7 +184,7 @@ func TestBuildAgentEntries(t *testing.T) {
 	assert.True(t, byName["claude-code"].Managed)
 	assert.Equal(t, "Claude Code", byName["claude-code"].DisplayName)
 	assert.Equal(t, "0.2.6", byName["claude-code"].Installed[installer.ScopeGlobal].Version)
-	assert.Equal(t, "databricks plugin · v0.2.6 · up to date", agentStatusLabel(byName["claude-code"], "0.2.6"))
+	assert.Equal(t, "databricks plugin · v0.2.6 · up to date", agentStatusLabel(byName["claude-code"], "0.2.6", nil))
 	// SupportsProjectScope follows the default delivery: claude-code's plugin allows
 	// project scope, whereas codex's plugin and cursor's skills do not.
 	assert.True(t, byName["claude-code"].SupportsProjectScope)
@@ -192,7 +192,7 @@ func TestBuildAgentEntries(t *testing.T) {
 	require.Contains(t, byName, "codex")
 	assert.True(t, byName["codex"].Managed)
 	assert.Equal(t, "0.2.5", byName["codex"].Installed[installer.ScopeGlobal].Version)
-	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(byName["codex"], "0.2.6"))
+	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(byName["codex"], "0.2.6", nil))
 	assert.False(t, byName["codex"].SupportsProjectScope)
 
 	// The JSON output carries an entry for every registry agent, including
@@ -349,7 +349,13 @@ func TestBuildAgentEntriesRecordsPerScopeVersions(t *testing.T) {
 
 	// The renderer collapses the scopes and surfaces the stale one, rather than
 	// hiding it behind the up-to-date scope.
-	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(cc, "0.2.6"))
+	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(cc, "0.2.6", nil))
+	// A compatibility pin older than both releases keeps each scope at its own
+	// release, so each record is compared with its scope's release.
+	assert.Equal(t, "databricks plugin · v0.2.5 · up to date", agentStatusLabel(cc, "0.2.6", map[string]string{
+		installer.ScopeGlobal:  "0.2.6",
+		installer.ScopeProject: "0.2.5",
+	}))
 }
 
 func TestAgentStatusLabelKeepsUnknownStaleScope(t *testing.T) {
@@ -360,7 +366,7 @@ func TestAgentStatusLabelKeepsUnknownStaleScope(t *testing.T) {
 		installer.ScopeProject: {Delivery: deliveryPlugin.String(), Version: ""},
 		installer.ScopeGlobal:  {Delivery: deliveryPlugin.String(), Version: "0.2.7"},
 	}}
-	assert.Equal(t, "databricks plugin · version unknown · update available", agentStatusLabel(a, "0.2.7"))
+	assert.Equal(t, "databricks plugin · version unknown · update available", agentStatusLabel(a, "0.2.7", nil))
 }
 
 func TestRenderListJSONScopeFiltersSummary(t *testing.T) {

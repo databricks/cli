@@ -1,0 +1,47 @@
+
+=== multiple trigger fields in one entry are rejected
+
+>>> musterr [CLI] bundle validate
+Error: lifecycle.triggers entry must set only one of on_bundle_deploy, on_file_change, or on_value_change
+  in databricks.yml:26:13
+
+Name: job-runs-on-value-change-errors
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-errors/default
+
+Found 1 error
+
+=== an undefined variable is rejected
+
+>>> musterr [CLI] bundle validate
+Error: reference does not exist: ${var.missing}
+
+Name: job-runs-on-value-change-errors
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-errors/default
+
+Found 1 error
+
+=== a resource field that is a list, a map or an object is rejected; a field inside one is not
+
+>>> musterr [CLI] bundle validate
+Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job.tasks}: it is a list; watch one of its fields instead
+  in databricks.yml:22:30
+
+Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job.tags}: it is a map; watch one of its fields instead
+  in databricks.yml:23:30
+
+Error: lifecycle.triggers.on_value_change cannot watch ${resources.jobs.my_job.email_notifications}: it is an object; watch one of its fields instead
+  in databricks.yml:24:30
+
+Name: job-runs-on-value-change-errors
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-errors/default
+
+Found 3 errors

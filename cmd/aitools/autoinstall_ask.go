@@ -6,12 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -83,24 +85,24 @@ func AskAtLogin(cmd *cobra.Command, profile string) {
 // that the login just saved, as `aitools mcp` uploads with the profile it
 // bound. It runs while the user answers, so the end of the question rarely
 // waits for it. The config never refreshes a token and makes no request until
-// the upload, except a host metadata lookup bounded by telemetryAuthBudget,
+// the upload, except a host metadata lookup bounded by root.TelemetryAuthBudget,
 // which the CLI usually has cached from the login. A profile that does not
 // resolve uploads nothing, and says so only in the debug log. Nothing is
 // resolved when telemetry is disabled.
-func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
+func startLoginUpload(ctx context.Context, profile string) *root.PendingAuth {
 	if telemetry.Disabled(ctx) {
 		return nil
 	}
 	// The login saves the profile to this file, or to ~/.databrickscfg when it
 	// is unset.
 	configFile := env.Get(ctx, "DATABRICKS_CONFIG_FILE")
-	budget := telemetryAuthBudget
-	p := &pendingAuth{done: make(chan struct{}), deadline: time.Now().Add(budget)}
+	budget := root.TelemetryAuthBudget
+	p := &root.PendingAuth{Done: make(chan struct{}), Deadline: time.Now().Add(budget)}
 	resolve := boundUploadConfig
 	go func() {
 		// Logged once the resolution counts as finished.
 		defer log.Debugf(ctx, "telemetry: finished resolving profile %s to upload with", profile)
-		defer close(p.done)
+		defer close(p.Done)
 		defer func() {
 			if r := recover(); r != nil {
 				log.Debugf(ctx, "telemetry: resolving profile %s to upload with panicked: %v", profile, r)
@@ -111,7 +113,7 @@ func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
 			log.Debugf(ctx, "telemetry: cannot resolve profile %s to upload with: %s", profile, err)
 			return
 		}
-		p.cfg = cfg
+		p.Cfg = cfg
 	}()
 	return p
 }
@@ -120,20 +122,20 @@ func startLoginUpload(ctx context.Context, profile string) *pendingAuth {
 // startLoginUpload resolved, if it resolved one. With wait set, it waits for
 // an unfinished resolution until its deadline; otherwise only a resolution
 // that has finished counts.
-func (p *pendingAuth) setUpload(ctx context.Context, wait bool) {
+func setUpload(ctx context.Context, p *root.PendingAuth, wait bool) {
 	if p == nil {
 		return
 	}
-	if wait && !p.wait() {
-		log.Debugf(ctx, "telemetry: profile not resolved within %s; not uploading telemetry", telemetryAuthBudget)
+	if wait && !p.Wait() {
+		log.Debugf(ctx, "telemetry: profile not resolved within %s; not uploading telemetry", root.TelemetryAuthBudget)
 		return
 	}
-	if !wait && !p.finished() {
+	if !wait && !p.Finished() {
 		log.Debugf(ctx, "telemetry: profile not resolved yet; not uploading telemetry")
 		return
 	}
-	if p.cfg != nil {
-		telemetry.SetUploadConfig(ctx, p.cfg)
+	if p.Cfg != nil {
+		telemetry.SetUploadConfig(ctx, p.Cfg)
 	}
 }
 
@@ -176,8 +178,9 @@ func (a loginAnswer) agreed() bool {
 // gateOn and asksMachine allow asking for this version and machine. If gateOn
 // fails, it asks nothing and records nothing. profile is that of AskAtLogin.
 func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
-	// Most logins stop here, before anything is read.
-	if !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
+	// Most logins stop here, before anything is read. The agent features
+	// switch turns the question off like any other nudge.
+	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
 		return loginAnswer{}
 	}
 	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a
@@ -197,7 +200,8 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 	if state.Consent() != autoinstall.ConsentUnknown || state.ConsentAsked {
 		return loginAnswer{}
 	}
-	tools, err := planTools(quietContext(ctx), state)
+	// The install after a yes is the one with the plugins.
+	tools, err := planTools(quietContext(ctx), state, true)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
 		return loginAnswer{}
@@ -275,7 +279,7 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	upload := startLoginUpload(ctx, profile)
 	// However the question ends, also by a panic, it is logged with the answer
 	// it got by then, and the run is then set to upload it.
-	defer func() { upload.setUpload(ctx, a.sig == nil) }()
+	defer func() { setUpload(ctx, upload, a.sig == nil) }()
 	defer logLoginAnswer(ctx, &a)
 	actx, cancel := context.WithTimeout(ctx, promptTimeout)
 	defer cancel()
@@ -337,14 +341,15 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 // consentCard is the short card shown above consentQuestion: it says what is
 // installed for the agents names and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
-// stderr, so its styling follows stderr.
+// stderr, but its styling follows stdout, as the cmdio colour helpers do:
+// with stdout redirected it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
-		"  " + cmdio.CyanStderr(ctx, "✦") + " " + cmdio.BoldStderr(ctx, "Make your coding agents work better with Databricks") + "\n" +
+		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
 		"\n" +
-		"  To turn off automatic installs and updates: " + cmdio.BoldStderr(ctx, "databricks aitools auto-install disable") + "\n"
+		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 
 // consentQuestion is the line below consentCard that takes the answer.

@@ -300,6 +300,16 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 			StatusCode: 404,
 		}
 	}
+	// The cloud answers a trash of an already-trashed dashboard with 404 NOT_FOUND (AWS, 2026-12).
+	if dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "NOT_FOUND",
+				"message":    fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId),
+			},
+		}
+	}
 
 	// The dashboard is marked as trashed and moved to the trash, which frees its path.
 	s.moveDashboardFile(dashboard.Path, "", dashboardId)
