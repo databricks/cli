@@ -34,7 +34,7 @@ Flags:
       --watch[=true|false]       Stream logs until the run completes
       --override stringArray     Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
       --dry-run[=true|false]     Validate the config against the workspace without submitting a run
-      --idempotency-key string   Return the existing run if this key was already used
+      --idempotency-key string   Return the existing run if this key was already used (max 64 characters)
   -h, --help[=true|false]        help for run
 
 Global Flags:
@@ -69,7 +69,7 @@ config
     env_variables                Plain environment variables, as NAME: value.
     secrets                      Environment variables sourced from secrets, as NAME: scope/key.
     code_source                  Local code to upload and make available to the run.
-    parameters                   Free-form values passed through to the workload.
+    parameters                   Free-form values written as YAML to $HYPERPARAMETERS_PATH.
 
   Execution:
     max_retries                  How many times to retry a failed run.
@@ -108,6 +108,7 @@ config.compute
   Which accelerators to run on and how many.
 
   Supported accelerator types:
+    GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
     GPU_1xRTX6000 - 1 accelerator per node
@@ -170,15 +171,29 @@ config.compute.accelerator_type
   Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
 
   Supported accelerator types:
+    GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
     GPU_1xRTX6000 - 1 accelerator per node
+
+  Type:     string
+  Required: yes
+
+>>> [CLI] air run -h config.compute.num_accelerators
+config.compute.num_accelerators
+  Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
+
+  Supported num_accelerators by accelerator type:
+    GPU_1xA10 - positive integers (1, 2, 3, ...)
+    GPU_1xH100 - 1
+    GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
+    GPU_1xRTX6000 - see Docs below
 
   Docs:
     AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
     Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
 
-  Type:     string
+  Type:     int
   Required: yes
 
 === code source fields
@@ -217,7 +232,13 @@ config.code_source.root_path
 
 >>> [CLI] air run -h compute.num_accelerators
 config.compute.num_accelerators
-  Total number of GPUs to allocate. Must be a positive multiple of the accelerator type's per-node GPU count. See Docs below for GPUs per node.
+  Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
+
+  Supported num_accelerators by accelerator type:
+    GPU_1xA10 - positive integers (1, 2, 3, ...)
+    GPU_1xH100 - 1
+    GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
+    GPU_1xRTX6000 - see Docs below
 
   Docs:
     AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types

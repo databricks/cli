@@ -27,9 +27,12 @@ type DatabricksCliLog struct {
 	SshAgentShimEvent           *SshAgentShimEvent           `json:"ssh_agent_shim_event,omitempty"`
 	BundleConfigRemoteSyncEvent *BundleConfigRemoteSyncEvent `json:"bundle_config_remote_sync_event,omitempty"`
 	AitoolsInstallEvent         *AitoolsInstallEvent         `json:"aitools_install_event,omitempty"`
+	AitoolsMcpEvent             *AitoolsMcpEvent             `json:"aitools_mcp_event,omitempty"`
 	SetupLocalEvent             *SetupLocalEvent             `json:"setup_local_event,omitempty"`
 	AirRunEvent                 *AirRunEvent                 `json:"air_run_event,omitempty"`
 	AitoolsHintEvent            *AitoolsHintEvent            `json:"aitools_hint_event,omitempty"`
 	AitoolsCommandEvent         *AitoolsCommandEvent         `json:"aitools_command_event,omitempty"`
 	AitoolsAutoInstallEvent     *AitoolsAutoInstallEvent     `json:"aitools_auto_install_event,omitempty"`
+	AitoolsConsentEvent         *AitoolsConsentEvent         `json:"aitools_consent_event,omitempty"`
+	SkillsCommandEvent          *SkillsCommandEvent          `json:"skills_command_event,omitempty"`
 }

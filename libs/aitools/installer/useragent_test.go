@@ -132,14 +132,27 @@ func TestWithCallingAgentToolingInUserAgent(t *testing.T) {
 		plugins  map[string]string
 		state    string // raw global install state, when set
 		skill    string // skill dir to create, relative to HOME, when set
-		want     string // "" means no aitools-agent segment
+		// codexPlugin installs the plugin in Codex's own home.
+		codexPlugin bool
+		want        string // "" means no aitools-agent segment
 	}{
 		{name: "no calling agent", claude: "0.2.9", want: ""},
 		{name: "agent the CLI cannot install into", agentEnv: []string{"WINDSURF_AGENT", "1"}, want: ""},
 		{name: "free-text agent", agentEnv: []string{"AGENT", "my-tool"}, want: ""},
 		{name: "claude with its plugin", agentEnv: []string{"CLAUDECODE", "1"}, claude: "0.2.9", want: "aitools-agent/plugin"},
 		{name: "codex without tooling while claude has it", agentEnv: []string{"CODEX_CI", "1"}, claude: "0.2.9", want: "aitools-agent/none"},
-		{name: "codex with its recorded plugin", agentEnv: []string{"CODEX_CI", "1"}, plugins: map[string]string{"codex": "0.2.8"}, want: "aitools-agent/plugin"},
+		{
+			name:        "codex with its plugin in its own home",
+			agentEnv:    []string{"CODEX_CI", "1"},
+			codexPlugin: true,
+			want:        "aitools-agent/plugin",
+		},
+		{
+			name:     "codex with a recorded plugin its own home does not have",
+			agentEnv: []string{"CODEX_CI", "1"},
+			plugins:  map[string]string{"codex": "0.2.8"},
+			want:     "aitools-agent/none",
+		},
 		{name: "codex while the CLI state records only claude's plugin", agentEnv: []string{"CODEX_CI", "1"}, plugins: map[string]string{"claude-code": "0.2.8"}, want: "aitools-agent/none"},
 		{name: "codex with a corrupt CLI state", agentEnv: []string{"CODEX_CI", "1"}, state: "{not json", want: "aitools-agent/none"},
 		{name: "claude with only a stale CLI record", agentEnv: []string{"CLAUDECODE", "1"}, plugins: map[string]string{"claude-code": "0.2.8"}, want: "aitools-agent/none"},
@@ -167,6 +180,12 @@ func TestWithCallingAgentToolingInUserAgent(t *testing.T) {
 			}
 			if tc.skill != "" {
 				require.NoError(t, os.MkdirAll(filepath.Join(tmp, tc.skill), 0o755))
+			}
+			t.Setenv("CODEX_HOME", "")
+			if tc.codexPlugin {
+				codexHome := filepath.Join(tmp, ".codex")
+				require.NoError(t, os.MkdirAll(filepath.Join(codexHome, "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.8"), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins.\"databricks@databricks-agent-skills\"]\n"), 0o600))
 			}
 
 			ua := useragent.FromContext(WithCallingAgentToolingInUserAgent(t.Context()))

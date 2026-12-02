@@ -13,6 +13,7 @@ import (
 
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/skills"
 )
 
 // clearFileRecords removes all file-provenance entries belonging to a skill
@@ -27,7 +28,8 @@ func clearFileRecords(files map[string]FileRecord, skillName string) {
 	}
 }
 
-const stateFileName = ".state.json"
+// stateFileName is the install state file; libs/skills reserves the same name.
+const stateFileName = skills.StateFileName
 
 // CurrentSchemaVersion is the on-disk state schema version this CLI writes. v2
 // added the Plugins and Files maps; v3 adds the optional MCP section. Older state
@@ -59,6 +61,17 @@ type InstallState struct {
 	// e.g. "databricks/SKILL.md"). Added in schema v2; used to prune only the
 	// skills we wrote that the user hasn't modified.
 	Files map[string]FileRecord `json:"files,omitempty"`
+	// SkillsOnlyAgents names, sorted, the agents with a plugin that
+	// `install --skills-only` gave raw skills while their CLI was on PATH, so
+	// the plugin was declined, not unavailable. Update keeps them on raw
+	// skills. Raw skills of other plugin agents were written by an older CLI or
+	// while the agent's CLI was missing, and update migrates those to the
+	// plugin.
+	//
+	// Unlike Plugins, nothing on disk shows this choice again: an older CLI
+	// that rewrites the state drops the field, and update then migrates these
+	// agents to the plugin like any other raw skills.
+	SkillsOnlyAgents []string `json:"skills_only_agents,omitempty"`
 	// MCP records the Databricks MCP servers the `aitools mcp` commands wrote.
 	// Added in schema v3; omitted when none are recorded. SaveState ignores this
 	// field and keeps the section on disk; SaveMCPState is the only writer of it.

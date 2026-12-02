@@ -13,6 +13,8 @@ import (
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
 
@@ -73,11 +75,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState, newState any) error {
 	var newID string
 	var remoteState any
-	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
-		// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
-		_, ok := errors.AsType[*dresources.RetrySafeError](err)
-		return ok && retry.IsTransient(ctx, err)
-	}, func() (struct{}, error) {
+	// For DoCreate, retry feature is opt-in via retrySafe(err) error wrapper
+	_, err := retry.With(ctx, dresources.IsRetrySafe, func() (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoCreate(ctx, newState)
 		return struct{}{}, e
@@ -138,7 +137,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 		if !d.deleteConfirmedGone(ctx, oldID) {
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
-		log.Warnf(ctx, "Treating %s id=%s as already deleted despite delete error: %s", d.ResourceKey, oldID, err)
+		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
 	}
 
 	// Drop the state entry so a subsequent failure of Create or WaitAfterDelete
@@ -220,9 +219,14 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 }
 
 func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) error {
+	oldID, err := d.followParentRename(ctx, db, oldID, newState, planEntry)
+	if err != nil {
+		return err
+	}
+
 	var newID string
 	var remoteState any
-	_, err := retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
+	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
 		var e error
 		newID, remoteState, e = d.Adapter.DoUpdateWithID(ctx, oldID, newState, planEntry)
 		return struct{}{}, e
@@ -267,6 +271,63 @@ func (d *DeploymentUnit) UpdateWithID(ctx context.Context, db *dstate.Deployment
 	return nil
 }
 
+// followParentRename records a resource with no internal ID (a model, a secret) at the ID its
+// parent's rename moved it to, before the update applies the resource's own changes there. The
+// parent is applied first, so the move has already happened: if the update then fails, or the
+// deploy is interrupted, the state still points at the resource. Without this, the next plan
+// would find nothing at the old ID and nothing to recognize the resource by at its new one. A
+// resource with an internal ID needs none of this: the plan finds it there (see findMoved). It
+// returns the ID to update at.
+func (d *DeploymentUnit) followParentRename(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) (string, error) {
+	if d.Adapter.HasInternalID() {
+		return oldID, nil
+	}
+
+	var parentPaths []*structpath.PathNode
+	for pathString, ch := range planEntry.Changes {
+		if ch.Reason != deployplan.ReasonParentRenamed {
+			continue
+		}
+		path, err := structpath.ParsePath(pathString)
+		if err != nil {
+			return "", err
+		}
+		parentPaths = append(parentPaths, path)
+	}
+	if len(parentPaths) == 0 {
+		return oldID, nil
+	}
+
+	// The saved state with the parent fields of the new one: what the resource is after the move.
+	state, err := d.loadPersistedState(db)
+	if err != nil {
+		return "", err
+	}
+	for _, path := range parentPaths {
+		value, err := structaccess.Get(newState, path)
+		if err != nil {
+			return "", fmt.Errorf("reading %s: %w", path, err)
+		}
+		if err := structaccess.Set(state, path, value); err != nil {
+			return "", fmt.Errorf("setting %s: %w", path, err)
+		}
+	}
+	movedID, err := d.Adapter.IDFromState(state)
+	if err != nil {
+		return "", err
+	}
+	if movedID == oldID {
+		return oldID, nil
+	}
+
+	log.Infof(ctx, "Re-keyed %s id=%#v (previously %#v) after its parent's rename", d.ResourceKey, movedID, oldID)
+	err = d.saveState(ctx, db, movedID, state, d.DependsOn, planEntry.RemoteState)
+	if err != nil {
+		return "", fmt.Errorf("saving state id=%s: %w", movedID, err)
+	}
+	return movedID, nil
+}
+
 // Rekey records the resource under the ID its new state gives it, without calling the backend: a
 // rename already moved it there (see PlanEntry.StateOnly).
 func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, oldID string, newState any, planEntry *deployplan.PlanEntry) error {
@@ -299,7 +360,8 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		return err
 	}
 
-	// Delete is idempotent: if a failed attempt did delete the resource, the retry gets a NotFound.
+	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
+	// otherwise the read in deleteConfirmedGone settles it.
 	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
@@ -311,9 +373,8 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		if errors.Is(err, apierr.ErrPermissionDenied) {
 			log.Warnf(ctx, "Ignoring permission error when deleting %s id=%s: %s", d.ResourceKey, oldID, err)
 		} else if d.deleteConfirmedGone(ctx, oldID) {
-			log.Warnf(ctx, "Treating %s id=%s as already deleted despite delete error: %s", d.ResourceKey, oldID, err)
-		} else if db.RecordsHistory() {
-			// When using the deployment metadata service, record the error.
+			logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
+		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
 			db.RecordFailure(d.ResourceKey, oldID, err)
 			return err
@@ -339,6 +400,16 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	return nil
+}
+
+// logDeletedDespiteError records a delete error on a resource that a read found missing or in
+// terminal teardown (see deleteConfirmedGone). The user has nothing to act on, so it is a debug
+// message. The usual cause is a retried delete whose
+// earlier attempt was applied: the retry then fails on the missing resource, and not always with a
+// NotFound (UC secrets have answered with a "Path resolution failed" error). The retry may also
+// come from the SDK, inside a single DoDelete call.
+func logDeletedDespiteError(ctx context.Context, resourceKey, id string, err error) {
+	log.Debugf(ctx, "Treating %s id=%s as already deleted despite delete error: %s", resourceKey, id, err)
 }
 
 // deleteConfirmedGone reports whether a failed DoDelete can be treated as

@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/spf13/cobra"
 	"golang.org/x/oauth2"
@@ -55,12 +54,9 @@ func matchDeviceCodeProfiles(p profile.Profile) bool {
 	return len(u2mResourcesFromProfile(&p)) == 0
 }
 
-// validateDeviceCodeLogin returns an error if device code login is not enabled
-// or is combined with flags it cannot honor.
-func validateDeviceCodeLogin(ctx context.Context, cmd *cobra.Command) error {
-	if enabled, _ := env.GetBool(ctx, deviceCodeEnvVar); !enabled {
-		return fmt.Errorf("--use-device-code is experimental. Set %s=true to enable it", deviceCodeEnvVar)
-	}
+// validateDeviceCodeLogin returns an error if device code login is combined
+// with flags it cannot honor.
+func validateDeviceCodeLogin(cmd *cobra.Command) error {
 	for _, name := range deviceCodeIncompatibleFlags {
 		if cmd.Flag(name).Changed {
 			return fmt.Errorf("--use-device-code cannot be combined with --%s", name)
@@ -167,9 +163,17 @@ func pendingLoginKey(cacheKey string) string {
 
 // validateLoginProfileName returns an error if the token of profile name would
 // share its token store key with the pending login of another profile.
+// It also rejects a name that would share a key with a part of another
+// profile's access token.
 func validateLoginProfileName(name string) error {
 	if strings.HasSuffix(name, pendingLoginKeySuffix) {
 		return fmt.Errorf("profile name %q must not end with %s, which marks pending device code logins", name, pendingLoginKeySuffix)
+	}
+	// Windows Credential Manager ignores case in credential names, so a
+	// profile named "dev#Access-Token-0" would share the item of a part of dev.
+	// https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw
+	if strings.Contains(strings.ToLower(name), storage.AccessTokenPartMarker) {
+		return fmt.Errorf("profile name %q must not contain %s, which marks the parts of large access tokens", name, storage.AccessTokenPartMarker)
 	}
 	return nil
 }

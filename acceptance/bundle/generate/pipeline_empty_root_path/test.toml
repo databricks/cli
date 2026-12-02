@@ -1,0 +1,6 @@
+Badness = "For a pipeline whose root_path is an empty workspace folder, generate writes root_path: src/pl but does not create src/pl, so the generated bundle fails validate with 'stat src/pl: no such file or directory'. The generated config should validate."
+
+# Windows reports the missing directory with a different error.
+[[Repls]]
+Old = 'GetFileAttributesEx src/pl: The system cannot find the path specified\.'
+New = 'stat src/pl: no such file or directory'

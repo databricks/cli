@@ -5,17 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"path"
-	"regexp"
-	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 )
 
 // ManifestSource abstracts how the skills manifest is fetched.
@@ -48,7 +45,7 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: fmt.Errorf("skills manifest at %s@%s: %w", skillsRepoName, ref, clicompat.ErrNotFound)}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, newHTTPFetchError(FetchStageManifest, resp, fmt.Errorf("failed to fetch manifest: HTTP %d", resp.StatusCode))
+		return nil, skills.NewHTTPFetchError(FetchStageManifest, resp, fmt.Errorf("failed to fetch manifest: HTTP %d", resp.StatusCode))
 	}
 
 	// Read the whole body before parsing it: a connection dropped mid-body is a
@@ -57,11 +54,11 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 	// The cap is far above the manifest's size, so a large non-manifest body (a
 	// captive portal, a wrong mirror) is not read whole. One byte past the cap
 	// tells an oversized body apart from one that fits exactly.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFetchBodySize+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, skills.MaxFetchBodySize+1))
 	if err != nil {
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: fmt.Errorf("failed to read manifest: %w", err)}
 	}
-	if len(data) > maxFetchBodySize {
+	if len(data) > skills.MaxFetchBodySize {
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: ErrManifestTooLarge}
 	}
 	var manifest Manifest
@@ -69,64 +66,8 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: fmt.Errorf("failed to parse manifest: %w", err)}
 	}
 
-	normalizeManifest(&manifest)
+	skills.NormalizeManifest(&manifest)
 	return &manifest, nil
-}
-
-// maxSkillNameLength is the Agent Skills limit on the length of a skill name.
-const maxSkillNameLength = 64
-
-// skillNamePattern is the Agent Skills name format
-// (https://agentskills.io/specification#name-field): lowercase letters, digits
-// and single hyphens. Every name is a directory under the skills dir, next to
-// the installer's state file, so the format also keeps names from aliasing each
-// other on case-insensitive filesystems or through Windows trailing dots and
-// spaces.
-var skillNamePattern = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-})
-
-// checkManifestPaths fails a manifest that names a skill or file outside its
-// directory, or a skill named like the state file. The manifest comes from the
-// network, so it must not be able to name ../../.bashrc, and only a broken or
-// tampered manifest lists such an entry. The rule is the same on every OS.
-// Entries that stay inside their directory but are not portable are left to
-// unportableSkill, which skips only that skill.
-func checkManifestPaths(m *Manifest) error {
-	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
-		if name == "" || name == "." || name == ".." || name == stateFileName || strings.ContainsAny(name, `/\`) {
-			return fmt.Errorf("%w: skill name %q", ErrUnsafeManifestPath, name)
-		}
-		for _, file := range m.Skills[name].Files {
-			if escapesDir(file) {
-				return fmt.Errorf("%w: skill %q lists file %q", ErrUnsafeManifestPath, name, file)
-			}
-		}
-	}
-	return nil
-}
-
-// escapesDir reports whether file, joined onto a directory, names a path
-// outside it on some OS: an absolute path, a Windows drive, or more ".."
-// elements than the elements before them, with either slash as the separator.
-func escapesDir(file string) bool {
-	if strings.HasPrefix(file, "/") || strings.HasPrefix(file, `\`) || (len(file) >= 2 && file[1] == ':') {
-		return true
-	}
-	depth := 0
-	for _, elem := range strings.FieldsFunc(file, func(r rune) bool { return r == '/' || r == '\\' }) {
-		switch elem {
-		case ".":
-		case "..":
-			depth--
-			if depth < 0 {
-				return true
-			}
-		default:
-			depth++
-		}
-	}
-	return false
 }
 
 // unportableSkill returns why a skill that stays inside its directory still
@@ -139,8 +80,8 @@ func escapesDir(file string) bool {
 // may differ only in case, and no path may be both a file and a folder: either
 // would merge or collide on a case-insensitive filesystem.
 func unportableSkill(name string, files []string) string {
-	if len(name) > maxSkillNameLength || !skillNamePattern().MatchString(name) {
-		return fmt.Sprintf("the name is not at most %d lowercase letters, digits and single hyphens", maxSkillNameLength)
+	if !skills.IsSkillName(name) {
+		return fmt.Sprintf("the name is not at most %d lowercase letters, digits and single hyphens", skills.MaxSkillNameLength)
 	}
 	if isWindowsDeviceName(name) {
 		return "the name is a reserved Windows device name"
@@ -206,18 +147,4 @@ func isWindowsDeviceName(s string) bool {
 		return true
 	}
 	return false
-}
-
-// normalizeManifest stamps SourceName and defaults RepoDir for older manifests.
-func normalizeManifest(m *Manifest) {
-	if m.Skills == nil {
-		m.Skills = map[string]SkillMeta{}
-	}
-	for name, meta := range m.Skills {
-		if meta.RepoDir == "" {
-			meta.RepoDir = stableSkillsRepoPath
-		}
-		meta.SourceName = name
-		m.Skills[name] = meta
-	}
 }

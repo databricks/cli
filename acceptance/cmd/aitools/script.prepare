@@ -1,15 +1,9 @@
 # print_telemetry prints each telemetry event uploaded since the last call, one
 # per line: the command it ran under, its exit code, and the event without the
-# rest of the execution context (timings and versions vary). print_requests.py
-# clears the recorded requests, so the next call sees only the next command's
-# upload. It fails when no request was recorded, hence the file check.
+# rest of the execution context (timings and versions vary).
 print_telemetry() {
-    if [ -f "$OUT_REQUESTS" ]; then
-        print_requests.py --oneline //telemetry-ext | jq -c '.body.protoLogs[] | fromjson
-            | .entry.databricks_cli_log
-            | {command: .execution_context.command, exit_code: .execution_context.exit_code}
-              + (del(.execution_context))'
-    fi
+    print_telemetry_events '{command: .execution_context.command, exit_code: .execution_context.exit_code}
+        + (del(.execution_context))'
 }
 # The host's claude, codex, gemini and copilot must not run from any test under acceptance/cmd/aitools. The harness built
 # stand-ins for them (see acceptance/internal/fakeagent), and they go first on PATH, so `add` and `remove` reach the
@@ -22,8 +16,14 @@ fi
 # directory, not in the test's, so the log path is absolute. Go opens it, so on msys it is in the mixed form.
 export FAKE_AGENT_LOG="$PWD/agent-calls.log"
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
-    export PATH="$(cygpath -u "$FAKE_AGENT_DIR"):$PATH"
     export FAKE_AGENT_LOG="$(cygpath -m "$FAKE_AGENT_LOG")"
-else
-    export PATH="$FAKE_AGENT_DIR:$PATH"
 fi
+# with_agent_clis puts the stand-ins first on PATH. A test that rebuilds PATH calls it again.
+with_agent_clis() {
+    if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
+        export PATH="$(cygpath -u "$FAKE_AGENT_DIR"):$PATH"
+    else
+        export PATH="$FAKE_AGENT_DIR:$PATH"
+    fi
+}
+with_agent_clis
