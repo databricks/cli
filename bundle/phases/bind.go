@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -18,7 +17,6 @@ import (
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/statemgmt"
-	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -237,40 +235,17 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	}
 	// Deploy owns existing metadata; binding does not publish pending config changes.
 	if current == nil {
-		deployment := deploymentMetadataForBind(b).Deployment()
-		deployment.InitialParentPath = b.Config.Workspace.StatePath
-		created, err := w.BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: deployment})
+		deploymentID, err = createDeployment(ctx, b, deploymentMetadataForBind(b))
 		if err != nil {
-			deploymentID = recoverCreatedDeployment(ctx, b, err)
-			if deploymentID == "" {
-				return nil, fmt.Errorf("failed to create deployment: %w", err)
-			}
-		} else {
-			deploymentID, err = dms.DeploymentIDFromName(created.Name)
-			if err != nil {
-				return nil, err
-			}
+			return nil, err
 		}
 	}
 	// The bind already bumped the serial, so that is this version's number unless the service is
 	// further ahead; it never falls behind either counter.
 	versionID := max(next, serial)
-	versionInfo := bundledeployments.Version{
-		CliVersion:        build.GetInfo().Version,
-		VersionType:       dms.VersionTypeDeploy,
-		PreviousVersionId: previous,
-		Operations:        staged,
-	}
-	if git := b.Config.Bundle.Git; git.Branch != "" || git.Commit != "" || git.OriginURL != "" {
-		versionInfo.GitInfo = &bundledeployments.GitInfo{Branch: git.Branch, Commit: git.Commit, OriginUrl: git.OriginURL}
-	}
-	version, err := w.BundleDeployments.CreateVersion(ctx, bundledeployments.CreateVersionRequest{
-		Parent:    dms.DeploymentName(deploymentID),
-		VersionId: strconv.Itoa(versionID),
-		Version:   versionInfo,
-	})
+	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create deployment version: %w", err)
+		return nil, err
 	}
 	if !cmdctx.HasWorkspaceClient(ctx) {
 		ctx = cmdctx.SetWorkspaceClient(ctx, b.WorkspaceClient(ctx))

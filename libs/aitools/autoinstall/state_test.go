@@ -307,7 +307,7 @@ func TestConsentAskedSurvivesTheOtherChanges(t *testing.T) {
 		"SaveID":                 func() error { _, err := SaveID(ctx, "machine"); return err },
 		"Record":                 func() error { return Record(ctx, "1.30.0", 1, "machine", at) },
 		"StartAttempt":           func() error { _, err := StartAttempt(ctx, "1.30.0", 2, "machine", at); return err },
-		"MarkInstalling":         func() error { return MarkInstalling(ctx) },
+		"MarkInstalling":         func() error { return MarkInstalling(ctx, []string{"claude-code"}) },
 		"SaveInstallStateDigest": func() error { return SaveInstallStateDigest(ctx, "digest") },
 		"GiveConsentIfUnknown":   func() error { _, err := GiveConsentIfUnknown(ctx); return err },
 		"SetConsent":             func() error { _, err := SetConsent(ctx, ConsentOptedOut); return err },

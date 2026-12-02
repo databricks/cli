@@ -25,7 +25,7 @@ func ResolveSSHName(ctx context.Context, w *databricks.WorkspaceClient, requeste
 	if requested == "" {
 		return "", errors.New("no default sandbox configured — specify a sandbox ID or run 'databricks sandbox default <id>'")
 	}
-	id, err := resolveLocalID(ctx, profile, strings.TrimPrefix(requested, "sandboxes/"))
+	id, err := resolveLocalID(ctx, profile, requested)
 	if err != nil {
 		return "", err
 	}

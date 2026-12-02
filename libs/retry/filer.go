@@ -94,14 +94,11 @@ func (r *retryingFiler) Stat(ctx context.Context, path string) (fs.FileInfo, err
 }
 
 func (r *retryingFiler) Delete(ctx context.Context, path string, mode ...filer.DeleteMode) error {
-	retried := false
-	_, err := With(ctx, IsTransient, func() (struct{}, error) {
-		err := r.Filer.Delete(ctx, path, mode...)
-		if retried && errors.Is(err, fs.ErrNotExist) {
-			return struct{}{}, nil
-		}
-		retried = true
-		return struct{}{}, err
+	return Delete(ctx, isNotExist, func() error {
+		return r.Filer.Delete(ctx, path, mode...)
 	})
-	return err
+}
+
+func isNotExist(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
 }
