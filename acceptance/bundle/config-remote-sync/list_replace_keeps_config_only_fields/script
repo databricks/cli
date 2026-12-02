@@ -13,12 +13,11 @@ edit_resource.py jobs $job_id <<EOF2
 r["triggers"].pop(0)
 EOF2
 
-title "JSON output keeps the reference"
+title "The change is left unapplied"
 $CLI bundle config-remote-sync -o json > tmp.json
 trace jq '.changes' tmp.json
-trace jq -r '.files[].modifiedContent' tmp.json
 
-title "Sync"
+title "Sync leaves the triggers as the file writes them"
 cp databricks.yml databricks.yml.backup
 $CLI bundle config-remote-sync --save
 trace diff.py databricks.yml.backup databricks.yml

@@ -150,16 +150,6 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 	return resolvedChange{path: result, steps: steps, leaf: currentValue, operation: operation}, nil
 }
 
-// resourceConfigPath returns the config path of a plan resource key. Plan keys are unquoted;
-// only the first two dots separate resource components.
-func resourceConfigPath(resourceKey string) *structpath.PathNode {
-	var path *structpath.PathNode
-	for _, key := range strings.SplitN(resourceKey, ".", 3) {
-		path = structpath.NewStringKey(path, key)
-	}
-	return path
-}
-
 func pathDepth(pathStr string) int {
 	node, err := structpath.ParsePath(pathStr)
 	if err != nil {
@@ -229,7 +219,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 	for _, resourceKey := range resourceKeys {
 		resourceChanges := configChanges[resourceKey]
-		resourcePath := resourceConfigPath(resourceKey)
+		// Plan keys are unquoted; only the first two dots separate resource components.
+		var resourcePath *structpath.PathNode
+		for _, key := range strings.SplitN(resourceKey, ".", 3) {
+			resourcePath = structpath.NewStringKey(resourcePath, key)
+		}
 
 		fieldPaths := make([]string, 0, len(resourceChanges))
 		fieldPathsDepths := map[string]int{}
@@ -381,7 +375,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					Operation: configChange.Operation,
 					Value:     configChange.Value,
 					LocalEdit: configChange.LocalEdit,
-					kept:      configChange.kept,
 				}
 
 				// Index bookkeeping is scoped to a block so that shifts caused by
@@ -449,7 +442,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					destChange = &ConfigChangeDesc{
 						Operation: destChange.Operation,
 						Value:     translateWorkspacePaths(destChange.Value, b.SyncRootPath, b.SyncRoot, filepath.Dir(filePath)),
-						kept:      destChange.kept,
 					}
 				}
 

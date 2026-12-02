@@ -99,13 +99,7 @@ Examples:
 					return fmt.Errorf("failed to detect changes: %w", err)
 				}
 
-				// Loaded once and shared: ExtractChanges uses it to write the config values a
-				// change keeps as the file writes them, ResolveChanges to skip changes whose
-				// parent is a variable reference and to find fields a mutator cleared,
-				// RestoreVariableReferences to restore refs.
-				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
-
-				detected, permissionsSkipped, err := configsync.ExtractChanges(ctx, b, plan, preResolved)
+				detected, permissionsSkipped, err := configsync.ExtractChanges(ctx, b, plan)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
@@ -152,6 +146,11 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
+
+				// Loaded once and shared: ResolveChanges uses it to skip changes whose
+				// parent is a variable reference and to find fields a mutator cleared,
+				// RestoreVariableReferences to restore refs.
+				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
 
 				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved)
 				if err != nil {

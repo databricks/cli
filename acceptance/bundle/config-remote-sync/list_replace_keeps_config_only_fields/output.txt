@@ -1,0 +1,36 @@
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove the first trigger in the UI, so the others move up
+
+=== The change is left unapplied
+
+>>> jq .changes tmp.json
+{
+  "resources.jobs.my_job": {
+    "triggers": {
+      "operation": "skip",
+      "reason": "replacing it as a whole would drop fields only the config sets"
+    }
+  }
+}
+
+=== Sync leaves the triggers as the file writes them
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  triggers: skip (replacing it as a whole would drop fields only the config sets)
+
+
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

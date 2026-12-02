@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -244,29 +245,19 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			path:        "tasks[task_key='new']",
 			cd: &deployplan.ChangeDesc{
 				Action: deployplan.Update,
-				New: map[string]any{
-					"task_key":        "new",
-					"timeout_seconds": 60,
-					"notebook_task":   map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
-					"new_cluster": map[string]any{
-						"spark_version":       "16.4.x-scala2.12",
-						"enable_elastic_disk": false,
-						"data_security_mode":  "SINGLE_USER",
-						"aws_attributes":      map[string]any{"availability": "ON_DEMAND"},
-					},
+				New: jobs.Task{
+					TaskKey:        "new",
+					TimeoutSeconds: 60,
+					NewCluster:     &compute.ClusterSpec{SparkVersion: "16.4.x-scala2.12", DataSecurityMode: compute.DataSecurityModeSingleUser},
 				},
-				Remote: map[string]any{
-					"task_key":        "new",
-					"max_retries":     2,
-					"timeout_seconds": 60,
-					"disabled":        false,
-					"notebook_task":   map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
-					"new_cluster": map[string]any{
-						"spark_version":       "16.4.x-scala2.12",
-						"enable_elastic_disk": true,
-						"data_security_mode":  "SINGLE_USER",
-						"single_user_name":    "user@example.com",
-						"aws_attributes":      map[string]any{"availability": "SPOT_WITH_FALLBACK"},
+				Remote: &jobs.Task{
+					TaskKey:        "new",
+					MaxRetries:     2,
+					TimeoutSeconds: 60,
+					NewCluster: &compute.ClusterSpec{
+						SparkVersion:     "16.4.x-scala2.12",
+						DataSecurityMode: compute.DataSecurityModeSingleUser,
+						SingleUserName:   "user@example.com",
 					},
 				},
 			},
@@ -277,36 +268,32 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			path:        "tasks[task_key='new']",
 			cd: &deployplan.ChangeDesc{
 				Action: deployplan.Update,
-				New:    map[string]any{"task_key": "new", "notebook_task": map[string]any{"notebook_path": "/nb"}},
-				Remote: map[string]any{
-					"task_key":            "new",
-					"run_if":              "ALL_SUCCESS",
-					"timeout_seconds":     0,
-					"email_notifications": map[string]any{},
-					"notebook_task":       map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				New:    jobs.Task{TaskKey: "new", NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb"}},
+				Remote: &jobs.Task{
+					TaskKey:      "new",
+					RunIf:        jobs.RunIfAllSuccess,
+					NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb", Source: jobs.SourceWorkspace},
 				},
 			},
 		},
 		{
-			name:        "task with a cluster added by an earlier sync and not deployed yet",
+			name:        "empty default the config sets and the remote leaves out",
 			resourceKey: "resources.jobs.my_job",
-			path:        "tasks[task_key='new']",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New: map[string]any{
-					"task_key":    "new",
-					"new_cluster": map[string]any{"spark_version": "16.4.x-scala2.12"},
-				},
-				Remote: map[string]any{
-					"task_key":            "new",
-					"email_notifications": map[string]any{"no_alert_for_skipped_runs": false},
-					"new_cluster": map[string]any{
-						"spark_version":      "16.4.x-scala2.12",
-						"data_security_mode": "SINGLE_USER",
-						"single_user_name":   "user@example.com",
-					},
-				},
-			},
+			path:        "tasks[task_key='a'].disabled",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, New: false},
+		},
+		{
+			name:        "empty email default the config sets and the remote leaves out",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='a'].email_notifications",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, New: &jobs.TaskEmailNotifications{}},
+		},
+		{
+			name:        "default the config sets and the UI cleared",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='a'].new_cluster.data_security_mode",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, New: "SINGLE_USER"},
+			want:        &ConfigChangeDesc{Operation: OperationRemove},
 		},
 		{
 			name:        "pipeline storage set locally before a deploy",
@@ -327,7 +314,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: false, New: false, Remote: true},
 		},
 		{
-			name:        "app env var removed in the UI keeps the other var's input-only value",
+			name:        "app env var removed in the UI while the config sets input-only values",
 			resourceKey: "resources.apps.my_app",
 			path:        "config.env",
 			cd: &deployplan.ChangeDesc{
@@ -338,12 +325,10 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				},
 				Remote: []any{map[string]any{"name": "B"}},
 			},
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
-				map[string]any{"name": "B", "value_from": "secret"},
-			}},
+			want: &ConfigChangeDesc{Operation: OperationSkip, Reason: errConfigOnlyFields.Error()},
 		},
 		{
-			name:        "served entity changed while another is added keeps its input-only value",
+			name:        "served entity changed while another is added and the config sets an input-only value",
 			resourceKey: "resources.model_serving_endpoints.my_endpoint",
 			path:        "config.served_entities",
 			cd: &deployplan.ChangeDesc{
@@ -356,9 +341,23 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 				},
 			},
+			want: &ConfigChangeDesc{Operation: OperationSkip, Reason: errConfigOnlyFields.Error()},
+		},
+		{
+			name:        "served entity changed while another is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"}},
+				Remote: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small", "burst_scaling_enabled": true},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+				},
+			},
 			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
 				map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
-				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium", "burst_scaling_enabled": false},
+				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 			}},
 		},
 		{
@@ -442,75 +441,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource, dyn.InvalidValue)
-			require.NoError(t, err)
-			if got != nil {
-				got.LocalEdit = false
-				got.kept = nil
-			}
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-// TestConvertPlanChangeKeepsAuthoredValues checks that a config value a change keeps is written
-// as the file writes it, taken from the config element it pairs with, while the comparison with
-// the config still uses resolved values.
-func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
-	env := []any{
-		map[string]any{"name": "A", "value": "x"},
-		map[string]any{"name": "B", "value": "prefix-y"},
-		map[string]any{"name": "C", "value": "${FOO}"},
-	}
-	authoredEnv := dyn.V([]dyn.Value{
-		dyn.V(map[string]dyn.Value{"name": dyn.V("A"), "value": dyn.V("${var.a}")}),
-		dyn.V(map[string]dyn.Value{"name": dyn.V("B"), "value": dyn.V("prefix-${var.b}")}),
-		dyn.V(map[string]dyn.Value{"name": dyn.V("C"), "value": dyn.V("$${FOO}")}),
-	})
-
-	tests := []struct {
-		name        string
-		resourceKey string
-		path        string
-		cd          *deployplan.ChangeDesc
-		authored    dyn.Value
-		want        *ConfigChangeDesc
-	}{
-		{
-			name:        "app env var removed in the UI keeps the other vars' values as the file writes them",
-			resourceKey: "resources.apps.my_app",
-			path:        "config.env",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New:    env,
-				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "C"}},
-			},
-			authored: authoredEnv,
-			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
-				map[string]any{"name": "B", "value": "prefix-${var.b}"},
-				map[string]any{"name": "C", "value": "$${FOO}"},
-			}, kept: []dyn.Path{
-				dyn.NewPath(dyn.Index(0), dyn.Key("value")),
-				dyn.NewPath(dyn.Index(1), dyn.Key("value")),
-			}},
-		},
-		{
-			name:        "app env the file writes as a reference is left unapplied, so its variable's values stay out of the file",
-			resourceKey: "resources.apps.my_app",
-			path:        "config.env",
-			cd: &deployplan.ChangeDesc{
-				Action: deployplan.Update,
-				New:    env,
-				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "C"}},
-			},
-			authored: dyn.V("${var.env}"),
-			want:     &ConfigChangeDesc{Operation: OperationSkip, Reason: "the field is a variable reference"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", false, tt.authored)
+			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource)
 			require.NoError(t, err)
 			if got != nil {
 				got.LocalEdit = false
@@ -520,68 +451,6 @@ func TestConvertPlanChangeKeepsAuthoredValues(t *testing.T) {
 	}
 }
 
-func TestAuthoredValueAt(t *testing.T) {
-	value, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
-resources:
-  jobs:
-    my.job:
-      tasks:
-        - task_key: a
-          timeout_seconds: 60
-        - task_key: b
-          timeout_seconds: ${var.timeout}
-  apps:
-    my_app:
-      config: ${var.app_config}
-`))
-	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return value, nil }))
-
-	got := authoredValueAt(b, value, "resources.jobs.my.job", "tasks[task_key='b']")
-	assert.Equal(t, "${var.timeout}", got.Get("timeout_seconds").MustString())
-	assert.False(t, authoredValueAt(b, value, "resources.jobs.my.job", "tasks[task_key='c']").IsValid())
-	assert.False(t, authoredValueAt(b, dyn.InvalidValue, "resources.jobs.my.job", "tasks[task_key='b']").IsValid())
-	assert.Equal(t, "${var.app_config}", authoredValueAt(b, value, "resources.apps.my_app", "config.env").MustString())
-}
-
-// TestAuthoredValueAtVariableTaskKey fences a task whose key is a reference: it sorts first in
-// the file and last once resolved, so each task's authored value is found by its source
-// location, not by its position.
-func TestAuthoredValueAtVariableTaskKey(t *testing.T) {
-	preResolved, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
-resources:
-  jobs:
-    my_job:
-      tasks:
-        - task_key: ${var.late}
-          disabled: ${var.disabled}
-        - task_key: a
-          disabled: false
-`))
-	require.NoError(t, err)
-	tasksPath := dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("my_job"), dyn.Key("tasks"))
-	tasks, err := dyn.GetByPath(preResolved, tasksPath)
-	require.NoError(t, err)
-	late := tasks.Index(0)
-	late, err = dyn.Set(late, "task_key", dyn.NewValue("z", late.Get("task_key").Locations()))
-	require.NoError(t, err)
-	late, err = dyn.Set(late, "disabled", dyn.NewValue(true, late.Get("disabled").Locations()))
-	require.NoError(t, err)
-	resolved, err := dyn.SetByPath(preResolved, tasksPath, dyn.NewValue([]dyn.Value{tasks.Index(1), late}, tasks.Locations()))
-	require.NoError(t, err)
-	b := &bundle.Bundle{}
-	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return resolved, nil }))
-
-	authored := alignAuthored(b.Config.Value(), preResolved)
-	assert.False(t, authoredValueAt(b, authored, "resources.jobs.my_job", "tasks[task_key='a']").Get("disabled").MustBool())
-	assert.Equal(t, "${var.disabled}", authoredValueAt(b, authored, "resources.jobs.my_job", "tasks[task_key='z']").Get("disabled").MustString())
-	// A value that does not come from its place in the file, such as one a mutator set, is not authored.
-	assert.False(t, alignAuthored(dyn.V(false), tasks.Index(1).Get("disabled")).IsValid())
-}
-
-// TestSyncRulesFields validates that every field pattern in defaults.yml exists in the
-// StateType of its resource, so a typo does not turn a rule off.
 func TestDiffedByField(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -589,7 +458,7 @@ func TestDiffedByField(t *testing.T) {
 		want           bool
 	}{
 		{"task in the config and the remote", jobs.Task{TaskKey: "a"}, &jobs.Task{TaskKey: "a", MaxRetries: 2}, true},
-		{"string-keyed map", map[string]string{"a": "1"}, map[string]string{"a": "2"}, true},
+		{"map", map[string]string{"a": "1"}, map[string]string{"a": "2"}, false},
 		{"task added in the UI", nil, &jobs.Task{TaskKey: "a"}, false},
 		{"task removed in the UI", &jobs.Task{TaskKey: "a"}, (*jobs.Task)(nil), false},
 		{"map the config leaves empty", map[string]string(nil), map[string]string{"a": "1"}, false},
@@ -605,6 +474,8 @@ func TestDiffedByField(t *testing.T) {
 	}
 }
 
+// TestSyncRulesFields validates that every field pattern in defaults.yml exists in the
+// StateType of its resource, so a typo does not turn a rule off.
 func TestSyncRulesFields(t *testing.T) {
 	rules := loadSyncRules()
 	assert.NotEmpty(t, rules)
@@ -813,7 +684,7 @@ func TestExtractChangesSkipsPermissionsAndGrants(t *testing.T) {
 		},
 	}}
 
-	changes, _, err := ExtractChanges(ctx, &bundle.Bundle{}, plan, dyn.InvalidValue)
+	changes, _, err := ExtractChanges(ctx, &bundle.Bundle{}, plan)
 	require.NoError(t, err)
 
 	_, hasPerms := changes["resources.jobs.my_job.permissions"]
@@ -877,7 +748,7 @@ resources:
 		},
 	}}
 
-	changes, _, err := ExtractChanges(t.Context(), b, plan, dyn.InvalidValue)
+	changes, _, err := ExtractChanges(t.Context(), b, plan)
 	require.NoError(t, err)
 	assert.Equal(t, Changes{
 		"resources.jobs.my_job": {
@@ -1057,7 +928,7 @@ resources:
 		},
 	}}
 
-	changes, _, err := ExtractChanges(t.Context(), b, plan, dyn.InvalidValue)
+	changes, _, err := ExtractChanges(t.Context(), b, plan)
 	require.NoError(t, err)
 	assert.Equal(t, Changes{
 		"resources.apps.my_app": {
@@ -1124,7 +995,7 @@ func TestExtractChangesSkipsLifecycleFields(t *testing.T) {
 		},
 	}}
 
-	changes, _, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan, dyn.InvalidValue)
+	changes, _, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
 	require.NoError(t, err)
 
 	assert.Equal(t, ResourceChanges{

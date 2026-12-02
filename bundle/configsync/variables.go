@@ -3,7 +3,6 @@ package configsync
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -96,17 +95,17 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			if !ok {
 				continue
 			}
-			newValue = restoreOriginalRefsAt(fc.Change.Value, fieldValue, resolved, dyn.EmptyPath, fc.Change.kept, stats)
+			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
 		case OperationAdd:
 			if fieldValue, ok := definedField(preResolved, fc.originalPath); ok {
-				newValue = restoreOriginalRefsAt(fc.Change.Value, fieldValue, resolved, dyn.EmptyPath, fc.Change.kept, stats)
+				newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
 				break
 			}
 			siblings, ok := sequenceSiblings(preResolved, fc.originalPath)
 			if !ok {
 				continue
 			}
-			newValue = restoreFromSiblingsAt(fc.Change.Value, siblings, resolved, dyn.EmptyPath, fc.Change.kept, stats)
+			newValue = restoreFromSiblings(fc.Change.Value, siblings, resolved, stats)
 		case OperationUnknown, OperationRemove, OperationSkip:
 			continue
 		}
@@ -240,15 +239,6 @@ func resolveReferencePath(refStr string) (dyn.Path, bool) {
 // a different variable, that variable is used instead. The field's prior use
 // of a variable is the false-positive guard.
 func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *RestoreStats) any {
-	return restoreOriginalRefsAt(value, preResolved, resolved, dyn.EmptyPath, nil, stats)
-}
-
-// restoreOriginalRefsAt is restoreOriginalRefs for value at relPath in a change, leaving the
-// values at kept, which the change already writes as the file does.
-func restoreOriginalRefsAt(value any, preResolved, resolved dyn.Value, relPath dyn.Path, kept []dyn.Path, stats *RestoreStats) any {
-	if slices.ContainsFunc(kept, relPath.Equal) {
-		return value
-	}
 	switch v := value.(type) {
 	case string, bool, int64:
 		if ref, ok := matchOriginalRef(value, preResolved, resolved); ok {
@@ -276,7 +266,7 @@ func restoreOriginalRefsAt(value any, preResolved, resolved dyn.Value, relPath d
 					childPre = p.Value
 				}
 			}
-			v[key] = restoreOriginalRefsAt(val, childPre, resolved, relPath.Append(dyn.Key(key)), kept, stats)
+			v[key] = restoreOriginalRefs(val, childPre, resolved, stats)
 		}
 		return v
 
@@ -287,7 +277,7 @@ func restoreOriginalRefsAt(value any, preResolved, resolved dyn.Value, relPath d
 			if i < len(preSeq) {
 				childPre = preSeq[i]
 			}
-			v[i] = restoreOriginalRefsAt(val, childPre, resolved, relPath.Append(dyn.Index(i)), kept, stats)
+			v[i] = restoreOriginalRefs(val, childPre, resolved, stats)
 		}
 		return v
 
@@ -302,13 +292,10 @@ func restoreOriginalRefsAt(value any, preResolved, resolved dyn.Value, relPath d
 // resolves to the leaf value, that reference is substituted. Multiple
 // different matching references are treated as ambiguous and skipped.
 func restoreFromSiblings(value any, siblings []dyn.Value, resolved dyn.Value, stats *RestoreStats) any {
-	return restoreFromSiblingsAt(value, siblings, resolved, dyn.EmptyPath, nil, stats)
+	return restoreFromSiblingsAt(value, siblings, resolved, dyn.EmptyPath, stats)
 }
 
-func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, relPath dyn.Path, kept []dyn.Path, stats *RestoreStats) any {
-	if slices.ContainsFunc(kept, relPath.Equal) {
-		return value
-	}
+func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, relPath dyn.Path, stats *RestoreStats) any {
 	switch v := value.(type) {
 	case string, bool, int64:
 		refs := map[string]struct{}{}
@@ -354,13 +341,13 @@ func restoreFromSiblingsAt(value any, siblings []dyn.Value, resolved dyn.Value, 
 
 	case map[string]any:
 		for key, val := range v {
-			v[key] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Key(key)), kept, stats)
+			v[key] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Key(key)), stats)
 		}
 		return v
 
 	case []any:
 		for i, val := range v {
-			v[i] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Index(i)), kept, stats)
+			v[i] = restoreFromSiblingsAt(val, siblings, resolved, relPath.Append(dyn.Index(i)), stats)
 		}
 		return v
 
@@ -587,86 +574,6 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 		return dyn.InvalidValue, false
 	}
 	return v, true
-}
-
-// authoredValueAt returns the value of the field a plan change at fieldPath of resourceKey
-// addresses, as the file writes it in authored (see alignAuthored), or an invalid value when
-// the config does not define it.
-func authoredValueAt(b *bundle.Bundle, authored dyn.Value, resourceKey, fieldPath string) dyn.Value {
-	resolved, err := resolveSelectors(resourceConfigPath(resourceKey).String()+"."+fieldPath, b, OperationReplace)
-	if err != nil {
-		return dyn.InvalidValue
-	}
-	node, err := structpath.ParsePath(resolved.path.String())
-	if err != nil {
-		return dyn.InvalidValue
-	}
-	p, ok := dyn.FromStructPath(node)
-	if !ok {
-		return dyn.InvalidValue
-	}
-	// Below a value the file writes as a reference, the reference is what the file writes.
-	v := authored
-	for _, c := range p {
-		if isReference(v) {
-			return v
-		}
-		v, err = dyn.GetByPath(v, dyn.Path{c})
-		if err != nil {
-			return dyn.InvalidValue
-		}
-	}
-	return v
-}
-
-// alignAuthored returns preResolved with every list element moved to the position of the
-// element of config, the resolved config, it defines, matched by source location. Keyed lists
-// are sorted by key, and a key written as a reference can sort elsewhere once it is resolved,
-// so the same position can hold another element. A scalar is kept only where config's value
-// comes from it, and an element that matches no element, or several, is left out.
-func alignAuthored(config, preResolved dyn.Value) dyn.Value {
-	switch preResolved.Kind() {
-	case dyn.KindMap:
-		m, _ := preResolved.AsMap()
-		out := dyn.NewMapping()
-		for _, pair := range m.Pairs() {
-			key := pair.Key.MustString()
-			out.SetLoc(key, pair.Key.Locations(), alignAuthored(config.Get(key), pair.Value))
-		}
-		return dyn.NewValue(out, preResolved.Locations())
-	case dyn.KindSequence:
-		configElems, _ := config.AsSequence()
-		elems, _ := preResolved.AsSequence()
-		out := make([]dyn.Value, len(configElems))
-		for i, configElem := range configElems {
-			out[i] = alignAuthored(configElem, sameSource(elems, configElem))
-		}
-		return dyn.NewValue(out, preResolved.Locations())
-	default:
-		if !sameLocations(config, preResolved) {
-			return dyn.InvalidValue
-		}
-		return preResolved
-	}
-}
-
-// sameSource returns the one element of elems defined where elem is, or an invalid value.
-func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
-	match := dyn.InvalidValue
-	for _, e := range elems {
-		if !sameLocations(e, elem) {
-			continue
-		}
-		if match.IsValid() {
-			return dyn.InvalidValue
-		}
-		match = e
-	}
-	return match
-}
-
-func sameLocations(a, b dyn.Value) bool {
-	return len(a.Locations()) > 0 && slices.Equal(a.Locations(), b.Locations())
 }
 
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a

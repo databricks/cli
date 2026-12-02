@@ -10,7 +10,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === JSON output keeps each task's own disabled value
 
 >>> jq -c .changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: (.value.value | if type == "object" then .disabled else null end)} tmp.json
-{"path":"tasks[task_key='a'].disabled","operation":"remove","disabled":null}
 {"path":"tasks[task_key='a'].max_retries","operation":"add","disabled":null}
 {"path":"tasks[task_key='from_workspace']","operation":"add","disabled":null}
 {"path":"tasks[task_key='loop']","operation":"add","disabled":null}
@@ -19,7 +18,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
-  tasks[task_key='a'].disabled: remove
   tasks[task_key='a'].max_retries: add
   tasks[task_key='from_workspace']: add
   tasks[task_key='loop']: add
@@ -29,19 +27,13 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -21,5 +21,4 @@
-
-         - task_key: a
--          disabled: false
-           notebook_task:
-             notebook_path: /Users/{{workspace_user_name}}/k
-@@ -32,4 +31,5 @@
+@@ -32,4 +32,5 @@
              enable_elastic_disk: false
 
 +          max_retries: 2
          # Sorts first while its key is a reference and last once it is resolved, so the
          # positions of the tasks differ between the file and the deployed config.
-@@ -38,2 +38,19 @@
+@@ -38,2 +39,19 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/z
 +        - notebook_task:
@@ -63,14 +55,15 @@ Resource: resources.jobs.my_job
 +          task_key: loop
 
 >>> grep -n disabled:  databricks.yml
-37:          disabled: ${var.disabled}
+23:          disabled: false
+38:          disabled: ${var.disabled}
 
 === Redeploy and check that the workspace keeps the settings from the UI
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
-{"task_key":"a","disabled":null,"max_retries":2,"source":"WORKSPACE","cluster":{"data_security_mode":"SINGLE_USER","enable_elastic_disk":false},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
+{"task_key":"a","disabled":false,"max_retries":2,"source":"WORKSPACE","cluster":{"data_security_mode":"SINGLE_USER","enable_elastic_disk":false},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"from_git","disabled":null,"max_retries":null,"source":"GIT","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"from_workspace","disabled":null,"max_retries":null,"source":"WORKSPACE","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"loop","disabled":null,"max_retries":null,"source":null,"cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":"WORKSPACE","loop_cluster":{"enable_elastic_disk":false}}

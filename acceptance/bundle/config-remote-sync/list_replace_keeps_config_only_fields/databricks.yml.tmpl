@@ -12,9 +12,8 @@ resources:
         - task_key: main
           notebook_task:
             notebook_path: /Users/{{workspace_user_name}}/notebook
-      # The Jobs API does not return table_update.condition, so config-remote-sync keeps
-      # the config's value as the file writes it: the literal stays a literal, though the
-      # trigger moves to where a reference to the same value was, and the reference stays.
+      # The Jobs API does not return table_update.condition, so replacing the list would drop
+      # it from every trigger: config-remote-sync leaves such a change unapplied.
       triggers:
         - table_update:
             table_names:

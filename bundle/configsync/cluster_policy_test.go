@@ -439,13 +439,13 @@ func TestFilterClusterPolicyValuesUsesRemotePolicyPerCluster(t *testing.T) {
 			"policy_id": "new-policy", "spark_env_vars": map[string]any{"ENV": "dev"},
 		}},
 	}}
-	env := map[string]any{"ENV": "dev"}
+	env, authored := map[string]any{"ENV": "dev"}, map[string]any{"ENV": "authored"}
 	entry := &deployplan.PlanEntry{
 		RemoteState: typedPolicyResource(t, "shared", remote),
 		Changes: deployplan.Changes{
-			"job_clusters[job_cluster_key='explicit'].new_cluster.spark_env_vars['ENV']": {Action: deployplan.Update, Old: "authored", New: "authored", Remote: "dev"},
-			"job_clusters[job_cluster_key='omitted'].new_cluster.spark_env_vars":         {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: env},
-			"job_clusters[job_cluster_key='also_omitted'].new_cluster.spark_env_vars":    {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: env},
+			"job_clusters[job_cluster_key='explicit'].new_cluster.spark_env_vars":     {Action: deployplan.Update, Old: authored, New: authored, Remote: env},
+			"job_clusters[job_cluster_key='omitted'].new_cluster.spark_env_vars":      {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: env},
+			"job_clusters[job_cluster_key='also_omitted'].new_cluster.spark_env_vars": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: env},
 		},
 	}
 	b := policyTestBundle(t, "resources.jobs.test", config)
@@ -459,7 +459,7 @@ func TestFilterClusterPolicyValuesUsesRemotePolicyPerCluster(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
 	assert.Equal(t, configsync.Changes{"resources.jobs.test": {
-		"job_clusters[job_cluster_key='explicit'].new_cluster.spark_env_vars['ENV']": {Operation: configsync.OperationReplace, Value: "dev"},
+		"job_clusters[job_cluster_key='explicit'].new_cluster.spark_env_vars": {Operation: configsync.OperationReplace, Value: env},
 	}}, changes)
 }
 
@@ -585,9 +585,7 @@ func TestFilterClusterPolicyValuesDropsReplacementLeftWithAuthoredValue(t *testi
 	remoteTags := map[string]string{"Environment": "dev", "Owner": "user"}
 	entry := &deployplan.PlanEntry{
 		RemoteState: &dresources.ClusterRemote{PolicyId: "policy", CustomTags: remoteTags},
-		Changes: deployplan.Changes{
-			"custom_tags['Environment']": {Action: deployplan.Skip, Reason: deployplan.ReasonRemoteAddition, Remote: "dev"},
-		},
+		Changes:     deployplan.Changes{"custom_tags": {Action: deployplan.Update, New: map[string]string{"Owner": "user"}, Remote: remoteTags}},
 	}
 	changes, skipped, err := filterPolicyTestChanges(t, b, &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.clusters.test": entry}})
 	require.NoError(t, err)
@@ -704,7 +702,7 @@ func policyTestBundle(t *testing.T, resourceKey string, config map[string]any) *
 
 func filterPolicyTestChanges(t *testing.T, b *bundle.Bundle, plan *deployplan.Plan) (configsync.Changes, []configsync.SkippedChange, error) {
 	t.Helper()
-	changes, _, err := configsync.ExtractChanges(t.Context(), b, plan, dyn.InvalidValue)
+	changes, _, err := configsync.ExtractChanges(t.Context(), b, plan)
 	require.NoError(t, err)
 	inputs := []any{plan, changes}
 	for _, entry := range plan.Plan {

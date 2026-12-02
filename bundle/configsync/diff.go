@@ -32,9 +32,6 @@ type ConfigChangeDesc struct {
 	Value     any           `json:"value,omitempty"` // Normalized remote value (nil for remove operations)
 	// Reason says why a skipped change was left unapplied.
 	Reason string `json:"reason,omitempty"`
-	// kept are the paths, relative to Value, of the config values the change keeps as the file
-	// writes them, which reference restoration leaves alone.
-	kept []dyn.Path
 
 	// LocalEdit reports that the local config value for this field differs from
 	// the last-deployed state, so applying this change overwrites a not-yet-
@@ -103,14 +100,11 @@ func isPermissionsOrGrantsSubResource(resourceKey string) bool {
 
 // ExtractChanges extracts the map of remote-vs-config changes from a deploy
 // plan, and the resources whose remote permissions could not be read.
-// preResolved is the merged config with ${...} references still literal (see
-// LoadPreResolvedConfig): a config value a change keeps is written as the file writes it.
-func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, preResolved dyn.Value) (Changes, []SkippedChange, error) {
+func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (Changes, []SkippedChange, error) {
 	changes := make(Changes)
 	// Read first: a job's ACL names the owner that skipJobRunAs compares run_as to.
 	remote, skipped := readRemotePermissions(ctx, b, plan)
 	owners := jobOwners(ctx, plan, remote)
-	aligned := alignAuthored(b.Config.Value(), preResolved)
 
 	for resourceKey, entry := range plan.Plan {
 		// permissions and grants are emitted as their own plan keys
@@ -129,8 +123,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				authored := authoredValueAt(b, aligned, resourceKey, path)
-				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource, authored)
+				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
@@ -156,9 +149,8 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
 // nothing to write back. owner is the principal the resource runs as by default, if it is a job,
-// gitSource reports whether that job has git_source, and authored is the config's value at path
-// as the file writes it.
-func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool, authored dyn.Value) (*ConfigChangeDesc, error) {
+// and gitSource reports whether that job has git_source.
+func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) (*ConfigChangeDesc, error) {
 	fullPath := resourceKey + "." + path
 	if changeDesc.Action == deployplan.Skip && changeDesc.Reason != deployplan.ReasonRemoteAddition &&
 		!keepSkippedRunAsChange(fullPath, changeDesc) {
@@ -174,8 +166,8 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if diffedByField(changeDesc.New, changeDesc.Remote) {
 		return nil, nil
 	}
-	synced, kept, err := applyLifecycle(resourceKey, path, changeDesc, gitSource, authored)
-	if errors.Is(err, errInsideReference) {
+	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
+	if errors.Is(err, errConfigOnlyFields) {
 		return &ConfigChangeDesc{Operation: OperationSkip, Reason: err.Error()}, nil
 	}
 	if err != nil {
@@ -199,25 +191,15 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
-	change.kept = kept
 	return change, nil
 }
 
-// diffedByField reports whether config and remote are both set and the same struct or
-// string-keyed map, which the plan's diff compares field by field.
+// diffedByField reports whether config and remote are both set and the same struct, which the
+// plan's diff compares field by field.
 func diffedByField(config, remote any) bool {
 	c, r := indirect(reflect.ValueOf(config)), indirect(reflect.ValueOf(remote))
-	if !c.IsValid() || !r.IsValid() || c.Type() != r.Type() {
-		return false
-	}
-	switch c.Kind() {
-	case reflect.Struct:
-		return !structdiff.IsOpaqueStruct(c.Type())
-	case reflect.Map:
-		return c.Type().Key().Kind() == reflect.String && !c.IsNil() && !r.IsNil()
-	default:
-		return false
-	}
+	return c.IsValid() && r.IsValid() && c.Type() == r.Type() &&
+		c.Kind() == reflect.Struct && !structdiff.IsOpaqueStruct(c.Type())
 }
 
 func indirect(v reflect.Value) reflect.Value {
