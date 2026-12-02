@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -214,6 +215,7 @@ func TestAskAtLogin(t *testing.T) {
 		{name: "redirected stderr does not ask", input: "\n", term: loginTerminal{stderrRedirected: true}},
 		{name: "TERM=dumb does not ask", input: "\n", term: loginTerminal{dumb: true}, env: []string{"TERM", "dumb"}},
 		{name: "a coding agent does not ask", input: "\n", env: []string{"CLAUDECODE", "1"}},
+		{name: "the agent features switch does not ask", input: "\n", env: []string{skills.AgentFeaturesDisabledEnv, "1"}},
 		{name: "DATABRICKS_NOT_AN_AGENT does not ask", input: "\n", env: []string{"DATABRICKS_NOT_AN_AGENT", "1"}},
 		{name: "CI does not ask", input: "\n", env: []string{"CI", "true"}},
 		{name: "the environment opt-out does not ask", input: "\n", env: []string{autoinstall.EnvVar, "false"}},

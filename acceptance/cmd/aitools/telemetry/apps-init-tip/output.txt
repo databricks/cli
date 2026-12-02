@@ -56,3 +56,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 
 >>> print_telemetry
 {"command":"apps_init","exit_code":0,"aitools_hint_event":{"hint_kind":"APPS_INIT_TIP"}}
+
+=== agent features switch: no tip, no event
+
+>>> print_telemetry
