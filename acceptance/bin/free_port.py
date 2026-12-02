@@ -18,7 +18,8 @@ import random
 import socket
 import sys
 
-# Ports below LOW are left alone: many local services listen there.
+# Candidate ports start at LOW: many local services listen below it. (The bind(0) fallback below
+# can still return a lower port when the ephemeral range starts lower.)
 LOW = 10000
 
 # Kubernetes NodePorts: kube-proxy routes local connections to them even when nothing listens.
@@ -59,13 +60,15 @@ def candidates():
     return ports
 
 
-def bind(host, port):
-    """Return a socket bound to host:port, or the OSError if that fails."""
+def bind(family, host, port):
+    """Return a socket bound to host:port, or the OSError if the bind fails.
+
+    Errors that another port cannot fix (such as running out of file descriptors) are raised.
+    """
+    s = socket.socket(family)
     try:
-        s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
-    except OSError as e:
-        return e
-    try:
+        if family == socket.AF_INET6:
+            s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         s.bind((host, port))
     except OSError as e:
         # In use, or reserved (Windows excludes port ranges for Hyper-V).
@@ -74,29 +77,43 @@ def bind(host, port):
     return s
 
 
-def free_on_ipv6(port):
-    """Report whether nothing holds [::1]:port.
+ADDR_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
 
-    A listener there would be reaped along with the test's own by kill_port.py, and clients that
-    resolve localhost to ::1 would reach it. Without IPv6 loopback there is nothing to collide with.
+
+def held_elsewhere(family, wildcard, port):
+    """Report whether some address of the family holds port, by binding the wildcard address.
+
+    kill_port.py matches listeners by port alone, so a port held on another address (127.0.0.2,
+    ::1, a LAN address) is not ours to hand out. Only "address in use" counts: other errors (no
+    IPv6, a policy against binding every interface) say nothing about the port.
     """
-    s = bind("::1", port)
+    try:
+        s = bind(family, wildcard, port)
+    except OSError as e:
+        if e.errno == errno.EAFNOSUPPORT:
+            return False
+        raise
     if isinstance(s, OSError):
-        return s.errno in (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
+        return s.errno in ADDR_IN_USE
     s.close()
-    return True
+    return False
 
 
 def take(port, sockets):
     """Bind 127.0.0.1:port (0 for any) and keep the socket if the port is usable."""
-    s = bind("127.0.0.1", port)
+    # Probe IPv4 first: our own 127.0.0.1 socket would make the wildcard bind fail. Windows can
+    # defer that conflict until listen(), so the 127.0.0.1 bind below stays the check there.
+    if port and held_elsewhere(socket.AF_INET, "0.0.0.0", port):
+        return False
+    s = bind(socket.AF_INET, "127.0.0.1", port)
     if isinstance(s, OSError):
-        return
+        return False
     port = s.getsockname()[1]
-    if port in NODE_PORTS or not free_on_ipv6(port):
+    if port in NODE_PORTS or held_elsewhere(socket.AF_INET6, "::", port):
         s.close()
-        return
+        return False
     sockets.append(s)
+    return True
 
 
 def main():
@@ -109,10 +126,10 @@ def main():
             break
         take(port, sockets)
 
-    for _ in range(100):
-        if len(sockets) >= count:
-            break
-        take(0, sockets)
+    failures = 0
+    while len(sockets) < count and failures < 100:
+        if not take(0, sockets):
+            failures += 1
 
     if len(sockets) < count:
         sys.exit(f"free_port.py: found only {len(sockets)} of {count} free ports")
