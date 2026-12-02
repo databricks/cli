@@ -339,14 +339,15 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 // consentCard is the short card shown above consentQuestion: it says what is
 // installed for the agents names and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
-// stderr, so its styling follows stderr.
+// stderr, but its styling follows stdout, as the cmdio colour helpers do:
+// with stdout redirected it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
-		"  " + cmdio.CyanStderr(ctx, "✦") + " " + cmdio.BoldStderr(ctx, "Make your coding agents work better with Databricks") + "\n" +
+		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
 		"\n" +
-		"  To turn off automatic installs and updates: " + cmdio.BoldStderr(ctx, "databricks aitools auto-install disable") + "\n"
+		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 
 // consentQuestion is the line below consentCard that takes the answer.
