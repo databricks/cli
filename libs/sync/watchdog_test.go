@@ -26,11 +26,23 @@ func TestApplyPutDryRunSkipsLocalRead(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func newRmdirTestSync(events chan Event) *Sync {
+// recordingNotifier keeps every event regardless of ctx, unlike ChannelNotifier,
+// which may drop events once ctx is cancelled.
+type recordingNotifier struct {
+	events []Event
+}
+
+func (n *recordingNotifier) Notify(ctx context.Context, e Event) {
+	n.events = append(n.events, e)
+}
+
+func (n *recordingNotifier) Close() {}
+
+func newRmdirTestSync(notifier *recordingNotifier) *Sync {
 	return &Sync{
 		SyncOptions: &SyncOptions{},
 		filer:       filer.NewFakeFiler(nil),
-		notifier:    &ChannelNotifier{events},
+		notifier:    notifier,
 	}
 }
 
@@ -39,8 +51,8 @@ func warnLogger(ctx context.Context, w *bytes.Buffer) context.Context {
 }
 
 func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
-	events := make(chan Event, 10)
-	s := newRmdirTestSync(events)
+	notifier := &recordingNotifier{}
+	s := newRmdirTestSync(notifier)
 	var warnings bytes.Buffer
 
 	// The fake filer fails every delete: sync goes on, reports no progress
@@ -48,12 +60,12 @@ func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
 	err := s.applyRmdir(warnLogger(t.Context(), &warnings), "dir")
 	assert.NoError(t, err)
 	assert.Contains(t, warnings.String(), "Failed to delete remote directory dir: not implemented")
-	assert.Empty(t, events)
+	assert.Empty(t, notifier.events)
 }
 
 func TestApplyRmdirCancelledDoesNotWarn(t *testing.T) {
-	events := make(chan Event, 10)
-	s := newRmdirTestSync(events)
+	notifier := &recordingNotifier{}
+	s := newRmdirTestSync(notifier)
 	var warnings bytes.Buffer
 	ctx, cancel := context.WithCancel(warnLogger(t.Context(), &warnings))
 	cancel()
@@ -61,5 +73,5 @@ func TestApplyRmdirCancelledDoesNotWarn(t *testing.T) {
 	err := s.applyRmdir(ctx, "dir")
 	assert.NoError(t, err)
 	assert.Empty(t, warnings.String())
-	assert.Empty(t, events)
+	assert.Empty(t, notifier.events)
 }
