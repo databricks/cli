@@ -26,7 +26,7 @@
 
 # SSH tunnel
 /libs/ssh/                              @databricks/eng-deco-cli @databricks/eng-deco-ax
-/libs/ssh/sandbox/                      @databricks/eng-deco-cli @databricks/eng-sandbox
+/experimental/ssh/sandbox/              @databricks/eng-deco-cli @databricks/eng-sandbox
 /acceptance/ssh/                        @databricks/eng-deco-cli @databricks/eng-deco-ax
 
 # Apps

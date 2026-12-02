@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v6.33.0
-// source: libs/ssh/sandbox/internal/sandboxexec/command.proto
+// source: experimental/ssh/sandbox/internal/sandboxexec/command.proto
 
 package sandboxexec
 
@@ -34,7 +34,7 @@ type ExecuteCommandRequest struct {
 
 func (x *ExecuteCommandRequest) Reset() {
 	*x = ExecuteCommandRequest{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[0]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46,7 +46,7 @@ func (x *ExecuteCommandRequest) String() string {
 func (*ExecuteCommandRequest) ProtoMessage() {}
 
 func (x *ExecuteCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[0]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59,7 +59,7 @@ func (x *ExecuteCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteCommandRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteCommandRequest) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{0}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ExecuteCommandRequest) GetCmd() string {
@@ -100,7 +100,7 @@ type ExecuteCommandResponse struct {
 
 func (x *ExecuteCommandResponse) Reset() {
 	*x = ExecuteCommandResponse{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[1]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -112,7 +112,7 @@ func (x *ExecuteCommandResponse) String() string {
 func (*ExecuteCommandResponse) ProtoMessage() {}
 
 func (x *ExecuteCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[1]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -125,7 +125,7 @@ func (x *ExecuteCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteCommandResponse.ProtoReflect.Descriptor instead.
 func (*ExecuteCommandResponse) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{1}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ExecuteCommandResponse) GetProcessEvent() *ProcessEvent {
@@ -156,7 +156,7 @@ type ProcessEvent struct {
 
 func (x *ProcessEvent) Reset() {
 	*x = ProcessEvent{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[2]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -168,7 +168,7 @@ func (x *ProcessEvent) String() string {
 func (*ProcessEvent) ProtoMessage() {}
 
 func (x *ProcessEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[2]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -181,7 +181,7 @@ func (x *ProcessEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessEvent.ProtoReflect.Descriptor instead.
 func (*ProcessEvent) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{2}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ProcessEvent) GetEvent() isProcessEvent_Event {
@@ -250,7 +250,7 @@ type StartEvent struct {
 
 func (x *StartEvent) Reset() {
 	*x = StartEvent{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[3]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -262,7 +262,7 @@ func (x *StartEvent) String() string {
 func (*StartEvent) ProtoMessage() {}
 
 func (x *StartEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[3]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -275,7 +275,7 @@ func (x *StartEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartEvent.ProtoReflect.Descriptor instead.
 func (*StartEvent) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{3}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *StartEvent) GetPid() int64 {
@@ -306,7 +306,7 @@ type DataEvent struct {
 
 func (x *DataEvent) Reset() {
 	*x = DataEvent{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[4]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -318,7 +318,7 @@ func (x *DataEvent) String() string {
 func (*DataEvent) ProtoMessage() {}
 
 func (x *DataEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[4]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -331,7 +331,7 @@ func (x *DataEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataEvent.ProtoReflect.Descriptor instead.
 func (*DataEvent) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{4}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *DataEvent) GetOutput() isDataEvent_Output {
@@ -399,7 +399,7 @@ type EndEvent struct {
 
 func (x *EndEvent) Reset() {
 	*x = EndEvent{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[5]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -411,7 +411,7 @@ func (x *EndEvent) String() string {
 func (*EndEvent) ProtoMessage() {}
 
 func (x *EndEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[5]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -424,7 +424,7 @@ func (x *EndEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndEvent.ProtoReflect.Descriptor instead.
 func (*EndEvent) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{5}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EndEvent) GetExitCode() int32 {
@@ -443,7 +443,7 @@ type TerminateCommandRequest struct {
 
 func (x *TerminateCommandRequest) Reset() {
 	*x = TerminateCommandRequest{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[6]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -455,7 +455,7 @@ func (x *TerminateCommandRequest) String() string {
 func (*TerminateCommandRequest) ProtoMessage() {}
 
 func (x *TerminateCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[6]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -468,7 +468,7 @@ func (x *TerminateCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateCommandRequest.ProtoReflect.Descriptor instead.
 func (*TerminateCommandRequest) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{6}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TerminateCommandRequest) GetCommandId() string {
@@ -486,7 +486,7 @@ type TerminateCommandResponse struct {
 
 func (x *TerminateCommandResponse) Reset() {
 	*x = TerminateCommandResponse{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[7]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -498,7 +498,7 @@ func (x *TerminateCommandResponse) String() string {
 func (*TerminateCommandResponse) ProtoMessage() {}
 
 func (x *TerminateCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[7]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -511,7 +511,7 @@ func (x *TerminateCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateCommandResponse.ProtoReflect.Descriptor instead.
 func (*TerminateCommandResponse) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{7}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{7}
 }
 
 type AttachCommandRequest struct {
@@ -524,7 +524,7 @@ type AttachCommandRequest struct {
 
 func (x *AttachCommandRequest) Reset() {
 	*x = AttachCommandRequest{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[8]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -536,7 +536,7 @@ func (x *AttachCommandRequest) String() string {
 func (*AttachCommandRequest) ProtoMessage() {}
 
 func (x *AttachCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[8]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -549,7 +549,7 @@ func (x *AttachCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachCommandRequest.ProtoReflect.Descriptor instead.
 func (*AttachCommandRequest) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{8}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AttachCommandRequest) GetCommandId() string {
@@ -576,7 +576,7 @@ type AttachCommandResponse struct {
 
 func (x *AttachCommandResponse) Reset() {
 	*x = AttachCommandResponse{}
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[9]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -588,7 +588,7 @@ func (x *AttachCommandResponse) String() string {
 func (*AttachCommandResponse) ProtoMessage() {}
 
 func (x *AttachCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[9]
+	mi := &file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -601,7 +601,7 @@ func (x *AttachCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachCommandResponse.ProtoReflect.Descriptor instead.
 func (*AttachCommandResponse) Descriptor() ([]byte, []int) {
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{9}
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AttachCommandResponse) GetProcessEvent() *ProcessEvent {
@@ -618,11 +618,11 @@ func (x *AttachCommandResponse) GetSequenceNumber() int64 {
 	return 0
 }
 
-var File_libs_ssh_sandbox_internal_sandboxexec_command_proto protoreflect.FileDescriptor
+var File_experimental_ssh_sandbox_internal_sandboxexec_command_proto protoreflect.FileDescriptor
 
-const file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc = "" +
+const file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc = "" +
 	"\n" +
-	"3libs/ssh/sandbox/internal/sandboxexec/command.proto\x12\x12databricks.sandbox\"\xde\x01\n" +
+	";experimental/ssh/sandbox/internal/sandboxexec/command.proto\x12\x12databricks.sandbox\"\xde\x01\n" +
 	"\x15ExecuteCommandRequest\x12\x10\n" +
 	"\x03cmd\x18\x01 \x01(\tR\x03cmd\x12\x12\n" +
 	"\x04args\x18\x02 \x03(\tR\x04args\x12G\n" +
@@ -662,22 +662,22 @@ const file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc = "" +
 	"\x14last_sequence_number\x18\x02 \x01(\x03R\x12lastSequenceNumber\"\x87\x01\n" +
 	"\x15AttachCommandResponse\x12E\n" +
 	"\rprocess_event\x18\x01 \x01(\v2 .databricks.sandbox.ProcessEventR\fprocessEvent\x12'\n" +
-	"\x0fsequence_number\x18\x02 \x01(\x03R\x0esequenceNumberBAZ?github.com/databricks/cli/libs/ssh/sandbox/internal/sandboxexec"
+	"\x0fsequence_number\x18\x02 \x01(\x03R\x0esequenceNumberBIZGgithub.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"
 
 var (
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescOnce sync.Once
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescData []byte
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescOnce sync.Once
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescData []byte
 )
 
-func file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP() []byte {
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescOnce.Do(func() {
-		file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc), len(file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc)))
+func file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescGZIP() []byte {
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescOnce.Do(func() {
+		file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc), len(file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc)))
 	})
-	return file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDescData
+	return file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDescData
 }
 
-var file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
-var file_libs_ssh_sandbox_internal_sandboxexec_command_proto_goTypes = []any{
+var file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_goTypes = []any{
 	(*ExecuteCommandRequest)(nil),    // 0: databricks.sandbox.ExecuteCommandRequest
 	(*ExecuteCommandResponse)(nil),   // 1: databricks.sandbox.ExecuteCommandResponse
 	(*ProcessEvent)(nil),             // 2: databricks.sandbox.ProcessEvent
@@ -690,7 +690,7 @@ var file_libs_ssh_sandbox_internal_sandboxexec_command_proto_goTypes = []any{
 	(*AttachCommandResponse)(nil),    // 9: databricks.sandbox.AttachCommandResponse
 	nil,                              // 10: databricks.sandbox.ExecuteCommandRequest.EnvsEntry
 }
-var file_libs_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs = []int32{
+var file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs = []int32{
 	10, // 0: databricks.sandbox.ExecuteCommandRequest.envs:type_name -> databricks.sandbox.ExecuteCommandRequest.EnvsEntry
 	2,  // 1: databricks.sandbox.ExecuteCommandResponse.process_event:type_name -> databricks.sandbox.ProcessEvent
 	3,  // 2: databricks.sandbox.ProcessEvent.start:type_name -> databricks.sandbox.StartEvent
@@ -704,17 +704,17 @@ var file_libs_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs = []int32{
 	0,  // [0:6] is the sub-list for field type_name
 }
 
-func init() { file_libs_ssh_sandbox_internal_sandboxexec_command_proto_init() }
-func file_libs_ssh_sandbox_internal_sandboxexec_command_proto_init() {
-	if File_libs_ssh_sandbox_internal_sandboxexec_command_proto != nil {
+func init() { file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_init() }
+func file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_init() {
+	if File_experimental_ssh_sandbox_internal_sandboxexec_command_proto != nil {
 		return
 	}
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[2].OneofWrappers = []any{
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[2].OneofWrappers = []any{
 		(*ProcessEvent_Start)(nil),
 		(*ProcessEvent_Data)(nil),
 		(*ProcessEvent_End)(nil),
 	}
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[4].OneofWrappers = []any{
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes[4].OneofWrappers = []any{
 		(*DataEvent_Stdout)(nil),
 		(*DataEvent_Stderr)(nil),
 		(*DataEvent_Pty)(nil),
@@ -723,17 +723,17 @@ func file_libs_ssh_sandbox_internal_sandboxexec_command_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc), len(file_libs_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc), len(file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_libs_ssh_sandbox_internal_sandboxexec_command_proto_goTypes,
-		DependencyIndexes: file_libs_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs,
-		MessageInfos:      file_libs_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes,
+		GoTypes:           file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_goTypes,
+		DependencyIndexes: file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs,
+		MessageInfos:      file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_msgTypes,
 	}.Build()
-	File_libs_ssh_sandbox_internal_sandboxexec_command_proto = out.File
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_goTypes = nil
-	file_libs_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs = nil
+	File_experimental_ssh_sandbox_internal_sandboxexec_command_proto = out.File
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_goTypes = nil
+	file_experimental_ssh_sandbox_internal_sandboxexec_command_proto_depIdxs = nil
 }

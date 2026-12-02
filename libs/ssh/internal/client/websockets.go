@@ -9,7 +9,7 @@ import (
 	"strconv"
 
 	"github.com/databricks/cli/libs/auth"
-	"github.com/databricks/cli/libs/ssh/internal/proxy"
+	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/gorilla/websocket"
 )

@@ -17,8 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/databricks/cli/experimental/ssh/sandbox"
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/ssh/sandbox"
 	"github.com/databricks/databricks-sdk-go"
 
 	"github.com/stretchr/testify/assert"

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/ssh/internal/proxy"
+	"github.com/databricks/cli/libs/ssh/proxy"
 )
 
 // RelayTokenHeader authenticates connections to this invocation's relay.

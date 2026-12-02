@@ -15,7 +15,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/agentlauncher"
-	"github.com/databricks/cli/libs/ssh/internal/keys"
+	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/databricks-sdk-go"
 )
 

@@ -11,7 +11,7 @@ For the connection flow and architecture, see [README.md](./README.md).
 The bootstrap is a **Python notebook job** that starts `databricks ssh server` on the cluster.
 The server publishes its port to the workspace (`metadata.json`), the client reads it, prints
 `Connected!`, and spawns `ssh`. The SSH daemon (`/usr/sbin/sshd`) is launched **lazily, per
-client connection** (see `internal/server/sshd.go` and `internal/proxy/server.go`). Because of
+client connection** (see `internal/server/sshd.go` and `proxy/server.go`). Because of
 this ordering, different misconfigurations fail at different stages:
 
 | Stage | Needs | Failure mode if missing |
@@ -145,7 +145,7 @@ visible without opening the run page.
 
 The proxy-layer behaviors have unit tests that don't need a cluster:
 
-- `internal/proxy/client_server_test.go`
+- `proxy/client_server_test.go`
   - `TestClientExitsWhenServerCommandFails` — server can't launch its command and closes the
     connection; the client exits promptly.
   - `TestClientTimesOutWhenServerSendsNothing` — server holds the connection open and sends

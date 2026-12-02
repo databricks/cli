@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/experimental/ssh/sandbox"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/shellquote"
-	"github.com/databricks/cli/libs/ssh/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -3,7 +3,7 @@ package keys_test
 import (
 	"testing"
 
-	"github.com/databricks/cli/libs/ssh/internal/keys"
+	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"

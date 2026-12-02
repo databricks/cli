@@ -7,8 +7,8 @@ import (
 	aircmd "github.com/databricks/cli/cmd/air"
 	aitoolscmd "github.com/databricks/cli/cmd/aitools"
 	"github.com/databricks/cli/cmd/psql"
+	sandboxssh "github.com/databricks/cli/experimental/ssh/sandbox"
 	ssh "github.com/databricks/cli/libs/ssh/cmd"
-	sandboxssh "github.com/databricks/cli/libs/ssh/sandbox"
 
 	"github.com/databricks/cli/cmd/account"
 	"github.com/databricks/cli/cmd/api"

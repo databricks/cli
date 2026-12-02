@@ -12,8 +12,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/databricks/cli/libs/ssh/internal/keys"
-	"github.com/databricks/cli/libs/ssh/internal/sshconfig"
+	"github.com/databricks/cli/libs/ssh/keys"
+	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"golang.org/x/crypto/ssh"
 )
 

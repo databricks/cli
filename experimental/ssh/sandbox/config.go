@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/databricks/cli/libs/ssh/internal/sshconfig"
+	"github.com/databricks/cli/libs/ssh/sshconfig"
 )
 
 // ValidateHostAlias restricts the alias to a literal host and a portable file name.

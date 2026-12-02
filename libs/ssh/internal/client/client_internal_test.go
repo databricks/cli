@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/ssh/internal/proxy"
-	"github.com/databricks/cli/libs/ssh/internal/sshconfig"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
+	"github.com/databricks/cli/libs/ssh/proxy"
+	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
