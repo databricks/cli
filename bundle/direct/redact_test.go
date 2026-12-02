@@ -397,3 +397,25 @@ func TestRestoreLeavesRedactedRemoteFieldForApply(t *testing.T) {
 	assert.Equal(t, "${resources.secrets.sec_a.effective_value}", sv.Refs["value"])
 	assert.NotEqual(t, sensitiveRedactedValue, sv.Value.(*catalog.Secret).Value)
 }
+
+func TestUnplannedReference(t *testing.T) {
+	dependsOn := []deployplan.DependsOnEntry{{Node: "resources.jobs.j"}}
+	tests := []struct {
+		name string
+		ref  string
+		want string
+		ok   bool
+	}{
+		{"planned resource", "${resources.jobs.j.id}", "", false},
+		{"resource the plan does not depend on", "${resources.secrets.s.value}", "resources.secrets.s", true},
+		{"build output is resolved by apply", "${artifacts.test_artifact.build}", "", false},
+		{"not a resource", "${bundle.name}", "bundle.name", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := unplannedReference(dependsOn, tc.ref)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

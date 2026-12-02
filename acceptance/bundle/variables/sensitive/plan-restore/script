@@ -494,3 +494,38 @@ before=$(wc -l < "$OUT_REQUESTS")
 musterr trace $CLI bundle deploy --plan .databricks/plan-id-schema.json
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
 cp .databricks/base.yml databricks.yml
+
+# A sensitive value copied into the comment of another secret, through a reference, is refused by validation
+# like a sensitive variable in a non-sensitive field: the plan must not show the value in plain text.
+cat > .databricks/comment-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  comment_value:
+    description: Sensitive value that a secret value and comment are built from.
+    sensitive: true
+
+resources:
+  catalogs:
+    source_catalog:
+      name: dummy-catalog-name
+  secrets:
+    sec_a:
+      name: sec_a
+      catalog_name: main
+      schema_name: default
+      value: ${var.comment_value}
+    sec_b:
+      name: sec_b
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.sec_a.value}
+      comment: c-${resources.secrets.sec_a.value}
+EOF2
+
+title "a sensitive secret value referenced from the comment of another secret: refused before anything is planned"
+cp .databricks/comment-ref.yml databricks.yml
+musterr trace $CLI bundle validate
+musterr trace $CLI bundle plan -o json
+cp .databricks/base.yml databricks.yml
