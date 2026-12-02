@@ -566,7 +566,7 @@ func incompatibleAgentNames(targetAgents []*agents.Agent) []string {
 
 // resolveSkills filters the manifest skills based on the install options,
 // experimental flag, and CLI version constraints.
-func resolveSkills(ctx context.Context, skills map[string]SkillMeta, opts InstallOptions) (map[string]SkillMeta, error) {
+func resolveSkills(ctx context.Context, manifestSkills map[string]SkillMeta, opts InstallOptions) (map[string]SkillMeta, error) {
 	isSpecific := len(opts.SpecificSkills) > 0
 	cliVersion := build.GetInfo().Version
 	isDev := build.GetInfo().IsDevelopment()
@@ -576,19 +576,19 @@ func resolveSkills(ctx context.Context, skills map[string]SkillMeta, opts Instal
 	if isSpecific {
 		candidates = make(map[string]SkillMeta, len(opts.SpecificSkills))
 		for _, name := range opts.SpecificSkills {
-			meta, ok := skills[name]
+			meta, ok := manifestSkills[name]
 			if !ok {
 				return nil, &SkillError{Skill: name, Reason: ReasonSkillNotFound, Detail: "not found"}
 			}
 			candidates[name] = meta
 		}
 	} else {
-		candidates = skills
+		candidates = manifestSkills
 	}
 
 	result := make(map[string]SkillMeta, len(candidates))
 	for name, meta := range candidates {
-		if reason := unportableSkill(name, meta.Files); reason != "" {
+		if reason := skills.UnportableSkill(name, meta.Files); reason != "" {
 			if isSpecific {
 				return nil, &SkillError{Skill: name, Reason: ReasonUnportableSkill, Detail: "cannot be installed: " + reason}
 			}
