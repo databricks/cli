@@ -4,7 +4,7 @@
 >>> [CLI] bundle deploy -qq
 
 >>> [CLI] bundle deploy -qq
-Warning: this deployment deletes or recreates secret scopes, which permanently deletes all secrets stored in them, including secrets this bundle does not manage:
+Warning: this deployment deletes or recreates secret scopes. For Databricks-backed scopes, all secrets stored in them are permanently deleted; for Azure Key Vault-backed scopes, the secrets remain in the Key Vault:
   delete resources.secret_scopes.second
 
 A future release will ask for approval before a deployment deletes or recreates a secret scope. Pass --auto-approve to non-interactive deploys that are meant to do this.

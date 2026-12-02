@@ -41,7 +41,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		return false, err
 	}
 
-	warnSecretScopeDataLoss(ctx, actions)
+	warnSecretScopeDataLoss(ctx, actions, b.AutoApprove)
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
 	if total == 0 {
@@ -67,7 +67,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 // deletes every secret in it. It is a warning and not a prompt for now, so that
 // non-interactive deploys without --auto-approve keep working; a later release adds
 // secret_scopes to approvalTable.
-func warnSecretScopeDataLoss(ctx context.Context, actions []deployplan.Action) {
+func warnSecretScopeDataLoss(ctx context.Context, actions []deployplan.Action, autoApprove bool) {
 	matched := filterGroup(actions, "secret_scopes", deployplan.Recreate, deployplan.Delete)
 	if len(matched) == 0 {
 		return
@@ -76,11 +76,14 @@ func warnSecretScopeDataLoss(ctx context.Context, actions []deployplan.Action) {
 	for _, a := range matched {
 		scopes.WriteString("\n" + a.String())
 	}
-	logdiag.LogDiag(ctx, diag.Diagnostic{
+	d := diag.Diagnostic{
 		Severity: diag.Warning,
-		Summary:  "this deployment deletes or recreates secret scopes, which permanently deletes all secrets stored in them, including secrets this bundle does not manage:" + scopes.String(),
-		Detail:   "A future release will ask for approval before a deployment deletes or recreates a secret scope. Pass --auto-approve to non-interactive deploys that are meant to do this.",
-	})
+		Summary:  "this deployment deletes or recreates secret scopes. For Databricks-backed scopes, all secrets stored in them are permanently deleted; for Azure Key Vault-backed scopes, the secrets remain in the Key Vault:" + scopes.String(),
+	}
+	if !autoApprove {
+		d.Detail = "A future release will ask for approval before a deployment deletes or recreates a secret scope. Pass --auto-approve to non-interactive deploys that are meant to do this."
+	}
+	logdiag.LogDiag(ctx, d)
 }
 
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
