@@ -63,6 +63,17 @@ func scriptExited(cmd *exec.Cmd) {
 	scripts.running.Done()
 }
 
+// waitIfInterrupted blocks for good once an interrupt signal arrived, so that the output of a
+// stopped script never reaches the comparison or -update before the relay raises the signal.
+func waitIfInterrupted() {
+	scripts.Lock()
+	interrupted := scripts.interrupted
+	scripts.Unlock()
+	if interrupted {
+		select {}
+	}
+}
+
 func signalScripts(sig syscall.Signal) {
 	scripts.Lock()
 	defer scripts.Unlock()
@@ -88,6 +99,8 @@ func relaySignals(ch chan os.Signal) {
 		signalScripts(syscall.SIGKILL)
 	}
 	process.Raise(sig)
+	// Raise returns only if sig was ignored when the process started.
+	os.Exit(1)
 }
 
 func TestRunWithLogStopsProcessGroup(t *testing.T) {
@@ -103,7 +116,7 @@ func TestRunWithLogStopsProcessGroup(t *testing.T) {
 		},
 		{
 			name:   "job left running",
-			script: "(echo started >&3; sleep 60) > /dev/null 2>&1 &",
+			script: "(sleep 60) > /dev/null 2>&1 & echo started >&3",
 		},
 	}
 	for _, tt := range tests {

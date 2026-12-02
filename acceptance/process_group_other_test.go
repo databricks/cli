@@ -11,3 +11,5 @@ func startScript(cmd *exec.Cmd) error {
 }
 
 func scriptExited(*exec.Cmd) {}
+
+func waitIfInterrupted() {}

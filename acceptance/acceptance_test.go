@@ -2004,13 +2004,13 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	cmd.Cancel = func() error {
 		processErrCh <- fmt.Errorf("Test script killed due to a timeout (%s)", timeout)
 		_ = stopScript()
-		_ = w.Close()
 		return nil
 	}
 
 	start := time.Now()
 	err := startScript(cmd)
 	if err != nil {
+		waitIfInterrupted()
 		return "", err
 	}
 
@@ -2061,6 +2061,7 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	err = <-processErrCh
 	// Return only once nothing the script started is left running.
 	<-waitDone
+	waitIfInterrupted()
 	return skipReason, err
 }
 
