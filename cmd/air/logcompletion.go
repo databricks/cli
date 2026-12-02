@@ -2,17 +2,15 @@ package aircmd
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 )
 
 const (
-	logCompletionContextLines = 8
+	logCompletionContextLines = 16
 	logCompletionRule         = "================================"
 )
 
@@ -30,15 +28,10 @@ const (
 
 var logCompletionSettleTime = 5 * time.Second
 
-var logCompletionFailure = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^ERROR: Script failed with exit code [1-9][0-9]* after [0-9]+s$`)
-})
-
-// logCompletion recognizes the entry script's final summary.
-// Its result describes the selected node's command, not the Jobs run.
+// logCompletion recognizes the entry script's complete success summary.
+// It describes the selected node's command, not the Jobs run.
 type logCompletion struct {
 	step     int
-	success  bool
 	complete bool
 }
 
@@ -92,12 +85,7 @@ func (c *logCompletion) observeLine(line string) {
 		}
 		fallthrough
 	case completionResult:
-		switch {
-		case hasSummaryValue(line, "Completed at "):
-			c.success = true
-			next = completionClosingRule
-		case logCompletionFailure().MatchString(line):
-			c.success = false
+		if hasSummaryValue(line, "Completed at ") {
 			next = completionClosingRule
 		}
 	case completionClosingRule:
@@ -113,8 +101,8 @@ func hasSummaryValue(line, prefix string) bool {
 	return ok && strings.TrimSpace(value) != ""
 }
 
-func (c *logCompletion) result() (success, complete bool) {
-	return c.success, c.complete
+func (c *logCompletion) succeeded() bool {
+	return c.complete
 }
 
 // runLogCompletion waits for every node's successful summary to remain unchanged.
@@ -158,7 +146,7 @@ func (c *runLogCompletion) check(ctx context.Context, attempt int, readTail func
 		for _, line := range lines {
 			summary.observe(line)
 		}
-		if success, complete := summary.result(); !success || !complete {
+		if !summary.succeeded() {
 			c.reset()
 			return false
 		}

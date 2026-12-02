@@ -1,7 +1,7 @@
 
 === follow exits successfully while Jobs is still running
 
->>> [CLI] air logs 123 --follow
+>>> [CLI] air logs 123 --follow --exit-on-success
 ================================
 Execution Summary
 ================================
@@ -10,24 +10,28 @@ User code: 2.0s
 Time in container: 3.0s
 Completed at Tue Dec 1 12:00:00 UTC 2026
 ================================
+The node finished successfully.
+The job run is still finalizing. Run "databricks air get 123" for its final status.
 
 View job run at: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
 
 === a small tail still detects completion
 
->>> [CLI] air logs 123 --follow --tail 1
+>>> [CLI] air logs 123 --follow --exit-on-success --tail 2
+Completed at Tue Dec 1 12:00:00 UTC 2026
 ================================
+The node finished successfully.
+The job run is still finalizing. Run "databricks air get 123" for its final status.
 
 View job run at: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
 
 === JSON exits without reporting a terminal Jobs status
 
->>> [CLI] air logs 123 --follow -o json
+>>> [CLI] air logs 123 --follow --exit-on-success --tail 1 -o json
 {"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"================================"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Execution Summary"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"================================"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Environment setup: 1.0s"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"User code: 2.0s"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Time in container: 3.0s"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Completed at Tue Dec 1 12:00:00 UTC 2026"}
-{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"================================"}
+{"type":"COMPLETED","ts":"[TIMESTAMP]","reason":"ALL_NODES_SUCCEEDED","nodes":1,"attempt":0,"status":"RUNNING"}
+
+=== exit-on-success requires follow
+
+>>> [CLI] air logs 123 --exit-on-success
+Error: --exit-on-success requires --follow

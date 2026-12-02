@@ -435,6 +435,7 @@ type bricklensStreamer struct {
 	firstLogSeen   bool
 	seen           *seenSet
 	completion     logCompletion
+	completionSeen bool
 	attempt        int
 	// previousState is the last display state reported to onStatusChange.
 	previousState string
@@ -574,6 +575,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 			if st.attempt != attempt {
 				st.attempt = attempt
 				st.completion = logCompletion{}
+				st.completionSeen = false
 				st.req.completion.reset()
 			}
 		}
@@ -588,9 +590,6 @@ func (st *bricklensStreamer) run() (bool, error) {
 		var err error
 		if firstIteration && (terminal || st.req.boundInitialLogs) {
 			err = st.drainTail(toSec, !terminal)
-			if st.firstLogSeen {
-				emitted = 1
-			}
 			if err == nil && !terminal {
 				// Baseline omitted history without suppressing newer records.
 				_, err = st.drainPages(toSec, true)
@@ -627,11 +626,13 @@ func (st *bricklensStreamer) run() (bool, error) {
 		}
 		if st.req.completion != nil {
 			st.req.completion.nodes = st.status.nodeCount
-			success, complete := st.completion.result()
-			if !success || !complete || !st.status.canCompleteFromLogs() {
+			if !st.completionSeen || !st.status.canCompleteFromLogs() {
 				st.req.completion.reset()
-			} else if st.req.completion.check(st.ctx, st.attempt, st.readCompletionTail) && st.req.completionIsCurrent(st.ctx, st.w, st.attempt) {
-				return true, nil
+			} else if st.req.completion.check(st.ctx, st.attempt, st.readCompletionTail) {
+				if latest, ok := st.req.completionIsCurrent(st.ctx, st.w, st.attempt); ok {
+					st.req.reportLogCompletion(st.ctx, st.out, latest, st.attempt)
+					return true, nil
+				}
 			}
 		}
 		if !st.firstLogSeen {
@@ -723,7 +724,7 @@ func (st *bricklensStreamer) drainTail(toSec int64, remember bool) error {
 	// collected is newest first; print oldest -> newest.
 	for i, c := range slices.Backward(collected) {
 		if st.req.completion != nil {
-			st.completion.observe(c.Body)
+			st.observeCompletion(c.Body)
 		}
 		if i < st.req.tailTarget() {
 			st.emit(c.Body)
@@ -837,7 +838,7 @@ func (st *bricklensStreamer) drainPages(toSec int64, suppressInitialHistory bool
 			}
 			if !suppressInitialHistory || (nano != 0 && nano > initialTailNano) {
 				if st.req.completion != nil {
-					st.completion.observe(rec.Body)
+					st.observeCompletion(rec.Body)
 				}
 				st.emit(rec.Body)
 				emitted++
@@ -916,6 +917,14 @@ func (st *bricklensStreamer) emit(body string) {
 	}
 	st.firstLogSeen = true
 	emitLogLine(st.out, st.req, body)
+}
+
+// Once a summary has appeared, tail probes can recover from older records indexed later.
+func (st *bricklensStreamer) observeCompletion(body string) {
+	st.completion.observe(body)
+	if st.completion.succeeded() {
+		st.completionSeen = true
+	}
 }
 
 // displayState is the result state, else the lifecycle state, else "UNKNOWN".

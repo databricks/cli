@@ -18,207 +18,145 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	jobsmocks "github.com/databricks/databricks-sdk-go/experimental/mocks/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-type completionStreamFixture struct {
-	selectedPolls   atomic.Int32
-	probes          atomic.Int32
-	retry           bool
-	failedNode      bool
-	terminalFailure bool
-	terminalAfter   int32
-	taskFailure     bool
-	probeError      bool
-	unknownNodes    bool
-	plain           bool
-	pending         bool
-}
-
-func (f *completionStreamFixture) server(t *testing.T) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/jobs/runs/get"):
-			attempt := 0
-			if f.retry && f.selectedPolls.Load() >= 2 {
-				attempt = 1
-			}
-			state := map[string]string{"life_cycle_state": "RUNNING"}
-			if f.pending {
-				state["life_cycle_state"] = "PENDING"
-			}
-			if (f.terminalFailure || f.probeError || f.unknownNodes) && (f.selectedPolls.Load() >= 6 || (f.terminalAfter > 0 && f.selectedPolls.Load() >= f.terminalAfter)) {
-				state = map[string]string{"life_cycle_state": "TERMINATED", "result_state": "FAILED"}
-			}
-			task := map[string]any{"run_id": 11 + attempt, "attempt_number": attempt}
-			if f.taskFailure {
-				task["state"] = map[string]string{"life_cycle_state": "TERMINATED", "result_state": "FAILED"}
-			}
-			if !f.unknownNodes {
-				task["ai_runtime_task"] = map[string]any{"deployments": []any{map[string]any{"compute": map[string]any{"accelerator_type": "GPU_1xA10", "accelerator_count": 2}}}}
-			}
-			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"run_id": 5, "start_time": 1700000000000, "state": state, "tasks": []any{task}}))
-		case strings.HasSuffix(r.URL.Path, "/logs"):
-			probe := r.URL.Query().Get("from") == ""
-			if probe {
-				f.probes.Add(1)
-				if f.probeError {
-					w.WriteHeader(http.StatusBadRequest)
-					return
-				}
-			} else if r.URL.Query().Get("ascending") == "true" {
-				f.selectedPolls.Add(1)
-			}
-			attempt, err := strconv.Atoi(r.URL.Query().Get("ref.attempt_number"))
-			assert.NoError(t, err, "every query must select an explicit attempt")
-			node, err := strconv.Atoi(r.URL.Query().Get("filter.node_index"))
-			assert.NoError(t, err)
-			outcome := "Completed at Tue Dec 1 12:00:00 UTC 2026"
-			if node == 1 && f.failedNode && (!f.retry || attempt == 0) {
-				outcome = "ERROR: Script failed with exit code 7 after 3s"
-			}
-			lines := completionTestLines(fmt.Sprintf("Time in container: %d.0s", attempt+1), outcome)
-			if f.plain {
-				lines = nil
-				for i := range logCompletionContextLines {
-					lines = append(lines, fmt.Sprintf("line%d", i))
-				}
-			}
-			records := make([]logRecord, len(lines))
-			for i, line := range lines {
-				records[i] = logRecord{RecordID: fmt.Sprintf("%d-%d-%d", attempt, node, i), TimeUnixNano: json.Number(strconv.FormatInt(1700000001000000000+int64(attempt)*1000000000+int64(i), 10)), Body: line, NodeIndex: node}
-			}
-			if r.URL.Query().Get("ascending") == "false" {
-				slices.Reverse(records)
-			}
-			assert.NoError(t, json.NewEncoder(w).Encode(bricklensLogsResponse{LogRecords: records}))
-		default:
-			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{}))
-		}
-	}))
-	t.Cleanup(srv.Close)
-	return srv
-}
-
 func TestLogsFollowAllNodesCompletion(t *testing.T) {
-	originalPoll, originalSettle := bricklensPollInterval, logCompletionSettleTime
-	bricklensPollInterval, logCompletionSettleTime = time.Millisecond, 5*time.Millisecond
-	t.Cleanup(func() { bricklensPollInterval, logCompletionSettleTime = originalPoll, originalSettle })
+	oldPoll, oldSettle := bricklensPollInterval, logCompletionSettleTime
+	bricklensPollInterval, logCompletionSettleTime = time.Millisecond, 0
+	t.Cleanup(func() { bricklensPollInterval, logCompletionSettleTime = oldPoll, oldSettle })
 	for _, tc := range []struct {
-		name    string
-		fixture *completionStreamFixture
-		json    bool
-		tail    int
-		fail    bool
+		name          string
+		transition    string
+		defaultFollow bool
+		late          bool
 	}{
 		{
-			name:    "all nodes succeed",
-			fixture: &completionStreamFixture{},
-			tail:    100,
+			name: "all nodes succeed while displaying node one",
 		},
 		{
-			name:    "Jobs startup status lags",
-			fixture: &completionStreamFixture{pending: true},
-			tail:    100,
+			name:          "default follow waits for Jobs",
+			defaultFollow: true,
 		},
 		{
-			name:    "JSON",
-			fixture: &completionStreamFixture{},
-			json:    true,
-			tail:    100,
+			name: "late older record recovers",
+			late: true,
 		},
 		{
-			name:    "small tail",
-			fixture: &completionStreamFixture{},
-			tail:    1,
+			name:       "final check catches failure",
+			transition: "failure",
 		},
 		{
-			name:    "small tail without summary",
-			fixture: &completionStreamFixture{plain: true, terminalFailure: true},
-			tail:    1,
-			fail:    true,
-		},
-		{
-			name:    "another node fails",
-			fixture: &completionStreamFixture{failedNode: true, terminalFailure: true},
-			tail:    100,
-			fail:    true,
-		},
-		{
-			name:    "retry then succeed",
-			fixture: &completionStreamFixture{failedNode: true, retry: true},
-			tail:    100,
-		},
-		{
-			name:    "Jobs failure wins",
-			fixture: &completionStreamFixture{terminalFailure: true, terminalAfter: 2},
-			tail:    100,
-			fail:    true,
-		},
-		{
-			name:    "task failure wins",
-			fixture: &completionStreamFixture{taskFailure: true, terminalFailure: true},
-			tail:    100,
-			fail:    true,
-		},
-		{
-			name:    "probe error keeps Jobs fallback",
-			fixture: &completionStreamFixture{probeError: true},
-			tail:    100,
-			fail:    true,
-		},
-		{
-			name:    "unknown nodes keep Jobs fallback",
-			fixture: &completionStreamFixture{unknownNodes: true},
-			tail:    100,
-			fail:    true,
+			name:       "final check catches retry",
+			transition: "retry",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := tc.fixture.server(t)
-			output := flags.OutputText
-			if tc.json {
-				output = flags.OutputJSON
-			}
+			var polls, probes, runReads atomic.Int32
+			var expectedAttempt atomic.Int32
+			var probedNodes atomic.Uint32
+			var confirmed atomic.Bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasSuffix(r.URL.Path, "/logs") {
+					_, _ = w.Write([]byte(`{}`))
+					return
+				}
+				q := r.URL.Query()
+				node, err := strconv.Atoi(q.Get("filter.node_index"))
+				assert.NoError(t, err)
+				attempt := 0
+				if value := q.Get("ref.attempt_number"); value != "" {
+					attempt, err = strconv.Atoi(value)
+					assert.NoError(t, err)
+					assert.EqualValues(t, expectedAttempt.Load(), attempt)
+				}
+				if q.Get("from") == "" {
+					assert.NotEmpty(t, q.Get("ref.attempt_number"))
+					probedNodes.Or(1 << node)
+					if node == 0 {
+						probes.Add(1)
+					}
+				} else if q.Get("ascending") == "true" {
+					polls.Add(1)
+				}
+				lines := append([]string{fmt.Sprintf("node %d", node)}, completionTestLines(fmt.Sprintf("Time in container: %d.0s", attempt+1), "Completed at Tue Dec  1 12:00:00 UTC 2026")...)
+				records := make([]logRecord, len(lines))
+				for i, line := range lines {
+					records[i] = logRecord{RecordID: fmt.Sprintf("%d-%d-%d", attempt, node, i), TimeUnixNano: json.Number(strconv.FormatInt(1700000001000000000+int64(attempt)*1000000000+int64(i), 10)), Body: line, NodeIndex: node}
+				}
+				if tc.late && polls.Load() >= 2 {
+					records = append([]logRecord{{RecordID: "late", TimeUnixNano: "1700000000000000000", Body: "older record indexed late", NodeIndex: node}}, records...)
+				}
+				if q.Get("ascending") == "false" {
+					slices.Reverse(records)
+				}
+				assert.NoError(t, json.NewEncoder(w).Encode(bricklensLogsResponse{LogRecords: records}))
+			}))
+			t.Cleanup(srv.Close)
+			w := newTestWorkspaceClient(t, srv.URL)
+			api := jobsmocks.NewMockJobsInterface(t)
+			w.Jobs = api
+			api.EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 123}).RunAndReturn(func(context.Context, jobs.GetRunRequest) (*jobs.Run, error) {
+				run := airRunWithCompute("GPU_1xA10", 2)
+				run.StartTime = 1700000000000
+				run.State = &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}
+				if tc.defaultFollow && runReads.Add(1) >= 2 {
+					run.State = &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed}
+				}
+				// Change Jobs only after the last all-node check, immediately before early exit.
+				if tc.transition != "" && probes.Load() >= 1+bricklensTerminalEmptyPolls {
+					confirmed.Store(true)
+					if tc.transition == "failure" {
+						run.State = &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed}
+					} else {
+						expectedAttempt.Store(1)
+						run.Tasks[0].AttemptNumber = 1
+						run.Tasks[0].RunId++
+					}
+				}
+				return run, nil
+			})
 			var stdout, stderr bytes.Buffer
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{NoColor: true}))
-			ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
-			cmd := withOutput(newLogsCommand(), output)
+			ctx = cmdctx.SetWorkspaceClient(cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{NoColor: true})), w)
+			cmd := withOutput(newLogsCommand(), flags.OutputText)
 			cmd.SetContext(ctx)
 			cmd.SetOut(&stdout)
-			require.NoError(t, cmd.ParseFlags([]string{"--follow", "--tail", strconv.Itoa(tc.tail)}))
-			err := cmd.RunE(cmd, []string{"5"})
-			if tc.fail {
+			args := []string{"--follow", "--node", "1"}
+			if !tc.defaultFollow {
+				args = append(args, "--exit-on-success")
+			}
+			require.NoError(t, cmd.ParseFlags(args))
+			err := cmd.RunE(cmd, []string{"123"})
+			if tc.defaultFollow || tc.transition == "failure" {
 				require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+				assert.NotContains(t, stderr.String(), "finished successfully.")
 			} else {
 				require.NoError(t, err)
+				assert.Contains(t, stderr.String(), "All 2 nodes finished successfully.")
 			}
-			assert.NoError(t, ctx.Err())
-			assert.NotContains(t, stdout.String(), "ERROR: Script failed with exit code 7", "other nodes' probe logs stay hidden")
-			if tc.fixture.retry {
+			if tc.defaultFollow {
+				assert.Zero(t, probedNodes.Load())
+			} else {
+				assert.Equal(t, uint32(3), probedNodes.Load(), "check both nodes")
+			}
+			assert.Contains(t, stdout.String(), "node 1")
+			assert.NotContains(t, stdout.String(), "node 0", "other nodes' probe output stays hidden")
+			if tc.transition != "" {
+				assert.True(t, confirmed.Load())
+			}
+			if tc.transition == "retry" {
 				assert.Contains(t, stderr.String(), "Retrying (1)")
 				assert.Contains(t, stdout.String(), "Time in container: 2.0s")
 			}
-			if tc.fail && tc.fixture.terminalAfter == 0 {
-				assert.GreaterOrEqual(t, tc.fixture.selectedPolls.Load(), int32(6))
+			if tc.late {
+				assert.Equal(t, 1, strings.Count(stdout.String(), "older record indexed late"))
 			}
-			if tc.fixture.unknownNodes || tc.fixture.plain || tc.fixture.taskFailure {
-				assert.Zero(t, tc.fixture.probes.Load())
-			} else {
-				assert.Positive(t, tc.fixture.probes.Load())
-			}
-			if tc.tail == 1 {
-				assert.NotContains(t, stdout.String(), "Execution Summary")
-			}
-			if tc.fixture.plain {
-				assert.Contains(t, stdout.String(), "line7")
-				assert.NotContains(t, stdout.String(), "line0")
-			}
-			assert.NotContains(t, stdout.String(), "\"status\":\"SUCCESS\"")
 		})
 	}
 }

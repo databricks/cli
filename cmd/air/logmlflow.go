@@ -254,13 +254,18 @@ func followMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io
 		}
 		if req.completion != nil {
 			req.completion.nodes = status.nodeCount
-			success, complete := selected.result()
-			if !completePass || !success || !complete || !status.canCompleteFromLogs() {
+			if !completePass || !selected.succeeded() || !status.canCompleteFromLogs() {
 				req.completion.reset()
-			} else if req.completion.check(ctx, pollReq.attempt, func(ctx context.Context, node, attempt int) ([]string, error) {
-				return readMLflowCompletionTail(ctx, w, req, node, attempt)
-			}) && req.completionIsCurrent(ctx, w, pollReq.attempt) {
-				return true, nil
+			} else {
+				logRoot := path.Dir(logDir)
+				if req.completion.check(ctx, pollReq.attempt, func(ctx context.Context, node, _ int) ([]string, error) {
+					return readMLflowCompletionTail(ctx, w, mlflowRunID, path.Join(logRoot, fmt.Sprintf("node_%d", node)))
+				}) {
+					if latest, ok := req.completionIsCurrent(ctx, w, pollReq.attempt); ok {
+						req.reportLogCompletion(ctx, out, latest, pollReq.attempt)
+						return true, nil
+					}
+				}
 			}
 		}
 		if err := sleepOrCancel(ctx, retryCheckInterval); err != nil {
@@ -280,12 +285,7 @@ func followMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io
 }
 
 // readMLflowCompletionTail requires complete, adjacent chunks so read failures cannot look like EOF.
-func readMLflowCompletionTail(ctx context.Context, w *databricks.WorkspaceClient, req logRequest, node, attempt int) ([]string, error) {
-	req.node, req.attempt = node, attempt
-	mlflowRunID, logDir, err := resolveMLflowLogPath(ctx, w, req)
-	if err != nil || mlflowRunID == "" || logDir == "" {
-		return nil, err
-	}
+func readMLflowCompletionTail(ctx context.Context, w *databricks.WorkspaceClient, mlflowRunID, logDir string) ([]string, error) {
 	chunks, err := listLogChunks(ctx, w, mlflowRunID, logDir)
 	if err != nil {
 		return nil, err
