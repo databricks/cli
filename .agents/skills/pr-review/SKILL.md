@@ -196,9 +196,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      cloud, which acceptance tests ran, passed or were skipped; use it when
      the deco run itself is not readable. In it, flaky means fail-then-pass
      on rerun and RECOVERED means the test is listed in `known_failures.txt`
-     on the `ciconfig` branch. On a flake-fix PR, read that file (and its
-     commit history) before treating a flaky mark on the changed tests as
-     evidence the fix did not work; the entry often names a different error.
+     on the `ciconfig` branch and passed. On a flake-fix PR, read that file
+     (and its commit history) before treating a flaky mark on the changed
+     tests as evidence the fix did not work; the entry often names a
+     different error.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
