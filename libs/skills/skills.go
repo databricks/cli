@@ -59,10 +59,11 @@ type FileSizer interface {
 
 // Catalog is the set of skills a source serves.
 type Catalog struct {
-	// Skills are sorted by name. A skill whose name is not in the Agent Skills
-	// name format (see IsSkillName) is left out, so every name here is safe to
-	// print in a command. A Source must meet this. Install also skips reserved
-	// Windows device names and non-portable paths; the catalog checks neither yet.
+	// Skills are sorted by name. A skill whose name SkillNameProblem rejects is
+	// left out: the installer rejects the same names, so the list shows only
+	// names it can install. It also means every name here is safe to print in a
+	// command. A Source must meet this. Install also skips non-portable paths;
+	// the catalog does not check them yet.
 	Skills []Skill
 
 	// Version is the release version: the release tag without its leading "v"
@@ -108,9 +109,14 @@ type Source interface {
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
 }
 
-// InvalidSkillNameError is the error for a requested skill name outside the
-// Agent Skills name format. The catalog leaves such a name out, so "skills list"
-// never shows it and the plain unknown-skill error would send the user there.
-func InvalidSkillNameError(name string) error {
-	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
+// UnknownSkillError is the error for a skill name the catalog does not list.
+// For a name SkillNameProblem rejects it says why the catalog leaves the name
+// out, since "skills list" never shows it. Either way it points at "skills list",
+// because a mistyped name is the common cause.
+func UnknownSkillError(name string) error {
+	const hint = `run "databricks skills list" to see the available skills`
+	if problem := SkillNameProblem(name); problem != "" {
+		return fmt.Errorf("%w %q: %s, so the catalog leaves it out; %s", ErrUnknownSkill, name, problem, hint)
+	}
+	return fmt.Errorf("%w %q: %s", ErrUnknownSkill, name, hint)
 }
