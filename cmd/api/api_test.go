@@ -373,6 +373,21 @@ func TestAppendQuery(t *testing.T) {
 			query: "b=2",
 			want:  "/x?a=1&b=2",
 		},
+		{
+			path:  "/x?a=why?",
+			query: "b=2",
+			want:  "/x?a=why?&b=2",
+		},
+		{
+			path:  "/x?a=1#frag",
+			query: "b=2",
+			want:  "/x?a=1&b=2#frag",
+		},
+		{
+			path:  "/x#frag?c",
+			query: "b=2",
+			want:  "/x?b=2#frag?c",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
@@ -388,41 +403,83 @@ func TestAppendQuery(t *testing.T) {
 func TestRenderResponse(t *testing.T) {
 	t.Run("empty body renders null", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, renderResponse(ctx, out, "application/json", nil))
+		require.NoError(t, renderResponse(ctx, out, flags.OutputText, "application/json", nil))
 		assert.Equal(t, "null\n", out.String())
 	})
 
 	t.Run("large integer preserved and indented", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, renderResponse(ctx, out, "application/json", []byte(`{"job_id":18000000000000000123}`+"\n")))
+		require.NoError(t, renderResponse(ctx, out, flags.OutputText, "application/json", []byte(`{"job_id":18000000000000000123}`+"\n")))
 		assert.Equal(t, "{\n  \"job_id\": 18000000000000000123\n}\n", out.String())
 	})
 
 	t.Run("JSON body with a text Content-Type is still rendered as JSON", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, renderResponse(ctx, out, "text/plain; charset=utf-8", []byte(`{"a":1}`)))
+		require.NoError(t, renderResponse(ctx, out, flags.OutputText, "text/plain; charset=utf-8", []byte(`{"a":1}`)))
 		assert.Equal(t, "{\n  \"a\": 1\n}\n", out.String())
 	})
 
 	t.Run("text body with a text Content-Type is printed as is", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		require.NoError(t, renderResponse(ctx, out, "text/csv; charset=utf-8", []byte("a,b\n1,2\n")))
+		require.NoError(t, renderResponse(ctx, out, flags.OutputText, "text/csv; charset=utf-8", []byte("a,b\n1,2\n")))
 		assert.Equal(t, "a,b\n1,2\n", out.String())
 	})
 
 	for _, contentType := range []string{"", "application/json", "application/problem+json", "not a media type;;"} {
 		t.Run("text body with Content-Type "+contentType+" is an error", func(t *testing.T) {
 			ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-			err := renderResponse(ctx, out, contentType, []byte("a,b"))
+			err := renderResponse(ctx, out, flags.OutputText, contentType, []byte("a,b"))
 			assert.ErrorContains(t, err, "failed to unmarshal response body")
 			assert.Empty(t, out.String())
 		})
 	}
 
-	t.Run("HTML body is the SDK's HTML error", func(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		contentType string
+		body        string
+	}{
+		{
+			name:        "HTML body with an HTML Content-Type",
+			contentType: "text/html; charset=utf-8",
+			body:        "\r\n<!DOCTYPE html><html></html>",
+		},
+		{
+			name:        "HTML-looking body with no Content-Type",
+			contentType: "",
+			body:        "\n<html></html>",
+		},
+		{
+			name:        "non-HTML body with an HTML Content-Type",
+			contentType: "text/html",
+			body:        "Sign in",
+		},
+	} {
+		t.Run(tc.name+" is the SDK's HTML error", func(t *testing.T) {
+			ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+			err := renderResponse(ctx, out, flags.OutputText, tc.contentType, []byte(tc.body))
+			assert.ErrorIs(t, err, httpclient.ErrHTMLContent)
+			assert.Empty(t, out.String())
+		})
+	}
+
+	t.Run("XML body is printed as is", func(t *testing.T) {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
-		err := renderResponse(ctx, out, "text/html", []byte("<html></html>"))
-		assert.ErrorIs(t, err, httpclient.ErrHTMLContent)
+		require.NoError(t, renderResponse(ctx, out, flags.OutputText, "application/xml", []byte("<project/>")))
+		assert.Equal(t, "<project/>", out.String())
+	})
+
+	t.Run("empty text body prints nothing", func(t *testing.T) {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		require.NoError(t, renderResponse(ctx, out, flags.OutputText, "text/csv", nil))
+		assert.Empty(t, out.String())
+	})
+
+	t.Run("text body with --output json is an error", func(t *testing.T) {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		err := renderResponse(ctx, out, flags.OutputJSON, "text/csv", []byte("a,b"))
+		assert.EqualError(t, err, "the response is text/csv, not JSON; run without --output json to print it")
+		assert.Empty(t, out.String())
 	})
 }
 

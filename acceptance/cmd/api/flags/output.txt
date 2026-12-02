@@ -14,7 +14,7 @@ Usage:
 Flags:
       --account[=true|false]   Treat this call as account-scoped (skip the workspace routing identifier). Mutually exclusive with --workspace-id.
   -h, --help[=true|false]      help for get
-      --json JSON              either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --json JSON              either inline JSON string, @path/to/file.json or @- (stdin) with the request; for GET, HEAD and DELETE its fields are sent as query parameters (default JSON (0 bytes))
       --workspace-id string    Override the workspace routing identifier on this call. Mutually exclusive with --account.
 
 Global Flags:
@@ -68,7 +68,7 @@ Usage:
 Flags:
       --account[=true|false]   Treat this call as account-scoped (skip the workspace routing identifier). Mutually exclusive with --workspace-id.
   -h, --help[=true|false]      help for get
-      --json JSON              either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --json JSON              either inline JSON string, @path/to/file.json or @- (stdin) with the request; for GET, HEAD and DELETE its fields are sent as query parameters (default JSON (0 bytes))
       --workspace-id string    Override the workspace routing identifier on this call. Mutually exclusive with --account.
 
 Global Flags:

@@ -17,6 +17,11 @@ import (
 type JsonFlag struct {
 	raw    []byte
 	source string
+
+	// "@-" defers reading stdin to the first use of the value, so flag
+	// parsing for --help and shell completion does not wait for EOF.
+	pendingStdin bool
+	stdinErr     error
 }
 
 func (j *JsonFlag) String() string {
@@ -38,12 +43,9 @@ func (j *JsonFlag) Set(v string) error {
 	// "@-" reads standard input, as in curl. A file named "-" is still
 	// reachable as "@./-".
 	if filePath == "-" {
-		buf, err := io.ReadAll(os.Stdin)
+		j.raw = nil
 		j.source = "(stdin)"
-		if err != nil {
-			return fmt.Errorf("read stdin: %w", err)
-		}
-		j.raw = buf
+		j.pendingStdin = true
 		return nil
 	}
 	buf, err := os.ReadFile(filePath)
@@ -55,7 +57,24 @@ func (j *JsonFlag) Set(v string) error {
 	return nil
 }
 
+// readStdin reads the value of "@-" once and returns the read error, if any.
+func (j *JsonFlag) readStdin() error {
+	if j.pendingStdin {
+		j.pendingStdin = false
+		buf, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			j.stdinErr = fmt.Errorf("read stdin: %w", err)
+		} else {
+			j.raw = buf
+		}
+	}
+	return j.stdinErr
+}
+
 func (j *JsonFlag) Unmarshal(v any) diag.Diagnostics {
+	if err := j.readStdin(); err != nil {
+		return diag.FromErr(err)
+	}
 	if j.raw == nil {
 		return nil
 	}
@@ -131,9 +150,11 @@ func (j *JsonFlag) Type() string {
 }
 
 // Raw returns the raw JSON bytes the flag was set to (or nil when the flag
-// was not provided). Exposed so command overrides can do shape-level
+// was not provided, or "@-" failed to read stdin: Validate and Unmarshal
+// report that error). Exposed so command overrides can do shape-level
 // validation before the generated Unmarshal call.
 func (j *JsonFlag) Raw() []byte {
+	_ = j.readStdin()
 	return j.raw
 }
 
@@ -142,6 +163,9 @@ func (j *JsonFlag) Raw() []byte {
 // decoding it into a value. Callers that send the raw bytes verbatim use this
 // to keep client-side validation. Returns nil when the flag was not set.
 func (j *JsonFlag) Validate() error {
+	if err := j.readStdin(); err != nil {
+		return err
+	}
 	if j.raw == nil {
 		return nil
 	}
@@ -163,7 +187,7 @@ func (j *JsonFlag) Validate() error {
 // same inner-body --json shape exists across siblings like create-branch,
 // create-database, create-endpoint, and create-project.
 func (j *JsonFlag) RejectWrappedJSON(outerKey, example string) error {
-	if len(j.raw) == 0 {
+	if len(j.Raw()) == 0 {
 		return nil
 	}
 	var top map[string]json.RawMessage

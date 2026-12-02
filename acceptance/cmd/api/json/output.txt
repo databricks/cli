@@ -53,10 +53,10 @@ Error: error decoding JSON at (inline):1:8: invalid character ',' looking for be
 }
 
 === --json @file on a GET with an object field is rejected: a query parameter cannot hold it
-Error: --json field "nested" for a GET request is an object; its fields are sent as query parameters, which can only be strings, numbers or booleans
+Error: --json field "nested" for a GET request is an object, but query parameters can only be strings, numbers or booleans; put its fields in the path's query string instead
 
 === --json on a GET with an array field is rejected
-Error: --json field "tags" for a GET request is an array; its fields are sent as query parameters, which can only be strings, numbers or booleans
+Error: --json field "tags" for a GET request is an array, but query parameters can only be strings, numbers or booleans; put it in the path's query string instead (for example ?tags=a&tags=b)
 
 === --json @- reads the body from stdin
 

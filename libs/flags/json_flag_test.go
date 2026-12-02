@@ -131,21 +131,42 @@ const jsonData = `
 func TestJsonFlagStdin(t *testing.T) {
 	r, w, err := os.Pipe()
 	require.NoError(t, err)
+	orig := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = orig })
+
+	// Set returns before stdin is written to or closed: reading is deferred
+	// to the first use, so --help and completion don't wait for EOF.
+	var body JsonFlag
+	require.NoError(t, body.Set("@-"))
+
 	_, err = w.WriteString(`{"foo": "bar"}`)
 	require.NoError(t, err)
 	require.NoError(t, w.Close())
+
+	var request any
+	diags := body.Unmarshal(&request)
+	assert.NoError(t, diags.Error())
+	assert.Equal(t, map[string]any{"foo": "bar"}, request)
+	assert.Equal(t, []byte(`{"foo": "bar"}`), body.Raw())
+	assert.NoError(t, body.Validate())
+}
+
+func TestJsonFlagStdinReadError(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	require.NoError(t, r.Close())
 	orig := os.Stdin
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = orig })
 
 	var body JsonFlag
 	require.NoError(t, body.Set("@-"))
-
+	assert.ErrorContains(t, body.Validate(), "read stdin")
+	assert.Nil(t, body.Raw())
 	var request any
-	diags := body.Unmarshal(&request)
-	assert.NoError(t, diags.Error())
-	assert.Equal(t, map[string]any{"foo": "bar"}, request)
-	assert.Equal(t, "(stdin)", body.source)
+	assert.ErrorContains(t, body.Unmarshal(&request).Error(), "read stdin")
 }
 
 func TestJsonUnmarshalForRequest(t *testing.T) {

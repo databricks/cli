@@ -14,6 +14,11 @@ Response.Body = "a,b\n1,2\n"
 Response.Headers = { "Content-Type" = ["text/csv"] }
 
 [[Server]]
+Pattern = "GET /api/2.0/test/xml"
+Response.Body = '<project><name>a</name></project>'
+Response.Headers = { "Content-Type" = ["application/xml"] }
+
+[[Server]]
 Pattern = "GET /api/2.0/test/event-stream"
 Response.Body = "data: {\"n\": 1}\n\ndata: {\"n\": 2}\n\n"
 Response.Headers = { "Content-Type" = ["text/event-stream"] }

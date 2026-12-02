@@ -135,9 +135,9 @@ func makeCommand(method string) *cobra.Command {
 			}
 
 			// The SDK sends Accept: application/json for a struct target and,
-			// with a Contents field, hands over the body unread, so the
-			// response is rendered by renderResponse rather than rejected by
-			// the SDK's JSON decoding when it is text.
+			// with a Contents field, hands over the body (already buffered)
+			// without decoding it, so renderResponse decides how to print a
+			// text body instead of the SDK rejecting it as invalid JSON.
 			var response rawResponse
 			// A nil []byte must reach the SDK as a nil interface, or it would
 			// be treated as an (empty) body.
@@ -149,19 +149,16 @@ func makeCommand(method string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var body []byte
-			if response.Contents != nil {
-				defer response.Contents.Close()
-				body, err = io.ReadAll(response.Contents)
-				if err != nil {
-					return fmt.Errorf("failed to read response body: %w", err)
-				}
+			defer response.Contents.Close()
+			body, err := io.ReadAll(response.Contents)
+			if err != nil {
+				return fmt.Errorf("failed to read response body: %w", err)
 			}
-			return renderResponse(cmd.Context(), cmd.OutOrStdout(), response.ContentType, body)
+			return renderResponse(cmd.Context(), cmd.OutOrStdout(), root.OutputType(cmd), response.ContentType, body)
 		},
 	}
 
-	command.Flags().Var(&payload, "json", `either inline JSON string or @path/to/file.json with request body`)
+	command.Flags().Var(&payload, "json", `either inline JSON string, @path/to/file.json or @- (stdin) with the request; for GET, HEAD and DELETE its fields are sent as query parameters`)
 	command.Flags().BoolVar(&forceAccount, "account", false,
 		"Treat this call as account-scoped (skip the workspace routing identifier). Mutually exclusive with --workspace-id.")
 	command.Flags().StringVar(&workspaceIDFlag, "workspace-id", "",
@@ -185,14 +182,14 @@ type rawResponse struct {
 // fields of a --json object as query parameters, appended to any query string
 // the path already has.
 func buildRequest(method, path string, payload *flags.JsonFlag) (string, []byte, error) {
-	raw := payload.Raw()
-	if raw == nil {
-		return path, nil, nil
-	}
 	// Reject malformed input client-side with a positioned error (and the @file
 	// source), matching the decoding path this replaced.
 	if err := payload.Validate(); err != nil {
 		return "", nil, err
+	}
+	raw := payload.Raw()
+	if raw == nil {
+		return path, nil, nil
 	}
 	switch method {
 	case http.MethodGet, http.MethodDelete, http.MethodHead:
@@ -238,9 +235,9 @@ func encodeQuery(method string, raw []byte) (string, error) {
 		case string, bool, json.Number:
 			parts = append(parts, queryEscape(key)+"="+queryEscape(fmt.Sprint(v)))
 		case []any:
-			return "", fmt.Errorf("--json field %q for a %s request is an array; its fields are sent as query parameters, which can only be strings, numbers or booleans", key, method)
+			return "", fmt.Errorf("--json field %q for a %s request is an array, but query parameters can only be strings, numbers or booleans; put it in the path's query string instead (for example ?%s=a&%s=b)", key, method, key, key)
 		default:
-			return "", fmt.Errorf("--json field %q for a %s request is an object; its fields are sent as query parameters, which can only be strings, numbers or booleans", key, method)
+			return "", fmt.Errorf("--json field %q for a %s request is an object, but query parameters can only be strings, numbers or booleans; put its fields in the path's query string instead", key, method)
 		}
 	}
 	return strings.Join(parts, "&"), nil
@@ -250,27 +247,39 @@ func queryEscape(s string) string {
 	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }
 
-// appendQuery adds query to the query string path may already have.
+// appendQuery adds query to the query string path may already have, before
+// a fragment if there is one.
 func appendQuery(path, query string) string {
 	if query == "" {
 		return path
 	}
-	if !strings.Contains(path, "?") {
-		return path + "?" + query
+	rest, fragment, hasFragment := strings.Cut(path, "#")
+	base, existing, hasQuery := strings.Cut(rest, "?")
+	switch {
+	case !hasQuery:
+		rest = base + "?" + query
+	case existing == "" || strings.HasSuffix(existing, "&"):
+		rest += query
+	default:
+		rest += "&" + query
 	}
-	if strings.HasSuffix(path, "?") || strings.HasSuffix(path, "&") {
-		return path + query
+	if hasFragment {
+		return rest + "#" + fragment
 	}
-	return path + "&" + query
+	return rest
 }
 
 // renderResponse writes the API response. A JSON body is re-indented with its
 // bytes otherwise preserved (integer literals beyond float64 precision and
 // object key order included). A body that is not JSON is an error when the
-// response says it is JSON (or says nothing), and is written as is otherwise
-// (CSV, an event stream, plain text).
-func renderResponse(ctx context.Context, w io.Writer, contentType string, body []byte) error {
+// response says it is JSON (or says nothing) or HTML, and is written as is
+// otherwise (CSV, XML, an event stream, plain text), except with --output json.
+func renderResponse(ctx context.Context, w io.Writer, outputFormat flags.Output, contentType string, body []byte) error {
 	if len(body) == 0 {
+		if !isJSONContentType(contentType) && !isHTMLContentType(contentType) {
+			// An empty text body (an empty CSV export) stays empty.
+			return nil
+		}
 		// Empty body (204, HEAD, or an empty 200). Render `null`, as the
 		// decode-into-any path did.
 		return cmdio.Render(ctx, nil)
@@ -282,12 +291,19 @@ func renderResponse(ctx context.Context, w io.Writer, contentType string, body [
 	if err == nil {
 		return cmdio.RenderJSONBytes(ctx, value)
 	}
-	// The SDK's checks for a body that should have been JSON.
-	if bytes.HasPrefix(body, []byte("<")) {
+	// A sign-in page from a proxy or an expired session, detected as the SDK
+	// does when the body was meant to be JSON.
+	if isHTMLContentType(contentType) {
 		return httpclient.ErrHTMLContent
 	}
 	if isJSONContentType(contentType) {
+		if bytes.HasPrefix(bytes.TrimSpace(body), []byte("<")) {
+			return httpclient.ErrHTMLContent
+		}
 		return fmt.Errorf("failed to unmarshal response body: %w", err)
+	}
+	if outputFormat == flags.OutputJSON {
+		return fmt.Errorf("the response is %s, not JSON; run without --output json to print it", contentType)
 	}
 	_, err = w.Write(body)
 	return err
@@ -305,6 +321,11 @@ func isJSONContentType(contentType string) bool {
 		return true
 	}
 	return mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
+}
+
+func isHTMLContentType(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	return err == nil && mediaType == "text/html"
 }
 
 // normalizeWorkspaceID strips the CLI-only WorkspaceIDNone sentinel so the
