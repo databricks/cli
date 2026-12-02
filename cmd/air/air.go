@@ -58,7 +58,7 @@ see your active runs with "databricks air list".`
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
 	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand())
-	addToGroup(cmd, packageGroupID, newConvertToDabsCommand(), newImagesCommand())
+	addToGroup(cmd, packageGroupID, newModelsCommand(), newConvertToDabsCommand(), newImagesCommand())
 	addToGroup(cmd, capacityGroupID, newPoolsCommand())
 
 	// Subcommands inherit this help func. The links and the hard-coded skill line

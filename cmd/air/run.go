@@ -220,7 +220,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		if fieldUsesComputeOptions(field.path) {
 			computeOptions = loadComputeOptionsForHelp(c, args)
 		}
-		renderConfigField(c.OutOrStdout(), field, computeOptions, agentSkill)
+		renderConfigField(c.OutOrStdout(), runCommandPath, field, computeOptions, agentSkill)
 		root.WriteSkillsHint(c)
 	})
 
@@ -270,7 +270,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				}
 				snapshotFileCount = &count
 			}
-			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg)
+			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 			ctx, validationErr := validateDryRunInWorkspace(ctx, cmd, args, cfg, idempotencyToken, validationTimeout)
 			if err := validateIdempotencyToken(idempotencyToken); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
