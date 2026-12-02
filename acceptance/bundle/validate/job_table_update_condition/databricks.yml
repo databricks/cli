@@ -10,6 +10,16 @@ variables:
 
 resources:
   jobs:
+    no_trigger:
+      name: no_trigger
+
+    trigger_without_table_update:
+      name: trigger_without_table_update
+      trigger:
+        periodic:
+          interval: 1
+          unit: HOURS
+
     # condition is optional for a single table.
     one_table:
       name: one_table
@@ -23,6 +33,15 @@ resources:
       trigger:
         table_update:
           condition: ALL_UPDATED
+          table_names:
+            - main.default.table_a
+            - main.default.table_b
+
+    two_tables_with_any_updated:
+      name: two_tables_with_any_updated
+      trigger:
+        table_update:
+          condition: ANY_UPDATED
           table_names:
             - main.default.table_a
             - main.default.table_b
