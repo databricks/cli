@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -84,6 +85,19 @@ func TestCapturePipelineDependencies(t *testing.T) {
 			},
 			expected: map[string][]resources.DependsOn{
 				"pipelines.load": {{Resource: "schemas.src.grants"}, {Resource: "catalogs.main.grants"}},
+			},
+		},
+		{
+			name: "schema whose comment refers to another schema does not bring in that schema's grants",
+			resources: config.Resources{
+				Schemas: map[string]*resources.Schema{
+					"src":   {CatalogName: "main", Name: "src", Comment: "copy of ${resources.schemas.audit.name}", Grants: grants("sp")},
+					"audit": {CatalogName: "main", Name: "audit", Grants: grants("sp")},
+				},
+				Pipelines: map[string]*resources.Pipeline{"load": pipeline()},
+			},
+			expected: map[string][]resources.DependsOn{
+				"pipelines.load": {{Resource: "schemas.src.grants"}},
 			},
 		},
 		{
@@ -187,6 +201,36 @@ func TestCapturePipelineDependencies(t *testing.T) {
 			expected: map[string][]resources.DependsOn{},
 		},
 		{
+			name: "volume whose comment refers back to the pipeline is not a wait for the pipeline",
+			resources: config.Resources{
+				Volumes: map[string]*resources.Volume{"v": {
+					CreateVolumeRequestContent: catalog.CreateVolumeRequestContent{Name: "v", Comment: "${resources.pipelines.load.name}"},
+					Grants:                     grants("sp"),
+				}},
+				Pipelines: map[string]*resources.Pipeline{"load": {
+					CreatePipeline: pipelines.CreatePipeline{Configuration: map[string]string{"landing": "${resources.volumes.v.volume_path}"}},
+				}},
+			},
+			expected: map[string][]resources.DependsOn{},
+		},
+		{
+			name: "grants that depend on an app which waits for the permissions of the referring pipeline are skipped",
+			resources: config.Resources{
+				Schemas: map[string]*resources.Schema{"src": schema(grants("${resources.apps.app.service_principal_client_id}"))},
+				Apps: map[string]*resources.App{"app": {
+					Lifecycle: &resources.LifecycleWithStarted{Lifecycle: resources.Lifecycle{DependsOn: []resources.DependsOn{{Resource: "pipelines.load.permissions"}}}},
+					App:       apps.App{Name: "app"},
+				}},
+				Pipelines: map[string]*resources.Pipeline{"load": {
+					CreatePipeline: pipeline().CreatePipeline,
+					Permissions:    []resources.PipelinePermission{{Level: "CAN_VIEW", GroupName: "users"}},
+				}},
+			},
+			expected: map[string][]resources.DependsOn{
+				"apps.app": {{Resource: "pipelines.load.permissions"}},
+			},
+		},
+		{
 			name: "permissions that depend on the referring pipeline are skipped",
 			resources: config.Resources{
 				Jobs: map[string]*resources.Job{"job": job([]resources.JobPermission{{Level: "CAN_VIEW", UserName: "${resources.pipelines.load.name}"}})},
@@ -224,14 +268,14 @@ func TestCapturePipelineDependencies(t *testing.T) {
 	}
 }
 
-// A schema that refers to itself, or to another schema that refers back, must not send the walk
-// over its catalogs and schemas into a loop.
+// A schema whose catalog refers to itself, or to another schema's catalog that refers back, must not
+// send the walk over its catalogs and schemas into a loop.
 func TestCapturePipelineDependenciesCyclicSchemas(t *testing.T) {
 	grants := func() []catalog.PrivilegeAssignment {
 		return []catalog.PrivilegeAssignment{{Principal: "sp", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}}}
 	}
-	schema := func(name, comment string) *resources.Schema {
-		return &resources.Schema{CatalogName: "main", Name: name, Comment: comment, Grants: grants()}
+	schema := func(name, catalogName string) *resources.Schema {
+		return &resources.Schema{CatalogName: catalogName, Name: name, Grants: grants()}
 	}
 	load := func() *resources.Pipeline {
 		return &resources.Pipeline{Catalog: "main", Schema: "${resources.schemas.src.name}"}
@@ -243,19 +287,19 @@ func TestCapturePipelineDependenciesCyclicSchemas(t *testing.T) {
 		expected  []string
 	}{
 		{
-			name: "schema that refers to itself",
+			name: "schema whose catalog refers to itself",
 			resources: config.Resources{
-				Schemas:   map[string]*resources.Schema{"src": schema("src", "${resources.schemas.src.name}")},
+				Schemas:   map[string]*resources.Schema{"src": schema("src", "${resources.schemas.src.catalog_name}")},
 				Pipelines: map[string]*resources.Pipeline{"load": load()},
 			},
 			expected: []string{"schemas.src.grants"},
 		},
 		{
-			name: "two schemas that refer to each other",
+			name: "two schemas whose catalogs refer to each other",
 			resources: config.Resources{
 				Schemas: map[string]*resources.Schema{
-					"src":   schema("src", "${resources.schemas.other.name}"),
-					"other": schema("other", "${resources.schemas.src.name}"),
+					"src":   schema("src", "${resources.schemas.other.catalog_name}"),
+					"other": schema("other", "${resources.schemas.src.catalog_name}"),
 				},
 				Pipelines: map[string]*resources.Pipeline{"load": load()},
 			},

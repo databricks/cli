@@ -1,0 +1,19 @@
+bundle:
+  name: pipeline-destroy-after-app
+
+resources:
+  schemas:
+    src:
+      catalog_name: main
+      name: src
+      grants:
+        - principal: users
+          privileges:
+            - USE_SCHEMA
+
+  pipelines:
+    load:
+      name: pipeline-destroy-after-app-load
+      catalog: main
+      schema: ${resources.schemas.src.name}
+      serverless: true
