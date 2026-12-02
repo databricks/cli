@@ -79,6 +79,7 @@
 /libs/telemetry/                        @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/process/                          @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/git/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
+/libs/sdkgo/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
 
 # Integration tests
 /integration/                           @databricks/eng-deco-cli @databricks/eng-deco-platform

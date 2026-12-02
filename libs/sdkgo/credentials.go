@@ -40,7 +40,7 @@ func (c configCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, e
 	if err := c.cfg.Authenticate(req); err != nil {
 		// The classic client gives a failed authentication this text, so the same failure reads
 		// the same through either SDK.
-		return nil, credentialsError{err: fmt.Errorf("failed during request visitor: %w", err)}
+		return nil, fmt.Errorf("failed during request visitor: %w", err)
 	}
 
 	headers := make([]sdkauth.Header, 0, len(req.Header))
@@ -50,18 +50,4 @@ func (c configCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, e
 		}
 	}
 	return headers, nil
-}
-
-// credentialsError is an error of the CLI's credentials, which both Go SDKs share, so
-// WithLegacyHint doesn't blame the modular SDK for it.
-type credentialsError struct {
-	err error
-}
-
-func (e credentialsError) Error() string {
-	return e.err.Error()
-}
-
-func (e credentialsError) Unwrap() error {
-	return e.err
 }

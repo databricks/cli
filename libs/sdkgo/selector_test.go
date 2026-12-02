@@ -13,8 +13,6 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/config"
-	"github.com/databricks/databricks-sdk-go/config/credentials"
 	"github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -133,11 +131,6 @@ func TestWithLegacyHint(t *testing.T) {
 			want: context.Canceled,
 		},
 		{
-			name: "credentials error",
-			err:  credentialsError{err: errors.New("refresh token is invalid")},
-			want: credentialsError{err: errors.New("refresh token is invalid")},
-		},
-		{
 			name: "decoding error",
 			err:  decodeErr,
 			want: modularError{err: decodeErr},
@@ -161,27 +154,4 @@ func TestWithLegacyHintOnUndecodableResponse(t *testing.T) {
 	err = WithLegacyHint(err)
 	assert.ErrorAs(t, err, &syntaxErr)
 	assert.ErrorContains(t, err, "\n\nSet DATABRICKS_CLI_GO_SDK=legacy to use the previous Go SDK, and report the issue at https://github.com/databricks/cli/issues.")
-}
-
-// failingCredentials is a classic credentials strategy that fails, as an expired login does.
-type failingCredentials struct {
-	err error
-}
-
-func (c failingCredentials) Name() string {
-	return "failing"
-}
-
-func (c failingCredentials) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
-	return nil, c.err
-}
-
-func TestWithLegacyHintKeepsLoginErrors(t *testing.T) {
-	server := newTestServer(t)
-	errLogin := errors.New("refresh token is invalid")
-	cfg := &config.Config{Host: server.URL, Credentials: failingCredentials{err: errLogin}}
-
-	_, err := configCredentials{cfg: cfg}.AuthHeaders(t.Context())
-	require.ErrorIs(t, err, errLogin)
-	assert.Equal(t, err, WithLegacyHint(err))
 }
