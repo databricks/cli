@@ -4,6 +4,7 @@ package acceptance_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -14,83 +15,128 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// Scripts run in their own process group so a timeout kills everything they
-// started. That takes them out of the terminal's and the CI runner's process
-// group, so a signal to the test binary is relayed to them here.
-var scriptGroups = struct {
+// Scripts run in their own process group, which takes them out of the
+// terminal's and the CI runner's group. So the first interrupt signal stops
+// every script as a timeout does, a second one or the end of the grace period
+// kills them, and the signal is then raised again.
+var scripts = struct {
 	sync.Mutex
-	pgids map[int]bool
+	interrupted bool
+	pgids       map[int]bool
+	running     sync.WaitGroup
 }{pgids: map[int]bool{}}
+
+const interruptGracePeriod = 10 * time.Second
 
 var startSignalRelay = sync.OnceFunc(func() {
 	ch := make(chan os.Signal, 1)
-	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
-		// Notify would un-ignore a signal ignored at startup (e.g. under nohup).
-		if !signal.Ignored(sig) {
-			signal.Notify(ch, sig)
-		}
-	}
-	go relaySignal(ch)
+	signal.Notify(ch, process.InterruptSignals()...)
+	go relaySignals(ch)
 })
 
 func startScript(cmd *exec.Cmd) error {
 	startSignalRelay()
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	scriptGroups.Lock()
-	defer scriptGroups.Unlock()
+	scripts.Lock()
+	defer scripts.Unlock()
+	if scripts.interrupted {
+		return errors.New("interrupted")
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	scriptGroups.pgids[cmd.Process.Pid] = true
+	scripts.pgids[cmd.Process.Pid] = true
+	scripts.running.Add(1)
 	return nil
 }
 
+// scriptExited kills whatever the script left running, such as a background job.
 func scriptExited(cmd *exec.Cmd) {
-	scriptGroups.Lock()
-	defer scriptGroups.Unlock()
-	delete(scriptGroups.pgids, cmd.Process.Pid)
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	scripts.Lock()
+	delete(scripts.pgids, cmd.Process.Pid)
+	scripts.Unlock()
+	scripts.running.Done()
 }
 
-func killScript(cmd *exec.Cmd) error {
-	return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-}
-
-// relaySignal kills every running script and exits, as the signal would have
-// done without the relay. The lock is never released, so no script starts after.
-func relaySignal(ch <-chan os.Signal) {
-	sig := (<-ch).(syscall.Signal)
-	scriptGroups.Lock()
-	for pgid := range scriptGroups.pgids {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+func signalScripts(sig syscall.Signal) {
+	scripts.Lock()
+	defer scripts.Unlock()
+	scripts.interrupted = true
+	for pgid := range scripts.pgids {
+		_ = syscall.Kill(-pgid, sig)
 	}
-	os.Exit(128 + int(sig))
 }
 
-func TestRunWithLogKillsProcessGroupOnTimeout(t *testing.T) {
-	// The background subshell holds fd 3, so the pipe reaches EOF only once the
-	// whole group, not just bash, is dead.
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	defer r.Close()
+func relaySignals(ch chan os.Signal) {
+	sig := <-ch
+	signalScripts(syscall.SIGTERM)
+	stopped := make(chan struct{})
+	go func() {
+		scripts.running.Wait()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-ch:
+		signalScripts(syscall.SIGKILL)
+	case <-time.After(interruptGracePeriod):
+		signalScripts(syscall.SIGKILL)
+	}
+	process.Raise(sig)
+}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", "-c", "(echo started >&3; sleep 60) & wait")
-	cmd.ExtraFiles = []*os.File{w}
-	out, err := os.Create(filepath.Join(t.TempDir(), "output.txt"))
-	require.NoError(t, err)
-	defer out.Close()
+func TestRunWithLogStopsProcessGroup(t *testing.T) {
+	tests := []struct {
+		name    string
+		script  string
+		wantErr string
+	}{
+		{
+			name:    "timeout",
+			script:  "(echo started >&3; sleep 60) & wait",
+			wantErr: "killed due to a timeout",
+		},
+		{
+			name:   "job left running",
+			script: "(echo started >&3; sleep 60) > /dev/null 2>&1 &",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The subshell holds fd 3, so the pipe reaches EOF only once the
+			// whole group, not just bash, is gone.
+			r, w, err := os.Pipe()
+			require.NoError(t, err)
+			defer r.Close()
 
-	_, err = runWithLog(t, cmd, out, false, 2*time.Second)
-	assert.ErrorContains(t, err, "killed due to a timeout")
-	require.NoError(t, w.Close())
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "bash", "-c", tt.script)
+			cmd.ExtraFiles = []*os.File{w}
+			out, err := os.Create(filepath.Join(t.TempDir(), "output.txt"))
+			require.NoError(t, err)
+			defer out.Close()
 
-	require.NoError(t, r.SetReadDeadline(time.Now().Add(10*time.Second)))
-	data, err := io.ReadAll(r)
-	require.NoError(t, err, "a process in the script's group survived the timeout")
-	assert.Equal(t, "started\n", string(data))
+			start := time.Now()
+			_, err = runWithLog(t, cmd, out, false, 2*time.Second)
+			// Long before the sleep would end by itself.
+			assert.Less(t, time.Since(start), 30*time.Second)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+			require.NoError(t, w.Close())
+
+			require.NoError(t, r.SetReadDeadline(time.Now().Add(10*time.Second)))
+			data, err := io.ReadAll(r)
+			require.NoError(t, err, "a process in the script's group survived")
+			assert.Equal(t, "started\n", string(data))
+		})
+	}
 }

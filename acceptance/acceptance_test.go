@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
@@ -1994,11 +1995,15 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 	r, w := io.Pipe()
 	cmd.Stdout = w
 	cmd.Stderr = w
-	processErrCh := make(chan error, 1)
+	processErrCh := make(chan error, 2)
 
+	// On unix the script leads its own process group, so stopping it stops
+	// everything it started.
+	require.NoError(t, process.WithProcessGroup()(t.Context(), cmd))
+	stopScript := cmd.Cancel
 	cmd.Cancel = func() error {
 		processErrCh <- fmt.Errorf("Test script killed due to a timeout (%s)", timeout)
-		_ = killScript(cmd)
+		_ = stopScript()
 		_ = w.Close()
 		return nil
 	}
@@ -2009,7 +2014,9 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 		return "", err
 	}
 
+	waitDone := make(chan struct{})
 	go func() {
+		defer close(waitDone)
 		err := cmd.Wait()
 		scriptExited(cmd)
 		processErrCh <- err
@@ -2051,7 +2058,10 @@ func runWithLog(t *testing.T, cmd *exec.Cmd, out *os.File, tail bool, timeout ti
 		skipReason = mostRecentLine
 	}
 
-	return skipReason, <-processErrCh
+	err = <-processErrCh
+	// Return only once nothing the script started is left running.
+	<-waitDone
+	return skipReason, err
 }
 
 func logWithDurationSince(t *testing.T, start time.Time, msg string) {
