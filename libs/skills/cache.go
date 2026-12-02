@@ -91,7 +91,7 @@ func NewCache(ctx context.Context) *Cache {
 // sourceKey names the folder of a pinned source: a hash of its ref and base
 // URL, so two pinned sources never share a folder.
 func sourceKey(ctx context.Context) string {
-	key, _ := json.Marshal([]string{env.Get(ctx, "DATABRICKS_SKILLS_REF"), GetSkillsBaseURL(ctx)})
+	key, _ := json.Marshal([]string{env.Get(ctx, refEnv), GetSkillsBaseURL(ctx)})
 	sum := sha256.Sum256(key)
 	return hex.EncodeToString(sum[:])
 }
@@ -164,7 +164,10 @@ func (c *Cache) catalogs() []*Catalog {
 	return readCatalogs(c.dir, entries)
 }
 
-// readCatalogs reads the catalogs of the release folders in entries.
+// readCatalogs reads the catalogs of the release folders in entries. The order
+// is by fetch time, not release version: a rollback to an older release must
+// stay the newest entry. A clock that moved back is handled where a catalog is
+// stored (storedCopy).
 func readCatalogs(dir string, entries []os.DirEntry) []*Catalog {
 	var cats []*Catalog
 	for _, e := range entries {

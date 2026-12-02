@@ -60,7 +60,9 @@ databricks apps run-local     # develop locally (or dev-remote)
 
 - **Explore your data** — browse catalogs, schemas, and tables, or query them from the workspace UI.
 - **More to build** — Lakeflow Jobs (orchestration), Lakeflow Pipelines (ETL), AI/BI Dashboards, and Model Serving.
+<!--aitools-->
 - **Using an AI coding assistant?** Install the Databricks skills so it knows these patterns: `databricks aitools install`.
+<!--end-->
 
 📚 Full docs: https://docs.databricks.com  •  CLI reference: https://docs.databricks.com/dev-tools/cli
 
