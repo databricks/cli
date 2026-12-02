@@ -194,7 +194,9 @@ func TestChainReadFileFallsBackToBundledWhenUnreachable(t *testing.T) {
 	assert.Equal(t, "bundled body", string(data))
 }
 
-func TestChainReadFileStaleCacheOtherBundledReleaseIsNotServed(t *testing.T) {
+func TestChainReadFileServesOtherBundledReleaseWhenLiveIsDown(t *testing.T) {
+	// A cached 1.0.0 catalog, live down, and a skill never read before: the
+	// bundled 0.9.0 copy has it, and Served says the bytes are the bundled copy's.
 	live := &fakeSource{catalog: release("1.0.0")}
 	bundled := &fakeSource{catalog: release("0.9.0"), files: map[string]string{"alpha/SKILL.md": "bundled body"}}
 	c, now := newTestChain(t, live, bundled)
@@ -204,9 +206,16 @@ func TestChainReadFileStaleCacheOtherBundledReleaseIsNotServed(t *testing.T) {
 	live.catalog, live.err = nil, errLiveDown
 	*now = now.Add(30 * time.Minute)
 
-	_, err = c.ReadFile(t.Context(), "alpha", "SKILL.md")
-	require.ErrorContains(t, err, "not release 1.0.0", "0.9.0 bytes under a 1.0.0 catalog are not served")
-	require.ErrorIs(t, err, ErrSourceUnreachable, "the live failure is kept in the error")
+	data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, "bundled body", string(data))
+	served := Served(c)
+	require.NotNil(t, served)
+	assert.Equal(t, "0.9.0", served.Version)
+	assert.True(t, served.Stale)
+
+	_, err = c.ReadFile(t.Context(), "alpha", "missing.md")
+	require.ErrorIs(t, err, ErrSourceUnreachable, "a file the bundled copy lacks fails and keeps the live failure")
 }
 
 func TestChainCanceledCallerIsNotFallenBack(t *testing.T) {

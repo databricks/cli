@@ -52,8 +52,8 @@ type releasePinner interface {
 // that release, never from a newer one, and caches it. A cached catalog older
 // than catalogFreshFor is checked against the live source first, so a command
 // that reads a file should call Catalog before. When the live source is
-// unreachable, ReadFile serves the bundled copy, and only when the bundled
-// release is the catalog's release. A live source that cannot read one release
+// unreachable, ReadFile serves the bundled copy, even when it is another release
+// than the catalog's, and the served catalog is then the bundled copy. A live source that cannot read one release
 // reads its latest, so with a fresh cached catalog an uncached file may come
 // from a newer release.
 //
@@ -273,10 +273,11 @@ func withReason(cat *Catalog, liveErr error) *Catalog {
 	return &cp
 }
 
-// fallBack serves a file from the bundled copy, when its release is the
-// catalog's release. The live failure stays in the error.
+// fallBack serves a file from the bundled copy, which may be another release
+// than the catalog's: the command prints the provenance of the bytes it got. The
+// live failure stays in the error.
 func (c *chain) fallBack(ctx context.Context, read *catalogRead, skill, file string) ([]byte, error) {
-	data, bundled, err := c.readBundled(ctx, read.cat, read.bundled, skill, file)
+	data, bundled, err := c.readBundled(ctx, read.bundled, skill, file)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read %q of skill %q: %w (%w)", file, skill, read.liveErr, err)
 	}
@@ -286,20 +287,16 @@ func (c *chain) fallBack(ctx context.Context, read *catalogRead, skill, file str
 	return data, nil
 }
 
-// readBundled reads a file from the bundled copy, and only when the bundled
-// release is the release of cat. bundled is the bundled catalog when catalog()
-// already read it, and nil when it has to be read here. It returns the bundled
-// catalog it checked.
-func (c *chain) readBundled(ctx context.Context, cat, bundled *Catalog, skill, file string) ([]byte, *Catalog, error) {
+// readBundled reads a file from the bundled copy, whatever its release.
+// bundled is the bundled catalog when catalog() already read it, and nil when it
+// has to be read here. It returns the bundled catalog.
+func (c *chain) readBundled(ctx context.Context, bundled *Catalog, skill, file string) ([]byte, *Catalog, error) {
 	if bundled == nil {
 		var err error
 		bundled, err = c.bundled.Catalog(ctx)
 		if err != nil {
 			return nil, nil, fmt.Errorf("bundled copy: %w", err)
 		}
-	}
-	if bundled.Version != cat.Version {
-		return nil, nil, fmt.Errorf("the bundled copy is release %s, not release %s", bundled.Version, cat.Version)
 	}
 	data, err := c.bundled.ReadFile(ctx, skill, file)
 	if err != nil {
