@@ -4,13 +4,16 @@
 // The catalog and source code is source-neutral. The release lookup in ref.go
 // and the fetch helpers in fetch.go are the only code here that talks to GitHub.
 // Only ref.go and cache.go read DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL;
-// cache.go reads them to turn the cache off for a pinned source. They sit in
-// this package for now, next to the installer code that already uses them.
+// cache.go reads them to keep a pinned source out of the release folder: it
+// stores nothing for one or, in tests, stores it in a folder of its own. They
+// sit in this package for now, next to the installer code that already uses
+// them.
 package skills
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -56,8 +59,10 @@ type FileSizer interface {
 
 // Catalog is the set of skills a source serves.
 type Catalog struct {
-	// Skills are sorted by name. Install also skips non-portable names and
-	// paths, which the catalog does not check yet.
+	// Skills are sorted by name. A skill whose name is not in the Agent Skills
+	// name format (see IsSkillName) is left out, so every name here is safe to
+	// print in a command. A Source must meet this. Install also skips reserved
+	// Windows device names and non-portable paths; the catalog checks neither yet.
 	Skills []Skill
 
 	// Version is the release version: the release tag without its leading "v"
@@ -74,11 +79,12 @@ type Catalog struct {
 	// time is unknown, as for the bundled copy.
 	FetchedAt time.Time
 
-	// Stale reports that the catalog is not the current release. The source
-	// served a cached copy it could not refresh, or it is the bundled copy,
-	// which may be older than the release. Sources that always read the
-	// release themselves leave it false. It is not stored, so a cached catalog
-	// never reads back as stale.
+	// Stale reports that the catalog may not be the current release. The
+	// source served a cached copy it could not refresh, it is the bundled copy,
+	// which may be older than the release, or the release source could not
+	// look the latest release up and read the fallback release. A source that
+	// reads the release it resolved leaves it false. It is not stored, so a
+	// cached catalog never reads back as stale.
 	Stale bool `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.
@@ -94,4 +100,11 @@ type Catalog struct {
 type Source interface {
 	Catalog(ctx context.Context) (*Catalog, error)
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
+}
+
+// InvalidSkillNameError is the error for a requested skill name outside the
+// Agent Skills name format. The catalog leaves such a name out, so "skills list"
+// never shows it and the plain unknown-skill error would send the user there.
+func InvalidSkillNameError(name string) error {
+	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
 }

@@ -68,9 +68,15 @@ gate() {
     echo "{\"0.0.0\": {\"appkit\": \"0.84.0\", $skills, \"auto_install\": $1}}" > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
 }
 
-# cursor_skills lists the skills installed for Cursor.
-cursor_skills() {
-    local dir="${USERPROFILE:-$HOME}/.cursor/skills" skills=""
+# agent_skills DIR lists the skills installed for the agent whose config
+# directory is DIR under HOME, such as .claude.
+agent_skills() {
+    local dir="${USERPROFILE:-$HOME}/$1/skills" skills=""
     if [ -d "$dir" ]; then skills=$("$ls_bin" "$dir"); fi
     echo "${skills:-(no skills)}"
+}
+
+# cursor_skills lists the skills installed for Cursor.
+cursor_skills() {
+    agent_skills .cursor
 }
