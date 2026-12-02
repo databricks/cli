@@ -2,6 +2,7 @@ package resourcemutator
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -217,6 +218,68 @@ func TestCapturePipelineDependencies(t *testing.T) {
 						}
 					}
 				}
+				assert.Equal(t, tc.expected, actual)
+			}
+		})
+	}
+}
+
+// A schema that refers to itself, or to another schema that refers back, must not send the walk
+// over its catalogs and schemas into a loop.
+func TestCapturePipelineDependenciesCyclicSchemas(t *testing.T) {
+	grants := func() []catalog.PrivilegeAssignment {
+		return []catalog.PrivilegeAssignment{{Principal: "sp", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}}}
+	}
+	schema := func(name, comment string) *resources.Schema {
+		return &resources.Schema{
+			CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: name, Comment: comment},
+			Grants:       grants(),
+		}
+	}
+	load := func() *resources.Pipeline {
+		return &resources.Pipeline{CreatePipeline: pipelines.CreatePipeline{Catalog: "main", Schema: "${resources.schemas.src.name}"}}
+	}
+
+	tests := []struct {
+		name      string
+		resources config.Resources
+		expected  []string
+	}{
+		{
+			name: "schema that refers to itself",
+			resources: config.Resources{
+				Schemas:   map[string]*resources.Schema{"src": schema("src", "${resources.schemas.src.name}")},
+				Pipelines: map[string]*resources.Pipeline{"load": load()},
+			},
+			expected: []string{"schemas.src.grants"},
+		},
+		{
+			name: "two schemas that refer to each other",
+			resources: config.Resources{
+				Schemas: map[string]*resources.Schema{
+					"src":   schema("src", "${resources.schemas.other.name}"),
+					"other": schema("other", "${resources.schemas.src.name}"),
+				},
+				Pipelines: map[string]*resources.Pipeline{"load": load()},
+			},
+			expected: []string{"schemas.other.grants", "schemas.src.grants"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &bundle.Bundle{Config: config.Root{Resources: tc.resources}}
+
+			// Applying the mutator again must not duplicate entries.
+			for range 2 {
+				diags := bundle.Apply(t.Context(), b, CapturePipelineDependencies())
+				require.NoError(t, diags.Error())
+
+				var actual []string
+				for _, d := range b.Config.Resources.Pipelines["load"].Lifecycle.DependsOn {
+					actual = append(actual, d.Resource)
+				}
+				slices.Sort(actual)
 				assert.Equal(t, tc.expected, actual)
 			}
 		})
