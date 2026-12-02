@@ -438,7 +438,12 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the question was never printed")
 	}
-	assert.Contains(t, stderr.String(), cursorQuestion)
+	// The login then ends the question's line: after the question, or before
+	// it when the timeout ended the wait before that goroutine printed.
+	assert.Contains(t, []string{
+		cursorQuestion + "\n",
+		cursorCard + "\n" + installQuestion,
+	}, stderr.String())
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
