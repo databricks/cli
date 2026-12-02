@@ -294,7 +294,8 @@ func promptUserForUpdate(ctx context.Context, ide, connectionName string, missin
 	question := fmt.Sprintf(
 		"The following settings will be applied to %s for '%s':\n\n%s\n\nApply these settings?",
 		getIDE(ide).Name, connectionName, settingsMessage(connectionName, missing))
-	ans, err := cmdio.Ask(ctx, question+" [Y/n]", "y")
+	// Cancellable, so a Ctrl-C that cancels ctx ends the prompt instead of leaving it to Enter.
+	ans, err := cmdio.AskCancellable(ctx, question+" [Y/n]", "y")
 	if err != nil {
 		return false, err
 	}

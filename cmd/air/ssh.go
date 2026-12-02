@@ -128,6 +128,10 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 		if ide != "" && len(args) > 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("arguments after -- cannot be used with --ide: they are passed to a terminal ssh session"))
 		}
+		// Only the IDE path has prompts for --auto-approve to answer.
+		if autoApprove && ide == "" {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--auto-approve can only be used with --ide"))
+		}
 		// Only the IDE path has settings to check.
 		if skipSettings && ide == "" {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--skip-settings-check can only be used with --ide"))

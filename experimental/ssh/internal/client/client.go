@@ -441,10 +441,15 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
+	// Unregistered on return, so a caller's own handling of a later Ctrl-C (its cleanup) works.
+	defer signal.Stop(sigCh)
 	go func() {
-		<-sigCh
-		cmdio.LogString(ctx, "Received termination signal, cleaning up...")
-		cancel()
+		select {
+		case <-sigCh:
+			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
+			cancel()
+		case <-ctx.Done():
+		}
 	}()
 
 	// Report the outcome of every path below, so a failure is attributable to the step that
@@ -1745,7 +1750,7 @@ func checkIDESettings(ctx context.Context, opts ClientOptions) error {
 	if opts.AutoApprove {
 		return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
 	}
-	shouldProceed, promptErr := cmdio.AskYesOrNo(ctx, "Do you want to proceed with the connection?")
+	shouldProceed, promptErr := cmdio.AskYesOrNoCancellable(ctx, "Do you want to proceed with the connection?")
 	if promptErr != nil {
 		return fmt.Errorf("failed to prompt user: %w", promptErr)
 	}
