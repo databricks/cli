@@ -27,6 +27,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
+>>> [CLI] bundle-deployments get-version deployments/[DEPLOYMENT_ID]/versions/1 -o json
+{
+  "auto_deploy_attempt": "webhook-triggers/[UUID][0]/attempts/[UUID][1]"
+}
+
 === Without it, the request has no attempt
 
 >>> update_file.py databricks.yml name: foo name: renamed
