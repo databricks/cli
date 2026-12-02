@@ -1,4 +1,3 @@
 Cloud = false
 Ignore = [".databricks", "bundle/.databricks"]
 Badness = "'bundle generate genie-space --resource' and 'bundle generate dashboard --resource' resolve the resource's file_path, which is relative to the sync root, against the current directory: run from the bundle root of a bundle whose sync root is its parent directory, or from its resources/ subdirectory, they write a stray copy (bundle/bundle/src/*.json, bundle/resources/bundle/src/*.json) and leave bundle/src/*.json, the files the bundle deploys, unchanged. They also print 'Writing ... to bundle/src/...', naming a file they did not write. They should update bundle/src/space.geniespace.json and bundle/src/dash.lvdash.json in both cases."
-
