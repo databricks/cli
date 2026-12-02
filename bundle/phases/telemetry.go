@@ -293,6 +293,11 @@ func packSizeBucket(size int64) protos.GitPackSizeBucket {
 	return protos.GitPackSizeOver20GB
 }
 
+// Time budget for reading the git repository size. The read takes about a
+// millisecond on a local disk. The budget keeps a slow filesystem from holding
+// up the deploy.
+const gitRepoSizeTimeout = 200 * time.Millisecond
+
 // bundleGitRepoSize reports the coarse size of the local git repository the
 // bundle is in. Only buckets are sent, exact values never leave the machine.
 // Nil for Databricks Git folders, whose size the workspace already knows, and
@@ -301,6 +306,8 @@ func bundleGitRepoSize(ctx context.Context, b *bundle.Bundle) *protos.BundleGitR
 	if b.InGitRepo == nil || !*b.InGitRepo || fromWorkspaceFolder(ctx, b) {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, gitRepoSizeTimeout)
+	defer cancel()
 	// On error the values that could be read are still reported.
 	size, err := git.FetchRepositorySize(ctx, b.WorktreeRoot)
 	if err != nil {

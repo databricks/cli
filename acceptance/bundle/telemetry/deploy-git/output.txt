@@ -18,3 +18,19 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
     "pack_size": "PACK_UNDER_10_MB"
   }
 }
+
+=== 1,202 tracked files and 12 MB of loose objects
+
+>>> git_repo_size
+{
+  "tracked_file_count": "FILES_1K_TO_5K",
+  "pack_size": "PACK_10_MB_TO_100_MB"
+}
+
+=== The same repository after git gc packs the objects
+
+>>> git_repo_size
+{
+  "tracked_file_count": "FILES_1K_TO_5K",
+  "pack_size": "PACK_10_MB_TO_100_MB"
+}

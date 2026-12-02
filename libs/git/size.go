@@ -29,8 +29,9 @@ type RepositorySize struct {
 	PackSizeBytes *int64
 }
 
-// The index starts with a 12 byte header: the "DIRC" signature, a version and
-// the entry count, all big-endian.
+// The index starts with a 12 byte header: the "DIRC" signature, a 4 byte
+// version and a 32 bit entry count. The format stores all numbers in network
+// byte order, so this is the same on every platform.
 // See https://git-scm.com/docs/index-format
 var indexSignature = []byte("DIRC")
 
@@ -40,6 +41,8 @@ const indexHeaderSize = 12
 // root is root. The index lives in $GIT_DIR and objects in $GIT_COMMON_DIR, so
 // both are read correctly from a linked worktree. The fields are read
 // independently, so on error the ones that could be read are still set.
+// Sizing the object store stats every loose object, so it stops when ctx is
+// done.
 func FetchRepositorySize(ctx context.Context, root vfs.Path) (RepositorySize, error) {
 	var size RepositorySize
 
@@ -50,7 +53,7 @@ func FetchRepositorySize(ctx context.Context, root vfs.Path) (RepositorySize, er
 
 	var countErr, packErr error
 	size.TrackedFileCount, countErr = indexEntryCount(ctx, gitDir, gitCommonDir)
-	size.PackSizeBytes, packErr = objectStoreSize(gitCommonDir)
+	size.PackSizeBytes, packErr = objectStoreSize(ctx, gitCommonDir)
 	return size, errors.Join(countErr, packErr)
 }
 
@@ -156,7 +159,7 @@ func isTrue(value string) bool {
 
 // objectStoreSize returns nil when the local objects hold only part of the
 // history, so the size would understate the repository.
-func objectStoreSize(gitCommonDir vfs.Path) (*int64, error) {
+func objectStoreSize(ctx context.Context, gitCommonDir vfs.Path) (*int64, error) {
 	// A shallow clone has a shallow file in $GIT_COMMON_DIR, also when read
 	// from a linked worktree. A clone made with --reference or --shared reads
 	// most objects from the repositories listed in objects/info/alternates.
@@ -182,6 +185,9 @@ func objectStoreSize(gitCommonDir vfs.Path) (*int64, error) {
 		if !dir.IsDir() || (dir.Name() != "pack" && !isLooseObjectDir(dir.Name())) {
 			continue
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		entries, err := gitCommonDir.ReadDir(path.Join("objects", dir.Name()))
 		if err != nil {
 			return nil, err
@@ -193,8 +199,7 @@ func objectStoreSize(gitCommonDir vfs.Path) (*int64, error) {
 			if strings.HasSuffix(entry.Name(), ".promisor") {
 				return nil, nil
 			}
-			// Skip files that a concurrent fetch, commit or gc is still writing.
-			if !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), "tmp_") {
+			if !entry.Type().IsRegular() || !isObjectFile(dir.Name(), entry.Name()) {
 				continue
 			}
 			info, err := entry.Info()
@@ -208,13 +213,26 @@ func objectStoreSize(gitCommonDir vfs.Path) (*int64, error) {
 }
 
 func isLooseObjectDir(name string) bool {
-	if len(name) != 2 {
-		return false
+	return len(name) == 2 && isHex(name)
+}
+
+// isObjectFile reports whether name is a file that the repository layout
+// defines for dir: pack-* files in objects/pack, and loose objects named by the
+// rest of their hash elsewhere. Other files, such as ones a concurrent fetch or
+// gc is still writing, are not counted.
+// See https://git-scm.com/docs/gitrepository-layout
+func isObjectFile(dir, name string) bool {
+	if dir == "pack" {
+		return strings.HasPrefix(name, "pack-")
 	}
-	for _, c := range name {
+	return isHex(name)
+}
+
+func isHex(s string) bool {
+	for _, c := range s {
 		if !strings.ContainsRune("0123456789abcdef", c) {
 			return false
 		}
 	}
-	return true
+	return s != ""
 }

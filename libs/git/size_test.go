@@ -209,6 +209,40 @@ func TestFetchRepositorySizeCountsLooseObjects(t *testing.T) {
 	assert.Equal(t, int64(130), *size.PackSizeBytes)
 }
 
+func TestFetchRepositorySizeIgnoresUnknownFiles(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writePack(t, gitDir, "pack-1.pack", 10)
+	// Only pack-* files and hex named loose objects are counted.
+	writePack(t, gitDir, "multi-pack-index", 1000)
+	writePack(t, gitDir, "notes.txt", 1000)
+	loose := filepath.Join(gitDir, "objects", "ab")
+	require.NoError(t, os.MkdirAll(loose, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(loose, "README"), make([]byte, 1000), 0o644))
+
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+	require.NoError(t, err)
+	require.NotNil(t, size.PackSizeBytes)
+	assert.Equal(t, int64(10), *size.PackSizeBytes)
+}
+
+func TestFetchRepositorySizeStopsWhenContextIsDone(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writeIndex(t, gitDir, 12)
+	writePack(t, gitDir, "pack-1.pack", 100)
+
+	ctx, cancel := context.WithCancel(testContext(t))
+	cancel()
+
+	size, err := FetchRepositorySize(ctx, vfs.MustNew(root))
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, size.PackSizeBytes)
+	// The index header is a single small read, so it is still reported.
+	require.NotNil(t, size.TrackedFileCount)
+	assert.Equal(t, int64(12), *size.TrackedFileCount)
+}
+
 func TestFetchRepositorySizeAlternates(t *testing.T) {
 	root := t.TempDir()
 	gitDir := filepath.Join(root, ".git")
