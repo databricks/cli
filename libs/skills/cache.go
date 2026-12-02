@@ -3,6 +3,8 @@ package skills
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,7 +18,6 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/snapshot"
 	"golang.org/x/mod/semver"
 )
 
@@ -87,7 +88,8 @@ func NewCache(ctx context.Context) *Cache {
 // sourceKey names the folder of a pinned source: a hash of its ref and base URL,
 // so two pinned sources never share a folder.
 func sourceKey(ref, baseURL string) string {
-	return snapshot.HashFromContent([]byte("ref=" + ref + "\nbase_url=" + baseURL))
+	sum := sha256.Sum256([]byte("ref=" + ref + "\nbase_url=" + baseURL))
+	return hex.EncodeToString(sum[:])
 }
 
 // Latest returns the cached catalog fetched most recently. It reads the disk only.
@@ -116,7 +118,11 @@ func (c *Cache) putCatalog(cat *Catalog) error {
 	if !isName(cat.Version) {
 		return fmt.Errorf("cannot cache release version %q", cat.Version)
 	}
-	data, err := json.Marshal(cat)
+	// The label is not stored: it can be a base URL with credentials in it, and
+	// fromCache sets it again on every read.
+	stored := *cat
+	stored.Label = ""
+	data, err := json.Marshal(&stored)
 	if err != nil {
 		return err
 	}
