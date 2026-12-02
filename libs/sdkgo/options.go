@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go/config"
+	sdkauth "github.com/databricks/sdk-go/auth"
 	"github.com/databricks/sdk-go/options/client"
 )
 
@@ -15,9 +16,13 @@ import (
 // profile nor the environment, which the CLI already resolved into cfg. cfg is passed by
 // pointer because config.Config embeds a sync.Mutex and must not be copied.
 func ConfigOptions(cfg *config.Config) []client.Option {
+	return configOptions(cfg, configCredentials{cfg: cfg})
+}
+
+func configOptions(cfg *config.Config, credentials sdkauth.Credentials) []client.Option {
 	opts := []client.Option{
 		client.WithHost(cfg.Host),
-		client.WithCredentials(configCredentials{cfg: cfg}),
+		client.WithCredentials(credentials),
 		client.WithoutConfigFile(),
 		client.WithoutEnv(),
 	}
@@ -41,7 +46,7 @@ func Options(cfg *config.Config) ([]client.Option, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(ConfigOptions(cfg),
+	return append(configOptions(cfg, modularCredentials{configCredentials{cfg: cfg}}),
 		client.WithHTTPClient(httpClient),
 		// The classic client bounds each attempt and the retry window but not a whole call, so
 		// sdk-go's call timeout, which would cut a retry window longer than it, is turned off.
