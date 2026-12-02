@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"testing"
 
@@ -25,24 +26,40 @@ func TestApplyPutDryRunSkipsLocalRead(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
-	events := make(chan Event, 10)
-	s := &Sync{
+func newRmdirTestSync(events chan Event) *Sync {
+	return &Sync{
 		SyncOptions: &SyncOptions{},
 		filer:       filer.NewFakeFiler(nil),
 		notifier:    &ChannelNotifier{events},
 	}
+}
 
+func warnLogger(ctx context.Context, w *bytes.Buffer) context.Context {
+	return log.NewContext(ctx, slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: log.LevelWarn})))
+}
+
+func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
+	events := make(chan Event, 10)
+	s := newRmdirTestSync(events)
 	var warnings bytes.Buffer
-	ctx := log.NewContext(t.Context(), slog.New(slog.NewTextHandler(&warnings, &slog.HandlerOptions{Level: log.LevelWarn})))
 
-	// The fake filer fails every delete with an error other than "not empty":
-	// sync goes on, does not report the directory as deleted and does not warn.
+	// The fake filer fails every delete: sync goes on, reports no progress
+	// for the directory and warns with the error.
+	err := s.applyRmdir(warnLogger(t.Context(), &warnings), "dir")
+	assert.NoError(t, err)
+	assert.Contains(t, warnings.String(), "Remote directory dir was not deleted: not implemented")
+	assert.Empty(t, events)
+}
+
+func TestApplyRmdirCancelledDoesNotWarn(t *testing.T) {
+	events := make(chan Event, 10)
+	s := newRmdirTestSync(events)
+	var warnings bytes.Buffer
+	ctx, cancel := context.WithCancel(warnLogger(t.Context(), &warnings))
+	cancel()
+
 	err := s.applyRmdir(ctx, "dir")
 	assert.NoError(t, err)
 	assert.Empty(t, warnings.String())
-	close(events)
-	for e := range events {
-		assert.Empty(t, e.String())
-	}
+	assert.Empty(t, events)
 }
