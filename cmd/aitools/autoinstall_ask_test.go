@@ -37,7 +37,7 @@ const unaskedState = `{"id": "treatment-machine"}`
 const cursorCard = "\n" +
 	"  \x1b[36m✦\x1b[0m \x1b[1mMake your coding agents work better with Databricks\x1b[0m\n" +
 	"\n" +
-	"  Install Databricks AI tools for Cursor. They update automatically.\n" +
+	"  Install Databricks AI tools for Cursor.\n" +
 	"\n" +
 	"  To turn off automatic installs and updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
 	"\n"
@@ -51,12 +51,11 @@ const installQuestion = "  Install? [y/n]: "
 // answer.
 const cursorQuestion = cursorCard + installQuestion
 
-// plainCursorQuestion is cursorQuestion without styling: the card is plain
-// when stdout is redirected, as the colour helpers follow stdout.
+// plainCursorQuestion is cursorQuestion without styling.
 const plainCursorQuestion = "\n" +
 	"  ✦ Make your coding agents work better with Databricks\n" +
 	"\n" +
-	"  Install Databricks AI tools for Cursor. They update automatically.\n" +
+	"  Install Databricks AI tools for Cursor.\n" +
 	"\n" +
 	"  To turn off automatic installs and updates: databricks aitools auto-install disable\n" +
 	"\n" +
@@ -194,12 +193,12 @@ func TestAskAtLogin(t *testing.T) {
 			wantLookups: 1,
 		},
 		{
-			name:        "stdout need not be a terminal",
-			input:       "y\n",
-			term:        loginTerminal{stdoutRedirected: true},
-			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
-			wantLookups: 1,
+			// A login with stdout redirected or piped is not watched at a
+			// terminal: nothing is asked or recorded, so a later login from a
+			// terminal still asks.
+			name:  "stdout must be a terminal",
+			input: "y\n",
+			term:  loginTerminal{stdoutRedirected: true},
 		},
 		{
 			// The version history does not matter: a "yes" installs on the
@@ -265,13 +264,7 @@ func TestAskAtLogin(t *testing.T) {
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
 			assert.Equal(t, asked, got.asked)
-			// The card's styling follows stdout, through the colour helpers:
-			// with stdout redirected it is plain.
-			wantQuestion := cursorQuestion
-			if tc.term.stdoutRedirected {
-				wantQuestion = plainCursorQuestion
-			}
-			assert.Equal(t, asked, strings.Contains(stderr.String(), wantQuestion), "prompted; stderr: %q", stderr.String())
+			assert.Equal(t, asked, strings.Contains(stderr.String(), cursorQuestion), "prompted; stderr: %q", stderr.String())
 			assert.Equal(t, tc.wantAnswer, got.answer)
 			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.stored, "the answer is stored")
 			assert.Equal(t, autoinstall.ConsentUnknown, got.previous)
@@ -473,7 +466,7 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 	got := askAtLogin(ctx, false, "test")
 
 	assert.True(t, got.asked)
-	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor. They update automatically.\n")
+	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor.\n")
 }
 
 // newLoginStandIn returns a stand-in for `databricks auth login` that saves
