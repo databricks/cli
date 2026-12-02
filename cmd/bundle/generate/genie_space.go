@@ -179,7 +179,9 @@ func (g *genieSpace) updateGenieSpaceForResource(ctx context.Context, b *bundle.
 	}
 
 	genieSpaceID := resource.ID
-	genieSpacePath := resource.FilePath
+
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	genieSpacePath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 
