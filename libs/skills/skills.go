@@ -71,8 +71,9 @@ type Catalog struct {
 	// bundled copy have no release tag and report the manifest's version field.
 	Version string
 
-	// Label says where the catalog came from.
-	Label string
+	// Label says where the catalog came from. It is not stored, so a cached
+	// catalog never keeps it: the cache sets it again on every read.
+	Label string `json:"-"`
 
 	// FetchedAt is when the source produced the catalog. A source that serves
 	// a cached copy sets it to the time the copy was fetched. Zero means the

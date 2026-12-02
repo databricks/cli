@@ -118,11 +118,7 @@ func (c *Cache) putCatalog(cat *Catalog) error {
 	if !isName(cat.Version) {
 		return fmt.Errorf("cannot cache release version %q", cat.Version)
 	}
-	// The label is not stored: it can be a base URL with credentials in it, and
-	// fromCache sets it again on every read.
-	stored := *cat
-	stored.Label = ""
-	data, err := json.Marshal(&stored)
+	data, err := json.Marshal(cat)
 	if err != nil {
 		return err
 	}

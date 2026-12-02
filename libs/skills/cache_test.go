@@ -295,5 +295,5 @@ func TestPutCatalogDoesNotStoreTheLabel(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(c.dir, "1.0.0", catalogFile))
 	require.NoError(t, err)
 	assert.NotContains(t, string(data), "secret")
-	assert.Equal(t, "http://user:secret@localhost:8080", cat.Label, "the caller's catalog is not changed")
+	assert.NotContains(t, string(data), "Label")
 }
