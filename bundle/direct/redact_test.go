@@ -357,3 +357,43 @@ func TestCheckSensitivePlanValuesKeepsPlanRefs(t *testing.T) {
 	require.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
 	assert.Equal(t, wantRefs, plan.Plan["resources.secrets.s"].NewState.Refs)
 }
+
+// TestRestoreLeavesRedactedRemoteFieldForApply checks that a reference to a sensitive field of an unchanged
+// secret is not resolved from the redacted remote state the plan carries. Apply reads it after the refresh.
+func TestRestoreLeavesRedactedRemoteFieldForApply(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Secrets: map[string]*resources.Secret{
+			"sec_a": {Secret: catalog.Secret{Name: "sec_a", Value: "credential"}},
+			"sec_b": {Secret: catalog.Secret{Name: "sec_b", Value: "${resources.secrets.sec_a.effective_value}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.secrets.sec_a"] = &deployplan.PlanEntry{
+		Action:      deployplan.Skip,
+		RemoteState: map[string]any{"name": "sec_a", "effective_value": sensitiveRedactedValue},
+	}
+	plan.Plan["resources.secrets.sec_b"] = &deployplan.PlanEntry{
+		Action:   deployplan.Create,
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"sec_b","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{
+			{Node: "resources.secrets.sec_a", Label: "${resources.secrets.sec_a.effective_value}"},
+		},
+	}
+
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+	b := &DeploymentBundle{Adapters: adapters, Plan: plan}
+	states, resolve, errs := restoreSavedPlanStates(root, plan, b.getAdapterForKey)
+	require.Empty(t, errs)
+	for resourceKey, sv := range states {
+		b.StateCache.Store(resourceKey, sv)
+	}
+	_, errs = b.planRemoteStates(plan)
+	require.Empty(t, errs)
+	require.Empty(t, b.resolvePlanRefs(t.Context(), plan, resolve, b.restoreLookup))
+
+	sv, ok := b.StateCache.Load("resources.secrets.sec_b")
+	require.True(t, ok)
+	assert.Equal(t, "${resources.secrets.sec_a.effective_value}", sv.Refs["value"])
+	assert.NotEqual(t, sensitiveRedactedValue, sv.Value.(*catalog.Secret).Value)
+}
