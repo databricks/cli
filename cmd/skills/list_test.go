@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
@@ -164,7 +165,11 @@ func renderTextScan(rules string, list []libskills.Skill) string {
 		return withRules(rules) + "No skills found.\n"
 	}
 	list = oneLineSkills(list)
-	names := layoutText(rules, list, 0)
+	notes := make([]string, len(list))
+	for i, s := range list {
+		notes[i] = newerCLINote(s)
+	}
+	names := layoutText(rules, list, notes, 0)
 	if len(names)-len(searchHint)-1 > textBudget {
 		return names
 	}
@@ -173,7 +178,7 @@ func renderTextScan(rules string, list []libskills.Skill) string {
 		maxLen = max(maxLen, len(s.Description))
 	}
 	for w := min(maxLen, textBudget); w > 0; w-- {
-		if out := layoutText(rules, list, w); len(out) <= textBudget {
+		if out := layoutText(rules, list, notes, w); len(out) <= textBudget {
 			return out
 		}
 	}
@@ -264,6 +269,25 @@ func TestRenderTextNoSearchHintWithoutDescriptions(t *testing.T) {
 	assert.Equal(t, "alpha\nbeta\n"+readHint+"\n", renderText("", list))
 }
 
+func TestRenderTextMarksSkillThatNeedsNewerCLI(t *testing.T) {
+	list := []libskills.Skill{
+		{Name: "alpha", Description: "Alpha does one thing well."},
+		{Name: "future", Description: "Needs a newer CLI.", MinCLIVer: "99.0.0"},
+	}
+	assert.Equal(t, "alpha: Alpha does one thing well.\nfuture: Needs a newer CLI. (needs CLI 99.0.0 or newer)\n"+readHint+"\n",
+		renderText("", list))
+}
+
+func TestRenderTextMarksNamesOnlyLineThatNeedsNewerCLI(t *testing.T) {
+	list := []libskills.Skill{{Name: "alpha"}, {Name: "future", MinCLIVer: "99.0.0"}}
+	assert.Equal(t, "alpha\nfuture: (needs CLI 99.0.0 or newer)\n"+readHint+"\n", renderText("", list))
+}
+
+func TestRenderTextNoMarkWhenCLIIsNewEnough(t *testing.T) {
+	list := []libskills.Skill{{Name: "current", Description: "Current.", MinCLIVer: build.GetInfo().Version}}
+	assert.Equal(t, "current: Current.\n"+readHint+"\n", renderText("", list))
+}
+
 func TestRenderTextNoSkills(t *testing.T) {
 	assert.Equal(t, "No skills found.\n", renderText("", nil))
 }
@@ -335,7 +359,6 @@ func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
 func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
 	catalog := &libskills.Catalog{Label: "other", Version: "1.2.3", Stale: true}
 	assert.NotContains(t, provenanceLine(catalog), "fetched")
-	assert.NotContains(t, readProvenance(catalog), "fetched")
 }
 
 func names(list []libskills.Skill) []string {

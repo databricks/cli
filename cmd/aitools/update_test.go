@@ -962,3 +962,48 @@ func TestPrintPluginCheckResults(t *testing.T) {
 		})
 	}
 }
+
+// Each scope's plugin records are labeled with the release resolved against
+// that scope, so a compatibility pin older than both keeps each at its own.
+func TestUpdateResolvesThePluginReleasePerScope(t *testing.T) {
+	noTelemetryAuth(t)
+	setupTestAgents(t)
+	fakeBinsOnPath(t)
+	t.Chdir(t.TempDir())
+	resetUpdatePluginSeams(t)
+
+	origResolve := updateResolveReleaseFn
+	t.Cleanup(func() { updateResolveReleaseFn = origResolve })
+	releases := map[string]string{installer.ScopeGlobal: "v0.9.0", installer.ScopeProject: "v0.5.0"}
+	updateResolveReleaseFn = func(_ context.Context, scopes ...string) (installer.Release, error) {
+		require.Len(t, scopes, 1, "the release is resolved against one scope at a time")
+		return installer.Release{Ref: releases[scopes[0]]}, nil
+	}
+	updated := map[string]string{}
+	updatePluginsFn = func(_ context.Context, scope, ref string) ([]installer.PluginUpdate, error) {
+		updated[scope] = ref
+		return nil, nil
+	}
+
+	ctx := cmdio.MockDiscard(t.Context())
+	for scope, dirFn := range map[string]func(context.Context) (string, error){
+		installer.ScopeGlobal:  installer.GlobalSkillsDir,
+		installer.ScopeProject: installer.ProjectSkillsDir,
+	} {
+		dir, err := dirFn(ctx)
+		require.NoError(t, err)
+		require.NoError(t, installer.SaveState(dir, &installer.InstallState{
+			SchemaVersion: 2,
+			Release:       releases[scope],
+			Plugins: map[string]installer.PluginRecord{
+				agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Version: installer.DisplaySkillsVersion(releases[scope])},
+			},
+		}))
+	}
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "both"})
+	require.NoError(t, cmd.Execute())
+	assert.Equal(t, releases, updated)
+}

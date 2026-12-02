@@ -806,7 +806,7 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 func updateTools(ctx context.Context, globalDir string, before *installer.InstallState) (installResult, error) {
 	uctx := telemetry.WithNewLogger(ctx)
 	uctx = context.WithValue(uctx, funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
-	uctx = context.WithValue(uctx, telemetryAuthKey{}, &telemetryAuth{})
+	uctx = context.WithValue(uctx, telemetryAuthKey{}, &TelemetryAuth{})
 	// A refusal of the raw skills changed nothing: the caller reports it as
 	// kept.
 	if err := runUpdate(uctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true}); err != nil {

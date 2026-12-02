@@ -57,6 +57,7 @@ IMPORTERS = [
     "./cmd/apps",
     "./cmd/experimental",
     "./cmd/root",
+    "./cmd/skills",
     "./cmd/version",
 ]
 
@@ -65,6 +66,7 @@ IMPORTERS = [
 ACCEPTANCE = [
     "TestAccept/apps",
     "TestAccept/cmd/aitools",
+    "TestAccept/cmd/skills",
     "TestAccept/experimental/aitools",
     "TestAccept/help$",
     "TestAccept/cmd/version",

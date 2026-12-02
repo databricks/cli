@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 )
@@ -23,7 +24,7 @@ var updateSkillsFn = func(ctx context.Context, src installer.ManifestSource, ins
 }
 
 var (
-	updateResolveReleaseFn        = resolveLatestRelease
+	updateResolveReleaseFn        = installer.ResolveInstalledRelease
 	updatePluginsFn               = installer.UpdateInstalledPlugins
 	updateInstallPluginForAgentFn = installer.InstallPluginForAgent
 	updateRecordPluginInstallsFn  = installer.RecordPluginInstalls
@@ -39,13 +40,6 @@ type pluginMigrationCandidate struct {
 type pluginMigrationResult struct {
 	agent  *agents.Agent
 	record installer.PluginRecord
-}
-
-// resolveLatestRelease resolves the skills release that labels the plugin
-// records, against the installed releases, with the fallback release when the
-// latest one cannot be resolved.
-func resolveLatestRelease(ctx context.Context) (installer.Release, error) {
-	return installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal, installer.ScopeProject)
 }
 
 func NewUpdateCmd() *cobra.Command {
@@ -96,6 +90,9 @@ type updateFlags struct {
 // runUpdate is the body of `databricks aitools update`. Auto-install runs it
 // too, to update an existing installation.
 func runUpdate(ctx context.Context, f updateFlags) error {
+	// Auto-install runs this outside an aitools command, so it sets up the
+	// lookup memo itself.
+	ctx = skills.WithLatestReleaseMemo(ctx)
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return err
@@ -124,24 +121,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 	installed := agents.DetectInstalled(ctx)
 	src := &installer.GitHubManifestSource{}
-	skills := splitAndTrim(f.skills)
-
-	// The plugin version recorded on update tracks the skills release. When the
-	// latest release cannot be resolved, the plugins still update from the
-	// agent's marketplace and keep the version their records hold. refErr is
-	// set only when no release can be named at all; plugin updates are then
-	// skipped and the skills are still reconciled. The update of auto-install
-	// updates no plugin and migrates none, so it needs no release.
-	var rel installer.Release
-	var refErr error
-	if !f.keepModified {
-		rel, refErr = updateResolveReleaseFn(ctx)
-	}
-	ref := rel.Ref
-	if rel.LookupErr != nil {
-		log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
-		ref = ""
-	}
+	skillNames := splitAndTrim(f.skills)
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -170,6 +150,26 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		// run only reports that nothing (or a legacy install) is there.
 		if state != nil {
 			waitForTelemetryAuth(ctx)
+		}
+
+		// The plugin version recorded on update tracks the skills release,
+		// resolved against this scope's release as the skills update resolves
+		// it. When the latest release cannot be resolved, the plugins still
+		// update from the agent's marketplace and keep the version their
+		// records hold. refErr is set only when no release can be named at
+		// all; plugin updates are then skipped and the skills are still
+		// reconciled.
+		// The update of auto-install updates no plugin and migrates none, so
+		// it needs no release.
+		var rel installer.Release
+		var refErr error
+		if !f.keepModified {
+			rel, refErr = updateResolveReleaseFn(ctx, scope)
+		}
+		ref := rel.Ref
+		if rel.LookupErr != nil {
+			log.Debugf(ctx, "Keeping the recorded plugin versions: %v", rel.LookupErr)
+			ref = ""
 		}
 
 		if f.check && refErr == nil && state != nil && len(state.Plugins) > 0 {
@@ -245,7 +245,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				KeepModified: f.keepModified,
 				NoDowngrade:  f.keepModified,
 			}
-			opts.Skills = skills
+			opts.Skills = skillNames
 
 			targetAgents := installed
 			if scope == installer.ScopeProject {
