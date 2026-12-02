@@ -41,9 +41,8 @@ type UpdateOptions struct {
 	// NoDowngrade refuses a release older than the installed one even when
 	// the ref is pinned (by DATABRICKS_SKILLS_REF, or by a compatibility
 	// manifest entry that sets allow_downgrade). A pinned branch or commit SHA
-	// is still installed. Automatic
-	// updates set it: a newer release the user installed is theirs to roll
-	// back.
+	// is still installed. Automatic updates set it: a newer release the user
+	// installed is theirs to roll back.
 	NoDowngrade bool
 }
 
@@ -55,8 +54,8 @@ type UpdateResult struct {
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
 	// CheckErr is set in check mode when the latest release could not be
-	// resolved or the manifest could not be fetched: the
-	// check is skipped with a warning, so nothing was checked.
+	// resolved or the manifest could not be fetched: the check is skipped
+	// with a warning, so nothing was checked.
 	CheckErr error
 }
 
@@ -532,10 +531,10 @@ type PluginUpdate struct {
 // given scope's state, bumping each record's version to ref, or clearing it
 // (version unknown) when the marketplace refresh failed and the record did not
 // already hold ref. An empty ref, for a latest release that could not be
-// resolved, keeps each record's version. A plugin that can't
-// be updated (CLI missing, etc.) is skipped with a warning, never failed, to
-// keep the non-interactive update prompt-free and exit-0 on partial success;
-// it is returned after the updated ones with Err set.
+// resolved, keeps each record's version. A plugin that can't be updated (CLI
+// missing, etc.) is skipped with a warning, never failed, to keep the
+// non-interactive update prompt-free and exit-0 on partial success; it is
+// returned after the updated ones with Err set.
 func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpdate, error) {
 	dir, err := skillsDir(ctx, scope)
 	if err != nil {

@@ -79,11 +79,12 @@ type Catalog struct {
 	// time is unknown, as for the bundled copy.
 	FetchedAt time.Time
 
-	// Stale reports that the catalog is not the current release. The source
-	// served a cached copy it could not refresh, or it is the bundled copy,
-	// which may be older than the release. Sources that always read the
-	// release themselves leave it false. It is not stored, so a cached catalog
-	// never reads back as stale.
+	// Stale reports that the catalog may not be the current release. The
+	// source served a cached copy it could not refresh, it is the bundled copy,
+	// which may be older than the release, or the release source could not
+	// look the latest release up and read the fallback release. A source that
+	// reads the release it resolved leaves it false. It is not stored, so a
+	// cached catalog never reads back as stale.
 	Stale bool `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.

@@ -17,3 +17,32 @@ echo '{"1.0.0": {"appkit": "0.84.0", "skills": "0.2.0", "allow_downgrade": true}
 trace $CLI aitools version
 trace $CLI aitools update --scope=global
 trace $CLI aitools version
+
+title "Each scope keeps its own release, and version agrees with update"
+sethome home/two-scopes
+mkdir -p "${USERPROFILE:-$HOME}/.claude" "${USERPROFILE:-$HOME}/project"
+use_compat_manifest
+cd "${USERPROFILE:-$HOME}/project"
+DATABRICKS_SKILLS_REF=v0.9.0 $CLI aitools install --skills-only --scope=global --agents=claude-code &> LOG.install-global
+DATABRICKS_SKILLS_REF=v0.5.0 $CLI aitools install --skills-only --scope=project --agents=claude-code &> LOG.install-project
+trace $CLI aitools version
+trace $CLI aitools update --check --scope=both
+trace $CLI aitools update --scope=both
+trace $CLI aitools version
+
+title "Plugin records are compared with their own scope's release"
+# The agent CLI stand-ins cannot install plugins, so record a Codex plugin
+# in each scope as an install at that scope's release would. Neither command
+# below runs an agent CLI.
+add_plugin_record "${USERPROFILE:-$HOME}/.databricks/aitools/skills" 0.9.0
+add_plugin_record .databricks/aitools/skills 0.5.0
+trace $CLI aitools version
+trace $CLI aitools update --check --scope=both
+trace $CLI aitools list
+trace $CLI aitools list --scope=project
+
+title "A scope with skills ignores a plugin record labeled with another scope's release"
+# Before each scope resolved its own release, update labeled the plugins of
+# every scope with the newest release of both.
+add_plugin_record .databricks/aitools/skills 0.9.0
+trace $CLI aitools version

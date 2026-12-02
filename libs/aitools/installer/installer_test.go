@@ -1829,7 +1829,7 @@ func TestResolveReleaseDefaultsToLatest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cache(t)
 
-			rel, err := ResolveRelease(t.Context(), "", true)
+			rel, err := skills.ResolveRelease(t.Context(), "", true)
 			require.NoError(t, err)
 			assert.Equal(t, "v0.2.8", rel.Ref)
 			assert.False(t, rel.Pinned, "tracking latest is not an explicit pin")
@@ -1862,7 +1862,7 @@ func TestResolveReleaseDefaultManifest(t *testing.T) {
 				}
 				stubLatestSkillsReleaseRef(t, "v9.9.9", latestErr)
 
-				rel, err := ResolveRelease(t.Context(), "", true)
+				rel, err := skills.ResolveRelease(t.Context(), "", true)
 				require.NoError(t, err)
 				switch {
 				case latest && offline:
@@ -1912,14 +1912,14 @@ func TestResolveReleaseLatestReleaseLookupFails(t *testing.T) {
 				withCachedCompatLatest(t, tc.pin)
 			}
 
-			rel, err := ResolveRelease(t.Context(), tc.installedRef, true)
+			rel, err := skills.ResolveRelease(t.Context(), tc.installedRef, true)
 			require.NoError(t, err, "a failed lookup falls back instead of failing")
 			assert.Equal(t, tc.wantRef, rel.Ref)
 			assert.False(t, rel.Pinned, "the fallback is not a pin")
 			assert.ErrorIs(t, rel.LookupErr, latestErr)
 
 			// Without the fallback, the lookup error is returned.
-			_, err = ResolveRelease(t.Context(), tc.installedRef, false)
+			_, err = skills.ResolveRelease(t.Context(), tc.installedRef, false)
 			require.ErrorIs(t, err, latestErr)
 		})
 	}
@@ -1974,7 +1974,7 @@ func TestFetchSkillsManifestWithFallback(t *testing.T) {
 func TestResolveReleaseEnvEscapeHatch(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v9.9.9")
 
-	rel, err := ResolveRelease(t.Context(), "", true)
+	rel, err := skills.ResolveRelease(t.Context(), "", true)
 	require.NoError(t, err)
 	assert.Equal(t, Release{Ref: "v9.9.9", Pinned: true}, rel, "an explicit ref is a pin")
 }
@@ -1985,7 +1985,7 @@ func TestResolveReleasePinnedByCliCompat(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	withCachedCompat(t, "0.1.5")
 
-	rel, err := ResolveRelease(t.Context(), "", true)
+	rel, err := skills.ResolveRelease(t.Context(), "", true)
 	require.NoError(t, err, "ResolveRelease should succeed via cached manifest")
 	assert.Equal(t, Release{Ref: "v0.1.5", Pinned: true}, rel, "a cli-compat pin is explicit")
 }
@@ -2001,10 +2001,7 @@ func TestDisplaySkillsVersion(t *testing.T) {
 // single "0.0.0" entry matches every CLI version, including dev test builds.
 func withCachedCompat(t *testing.T, skills string) {
 	t.Helper()
-	cacheDir := t.TempDir()
-	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	manifest := fmt.Sprintf(`{"0.0.0":{"appkit":"0.24.0","skills":%q}}`, skills)
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
+	withCachedCompatEntry(t, fmt.Sprintf(`{"appkit":"0.24.0","skills":%q}`, skills))
 }
 
 // withCachedCompatEntry is withCachedCompat for a manifest whose single entry is
@@ -2020,10 +2017,7 @@ func withCachedCompatEntry(t *testing.T, entry string) {
 // latest release, with fallback as the release to fall back to.
 func withCachedCompatLatest(t *testing.T, fallback string) {
 	t.Helper()
-	cacheDir := t.TempDir()
-	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	manifest := fmt.Sprintf(`{"0.0.0":{"appkit":"0.24.0","skills":%q,"use_latest":true}}`, fallback)
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
+	withCachedCompatEntry(t, fmt.Sprintf(`{"appkit":"0.24.0","skills":%q,"use_latest":true}`, fallback))
 }
 
 func TestFetchLatestSkillsReleaseRef(t *testing.T) {
@@ -2299,4 +2293,41 @@ func TestInstallSpecificSkillWithEmptyStateFile(t *testing.T) {
 		SpecificSkills: []string{"databricks-sql"},
 	})
 	require.NoError(t, err)
+}
+
+// A scope with only plugins has no skills release, so its plugin records name
+// the installed release that a compatibility pin is compared with. A scope with
+// skills ignores them.
+func TestResolveInstalledReleaseCountsPluginRecords(t *testing.T) {
+	setupTestHome(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	withCachedCompat(t, "0.2.0")
+	ctx := t.Context()
+
+	rel, err := ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", rel.Ref, "with nothing installed the pin applies")
+
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: 2,
+		Plugins:       map[string]PluginRecord{agents.NameCodex: {Plugin: "databricks", Version: "0.9.0"}},
+	}))
+	rel, err = ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.9.0", rel.Ref)
+
+	// A scope with skills is compared by its skills release alone, as update
+	// compares it. An older CLI's update labeled the plugins of every scope
+	// with the newest release of both, so the record can be newer.
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.5.0",
+		Skills:        map[string]string{"databricks": "1.0.0"},
+		Plugins:       map[string]PluginRecord{agents.NameCodex: {Plugin: "databricks", Version: "0.9.0"}},
+	}))
+	rel, err = ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.5.0", rel.Ref)
 }

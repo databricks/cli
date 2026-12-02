@@ -954,7 +954,7 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 			t.Cleanup(func() { updateResolveReleaseFn, updateSkillsFn = origRef, origUpdateSkills })
 
 			// A failed lookup of the latest release resolves the fallback release.
-			updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+			updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
 				return installer.Release{Ref: "v0.2.7", Pinned: tc.refErr == nil, LookupErr: tc.refErr}, nil
 			}
 			updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
