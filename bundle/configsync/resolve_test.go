@@ -217,18 +217,58 @@ func TestTouchesFields(t *testing.T) {
 		operation OperationType
 		want      bool
 	}{
-		{"resources.jobs.job.tasks[0].libraries[0].whl", OperationReplace, true},
-		{"resources.jobs.job.tasks[0].libraries", OperationReplace, true},
-		{"resources.jobs.job.tasks[0].libraries", OperationRemove, true},
+		{
+			path:      "resources.jobs.job.tasks[0].libraries[0].whl",
+			operation: OperationReplace,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0].libraries",
+			operation: OperationReplace,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0].libraries",
+			operation: OperationRemove,
+			want:      true,
+		},
 		// A cluster's libraries are matched by their path, so an unresolved one shows up
 		// as a removed element and an added one.
-		{"resources.clusters.cluster.libraries[0]", OperationRemove, true},
-		{"resources.clusters.cluster.libraries[*]", OperationAdd, true},
-		{"resources.jobs.job.tasks[0]", OperationReplace, true},
-		{"resources.jobs.job.tasks[0]", OperationRemove, false},
-		{"resources.jobs.job.tasks[*]", OperationAdd, false},
-		{"resources.jobs.job.tasks[1].libraries[0].whl", OperationReplace, false},
-		{"resources.jobs.job.max_concurrent_runs", OperationReplace, false},
+		{
+			path:      "resources.clusters.cluster.libraries[0]",
+			operation: OperationRemove,
+			want:      true,
+		},
+		{
+			path:      "resources.clusters.cluster.libraries[*]",
+			operation: OperationAdd,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0]",
+			operation: OperationReplace,
+			want:      true,
+		},
+		{
+			path:      "resources.jobs.job.tasks[0]",
+			operation: OperationRemove,
+			want:      false,
+		},
+		{
+			path:      "resources.jobs.job.tasks[*]",
+			operation: OperationAdd,
+			want:      false,
+		},
+		{
+			path:      "resources.jobs.job.tasks[1].libraries[0].whl",
+			operation: OperationReplace,
+			want:      false,
+		},
+		{
+			path:      "resources.jobs.job.max_concurrent_runs",
+			operation: OperationReplace,
+			want:      false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path+" "+string(tt.operation), func(t *testing.T) {

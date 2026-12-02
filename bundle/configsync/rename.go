@@ -127,8 +127,18 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 		// separately would delete a split element from every block and recreate it in
 		// one, collapsing the split and moving fields into a scope the user did not
 		// choose.
+		//
+		// An element holding a local library path the build could not resolve never matches
+		// its renamed copy, which holds the deployed path and may have other fields edited
+		// too, so any addition next to it can be that copy. Recreating it would write the
+		// deployed path over the local one.
+		unresolved := touchesFields(localLibraries, candidate.resolved.path, OperationReplace)
+		couldBeEdited := sameFieldsApartFromKey
+		if unresolved {
+			couldBeEdited = func(map[string]any, keyedElement) bool { return true }
+		}
 		var edited []keyedElement
-		for _, add := range matchingAdds(candidate, adds, sameFieldsApartFromKey) {
+		for _, add := range matchingAdds(candidate, adds, couldBeEdited) {
 			// An addition already paired with another removal is that rename's half.
 			if _, taken := set.addPaths[add.path]; !taken {
 				edited = append(edited, add)
@@ -137,10 +147,7 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 		if len(edited) > 0 && multiBlockElement(blocks, candidate.resolved) {
 			set.holdBack(candidate.remove.path, addPaths(edited),
 				"a split element cannot be removed and recreated at once")
-		} else if len(edited) > 0 && touchesFields(localLibraries, candidate.resolved.path, OperationReplace) {
-			// The element holds a local library path the build could not resolve, so it
-			// never matches its renamed copy, which holds the deployed path. Recreating it
-			// would write that path over the local one.
+		} else if len(edited) > 0 && unresolved {
 			set.holdBack(candidate.remove.path, addPaths(edited),
 				"the build could not resolve a library path in it")
 		}

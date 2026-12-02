@@ -36,7 +36,7 @@ Resource: resources.jobs.my_job
        tasks:
          - task_key: main
 
-=== Rename the task remotely
+=== Rename the task remotely and add a field to it
 
 === Sync when a library glob matches no files and a prebuilt file is missing
 Warning: lib/helper.whl: no matching files
@@ -93,7 +93,8 @@ Warning: file doesn't exist ./lib/helper.whl
           "notebook_task": {
             "notebook_path": "/Users/{{workspace_user_name}}/notebook"
           },
-          "task_key": "renamed"
+          "task_key": "renamed",
+          "timeout_seconds": 600
         },
         "reason": "the build could not resolve a library path in it"
       }

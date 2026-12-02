@@ -36,9 +36,10 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
-title "Rename the task remotely"
+title "Rename the task remotely and add a field to it"
 edit_resource.py jobs $job_id <<EOF2
 r["tasks"][0]["task_key"] = "renamed"
+r["tasks"][0]["timeout_seconds"] = 600
 EOF2
 
 title "Sync when a library glob matches no files and a prebuilt file is missing"
