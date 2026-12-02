@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/ssh/internal/proxy"
+	"github.com/databricks/cli/libs/ssh/proxy"
 )
 
 const detachedProcessCheckInterval = 15 * time.Second

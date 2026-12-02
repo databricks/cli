@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/ssh/internal/proxy"
+	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"

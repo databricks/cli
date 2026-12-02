@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/databricks/cli/libs/ssh/internal/proxy"
 	"github.com/databricks/cli/libs/ssh/internal/server"
+	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

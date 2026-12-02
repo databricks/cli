@@ -21,6 +21,7 @@ func TestGetTargets(t *testing.T) {
 			files: []string{
 				"libs/ssh/main.go",
 				"libs/ssh/lib/server.go",
+				"experimental/ssh/sandbox/config.go",
 			},
 			targets: []string{"test-exp-ssh"},
 		},

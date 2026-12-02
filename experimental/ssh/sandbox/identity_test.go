@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/databricks/cli/experimental/ssh/sandbox"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/ssh/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

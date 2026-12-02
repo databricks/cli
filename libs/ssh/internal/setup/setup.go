@@ -10,8 +10,8 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	sshclient "github.com/databricks/cli/libs/ssh/internal/client"
-	"github.com/databricks/cli/libs/ssh/internal/keys"
-	"github.com/databricks/cli/libs/ssh/internal/sshconfig"
+	"github.com/databricks/cli/libs/ssh/keys"
+	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 )

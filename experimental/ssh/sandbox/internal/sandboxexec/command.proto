@@ -1,6 +1,6 @@
 syntax = "proto2";
 package databricks.sandbox;
-option go_package = "github.com/databricks/cli/libs/ssh/sandbox/internal/sandboxexec";
+option go_package = "github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec";
 
 // Streaming command messages used by the sandbox SSH client.
 message ExecuteCommandRequest {

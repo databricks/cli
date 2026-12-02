@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/ssh/sandbox/internal/sandboxexec"
+	"github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

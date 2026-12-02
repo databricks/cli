@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/ssh/internal/releases"
+	"github.com/databricks/cli/libs/ssh/releases"
 	"github.com/stretchr/testify/require"
 )
 

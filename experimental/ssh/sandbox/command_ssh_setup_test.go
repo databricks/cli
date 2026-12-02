@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	cmdsandbox "github.com/databricks/cli/cmd/sandbox"
+	"github.com/databricks/cli/experimental/ssh/sandbox"
 	"github.com/databricks/cli/libs/cmdctx"
-	"github.com/databricks/cli/libs/ssh/sandbox"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
