@@ -20,3 +20,7 @@ title "A pipeline defined in Python waits for the grants of the schema and catal
 trace uv run $UV_ARGS -q $CLI bundle plan -o json | jq '.plan | map_values(.depends_on)'
 
 trace uv run $UV_ARGS -q $CLI bundle deploy
+# The order of the catalog and schema grants varies between runs, so the grants are printed sorted.
+# The pipeline create is the last state-changing request.
+trace print_requests.py --summary --keep //unity-catalog //pipelines | tail -n 1
+trace print_requests.py --summary --sort //unity-catalog

@@ -51,3 +51,12 @@ Created schemas.src
 Created schemas.src.grants
 Files: 5 uploaded, 0 deleted
 Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --summary --keep //unity-catalog //pipelines
+POST /api/2.0/pipelines
+
+>>> print_requests.py --summary --sort //unity-catalog
+PATCH /api/2.1/unity-catalog/permissions/catalog/catalog_grants_python_[UNIQUE_NAME]
+PATCH /api/2.1/unity-catalog/permissions/schema/catalog_grants_python_[UNIQUE_NAME].src
+POST /api/2.1/unity-catalog/catalogs
+POST /api/2.1/unity-catalog/schemas
