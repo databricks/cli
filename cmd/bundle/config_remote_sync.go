@@ -96,6 +96,10 @@ Examples:
 				plan, err := deployBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
+					// Planning logs each resource's error and returns a generic one; report the first instead.
+					if logdiag.HasError(ctx) {
+						err = errors.New(logdiag.GetFirstErrorSummary(ctx))
+					}
 					return fmt.Errorf("failed to detect changes: %w", err)
 				}
 

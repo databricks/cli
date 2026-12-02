@@ -1,0 +1,11 @@
+trace $CLI bundle deploy
+read_id.py foo > /dev/null
+
+# Reading the deployed job fails while planning, so the error carries the cause instead of "planning failed".
+fault.py "GET /api/2.2/jobs/get" 403 0 1 PERMISSION_DENIED
+
+trace $CLI bundle config-remote-sync -o json
+
+trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}'
+
+rm "$OUT_REQUESTS"
