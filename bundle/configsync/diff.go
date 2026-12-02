@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -38,6 +39,10 @@ type ConfigChangeDesc struct {
 	// deployed local edit. Telemetry-only; direct engine only (the terraform
 	// sync snapshot has no per-field base). Not part of the command output.
 	LocalEdit bool `json:"-"`
+
+	// dropsConfigOnlyFields marks a change that would drop fields only the config sets,
+	// which ResolveChanges leaves unapplied.
+	dropsConfigOnlyFields bool
 }
 
 type ResourceChanges map[string]*ConfigChangeDesc
@@ -99,7 +104,8 @@ func isPermissionsOrGrantsSubResource(resourceKey string) bool {
 }
 
 // ExtractChanges extracts the map of remote-vs-config changes from a deploy
-// plan, and the resources whose remote permissions could not be read.
+// plan, and the resources whose remote permissions could not be read or with a
+// change left unapplied.
 func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (Changes, []SkippedChange, error) {
 	changes := make(Changes)
 	// Read first: a job's ACL names the owner that skipJobRunAs compares run_as to.
@@ -120,6 +126,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		resourceChanges := make(ResourceChanges)
 		job, _ := entry.RemoteState.(*dresources.JobRemote)
 		gitSource := job != nil && job.GitSource != nil
+		configOnlyFields := false
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
@@ -129,8 +136,15 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 				}
 				if change != nil {
 					resourceChanges[path] = change
+					configOnlyFields = configOnlyFields || change.dropsConfigOnlyFields
 				}
 			}
+		}
+
+		// Reported so the caller sees the sync as partial: the change stays out of the file
+		// and the next deploy restores what the remote dropped.
+		if configOnlyFields {
+			skipped = append(skipped, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonConfigOnlyFields})
 		}
 
 		if len(resourceChanges) != 0 {
@@ -144,6 +158,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		return nil, nil, err
 	}
 
+	slices.SortStableFunc(skipped, func(a, b SkippedChange) int { return strings.Compare(a.ResourceKey, b.ResourceKey) })
 	return changes, skipped, nil
 }
 
@@ -167,8 +182,9 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		return nil, nil
 	}
 	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
-	if errors.Is(err, errConfigOnlyFields) {
-		return &ConfigChangeDesc{Operation: OperationSkip, Reason: err.Error()}, nil
+	dropsConfigOnlyFields := errors.Is(err, errConfigOnlyFields)
+	if dropsConfigOnlyFields {
+		synced, err = changeDesc, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
@@ -191,6 +207,7 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
+	change.dropsConfigOnlyFields = dropsConfigOnlyFields
 	return change, nil
 }
 

@@ -325,7 +325,11 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				},
 				Remote: []any{map[string]any{"name": "B"}},
 			},
-			want: &ConfigChangeDesc{Operation: OperationSkip, Reason: errConfigOnlyFields.Error()},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "B"}},
+				dropsConfigOnlyFields: true,
+			},
 		},
 		{
 			name:        "served entity changed while another is added and the config sets an input-only value",
@@ -341,7 +345,14 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 				},
 			},
-			want: &ConfigChangeDesc{Operation: OperationSkip, Reason: errConfigOnlyFields.Error()},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+				},
+				dropsConfigOnlyFields: true,
+			},
 		},
 		{
 			name:        "served entity changed while another is added",
@@ -1018,4 +1029,41 @@ func TestExtractChangesSkipsLifecycleFields(t *testing.T) {
 		}},
 		"run_as.service_principal_name": {Operation: OperationAdd, Value: "sp"},
 	}, changes["resources.jobs.my_job"])
+}
+
+func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.apps.my_app": {
+			Changes: deployplan.Changes{
+				// Replacing the list would drop A and B's value, which only the config sets.
+				"config.env": {
+					Action: deployplan.Update,
+					New: []any{
+						map[string]any{"name": "A", "value": "x"},
+						map[string]any{"name": "B", "value_from": "secret"},
+					},
+					Remote: []any{map[string]any{"name": "B"}},
+				},
+				"description": {Action: deployplan.Update, Old: "a", New: "a", Remote: "b"},
+			},
+		},
+		"resources.apps.other_app": {
+			Changes: deployplan.Changes{
+				"description": {Action: deployplan.Update, Old: "a", New: "a", Remote: "b"},
+			},
+		},
+	}}
+
+	changes, skipped, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
+	require.NoError(t, err)
+	assert.Equal(t, ResourceChanges{
+		"config.env": {
+			Operation:             OperationReplace,
+			Value:                 []any{map[string]any{"name": "B"}},
+			LocalEdit:             true,
+			dropsConfigOnlyFields: true,
+		},
+		"description": {Operation: OperationReplace, Value: "b"},
+	}, changes["resources.apps.my_app"])
+	assert.Equal(t, []SkippedChange{{ResourceKey: "resources.apps.my_app", Reason: SkipReasonConfigOnlyFields}}, skipped)
 }

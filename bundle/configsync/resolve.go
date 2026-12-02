@@ -266,8 +266,8 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			configChange := resourceChanges[fieldPath]
 			fullPath := resourcePath.String() + "." + fieldPath
 
-			// Left unapplied when it was extracted (see applyLifecycle).
-			if configChange.Operation == OperationSkip {
+			if configChange.dropsConfigOnlyFields {
+				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
 				skipped++
 				continue
 			}

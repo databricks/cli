@@ -7,17 +7,47 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The change is left unapplied
 
->>> jq .changes tmp.json
+>>> jq {status, skippedChanges, changes} tmp.json
 {
-  "resources.jobs.my_job": {
-    "triggers": {
-      "operation": "skip",
-      "reason": "replacing it as a whole would drop fields only the config sets"
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": {
+        "operation": "skip",
+        "value": [
+          {
+            "table_update": {
+              "condition": "ALL_UPDATED",
+              "table_names": [
+                "main.default.second"
+              ]
+            }
+          },
+          {
+            "table_update": {
+              "condition": "ALL_UPDATED",
+              "table_names": [
+                "main.default.third"
+              ]
+            }
+          }
+        ],
+        "reason": "replacing it as a whole would drop fields only the config sets"
+      }
     }
   }
 }
 
 === Sync leaves the triggers as the file writes them
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied: replacing them as a whole would drop fields only the config sets.
+No changes could be synced.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job

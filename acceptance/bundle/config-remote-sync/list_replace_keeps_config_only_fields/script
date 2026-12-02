@@ -15,7 +15,7 @@ EOF2
 
 title "The change is left unapplied"
 $CLI bundle config-remote-sync -o json > tmp.json
-trace jq '.changes' tmp.json
+trace jq '{status, skippedChanges, changes}' tmp.json
 
 title "Sync leaves the triggers as the file writes them"
 cp databricks.yml databricks.yml.backup
