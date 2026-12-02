@@ -2,7 +2,9 @@ package bundle
 
 import (
 	"reflect"
+	"slices"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -159,6 +161,11 @@ type Telemetry struct {
 	HasServerlessCompute             *bool `metric:"has_serverless_compute"`
 	HasClassicJobCompute             *bool `metric:"has_classic_job_compute"`
 	HasClassicInteractiveCompute     *bool `metric:"has_classic_interactive_compute"`
+
+	// Whether a configuration file, or the output of Python code, has a key
+	// repeated in a mapping. It is a warning for now; this measures how many
+	// deploys an error would break.
+	YAMLDuplicateKeys bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in
@@ -219,4 +226,12 @@ func (s BoolSet) Values() []bool {
 		values = append(values, false)
 	}
 	return values
+}
+
+// MarkYAMLDuplicateKeys records whether loading a YAML document reported a
+// duplicate key.
+func (t *Telemetry) MarkYAMLDuplicateKeys(diags diag.Diagnostics) {
+	if slices.ContainsFunc(diags, func(d diag.Diagnostic) bool { return d.ID == diag.YAMLDuplicateKey }) {
+		t.YAMLDuplicateKeys = true
+	}
 }
