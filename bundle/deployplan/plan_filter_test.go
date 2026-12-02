@@ -188,26 +188,57 @@ func TestResolveSelectors_Pattern(t *testing.T) {
 		selector string
 		want     []string
 	}{
-		{"jobs.*", []string{"resources.jobs.cleanup_etl", "resources.jobs.etl_daily", "resources.jobs.report"}},
+		{"jobs.*", []string{
+			"resources.jobs.cleanup_etl",
+			"resources.jobs.etl_daily",
+			"resources.jobs.report",
+		}},
 		{"jobs.etl_*", []string{"resources.jobs.etl_daily"}},
 		{"jobs.*_etl", []string{"resources.jobs.cleanup_etl"}},
-		{"jobs.*etl*", []string{"resources.jobs.cleanup_etl", "resources.jobs.etl_daily"}},
+		{"jobs.*etl*", []string{
+			"resources.jobs.cleanup_etl",
+			"resources.jobs.etl_daily",
+		}},
 		{"jobs.e*_*y", []string{"resources.jobs.etl_daily"}},
 		// Without a type, the pattern matches names across all (non-internal) types.
-		{"etl_*", []string{"resources.jobs.etl_daily", "resources.pipelines.etl_raw"}},
-		{"*etl*", []string{"resources.jobs.cleanup_etl", "resources.jobs.etl_daily", "resources.pipelines.etl_raw"}},
-		{"e*l*a*", []string{"resources.jobs.etl_daily", "resources.pipelines.etl_raw"}},
+		{"etl_*", []string{
+			"resources.jobs.etl_daily",
+			"resources.pipelines.etl_raw",
+		}},
+		{"*etl*", []string{
+			"resources.jobs.cleanup_etl",
+			"resources.jobs.etl_daily",
+			"resources.pipelines.etl_raw",
+		}},
+		{"e*l*a*", []string{
+			"resources.jobs.etl_daily",
+			"resources.pipelines.etl_raw",
+		}},
 		{"*", []string{
-			"resources.jobs.cleanup_etl", "resources.jobs.etl_daily", "resources.jobs.report",
-			"resources.pipelines.etl_raw", "resources.pipelines.ingest", "resources.schemas.bronze",
+			"resources.jobs.cleanup_etl",
+			"resources.jobs.etl_daily",
+			"resources.jobs.report",
+			"resources.pipelines.etl_raw",
+			"resources.pipelines.ingest",
+			"resources.schemas.bronze",
 		}},
 		// The type may be a pattern too.
-		{"*.etl_*", []string{"resources.jobs.etl_daily", "resources.pipelines.etl_raw"}},
-		{"p*.*", []string{"resources.pipelines.etl_raw", "resources.pipelines.ingest"}},
+		{"*.etl_*", []string{
+			"resources.jobs.etl_daily",
+			"resources.pipelines.etl_raw",
+		}},
+		{"p*.*", []string{
+			"resources.pipelines.etl_raw",
+			"resources.pipelines.ingest",
+		}},
 		{"*s.bronze", []string{"resources.schemas.bronze"}},
 		{"*.*", []string{
-			"resources.jobs.cleanup_etl", "resources.jobs.etl_daily", "resources.jobs.report",
-			"resources.pipelines.etl_raw", "resources.pipelines.ingest", "resources.schemas.bronze",
+			"resources.jobs.cleanup_etl",
+			"resources.jobs.etl_daily",
+			"resources.jobs.report",
+			"resources.pipelines.etl_raw",
+			"resources.pipelines.ingest",
+			"resources.schemas.bronze",
 		}},
 	}
 	for _, tt := range tests {
@@ -221,10 +252,19 @@ func TestResolveSelectors_Pattern(t *testing.T) {
 
 // Patterns and names mix; selector order is preserved, each pattern's matches sorted.
 func TestResolveSelectors_PatternMixedWithNames(t *testing.T) {
-	keys := []string{"resources.jobs.b", "resources.jobs.a", "resources.pipelines.p"}
+	keys := []string{
+		"resources.jobs.b",
+		"resources.jobs.a",
+		"resources.pipelines.p",
+	}
 	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"pipelines.*", "a", "jobs.*"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"resources.pipelines.p", "resources.jobs.a", "resources.jobs.a", "resources.jobs.b"}, resolved)
+	assert.Equal(t, []string{
+		"resources.pipelines.p",
+		"resources.jobs.a",
+		"resources.jobs.a",
+		"resources.jobs.b",
+	}, resolved)
 }
 
 // A pattern that matches nothing is an error, whether the type has no resources, is
@@ -248,7 +288,11 @@ func TestResolveSelectors_PatternNoMatch(t *testing.T) {
 // A selector that names a resource exactly is not a pattern, so a resource keyed "*"
 // (or "my*job") is selected by its own name, qualified or not.
 func TestResolveSelectors_ExactMatchWinsOverPattern(t *testing.T) {
-	keys := []string{"resources.jobs.*", "resources.jobs.my*job", "resources.jobs.foo"}
+	keys := []string{
+		"resources.jobs.*",
+		"resources.jobs.my*job",
+		"resources.jobs.foo",
+	}
 	tests := []struct {
 		selector string
 		want     []string
@@ -270,7 +314,10 @@ func TestResolveSelectors_ExactMatchWinsOverPattern(t *testing.T) {
 
 // An exact "*" that exists under several types is ambiguous like any other name.
 func TestResolveSelectors_StarKeyAmbiguous(t *testing.T) {
-	keys := []string{"resources.jobs.*", "resources.pipelines.*"}
+	keys := []string{
+		"resources.jobs.*",
+		"resources.pipelines.*",
+	}
 	_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"*"})
 	assert.EqualError(t, err, "ambiguous resource: * (can resolve to jobs.*, pipelines.*); use a qualified name to disambiguate")
 }
@@ -278,7 +325,11 @@ func TestResolveSelectors_StarKeyAmbiguous(t *testing.T) {
 // While any key contains "*", a selector that is not an exact name is refused as a
 // pattern, whether or not it would match the "*" key. Keys left only in state count too.
 func TestResolveSelectors_PatternRefusedWithStarKey(t *testing.T) {
-	keys := []string{"resources.jobs.foo", "resources.pipelines.p", "resources.pipelines.a*b"}
+	keys := []string{
+		"resources.jobs.foo",
+		"resources.pipelines.p",
+		"resources.pipelines.a*b",
+	}
 	for _, s := range []string{"jobs.*", "*", "f*", "p*.*", "*.p"} {
 		_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{s})
 		assert.EqualError(t, err, "cannot use pattern "+s+`: resource key pipelines.a*b contains "*"; rename it to use patterns`)
@@ -287,7 +338,10 @@ func TestResolveSelectors_PatternRefusedWithStarKey(t *testing.T) {
 	// Exact names still work.
 	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"foo", "pipelines.a*b"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"resources.jobs.foo", "resources.pipelines.a*b"}, resolved)
+	assert.Equal(t, []string{
+		"resources.jobs.foo",
+		"resources.pipelines.a*b",
+	}, resolved)
 }
 
 // Multiple live dependents of the same deleted resource are all reported in one error.
