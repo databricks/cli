@@ -197,7 +197,8 @@ func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginA
 	if state.Consent() != autoinstall.ConsentUnknown || state.ConsentAsked {
 		return loginAnswer{}
 	}
-	tools, err := planTools(quietContext(ctx), state)
+	// The install after a yes is the one with the plugins.
+	tools, err := planTools(quietContext(ctx), state, true)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
 		return loginAnswer{}

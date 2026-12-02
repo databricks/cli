@@ -1,3 +1,6 @@
+# On DBR the CLI skips auto-install (OnRuntime in cmd/aitools/autoinstall_run.go checks dbr.RunsOnRuntime).
+RunsOnDbr = false
+
 # Automatic installation of Databricks AI tools on the first run of a new CLI
 # version. The mock server replaces raw.githubusercontent.com: the skills
 # manifest and files, and the version file of the latest skills release.
