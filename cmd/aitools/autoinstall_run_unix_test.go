@@ -3,7 +3,6 @@
 package aitools
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -138,22 +136,22 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	stdin, err := helper.StdinPipe()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stdin.Close() })
-	stderr := &helperOutput{}
-	helper.Stderr = stderr
+	var stderr lockedBuffer
+	helper.Stderr = &stderr
 	require.NoError(t, helper.Start())
 
 	// The card and the line that takes the answer are two writes, and the
 	// debug logs of the config that resolves meanwhile can come between them.
-	output := stderr.waitFor(t, installQuestion)
+	output := waitForOutput(t, &stderr, installQuestion)
 	// The card is styled for the helper's terminal; the question line is not.
 	plain := ansi.Strip(output)
 	card := strings.Index(plain, cursorCard)
 	require.True(t, card >= 0 && card < strings.Index(plain, installQuestion), "the card is not above the question:\n%s", output)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
-	stderr.waitFor(t, "finished resolving profile test to upload with")
+	waitForOutput(t, &stderr, "finished resolving profile test to upload with")
 	require.NoError(t, helper.Process.Signal(syscall.SIGINT))
-	output = stderr.waitFor(t, "logs uploaded successfully")
+	output = waitForOutput(t, &stderr, "logs uploaded successfully")
 	assert.Contains(t, output, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
 
 	waitErr := make(chan error, 1)
@@ -161,7 +159,7 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	select {
 	case err := <-waitErr:
 		exitErr, ok := errors.AsType[*exec.ExitError](err)
-		require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, output)
+		require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, stderr.String())
 		status := exitErr.Sys().(syscall.WaitStatus)
 		assert.True(t, status.Signaled(), "the helper must end by the signal, got %v", err)
 		assert.Equal(t, syscall.SIGINT, status.Signal())
@@ -192,11 +190,11 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 			t.Setenv("TERM", "xterm")
 			helper := exec.Command(os.Args[0])
 			helper.Env = append(os.Environ(), autoInstallSignalHelperEnv+"=1")
-			stderr := &helperOutput{}
-			helper.Stderr = stderr
+			var stderr lockedBuffer
+			helper.Stderr = &stderr
 			require.NoError(t, helper.Start())
 
-			output := stderr.waitFor(t, gateLookupStarted)
+			waitForOutput(t, &stderr, gateLookupStarted)
 			require.NoError(t, helper.Process.Signal(sig))
 
 			waitErr := make(chan error, 1)
@@ -204,7 +202,7 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 			select {
 			case err := <-waitErr:
 				exitErr, ok := errors.AsType[*exec.ExitError](err)
-				require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, output)
+				require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, stderr.String())
 				status := exitErr.Sys().(syscall.WaitStatus)
 				assert.True(t, status.Signaled(), "the helper must end by the signal, got %v", err)
 				assert.Equal(t, sig, status.Signal())
@@ -220,39 +218,12 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 	}
 }
 
-// helperOutput is what a helper printed so far. It is the helper's
-// cmd.Stderr, so exec reads the helper's stderr to the end, and Wait returns
-// once all of it is here.
-type helperOutput struct {
-	mu  sync.Mutex
-	out bytes.Buffer
-}
-
-func (h *helperOutput) Write(p []byte) (int, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.out.Write(p)
-}
-
-func (h *helperOutput) String() string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.out.String()
-}
-
-// waitFor waits until the helper has printed want, and returns all that it
-// printed so far.
-func (h *helperOutput) waitFor(t *testing.T, want string) string {
+// waitForOutput waits until the helper has printed want to out, its
+// cmd.Stderr, and returns all that it printed so far.
+func waitForOutput(t *testing.T, out *lockedBuffer, want string) string {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		out := h.String()
-		if strings.Contains(out, want) {
-			return out
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the helper did not print %q; it printed:\n%s", want, out)
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !assert.Eventually(t, func() bool { return strings.Contains(out.String(), want) }, 10*time.Second, 10*time.Millisecond) {
+		t.Fatalf("the helper did not print %q; it printed:\n%s", want, out.String())
 	}
+	return out.String()
 }
