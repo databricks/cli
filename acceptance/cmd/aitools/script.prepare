@@ -16,8 +16,14 @@ fi
 # directory, not in the test's, so the log path is absolute. Go opens it, so on msys it is in the mixed form.
 export FAKE_AGENT_LOG="$PWD/agent-calls.log"
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
-    export PATH="$(cygpath -u "$FAKE_AGENT_DIR"):$PATH"
     export FAKE_AGENT_LOG="$(cygpath -m "$FAKE_AGENT_LOG")"
-else
-    export PATH="$FAKE_AGENT_DIR:$PATH"
 fi
+# with_agent_clis puts the stand-ins first on PATH. A test that rebuilds PATH calls it again.
+with_agent_clis() {
+    if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
+        export PATH="$(cygpath -u "$FAKE_AGENT_DIR"):$PATH"
+    else
+        export PATH="$FAKE_AGENT_DIR:$PATH"
+    fi
+}
+with_agent_clis
