@@ -57,7 +57,10 @@ func TestCatalogLeavesOutSkillNamesTheInstallerRejects(t *testing.T) {
 	src := mapSource(`{"version": "1.0.0", "skills": {
 		"alpha": {"version": "1.0.0", "files": ["SKILL.md"]},
 		"-foo": {"version": "1.0.0", "files": ["SKILL.md"]},
-		"a b": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)
+		"a b": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"con": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"com1": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"lpt1": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)
 	catalog, err := src.Catalog(t.Context())
 	require.NoError(t, err)
 
@@ -68,12 +71,15 @@ func TestCatalogLeavesOutSkillNamesTheInstallerRejects(t *testing.T) {
 func TestReadFileRejectsSkillNameTheCatalogLeavesOut(t *testing.T) {
 	src := mapSource(`{"version": "1.0.0", "skills": {
 		"alpha": {"version": "1.0.0", "files": ["SKILL.md"]},
-		"-foo": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)
+		"-foo": {"version": "1.0.0", "files": ["SKILL.md"]},
+		"con": {"version": "1.0.0", "files": ["SKILL.md"]}}}`)
 
-	_, err := src.ReadFile(t.Context(), "-foo", "SKILL.md")
-	assert.ErrorIs(t, err, ErrUnknownSkill)
+	for _, name := range []string{"-foo", "con"} {
+		_, err := src.ReadFile(t.Context(), name, "SKILL.md")
+		assert.ErrorIs(t, err, ErrUnknownSkill, name)
+	}
 
-	_, err = src.ReadFile(t.Context(), "alpha", "SKILL.md")
+	_, err := src.ReadFile(t.Context(), "alpha", "SKILL.md")
 	require.Error(t, err)
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
@@ -220,8 +226,20 @@ func TestLabelIsKeptAsGiven(t *testing.T) {
 	assert.Equal(t, `my\skills`, catalog.Label)
 }
 
-func TestInvalidSkillNameErrorIsUnknownSkillAndExplainsTheFormat(t *testing.T) {
-	err := InvalidSkillNameError("-foo")
+func TestUnknownSkillError(t *testing.T) {
+	err := UnknownSkillError("alpha")
 	assert.ErrorIs(t, err, ErrUnknownSkill)
-	assert.Contains(t, err.Error(), "lowercase letters, digits and single hyphens")
+	assert.Equal(t, `unknown skill "alpha": run "databricks skills list" to see the available skills`, err.Error())
+
+	// Each rule gives its own reason, and a mistyped name still gets the hint.
+	err = UnknownSkillError("-foo")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "single hyphens only between them, so the catalog leaves it out")
+	assert.NotContains(t, err.Error(), "Windows")
+	assert.Contains(t, err.Error(), `run "databricks skills list"`)
+
+	err = UnknownSkillError("com1")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "reserved Windows device name, so the catalog leaves it out")
+	assert.NotContains(t, err.Error(), "lowercase")
 }

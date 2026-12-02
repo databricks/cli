@@ -333,7 +333,7 @@ func TestRunListStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 
 	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
 	require.NoError(t, runList(cmd, listFakeSource{catalog}, false))
-	assert.Contains(t, stderr.String(), "Skills come from cached (release 1.2.3, fetched 2026-11-01T00:00:00Z)")
+	assert.Contains(t, stderr.String(), "Skills come from cached (release 1.2.3, fetched ")
 	assert.NotContains(t, stdout.String(), "Skills come from")
 }
 
@@ -341,13 +341,13 @@ func TestRunListStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
 	catalog := &libskills.Catalog{Label: libskills.BundledLabel, Version: "1.2.3", Stale: true}
 	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The skills may be out of date.",
-		provenanceLine(catalog))
+		libskills.ProvenanceLine(catalog, time.Now()))
 }
 
 // A catalog with an unknown fetch time must not print the zero time.
 func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
 	catalog := &libskills.Catalog{Label: "other", Version: "1.2.3", Stale: true}
-	assert.NotContains(t, provenanceLine(catalog), "fetched")
+	assert.NotContains(t, libskills.ProvenanceLine(catalog, time.Now()), "fetched")
 }
 
 func names(list []libskills.Skill) []string {
@@ -363,7 +363,7 @@ func names(list []libskills.Skill) []string {
 func TestListServesBundledCopyWithoutFetchTime(t *testing.T) {
 	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
 	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
-	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+	cmd.SetContext(offlineContext(cmd.Context()))
 
 	require.NoError(t, newListCmd().RunE(cmd, nil))
 
@@ -372,12 +372,26 @@ func TestListServesBundledCopyWithoutFetchTime(t *testing.T) {
 	assert.NotEmpty(t, stdout.String())
 }
 
-// With an empty bundled copy, `skills list` has no source, as before.
-func TestListWithoutSourceFails(t *testing.T) {
+// offlineContext points the live source at a port nobody listens on and
+// unsets the skills folder, so a command falls back to the bundled copy
+// without a network call.
+func offlineContext(ctx context.Context) context.Context {
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
+	// The embedded compatibility data keeps the release lookup off the network.
+	ctx = env.Set(ctx, "DATABRICKS_FORCE_EMBEDDED_COMPAT", "true")
+	return env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://127.0.0.1:1")
+}
+
+// With an unreachable release, no cache and an empty bundled copy, `skills list`
+// fails with the cause and leaves the internals out.
+func TestListWithoutAnySourceFails(t *testing.T) {
 	t.Cleanup(libskills.SetBundledFSForTest(fstest.MapFS{}))
 	cmd, _, _ := listTestCmd(t, flags.OutputText)
-	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+	cmd.SetContext(offlineContext(cmd.Context()))
 
 	err := newListCmd().RunE(cmd, nil)
-	assert.ErrorIs(t, err, libskills.ErrNoSource)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot get the skills")
+	assert.ErrorIs(t, err, libskills.ErrSourceUnreachable)
+	assert.NotContains(t, err.Error(), "bundled source")
 }
