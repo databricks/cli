@@ -231,13 +231,10 @@ func TestCapturePipelineDependenciesCyclicSchemas(t *testing.T) {
 		return []catalog.PrivilegeAssignment{{Principal: "sp", Privileges: []catalog.Privilege{catalog.PrivilegeUseSchema}}}
 	}
 	schema := func(name, comment string) *resources.Schema {
-		return &resources.Schema{
-			CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: name, Comment: comment},
-			Grants:       grants(),
-		}
+		return &resources.Schema{CatalogName: "main", Name: name, Comment: comment, Grants: grants()}
 	}
 	load := func() *resources.Pipeline {
-		return &resources.Pipeline{CreatePipeline: pipelines.CreatePipeline{Catalog: "main", Schema: "${resources.schemas.src.name}"}}
+		return &resources.Pipeline{Catalog: "main", Schema: "${resources.schemas.src.name}"}
 	}
 
 	tests := []struct {
