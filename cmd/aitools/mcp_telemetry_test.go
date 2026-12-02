@@ -335,7 +335,7 @@ func TestBoundProfileCount(t *testing.T) {
 func TestSignInEventOf(t *testing.T) {
 	// An ACTIVE credential that the add found signed in is UNCHANGED, as add --login reports it.
 	assert.Equal(t, protos.AitoolsMcpEvent{
-		CallingAgent: callingAgentType(),
+		CallingAgent: CallingAgentType(),
 		Operation:    protos.AitoolsMcpOperationSignIn,
 		Servers: []protos.AitoolsMcpServerResult{{
 			Service:     protos.AitoolsMcpServiceGitHub,

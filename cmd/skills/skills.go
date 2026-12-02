@@ -26,6 +26,7 @@ func buildCommand(_ context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListFilesCmd())
 	cmd.AddCommand(newReadFileCmd())
 	cmd.AddCommand(newSearchCmd())
+	recordRuns(cmd)
 }
 
 // needsNewerCLI reports whether the running CLI is older than the skill's

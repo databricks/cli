@@ -34,4 +34,5 @@ type DatabricksCliLog struct {
 	AitoolsCommandEvent         *AitoolsCommandEvent         `json:"aitools_command_event,omitempty"`
 	AitoolsAutoInstallEvent     *AitoolsAutoInstallEvent     `json:"aitools_auto_install_event,omitempty"`
 	AitoolsConsentEvent         *AitoolsConsentEvent         `json:"aitools_consent_event,omitempty"`
+	SkillsCommandEvent          *SkillsCommandEvent          `json:"skills_command_event,omitempty"`
 }
