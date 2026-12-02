@@ -13,6 +13,7 @@ package skills
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -58,8 +59,10 @@ type FileSizer interface {
 
 // Catalog is the set of skills a source serves.
 type Catalog struct {
-	// Skills are sorted by name. Install also skips non-portable names and
-	// paths, which the catalog does not check yet.
+	// Skills are sorted by name. A skill whose name is not in the Agent Skills
+	// name format (see IsSkillName) is left out, so every name here is safe to
+	// print in a command. A Source must meet this. Install also skips reserved
+	// Windows device names and non-portable paths; the catalog checks neither yet.
 	Skills []Skill
 
 	// Version is the release version: the release tag without its leading "v"
@@ -96,4 +99,11 @@ type Catalog struct {
 type Source interface {
 	Catalog(ctx context.Context) (*Catalog, error)
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
+}
+
+// InvalidSkillNameError is the error for a requested skill name outside the
+// Agent Skills name format. The catalog leaves such a name out, so "skills list"
+// never shows it and the plain unknown-skill error would send the user there.
+func InvalidSkillNameError(name string) error {
+	return fmt.Errorf("%w %q: a skill name is at most %d lowercase letters, digits and single hyphens, so the catalog leaves this name out", ErrUnknownSkill, name, MaxSkillNameLength)
 }

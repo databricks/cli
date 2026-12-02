@@ -10,6 +10,8 @@ import (
 	"path"
 	"slices"
 	"time"
+
+	"github.com/databricks/cli/libs/log"
 )
 
 const manifestFile = "manifest.json"
@@ -103,6 +105,9 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 	}
 	meta, ok := m.Skills[skill]
 	if !ok {
+		if !IsSkillName(skill) {
+			return "", InvalidSkillNameError(skill)
+		}
 		return "", fmt.Errorf("%w: %q", ErrUnknownSkill, skill)
 	}
 	if !slices.Contains(meta.Files, file) {
@@ -112,7 +117,9 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 }
 
 // manifest reads and checks the release manifest. Every path it names, the
-// skill files, repo_dir and catalog_rules, must stay inside the release.
+// skill files, repo_dir and catalog_rules, must stay inside the release. It
+// drops the skills whose name is not in the Agent Skills name format (see
+// IsSkillName), so every reader sees the same skills.
 func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	data, err := s.read(ctx, manifestFile)
 	if errors.Is(err, ErrManifestTooLarge) || errors.Is(err, errReleaseNotFound) {
@@ -128,6 +135,12 @@ func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	NormalizeManifest(&m)
 	if err := CheckManifest(&m); err != nil {
 		return nil, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
+		if !IsSkillName(name) {
+			log.Debugf(ctx, "skills catalog: skipping skill %q: the name is not a valid skill name", name)
+			delete(m.Skills, name)
+		}
 	}
 	return &m, nil
 }
