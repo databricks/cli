@@ -13,7 +13,7 @@ remote_tasks() {
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 
-title "Add a Workspace notebook task and a for-each task, and rename k to z with a retry, in the UI"
+title "Add a Workspace notebook task and a for-each task, and rename k to a with a retry, in the UI"
 edit_resource.py jobs $job_id <<EOF2
 r["tasks"].append({
     "task_key": "from_workspace",
@@ -37,17 +37,25 @@ r["tasks"].append({
 })
 for task in r["tasks"]:
     if task["task_key"] == "k":
-        task["task_key"] = "z"
+        task["task_key"] = "a"
         task["max_retries"] = 2
+        # The Jobs API leaves out disabled: false.
+        task.pop("disabled", None)
 EOF2
 
-title "Rename k to z in the config too, without deploying, so z is replaced as a whole"
-update_file.py databricks.yml "- task_key: k" "- task_key: z"
+title "Rename k to a in the config too, without deploying, so a is replaced as a whole"
+update_file.py databricks.yml "- task_key: k" "- task_key: a"
+
+title "JSON output keeps each task's own disabled value"
+$CLI bundle config-remote-sync -o json > tmp.json
+trace jq -c '.changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: .value.value.disabled?}' tmp.json
+rm tmp.json
 
 title "Sync"
 cp databricks.yml databricks.yml.backup
 $CLI bundle config-remote-sync --save
 trace diff.py databricks.yml.backup databricks.yml
+trace grep -n 'disabled: ' databricks.yml
 rm databricks.yml.backup
 
 title "Redeploy and check that the workspace keeps the settings from the UI"

@@ -108,6 +108,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 	// Read first: a job's ACL names the owner that skipJobRunAs compares run_as to.
 	remote, skipped := readRemotePermissions(ctx, b, plan)
 	owners := jobOwners(ctx, plan, remote)
+	aligned := alignAuthored(b.Config.Value(), preResolved)
 
 	for resourceKey, entry := range plan.Plan {
 		// permissions and grants are emitted as their own plan keys
@@ -126,7 +127,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				authored := authoredValueAt(b, preResolved, resourceKey, path)
+				authored := authoredValueAt(b, aligned, resourceKey, path)
 				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource, authored)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)

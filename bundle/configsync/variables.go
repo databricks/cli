@@ -590,15 +590,65 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 }
 
 // authoredValueAt returns the value of the field a plan change at fieldPath of resourceKey
-// addresses, as the file writes it in preResolved, or an invalid value when the config does
-// not define it.
-func authoredValueAt(b *bundle.Bundle, preResolved dyn.Value, resourceKey, fieldPath string) dyn.Value {
+// addresses, as the file writes it in authored (see alignAuthored), or an invalid value when
+// the config does not define it.
+func authoredValueAt(b *bundle.Bundle, authored dyn.Value, resourceKey, fieldPath string) dyn.Value {
 	resolved, err := resolveSelectors(resourceConfigPath(resourceKey).String()+"."+fieldPath, b, OperationReplace)
 	if err != nil {
 		return dyn.InvalidValue
 	}
-	v, _ := preResolvedValueAt(preResolved, resolved.path.String())
+	v, _ := preResolvedValueAt(authored, resolved.path.String())
 	return v
+}
+
+// alignAuthored returns preResolved with every list element moved to the position of the
+// element of config, the resolved config, it defines, matched by source location. Keyed lists
+// are sorted by key, and a key written as a reference can sort elsewhere once it is resolved,
+// so the same position can hold another element. A scalar is kept only where config's value
+// comes from it, and an element that matches no element, or several, is left out.
+func alignAuthored(config, preResolved dyn.Value) dyn.Value {
+	switch preResolved.Kind() {
+	case dyn.KindMap:
+		m, _ := preResolved.AsMap()
+		out := dyn.NewMapping()
+		for _, pair := range m.Pairs() {
+			key := pair.Key.MustString()
+			out.SetLoc(key, pair.Key.Locations(), alignAuthored(config.Get(key), pair.Value))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	case dyn.KindSequence:
+		configElems, _ := config.AsSequence()
+		elems, _ := preResolved.AsSequence()
+		out := make([]dyn.Value, len(configElems))
+		for i, configElem := range configElems {
+			out[i] = alignAuthored(configElem, sameSource(elems, configElem))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	default:
+		if !sameLocations(config, preResolved) {
+			return dyn.InvalidValue
+		}
+		return preResolved
+	}
+}
+
+// sameSource returns the one element of elems defined where elem is, or an invalid value.
+func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
+	match := dyn.InvalidValue
+	for _, e := range elems {
+		if !sameLocations(e, elem) {
+			continue
+		}
+		if match.IsValid() {
+			return dyn.InvalidValue
+		}
+		match = e
+	}
+	return match
+}
+
+func sameLocations(a, b dyn.Value) bool {
+	return len(a.Locations()) > 0 && slices.Equal(a.Locations(), b.Locations())
 }
 
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a

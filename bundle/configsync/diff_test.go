@@ -602,6 +602,41 @@ resources:
 	assert.False(t, authoredValueAt(b, dyn.InvalidValue, "resources.jobs.my.job", "tasks[task_key='b']").IsValid())
 }
 
+// TestAuthoredValueAtVariableTaskKey fences a task whose key is a reference: it sorts first in
+// the file and last once resolved, so each task's authored value is found by its source
+// location, not by its position.
+func TestAuthoredValueAtVariableTaskKey(t *testing.T) {
+	preResolved, err := yamlloader.LoadYAML("databricks.yml", strings.NewReader(`
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: ${var.late}
+          disabled: ${var.disabled}
+        - task_key: a
+          disabled: false
+`))
+	require.NoError(t, err)
+	tasksPath := dyn.NewPath(dyn.Key("resources"), dyn.Key("jobs"), dyn.Key("my_job"), dyn.Key("tasks"))
+	tasks, err := dyn.GetByPath(preResolved, tasksPath)
+	require.NoError(t, err)
+	late := tasks.Index(0)
+	late, err = dyn.Set(late, "task_key", dyn.NewValue("z", late.Get("task_key").Locations()))
+	require.NoError(t, err)
+	late, err = dyn.Set(late, "disabled", dyn.NewValue(true, late.Get("disabled").Locations()))
+	require.NoError(t, err)
+	resolved, err := dyn.SetByPath(preResolved, tasksPath, dyn.NewValue([]dyn.Value{tasks.Index(1), late}, tasks.Locations()))
+	require.NoError(t, err)
+	b := &bundle.Bundle{}
+	require.NoError(t, b.Config.Mutate(func(dyn.Value) (dyn.Value, error) { return resolved, nil }))
+
+	authored := alignAuthored(b.Config.Value(), preResolved)
+	assert.False(t, authoredValueAt(b, authored, "resources.jobs.my_job", "tasks[task_key='a']").Get("disabled").MustBool())
+	assert.Equal(t, "${var.disabled}", authoredValueAt(b, authored, "resources.jobs.my_job", "tasks[task_key='z']").Get("disabled").MustString())
+	// A value that does not come from its place in the file, such as one a mutator set, is not authored.
+	assert.False(t, alignAuthored(dyn.V(false), tasks.Index(1).Get("disabled")).IsValid())
+}
+
 // TestSyncRulesFields validates that every field pattern in defaults.yml exists in the
 // StateType of its resource, so a typo does not turn a rule off.
 func TestSyncRulesFields(t *testing.T) {

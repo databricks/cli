@@ -3,28 +3,37 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Add a Workspace notebook task and a for-each task, and rename k to z with a retry, in the UI
+=== Add a Workspace notebook task and a for-each task, and rename k to a with a retry, in the UI
 
-=== Rename k to z in the config too, without deploying, so z is replaced as a whole
+=== Rename k to a in the config too, without deploying, so a is replaced as a whole
+
+=== JSON output keeps each task's own disabled value
+
+>>> jq -c .changes[] | to_entries[] | {path: .key, operation: .value.operation, disabled: .value.value.disabled?} tmp.json
+{"path":"tasks[task_key='a']","operation":"replace","disabled":false}
+{"path":"tasks[task_key='a'].disabled","operation":"remove","disabled":null}
+{"path":"tasks[task_key='from_workspace']","operation":"add","disabled":null}
+{"path":"tasks[task_key='loop']","operation":"add","disabled":null}
 
 === Sync
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
+  tasks[task_key='a']: replace
+  tasks[task_key='a'].disabled: remove
+  tasks[task_key='a'].max_retries: add
   tasks[task_key='from_workspace']: add
   tasks[task_key='loop']: add
-  tasks[task_key='z']: replace
-  tasks[task_key='z'].max_retries: add
 
 
 
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -14,13 +14,31 @@
+@@ -20,16 +20,16 @@
              notebook_path: notebooks/main
 
--        - task_key: z
+-        - task_key: a
 -          disabled: false
 +        - disabled: false
 +          max_retries: 2
@@ -43,7 +52,13 @@ Resource: resources.jobs.my_job
 -            num_workers: 1
 -            data_security_mode: SINGLE_USER
 -            enable_elastic_disk: false
-+          task_key: z
+-
++          task_key: a
+         # Sorts first while its key is a reference and last once it is resolved, so the
+         # positions of the tasks differ between the file and the deployed config.
+@@ -38,2 +38,19 @@
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/z
 +        - notebook_task:
 +            notebook_path: /Users/[USERNAME]/ws
 +            source: WORKSPACE
@@ -62,15 +77,20 @@ Resource: resources.jobs.my_job
 +              task_key: loop_iteration
 +          task_key: loop
 
+>>> grep -n disabled:  databricks.yml
+22:        - disabled: false
+37:          disabled: ${var.disabled}
+
 === Redeploy and check that the workspace keeps the settings from the UI
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated jobs.my_job
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+{"task_key":"a","disabled":false,"max_retries":2,"source":"WORKSPACE","cluster":{"data_security_mode":"SINGLE_USER","enable_elastic_disk":false},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"from_git","disabled":null,"max_retries":null,"source":"GIT","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"from_workspace","disabled":null,"max_retries":null,"source":"WORKSPACE","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 {"task_key":"loop","disabled":null,"max_retries":null,"source":null,"cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":"WORKSPACE","loop_cluster":{"enable_elastic_disk":false}}
-{"task_key":"z","disabled":false,"max_retries":2,"source":"WORKSPACE","cluster":{"data_security_mode":"SINGLE_USER","enable_elastic_disk":false},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
+{"task_key":"z","disabled":true,"max_retries":null,"source":"GIT","cluster":{"data_security_mode":null,"enable_elastic_disk":null},"loop_source":null,"loop_cluster":{"enable_elastic_disk":null}}
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

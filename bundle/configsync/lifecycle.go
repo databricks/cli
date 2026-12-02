@@ -26,7 +26,7 @@ import (
 // defaults pinned to allowed values are left out, and only when the config does not set them:
 // a field like node_type_id may be what the user picked in the UI. A field the config sets
 // keeps its config value when it is ignored, so replacing the whole object does not drop it.
-// authored is the config's value at fieldPath as the file writes it (see LoadPreResolvedConfig),
+// authored is the config's value at fieldPath as the file writes it (see alignAuthored),
 // or an invalid value when it is not known: a kept config value is written back as the file
 // writes it, so a ${var.X} reference stays a reference. The paths of the kept values, relative
 // to the change, are returned so reference restoration leaves them alone.
