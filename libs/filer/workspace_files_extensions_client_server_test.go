@@ -3,22 +3,14 @@ package filer_test
 import (
 	"encoding/json"
 	"io/fs"
-	"os"
-	"path"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func readNotebookFixture(t *testing.T, name string) string {
-	t.Helper()
-	b, err := os.ReadFile(path.Join("testdata", "notebooks", name))
-	require.NoError(t, err)
-	return string(b)
-}
 
 // assertJupyterLanguage checks that name reads back as a Jupyter notebook of the
 // given language. The workspace rewrites the payload on import, so only the format
@@ -80,7 +72,7 @@ func TestWorkspaceFilesExtensionsClientReadDir(t *testing.T) {
 		},
 		{
 			name:    "py1.ipynb",
-			content: readNotebookFixture(t, "py1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/py1.ipynb"),
 		},
 		{
 			name:    "pyNb.py",
@@ -88,7 +80,7 @@ func TestWorkspaceFilesExtensionsClientReadDir(t *testing.T) {
 		},
 		{
 			name:    "r1.ipynb",
-			content: readNotebookFixture(t, "r1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/r1.ipynb"),
 		},
 		{
 			name:    "rNb.r",
@@ -96,7 +88,7 @@ func TestWorkspaceFilesExtensionsClientReadDir(t *testing.T) {
 		},
 		{
 			name:    "scala1.ipynb",
-			content: readNotebookFixture(t, "scala1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/scala1.ipynb"),
 		},
 		{
 			name:    "scalaNb.scala",
@@ -104,7 +96,7 @@ func TestWorkspaceFilesExtensionsClientReadDir(t *testing.T) {
 		},
 		{
 			name:    "sql1.ipynb",
-			content: readNotebookFixture(t, "sql1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/sql1.ipynb"),
 		},
 		{
 			name:    "sqlNb.sql",
@@ -155,19 +147,19 @@ func newWorkspaceFilesExtensionsFilerWithFixtures(t *testing.T) filer.Filer {
 		},
 		{
 			name:    "p1.ipynb",
-			content: readNotebookFixture(t, "py1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/py1.ipynb"),
 		},
 		{
 			name:    "r1.ipynb",
-			content: readNotebookFixture(t, "r1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/r1.ipynb"),
 		},
 		{
 			name:    "scala1.ipynb",
-			content: readNotebookFixture(t, "scala1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/scala1.ipynb"),
 		},
 		{
 			name:    "sql1.ipynb",
-			content: readNotebookFixture(t, "sql1.ipynb"),
+			content: testutil.ReadFile(t, "testdata/notebooks/sql1.ipynb"),
 		},
 		{
 			name:    "pretender",
@@ -340,7 +332,7 @@ func TestWorkspaceFilesExtensionsClientNotebooksNeedTheirExtension(t *testing.T)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newWorkspaceFilesExtensionsTestFiler(t)
-			require.NoError(t, f.Write(t.Context(), "foo.ipynb", strings.NewReader(readNotebookFixture(t, "py1.ipynb"))))
+			require.NoError(t, f.Write(t.Context(), "foo.ipynb", strings.NewReader(testutil.ReadFile(t, "testdata/notebooks/py1.ipynb"))))
 
 			assert.ErrorIs(t, tc.op(t, f, "foo"), fs.ErrNotExist)
 			assert.NoError(t, tc.op(t, f, "foo.ipynb"))
@@ -361,25 +353,25 @@ func TestWorkspaceFilesExtensionsClientExportFormatIsPreserved(t *testing.T) {
 			language:      "python",
 			sourceName:    "foo.py",
 			sourceContent: "# Databricks notebook source\nprint('foo')",
-			jupyter:       "py1.ipynb",
+			jupyter:       "testdata/notebooks/py1.ipynb",
 		},
 		{
 			language:      "r",
 			sourceName:    "foo.r",
 			sourceContent: "# Databricks notebook source\nprint('foo')",
-			jupyter:       "r1.ipynb",
+			jupyter:       "testdata/notebooks/r1.ipynb",
 		},
 		{
 			language:      "scala",
 			sourceName:    "foo.scala",
 			sourceContent: "// Databricks notebook source\nprintln('foo')",
-			jupyter:       "scala1.ipynb",
+			jupyter:       "testdata/notebooks/scala1.ipynb",
 		},
 		{
 			language:      "sql",
 			sourceName:    "foo.sql",
 			sourceContent: "-- Databricks notebook source\nselect 'foo'",
-			jupyter:       "sql1.ipynb",
+			jupyter:       "testdata/notebooks/sql1.ipynb",
 		},
 	} {
 		t.Run("source_"+tc.language, func(t *testing.T) {
@@ -398,7 +390,7 @@ func TestWorkspaceFilesExtensionsClientExportFormatIsPreserved(t *testing.T) {
 		t.Run("jupyter_"+tc.language, func(t *testing.T) {
 			ctx := t.Context()
 			f := newWorkspaceFilesExtensionsTestFiler(t)
-			require.NoError(t, f.Write(ctx, "foo.ipynb", strings.NewReader(readNotebookFixture(t, tc.jupyter))))
+			require.NoError(t, f.Write(ctx, "foo.ipynb", strings.NewReader(testutil.ReadFile(t, tc.jupyter))))
 			assertJupyterLanguage(t, f, "foo.ipynb", tc.language)
 
 			_, err := f.Stat(ctx, tc.sourceName)

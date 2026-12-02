@@ -54,6 +54,11 @@ title "list of a file returns the file, with its modification time"
 $CLI workspace import "$DIR/plain.txt" --file plain.txt --format AUTO > LOG.import-plain 2>&1
 trace $CLI workspace list "$DIR/plain.txt" -o json | list_self_fields "$DIR/plain.txt"
 
+title "delete of a missing path fails"
+# The extension-aware workspace filer deletes a notebook (name.ext) only after the
+# plain delete of name.ext reports that nothing is there.
+musterr trace $CLI workspace delete "$DIR/missing"
+
 title "delete removes the test directory"
 trace $CLI workspace delete --recursive "$DIR"
 trace musterr $CLI workspace get-status "$DIR"

@@ -162,6 +162,11 @@ Import complete
 >>> [CLI] workspace list /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/plain.txt -o json
 {"is_requested_path":true,"object_type":"FILE","modified_after_1970":true}
 
+=== delete of a missing path fails
+
+>>> [CLI] workspace delete /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/missing
+Error: Path (/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/missing) doesn't exist.
+
 === delete removes the test directory
 
 >>> [CLI] workspace delete --recursive /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]

@@ -13,20 +13,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The remote filers run against libs/testserver, which answers the workspace,
-// DBFS and Files APIs the way the real backend does for these operations.
+// The same assertions run against every filer client: the local one on a temp dir,
+// the remote ones against libs/testserver, which answers the workspace, DBFS and
+// Files APIs the way the real backend does for these operations.
 
 func newTestserverWorkspaceClient(t *testing.T) *databricks.WorkspaceClient {
 	t.Helper()
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
-	require.NoError(t, err)
-	return w
+	return newSandboxTestClient(t, server)
 }
 
-// newRemoteTestFiler returns a filer rooted at an existing, empty directory.
-type newRemoteTestFiler func(t *testing.T) filer.Filer
+// newTestFiler returns a filer rooted at an existing, empty directory.
+type newTestFiler func(t *testing.T) filer.Filer
 
 func newWorkspaceFilesTestFiler(t *testing.T) filer.Filer {
 	w := newTestserverWorkspaceClient(t)
@@ -70,10 +69,14 @@ func newFilesTestFiler(t *testing.T) filer.Filer {
 	return f
 }
 
-var remoteTestFilers = []struct {
+var filerClients = []struct {
 	name string
-	new  newRemoteTestFiler
+	new  newTestFiler
 }{
+	{
+		name: "local",
+		new:  newLocalTestClient,
+	},
 	{
 		name: "workspace files",
 		new:  newWorkspaceFilesTestFiler,
@@ -96,8 +99,8 @@ var remoteTestFilers = []struct {
 	},
 }
 
-func TestRemoteFilersReadWrite(t *testing.T) {
-	for _, tc := range remoteTestFilers {
+func TestFilerClientsReadWrite(t *testing.T) {
+	for _, tc := range filerClients {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			f := tc.new(t)
@@ -159,8 +162,8 @@ func TestRemoteFilersReadWrite(t *testing.T) {
 	}
 }
 
-func TestRemoteFilersReadDir(t *testing.T) {
-	for _, tc := range remoteTestFilers {
+func TestFilerClientsReadDir(t *testing.T) {
+	for _, tc := range filerClients {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			f := tc.new(t)
@@ -226,8 +229,8 @@ func TestRemoteFilersReadDir(t *testing.T) {
 	}
 }
 
-func TestRemoteFilersRecursiveDelete(t *testing.T) {
-	for _, tc := range remoteTestFilers {
+func TestFilerClientsRecursiveDelete(t *testing.T) {
+	for _, tc := range filerClients {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			f := tc.new(t)
