@@ -70,6 +70,8 @@ type Server struct {
 	kills  *killRules
 	faults *FaultRules
 	hooks  *hookRules
+	// requestFaults maps a test's token scope (see RequestFaults) to its request faults.
+	requestFaults map[string]*RequestFaults
 
 	sqlHandler *testsql.Handler
 
@@ -86,6 +88,9 @@ type Request struct {
 	Workspace *FakeWorkspace
 	Context   context.Context
 	Token     string
+
+	// InjectedFault is the kind of the fault set with RequestFaults.Set that this request gets, or "".
+	InjectedFault string
 }
 
 type Response struct {
@@ -373,9 +378,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 	request := NewRequest(s.t, r, fakeWorkspace)
 	request.Vars = vars
 	request.Token = token
+	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL.Path, r.Header)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
+	}
+
+	if request.InjectedFault != "" && !faultRunsHandler(request.InjectedFault) {
+		s.writeRequestFault(w, &request, request.InjectedFault, EncodedResponse{})
+		return
 	}
 
 	var resp EncodedResponse
@@ -411,17 +422,30 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 		s.sendHookRequest(r.Context(), token, hook)
 	}
 
+	if request.InjectedFault != "" {
+		s.writeRequestFault(w, &request, request.InjectedFault, resp)
+		return
+	}
+
+	s.writeResponse(w, &request, resp)
+}
+
+func (s *Server) writeResponse(w http.ResponseWriter, request *Request, resp EncodedResponse) {
 	maps.Copy(w.Header(), resp.Headers)
 
 	w.WriteHeader(resp.StatusCode)
 
-	if s.ResponseCallback != nil {
-		s.ResponseCallback(&request, &resp)
-	}
+	s.notifyResponse(request, resp)
 
 	if _, err := w.Write(resp.Body); err != nil {
 		s.t.Errorf("Failed to write response: %s", err)
 		return
+	}
+}
+
+func (s *Server) notifyResponse(request *Request, resp EncodedResponse) {
+	if s.ResponseCallback != nil {
+		s.ResponseCallback(request, &resp)
 	}
 }
 

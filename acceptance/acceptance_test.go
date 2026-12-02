@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
@@ -88,6 +89,11 @@ func init() {
 	flag.StringVar(&WorkspaceTmpRoot, "workspace-tmp-root", "", "Workspace file system directory for -workspace-tmp-dir test directories; the caller deletes it.")
 	flag.BoolVar(&OnlyOutTestToml, "only-out-test-toml", false, "Only regenerate out.test.toml files without running tests")
 	flag.BoolVar(&Subset, "subset", false, "Select a subset of EnvMatrix variants that cover all output files. Auto-enabled on -update (unless -run specifies a variant with '=').")
+	// The fault flags default to environment variables, so CI can set them for `task test`.
+	flag.StringVar(&internal.FaultCountFlag, "faultcount", os.Getenv("TESTS_FAULT_COUNT"), "After each test passes, rerun it this many times (or \"all\") with one request failed each time (see acceptance/internal/request_fault.go). Default: $TESTS_FAULT_COUNT")
+	flag.StringVar(&internal.FaultCountChangedFlag, "faultcountchanged", os.Getenv("TESTS_FAULT_COUNT_CHANGED"), "Like -faultcount, for the tests this branch changes. Default: $TESTS_FAULT_COUNT_CHANGED")
+	flag.StringVar(&internal.FaultSeedFlag, "faultseed", os.Getenv("TESTS_FAULT_SEED"), "Seed that picks the failed requests (default: $TESTS_FAULT_SEED, else the current git commit)")
+	flag.StringVar(&internal.FaultFlag, "fault", "", "Rerun each test once with this request failed, as \"METHOD /path #occurrence kind\" (each fault run prints it)")
 	flag.BoolVar(&DebugSandbox, "debugsandbox", false, "Use a per-test blocking proxy instead of a shared one; shows exactly which test caused unexpected internet access (slower)")
 }
 
@@ -241,6 +247,15 @@ func requirePrerequisites(t *testing.T) bool {
 func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipToolBuilds bool) int {
 	if testdiff.OverwriteMode && !hasRunFilter() {
 		Subset = true
+	}
+
+	require.NoError(t, internal.ParseFaultFlags())
+	if internal.FaultMode() {
+		// Outputs under injected faults must not become goldens, and a real workspace cannot be
+		// made to fail a chosen request.
+		require.False(t, testdiff.OverwriteMode, "fault mode cannot be combined with -update")
+		require.Empty(t, os.Getenv("CLOUD_ENV"), "fault mode only works against the local testserver")
+		t.Logf("Fault mode: %s", internal.FaultModeSummary())
 	}
 
 	repls := testdiff.ReplacementsContext{}
@@ -566,7 +581,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	changedLimit, err := selection.ParseLimit(os.Getenv(selection.EnvVar))
 	require.NoError(t, err)
 	selectChanged := changedLimit > 0
-	if !selectChanged && subset.enabled {
+	if !selectChanged && (subset.enabled || internal.SelectsChangedTests()) {
 		changedLimit = subsetChangedLimit
 	}
 
@@ -707,7 +722,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				if reason := subset.skipReason(dir, nil); reason != "" {
 					t.Skip(reason)
 				}
-				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL)
+				faultCount := internal.FaultCount(isSelectedVariant(changedTests, namedTests, dir, nil))
+				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL, faultCount, runParallel)
 			} else {
 				matched := false
 				for ind, envset := range expanded {
@@ -725,7 +741,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						if reason := subset.skipReason(dir, envset); reason != "" {
 							t.Skip(reason)
 						}
-						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)
+						faultCount := internal.FaultCount(isSelectedVariant(changedTests, namedTests, dir, envset))
+						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL, faultCount, runParallel)
 					})
 				}
 				if selectChanged && !matched {
@@ -906,6 +923,10 @@ func ciUniqueName(prefix, random string) string {
 	return prefix + random[:cut]
 }
 
+// runTest runs the test in dir, then, in fault mode, reruns it with one request failed in each of
+// its fault=k subtests.
+// runTest runs a test, then, in fault mode and if it passed, faultCount fault runs of it (-1 for
+// all), each with one request failed.
 func runTest(t *testing.T,
 	dir string,
 	variant int,
@@ -915,7 +936,58 @@ func runTest(t *testing.T,
 	customEnv []string,
 	envFilters []string,
 	sharedProxyURL string,
+	faultCount int,
+	runParallel bool,
 ) {
+	faultRepls := repls.Clone()
+	clean := runTestOnce(t, dir, variant, coverDir, repls, config, customEnv, envFilters, sharedProxyURL, nil)
+	if !internal.FaultMode() || t.Failed() {
+		return
+	}
+	faults, err := internal.DrawFaults(t, config, clean, faultCount)
+	if err != nil {
+		t.Log(err)
+		return
+	}
+	for i, fault := range faults {
+		t.Run(fmt.Sprintf("fault=%d", i+1), func(t *testing.T) {
+			if runParallel {
+				t.Parallel()
+			}
+			parent := t.Name()[:strings.LastIndex(t.Name(), "/")]
+			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run '%s' -fault '%s'",
+				fault.Request, fault.Occurrence, fault.Kind, exactRunPattern(parent), internal.FormatFault(fault))
+			// Coverage of the fault runs would land in the clean run's directory.
+			run := runTestOnce(t, dir, variant, "", faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, &fault)
+			if !t.Failed() && run.Fired() == nil {
+				t.Skip("The fault matched no request: the test made other requests than in its clean run")
+			}
+		})
+	}
+}
+
+// exactRunPattern returns a -run pattern that selects only the test named name.
+func exactRunPattern(name string) string {
+	segments := strings.Split(name, "/")
+	for i, segment := range segments {
+		segments[i] = "^" + regexp.QuoteMeta(segment) + "$"
+	}
+	return strings.Join(segments, "/")
+}
+
+// runTestOnce runs a test once. In fault mode it returns the request faults of the run, with
+// planned injected if not nil; otherwise it returns nil.
+func runTestOnce(t *testing.T,
+	dir string,
+	variant int,
+	coverDir string,
+	repls testdiff.ReplacementsContext,
+	config internal.TestConfig,
+	customEnv []string,
+	envFilters []string,
+	sharedProxyURL string,
+	planned *testserver.RequestFault,
+) *internal.FaultRun {
 	// Check env filters early, before creating any resources like directories on the file system.
 	// Creating / deleting too many directories causes this error on the workspace FUSE mount:
 	// unlinkat <workspace_path>: directory not empty. Thus avoiding unnecessary directory creation
@@ -1011,7 +1083,11 @@ func runTest(t *testing.T,
 	args := []string{"bash", "-euo", "pipefail", EntryPointScript}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 
-	cfg, user, workspaceID := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
+	var faultRun *internal.FaultRun
+	if internal.FaultMode() {
+		faultRun = &internal.FaultRun{Planned: planned}
+	}
+	cfg, user, workspaceID := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv, faultRun)
 	testdiff.PrepareReplacementsUser(t, &repls, user)
 	testdiff.PrepareReplacementsWorkspaceConfig(t, &repls, cfg)
 	repls.Set(workspaceID, "[WORKSPACE_ID]")
@@ -1045,6 +1121,11 @@ func runTest(t *testing.T,
 
 	// User replacements:
 	repls.Repls = append(repls.Repls, config.Repls...)
+
+	if faultRun != nil {
+		faultRepls := repls.Clone()
+		faultRun.Arm(faultRepls.Replace)
+	}
 
 	// Save replacements so that they can be read by the scripts (diff.py, sort_lines.py).
 	// One JSON object per line, because scripts append their own replacements to this file.
@@ -1099,6 +1180,11 @@ func runTest(t *testing.T,
 	cmd.Env = append(cmd.Env, "COMMAND_TIMER_DISABLE=1")
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull)
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_SYSTEM="+os.DevNull)
+
+	if planned != nil {
+		// The CLI's own retries (libs/retry) pause 15s; a test's Env can still override this.
+		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
+	}
 
 	for _, kv := range testEnv {
 		key, value, _ := strings.Cut(kv, "=")
@@ -1226,6 +1312,8 @@ func runTest(t *testing.T,
 	if len(unexpected) > 0 {
 		t.Error("Test produced unexpected files:\n" + strings.Join(unexpected, "\n"))
 	}
+
+	return faultRun
 }
 
 // truncateLines keeps at most maxLines lines of s, appending a note about how many were

@@ -1,0 +1,167 @@
+package internal
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func get(t *testing.T, url string) int {
+	resp, err := http.Get(url)
+	require.NoError(t, err)
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestRequestFaultDropsRetriedAttempt(t *testing.T) {
+	run := &FaultRun{Planned: &testserver.RequestFault{Request: "GET /api/2.0/ok", Occurrence: 2, Kind: testserver.FaultUnavailable}}
+	outputDir := t.TempDir()
+	stubs := []ServerStub{
+		{Pattern: "GET /api/2.0/ok", Response: testserver.Response{Body: "{}"}},
+		// A stub answering with an error keeps every attempt recorded, fault or not.
+		{Pattern: "GET /api/2.0/stub-error", Response: testserver.Response{StatusCode: 503, Body: "{}"}},
+	}
+	url := startLocalServer(t, stubs, true, false, nil, outputDir, run)
+
+	assert.Equal(t, 200, get(t, url+"/api/2.0/ok"))
+	assert.Equal(t, 503, get(t, url+"/api/2.0/ok"))
+	assert.Equal(t, 200, get(t, url+"/api/2.0/ok"))
+	assert.Equal(t, 503, get(t, url+"/api/2.0/stub-error"))
+	assert.Equal(t, 503, get(t, url+"/api/2.0/stub-error"))
+
+	data, err := os.ReadFile(filepath.Join(outputDir, "out.requests.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(string(data), `"path": "/api/2.0/ok"`))
+	assert.Equal(t, 2, strings.Count(string(data), `"path": "/api/2.0/stub-error"`))
+	assert.Equal(t, "GET /api/2.0/ok", run.Fired().Key)
+}
+
+func faultNames(faults []testserver.RequestFault) []string {
+	var names []string
+	for _, f := range faults {
+		names = append(names, fmt.Sprintf("%s #%d %s", f.Request, f.Occurrence, f.Kind))
+	}
+	return names
+}
+
+func TestDrawFaults(t *testing.T) {
+	requests := []string{"GET /a", "POST /b", "GET /a", "GET /c"}
+	all := drawFaults("seed", "TestAccept/x", requests, nil, -1)
+	names := faultNames(all)
+
+	// Every pair of a request occurrence and a kind, once.
+	assert.Len(t, names, 4*len(testserver.RequestFaultKinds))
+	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(names))), len(names))
+	assert.Contains(t, names, "GET /a #2 "+testserver.FaultInternalError)
+
+	// A smaller count takes a prefix, so fault=k is the same fault whatever the count.
+	assert.Equal(t, names[:3], faultNames(drawFaults("seed", "TestAccept/x", requests, nil, 3)))
+
+	// The order of the requests doesn't matter, as long as each key's occurrences stay the same.
+	reordered := []string{"GET /c", "GET /a", "POST /b", "GET /a"}
+	assert.Equal(t, names, faultNames(drawFaults("seed", "TestAccept/x", reordered, nil, -1)))
+
+	// The seed and the test name change the draw.
+	assert.NotEqual(t, names, faultNames(drawFaults("other", "TestAccept/x", requests, nil, -1)))
+	assert.NotEqual(t, names, faultNames(drawFaults("seed", "TestAccept/y", requests, nil, -1)))
+
+	// Skipped keys are never failed.
+	for _, name := range faultNames(drawFaults("seed", "TestAccept/x", requests, []string{"GET /*"}, -1)) {
+		assert.True(t, strings.HasPrefix(name, "POST /b #1 "), name)
+	}
+
+	assert.Empty(t, drawFaults("seed", "TestAccept/x", nil, nil, 1))
+}
+
+func TestDrawFaultsOptOut(t *testing.T) {
+	off := false
+	_, err := DrawFaults(t, TestConfig{FaultInjection: &off}, nil, 1)
+	assert.ErrorIs(t, err, ErrNoFaults)
+	assert.ErrorContains(t, err, "FaultInjection = false")
+
+	_, err = DrawFaults(t, TestConfig{SuppressLines: map[string]string{"warn_retry": ""}}, nil, 1)
+	assert.ErrorContains(t, err, "SuppressLines.warn_retry is off")
+
+	_, err = DrawFaults(t, TestConfig{}, nil, 0)
+	assert.ErrorContains(t, err, "no fault count")
+
+	_, err = DrawFaults(t, TestConfig{}, nil, 1)
+	assert.ErrorContains(t, err, "no requests to fail")
+}
+
+func TestDrawFaultsSkipsSelfFaultedTests(t *testing.T) {
+	s := testserver.New(t)
+	s.Handle("GET", "/api/2.0/ok", func(req testserver.Request) any { return map[string]string{} })
+	run := &FaultRun{}
+	run.attach(t, s.RequestFaults(""))
+	get(t, s.URL+"/api/2.0/ok")
+	faults, err := DrawFaults(t, TestConfig{}, run, 1)
+	require.NoError(t, err)
+	assert.Len(t, faults, 1)
+
+	resp, err := http.Post(s.URL+"/__testserver/kill", "application/json", strings.NewReader(`{"pattern": "GET /none", "times": 0}`))
+	require.NoError(t, err)
+	resp.Body.Close()
+	_, err = DrawFaults(t, TestConfig{}, run, 1)
+	assert.ErrorContains(t, err, "kills or fails requests itself")
+}
+
+// setFaultFlags sets the fault flags for the running test and parses them.
+func setFaultFlags(t *testing.T, count, countChanged, seed, fault string) error {
+	old := []string{FaultCountFlag, FaultCountChangedFlag, FaultSeedFlag, FaultFlag}
+	t.Cleanup(func() {
+		FaultCountFlag, FaultCountChangedFlag, FaultSeedFlag, FaultFlag = old[0], old[1], old[2], old[3]
+		_ = ParseFaultFlags()
+	})
+	FaultCountFlag, FaultCountChangedFlag, FaultSeedFlag, FaultFlag = count, countChanged, seed, fault
+	return ParseFaultFlags()
+}
+
+func TestParseFaultFlags(t *testing.T) {
+	require.NoError(t, setFaultFlags(t, "", "", "", ""))
+	assert.False(t, FaultMode())
+
+	assert.ErrorContains(t, setFaultFlags(t, "", "", "abc", ""), "-faultseed requires -faultcount")
+	assert.ErrorContains(t, setFaultFlags(t, "x", "", "", ""), "-faultcount must be")
+	assert.ErrorContains(t, setFaultFlags(t, "1", "", "", "GET /a #1 503"), "cannot be combined")
+	assert.ErrorContains(t, setFaultFlags(t, "", "", "", "GET /a 503"), "-fault must be")
+
+	require.NoError(t, setFaultFlags(t, "1", "10", "abc", ""))
+	assert.True(t, FaultMode())
+	assert.Equal(t, 1, FaultCount(false))
+	assert.Equal(t, 10, FaultCount(true))
+
+	require.NoError(t, setFaultFlags(t, "all", "10", "abc", ""))
+	assert.Equal(t, -1, FaultCount(true))
+
+	require.NoError(t, setFaultFlags(t, "", "", "", "GET /api/2.0/x/[NUMID] #2 eof-after"))
+	assert.True(t, FaultMode())
+	faults, err := DrawFaults(t, TestConfig{}, nil, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []testserver.RequestFault{{Request: "GET /api/2.0/x/[NUMID]", Occurrence: 2, Kind: "eof-after"}}, faults)
+	assert.Equal(t, "GET /api/2.0/x/[NUMID] #2 eof-after", FormatFault(faults[0]))
+}
+
+func TestRequestKey(t *testing.T) {
+	replace := strings.NewReplacer("tester@databricks.com", "[USERNAME]").Replace
+	assert.Equal(t,
+		"POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/x/deploy.lock",
+		RequestKey(replace, "POST", "/api/2.0/workspace-files/import-file/Workspace/Users/tester@databricks.com/.bundle/x/deploy.lock"))
+	assert.Equal(t,
+		"PATCH /api/2.0/bundle/deployments/[NUMID]/versions/2/operations/[HEXID]",
+		RequestKey(replace, "PATCH", "/api/2.0/bundle/deployments/4000000000000061/versions/2/operations/0123456789abcdef0123"))
+	assert.Equal(t,
+		"GET /api/2.0/apps/myapp/deployments/deploy-[NUMID]",
+		RequestKey(replace, "GET", "/api/2.0/apps/myapp/deployments/deploy-8795960485732011403"))
+	assert.Equal(t,
+		"POST /api/2.0/workspace-files/import-file/x/[HEXID].json",
+		RequestKey(replace, "POST", "/api/2.0/workspace-files/import-file/x/c5d206a3eaedf7db77f1a914ee1234567890f0201fd34a7f.json"))
+}

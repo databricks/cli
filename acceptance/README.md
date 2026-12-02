@@ -76,6 +76,26 @@ The benchmarks make use of two scripts:
 
 The default number of runs in benchmark.py depends on BENCHMARK\_PARAMS variable. If it’s set, the default number is 5. Otherwise it is 1.
 
+## Fault injection
+
+Fault mode checks that the CLI and the tests survive a single backend error. With `-faultcount N`, each test that passes runs again `N` times, as subtests `fault=1` to `fault=N`, each time with one request failed, and must produce the same outputs:
+
+```sh
+go test ./acceptance -run TestAccept/bundle/deploy -faultcount 3
+go test ./acceptance -run TestAccept/bundle/deploy/basic -faultcount all   # every request with every kind
+go test ./acceptance -faultcountchanged 10                                 # only the tests this branch changes
+```
+
+A fault is an HTTP status (429, 500, 502, 503, 504), a 504 after the backend applied the request, a connection reset before or after the request is applied, or a truncated response body. The CLI should retry the failed request. Retry warnings are suppressed by `SuppressLines.warn_retry`, and the failed attempt is dropped from `out.requests.txt`.
+
+The faults are drawn from the requests of the test's clean run, named by method and path with the test's replacements applied, e.g. `GET /api/2.0/workspace/get-status #3`. The draw depends on `-faultseed` (default: the current git commit) and the test name, not on the order of the requests. Each fault run logs its fault and a command that reruns exactly that fault with `-fault`, e.g. `-fault 'GET /api/2.0/workspace/get-status #3 504'`.
+
+CI runs fault mode in the Linux cells of the `test` job: one fault per test on each push to main, and ten for each test a pull request changes. The flags default to `TESTS_FAULT_COUNT`, `TESTS_FAULT_COUNT_CHANGED` and `TESTS_FAULT_SEED`, which CI sets.
+
+Tests on the shared testserver are told apart by their token, so their requests without one, such as host metadata or OAuth endpoints, are never failed. Tests with a testserver of their own (`[[Server]]` stubs or `RecordRequests`) can have any request failed.
+
+A test opts out with `FaultInjection = false` in its `test.toml`, e.g. when it pins the exact sequence of requests. Tests that set `SuppressLines.warn_retry = ""`, and tests that kill or fail requests themselves through `/__testserver/` (`kill_after.py`, `fault.py`), are left out too. `FaultSkip = ["GET /api/2.0/bundle/enrollments:check"]` keeps a request from being failed; `*` matches within a path segment and `**` across segments. Test helpers that are not the CLI under test send the `X-Databricks-Test-No-Fault` header, and their requests are never failed. See `acceptance/internal/request_fault.go`.
+
 ## Running acceptance tests on Windows
 
 To run the acceptance tests from a terminal on Windows (eg. Git Bash from VS Code),

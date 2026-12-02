@@ -82,6 +82,16 @@ type TestConfig struct {
 	// out.requests.txt
 	RecordRequests *bool
 
+	// Fault mode (-faultcount, see request_fault.go) reruns the test with one request failed.
+	// Set to false for a test that can't pass that way, e.g. one that pins the exact sequence of
+	// requests or injects faults itself with fault.py or kill_after.py.
+	FaultInjection *bool
+
+	// Request keys or patterns ("GET /api/2.0/bundle/enrollments:check", "*" within a path
+	// segment, "**" across segments) that fault mode never fails, e.g. a request whose failure
+	// is a known and accepted gap. Inherited from parent test.toml files.
+	FaultSkip []string
+
 	// If true, local runs route the CLI through the recording proxy (libs/testproxy)
 	// instead of straight to the testserver, matching the cloud topology.
 	Proxy *bool
