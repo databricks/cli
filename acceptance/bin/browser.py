@@ -15,7 +15,10 @@ if len(sys.argv) < 2:
 
 url = sys.argv[1]
 try:
-    response = urllib.request.urlopen(url)
+    # This plays the user's browser, not the CLI under test: keep it out of fault injection
+    # (testserver.NoFaultHeader). Redirects keep the header.
+    request = urllib.request.Request(url, headers={"X-Databricks-Test-No-Fault": "1"})
+    response = urllib.request.urlopen(request)
     if response.status != 200:
         sys.stderr.write(f"Failed to fetch URL: {url} (status {response.status})\n")
         sys.exit(1)

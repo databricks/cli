@@ -80,6 +80,8 @@ type Server struct {
 	kills  *killRules
 	faults *FaultRules
 	hooks  *hookRules
+	// requestFaults maps a test's token scope (see RequestFaults) to its request faults.
+	requestFaults map[string]*RequestFaults
 
 	sqlHandler *testsql.Handler
 
@@ -96,6 +98,9 @@ type Request struct {
 	Workspace *FakeWorkspace
 	Context   context.Context
 	Token     string
+
+	// InjectedFault is the kind of the fault set with RequestFaults.Set that this request gets, or "".
+	InjectedFault string
 }
 
 type Response struct {
@@ -480,9 +485,15 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	request := NewRequest(s.t, r, fakeWorkspace)
 	request.Vars = vars
 	request.Token = token
+	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL.Path, r.Header)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
+	}
+
+	if request.InjectedFault != "" && !faultRunsHandler(request.InjectedFault) {
+		s.writeRequestFault(w, &request, request.InjectedFault, EncodedResponse{})
+		return
 	}
 
 	var resp EncodedResponse
@@ -518,30 +529,52 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 		s.sendHookRequest(r.Context(), token, hook)
 	}
 
-	maps.Copy(w.Header(), resp.Headers)
-
-	body := resp.Body
-	if fault != nil && fault.Truncate {
-		// The client reads no body for HEAD, 204 or 304, so cutting it would go unnoticed and use up
-		// the rule.
-		if r.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
-			s.t.Errorf("truncate fault on %s %s: the response has no body to cut", r.Method, r.URL.Path)
-		}
-		// Promise one byte more than the whole body and send half of it: net/http closes a
-		// connection whose handler wrote less than its Content-Length, so the client reads
-		// "unexpected EOF".
-		w.Header().Set("Content-Length", strconv.Itoa(len(body)+1))
-		body = body[:len(body)/2]
+	if request.InjectedFault != "" {
+		s.writeRequestFault(w, &request, request.InjectedFault, resp)
+		return
 	}
+
+	if fault != nil && fault.Truncate {
+		s.writeTruncatedResponse(w, &request, resp)
+		return
+	}
+
+	s.writeResponse(w, &request, resp)
+}
+
+func (s *Server) writeResponse(w http.ResponseWriter, request *Request, resp EncodedResponse) {
+	maps.Copy(w.Header(), resp.Headers)
 
 	w.WriteHeader(resp.StatusCode)
 
-	if s.ResponseCallback != nil {
-		s.ResponseCallback(&request, &resp)
-	}
+	s.notifyResponse(request, resp)
 
+	s.writeBody(w, request, resp.Body)
+}
+
+// writeTruncatedResponse writes resp with its body cut halfway, for a fault rule with truncate set.
+func (s *Server) writeTruncatedResponse(w http.ResponseWriter, request *Request, resp EncodedResponse) {
+	// The client reads no body for HEAD, 204 or 304, so cutting it would go unnoticed and use up
+	// the rule.
+	if request.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified {
+		s.t.Errorf("truncate fault on %s %s: the response has no body to cut", request.Method, request.URL.Path)
+	}
+	maps.Copy(w.Header(), resp.Headers)
+	// Promise one byte more than the whole body and send half of it: net/http closes a
+	// connection whose handler wrote less than its Content-Length, so the client reads
+	// "unexpected EOF".
+	w.Header().Set("Content-Length", strconv.Itoa(len(resp.Body)+1))
+
+	w.WriteHeader(resp.StatusCode)
+
+	s.notifyResponse(request, resp)
+
+	s.writeBody(w, request, resp.Body[:len(resp.Body)/2])
+}
+
+func (s *Server) writeBody(w http.ResponseWriter, request *Request, body []byte) {
 	if _, err := w.Write(body); err != nil {
-		if clientHungUp(r, err) {
+		if clientHungUp(request.Context, err) {
 			s.t.Logf("Client closed the connection during the response: %s", err)
 			return
 		}
@@ -555,8 +588,14 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 // broken download does on purpose. Whether the write sees it depends on the
 // OS's socket buffers: Linux usually takes the whole body, macOS fails the
 // write with EPIPE.
-func clientHungUp(r *http.Request, err error) bool {
-	return r.Context().Err() != nil || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
+func clientHungUp(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
+}
+
+func (s *Server) notifyResponse(request *Request, resp EncodedResponse) {
+	if s.ResponseCallback != nil {
+		s.ResponseCallback(request, &resp)
+	}
 }
 
 func getToken(r *http.Request) string {
