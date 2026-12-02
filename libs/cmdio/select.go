@@ -3,6 +3,7 @@ package cmdio
 import (
 	"context"
 	"fmt"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/cmdio/teainput"
+	"github.com/databricks/cli/libs/textutil"
 )
 
 const (
@@ -65,7 +67,7 @@ func promptANSI(prefix string) func(any) string {
 		return func(v any) string { return fmt.Sprint(v) }
 	}
 	return func(v any) string {
-		return prefix + fmt.Sprint(v) + ansiReset
+		return styleLines(prefix, fmt.Sprint(v))
 	}
 }
 
@@ -361,6 +363,12 @@ func (m *selectModel) appendFilter(s string) {
 	m.recomputeMatches()
 }
 
+// executeTemplate renders a prompt template. Colors are always kept: the
+// prompt templates style text (bold, faint, underline) with colors off too.
+func (m *selectModel) executeTemplate(t *template.Template, w io.Writer, data any) error {
+	return executeTemplate(t, w, data, true)
+}
+
 func (m *selectModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *selectModel) render() string {
@@ -375,8 +383,8 @@ func (m *selectModel) render() string {
 	// shutdown, so we park the cursor on an empty row below the content.
 	if m.submitted {
 		if !m.hideSelected {
-			if err := m.selectedTpl.Execute(&b, m.items[m.originalIndex()]); err != nil {
-				fmt.Fprintf(&b, "[selected template error: %v]", err)
+			if err := m.executeTemplate(m.selectedTpl, &b, m.items[m.originalIndex()]); err != nil {
+				fmt.Fprintf(&b, "[selected template error: %s]", textutil.EscapeControl(err.Error()))
 			}
 			b.WriteString("\n")
 		}
@@ -402,8 +410,8 @@ func (m *selectModel) render() string {
 		b.WriteString("\n")
 	}
 
-	if err := m.labelTpl.Execute(&b, m.label); err != nil {
-		fmt.Fprintf(&b, "[label template error: %v]", err)
+	if err := m.executeTemplate(m.labelTpl, &b, m.label); err != nil {
+		fmt.Fprintf(&b, "[label template error: %s]", textutil.EscapeControl(err.Error()))
 	}
 	b.WriteString("\n")
 
@@ -430,8 +438,8 @@ func (m *selectModel) render() string {
 		if i == m.cursor {
 			tpl = m.activeTpl
 		}
-		if err := tpl.Execute(&b, m.items[m.matches[i]]); err != nil {
-			fmt.Fprintf(&b, "[template error: %v]", err)
+		if err := m.executeTemplate(tpl, &b, m.items[m.matches[i]]); err != nil {
+			fmt.Fprintf(&b, "[template error: %s]", textutil.EscapeControl(err.Error()))
 		}
 		b.WriteString("\n")
 	}
