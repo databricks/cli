@@ -53,6 +53,18 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 			name:   "reporting disabled through a dict item",
 			script: startRun + "extra[\"report_to\"] = []\nargs = TrainingArguments(**extra)\n" + train,
 		},
+		// Reading report_to isn't setting it, so on v5 the default still applies.
+		{
+			name:    "report_to read in a condition on AI v5",
+			version: "databricks_ai_v5",
+			script:  startRun + "if args.report_to:\n    print(args.report_to)\nargs = TrainingArguments(output_dir='o')\n" + train,
+			want:    true,
+		},
+		// An annotated field whose help text names mlflow doesn't report to it.
+		{
+			name:   "annotated report_to field with mlflow in its help",
+			script: startRun + "    report_to: str = field(default=\"none\", metadata={\"help\": \"one of mlflow, wandb\"})\nargs = TrainingArguments(report_to=[])\n" + train,
+		},
 		{name: "no start_run", script: imports + "args = TrainingArguments(report_to=[\"mlflow\"])\n" + train},
 		{name: "reporting disabled", script: startRun + "args = TrainingArguments(report_to=[])\n" + train},
 		// report_to=[] on one line must not combine with a later "mlflow" on another.

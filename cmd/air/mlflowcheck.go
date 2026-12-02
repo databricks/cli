@@ -25,10 +25,12 @@ const (
 	mlflowRunIDClearedPattern = `^[^#]*(\.pop[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID|del[[:space:]]+os\.environ[[:space:]]*\[[[:space:]]*["']MLFLOW_RUN_ID|unsetenv[[:space:]]*\([[:space:]]*["']MLFLOW_RUN_ID)`
 	trainCallPattern          = `^[^#]*\.train[[:space:]]*\(`
 	// report_to set as a keyword argument (report_to=...), a dict item
-	// (args["report_to"] = ...) or a dict literal entry ("report_to": ...), but
-	// not compared with ==.
-	reportToPattern             = `^[^#]*report_to["']?[[:space:]]*\]?[[:space:]]*[=:]([^=]|$)`
-	trainerReportsMLflowPattern = `^[^#]*report_to["']?[[:space:]]*\]?[[:space:]]*[=:]([^=][^#]*)?(mlflow|["']all["'])`
+	// (args["report_to"] = ...) or a dict literal entry ("report_to": ...). Only
+	// a quoted key takes the dict forms, so a bare report_to followed by a colon,
+	// as in `if args.report_to:` or an annotated field, doesn't count, and
+	// neither does a comparison with ==.
+	reportToPattern             = `^[^#]*(report_to[[:space:]]*=|["']report_to["']([[:space:]]*:|[[:space:]]*\][[:space:]]*=))([^=]|$)`
+	trainerReportsMLflowPattern = `^[^#]*(report_to[[:space:]]*=|["']report_to["']([[:space:]]*:|[[:space:]]*\][[:space:]]*=))([^=][^#]*)?(mlflow|["']all["'])`
 	// A Trainer constructed, including subclasses such as SFTTrainer( or a
 	// user's WeightedTrainer(. Together with a transformers or trl import, this
 	// stands for a Hugging Face Trainer, unless the line is one of the other
