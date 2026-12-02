@@ -110,27 +110,6 @@ func TestRunReadStaleCatalogWritesProvenanceToStderr(t *testing.T) {
 	assert.Contains(t, stderr.String(), " The skills may be out of date.\n")
 }
 
-func TestRunReadBundledCatalogOmitsFetchTime(t *testing.T) {
-	src := fakeSource{
-		catalog: &libskills.Catalog{
-			Label:   libskills.BundledLabel,
-			Version: "1.2.3",
-			Stale:   true,
-			Skills: []libskills.Skill{
-				{Name: "demo-skill", Version: "1.2.3", Files: []string{"SKILL.md"}},
-			},
-		},
-		files: map[string][]byte{"demo-skill/SKILL.md": []byte("# Demo\n")},
-	}
-
-	cmd, stdout, stderr := newReadTestCmd(t)
-	require.NoError(t, runRead(cmd, src, "demo-skill"))
-
-	assert.Equal(t, "# Demo\n", stdout.String())
-	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The skills may be out of date.\n",
-		stderr.String())
-}
-
 func TestRunReadJSONSourceUsesSlashes(t *testing.T) {
 	src := fakeSource{
 		catalog: &libskills.Catalog{

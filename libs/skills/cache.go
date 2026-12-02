@@ -3,6 +3,8 @@ package skills
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/snapshot"
 	"golang.org/x/mod/semver"
 )
 
@@ -91,7 +92,8 @@ func NewCache(ctx context.Context) *Cache {
 // URL, so two pinned sources never share a folder.
 func sourceKey(ctx context.Context) string {
 	key, _ := json.Marshal([]string{env.Get(ctx, refEnv), GetSkillsBaseURL(ctx)})
-	return snapshot.HashFromContent(key)
+	sum := sha256.Sum256(key)
+	return hex.EncodeToString(sum[:])
 }
 
 // Latest returns the cached catalog fetched most recently. It reads the disk only.
