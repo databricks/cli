@@ -21,7 +21,7 @@ HTTP Status: 500 Internal Server Error
 API error_code: INTERNAL_ERROR
 API message: Fault injected by test.
 
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 
 >>> jq -c . result.json
 {"error_class":"SERVICE"}
@@ -34,6 +34,30 @@ Error: reference does not exist: ${var.missing}
 
 >>> jq -c . result.json
 {"error_class":"USER"}
+
+=== A deploy rejected by the engine setting is USER
+
+>>> musterr [CLI] bundle deploy
+Error: the Terraform deployment engine has been removed in Databricks CLI v1.20.0
+
+Unset the DATABRICKS_BUNDLE_ENGINE environment variable (or set it to "direct") to deploy with the direct engine; existing Terraform state is migrated automatically. To keep using Terraform, revert to Databricks CLI v1.19.x.
+See https://docs.databricks.com/dev-tools/bundles/direct for details
+
+>>> jq -c . result.json
+{"error_class":"USER"}
+
+=== A result file that cannot be written does not change the exit code
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/result-file/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Warn: Failed to write the deploy result to missing/result.json: open missing/result.json: no such file or directory
+
+>>> musterr [CLI] bundle deploy -t broken
+Error: reference does not exist: ${var.missing}
+
+Warn: Failed to write the deploy result to missing/result.json: open missing/result.json: no such file or directory
 
 === bundle validate does not write the file
 

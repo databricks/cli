@@ -12,6 +12,17 @@ title "A deploy that fails because of the bundle is USER"
 trace musterr $CLI bundle deploy -t broken
 trace jq -c . result.json
 
+title "A deploy rejected by the engine setting is USER"
+rm -f result.json
+DATABRICKS_BUNDLE_ENGINE=terraform trace musterr $CLI bundle deploy
+trace jq -c . result.json
+
+title "A result file that cannot be written does not change the exit code"
+export DATABRICKS_AUTO_DEPLOY_RESULT_FILE=missing/result.json
+trace $CLI bundle deploy
+trace musterr $CLI bundle deploy -t broken
+unset DATABRICKS_AUTO_DEPLOY_RESULT_FILE
+
 title "bundle validate does not write the file"
 rm result.json
 $CLI bundle validate &> LOG.validate

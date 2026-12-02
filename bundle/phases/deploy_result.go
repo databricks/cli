@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	coreapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 const (
@@ -66,15 +67,25 @@ func writeDeployResult(ctx context.Context, path string, result deployResult) {
 // errorClass reports SERVICE when the platform answered with a failure: an API error with status
 // 5xx, 429 or 408. Anything else is USER, network errors included, since a wrong host, proxy or
 // certificate causes those too. When in doubt it says USER, because the runner shows the customer
-// the message of a USER failure and hides a SERVICE one.
+// the message of a USER failure and hides a SERVICE one. 501 is USER: it means the API is not
+// enabled in the workspace, which the customer can act on.
 func errorClass(err error) string {
-	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	if !ok {
-		return errorClassUser
-	}
-	code := apiErr.StatusCode
-	if code >= http.StatusInternalServerError || code == http.StatusTooManyRequests || code == http.StatusRequestTimeout {
+	status, ok := apiStatus(err)
+	if ok && (status == http.StatusRequestTimeout || status == http.StatusTooManyRequests ||
+		(status >= http.StatusInternalServerError && status != http.StatusNotImplemented)) {
 		return errorClassService
 	}
 	return errorClassUser
+}
+
+// apiStatus returns the HTTP status of an API error. The SDK has two APIError types: the one the
+// generated clients return, and the one the Files API client returns.
+func apiStatus(err error) (int, bool) {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return apiErr.StatusCode, true
+	}
+	if coreErr, ok := errors.AsType[*coreapierr.APIError](err); ok {
+		return coreErr.HTTPStatusCode(), true
+	}
+	return 0, false
 }

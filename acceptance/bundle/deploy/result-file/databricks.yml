@@ -1,6 +1,10 @@
 bundle:
   name: result-file
 
+sync:
+  exclude:
+    - result.json
+
 resources:
   jobs:
     foo:
