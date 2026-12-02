@@ -1,5 +1,5 @@
 trace $CLI bundle deploy
-read_id.py foo > /dev/null
+read_id.py foo > LOG.read_id
 
 # Reading the deployed job fails while planning, so the error carries the cause instead of "planning failed".
 fault.py "GET /api/2.2/jobs/get" 403 0 2 PERMISSION_DENIED
