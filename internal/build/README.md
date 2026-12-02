@@ -8,6 +8,7 @@ Raw skills track the latest published skills release for the newest CLI range. P
 
 ```json
 {
+  "1.29.0": { "appkit": "0.84.0", "skills": "0.2.47", "use_latest": true, "auto_install": true },
   "1.23.0": { "appkit": "0.84.0", "skills": "0.2.47", "use_latest": true },
   "1.20.0": { "appkit": "0.84.0", "skills": "0.2.30" },
   "1.0.0": { "appkit": "0.76.1", "skills": "0.2.10" },
@@ -54,8 +55,8 @@ For example, with the manifest above:
 - CLI `1.19.0` → uses `1.0.0` entry (appkit `0.76.1`)
 - CLI `1.21.0` → uses `1.20.0` entry (appkit `0.84.0`, skills `0.2.30`)
 - CLI `1.23.0` to `1.28.0` → uses `1.23.0` entry; these CLIs predate `use_latest` and install skills `0.2.47`
-- CLI `1.29.0` → uses `1.23.0` entry (appkit `0.84.0`, latest skills, falling back to the newest of `0.2.47` and the release known at build time)
-- CLI `0.0.0-dev+abc` → uses `1.23.0` entry (dev builds use the highest versioned entry)
+- CLI `1.29.0` and newer → uses `1.29.0` entry (appkit `0.84.0`, latest skills, falling back to the newest of `0.2.47` and the release known at build time, and automatic installation of Databricks AI tools on)
+- CLI `0.0.0-dev+abc` → uses `1.29.0` entry (dev builds use the highest versioned entry)
 
 ## How the CLI resolves versions
 
