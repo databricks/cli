@@ -1,0 +1,1 @@
+* Retry fetching host metadata once after a truncated response or a transient server error, instead of skipping it for a minute, which could lose the workspace ID and pick a different profile. ([#8310](https://github.com/databricks/cli/pull/8310))
