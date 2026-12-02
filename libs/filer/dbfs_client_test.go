@@ -16,10 +16,13 @@ import (
 // dbfsServer serves the DBFS API from the test server's fake workspace. The
 // first dropAddBlock add-block calls and the first dropClose close calls find
 // their stream handle gone, like the real backend does when it loses a stream.
+// The first dupAddBlock add-block calls append their block twice, like an
+// add-block that the SDK retries after the backend applied it.
 type dbfsServer struct {
 	mu           sync.Mutex
 	dropAddBlock int
 	dropClose    int
+	dupAddBlock  int
 	creates      []string
 }
 
@@ -53,9 +56,14 @@ func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 		d.mu.Lock()
 		drop := d.dropAddBlock > 0
 		d.dropAddBlock--
+		dup := d.dupAddBlock > 0
+		d.dupAddBlock--
 		d.mu.Unlock()
 		if drop {
 			return dropHandle(req, req.Workspace.DbfsAddBlock)
+		}
+		if dup {
+			req.Workspace.DbfsAddBlock(req)
 		}
 		return req.Workspace.DbfsAddBlock(req)
 	})
@@ -172,6 +180,28 @@ func TestDbfsClientRestartsNonSeekableUploadOfBufferSize(t *testing.T) {
 	err := f.Write(t.Context(), "hello", onlyReader{strings.NewReader("abc")}, CreateParentDirectories)
 	require.NoError(t, err)
 	assert.Equal(t, "abc", readDbfsFile(t, f, "hello"))
+}
+
+func TestDbfsClientRestartsUploadWhenAddBlockIsAppliedTwice(t *testing.T) {
+	d := &dbfsServer{dupAddBlock: 1}
+	f := newDbfsClientWithServer(t, d)
+
+	err := f.Write(t.Context(), "hello", onlyReader{strings.NewReader("abc")}, CreateParentDirectories)
+	require.NoError(t, err)
+	assert.Equal(t, "abc", readDbfsFile(t, f, "hello"))
+	assert.Equal(t, []string{
+		`{"path":"/tmp/root/hello"}`,
+		`{"overwrite":true,"path":"/tmp/root/hello"}`,
+	}, d.creates)
+}
+
+func TestDbfsClientFailsWhenAddBlockIsAppliedTwiceAfterRestart(t *testing.T) {
+	d := &dbfsServer{dupAddBlock: 2}
+	f := newDbfsClientWithServer(t, d)
+
+	err := f.Write(t.Context(), "hello", onlyReader{strings.NewReader("abc")}, CreateParentDirectories)
+	assert.EqualError(t, err, "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes")
+	assert.Len(t, d.creates, 2)
 }
 
 func TestDbfsClientDoesNotRestartOnOtherErrors(t *testing.T) {
