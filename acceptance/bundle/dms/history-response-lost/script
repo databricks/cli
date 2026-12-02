@@ -1,0 +1,25 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+state_node="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-history-response-lost-${UNIQUE_NAME}/default/state/resources.deployment.json"
+
+# The service applies each history write, but the client never sees the answer (in CI: a 504 from
+# the gateway or a connection reset after the backend applied it). The retry is rejected, since
+# the version number is taken and the operation's sequence id moved on.
+title "Every history write of a deploy is applied, but its response is lost"
+trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 504 0 1
+trace fault.py --after-handler "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 504 0 1
+trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions/*/complete" 504 0 1
+trace $CLI bundle deploy
+
+title "The service holds the job at version 1"
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | jq -r .object_id)
+add_repl "$deployment_id" DEPLOYMENT_ID
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
+
+title "No drift after the deploy"
+trace $CLI bundle plan
+
+title "The next deploy continues the version chain"
+trace update_file.py databricks.yml "name: foo" "name: bar"
+trace $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
+trace print_requests.py --get --dms //api/2.0/bundle --oneline | jq -c "{method, path, q}"
