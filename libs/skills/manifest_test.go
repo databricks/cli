@@ -34,9 +34,12 @@ func TestIsWindowsDeviceFile(t *testing.T) {
 	}
 }
 
-func TestIsCatalogSkillName(t *testing.T) {
-	assert.True(t, IsCatalogSkillName("databricks-core"))
-	for _, name := range []string{"-foo", "a b", "con", "com1", "lpt1", "nul"} {
-		assert.False(t, IsCatalogSkillName(name), name)
+func TestSkillNameProblem(t *testing.T) {
+	assert.Empty(t, SkillNameProblem("databricks-core"))
+	for _, name := range []string{"-foo", "foo-", "a b", "Alpha", ""} {
+		assert.Contains(t, SkillNameProblem(name), "lowercase letters and digits, with single hyphens only between them", name)
+	}
+	for _, name := range []string{"con", "com1", "lpt1", "nul"} {
+		assert.Equal(t, "the name is a reserved Windows device name", SkillNameProblem(name), name)
 	}
 }

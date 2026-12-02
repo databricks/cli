@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/log"
 	"golang.org/x/mod/semver"
 )
 
@@ -22,7 +23,7 @@ var releaseTimeout = 5 * time.Second
 type releaseSource struct{}
 
 // NewReleaseSource returns a Source over the published skills release: the
-// release GetSkillsRef resolves, read from GetSkillsBaseURL. Each call reads
+// release ResolveRelease resolves, read from GetSkillsBaseURL. Each call reads
 // the release again. A release that cannot be reached, by a timeout, a refused
 // connection or a server error, fails with ErrSourceUnreachable.
 func NewReleaseSource() Source {
@@ -32,7 +33,7 @@ func NewReleaseSource() Source {
 func (releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, version, err := openRelease(ctx)
+	src, rel, err := openRelease(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +43,10 @@ func (releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	}
 	// The manifest's version field is the manifest schema version, the same in
 	// every release, so the release tag names the release instead.
-	catalog.Version = version
+	catalog.Version = releaseVersion(rel.Ref)
+	// The fallback release may be older than the current one, so a chain must
+	// not cache it as fresh.
+	catalog.Stale = rel.LookupErr != nil
 	return catalog, nil
 }
 
@@ -56,18 +60,20 @@ func (releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, 
 	return src.ReadFile(ctx, skill, file)
 }
 
-// openRelease resolves the release ref with GetSkillsRef and returns a Source
-// that reads that release's files over HTTP. It does not use the installer's
-// embedded-version fallback: a failed lookup is ErrSourceUnreachable, and the
-// caller decides what to serve instead. It also returns the release version: the
-// resolved ref without its leading "v" when the ref is a semantic version, and
-// the ref as given otherwise (a branch or commit).
-func openRelease(ctx context.Context) (Source, string, error) {
-	ref, _, err := GetSkillsRef(ctx)
+// openRelease resolves the release with ResolveRelease and returns a Source
+// that reads that release's files over HTTP. When the latest release cannot be
+// resolved it reads the fallback release; a release that cannot be resolved at
+// all is ErrSourceUnreachable, and the caller decides what to serve instead. It
+// also returns the release it resolved.
+func openRelease(ctx context.Context) (Source, Release, error) {
+	rel, err := ResolveRelease(ctx, "", true)
 	if err != nil {
-		return nil, "", unreachable(err)
+		return nil, Release{}, unreachable(err)
 	}
-	base := GetSkillsBaseURL(ctx) + "/" + ref
+	if rel.LookupErr != nil {
+		log.Debugf(ctx, "could not resolve the latest skills release (%v); reading %s", rel.LookupErr, rel.Ref)
+	}
+	base := GetSkillsBaseURL(ctx) + "/" + rel.Ref
 	return &fsSource{
 		read: func(ctx context.Context, name string) ([]byte, error) {
 			// Only the manifest is capped, as the installer caps it. Skill
@@ -75,7 +81,7 @@ func openRelease(ctx context.Context) (Source, string, error) {
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
 		label: base,
-	}, releaseVersion(ref), nil
+	}, rel, nil
 }
 
 // releaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag,

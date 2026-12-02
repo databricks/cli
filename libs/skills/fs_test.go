@@ -226,8 +226,20 @@ func TestLabelIsKeptAsGiven(t *testing.T) {
 	assert.Equal(t, `my\skills`, catalog.Label)
 }
 
-func TestInvalidSkillNameErrorIsUnknownSkillAndExplainsTheFormat(t *testing.T) {
-	err := InvalidSkillNameError("-foo")
+func TestUnknownSkillError(t *testing.T) {
+	err := UnknownSkillError("alpha")
 	assert.ErrorIs(t, err, ErrUnknownSkill)
-	assert.Contains(t, err.Error(), "lowercase letters, digits and single hyphens")
+	assert.Equal(t, `unknown skill "alpha": run "databricks skills list" to see the available skills`, err.Error())
+
+	// Each rule gives its own reason, and a mistyped name still gets the hint.
+	err = UnknownSkillError("-foo")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "single hyphens only between them, so the catalog leaves it out")
+	assert.NotContains(t, err.Error(), "Windows")
+	assert.Contains(t, err.Error(), `run "databricks skills list"`)
+
+	err = UnknownSkillError("com1")
+	assert.ErrorIs(t, err, ErrUnknownSkill)
+	assert.Contains(t, err.Error(), "reserved Windows device name, so the catalog leaves it out")
+	assert.NotContains(t, err.Error(), "lowercase")
 }

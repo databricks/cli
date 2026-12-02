@@ -10,13 +10,19 @@ alpha: A valid skill.
 To read a skill, run: databricks skills read <name>
 
 >>> [CLI] skills read -- -foo
-Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
+Error: unknown skill "-foo": the name must be at most 64 lowercase letters and digits, with single hyphens only between them, so the catalog leaves it out; run "databricks skills list" to see the available skills
 
 >>> [CLI] skills read-file -- -foo SKILL.md
-Error: unknown skill "-foo": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
+Error: unknown skill "-foo": the name must be at most 64 lowercase letters and digits, with single hyphens only between them, so the catalog leaves it out; run "databricks skills list" to see the available skills
 
 >>> [CLI] skills read a b
-Error: unknown skill "a b": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
+Error: unknown skill "a b": the name must be at most 64 lowercase letters and digits, with single hyphens only between them, so the catalog leaves it out; run "databricks skills list" to see the available skills
 
 >>> [CLI] skills read com1
-Error: unknown skill "com1": a skill name is at most 64 lowercase letters, digits and single hyphens and is not a Windows device name such as con, so the catalog leaves this name out
+Error: unknown skill "com1": the name is a reserved Windows device name, so the catalog leaves it out; run "databricks skills list" to see the available skills
+
+>>> [CLI] skills read-file com1 SKILL.md
+Error: unknown skill "com1": the name is a reserved Windows device name, so the catalog leaves it out; run "databricks skills list" to see the available skills
+
+>>> [CLI] skills list-files com1
+Error: unknown skill "com1": the name is a reserved Windows device name, so the catalog leaves it out; run "databricks skills list" to see the available skills

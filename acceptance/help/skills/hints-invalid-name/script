@@ -9,3 +9,5 @@ musterr trace $CLI skills read -- -foo
 musterr trace $CLI skills read-file -- -foo SKILL.md
 musterr trace $CLI skills read "a b"
 musterr trace $CLI skills read com1
+musterr trace $CLI skills read-file com1 SKILL.md
+musterr trace $CLI skills list-files com1

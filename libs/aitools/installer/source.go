@@ -80,11 +80,8 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 // may differ only in case, and no path may be both a file and a folder: either
 // would merge or collide on a case-insensitive filesystem.
 func unportableSkill(name string, files []string) string {
-	if !skills.IsSkillName(name) {
-		return fmt.Sprintf("the name is not at most %d lowercase letters, digits and single hyphens", skills.MaxSkillNameLength)
-	}
-	if skills.IsWindowsDeviceName(name) {
-		return "the name is a reserved Windows device name"
+	if problem := skills.SkillNameProblem(name); problem != "" {
+		return problem
 	}
 	type seenPath struct {
 		path string

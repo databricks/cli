@@ -7,6 +7,9 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
@@ -104,4 +107,34 @@ func TestAutoInstallToggleWaitsForTelemetryAuth(t *testing.T) {
 			assert.Less(t, took, 5*time.Second)
 		})
 	}
+}
+
+// enable says when DATABRICKS_CLI_DISABLE_AGENT_FEATURES still turns auto-install
+// off, as it does for DATABRICKS_AITOOLS_AUTO_INSTALL; unset, it says nothing
+// about it.
+func TestPrintAutoInstallSettingAgentFeaturesDisabled(t *testing.T) {
+	const warning = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES still disables it in this environment; unset it to let it run."
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, "")
+	printAutoInstallSetting(ctx, true)
+	assert.NotContains(t, stderr.String(), skills.AgentFeaturesDisabledEnv)
+
+	ctx, stderr = cmdio.NewTestContextWithStderr(t.Context())
+	ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, "1")
+	printAutoInstallSetting(ctx, true)
+	assert.Contains(t, stderr.String(), "Automatic installation of Databricks AI tools is enabled.")
+	assert.Contains(t, stderr.String(), warning)
+}
+
+// With both variables set, one warning names both, so unsetting only one of
+// them is not taken for a fix.
+func TestPrintAutoInstallSettingBothOverrides(t *testing.T) {
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	ctx = env.Set(ctx, autoinstall.EnvVar, "false")
+	ctx = env.Set(ctx, skills.AgentFeaturesDisabledEnv, "1")
+	printAutoInstallSetting(ctx, true)
+	assert.Contains(t, stderr.String(), autoinstall.EnvVar+" and "+skills.AgentFeaturesDisabledEnv+
+		" still disable it in this environment; unset both to let it run.")
+	assert.NotContains(t, stderr.String(), "unset it to let it run")
 }

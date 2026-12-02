@@ -19,10 +19,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newGenieSpaceTestBundle(t *testing.T, m *mocks.MockWorkspaceClient, filePath string) *bundle.Bundle {
+// newGenieSpaceTestBundle sets file_path the way path translation leaves it: relative to the sync root.
+func newGenieSpaceTestBundle(t *testing.T, m *mocks.MockWorkspaceClient) *bundle.Bundle {
 	t.Helper()
+	root := t.TempDir()
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: root,
+		SyncRootPath:   root,
 		Config: config.Root{
 			Resources: config.Resources{
 				GenieSpaces: map[string]*resources.GenieSpace{
@@ -30,7 +33,7 @@ func newGenieSpaceTestBundle(t *testing.T, m *mocks.MockWorkspaceClient, filePat
 						GenieSpaceConfig: resources.GenieSpaceConfig{
 							Title: "My Space",
 						},
-						FilePath: filePath,
+						FilePath: "src/my_space.geniespace.json",
 					},
 				},
 			},
@@ -42,9 +45,6 @@ func newGenieSpaceTestBundle(t *testing.T, m *mocks.MockWorkspaceClient, filePat
 }
 
 func TestGenieSpace_UpdateForResource_WritesFileWhenNotWatching(t *testing.T) {
-	dir := t.TempDir()
-	filePath := filepath.Join(dir, "my_space.geniespace.json")
-
 	m := mocks.NewMockWorkspaceClient(t)
 	m.GetMockGenieAPI().EXPECT().
 		GetSpace(mock.Anything, dashboards.GenieGetSpaceRequest{
@@ -62,7 +62,8 @@ func TestGenieSpace_UpdateForResource_WritesFileWhenNotWatching(t *testing.T) {
 		resource: "my_space",
 		force:    true,
 	}
-	b := newGenieSpaceTestBundle(t, m, filePath)
+	b := newGenieSpaceTestBundle(t, m)
+	filePath := filepath.Join(b.SyncRootPath, "src", "my_space.geniespace.json")
 
 	ctx, _ := cmdio.NewTestContextWithStdout(t.Context())
 	ctx = logdiag.InitContext(ctx)
@@ -77,9 +78,6 @@ func TestGenieSpace_UpdateForResource_WritesFileWhenNotWatching(t *testing.T) {
 }
 
 func TestGenieSpace_UpdateForResource_WatchExitsOnCancel(t *testing.T) {
-	dir := t.TempDir()
-	filePath := filepath.Join(dir, "my_space.geniespace.json")
-
 	m := mocks.NewMockWorkspaceClient(t)
 	// Allow any number of GetSpace calls; we don't know how many fire before cancel.
 	m.GetMockGenieAPI().EXPECT().
@@ -99,7 +97,8 @@ func TestGenieSpace_UpdateForResource_WatchExitsOnCancel(t *testing.T) {
 		force:    true,
 		watch:    true,
 	}
-	b := newGenieSpaceTestBundle(t, m, filePath)
+	b := newGenieSpaceTestBundle(t, m)
+	filePath := filepath.Join(b.SyncRootPath, "src", "my_space.geniespace.json")
 
 	base, _ := cmdio.NewTestContextWithStdout(t.Context())
 	ctx, cancel := context.WithCancel(logdiag.InitContext(base))

@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -164,7 +165,7 @@ func newInstallCmd(recordSkillsOnly bool) *cobra.Command {
 	var skillsFlag, agentsFlag, scopeFlag, pathFlag string
 	var includeExperimental, skillsOnly bool
 	var projectFlag, globalFlag bool
-	var auth *telemetryAuth
+	var auth *root.TelemetryAuth
 
 	cmd := &cobra.Command{
 		Use:   "install",
@@ -211,7 +212,10 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
   databricks aitools install --skills databricks-ai-runtime --path ./skills`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
-			ctx := cmd.Context()
+			// install is not wrapped by instrumentCommand, so it sets up the
+			// latest-release memo itself: the skills install and the plugin
+			// records resolve the release separately.
+			ctx := skills.WithLatestReleaseMemo(cmd.Context())
 			jsonMode := installOutputIsJSON(cmd)
 			if jsonMode {
 				// JSON mode emits only the structured result on stdout; silence all
@@ -379,7 +383,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// so it stays instant. The funnel therefore under-counts the fastest
 			// early exits (which usually end before auth resolves), and their
 			// STARTED events, relative to slower ones such as a cancelled prompt.
-			auth.waitAtExit = true
+			auth.WaitAtExit = true
 
 			var outcomes []agentOutcome
 			var runErr error
@@ -390,7 +394,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				}, classifyInstallError(topLevelFailure(runErr)), outcomes)
 			}()
 
-			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode)
+			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
 			// Auto-install keeps only the global scope up to date.
 			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
 				storeInstallConsent(ctx)
@@ -449,7 +453,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 	cmd.Flags().BoolVar(&globalFlag, "global", false, "Install globally (default)")
 	markScopeBoolsDeprecated(cmd)
 	// Resolve auth best-effort and time-bounded so telemetry can upload.
-	auth = withTelemetryAuth(cmd)
+	auth = root.WithTelemetryAuth(cmd)
 	return cmd
 }
 
@@ -975,8 +979,9 @@ func topLevelFailure(runErr error) error {
 // could not be installed is a warning, unless the agent was explicitly named
 // via --agents, which is an error. A run that sets up no agent at all is an
 // error too, so callers never mistake it for success. The per-agent recovery
-// steps repeat rerun for the agent at hand.
-func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool) ([]agentOutcome, error) {
+// steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
+// before the first agent CLI does.
+func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool, beforePlugins func()) ([]agentOutcome, error) {
 	var skillsAgents []*agents.Agent
 	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []agentPlanItem
 	skillsExplicit := false
@@ -1094,13 +1099,19 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 	if len(pluginItems) > 0 {
 		// Plugins install from the agent's marketplace, so the skills ref only
 		// labels the recorded version. Record it as unknown when unresolved.
-		ref, _, err := installer.GetSkillsRef(ctx)
-		if err != nil {
+		ref := ""
+		if rel, err := installer.ResolveInstalledRelease(ctx, opts.Scope); err != nil {
 			log.Debugf(ctx, "Recording plugin version as unknown: %v", err)
-			ref = ""
+		} else if rel.LookupErr != nil {
+			log.Debugf(ctx, "Recording plugin version as unknown: %v", rel.LookupErr)
+		} else {
+			ref = rel.Ref
 		}
 		records := map[string]installer.PluginRecord{}
 		var failed []string
+		if beforePlugins != nil {
+			beforePlugins()
+		}
 		for _, it := range pluginItems {
 			if !quiet {
 				cmdio.LogString(ctx, fmt.Sprintf("Installing databricks plugin for %s...", it.agent.DisplayName))

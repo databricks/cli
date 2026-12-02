@@ -260,7 +260,27 @@ next: value
 		{
 			name:     "tab lines ending a block scalar",
 			input:    "key: |\n  line1\n      \n  \t\n\n  \nnext: value\n",
-			expected: "key: |\n  line1\n\n  \t\n# __YAMLPATCH_BLANK_LINE__\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+			expected: "key: |\n  line1\n      \n  \t\n# __YAMLPATCH_BLANK_LINE__\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "space-only lines indented past a block scalar's content",
+			input:    "key: >-\n  line1\n      \n\n  line2\n    \n  \nnext: value\n",
+			expected: "key: >-\n  line1\n      \n\n  line2\n    \n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "block scalar indicators inside comments",
+			input:    "a: # usage: |\n  x: 1\n\n  y: 2\n    \n\"b\": # usage: |\n  x: 1\n    \nc:\t# usage: >\n  x: 1\n    \nnext: value\n",
+			expected: "a: # usage: |\n  x: 1\n# __YAMLPATCH_BLANK_LINE__\n  y: 2\n# __YAMLPATCH_BLANK_LINE__\n\"b\": # usage: |\n  x: 1\n# __YAMLPATCH_BLANK_LINE__\nc:\t# usage: >\n  x: 1\n# __YAMLPATCH_BLANK_LINE__\nnext: value\n",
+		},
+		{
+			name:     "quoted keys with a # before a block scalar indicator",
+			input:    "\"a #b\": |\n  one\n    \n'c '' #d': |\n  one\n    \nnext: value\n",
+			expected: "\"a #b\": |\n  one\n    \n'c '' #d': |\n  one\n    \nnext: value\n",
+		},
+		{
+			name:     "space-only line before the first content line",
+			input:    "a: |\n  \n  line1\nb: |2\n      \n  line1\n",
+			expected: "a: |\n\n  line1\nb: |2\n      \n  line1\n",
 		},
 		{
 			name:     "tab line before the first content line",
@@ -625,8 +645,8 @@ func TestApplyChangeKeepsWhitespaceOnlyLines(t *testing.T) {
 		{"spaces under null parent", "tags: null\n", "one\n    \nthree", `tags: {key: "one\n    \nthree"}`},
 		{"tab under null parent", "tags: null\n", "one\n\t\nthree", `tags: {key: "one\n\t\nthree"}`},
 		{"tab under existing parent", "tags:\n  other: x\n", "one\n\t\nthree", `tags: {other: x, key: "one\n\t\nthree"}`},
-		// Space-only lines of untouched block scalars are emptied, and the blocks keep their style.
-		{"untouched block scalar", "script: |-\n  one\n      \n  \t\n  three\ntags: null\n", "value", `{script: "one\n\n\t\nthree", tags: {key: value}}`},
+		// Untouched block scalars keep their whitespace-only lines and their style.
+		{"untouched block scalar", "script: |-\n  one\n      \n  \t\n  three\ntags: null\n", "value", `{script: "one\n    \n\t\nthree", tags: {key: value}}`},
 		{"untouched keep block scalar", "script: |+\n  one\n\ntags: null\n", "value", `{script: "one\n\n", tags: {key: value}}`},
 		{"untouched block scalar at end of file", "tags: null\nscript: |\n  one\n  \t\n", "value", `{script: "one\n\t\n", tags: {key: value}}`},
 		{"untouched keep block scalars under list item keys", "items:\n  - script: >+\n      one\n\n    other: x\n  - script: |+\n\n    other: x\ntags: null\n", "value", `{items: [{script: "one\n\n", other: x}, {script: "\n", other: x}], tags: {key: value}}`},
@@ -638,6 +658,30 @@ func TestApplyChangeKeepsWhitespaceOnlyLines(t *testing.T) {
 				assert.Contains(t, out, "script: |")
 			}
 		})
+	}
+}
+
+func TestApplyChangeKeepsSpaceOnlyLinesOfUntouchedBlockScalars(t *testing.T) {
+	for _, script := range []string{
+		"script: |\n  one\n      \n\n  three\n",
+		"script: >-\n  one\n      \n  three\n    \n",
+		"script: |2\n      \n  one\n",
+		"items:\n  - script: |+\n      one\n        \n\n    other: x\n",
+		"items:\n  - |2\n      one\n        \n  - script: >2-\n        one\n          \n",
+		"\"a #b\": |\n  one\n    \n'c '' #d': |\n  one\n    \n",
+		"script: &s !!str |\n  one\n    \n\n  two\nother: *s\n",
+		"items:\n  - &t >-\n    one\n      \n\n    two\n",
+	} {
+		out := syncField(t, script+"tags: null\n", "tags.key", "value")
+		assert.Equal(t, script+"tags:\n  key: value\n", out)
+		assert.Equal(t, out, syncField(t, out, "tags.key", "value"))
+	}
+}
+
+func TestApplyChangeKeepsBlankLinesAfterIndicatorsInComments(t *testing.T) {
+	for _, header := range []string{"job: # usage: |", "\"job\": # usage: |", "job:\t# usage: |"} {
+		out := syncField(t, header+"\n  name: x\n    \nnext: y\ntags: null\n", "tags.key", "value")
+		assert.Contains(t, out, "  name: x\n\nnext: y\n")
 	}
 }
 
@@ -709,6 +753,13 @@ func TestApplyChangeKeepsAnchors(t *testing.T) {
 			operation: OperationReplace,
 			path:      "a",
 			want:      "a: 2\nb: &x\n  k: 1\nc: *x\n",
+		},
+		{
+			name:      "replace commented anchored node",
+			content:   "a: &x 1 # c\nb: *x\n",
+			operation: OperationReplace,
+			path:      "a",
+			want:      "a: 2 # c\nb: &x 1\n",
 		},
 		{
 			name:      "remove ancestor of anchored node",
@@ -853,4 +904,56 @@ targets:
 	key, addPath := sourceDocs{}.written(filepath.Join(t.TempDir(), "missing.yml"), "a.b", "", false)
 	assert.True(t, key)
 	assert.Empty(t, addPath)
+}
+
+func TestSourceDocsAddSkipReason(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "databricks.yml")
+	require.NoError(t, os.WriteFile(file, []byte(`base: &base
+  a: 1
+  nested:
+    x: 1
+alias: *base
+merged:
+  <<: *base
+  b: 2
+anchored: &anchored
+  <<: *base
+chained:
+  <<: [*anchored]
+lonely: &lonely
+  d: 1
+empty:
+pinned:
+  c: &pin null
+scalar: ${var.value}
+targets:
+  dev:
+    merged:
+      b: 2
+`), 0o644))
+
+	scalarReason := "the file sets a parent of it to a scalar"
+	for _, tc := range []struct {
+		name, path, altPath string
+		want                string
+	}{
+		{"own mapping", "merged.c", "", ""},
+		{"inherited parent", "merged.nested.y", "", sharedAddReason},
+		{"new parent", "merged.other.y", "", ""},
+		{"inherited through a merged anchor", "chained.nested.y", "", sharedAddReason},
+		{"through alias", "alias.c", "", sharedAddReason},
+		{"under aliased anchor", "anchored.c", "", sharedAddReason},
+		{"under anchor nothing aliases", "lonely.e", "", ""},
+		{"null parent", "empty.c", "", ""},
+		{"alternative over inherited parent", "merged.nested.y", "targets.dev.merged.c", ""},
+		{"anchored key over shared alternative", "pinned.c", "alias.c", sharedAddReason},
+		{"anchored null parent", "pinned.c.x", "", sharedAddReason},
+		{"scalar parent", "scalar.c", "", scalarReason},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, sourceDocs{}.addSkipReason(file, tc.path, tc.altPath))
+		})
+	}
+
+	assert.Empty(t, sourceDocs{}.addSkipReason(filepath.Join(t.TempDir(), "missing.yml"), "a.b", ""))
 }

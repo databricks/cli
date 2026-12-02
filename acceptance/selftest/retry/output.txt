@@ -1,0 +1,40 @@
+
+=== Default success retries failed commands
+
+>>> retry python3 command.py LOG.default 1 0
+attempt 2
+
+=== Expected nonzero exit retries successful commands
+
+>>> retry --expect-exit-code 7 python3 command.py LOG.expected 0 7
+attempt 2
+
+=== Unexpected success never satisfies an expected error
+
+>>> musterr retry --expect-exit-code 7 python3 command.py LOG.success 0
+attempt 3
+retry: condition not met after 3 attempts
+
+=== A different error never satisfies an expected exit code
+
+>>> musterr retry --expect-exit-code 7 python3 command.py LOG.error 2
+attempt 3
+retry: condition not met after 3 attempts
+
+=== Expected exit code and content must match on the same attempt
+
+>>> retry --expect-exit-code 7 --until attempt 2 --until-not attempt 1 python3 command.py LOG.content 7
+attempt 2
+
+=== Matching exit code cannot bypass an unmet content condition
+
+>>> musterr retry --expect-exit-code 7 --until missing python3 command.py LOG.stale 7
+attempt 3
+retry: condition not met after 3 attempts
+
+=== Default failure preserves the last exit code
+
+>>> musterr retry python3 command.py LOG.failure 2
+attempt 3
+
+Exit code: 2

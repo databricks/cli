@@ -42,9 +42,10 @@ func TestPythonMutator_Name_applyMutators(t *testing.T) {
 }
 
 func TestPythonMutator_loadResources(t *testing.T) {
-	withFakeVEnv(t, ".venv")
-
 	rootPath := filepath.Join(t.TempDir(), "my_project")
+
+	// the current directory is not the bundle root, venv_path is relative to the bundle root
+	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
 
 	b := loadYaml("databricks.yml", `
 experimental:
@@ -63,7 +64,7 @@ workspace: { current_user: { userName: test }}`)
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			pythonPath,
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -178,7 +179,7 @@ workspace: { current_user: { userName: test }}`)
 }
 
 func TestPythonMutator_applyMutators(t *testing.T) {
-	withFakeVEnv(t, ".venv")
+	pythonPath := withFakeVEnv(t, ".venv")
 	b := loadYaml("databricks.yml", `
 experimental:
   python:
@@ -193,7 +194,7 @@ resources:
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			pythonPath,
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -269,7 +270,7 @@ experimental: {python: {resources: ["resources:load"]}}`, protos.PydabsConfigSec
 }
 
 func TestPythonMutator_badOutput(t *testing.T) {
-	withFakeVEnv(t, ".venv")
+	pythonPath := withFakeVEnv(t, ".venv")
 	b := loadYaml("databricks.yml", `
 experimental:
   python:
@@ -284,7 +285,7 @@ resources:
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			pythonPath,
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -314,6 +315,17 @@ func TestPythonMutator_disabled(t *testing.T) {
 	diag := bundle.Apply(ctx, b, mutator)
 
 	assert.NoError(t, diag.Error())
+}
+
+func TestIsRelativeToBundleRoot(t *testing.T) {
+	assert.True(t, isRelativeToBundleRoot(".venv"))
+	assert.True(t, isRelativeToBundleRoot(filepath.Join("..", "venv")))
+	assert.False(t, isRelativeToBundleRoot(t.TempDir()))
+
+	if runtime.GOOS == "windows" {
+		assert.False(t, isRelativeToBundleRoot(`\envs\venv`))
+		assert.False(t, isRelativeToBundleRoot(`C:envs\venv`))
+	}
 }
 
 func TestPythonMutator_venvNotFound(t *testing.T) {
@@ -569,6 +581,9 @@ func withProcessStub(t *testing.T, args []string, output, diagnostics, locations
 		_, err := os.Stat(inputPath)
 		assert.NoError(t, err)
 
+		require.Greater(t, len(actual.Args), len(args))
+		require.Equal(t, args, actual.Args[:len(args)])
+
 		actualInputPath := getArg(actual.Args, "--input")
 		actualOutputPath := getArg(actual.Args, "--output")
 		actualDiagnosticsPath := getArg(actual.Args, "--diagnostics")
@@ -623,7 +638,8 @@ func loadYaml(name, content string) *bundle.Bundle {
 	return b
 }
 
-func withFakeVEnv(t *testing.T, venvPath string) {
+// withFakeVEnv creates a fake virtual environment and returns the absolute path of its interpreter.
+func withFakeVEnv(t *testing.T, venvPath string) string {
 	t.Chdir(t.TempDir())
 
 	interpreterPath := interpreterPath(venvPath)
@@ -642,6 +658,10 @@ func withFakeVEnv(t *testing.T, venvPath string) {
 	if err != nil {
 		panic(err)
 	}
+
+	absInterpreterPath, err := filepath.Abs(interpreterPath)
+	require.NoError(t, err)
+	return absInterpreterPath
 }
 
 func interpreterPath(venvPath string) string {

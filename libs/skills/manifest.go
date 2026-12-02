@@ -26,7 +26,7 @@ var skillNamePattern = sync.OnceValue(func() *regexp.Regexp {
 
 // IsSkillName reports whether name has the Agent Skills name format: at most
 // MaxSkillNameLength lowercase letters, digits and single hyphens. It does not
-// check Windows device names such as "con"; IsCatalogSkillName does.
+// check Windows device names such as "con"; SkillNameProblem does.
 func IsSkillName(name string) bool {
 	return len(name) <= MaxSkillNameLength && skillNamePattern().MatchString(name)
 }
@@ -176,11 +176,17 @@ func escapesDir(file string) bool {
 	return false
 }
 
-// IsCatalogSkillName reports whether the catalog lists a skill of this name: it
-// has the Agent Skills name format and is not a Windows device name, so the
-// installer can install it.
-func IsCatalogSkillName(name string) bool {
-	return IsSkillName(name) && !IsWindowsDeviceName(name)
+// SkillNameProblem returns why the catalog and the installer both reject a skill
+// name, or "" if they accept it. It is the one place that decides which names
+// those are, so a rule added here reaches the list, the lookups and install.
+func SkillNameProblem(name string) string {
+	if !IsSkillName(name) {
+		return fmt.Sprintf("the name must be at most %d lowercase letters and digits, with single hyphens only between them", MaxSkillNameLength)
+	}
+	if IsWindowsDeviceName(name) {
+		return "the name is a reserved Windows device name"
+	}
+	return ""
 }
 
 // IsWindowsDeviceName reports whether s, in any case, is a name Windows
