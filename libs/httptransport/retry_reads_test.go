@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
@@ -148,4 +149,31 @@ func TestRetryReadsDefaultTransportFollowsSkipVerify(t *testing.T) {
 	// Set after RetryReads, as resolving the config does.
 	cfg.InsecureSkipVerify = true
 	assert.Same(t, HealthChecked(true), rt.Unwrap())
+}
+
+func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
+	// The pause would end after the deadline, so the 500 is returned at once.
+	ctx, cancel := context.WithTimeout(env.Set(t.Context(), retry.IntervalMsVariable, "3600000"), time.Minute)
+	defer cancel()
+	base, received := scriptedTransport(t, 500)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	status, header, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 500, status)
+	assert.Equal(t, []string{"GET"}, *received)
+	assert.NotEmpty(t, header.Get(retry.ReadRetriedHeader))
+}
+
+func TestWithoutReadRetries(t *testing.T) {
+	base, received := scriptedTransport(t, 500)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	status, _, err := roundTrip(t, t.Context(), WithoutReadRetries(cfg.HTTPTransport), http.MethodGet, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 500, status)
+	assert.Equal(t, []string{"GET"}, *received)
+	assert.Same(t, HealthChecked(false), WithoutReadRetries(HealthChecked(false)))
 }
