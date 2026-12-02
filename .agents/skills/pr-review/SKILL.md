@@ -192,9 +192,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      acceptance harness or to CI test selection, a green cell shows the
      suite passed, not that the new path ran: grep the job log for the line
      the change adds (`gh run view --job <id> --log`).
-   - The eng-dev-ecosystem-bot "Integration test report" comment lists, per
-     cloud, which acceptance tests ran, passed or were skipped; use it when
-     the deco run itself is not readable. In it, flaky means fail-then-pass
+   - The eng-dev-ecosystem-bot "Integration test report" comment counts, per
+     cloud, the acceptance tests that passed or were skipped, and names in
+     its per-test table only those with another result: a changed test
+     missing from that table is not proof it ran. Use the report when the
+     deco run itself is not readable. In it, flaky means fail-then-pass
      on rerun and RECOVERED means the test is listed in `known_failures.txt`
      on the `ciconfig` branch and passed. On a flake-fix PR, read that file
      (and its commit history) before treating a flaky mark on the changed
