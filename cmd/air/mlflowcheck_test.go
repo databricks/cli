@@ -34,6 +34,25 @@ func TestTrainerMLflowRunWarning(t *testing.T) {
 		{name: "run_id after another keyword", script: imports + "mlflow.start_run(run_name=\"sft\", run_id=os.environ[\"MLFLOW_RUN_ID\"])\nargs = TrainingArguments(report_to=['mlflow'])\n" + train, want: true},
 		{name: "keyword arguments with a dict", script: imports + "mlflow.start_run(run_name='x', tags={'a': 1, 'b': 2})\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
 		{name: "parent_run_id keyword", script: imports + "mlflow.start_run(nested=True, parent_run_id=rid)\nargs = TrainingArguments(report_to=['mlflow'])\n" + train},
+		// Seen in an agent trial: training arguments built as a dict.
+		{
+			name:   "report_to set through a dict item",
+			script: startRun + "extra = {}\nextra[\"report_to\"] = [\"mlflow\"]\nargs = TrainingArguments(output_dir='o', **extra)\n" + train,
+			want:   true,
+		},
+		{
+			name:   "report_to in a dict literal",
+			script: startRun + "kw = {\"output_dir\": \"o\", \"report_to\": \"mlflow\"}\nargs = TrainingArguments(**kw)\n" + train,
+			want:   true,
+		},
+		{
+			name:   "report_to compared, not set",
+			script: startRun + "if cfg.report_to == \"mlflow\":\n    print('x')\nargs = TrainingArguments(report_to=[])\n" + train,
+		},
+		{
+			name:   "reporting disabled through a dict item",
+			script: startRun + "extra[\"report_to\"] = []\nargs = TrainingArguments(**extra)\n" + train,
+		},
 		{name: "no start_run", script: imports + "args = TrainingArguments(report_to=[\"mlflow\"])\n" + train},
 		{name: "reporting disabled", script: startRun + "args = TrainingArguments(report_to=[])\n" + train},
 		// report_to=[] on one line must not combine with a later "mlflow" on another.
