@@ -10,12 +10,15 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/httpclient/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
 
@@ -1863,5 +1866,193 @@ func TestChallenge_Discovery(t *testing.T) {
 	}
 	if returnedToken.RefreshToken != "discovery-refresh-token" {
 		t.Errorf("refresh token = %q, want %q", returnedToken.RefreshToken, "discovery-refresh-token")
+	}
+}
+
+type deadlineRecordingTransport struct {
+	http.RoundTripper
+	deadlines []time.Time
+}
+
+func (transport *deadlineRecordingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.Method == http.MethodPost {
+		deadline, ok := request.Context().Deadline()
+		if !ok {
+			return nil, errors.New("token request has no deadline")
+		}
+		transport.deadlines = append(transport.deadlines, deadline)
+	}
+	return transport.RoundTripper.RoundTrip(request)
+}
+
+func TestPersistentAuthRefresh_RetriesTransientProviderErrors(t *testing.T) {
+	testCases := []struct {
+		name               string
+		firstStatus        int
+		force              bool
+		wantError          bool
+		cancel             bool
+		callerTimeout      time.Duration
+		httpTimeout        time.Duration
+		wantCallerDeadline bool
+	}{
+		{
+			name:        "forced rate limit",
+			firstStatus: http.StatusTooManyRequests,
+			force:       true,
+		},
+		{
+			name:        "expired rate limit",
+			firstStatus: http.StatusTooManyRequests,
+		},
+		{
+			name:        "forced gateway timeout",
+			firstStatus: http.StatusGatewayTimeout,
+			force:       true,
+		},
+		{
+			name:        "invalid grant is not retried",
+			firstStatus: http.StatusBadRequest,
+			force:       true,
+			wantError:   true,
+		},
+		{
+			name:        "unavailable status is not added to retry policy",
+			firstStatus: http.StatusServiceUnavailable,
+			force:       true,
+			wantError:   true,
+		},
+		{
+			name:        "cancellation stops refresh",
+			firstStatus: http.StatusTooManyRequests,
+			force:       true,
+			wantError:   true,
+			cancel:      true,
+		},
+		{
+			name:               "caller deadline is not shortened",
+			firstStatus:        http.StatusTooManyRequests,
+			force:              true,
+			callerTimeout:      2 * time.Minute,
+			wantCallerDeadline: true,
+		},
+		{
+			name:          "HTTP timeout spans retries",
+			firstStatus:   http.StatusTooManyRequests,
+			force:         true,
+			callerTimeout: 10 * time.Minute,
+			httpTimeout:   2 * time.Minute,
+		},
+		{
+			name:               "caller deadline limits HTTP timeout",
+			firstStatus:        http.StatusTooManyRequests,
+			force:              true,
+			callerTimeout:      10 * time.Second,
+			httpTimeout:        2 * time.Minute,
+			wantCallerDeadline: true,
+		},
+		{
+			name:        "immediate success",
+			firstStatus: http.StatusOK,
+			force:       true,
+		},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			timeout := testCase.callerTimeout
+			if timeout == 0 {
+				timeout = 10 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), timeout)
+			defer cancel()
+			var tokenRequests atomic.Int32
+			// The provider is external; the CLI, SDK transport and token store run normally.
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					fmt.Fprintf(w, `{"authorization_endpoint":"http://%s/authorize","token_endpoint":"http://%s/token"}`, r.Host, r.Host)
+					return
+				}
+				if err := r.ParseForm(); err != nil {
+					t.Errorf("token form: %v", err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if r.Form.Get("grant_type") != "refresh_token" || r.Form.Get("refresh_token") != "fixture-refresh" || r.Form.Get("client_id") != "omnigent" {
+					t.Errorf("refresh request changed the original grant or custom client")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if tokenRequests.Add(1) == 1 && testCase.firstStatus != http.StatusOK {
+					if testCase.cancel {
+						cancel()
+					}
+					w.WriteHeader(testCase.firstStatus)
+					if testCase.firstStatus == http.StatusBadRequest {
+						fmt.Fprint(w, `{"error":"invalid_grant","error_description":"Refresh token is invalid"}`)
+					} else {
+						fmt.Fprint(w, `{"error_code":"RESOURCE_EXHAUSTED","message":"fixture transient failure"}`)
+					}
+					return
+				}
+				fmt.Fprint(w, `{"access_token":"new-token","refresh_token":"rotated-refresh","token_type":"Bearer","expires_in":3600}`)
+			}))
+			defer server.Close()
+			arg, err := NewProfileWorkspaceOAuthArgument(server.URL, "fixture-profile")
+			require.NoError(t, err)
+			store := storage.NewMemoryStore()
+			require.NoError(t, store.Put(arg.GetCacheKey(), storage.Entry{Token: &oauth2.Token{
+				AccessToken: "old-token", RefreshToken: "fixture-refresh", Expiry: time.Now().Add(-time.Hour),
+			}}))
+			transport := &deadlineRecordingTransport{RoundTripper: http.DefaultTransport}
+			client := httpclient.NewApiClient(httpclient.ClientConfig{Transport: transport})
+			p, err := NewPersistentAuth(ctx, WithTokenStore(store), WithOAuthArgument(arg), WithClientID("omnigent"),
+				WithHttpClient(&http.Client{Transport: client, Timeout: testCase.httpTimeout}),
+				WithOAuthEndpointSupplier(&BasicOAuthEndpointSupplier{Client: client}))
+			require.NoError(t, err)
+			defer p.Close()
+			var token *oauth2.Token
+			if testCase.force {
+				token, err = p.ForceRefreshToken()
+			} else {
+				token, err = p.Token()
+			}
+			entry, storeErr := store.Lookup(arg.GetCacheKey())
+			require.NoError(t, storeErr)
+			require.NotNil(t, entry.Token)
+			if testCase.wantError {
+				assert.Error(t, err)
+				if testCase.firstStatus == http.StatusBadRequest {
+					_, invalidGrant := errors.AsType[*InvalidRefreshTokenError](err)
+					assert.True(t, invalidGrant, "error=%v", err)
+				}
+				if testCase.cancel {
+					assert.ErrorIs(t, err, context.Canceled)
+				}
+				assert.EqualValues(t, 1, tokenRequests.Load())
+				assert.Equal(t, "old-token", entry.Token.AccessToken)
+				return
+			}
+			require.NoError(t, err, "refresh failed after %d request(s)", tokenRequests.Load())
+			require.NotNil(t, token)
+			assert.Equal(t, "new-token", token.AccessToken)
+			assert.Empty(t, token.RefreshToken)
+			assert.Equal(t, "rotated-refresh", entry.Token.RefreshToken)
+			wantRequests := int32(2)
+			if testCase.firstStatus == http.StatusOK {
+				wantRequests = 1
+			}
+			assert.Equal(t, wantRequests, tokenRequests.Load())
+			if testCase.callerTimeout != 0 {
+				require.Len(t, transport.deadlines, 2)
+				assert.True(t, transport.deadlines[0].Equal(transport.deadlines[1]), "a retry must not restart the total HTTP budget")
+				callerDeadline, _ := ctx.Deadline()
+				if testCase.wantCallerDeadline {
+					assert.True(t, callerDeadline.Equal(transport.deadlines[0]), "the caller deadline must be preserved")
+				} else {
+					assert.True(t, transport.deadlines[0].Before(callerDeadline), "the HTTP timeout must bound the total refresh")
+				}
+			}
+		})
 	}
 }
