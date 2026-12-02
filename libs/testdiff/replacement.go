@@ -137,8 +137,8 @@ func (r *ReplacementsContext) appendLiteral(old, new string, order int, wholeWor
 	// Transform the input strings such that they can be used as literal strings in regular expressions.
 	pattern := regexp.QuoteMeta(old)
 	// A short numeric id (Litebox allocates two-digit ones) would otherwise also match inside a
-	// longer alphanumeric run, such as a UUID segment, and cut it up. Whole-word literals already
-	// get a stricter check in replaceWholeWord, and \b would also stop them matching after "_".
+	// longer alphanumeric run, such as a UUID segment, and cut it up. Whole-word literals skip this:
+	// replaceWholeWord makes the same check, except that "_" is a separator, so job_<id> matches.
 	if !wholeWord && isAllDigits(old) {
 		pattern = `\b` + pattern + `\b`
 	}
