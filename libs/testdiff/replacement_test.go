@@ -114,18 +114,78 @@ func TestReplacement_WholeWord(t *testing.T) {
 		input string
 		want  string
 	}{
-		{"standalone", "339", "job 339 done", "job [ID] done"},
-		{"inside hex string is not replaced", "339", "commit 33939489e027", "commit 33939489e027"},
-		{"inside a longer number is not replaced", "339", "id 3390", "id 3390"},
-		{"whole text", "339", "339", "[ID]"},
-		{"underscore is a separator", "339", "job_339", "job_[ID]"},
-		{"dash is a separator", "339", "deploy-339", "deploy-[ID]"},
-		{"slash is a separator", "339", "/339/x", "/[ID]/x"},
-		{"adjacent matches separated by one character", "339", "339,339", "[ID],[ID]"},
-		{"value ending with non-alnum has no check on that side", "/tmp/x/", "/tmp/x/abc /tmp/x/", "[ID]abc [ID]"},
-		{"value starting with non-alnum has no check on that side", "-ab", "x-ab", "x[ID]"},
-		{"rejected match does not hide a later one", "a.a", "ba.a.a", "ba.[ID]"},
-		{"non-ASCII letter is a separator", "339", "é339", "é[ID]"},
+		{
+			name:  "standalone",
+			value: "339",
+			input: "job 339 done",
+			want:  "job [ID] done",
+		},
+		{
+			name:  "inside hex string is not replaced",
+			value: "339",
+			input: "commit 33939489e027",
+			want:  "commit 33939489e027",
+		},
+		{
+			name:  "inside a longer number is not replaced",
+			value: "339",
+			input: "id 3390",
+			want:  "id 3390",
+		},
+		{
+			name:  "whole text",
+			value: "339",
+			input: "339",
+			want:  "[ID]",
+		},
+		{
+			name:  "underscore is a separator",
+			value: "339",
+			input: "job_339",
+			want:  "job_[ID]",
+		},
+		{
+			name:  "dash is a separator",
+			value: "339",
+			input: "deploy-339",
+			want:  "deploy-[ID]",
+		},
+		{
+			name:  "slash is a separator",
+			value: "339",
+			input: "/339/x",
+			want:  "/[ID]/x",
+		},
+		{
+			name:  "adjacent matches separated by one character",
+			value: "339",
+			input: "339,339",
+			want:  "[ID],[ID]",
+		},
+		{
+			name:  "value ending with non-alnum has no check on that side",
+			value: "/tmp/x/",
+			input: "/tmp/x/abc /tmp/x/",
+			want:  "[ID]abc [ID]",
+		},
+		{
+			name:  "value starting with non-alnum has no check on that side",
+			value: "-ab",
+			input: "x-ab",
+			want:  "x[ID]",
+		},
+		{
+			name:  "rejected match does not hide a later one",
+			value: "a.a",
+			input: "ba.a.a",
+			want:  "ba.[ID]",
+		},
+		{
+			name:  "non-ASCII letter is a separator",
+			value: "339",
+			input: "é339",
+			want:  "é[ID]",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

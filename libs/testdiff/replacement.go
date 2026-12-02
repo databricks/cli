@@ -34,9 +34,10 @@ type Replacement struct {
 	New      string
 	Order    int
 	Distinct bool
-	// WholeWord is set for the literal values that scripts add with add_repl. Their matches
-	// must not cut into a longer alphanumeric run, see replaceWholeWord.
-	WholeWord bool
+	// wholeWord is set for the literal values that scripts add with add_repl. Their matches
+	// must not cut into a longer alphanumeric run, see replaceWholeWord. Unexported, so that
+	// [[Repls]] in test.toml cannot set it.
+	wholeWord bool
 }
 
 type ReplacementsContext struct {
@@ -56,7 +57,7 @@ func (r *ReplacementsContext) Replace(s string) string {
 		return cmp.Compare(a.Order, b.Order)
 	})
 	for _, repl := range repls {
-		if repl.WholeWord {
+		if repl.wholeWord {
 			s = replaceWholeWord(repl.Old, repl.New, s)
 			continue
 		}
@@ -147,7 +148,7 @@ func (r *ReplacementsContext) appendLiteral(old, new string, order int, wholeWor
 		// For more information about how the replacement string is used, see [regexp.Regexp.Expand].
 		New:       strings.ReplaceAll(new, `$`, `$$`),
 		Order:     order,
-		WholeWord: wholeWord,
+		wholeWord: wholeWord,
 	})
 }
 
