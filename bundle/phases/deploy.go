@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -21,6 +22,7 @@ import (
 	"github.com/databricks/cli/bundle/statemgmt"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/sync"
@@ -38,6 +40,8 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	if err != nil {
 		return false, err
 	}
+
+	warnSecretScopeDataLoss(ctx, actions)
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
 	if total == 0 {
@@ -57,6 +61,26 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 
 	cmdio.LogString(ctx, "")
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
+}
+
+// warnSecretScopeDataLoss warns before deploy deletes or recreates a secret scope, which
+// deletes every secret in it. It is a warning and not a prompt for now, so that
+// non-interactive deploys without --auto-approve keep working; a later release adds
+// secret_scopes to approvalTable.
+func warnSecretScopeDataLoss(ctx context.Context, actions []deployplan.Action) {
+	matched := filterGroup(actions, "secret_scopes", deployplan.Recreate, deployplan.Delete)
+	if len(matched) == 0 {
+		return
+	}
+	var scopes strings.Builder
+	for _, a := range matched {
+		scopes.WriteString("\n" + a.String())
+	}
+	logdiag.LogDiag(ctx, diag.Diagnostic{
+		Severity: diag.Warning,
+		Summary:  "this deployment deletes or recreates secret scopes, which permanently deletes all secrets stored in them, including secrets this bundle does not manage:" + scopes.String(),
+		Detail:   "A future release will ask for approval before a deployment deletes or recreates a secret scope. Pass --auto-approve to non-interactive deploys that are meant to do this.",
+	})
 }
 
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {

@@ -1,0 +1,1 @@
+* `bundle deploy` now warns when it deletes or recreates a secret scope, because that permanently deletes every secret stored in it. Renaming a scope or changing any of its fields recreates it. A future release will ask for approval instead; pass `--auto-approve` to non-interactive deploys that are meant to do this.

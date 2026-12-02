@@ -19,6 +19,11 @@ Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Warning: this deployment deletes or recreates secret scopes, which permanently deletes all secrets stored in them, including secrets this bundle does not manage:
+  recreate resources.secret_scopes.foo
+
+A future release will ask for approval before a deployment deletes or recreates a secret scope. Pass --auto-approve to non-interactive deploys that are meant to do this.
+
 Migrated 2 resources to direct deployment engine.
 Recreated secret_scopes.foo
 Updated secret_scopes.foo.permissions
