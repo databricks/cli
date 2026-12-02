@@ -8,10 +8,10 @@
 # "omitted" is the shape that matters. Scalars cannot be cleared that way under either
 # mask: the field mask is rejected, the spec mask leaves the value in place. Repeated
 # fields are cleared by the field mask, while under the spec mask project custom_tags
-# are kept but role membership_roles are cleared.
+# are kept but role membership_roles are cleared. Maps are kept under either mask.
 #
-# Repeated fields have no explicit-zero case: the SDK drops an empty list from the
-# body, so "custom_tags": [] sends the same request as omitting it.
+# Repeated fields and maps have no explicit-zero case: the SDK drops an empty list or
+# map from the body, so "custom_tags": [] sends the same request as omitting it.
 #
 # To run this outside the acceptance harness (against a real workspace), stub the
 # harness-provided helpers, then `bash` this file:
@@ -58,6 +58,13 @@ for clear in "spec.custom_tags|{\"spec\":{}}" "spec|{\"spec\":{$P}}"; do
     project_field custom_tags
 done
 
+title "project default_endpoint_settings.pg_settings (map)"
+for clear in "spec.default_endpoint_settings.pg_settings|{\"spec\":{\"default_endpoint_settings\":{}}}" "spec|{\"spec\":{$P}}"; do
+    update project "$project" spec.default_endpoint_settings.pg_settings '{"spec":{"default_endpoint_settings":{"pg_settings":{"statement_timeout":"8000"}}}}'
+    update project "$project" "${clear%%|*}" "${clear#*|}"
+    project_field 'pg_settings: .default_endpoint_settings.pg_settings'
+done
+
 title "branch is_protected (bool)"
 for clear in "spec.is_protected|{\"spec\":{}}" "spec|{\"spec\":{\"no_expiry\":true}}" "spec|{\"spec\":{\"no_expiry\":true,\"is_protected\":false}}"; do
     update branch "$branch" spec.is_protected '{"spec":{"is_protected":true}}'
@@ -71,6 +78,13 @@ for clear in "spec.disabled|{\"spec\":{}}" "spec|{\"spec\":{$E}}" "spec|{\"spec\
     update endpoint "$endpoint" spec.disabled '{"spec":{"disabled":true}}'
     update endpoint "$endpoint" "${clear%%|*}" "${clear#*|}"
     endpoint_field disabled
+done
+
+title "endpoint settings.pg_settings (map)"
+for clear in "spec.settings.pg_settings|{\"spec\":{\"settings\":{}}}" "spec|{\"spec\":{$E}}"; do
+    update endpoint "$endpoint" spec.settings.pg_settings '{"spec":{"settings":{"pg_settings":{"statement_timeout":"8000"}}}}'
+    update endpoint "$endpoint" "${clear%%|*}" "${clear#*|}"
+    endpoint_field settings
 done
 
 title "role attributes.createdb (bool in a message)"

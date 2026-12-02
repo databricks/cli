@@ -913,12 +913,12 @@ var postgresRepeatedMaskPaths = []string{"spec.custom_tags", "spec.membership_ro
 var postgresMapMaskPaths = []string{"spec.default_endpoint_settings.pg_settings", "spec.settings.pg_settings"}
 
 // maskApplies reports whether an update writes path: the mask covers it (names it, an
-// enclosing message, or the whole spec) and the body carries it, or the mask names a
-// repeated field the body omits, which clears it.
+// enclosing message, the whole spec, or the wildcard) and the body carries it, or the
+// mask names a repeated field the body omits, which clears it.
 func maskApplies(mask string, body map[string]any, path string) bool {
 	for entry := range strings.SplitSeq(mask, ",") {
 		entry = strings.TrimSpace(entry)
-		if entry != path && !strings.HasPrefix(path, entry+".") {
+		if entry != "*" && entry != path && !strings.HasPrefix(path, entry+".") {
 			continue
 		}
 		if bodyHasPath(body, strings.Split(path, ".")) {
@@ -1367,7 +1367,7 @@ func applyDatabaseSpecMask(existing, desired *postgres.DatabaseDatabaseStatus, p
 	for _, p := range paths {
 		field, _, _ := strings.Cut(strings.TrimPrefix(p, "spec."), ".")
 		switch field {
-		case "spec":
+		case "spec", "*":
 			result = *desired
 		case "postgres_database":
 			result.PostgresDatabase = desired.PostgresDatabase
@@ -1963,7 +1963,7 @@ func applyRoleSpecMask(existing, desired *postgres.RoleRoleStatus, paths []strin
 	}
 	var expanded []string
 	for _, p := range paths {
-		if p != "spec" {
+		if p != "spec" && p != "*" {
 			expanded = append(expanded, p)
 			continue
 		}
