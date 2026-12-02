@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -283,6 +284,22 @@ func TestBuildRequest(t *testing.T) {
 			assert.Nil(t, body)
 		})
 	}
+
+	// A failed read of --json @- is an error, not a request without a body.
+	t.Run("stdin read error is reported", func(t *testing.T) {
+		r, w, err := os.Pipe()
+		require.NoError(t, err)
+		require.NoError(t, w.Close())
+		require.NoError(t, r.Close())
+		orig := os.Stdin
+		os.Stdin = r
+		t.Cleanup(func() { os.Stdin = orig })
+
+		var p flags.JsonFlag
+		require.NoError(t, p.Set("@-"))
+		_, _, err = buildRequest(http.MethodPost, "/x", &p)
+		assert.ErrorContains(t, err, "read stdin")
+	})
 
 	// Malformed JSON is rejected client-side with the positioned error, on
 	// both branches.
