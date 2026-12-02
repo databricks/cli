@@ -197,8 +197,8 @@ func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
 
 func TestReleaseSourceDeadlineIsUnreachable(t *testing.T) {
 	serveRelease(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		// Answer only once the client gives up, so the release source's own
-		// timeout is what ends the call.
+		// Answer only once the client gives up, so the caller's deadline is what
+		// ends the call.
 		<-r.Context().Done()
 	}))
 

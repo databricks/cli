@@ -5,6 +5,7 @@ Ignore = [
     "srv",
     "server.log",
     "hang.log",
+    "empty-cache",
 ]
 
 Env.DATABRICKS_SKILLS_DIR = ""

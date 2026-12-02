@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/log"
 )
 
 const (
@@ -37,19 +36,21 @@ func connectTimeout(ctx context.Context) (time.Duration, bool) {
 }
 
 // liveBudget returns how long a live call may take. cached says whether a copy
-// on disk can be served instead.
-func liveBudget(ctx context.Context, cached bool) time.Duration {
+// on disk can be served instead. A DATABRICKS_SKILLS_LIVE_TIMEOUT that is not a
+// positive duration is an error, since the caller asked for a budget it cannot
+// get.
+func liveBudget(ctx context.Context, cached bool) (time.Duration, error) {
 	if v := env.Get(ctx, liveTimeoutEnv); v != "" {
 		d, err := time.ParseDuration(v)
-		if err == nil && d > 0 {
-			return d
+		if err != nil || d <= 0 {
+			return 0, fmt.Errorf("%s=%q is not a positive duration, for example 2s", liveTimeoutEnv, v)
 		}
-		log.Debugf(ctx, "[skills] ignoring %s=%q: not a positive duration", liveTimeoutEnv, v)
+		return d, nil
 	}
 	if cached {
-		return liveBudgetWithCache
+		return liveBudgetWithCache, nil
 	}
-	return liveBudgetNoCache
+	return liveBudgetNoCache, nil
 }
 
 // timeoutError reports that the live source used up its budget. It keeps the
@@ -66,12 +67,18 @@ func (e *timeoutError) Unwrap() error { return e.err }
 // failure caused by the budget running out is a *timeoutError. A caller that
 // canceled or timed out itself is not.
 func withLiveBudget[T any](ctx context.Context, cached bool, call func(context.Context) (T, error)) (T, error) {
-	budget := liveBudget(ctx, cached)
+	budget, err := liveBudget(ctx, cached)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
 	callCtx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	callCtx = context.WithValue(callCtx, connectTimeoutKey{}, liveConnectTimeout)
 	v, err := call(callCtx)
-	if err != nil && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+	// Only a failure that is the deadline itself is a timeout: a 404 or an
+	// oversized manifest that arrives after the budget is not.
+	if err != nil && ctx.Err() == nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) && errors.Is(err, context.DeadlineExceeded) {
 		err = &timeoutError{budget: budget, err: unreachable(err)}
 	}
 	return v, err

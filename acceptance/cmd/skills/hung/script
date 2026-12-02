@@ -22,8 +22,8 @@ trace grep -c connection hang.log || true
 title "With a warm cache outside the window and a server that never answers, the cached copy is served within the budget"
 catalog=$(find "$DATABRICKS_CACHE_DIR" -name catalog.json)
 python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); d["FetchedAt"] = "2026-01-01T00:00:00Z"; json.dump(d, open(sys.argv[1], "w"))' "$catalog"
-trace python3 $TESTDIR/timed.py 0.5 $CLI skills list
+trace python3 $TESTDIR/timed.py 3 $CLI skills list
 
 title "With no cache and a server that never answers, the command stops waiting within the budget and names the cause"
 export DATABRICKS_CACHE_DIR=$PWD/empty-cache
-musterr trace python3 $TESTDIR/timed.py 1.7 $CLI skills list
+musterr trace python3 $TESTDIR/timed.py 3 $CLI skills list

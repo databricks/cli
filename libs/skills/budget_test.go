@@ -35,14 +35,29 @@ func budgetCtx(t *testing.T, budget string) context.Context {
 }
 
 func TestLiveBudget(t *testing.T) {
-	ctx := t.Context()
-	assert.Equal(t, 300*time.Millisecond, liveBudget(ctx, true))
-	assert.Equal(t, 1500*time.Millisecond, liveBudget(ctx, false))
-	assert.Equal(t, 2*time.Second, liveBudget(budgetCtx(t, "2s"), true))
-	assert.Equal(t, 2*time.Second, liveBudget(budgetCtx(t, "2s"), false))
-	for _, bad := range []string{"soon", "0s", "-1s", "5"} {
-		assert.Equal(t, liveBudgetWithCache, liveBudget(budgetCtx(t, bad), true), bad)
+	budget := func(ctx context.Context, cached bool) time.Duration {
+		d, err := liveBudget(ctx, cached)
+		require.NoError(t, err)
+		return d
 	}
+	ctx := t.Context()
+	assert.Equal(t, 300*time.Millisecond, budget(ctx, true))
+	assert.Equal(t, 1500*time.Millisecond, budget(ctx, false))
+	assert.Equal(t, 2*time.Second, budget(budgetCtx(t, "2s"), true))
+	assert.Equal(t, 2*time.Second, budget(budgetCtx(t, "2s"), false))
+}
+
+func TestLiveBudgetRejectsAnInvalidOverride(t *testing.T) {
+	for _, bad := range []string{"soon", "0s", "-1s", "5"} {
+		_, err := liveBudget(budgetCtx(t, bad), true)
+		assert.ErrorContains(t, err, liveTimeoutEnv+"="+`"`+bad+`"`, bad)
+	}
+	live := &fakeSource{catalog: release("1.0.0")}
+	c, _ := newTestChain(t, live, &fakeSource{})
+	_, err := c.Catalog(budgetCtx(t, "soon"))
+	require.ErrorContains(t, err, liveTimeoutEnv)
+	assert.NotErrorIs(t, err, ErrSourceUnreachable, "a bad override is not a reason to fall back")
+	assert.Zero(t, live.calls)
 }
 
 func TestChainWarmCacheTimeoutServesCachedCopyWithReason(t *testing.T) {
