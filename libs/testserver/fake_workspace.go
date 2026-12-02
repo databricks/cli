@@ -1315,21 +1315,22 @@ func importFileNotebookTaken(filePath string) Response {
 // relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
 // before, on the missing parent.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	filePath = path.Clean("/" + filePath)
 	defer s.LockUnlock()()
 	s.createVolumeParents(filePath)
 	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
 }
 
-// createVolumeParents creates the missing directories between filePath and the root
-// of its existing UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does nothing
-// outside a volume, when the volume doesn't exist, or when a file is in the way. The
-// caller must hold the lock.
+// createVolumeParents creates the missing directories between filePath (absolute and
+// clean) and the root of its UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does
+// nothing outside a volume, when the volume isn't registered in UC (never created, or
+// deleted), or when a file is in the way. The caller must hold the lock.
 func (s *FakeWorkspace) createVolumeParents(filePath string) {
 	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
 	if len(parts) < 5 || parts[0] != "Volumes" {
+		return
+	}
+	if _, ok := s.Volumes[volumeKey(strings.Join(parts[1:4], "."))]; !ok {
 		return
 	}
 	volumeRoot := "/" + path.Join(parts[:4]...)
@@ -1514,9 +1515,8 @@ func (s *FakeWorkspace) WorkspaceImportRawFile(filePath string, body []byte, ove
 // importFile stores body at filePath, as a notebook if detect says so. A nil
 // detect always stores a file.
 func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	// Keys are stored cleaned, as get-status, list and delete look them up.
+	filePath = path.Clean("/" + filePath)
 
 	defer s.LockUnlock()()
 	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)

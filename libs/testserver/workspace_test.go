@@ -749,6 +749,16 @@ func TestFilesUploadCreatesParentsInVolume(t *testing.T) {
 
 	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files/Volumes/main/default/typo/a/file.txt", "content")
 	assert.Equal(t, 404, code)
+
+	// A path that leaves the volume is not created either.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/../other/file.txt", "content")
+	assert.Equal(t, 404, code)
+
+	// Nor in a volume deleted through UC.
+	code, _ = doRequest(t, http.MethodDelete, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", "")
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/new/file.txt", "content")
+	assert.Equal(t, 404, code)
 	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories/Volumes/main/default/typo", "")
 	assert.Equal(t, 404, code)
 }
@@ -760,6 +770,9 @@ func TestWorkspaceMkdirsCleansPath(t *testing.T) {
 
 	mkdirs(t, server.URL, "/a//b")
 	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b"))
+	require.Equal(t, 200, importFile(t, server.URL, "/a//b//f.txt", "content"))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/f.txt"))
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b//f.txt", false))
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b", false))
 	assert.Equal(t, 404, getStatus(t, server.URL, "/a/b"))
 }
