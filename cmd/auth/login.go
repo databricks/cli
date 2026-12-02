@@ -372,6 +372,12 @@ a new profile is created.
 		if err := validateLoginProfileName(profileName); err != nil {
 			return err
 		}
+		// A login that saves the profile DATABRICKS_CONFIG_PROFILE names counts
+		// as naming it. The login itself does not read the variable, so only
+		// the profile the picker or the name prompt set is compared with it.
+		if envProfile := env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"); envProfile != "" && profileName == envProfile {
+			asksAboutAITools = false
+		}
 
 		// Load parameters from the existing profile if any.
 		existingProfile, err := loadProfileByName(ctx, profileName, profile.DefaultProfiler)
@@ -419,7 +425,7 @@ a new profile is created.
 			}
 			// discoveryLogin printed that the profile was saved.
 			if asksAboutAITools {
-				askAboutAITools(cmd)
+				askAboutAITools(cmd, profileName)
 			}
 			return nil
 		}
@@ -591,7 +597,7 @@ a new profile is created.
 		if profileName != "" {
 			cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", profileName))
 			if asksAboutAITools {
-				askAboutAITools(cmd)
+				askAboutAITools(cmd, profileName)
 			}
 		}
 
@@ -605,16 +611,19 @@ a new profile is created.
 // Databricks AI tools after it saved the profile, given namedProfile, the
 // profile that the command named with --profile or with a positional argument
 // that resolved to one. Only a login that named no profile asks. The
-// non-interactive device code login never asks.
+// non-interactive device code login never asks. A login that saves the
+// profile DATABRICKS_CONFIG_PROFILE names does not ask either; the caller
+// checks that once the login has its profile name.
 func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
 	return namedProfile == "" && !nonInteractive
 }
 
 // askAboutAITools asks the user about installing Databricks AI tools, where
-// that question applies (see autoinstall.AskAtLogin). It never fails.
-func askAboutAITools(cmd *cobra.Command) {
+// that question applies. A login that showed it uploads its telemetry with
+// profile, the profile it saved (see autoinstall.AskAtLogin). It never fails.
+func askAboutAITools(cmd *cobra.Command, profile string) {
 	if autoinstall.AskAtLogin != nil {
-		autoinstall.AskAtLogin(cmd)
+		autoinstall.AskAtLogin(cmd, profile)
 	}
 }
 

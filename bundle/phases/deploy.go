@@ -135,6 +135,16 @@ func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]li
 	)
 }
 
+// uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources
+// out of the plan, it keeps the files already uploaded, which those resources still run.
+func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, libs map[string][]libraries.LocationToUpdate) {
+	cleanUp := artifacts.CleanUp()
+	if plan.NotSelected > 0 {
+		cleanUp = artifacts.CleanUpKeepingFiles()
+	}
+	bundle.ApplySeqContext(ctx, b, cleanUp, libraries.Upload(libs))
+}
+
 // The deploy phase deploys artifacts and resources.
 // If readPlanPath is provided, the plan is loaded from that file instead of being calculated.
 func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, dmsDeployment *bundledeployments.Deployment) {
@@ -171,10 +181,11 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	if !immutable {
 		if plan != nil {
 			// Applying a saved plan: upload the local artifact files the plan was
-			// computed against. LocalLibraryPaths expands any library globs that
-			// haven't been processed yet and computes patched paths for
-			// dynamic_version wheels from the cache left by "bundle plan".
-			planLocalPaths, err := libraries.LocalLibraryPaths(ctx, b)
+			// computed against. PlanLocalLibraryPaths expands any library globs that
+			// haven't been processed yet, computes patched paths for dynamic_version
+			// wheels from the cache left by "bundle plan", and adds or reports any
+			// other file the plan's resources reference.
+			planLocalPaths, err := libraries.PlanLocalLibraryPaths(ctx, b, plan)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return
@@ -183,7 +194,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			for _, p := range planLocalPaths {
 				planLibs[p] = nil
 			}
-			uploadLibraries(ctx, b, planLibs)
+			uploadPlanLibraries(ctx, b, plan, planLibs)
 		} else {
 			uploadLibraries(ctx, b, libs)
 		}

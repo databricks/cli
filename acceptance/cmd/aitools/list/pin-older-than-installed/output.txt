@@ -1,0 +1,34 @@
+
+=== A pin older than the installed release keeps it, and every command agrees
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+
+>>> [CLI] aitools update --check --scope=global
+No changes.
+
+>>> [CLI] aitools update --scope=global
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
+
+=== allow_downgrade rolls the installed release back to the pin
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill)
+  Update available: v0.2.0
+  Last updated: [DATE]
+
+Run 'databricks aitools update' to update.
+
+>>> [CLI] aitools update --scope=global
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.2.0 (1 skill, up to date)
+  Last updated: [DATE]

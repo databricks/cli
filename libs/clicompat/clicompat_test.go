@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,8 +24,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/mod/semver"
 )
-
-const pinnedAgentSkillsVersion = "0.2.47"
 
 // roundTripFunc adapts a function into an http.RoundTripper.
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -296,14 +295,16 @@ func TestResolveEntry_RemoteFailUsesEmbedded(t *testing.T) {
 	assert.NotEmpty(t, entry.AppKit)
 }
 
-func TestResolveAgentSkillsVersion(t *testing.T) {
+func TestResolveAgentSkills(t *testing.T) {
 	tests := []struct {
 		name     string
 		manifest string
-		want     string
+		want     AgentSkills
 	}{
-		{name: "pinned", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30"}}`, want: "0.2.30"},
-		{name: "latest sentinel", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"latest"}}`, want: AgentSkillsLatest},
+		{name: "pinned", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30"}}`, want: AgentSkills{Version: "0.2.30"}},
+		{name: "latest sentinel", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"latest"}}`, want: AgentSkills{TrackLatest: true}},
+		{name: "use_latest with a fallback pin", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30","use_latest":true}}`, want: AgentSkills{Version: "0.2.30", TrackLatest: true}},
+		{name: "pin that may downgrade", manifest: `{"0.0.0":{"appkit":"0.84.0","skills":"0.2.30","allow_downgrade":true}}`, want: AgentSkills{Version: "0.2.30", AllowDowngrade: true}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -314,11 +315,19 @@ func TestResolveAgentSkillsVersion(t *testing.T) {
 			defer srv.Close()
 			redirectToServer(t, srv)
 
-			v, err := ResolveAgentSkillsVersion(ctx)
+			sel, err := ResolveAgentSkills(ctx)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, v)
+			assert.Equal(t, tc.want, sel)
 		})
 	}
+}
+
+func TestNewestRelease(t *testing.T) {
+	assert.Empty(t, NewestRelease())
+	assert.Empty(t, NewestRelease("", "latest", "main"))
+	assert.Equal(t, "v0.2.47", NewestRelease("0.2.30", "0.2.47", ""))
+	assert.Equal(t, "v0.2.47", NewestRelease("v0.2.30", "0.2.47"), "releases may be given with or without the v")
+	assert.Equal(t, "v9.9.8", NewestRelease("0.2.47", "latest", "v9.9.8"))
 }
 
 func TestResolveAutoInstall(t *testing.T) {
@@ -385,6 +394,16 @@ func TestResolveEmbeddedAppKitVersion(t *testing.T) {
 }
 
 func TestResolveEmbeddedAgentSkillsVersion(t *testing.T) {
+	var m Manifest
+	require.NoError(t, json.Unmarshal(build.CLICompatManifestJSON, &m))
+	// The newest range's fallback is its pin or, once it tracks latest, the
+	// newer of its pin and the release known at build time. Read from the
+	// manifest so routine bumps need no test changes.
+	newest := m[sortedVersions(m)[0]]
+	wantNewest := newest.AgentSkills
+	if newest.UseLatest {
+		wantNewest = strings.TrimPrefix(NewestRelease(newest.AgentSkills, build.AgentSkillsFallbackVersion()), "v")
+	}
 	for _, tc := range []struct {
 		version string
 		want    string
@@ -392,9 +411,9 @@ func TestResolveEmbeddedAgentSkillsVersion(t *testing.T) {
 		{version: "1.0.0", want: "0.2.10"},
 		{version: "1.22.0", want: "0.2.32"},
 		{version: "1.22.1", want: "0.2.32"},
-		{version: "1.23.0", want: pinnedAgentSkillsVersion},
-		{version: "1.26.0", want: pinnedAgentSkillsVersion},
-		{version: "0.0.0-dev+test", want: pinnedAgentSkillsVersion},
+		{version: "1.23.0", want: wantNewest},
+		{version: "1.26.0", want: wantNewest},
+		{version: "0.0.0-dev+test", want: wantNewest},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
 			original := build.GetInfo().Version
@@ -427,12 +446,18 @@ func TestEmbeddedManifest_IsWellFormed(t *testing.T) {
 		return semver.Compare("v"+a, "v"+b)
 	})
 
-	// Pinning the newest range (e.g. after a breaking skills release) must
-	// update this assertion in the same change.
-	assert.Equal(t, pinnedAgentSkillsVersion, m[keys[len(keys)-1]].AgentSkills,
-		"the newest CLI range must stay pinned until all callers support latest-release fallback")
-	assert.True(t, semver.IsValid("v"+build.AgentSkillsFallbackVersion),
-		"compiled skills fallback must be a concrete version")
+	// The published manifest must stay valid for every released CLI: CLIs
+	// before 1.6.0 reject the whole manifest when any entry uses the "latest"
+	// sentinel. A range tracks latest with "use_latest" next to its pin.
+	for _, k := range keys {
+		assert.True(t, semver.IsValid("v"+m[k].AgentSkills),
+			"entry %q must pin a skills release, not %q", k, m[k].AgentSkills)
+	}
+
+	// The newest range covers current and future CLIs, which track the latest
+	// skills release. A bump that adds a range must keep "use_latest" on it.
+	newest := keys[len(keys)-1]
+	assert.True(t, m[newest].UseLatest, "the newest entry %q must set use_latest", newest)
 
 	// Keys must be in ascending semver order.
 	for i := 1; i < len(keys); i++ {
@@ -453,18 +478,21 @@ func TestManifestLocalPath(t *testing.T) {
 
 func TestReadWriteLocalManifest(t *testing.T) {
 	ctx := testContext(t)
-	m := Manifest{
-		"0.300.0": {AppKit: "0.50.0", AgentSkills: "0.5.0", SkillsHints: true},
-	}
+	data := []byte(`{"0.300.0": {"appkit": "0.50.0", "skills": "0.5.0", "skills_hints": true, "field_of_a_newer_cli": true}}`)
 
 	path := manifestLocalPath(ctx)
-	writeLocalManifest(ctx, path, m)
+	writeLocalManifest(ctx, path, data)
 
 	cached, err := readLocalManifest(path)
 	require.NoError(t, err)
 	assert.Equal(t, "0.50.0", cached.manifest["0.300.0"].AppKit)
 	assert.True(t, cached.manifest["0.300.0"].SkillsHints)
 	assert.True(t, cached.isFresh(cacheTTL), "just-written file should be fresh")
+	// Every CLI version on a machine shares the cache, so a field this CLI
+	// does not know must survive for a newer CLI that reads it.
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, data, raw, "the cache keeps the manifest as fetched")
 }
 
 // --- IsNotFoundError tests ---

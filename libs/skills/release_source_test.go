@@ -30,15 +30,18 @@ func serveRelease(t *testing.T, h http.Handler) {
 // serveReleaseFS serves fsys as the release v1.2.0.
 func serveReleaseFS(t *testing.T, fsys fs.FS) {
 	t.Helper()
-	serveRelease(t, http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(fsys))))
+	serveReleases(t, map[string]fs.FS{"v1.2.0": fsys})
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 }
 
 func TestReleaseSourceCatalog(t *testing.T) {
-	serveReleaseFS(t, os.DirFS("testdata/release"))
+	// The fixture manifest says 1.2.0, so a different tag shows the tag is used.
+	serveReleases(t, map[string]fs.FS{"v3.4.5": os.DirFS("testdata/release")})
+	t.Setenv("DATABRICKS_SKILLS_REF", "v3.4.5")
 
 	catalog, err := NewReleaseSource().Catalog(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, "1.2.0", catalog.Version)
+	assert.Equal(t, "3.4.5", catalog.Version)
 	assert.Equal(t, "Use the catalog before you read a skill.\n", lf(catalog.Rules))
 	require.Len(t, catalog.Skills, 2)
 	assert.Equal(t, "alpha", catalog.Skills[0].Name)
@@ -140,7 +143,7 @@ func TestReleaseSourceCallerCancelIsNotUnreachable(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrSourceUnreachable)
 }
 
-func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
+func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
 	prev := releaseTimeout
 	releaseTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { releaseTimeout = prev })
@@ -154,6 +157,11 @@ func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
 	prevLookup := LatestSkillsReleaseRefFn
 	t.Cleanup(func() { LatestSkillsReleaseRefFn = prevLookup })
+	// A failed lookup falls back to a release, read from a server that refuses
+	// connections here, so the source is unreachable either way.
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+	server.Close()
 
 	tests := map[string]func(context.Context) (string, error){
 		"lookup fails": func(context.Context) (string, error) {
@@ -173,6 +181,28 @@ func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
 			assert.ErrorIs(t, err, ErrSourceUnreachable)
 		})
 	}
+}
+
+func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
+	// The cached compatibility manifest tracks latest with v1.2.0 as the
+	// release to fall back to.
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	cacheDir := t.TempDir()
+	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
+	manifest := `{"0.0.0": {"appkit": "0.24.0", "skills": "1.2.0", "use_latest": true}}`
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
+	prevLookup := LatestSkillsReleaseRefFn
+	t.Cleanup(func() { LatestSkillsReleaseRefFn = prevLookup })
+	LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+		return "", errors.New("HTTP 403")
+	}
+	server := httptest.NewServer(http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(os.DirFS("testdata/release")))))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+	catalog, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+	assert.NotNil(t, catalog)
 }
 
 func TestReleaseSourceTimeoutIsUnreachable(t *testing.T) {
@@ -238,6 +268,67 @@ func TestReleaseSourceRejectsManifestPathsOutsideRelease(t *testing.T) {
 
 			_, err = NewReleaseSource().ReadFile(t.Context(), "alpha", "SKILL.md")
 			assert.ErrorIs(t, err, ErrUnsafeManifestPath)
+		})
+	}
+}
+
+// serveReleases serves one tree per release tag under the base URL.
+func serveReleases(t *testing.T, releases map[string]fs.FS) {
+	t.Helper()
+	mux := http.NewServeMux()
+	for tag, fsys := range releases {
+		mux.Handle("/"+tag+"/", http.StripPrefix("/"+tag+"/", http.FileServer(http.FS(fsys))))
+	}
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+}
+
+func releaseWithSkillVersion(skillVersion string) fs.FS {
+	return fstest.MapFS{
+		"manifest.json":     {Data: []byte(`{"version": "2", "skills": {"a": {"version": "` + skillVersion + `", "files": ["SKILL.md"]}}}`)},
+		"skills/a/SKILL.md": {Data: []byte("# A\n")},
+	}
+}
+
+func TestReleaseSourceVersionIsReleaseTagNotManifestVersion(t *testing.T) {
+	serveReleases(t, map[string]fs.FS{"v1.2.0": releaseWithSkillVersion("1.0.0"), "v1.3.0": releaseWithSkillVersion("1.1.0")})
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
+	first, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.3.0")
+	second, err := NewReleaseSource().Catalog(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, "1.2.0", first.Version)
+	assert.Equal(t, "1.3.0", second.Version)
+}
+
+func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
+	release := releaseWithSkillVersion("1.0.0")
+	tests := map[string]string{
+		"v1.2.0":         "1.2.0",
+		"v1.2.3+build.1": "1.2.3+build.1",
+		"v1.2.3-rc.1":    "1.2.3-rc.1",
+		"v1.2.3+":        "v1.2.3+",
+		"1.2.0":          "1.2.0",
+		"vendor-fix":     "vendor-fix",
+		"v2":             "v2",
+	}
+	releases := map[string]fs.FS{}
+	for ref := range tests {
+		releases[ref] = release
+	}
+	serveReleases(t, releases)
+
+	for ref, want := range tests {
+		t.Run(ref, func(t *testing.T) {
+			t.Setenv("DATABRICKS_SKILLS_REF", ref)
+			catalog, err := NewReleaseSource().Catalog(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, want, catalog.Version)
 		})
 	}
 }
