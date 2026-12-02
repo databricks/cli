@@ -1,0 +1,16 @@
+
+=== control: all three streams are terminals, so the login asks
+
+>>> pty_run.py --answer profile name= --wait-for Install? [y/n] --timeout 20 -- [CLI] auth login --host [DATABRICKS_URL]
+"Install? [y/n]" shown: yes
+
+=== stdout is a file: the login saves the profile and asks nothing
+
+>>> pty_run.py --stdout LOG.stdout --answer profile name= --wait-for Install? [y/n] --timeout 20 -- [CLI] auth login --host [DATABRICKS_URL]
+"Install? [y/n]" shown: no
+exit code: 0
+
+>>> cat LOG.stdout
+
+>>> auto_install_state
+{"id": "treatment-machine"}

@@ -1,0 +1,62 @@
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+=== first run of 1.30.0 installs the skills at 1.0.0
+
+>>> DATABRICKS_SKILLS_REF=old-ref [CLI] jobs list
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> auto_install_outcome
+{"outcome":"INSTALLED","error_category":null}
+
+=== upgrade to 1.31.0: the update fails on the last skill, the skills before it are updated
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_REF=new-ref DATABRICKS_SKILLS_BASE_URL=[DATABRICKS_URL]/failing [CLI] jobs list
+
+>>> auto_install_outcome
+{"outcome":"FAILED","error_category":"SKILLS_FETCH_FAILED"}
+
+>>> skill_files
+a 2.0.0
+b 2.0.0
+c 1.0.0
+
+>>> DATABRICKS_SKILLS_REF=new-ref [CLI] aitools list --scope=global
+Available raw skill directories (new-ref):
+
+  NAME          VERSION  INSTALLED
+  databricks-a  v2.0.0   v2.0.0 (up to date)
+  databricks-b  v2.0.0   v2.0.0 (up to date)
+  databricks-c  v2.0.0   v1.0.0 (update available)
+
+3/3 raw skill directories installed (global)
+
+>>> auto_install_state
+{
+  "last_version": "1.31.0",
+  "attempts": 1,
+  "last_attempt": "[LAST_ATTEMPT]",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+=== the next attempt once the source recovers: updates only the remaining skill
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_REF=new-ref [CLI] jobs list
+Updated Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> auto_install_outcome
+{"outcome":"INSTALLED","error_category":null}
+
+>>> skill_files
+a 2.0.0
+b 2.0.0
+c 2.0.0
+
+>>> auto_install_state
+{
+  "last_version": "1.31.0",
+  "consented": true,
+  "id": "treatment-machine"
+}

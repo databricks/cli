@@ -1,0 +1,29 @@
+# `auth login` asks whether to install Databricks AI tools only when stdin,
+# stdout and stderr are all terminals. pty_run.py gives the CLI a terminal on
+# stdin and stderr, and on stdout too unless --stdout redirects it to a file.
+# It answers the profile name prompt with Enter and reports whether the
+# question appeared, killing the CLI if it is waiting there. Everything else
+# would let the login ask: the user never answered, Cursor's config dir exists
+# and the gate is on.
+use_home home
+gate true
+# A fake browser that performs a GET on the authorization URL and follows the
+# redirect back to localhost.
+export BROWSER="browser.py"
+
+title "control: all three streams are terminals, so the login asks"
+trace pty_run.py --answer "profile name=" --wait-for "Install? [y/n]" --timeout 20 -- $CLI auth login --host $DATABRICKS_HOST
+mv pty.log LOG.all-terminals
+
+# Start over: the first login saved its profile, whose name the profile name
+# prompt would no longer suggest, and it showed the question.
+rm -f "${USERPROFILE:-$HOME}/.databrickscfg"
+use_home home
+gate true
+
+# Like `databricks auth login --host <ws> > login.log` in a terminal.
+title "stdout is a file: the login saves the profile and asks nothing"
+trace pty_run.py --stdout LOG.stdout --answer "profile name=" --wait-for "Install? [y/n]" --timeout 20 -- $CLI auth login --host $DATABRICKS_HOST
+mv pty.log LOG.stdout-redirected
+trace cat LOG.stdout
+trace auto_install_state

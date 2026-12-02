@@ -208,6 +208,7 @@ databricks-ai-runtime skill:
 			computeOptions = loadComputeOptionsForHelp(c, args)
 		}
 		renderConfigField(c.OutOrStdout(), field, computeOptions)
+		root.WriteSkillsHint(c)
 	})
 
 	// List flags in declaration order (most used first) rather than alphabetically.

@@ -30,16 +30,32 @@ func (s *Sync) applyDelete(ctx context.Context, remoteName string) error {
 
 // Remove the directory at the specified path.
 func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
-	s.notifyProgress(ctx, EventActionDelete, remoteName, 0.0)
-
 	if !s.DryRun {
 		err := s.filer.Delete(ctx, remoteName)
-		if err != nil {
-			// Directory deletion is opportunistic, so we ignore errors.
-			log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			// Directory deletion is opportunistic, so we don't fail the sync,
+			// but we must not report a directory that is still there as deleted.
+			switch {
+			case ctx.Err() != nil:
+				// The sync is being cancelled; the cancellation is reported instead.
+				log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
+			case filer.IsDirectoryNotEmpty(err):
+				// A directory that holds a protected path is expected to stay.
+				if holdsProtectedPath(remoteName, s.ProtectedPaths) {
+					log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
+				} else {
+					log.Warnf(ctx, "Remote directory %s was not deleted because it is not empty", remoteName)
+				}
+			default:
+				log.Warnf(ctx, "Failed to delete remote directory %s: %s", remoteName, err)
+			}
+			return nil
 		}
 	}
 
+	// Progress is reported only after the outcome is known, so that a directory
+	// that stays has no unfinished delete in the event stream.
+	s.notifyProgress(ctx, EventActionDelete, remoteName, 0.0)
 	s.notifyProgress(ctx, EventActionDelete, remoteName, 1.0)
 	return nil
 }
