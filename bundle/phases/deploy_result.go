@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 
 	"github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	coreapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
@@ -46,8 +48,14 @@ func WriteDeployResultOnExit(ctx context.Context, retErr *error) {
 	var result deployResult
 	switch {
 	case logdiag.HasError(ctx):
-		// The error deploy telemetry reports; later errors are often its consequences.
+		// USER wins so parallel service failures cannot mask an actionable error.
 		result.ErrorClass = errorClass(logdiag.GetFirstErrorCause(ctx))
+		for _, cause := range logdiag.GetErrorCauses(ctx) {
+			if errorClass(cause) == errorClassUser {
+				result.ErrorClass = errorClassUser
+				break
+			}
+		}
 	case *retErr != nil:
 		result.ErrorClass = errorClass(*retErr)
 	}
@@ -57,19 +65,23 @@ func WriteDeployResultOnExit(ctx context.Context, retErr *error) {
 func writeDeployResult(ctx context.Context, path string, result deployResult) {
 	data, err := json.Marshal(result)
 	if err == nil {
-		err = os.WriteFile(path, data, 0o644)
+		err = atomicfile.Write(path, data, 0o644)
 	}
 	if err != nil {
-		log.Warnf(ctx, "Failed to write the deploy result to %s: %s", filepath.ToSlash(path), err)
+		log.Warnf(ctx, "Failed to write the deploy result to %s", filepath.ToSlash(path))
+		log.Debugf(ctx, "Deploy result write error: %s", err)
 	}
 }
 
-// errorClass reports SERVICE when the platform answered with a failure: an API error with status
-// 5xx, 429 or 408. Anything else is USER, network errors included, since a wrong host, proxy or
-// certificate causes those too. When in doubt it says USER, because the runner shows the customer
-// the message of a USER failure and hides a SERVICE one. 501 is USER: it means the API is not
-// enabled in the workspace, which the customer can act on.
+// errorClass reports SERVICE for API 5xx, 429 or 408 errors, SDK inactivity timeouts, and HTTP/2
+// lost connections. Other errors are USER because a wrong host, proxy or certificate can cause
+// network failures too. When in doubt it says USER, because the runner shows the customer the
+// message of a USER failure and hides a SERVICE one. 501 is USER: the API is not enabled in the
+// workspace, which the customer can act on.
 func errorClass(err error) string {
+	if retry.IsInactivityTimeout(err) || retry.IsConnectionLost(err) {
+		return errorClassService
+	}
 	status, ok := apiStatus(err)
 	if ok && (status == http.StatusRequestTimeout || status == http.StatusTooManyRequests ||
 		(status >= http.StatusInternalServerError && status != http.StatusNotImplemented)) {
@@ -78,14 +90,22 @@ func errorClass(err error) string {
 	return errorClassUser
 }
 
-// apiStatus returns the HTTP status of an API error. The SDK has two APIError types: the one the
-// generated clients return, and the one the Files API client returns.
+// apiStatus returns the HTTP status of an API or OAuth error, including a status hidden from diagnostics.
 func apiStatus(err error) (int, bool) {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return apiErr.StatusCode, true
 	}
 	if coreErr, ok := errors.AsType[*coreapierr.APIError](err); ok {
 		return coreErr.HTTPStatusCode(), true
+	}
+	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok {
+		return httpErr.HTTPStatusCode(), true
+	}
+	if causeErr, ok := errors.AsType[interface {
+		error
+		HTTPStatusCause() error
+	}](err); ok {
+		return apiStatus(causeErr.HTTPStatusCause())
 	}
 	return 0, false
 }

@@ -19,3 +19,6 @@ targets:
       jobs:
         foo:
           name: ${var.missing}
+  volume:
+    workspace:
+      artifact_path: /Volumes/main/default/missing

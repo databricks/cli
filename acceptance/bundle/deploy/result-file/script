@@ -21,9 +21,14 @@ title "A result file that cannot be written does not change the exit code"
 export DATABRICKS_AUTO_DEPLOY_RESULT_FILE=missing/result.json
 trace $CLI bundle deploy
 trace musterr $CLI bundle deploy -t broken
-unset DATABRICKS_AUTO_DEPLOY_RESULT_FILE
+export DATABRICKS_AUTO_DEPLOY_RESULT_FILE=result.json
 
 title "bundle validate does not write the file"
 rm result.json
 $CLI bundle validate &> LOG.validate
 trace assert_not_exists.py result.json
+
+title "A service error from a mutator is SERVICE"
+fault.py "GET /api/2.1/unity-catalog/volumes/main.default.missing" 500 0 1 INTERNAL_ERROR
+trace musterr $CLI bundle deploy -t volume
+trace jq -c . result.json

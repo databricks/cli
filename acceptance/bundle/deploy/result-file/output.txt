@@ -52,13 +52,24 @@ See https://docs.databricks.com/dev-tools/bundles/direct for details
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/result-file/default/files...
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
-Warn: Failed to write the deploy result to missing/result.json: open missing/result.json: no such file or directory
+Warn: Failed to write the deploy result to missing/result.json
 
 >>> musterr [CLI] bundle deploy -t broken
 Error: reference does not exist: ${var.missing}
 
-Warn: Failed to write the deploy result to missing/result.json: open missing/result.json: no such file or directory
+Warn: Failed to write the deploy result to missing/result.json
 
 === bundle validate does not write the file
 
 >>> assert_not_exists.py result.json
+
+=== A service error from a mutator is SERVICE
+
+>>> musterr [CLI] bundle deploy -t volume
+Error: cannot read volume main.default.missing: Fault injected by test.
+  at workspace.artifact_path
+  in databricks.yml:24:22
+
+
+>>> jq -c . result.json
+{"error_class":"SERVICE"}
