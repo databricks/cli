@@ -41,11 +41,34 @@ func TestMakeInteractiveRejects(t *testing.T) {
 		limit   time.Duration
 		wantErr string
 	}{
-		{"negative limit", runConfig{}, -time.Minute, "--time-limit cannot be negative"},
-		{"idempotency token", runConfig{IdempotencyToken: new("tok")}, 0, "idempotency_token cannot be used with air ssh"},
-		{"session in env", runConfig{EnvVariables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}}, 0, "env_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID"},
-		{"session in a container", runConfig{Containers: []containerConfig{{}, {EnvironmentVariables: &containerEnvironmentVariablesConfig{Variables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}}}}}, 0, "containers[1].environment_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID"},
-		{"version in secrets", runConfig{Secrets: map[string]string{"DATABRICKS_AIR_SSH_CLI_VERSION": "s/k"}}, 0, "secrets cannot set DATABRICKS_AIR_SSH_CLI_VERSION"},
+		{
+			name:    "negative limit",
+			limit:   -time.Minute,
+			wantErr: "--time-limit cannot be negative",
+		},
+		{
+			name:    "idempotency token",
+			cfg:     runConfig{IdempotencyToken: new("tok")},
+			wantErr: "idempotency_token cannot be used with air ssh",
+		},
+		{
+			name:    "session in env",
+			cfg:     runConfig{EnvVariables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}},
+			wantErr: "env_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID",
+		},
+		{
+			name: "session in a container",
+			cfg: runConfig{Containers: []containerConfig{
+				{},
+				{EnvironmentVariables: &containerEnvironmentVariablesConfig{Variables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}}},
+			}},
+			wantErr: "containers[1].environment_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID",
+		},
+		{
+			name:    "version in secrets",
+			cfg:     runConfig{Secrets: map[string]string{"DATABRICKS_AIR_SSH_CLI_VERSION": "s/k"}},
+			wantErr: "secrets cannot set DATABRICKS_AIR_SSH_CLI_VERSION",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.ErrorContains(t, makeInteractive(&tc.cfg, "air-ssh-1", "0.290.0", tc.limit, time.Hour), tc.wantErr)
@@ -99,4 +122,35 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {
 	assert.ErrorContains(t, makeInteractive(&runConfig{}, "air-ssh-1", "0.290.0", 0, 0), "--startup-timeout must be positive, got 0s")
+}
+
+func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		code   string
+	}{
+		{
+			name:   "permission denied",
+			status: 403,
+			code:   "PERMISSION_DENIED",
+		},
+		{
+			name:   "run gone",
+			status: 404,
+			code:   "RESOURCE_DOES_NOT_EXIST",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			t.Cleanup(server.Close)
+			server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+				return testserver.Response{StatusCode: tc.status, Body: map[string]string{"error_code": tc.code, "message": "no"}}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+			require.NoError(t, err)
+
+			assert.ErrorContains(t, runAliveCheck(w, 42)(t.Context()), "cannot read run 42")
+		})
+	}
 }

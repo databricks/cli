@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
 )
@@ -197,8 +198,12 @@ func newSSHSessionName() (string, error) {
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) error {
 	return func(ctx context.Context) error {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+		// Rejected credentials, a lost permission or a missing run won't fix themselves.
+		if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) || errors.Is(err, apierr.ErrNotFound) {
+			return fmt.Errorf("cannot read run %d: %w", runID, err)
+		}
 		if err != nil {
-			// A failed status read says nothing about the run, so it doesn't end the wait.
+			// Any other failed status read says nothing about the run, so it doesn't end the wait.
 			log.Debugf(ctx, "Failed to read the state of run %d: %v", runID, err)
 			return nil //nolint:nilerr // see above
 		}
