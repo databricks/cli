@@ -213,7 +213,7 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 		return releaseLookupRecovery(ctx, rerun)
 	case protos.AitoolsErrorCategoryRateLimited:
 		if ferr.Stage == installer.FetchStageRelease {
-			return releaseHost(ctx) + " rate-limited the lookup of the latest Databricks skills release. " + releaseLookupStep(rerun)
+			return skillsHost(ctx) + " rate-limited the lookup of the latest Databricks skills release. " + releaseLookupStep(rerun)
 		}
 		return skillsHost(ctx) + " rate-limited the download (HTTP " + strconv.Itoa(ferr.StatusCode) + "). Wait a few minutes and re-run " + rerun + "."
 	case protos.AitoolsErrorCategoryManifestNotFound:
@@ -288,7 +288,7 @@ func promptRecovery(inv installInvocation) string {
 // releaseLookupRecovery is the step for a lookup of the latest skills release
 // that failed for any reason but a rate limit.
 func releaseLookupRecovery(ctx context.Context, rerun string) string {
-	return "Could not look up the latest Databricks skills release on " + releaseHost(ctx) + ". " + releaseLookupStep(rerun)
+	return "Could not look up the latest Databricks skills release on " + skillsHost(ctx) + ". " + releaseLookupStep(rerun)
 }
 
 // releaseLookupStep is what to do after a failed lookup of the latest skills
@@ -297,12 +297,8 @@ func releaseLookupStep(rerun string) string {
 	return "Wait a few minutes and re-run " + rerun + ", or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from " + skillsReleasesURL + "."
 }
 
-// releaseHost is the host the latest skills release is looked up on.
-func releaseHost(ctx context.Context) string {
-	return hostOf(versioncheck.GitHubAPIURL(ctx))
-}
-
-// skillsHost is the host the skills manifest and files are downloaded from.
+// skillsHost is the host the skills manifest and files are downloaded from,
+// and the latest skills release is looked up on.
 func skillsHost(ctx context.Context) string {
 	return hostOf(installer.GetSkillsBaseURL(ctx))
 }

@@ -44,6 +44,7 @@ var approvalTable = []approvalEntry{
 	{group: "postgres_databases", deployMessage: deleteOrRecreatePostgresDatabaseMessage, destroyMessage: deletePostgresDatabaseMessage},
 	{group: "vector_search_indexes", deployMessage: deleteOrRecreateVectorSearchIndexMessage, destroyMessage: deleteVectorSearchIndexMessage},
 	{group: "genie_spaces", deployMessage: deleteOrRecreateGenieSpaceMessage, destroyMessage: deleteGenieSpaceMessage},
+	{group: "genie_agents", deployMessage: deleteOrRecreateGenieAgentMessage, destroyMessage: deleteGenieAgentMessage},
 	// No destroy message: the deploy message warns that a recreated set recomputes every
 	// member, and destroy recreates nothing.
 	{group: "materialization_sets", deployMessage: deleteOrRecreateMaterializationSetMessage},
