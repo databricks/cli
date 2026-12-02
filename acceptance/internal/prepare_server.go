@@ -32,11 +32,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// defaultServer is the testserver that StartDefaultServer started, shared by the tests that do not
+// need one of their own.
+var defaultServer *testserver.Server
+
 // defaultServerHosts are the URLs of the default server's other hosts, by name.
 var defaultServerHosts map[string]string
 
 func StartDefaultServer(t *testing.T, logRequests bool) {
 	s := testserver.New(t)
+	defaultServer = s
 	testserver.AddDefaultHandlers(s)
 	configureDMSLitebox(t, s)
 	defaultServerHosts = s.HostURLs()
@@ -136,10 +141,11 @@ func cloudWorkspace(t *testing.T) (*databricks.WorkspaceClient, iam.User, string
 	return w, *user, workspaceID
 }
 
-// PrepareServerAndClient returns the config of the workspace a test runs
-// against, its user and workspace ID and, for a local run, the URLs of the test
-// server's other hosts, such as the storage host behind presigned URLs, by name.
-func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, outputDir string, testEnv []string) (*sdkconfig.Config, iam.User, string, map[string]string) {
+// PrepareServerAndClient starts or picks the testserver of a test, or the cloud workspace, and returns
+// the config of the workspace a test runs against, its user and workspace ID and, for a local run,
+// the URLs of the test server's other hosts, such as the storage host behind presigned URLs, by
+// name. In fault mode, faultRun is not nil and gets the request faults of the test.
+func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, outputDir string, testEnv []string, faultRun *FaultRun) (*sdkconfig.Config, iam.User, string, map[string]string) {
 	cloudEnv := env.Get(t.Context(), "CLOUD_ENV")
 	recordRequests := isTruePtr(config.RecordRequests)
 
@@ -189,7 +195,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// Same topology as cloud, with the testserver as the upstream. Both servers see
 	// the same requests, so only the proxy records and logs.
 	if isTruePtr(config.Proxy) {
-		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir)
+		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir, faultRun)
 		host := startProxyServer(t, &sdkconfig.Config{
 			Host:  upstream,
 			Token: token,
@@ -206,6 +212,10 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// If we are not recording requests, and no custom server stubs are configured,
 	// use the default shared server.
 	if len(config.Server) == 0 && !recordRequests {
+		if faultRun != nil {
+			faultRun.attach(t, defaultServer.RequestFaults(token))
+			t.Cleanup(func() { defaultServer.RemoveRequestFaults(token) })
+		}
 		cfg := &sdkconfig.Config{
 			Host:  env.Get(t.Context(), "DATABRICKS_DEFAULT_HOST"),
 			Token: token,
@@ -216,7 +226,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 
 	// Default case. Start a dedicated local server for the test with the server stubs configured
 	// as overrides.
-	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
+	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, faultRun)
 	cfg := &sdkconfig.Config{
 		Host:  host,
 		Token: token,
@@ -232,6 +242,10 @@ type requestRecorder struct {
 	t              *testing.T
 	includeHeaders []string
 	outputDir      string
+	// onlyInjected treats only requests failed by a planned request fault as failed attempts,
+	// not every transient status: a testserver stub that answers with an error does so on
+	// purpose, and its goldens show every attempt.
+	onlyInjected bool
 
 	mu sync.Mutex
 	// entries holds what was written for requests still waiting for a response; nil unless
@@ -388,8 +402,9 @@ func isTransientStatus(status int) bool {
 // the create operation's polls, so they are dropped too. Other reads the recovery makes, such as
 // a recovered endpoint's reconcile reads, stay recorded. The proxy calls this after it sent the
 // response, so state noted here is in place for the next request's response a round trip later,
-// which is where it is used. Only the proxy uses this: the testserver
-// answers with an error only when a test injects one, and its goldens show that.
+// which is where it is used. The proxy uses this, and so does the testserver when a planned request
+// fault (see request_fault.go) fails a request: otherwise the testserver answers with an error only
+// when a test injects one, and its goldens show that.
 func (r *requestRecorder) noteResponse(request *testserver.Request, response *testserver.EncodedResponse) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -400,7 +415,11 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 		return
 	}
 	path := request.URL.Path
-	if isTransientStatus(response.StatusCode) {
+	failed := isTransientStatus(response.StatusCode)
+	if r.onlyInjected {
+		failed = request.InjectedFault != ""
+	}
+	if failed {
 		r.failed[entry]++
 		if request.Method == http.MethodGet {
 			r.notePoll(path, false, false)
@@ -550,18 +569,38 @@ func startLocalServer(t *testing.T,
 	logRequests bool,
 	includeHeaders []string,
 	outputDir string,
+	faultRun *FaultRun,
 ) (string, map[string]string) {
 	s := testserver.New(t)
+
+	planned := faultRun.attach(t, s.RequestFaults(""))
+
+	var responseCallbacks []func(request *testserver.Request, response *testserver.EncodedResponse)
 
 	// Record API requests in out.requests.txt if RecordRequests is true
 	// in test.toml
 	if recordRequests {
-		s.RequestCallback = newRequestRecorder(t, includeHeaders, outputDir, false).record
+		// With a fault planned, the CLI repeats the failed request, and the failed attempt is
+		// dropped from out.requests.txt as on cloud, so the test's goldens still apply.
+		recorder := newRequestRecorder(t, includeHeaders, outputDir, planned)
+		s.RequestCallback = recorder.record
+		if planned {
+			recorder.onlyInjected = true
+			responseCallbacks = append(responseCallbacks, recorder.noteResponse)
+		}
 	}
 
 	// Log API responses if the -logrequests flag is set.
 	if logRequests {
-		s.ResponseCallback = logResponseCallback(t)
+		responseCallbacks = append(responseCallbacks, logResponseCallback(t))
+	}
+
+	if len(responseCallbacks) > 0 {
+		s.ResponseCallback = func(request *testserver.Request, response *testserver.EncodedResponse) {
+			for _, callback := range responseCallbacks {
+				callback(request, response)
+			}
+		}
 	}
 
 	for ind := range stubs {

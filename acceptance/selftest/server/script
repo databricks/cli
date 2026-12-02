@@ -1,5 +1,5 @@
-MSYS_NO_PATHCONV=1 trace curl -s $DATABRICKS_HOST/api/2.0/preview/scim/v2/Me
-MSYS_NO_PATHCONV=1 trace curl -sD - $DATABRICKS_HOST/custom/endpoint?query=param
+MSYS_NO_PATHCONV=1 trace curl -s -H "X-Databricks-Test-No-Fault: 1" $DATABRICKS_HOST/api/2.0/preview/scim/v2/Me
+MSYS_NO_PATHCONV=1 trace curl -sD - -H "X-Databricks-Test-No-Fault: 1" $DATABRICKS_HOST/custom/endpoint?query=param
 
 MSYS_NO_PATHCONV=1 trace musterr $CLI workspace get-status /a/b/c
 
