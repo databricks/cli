@@ -1,0 +1,89 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/restart-invalid-args/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== --restart with a task key the job doesn't have
+
+>>> musterr [CLI] bundle run my_job --restart --only non_existent_task
+Error: task "non_existent_task" not found in job "my_job"
+
+>>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_1]
+  }
+}
+
+>>> [CLI] jobs get-run [ACTIVE_RUN_1]
+TERMINATED CANCELED
+
+=== --restart with job parameters for a job that has none
+
+>>> musterr [CLI] bundle run my_job --restart --params foo=bar
+Error: the job to run does not define job parameters; specifying job parameters is not allowed
+
+>>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_1]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_2]
+  }
+}
+
+>>> [CLI] jobs get-run [ACTIVE_RUN_2]
+TERMINATED CANCELED
+
+=== --restart with valid arguments cancels the active run and starts a new one
+
+>>> [CLI] bundle run my_job --restart --only task_1 --no-wait
+Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+
+>>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/run-now",
+  "body": {
+    "job_id": [MY_JOB_ID],
+    "only": [
+      "task_1"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_1]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_2]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_3]
+  }
+}
+
+>>> [CLI] jobs get-run [ACTIVE_RUN_3]
+TERMINATED CANCELED
