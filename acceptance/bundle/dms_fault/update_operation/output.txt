@@ -116,12 +116,12 @@
 >>> bundle deploy --auto-approve
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
-  Updated pipelines.bar
-  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/pipelines.bar
-  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/pipelines.bar
   Updated jobs.foo
+  Updated pipelines.bar
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.foo
   Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.foo
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/pipelines.bar
+  Warn: retrying after 500 Internal Server Error from PATCH /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/pipelines.bar
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Files: 2 uploaded, 0 deleted
   Resources: 0 created, 2 changed, 0 deleted, 0 unchanged

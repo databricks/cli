@@ -4,7 +4,9 @@ Timeout = '120s'
 EnvMatrix.DMS = ['true']
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = '0'
 Ignore = ['work']
-SortLines.deploy_actions = '^  (Created|Updated|Deleted|Recreated|Resized) \S+$'
+# Operation uploads run in the background, so their retries interleave with the actions; one
+# pattern keeps both in a single sorted run.
+SortLines.deploy_actions = '^  ((Created|Updated|Deleted|Recreated|Resized) \S+|Warn: retrying after .* from PATCH /api/2\.0/bundle/deployments/\S+/operations/\S+)$'
 
 [[Repls]]
 Old = 'recording operation for resources\.[^:]+:'
