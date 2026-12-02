@@ -61,12 +61,18 @@ func TestCleanBundlesReportsFailures(t *testing.T) {
 			name: "nothing deployed",
 		},
 		{
+			// The deployment next to the unlistable directory is still destroyed.
 			name: "nested listing fails",
 			listings: map[string]any{
-				home:               dirs(home + "/ci123x-a"),
-				home + "/ci123x-a": denied,
+				home:                      dirs(home + "/ci123x-a"),
+				home + "/ci123x-a":        dirs(home+"/ci123x-a/denied", home+"/ci123x-a/target"),
+				home + "/ci123x-a/denied": denied,
+				home + "/ci123x-a/target": dirs(home + "/ci123x-a/target/state"),
 			},
-			wantErrs: []string{"cannot list " + home + "/ci123x-a"},
+			wantErrs: []string{
+				"cannot list " + home + "/ci123x-a/denied",
+				"failed to destroy 1 deployment(s): " + home + "/ci123x-a/target",
+			},
 		},
 		{
 			// The listing failure must not stop the destroy under the other root.
