@@ -69,7 +69,7 @@ For example, with the manifest above:
 
 At runtime, the CLI resolves the manifest from four sources:
 
-1. **Local cache** (`~/.cache/databricks/compat-manifest.json`) — used if fresh (< 1 hour old).
+1. **Local cache** (`~/.cache/databricks/compat-manifest.v2.json`) — used if fresh (< 1 hour old).
 2. **Remote fetch** from GitHub — used when cache is stale or missing. On success, the local cache is updated.
 3. **Stale local cache** — if remote fetch fails but a previously cached file exists (even if expired), it is used as-is.
 4. **Embedded manifest** — compiled into the binary via `go:embed`. Used as last resort when both remote and local cache fail.
@@ -107,7 +107,7 @@ Every CLI that fetches the manifest parses the whole file, so a value form that 
 git worktree add --detach /tmp/cli-v1.0.0 v1.0.0 && (cd /tmp/cli-v1.0.0 && go build -o /tmp/databricks-v1.0.0 .)
 export DATABRICKS_CACHE_DIR=$(mktemp -d) HOME=$(mktemp -d)
 mkdir -p "$HOME/.cursor"
-cp internal/build/cli-compat.json "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+cp internal/build/cli-compat.json "$DATABRICKS_CACHE_DIR/compat-manifest.v2.json"
 DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 /tmp/databricks-v1.0.0 aitools install --scope=global --agents=cursor --debug 2>&1 | grep -E 'manifest|skills version'
 ```
 
@@ -131,7 +131,7 @@ The embedded fallback for skills lives in `libs/skills/snapshot`. Only its empty
 
 ## Trust model
 
-The live manifest is fetched over HTTPS from GitHub (`raw.githubusercontent.com`). The trust boundary is: TLS certificate validation + GitHub's access controls + write access to the `main` branch of `databricks/cli`. For a range that sets `use_latest`, it also includes write access to the `main` branch of `databricks/databricks-agent-skills`: its `metaplugin/version.meta.json` selects the release such CLIs install, among the published tags. A compromised manifest can steer clients to existing published tags (AppKit or skills), and through `auto_install` make them install those published skills and plugins without a command from the user; it cannot inject arbitrary code. The CLI binary always ships an embedded fallback manifest that limits exposure to cache-TTL windows (1 hour). The local cache (`~/.cache/databricks/compat-manifest.json`) is trust-on-disk: an attacker with user-level write access to the cache directory could swap in a malicious manifest pointing to different tags. Release binaries also embed the latest external skills release as a fallback snapshot, fetched over HTTPS at build time; dev builds and main CI keep an empty placeholder.
+The live manifest is fetched over HTTPS from GitHub (`raw.githubusercontent.com`). The trust boundary is: TLS certificate validation + GitHub's access controls + write access to the `main` branch of `databricks/cli`. For a range that sets `use_latest`, it also includes write access to the `main` branch of `databricks/databricks-agent-skills`: its `metaplugin/version.meta.json` selects the release such CLIs install, among the published tags. A compromised manifest can steer clients to existing published tags (AppKit or skills), and through `auto_install` make them install those published skills and plugins without a command from the user; it cannot inject arbitrary code. The CLI binary always ships an embedded fallback manifest that limits exposure to cache-TTL windows (1 hour). The local cache (`~/.cache/databricks/compat-manifest.v2.json`) is trust-on-disk: an attacker with user-level write access to the cache directory could swap in a malicious manifest pointing to different tags. Release binaries also embed the latest external skills release as a fallback snapshot, fetched over HTTPS at build time; dev builds and main CI keep an empty placeholder.
 
 ## Bundled skills snapshot
 

@@ -1,0 +1,1 @@
+* `databricks aitools install` now installs the latest skills release even when a CLI 1.28.0 or older ran on the same machine within the hour. Those CLIs rewrite the shared compatibility cache without `use_latest`, which made a first install use skills 0.2.47. The CLI now caches the manifest as `compat-manifest.v2.json`.

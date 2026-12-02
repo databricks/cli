@@ -45,8 +45,12 @@ const (
 	// cacheTTL is how long a locally cached manifest is considered fresh.
 	cacheTTL = 1 * time.Hour
 
-	// localManifestFile is the filename for the locally cached manifest.
-	localManifestFile = "compat-manifest.json"
+	// localManifestFile is the filename for the locally cached manifest. CLIs up
+	// to 1.28.0 cache compat-manifest.v2.json in the same directory, and they
+	// rewrite it without the fields they don't know, such as use_latest. A
+	// newer CLI that read that file would follow the range's fallback pin and
+	// install skills that are many releases old, so it caches under its own name.
+	localManifestFile = "compat-manifest.v2.json"
 
 	maxFetchAttempts  = 3
 	fetchRetryBackoff = 300 * time.Millisecond
