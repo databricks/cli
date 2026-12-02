@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	envlib "github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/liteswap"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
@@ -232,6 +233,12 @@ func bindHostMetadataLogger(ctx context.Context, cfg *config.Config) {
 	}
 }
 
+// setRetriedDeleteTransport makes the client built from cfg treat a 404 on a retried DELETE as
+// success. See [httptransport.RetriedDelete].
+func setRetriedDeleteTransport(cfg *config.Config) {
+	cfg.HTTPTransport = httptransport.RetriedDelete(cfg.HTTPTransport, func() bool { return cfg.InsecureSkipVerify })
+}
+
 func MustAccountClient(cmd *cobra.Command, args []string) error {
 	cfg := &config.Config{}
 	ctx := cmd.Context()
@@ -271,6 +278,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
 	a, err := accountClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {
@@ -411,6 +419,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
 	w, err := workspaceClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {
