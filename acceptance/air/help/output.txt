@@ -205,7 +205,10 @@ Print a run's logs and exit, or follow an active run with --follow.
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
---follow it prints them and then streams new lines until the run completes.
+--follow it streams new lines. By default it follows retries. It exits successfully
+once every node in the current attempt has a complete, settled success summary. Otherwise
+it waits for the run to finish and returns its success or failure. Use "air get"
+to check the job's status, or "air run --watch" to wait for its final result.
 
 Usage:
   databricks air logs JOB_RUN_ID [flags]
@@ -219,7 +222,7 @@ Examples:
 
 Flags:
       --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
-  -f, --follow[=true|false]   Stream new lines until the run completes
+  -f, --follow[=true|false]   Stream new lines across retries until all nodes succeed or the run completes
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
       --node int              Fetch logs from this node

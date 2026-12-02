@@ -1,0 +1,8 @@
+title "follow exits successfully while Jobs is still running"
+trace $CLI air logs 123 --follow
+
+title "a small tail still detects completion"
+trace $CLI air logs 123 --follow --tail 1
+
+title "JSON exits without reporting a terminal Jobs status"
+trace $CLI air logs 123 --follow -o json

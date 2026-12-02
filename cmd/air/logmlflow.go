@@ -171,6 +171,9 @@ func streamMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io
 func followMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer, req logRequest, status, reported logRunStatus) (bool, error) {
 	lineOffsets := make(map[string]int)
 	currentRunID := ""
+	currentLogDir := ""
+	currentAttempt := -1
+	var selected logCompletion
 	printed := false
 	previousState := ""
 
@@ -184,16 +187,24 @@ func followMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io
 		}
 		req.reportRetry(ctx, out, reported, nil)
 
-		mlflowRunID, logDir, err := resolveMLflowLogPath(ctx, w, req)
+		completePass := false
+		pollReq := req
+		if req.completion != nil && pollReq.attempt < 0 {
+			pollReq.attempt = status.latestAttempt
+		}
+		mlflowRunID, logDir, err := resolveMLflowLogPath(ctx, w, pollReq)
 		if err != nil {
 			if status.terminal() {
 				return false, err
 			}
 			log.Debugf(ctx, "air logs: failed to resolve MLflow log path: %v", err)
 		} else if mlflowRunID != "" && logDir != "" {
-			if currentRunID != mlflowRunID {
+			if currentRunID != mlflowRunID || currentLogDir != logDir || currentAttempt != pollReq.attempt {
 				currentRunID = mlflowRunID
+				currentLogDir = logDir
+				currentAttempt = pollReq.attempt
 				lineOffsets = make(map[string]int)
+				selected = logCompletion{}
 			}
 			chunks, listErr := listLogChunks(ctx, w, mlflowRunID, logDir)
 			if listErr != nil {
@@ -202,37 +213,55 @@ func followMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io
 				}
 				log.Debugf(ctx, "air logs: failed to list MLflow log chunks: %v", listErr)
 			} else {
-				for _, chunk := range chunks {
+				completePass = true
+				for chunkIndex, chunk := range chunks {
 					content, downloadErr := downloadChunk(ctx, w, mlflowRunID, chunk.path)
 					if downloadErr != nil {
 						if status.terminal() {
 							return false, downloadErr
 						}
 						log.Debugf(ctx, "air logs: failed to read MLflow log chunk %s: %v", chunk.path, downloadErr)
+						completePass = false
 						break
 					}
 					lines := content.lines
-					if !status.terminal() && content.hasTrailingPartial {
+					// Rotated chunks cannot grow; only the newest chunk can have a pending line.
+					if !status.terminal() && content.hasTrailingPartial && chunkIndex == len(chunks)-1 {
 						lines = lines[:len(lines)-1]
+						completePass = false
 					}
 					offset := lineOffsets[chunk.path]
 					if offset > len(lines) {
 						offset = 0
+						selected = logCompletion{}
 					}
 					for _, line := range lines[offset:] {
 						emitLogLine(out, req, line)
+						if req.completion != nil {
+							selected.observe(line)
+						}
 						printed = true
 					}
 					lineOffsets[chunk.path] = len(lines)
 				}
 			}
 		}
-
 		if status.terminal() {
 			if !printed {
 				emitNoLogs(out, req, status)
 			}
 			return status.succeeded(), nil
+		}
+		if req.completion != nil {
+			req.completion.nodes = status.nodeCount
+			success, complete := selected.result()
+			if !completePass || !success || !complete || !status.canCompleteFromLogs() {
+				req.completion.reset()
+			} else if req.completion.check(ctx, pollReq.attempt, func(ctx context.Context, node, attempt int) ([]string, error) {
+				return readMLflowCompletionTail(ctx, w, req, node, attempt)
+			}) && req.completionIsCurrent(ctx, w, pollReq.attempt) {
+				return true, nil
+			}
 		}
 		if err := sleepOrCancel(ctx, retryCheckInterval); err != nil {
 			return false, err
@@ -248,6 +277,37 @@ func followMLflowLogs(ctx context.Context, w *databricks.WorkspaceClient, out io
 		status = refreshed
 		reported = refreshed
 	}
+}
+
+// readMLflowCompletionTail requires complete, adjacent chunks so read failures cannot look like EOF.
+func readMLflowCompletionTail(ctx context.Context, w *databricks.WorkspaceClient, req logRequest, node, attempt int) ([]string, error) {
+	req.node, req.attempt = node, attempt
+	mlflowRunID, logDir, err := resolveMLflowLogPath(ctx, w, req)
+	if err != nil || mlflowRunID == "" || logDir == "" {
+		return nil, err
+	}
+	chunks, err := listLogChunks(ctx, w, mlflowRunID, logDir)
+	if err != nil {
+		return nil, err
+	}
+	var lines []string
+	for i, chunk := range slices.Backward(chunks) {
+		content, err := downloadChunk(ctx, w, mlflowRunID, chunk.path)
+		if err != nil {
+			return nil, err
+		}
+		if i == len(chunks)-1 && content.hasTrailingPartial {
+			return nil, nil
+		}
+		lines = append(content.lines, lines...)
+		if len(lines) >= logCompletionContextLines {
+			return lines[len(lines)-logCompletionContextLines:], nil
+		}
+		if i > 0 && chunks[i-1].index != chunk.index-1 {
+			return nil, nil
+		}
+	}
+	return lines, nil
 }
 
 // resolveMLflowLogPath returns the run's MLflow run id and per-node log directory.

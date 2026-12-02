@@ -1,0 +1,33 @@
+
+=== follow exits successfully while Jobs is still running
+
+>>> [CLI] air logs 123 --follow
+================================
+Execution Summary
+================================
+Environment setup: 1.0s
+User code: 2.0s
+Time in container: 3.0s
+Completed at Tue Dec 1 12:00:00 UTC 2026
+================================
+
+View job run at: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
+
+=== a small tail still detects completion
+
+>>> [CLI] air logs 123 --follow --tail 1
+================================
+
+View job run at: [DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]
+
+=== JSON exits without reporting a terminal Jobs status
+
+>>> [CLI] air logs 123 --follow -o json
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"================================"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Execution Summary"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"================================"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Environment setup: 1.0s"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"User code: 2.0s"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Time in container: 3.0s"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"Completed at Tue Dec 1 12:00:00 UTC 2026"}
+{"type":"LOG","ts":"[TIMESTAMP]","node":0,"line":"================================"}

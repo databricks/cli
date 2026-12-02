@@ -37,7 +37,10 @@ func newLogsCommand() *cobra.Command {
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
---follow it prints them and then streams new lines until the run completes.`,
+--follow it streams new lines. By default it follows retries. It exits successfully
+once every node in the current attempt has a complete, settled success summary. Otherwise
+it waits for the run to finish and returns its success or failure. Use "air get"
+to check the job's status, or "air run --watch" to wait for its final result.`,
 		Example: `  databricks air logs 123456789
   databricks air logs 123456789 --tail 50
   databricks air logs 123456789 --follow
@@ -49,7 +52,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 	cmd.Flags().IntVar(&tail, "tail", 0, "Print the last N lines (default 10000); with --follow, before streaming new ones")
 	cmd.Flags().IntVar(&minutes, "minutes", 0, "Fetch only logs from the last N minutes")
 	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific retry attempt; -1 means latest")
-	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "Stream new lines until the run completes")
+	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "Stream new lines across retries until all nodes succeed or the run completes")
 	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
 	cmd.Flags().BoolVar(&review, "review", false, "Download logs from all nodes and filter for error signatures")
 	cmd.Flags().MarkHidden("review")
@@ -143,6 +146,7 @@ prints the logs available now: the last 10000 lines, or --tail N lines. With
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
 			printOnce:        !follow,
 			profile:          cmdctx.WorkspaceClient(ctx).Config.Profile,
+			stopAfterSuccess: follow,
 		})
 		if downloadTo != "" || root.OutputType(cmd) == flags.OutputJSON {
 			return err
@@ -171,6 +175,9 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			fmt.Errorf("failed to get status for run %d: %w", req.runID, err))
 	}
 	status := projectRunStatus(run)
+	if req.stopAfterSuccess && !status.terminal() && (req.attempt < 0 || req.attempt == status.latestAttempt) {
+		req.completion = &runLogCompletion{nodes: status.nodeCount}
+	}
 
 	if req.nodeSet {
 		if numNodes, err := nodeCountForRetry(run, req.attempt); err == nil {
@@ -265,9 +272,18 @@ func fetchLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer
 	}
 	success, latest, err := streamBricklensLogsWithLatestStatus(ctx, w, out, req, status)
 	if errors.Is(err, errBricklensFeatureDisabled) {
+		if req.completion != nil {
+			req.completion.reset()
+		}
 		return mlflowLogFallbackReporting(ctx, w, out, req, status, latest)
 	}
 	return success, err
+}
+
+// A retry or terminal failure can appear while the other nodes' logs are being read.
+func (req logRequest) completionIsCurrent(ctx context.Context, w *databricks.WorkspaceClient, attempt int) bool {
+	status, err := resolveRunStatus(ctx, w, req.runID)
+	return err == nil && status.latestAttempt == attempt && status.canCompleteFromLogs()
 }
 
 // printJobRunLink leaves the run link below the streamed output, including on failure.
