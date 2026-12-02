@@ -588,8 +588,16 @@ func hasComment(s string) bool {
 // preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
 func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
+	// go-yaml rejects some whitespace-only lines of block scalars, so the scalars are found after
+	// those are normalized.
+	normalized := strings.Join(markBlankLines(lines, nil, ""), "\n")
+	return []byte(strings.Join(markBlankLines(lines, flowScalarLines([]byte(normalized), lines), blankLineMarker), "\n"))
+}
+
+// markBlankLines replaces blank lines outside scalars with marker and normalizes the
+// whitespace-only lines of block scalars. Lines in inFlowScalar stay as they are.
+func markBlankLines(lines []string, inFlowScalar map[int]bool, marker string) []string {
 	result := make([]string, 0, len(lines))
-	inFlowScalar := flowScalarLines(content, lines)
 
 	inBlockScalar := false
 	blockScalarIndent := 0
@@ -646,7 +654,7 @@ func preserveBlankLines(content []byte) []byte {
 			}
 		} else {
 			for range pendingBlanks {
-				result = append(result, blankLineMarker)
+				result = append(result, marker)
 			}
 		}
 		pendingBlanks = nil
@@ -668,7 +676,7 @@ func preserveBlankLines(content []byte) []byte {
 		result = append(result, line)
 	}
 
-	return []byte(strings.Join(result, "\n"))
+	return result
 }
 
 // appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab

@@ -288,6 +288,11 @@ next: value
 			expected: "a: \"one\n\n  two\"\n# __YAMLPATCH_BLANK_LINE__\nb: 'one\n  \n  two'\n# __YAMLPATCH_BLANK_LINE__\nc: one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: \"x\\n\\\n\n  y\"\n",
 		},
 		{
+			name:     "quoted scalar in a file go-yaml parses only after the block scalars are normalized",
+			input:    "a: |\n    \n  line1\nb: \"one\n\n  two\"\n",
+			expected: "a: |\n\n  line1\nb: \"one\n\n  two\"\n",
+		},
+		{
 			name:     "tab line before the first content line",
 			input:    "key: |\n  \t\n  line1\nnext: value\n",
 			expected: "key: |\n\n  line1\nnext: value\n",
