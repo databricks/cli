@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
@@ -18,6 +19,9 @@ const skillsTipText = "Tip: coding agents detected without Databricks skills. Ru
 // and records that it was shown. Callers decide whether the tooling is missing
 // (see HasDatabricksToolingInstalled).
 func PrintSkillsTip(ctx context.Context) {
+	if agent.NotAnAgent(ctx) {
+		return
+	}
 	cmdio.LogString(ctx, skillsTipText)
 	logHintShown(ctx, protos.AitoolsHintKindAppsInitTip)
 }
@@ -32,7 +36,7 @@ func PrintSkillsTip(ctx context.Context) {
 // known version. No telemetry is logged: `databricks version` never resolves
 // auth, so the event would not be uploaded (see logHintShown).
 func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Context) []string) {
-	if isHintedAgent(useragent.AgentProvider()) {
+	if agent.NotAnAgent(ctx) || isHintedAgent(useragent.AgentProvider()) {
 		return
 	}
 	if dbr.HasDetection(ctx) && dbr.RunsOnRuntime(ctx) {
@@ -64,7 +68,8 @@ func noInstalledPlugins(context.Context) []string { return nil }
 // auto-install off, and a "yes" stores the consent to keep the tools up to date unless the
 // user answered before. In non-interactive mode, prints a hint.
 func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.Context) []string, installFn func(context.Context) error) error {
-	if HasDatabricksToolingInstalled(ctx, installedPlugins) {
+	// Under DATABRICKS_NOT_AN_AGENT the run is a baseline: no prompt, no tip and no install.
+	if agent.NotAnAgent(ctx) || HasDatabricksToolingInstalled(ctx, installedPlugins) {
 		return nil
 	}
 
@@ -76,12 +81,20 @@ func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.C
 	logHintShown(ctx, protos.AitoolsHintKindAppsInitPrompt)
 	yes, err := cmdio.AskYesOrNo(ctx, "Coding agents detected without Databricks skills. Install skills now?")
 	if err != nil {
+		state, loadErr := autoinstall.Load(ctx)
+		if loadErr != nil {
+			log.Debugf(ctx, "Could not read the auto-install state: %v", loadErr)
+		}
+		// An unreadable state counts as no answer, as Decline counts it.
+		autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, autoinstall.ConsentUnknown, state.Consent())
 		return err
 	}
 	if !yes {
 		// The automatic install after this command (and after later upgrades)
 		// must not install what the user just turned down.
-		if _, err := autoinstall.Decline(ctx); err != nil {
+		previous, err := autoinstall.Decline(ctx)
+		autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, autoinstall.ConsentOptedOut, previous)
+		if err != nil {
 			log.Warnf(ctx, "Could not turn off the automatic installation of Databricks AI tools: %v", err)
 			return nil
 		}
@@ -92,7 +105,9 @@ func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.C
 
 	// The user asked for the tools, so the automatic install may keep them up to
 	// date, also when this install fails. An earlier opt-out stays.
-	if _, err := autoinstall.GiveConsentIfUnknown(ctx); err != nil {
+	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
+	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, autoinstall.ConsentGiven, previous)
+	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
 	}
 

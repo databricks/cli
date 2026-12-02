@@ -80,7 +80,15 @@ func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog
 // not provision, so its acceptance test is local-only. Comment is carried here because it
 // is the same field on the same UC PATCH family, where all four siblings clear on
 // {"comment": ""}; re-probe before adding anything else.
-var externalLocationForceSend = []string{"Comment"}
+//
+// ReadOnly and Fallback are always sent, so removing read_only: true or fallback: true
+// from the config sends false instead of omitting the field. The Terraform provider sends
+// them when they change; a value that differs from remote is always planned as an update,
+// so sending them on every update is equivalent. Not verified on a real workspace either.
+// https://github.com/databricks/terraform-provider-databricks/blob/0a109f7ab7d6b057ae261a5c3bb9d186357e95b3/catalog/resource_external_location.go#L149-L153
+// EnableFileEvents is not listed: UC defaults it to true, so sending false for a field the
+// config does not set could turn file events off.
+var externalLocationForceSend = []string{"Comment", "ReadOnly", "Fallback"}
 
 // DoUpdate updates the external location in place and returns remote state.
 func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, id string, config *catalog.CreateExternalLocation, _ *PlanEntry) (*catalog.ExternalLocationInfo, error) {

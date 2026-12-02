@@ -8,18 +8,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
+	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,6 +35,14 @@ import (
 // so it cannot run in the test process.
 const autoInstallSignalHelperEnv = "AITOOLS_TEST_SIGNAL_HELPER"
 
+// loginSignalHelperEnv makes TestMain run a login that asks the question in a
+// helper process, which the test signals at the question.
+const loginSignalHelperEnv = "AITOOLS_TEST_LOGIN_SIGNAL_HELPER"
+
+// sigintIgnoredAtStart is whether the test process started with SIGINT
+// ignored. It is read before any test catches SIGINT, which clears the record.
+var sigintIgnoredAtStart = signal.Ignored(syscall.SIGINT)
+
 // gateLookupStarted is what the helper prints when its gate lookup starts.
 const gateLookupStarted = "looking the gate up"
 
@@ -37,8 +51,13 @@ func init() {
 }
 
 // runAutoInstallSignalHelperProcess runs the hook when
-// TestAutoInstallEndsByTheSignal re-executes the test binary as the helper.
+// TestAutoInstallEndsByTheSignal re-executes the test binary as the helper,
+// and the login when TestAskAtLoginEndsByTheSignal does.
 func runAutoInstallSignalHelperProcess() {
+	if os.Getenv(loginSignalHelperEnv) != "" {
+		runLoginSignalHelper()
+		os.Exit(0)
+	}
 	if os.Getenv(autoInstallSignalHelperEnv) == "" {
 		return
 	}
@@ -67,6 +86,91 @@ func runAutoInstallSignalHelper() os.Signal {
 	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputText, cmdio.FakeTTYReader(os.Stdin), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(os.Stderr), "", ""))
 	ctx = telemetry.WithNewLogger(ctx)
 	return runAutoInstallHook(ctx)
+}
+
+// runLoginSignalHelper runs a login that asks the question through the root
+// command, as main.go wires it, with stdin a pipe that nobody writes to, and
+// with debug logs on stderr. It prints the consent events buffered when the
+// run after the login returns. The root command ends the process by the
+// signal; returning fails the test.
+func runLoginSignalHelper() {
+	// The helper is a new process: it has the real clock, not the test's.
+	now = func() time.Time { return autoInstallTestNow }
+	autoinstall.AskAtLogin = AskAtLogin
+	autoinstall.Run = func(cmd *cobra.Command) os.Signal {
+		sig := AutoInstall(cmd)
+		for _, e := range telemetry.BufferedEvents(cmd.Context()) {
+			if c := e.AitoolsConsentEvent; c != nil {
+				fmt.Fprintf(os.Stderr, "consent event: %s %s %s\n", c.Occasion, c.Answer, c.Previous)
+			}
+		}
+		return sig
+	}
+	// TestMain has no *testing.T, so t.Context() is unavailable here.
+	//nolint:gocritic
+	ctx := context.Background()
+	cli := root.NewTree(ctx)
+	cli.Add(newLoginStandIn())
+	cli.SetIn(cmdio.FakeTTYReader(os.Stdin))
+	cli.SetOut(cmdio.FakeTTY(io.Discard))
+	cli.SetErr(cmdio.FakeTTY(os.Stderr))
+	_ = cli.Execute(ctx, []string{"auth", "login", "--log-level", "debug"})
+}
+
+// Ctrl+C at the question of the login ends the CLI by the signal, only after
+// the question was recorded as asked: the consent stays unknown and no later
+// login asks again. Nothing is installed. The question is logged as
+// unanswered and uploaded with the profile the login saved, before the
+// signal ends the CLI.
+func TestAskAtLoginEndsByTheSignal(t *testing.T) {
+	// The helper inherits a SIGINT ignored at start, as in a background job
+	// of a shell without job control, and the CLI then rightly does not end
+	// by it.
+	if sigintIgnoredAtStart {
+		t.Skip("SIGINT was ignored when the test started")
+	}
+	home := setupAutoInstallHome(t, unaskedState)
+	ws := newWorkspaceStandIn(t, map[string]string{}, http.StatusOK)
+	saveLoginProfile(t, "host = "+ws.server.URL+"\ntoken = dapi-login\n")
+	helper := exec.Command(os.Args[0])
+	helper.Env = append(os.Environ(), loginSignalHelperEnv+"=1", "DATABRICKS_CLI_DISABLE_TELEMETRY=")
+	stdin, err := helper.StdinPipe()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = stdin.Close() })
+	stderr, err := helper.StderrPipe()
+	require.NoError(t, err)
+	require.NoError(t, helper.Start())
+
+	output := waitForOutput(t, stderr, cursorQuestion)
+	// Ctrl+C does not wait for the config that the login uploads with, which
+	// resolves while the question waits, so the signal is sent once it has.
+	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {
+		output += waitForOutput(t, stderr, resolved)
+	}
+	require.NoError(t, helper.Process.Signal(syscall.SIGINT))
+	rest := waitForOutput(t, stderr, "logs uploaded successfully")
+	assert.Contains(t, rest, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
+	output += rest
+
+	waitErr := make(chan error, 1)
+	go func() { waitErr <- helper.Wait() }()
+	select {
+	case err := <-waitErr:
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, output)
+		status := exitErr.Sys().(syscall.WaitStatus)
+		assert.True(t, status.Signaled(), "the helper must end by the signal, got %v", err)
+		assert.Equal(t, syscall.SIGINT, status.Signal())
+	case <-time.After(10 * time.Second):
+		_ = helper.Process.Kill()
+		t.Fatal("the signal did not end the helper")
+	}
+
+	state, err := autoinstall.Load(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, state)
+	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
+	assert.Equal(t, []string{"consent AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN"}, eventKinds(ws.received()))
 }
 
 // A signal during the gate lookup ends the CLI by that signal, so that the

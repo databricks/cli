@@ -390,7 +390,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				}, classifyInstallError(topLevelFailure(runErr)), outcomes)
 			}()
 
-			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode)
+			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
 			// Auto-install keeps only the global scope up to date.
 			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
 				storeInstallConsent(ctx)
@@ -975,8 +975,9 @@ func topLevelFailure(runErr error) error {
 // could not be installed is a warning, unless the agent was explicitly named
 // via --agents, which is an error. A run that sets up no agent at all is an
 // error too, so callers never mistake it for success. The per-agent recovery
-// steps repeat rerun for the agent at hand.
-func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool) ([]agentOutcome, error) {
+// steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
+// before the first agent CLI does.
+func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool, beforePlugins func()) ([]agentOutcome, error) {
 	var skillsAgents []*agents.Agent
 	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []agentPlanItem
 	skillsExplicit := false
@@ -1094,13 +1095,19 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 	if len(pluginItems) > 0 {
 		// Plugins install from the agent's marketplace, so the skills ref only
 		// labels the recorded version. Record it as unknown when unresolved.
-		ref, _, err := installer.GetSkillsRef(ctx)
-		if err != nil {
+		ref := ""
+		if rel, err := installer.ResolveInstalledRelease(ctx, opts.Scope); err != nil {
 			log.Debugf(ctx, "Recording plugin version as unknown: %v", err)
-			ref = ""
+		} else if rel.LookupErr != nil {
+			log.Debugf(ctx, "Recording plugin version as unknown: %v", rel.LookupErr)
+		} else {
+			ref = rel.Ref
 		}
 		records := map[string]installer.PluginRecord{}
 		var failed []string
+		if beforePlugins != nil {
+			beforePlugins()
+		}
 		for _, it := range pluginItems {
 			if !quiet {
 				cmdio.LogString(ctx, fmt.Sprintf("Installing databricks plugin for %s...", it.agent.DisplayName))
@@ -1362,7 +1369,10 @@ func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 // installing the tools and keeping them up to date, unless the user answered
 // before: an earlier opt-out stays.
 func storeInstallConsent(ctx context.Context) {
-	if _, err := autoinstall.GiveConsentIfUnknown(ctx); err != nil {
+	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
+	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
+		return
 	}
+	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionInstall, autoinstall.ConsentGiven, previous)
 }

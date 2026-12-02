@@ -22,12 +22,14 @@ type catalogJSON struct {
 }
 
 type catalogJSONSkill struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	Version      string   `json:"version"`
-	Experimental bool     `json:"experimental"`
-	Files        []string `json:"files"`
-	Commands     []string `json:"commands"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Version      string `json:"version"`
+	Experimental bool   `json:"experimental"`
+	// MinCLIVersion is the oldest CLI the skill works with, when it names one.
+	MinCLIVersion string   `json:"min_cli_version,omitempty"`
+	Files         []string `json:"files"`
+	Commands      []string `json:"commands"`
 }
 
 // newCatalogJSON returns the JSON output for the skills in list, which are the
@@ -47,12 +49,13 @@ func newCatalogJSON(catalog *libskills.Catalog, list []libskills.Skill) catalogJ
 	}
 	for _, s := range list {
 		out.Skills = append(out.Skills, catalogJSONSkill{
-			Name:         s.Name,
-			Description:  s.Description,
-			Version:      s.Version,
-			Experimental: s.Experimental,
-			Files:        nonNilList(s.Files),
-			Commands:     nonNilList(s.Commands),
+			Name:          s.Name,
+			Description:   s.Description,
+			Version:       s.Version,
+			Experimental:  s.Experimental,
+			MinCLIVersion: s.MinCLIVer,
+			Files:         nonNilList(s.Files),
+			Commands:      nonNilList(s.Commands),
 		})
 	}
 	return out

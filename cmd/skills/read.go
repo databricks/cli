@@ -3,10 +3,10 @@ package skills
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/build"
@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/libs/shellquote"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
-	"golang.org/x/mod/semver"
 )
 
 // skillFile is the file that holds a skill's instructions. Every other file of
@@ -55,7 +54,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return err
 	}
 	if catalog.Stale {
-		cmdio.LogString(ctx, readProvenance(catalog))
+		cmdio.LogString(ctx, provenanceLine(catalog))
 	}
 
 	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
@@ -72,10 +71,9 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return err
 	}
 
-	info := build.GetInfo()
-	if skill.MinCLIVer != "" && semver.Compare("v"+info.Version, "v"+skill.MinCLIVer) < 0 {
+	if needsNewerCLI(skill) {
 		cmdio.LogString(ctx, fmt.Sprintf("Warning: skill %q needs CLI version %s or newer, this CLI is %s. Update the CLI to use it.",
-			name, skill.MinCLIVer, info.Version))
+			name, skill.MinCLIVer, build.GetInfo().Version))
 	}
 
 	files := otherFiles(skill.Files)
@@ -83,7 +81,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return cmdio.Render(ctx, readOutput{
 			Name:    name,
 			Version: skill.Version,
-			Source:  catalog.Label,
+			Source:  filepath.ToSlash(catalog.Label),
 			Content: string(content),
 			Files:   files,
 		})
@@ -132,11 +130,4 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
-}
-
-// readProvenance says where a stale catalog came from. A stale catalog is a
-// cached copy the live source could not refresh.
-func readProvenance(catalog *libskills.Catalog) string {
-	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the content may be out of date.",
-		catalog.Label, catalog.Version, catalog.FetchedAt.Format(time.RFC3339))
 }

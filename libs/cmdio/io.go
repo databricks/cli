@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"sync"
 
@@ -67,6 +68,13 @@ type cmdIO struct {
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Styled output written outside a Bubble Tea program needs VT processing
+	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
+	for _, w := range []io.Writer{out, err} {
+		if f, ok := w.(*os.File); ok {
+			enableVirtualTerminalProcessing(f)
+		}
+	}
 	return &cmdIO{
 		capabilities:   newCapabilities(ctx, in, out, err),
 		outputFormat:   outputFormat,
@@ -81,6 +89,18 @@ func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, er
 func IsPromptSupported(ctx context.Context) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsPrompt()
+}
+
+// DiscardInput discards what was typed at the stdin terminal but not read
+// yet, so that a prompt asked after a long-running command reads only what is
+// typed after the question.
+func DiscardInput(ctx context.Context) error {
+	c := fromContext(ctx)
+	f, ok := c.in.(*os.File)
+	if !ok || !c.capabilities.stdinIsTTY {
+		return nil
+	}
+	return discardInput(f)
 }
 
 // IsInputTTY reports whether stdin is a terminal, so that a user can type

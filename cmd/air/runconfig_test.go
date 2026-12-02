@@ -996,6 +996,64 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 	}
 }
 
+func TestFormatSupportedAcceleratorCounts(t *testing.T) {
+	tests := []struct {
+		name     string
+		option   computeOption
+		want     string
+		wantDocs bool
+	}{
+		{"single GPU", computeOption{PerNodeAcceleratorCount: new(1), MultiNodeSupported: new(false)}, "1", false},
+		{"single node with eight GPUs", computeOption{PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(false)}, "8", false},
+		{"multiple nodes", computeOption{PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(true)}, "multiples of 8 (8, 16, 24, ...)", false},
+		{"workspace exception", computeOption{HardwareAccelerator: "GPU_1xH100", PerNodeAcceleratorCount: new(1), MultiNodeSupported: new(true)}, "positive integers (1, 2, 3, ...)", false},
+		{"server count overrides type name", computeOption{HardwareAccelerator: "GPU_8xH100", PerNodeAcceleratorCount: new(4), MultiNodeSupported: new(true)}, "multiples of 4 (4, 8, 12, ...)", false},
+		{"missing count", computeOption{HardwareAccelerator: "GPU_1xH100", MultiNodeSupported: new(false)}, "see Docs below", true},
+		{"missing multi-node support", computeOption{PerNodeAcceleratorCount: new(1)}, "see Docs below", true},
+		{"zero count", computeOption{PerNodeAcceleratorCount: new(0), MultiNodeSupported: new(true)}, "see Docs below", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, needsDocs := formatSupportedAcceleratorCounts(tt.option)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantDocs, needsDocs)
+		})
+	}
+}
+
+func TestRenderComputeHelpDocs(t *testing.T) {
+	complete := computeOption{HardwareAccelerator: "GPU_8xH100", PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(true)}
+	partial := computeOption{HardwareAccelerator: "GPU_1xH100", PerNodeAcceleratorCount: new(1)}
+	tests := []struct {
+		name     string
+		path     string
+		options  []computeOption
+		wantDocs bool
+	}{
+		{"complete counts", "config.compute.num_accelerators", []computeOption{complete}, false},
+		{"partial counts", "config.compute.num_accelerators", []computeOption{complete, partial}, true},
+		{"unavailable counts", "config.compute.num_accelerators", nil, true},
+		{"empty counts", "config.compute.num_accelerators", []computeOption{}, true},
+		{"available types", "config.compute.accelerator_type", []computeOption{complete, partial}, false},
+		{"unavailable types", "config.compute.accelerator_type", nil, true},
+		{"empty types", "config.compute.accelerator_type", []computeOption{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			field, err := resolveConfigField(tt.path)
+			require.NoError(t, err)
+			var out strings.Builder
+			renderConfigField(&out, field, tt.options)
+			if tt.wantDocs {
+				assert.Contains(t, out.String(), "\n  Docs:\n")
+				assert.Contains(t, out.String(), "#accelerator-types")
+			} else {
+				assert.NotContains(t, out.String(), "\n  Docs:\n")
+			}
+		})
+	}
+}
+
 func TestRunCommandHelpComputeOptionsUsesBundleTarget(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 
