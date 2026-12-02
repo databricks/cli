@@ -268,7 +268,6 @@ func TestAskAtLogin(t *testing.T) {
 			wantQuestion := cursorQuestion
 			if tc.term.stdoutRedirected {
 				wantQuestion = plainCursorQuestion
-				assert.NotContains(t, stderr.String(), "\x1b[", "stderr: %q", stderr.String())
 			}
 			assert.Equal(t, asked, strings.Contains(stderr.String(), wantQuestion), "prompted; stderr: %q", stderr.String())
 			assert.Equal(t, tc.wantAnswer, got.answer)

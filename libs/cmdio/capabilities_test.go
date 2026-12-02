@@ -149,15 +149,40 @@ func TestCapabilities_InteractiveMode(t *testing.T) {
 
 func TestNewTestIOWithMapsStreamsToCapabilities(t *testing.T) {
 	tests := []struct {
-		name                                              string
-		opts                                              TestOptions
-		wantPrompt, wantStdoutTTY, wantStdout, wantStderr bool
+		name          string
+		opts          TestOptions
+		wantPrompt    bool
+		wantStdoutTTY bool
+		wantStdout    bool
+		wantStderr    bool
 	}{
-		{"zero value is three pipes", TestOptions{}, false, false, false, false},
-		{"all terminals", TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true}, true, true, true, true},
-		{"all terminals, NoColor", TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true, NoColor: true}, true, true, false, false},
-		{"stdout terminal only", TestOptions{StdoutTTY: true}, false, true, true, false},
-		{"stderr terminal only, colour off", TestOptions{StderrTTY: true, NoColor: true}, false, false, false, false},
+		{
+			name: "zero value is three pipes",
+		},
+		{
+			name:          "all terminals",
+			opts:          TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true},
+			wantPrompt:    true,
+			wantStdoutTTY: true,
+			wantStdout:    true,
+			wantStderr:    true,
+		},
+		{
+			name:          "all terminals, NoColor",
+			opts:          TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true, NoColor: true},
+			wantPrompt:    true,
+			wantStdoutTTY: true,
+		},
+		{
+			name:          "stdout terminal only",
+			opts:          TestOptions{StdoutTTY: true},
+			wantStdoutTTY: true,
+			wantStdout:    true,
+		},
+		{
+			name: "stderr terminal only, colour off",
+			opts: TestOptions{StderrTTY: true, NoColor: true},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

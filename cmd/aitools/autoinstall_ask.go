@@ -336,8 +336,9 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 
 // consentCard is the short card shown above consentQuestion: it says what is
 // installed for the agents names and how to turn automatic installs off. It
-// is shown once, however often the question is asked. Its styling follows
-// the cmdio colour helpers like all cmdio output, not stderr on its own.
+// is shown once, however often the question is asked. It is written to
+// stderr, but its styling follows stdout, as the cmdio colour helpers do:
+// with stdout redirected it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
 		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +

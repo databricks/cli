@@ -27,7 +27,7 @@ const (
 //
 // Tests must build their cmdIO with NewTestIO, [NewTestIOWith] or [SetupTest],
 // not with [NewIO] and [FakeTTY] writers: NewIO reads the process environment
-// (NO_COLOR, TERM, CI), so its result depends on the machine or CI runner.
+// (NO_COLOR, TERM), so its result depends on the machine or CI runner.
 func NewTestIO(in io.Reader, out, err io.Writer) *cmdIO {
 	return NewTestIOWith(in, out, err, TestOptions{PromptSupported: true})
 }
