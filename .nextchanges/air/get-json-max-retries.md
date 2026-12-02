@@ -1,1 +1,1 @@
-* `databricks air get -o json` now reports `max_retries` from the run's stored config when the run doesn't report it, as the text view does, instead of `null`. The config itself is still included only with `--include-config`.
+* `databricks air get -o json` now reports `max_retries` from the run's stored config when the run doesn't report it, as the text view does, instead of `null`. The config itself is still included only with `--include-config`. ([#8284](https://github.com/databricks/cli/pull/8284))
