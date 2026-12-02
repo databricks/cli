@@ -407,3 +407,30 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle deploy --plan .databricks/plan-id-schema.json
 Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.id}": resources.schemas.s is not in the config; run 'bundle plan' again
 
+
+=== a sensitive secret value referenced from the comment of another secret: refused before anything is planned
+
+>>> [CLI] bundle validate
+Error: Sensitive resource field "resources.secrets.sec_a.value" is used in a non-sensitive field
+  at resources.secrets.sec_b.comment
+  in databricks.yml:24:16
+
+The field "resources.secrets.sec_a.value" is sensitive, so its value must not appear in plain text, but "resources.secrets.sec_b.comment" refers to it.
+A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.
+
+Name: sensitive-variables
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Found 1 error
+
+>>> [CLI] bundle plan -o json
+Error: Sensitive resource field "resources.secrets.sec_a.value" is used in a non-sensitive field
+  at resources.secrets.sec_b.comment
+  in databricks.yml:24:16
+
+The field "resources.secrets.sec_a.value" is sensitive, so its value must not appear in plain text, but "resources.secrets.sec_b.comment" refers to it.
+A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.
+

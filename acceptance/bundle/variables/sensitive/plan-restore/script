@@ -190,9 +190,10 @@ cp .databricks/bad-ref.yml databricks.yml
 musterr trace $CLI bundle deploy --plan .databricks/plan-bad.json
 cp .databricks/base.yml databricks.yml
 
-# A secret that depends on another secret's value through its comment as well: the reference in the
-# comment is kept in the saved plan until the reference of the value is resolved. The value is a sensitive
-# variable without escapes, so the literal the variable resolves to is not parsed as a reference.
+# A secret that depends on another secret through its comment as well: the reference in the comment is kept in
+# the saved plan until the references are resolved. The comment refers to the name, a non-sensitive field, since a
+# reference to a secret value is refused in a non-sensitive field. The value is a sensitive variable without
+# escapes, so the literal the variable resolves to is not parsed as a reference.
 cat > .databricks/comment-plan.yml <<'EOF2'
 bundle:
   name: sensitive-variables
@@ -217,7 +218,7 @@ resources:
       catalog_name: main
       schema_name: default
       value: ${resources.secrets.sec_a.value}
-      comment: c-${resources.secrets.sec_a.value}
+      comment: c-${resources.secrets.sec_a.name}
 EOF2
 sed 's/value: ${resources.catalogs.source_catalog.id}/value: ${var.comment_value}/' .databricks/comment-plan.yml > .databricks/comment-literal.yml
 COMMENTS='select(.method == "POST" and .path == "/api/2.1/unity-catalog/secrets") | {name: .body.name, comment: .body.comment, value: .body.value}'
