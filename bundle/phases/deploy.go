@@ -126,13 +126,15 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 
 // uploadLibraries uploads libraries to the workspace.
 // It also cleans up the artifacts directory and transforms wheel tasks.
-// It is called by only "bundle deploy".
+// It is called by only "bundle deploy". With --select, it keeps the files already
+// uploaded: the resources the selection leaves out still run the files of their last
+// deploy, whose names the current local files need not reproduce.
 func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]libraries.LocationToUpdate) {
-	bundle.ApplySeqContext(
-		ctx, b,
-		artifacts.CleanUp(),
-		libraries.Upload(libs),
-	)
+	cleanUp := artifacts.CleanUp()
+	if len(b.Select) > 0 {
+		cleanUp = artifacts.CleanUpKeepingFiles()
+	}
+	bundle.ApplySeqContext(ctx, b, cleanUp, libraries.Upload(libs))
 }
 
 // uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources

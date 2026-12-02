@@ -1,6 +1,6 @@
 # With dynamic_version the uploaded name changes on every build (it carries the wheel's
-# mtime), so deploy --select breaks the resources it leaves out without any version
-# bump: the usual edit-build-deploy loop on one job is enough.
+# mtime), so every deploy --select uploads a new name while the resources it leaves out
+# keep the old one. The old file must stay until a full deploy.
 trap "rm -fr dist" EXIT
 mkdir dist
 cp $TESTDIR/../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
@@ -17,8 +17,6 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --select jobs.a
 trace print_requests.py //workspace/delete //.internal/my_test_code | jq -c '[.method, .path, .body.path]'
 
-title "Job b still names the patched wheel of its last deploy, which is gone"
+title "Job b keeps the patched wheel of its last deploy, which is still uploaded"
 trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].libraries[].whl'
 trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort
-# Badness: job b was not selected and keeps the first patched wheel, but the deploy
-# deleted .internal and uploaded only the new one. Its next run fails to install it.
