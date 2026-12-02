@@ -36,3 +36,12 @@ func TestWithoutProtected(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"state/deploy.lock.py", "state/notes.txt"}, got)
 }
+
+func TestHoldsProtectedPath(t *testing.T) {
+	protected := []string{"a/state/deploy.lock"}
+	assert.True(t, holdsProtectedPath("a", protected))
+	assert.True(t, holdsProtectedPath("a/state", protected))
+	assert.False(t, holdsProtectedPath("a/st", protected))
+	assert.False(t, holdsProtectedPath("b", protected))
+	assert.False(t, holdsProtectedPath("a/state/deploy.lock", protected))
+}

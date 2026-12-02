@@ -18,6 +18,17 @@ func isProtectedPath(name string, protected []string) bool {
 	return false
 }
 
+// holdsProtectedPath reports whether the slash-separated directory name has
+// one of the protected paths under it.
+func holdsProtectedPath(dir string, protected []string) bool {
+	for _, p := range protected {
+		if strings.HasPrefix(p, dir+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // withoutProtected drops the files that would be stored at a protected path.
 // A notebook "x.py" is stored as "x", so for notebooks the name without the
 // extension decides too.
