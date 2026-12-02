@@ -74,7 +74,8 @@ load it, and a recreated one loses the grants the bundle does not declare:`
 	// Every change to a secret scope recreates it: the Secrets API has no update.
 	deleteOrRecreateSecretScopeMessage = `
 This action will result in the deletion or recreation of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:`
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:`
 )
 
 // DataLossWarning is the warning shown when a non-interactive command is about
@@ -136,5 +137,6 @@ Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the
 Feature Serving endpoints and training code that use them can no longer load them:`
 
 	deleteSecretScopeMessage = `This action will result in the deletion of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:`
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:`
 )

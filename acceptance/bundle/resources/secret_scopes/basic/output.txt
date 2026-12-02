@@ -60,7 +60,8 @@
 >>> [CLI] bundle deploy --auto-approve -qq
 
 This action will result in the deletion or recreation of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:
   recreate resources.secret_scopes.my_scope
 
 >>> print_requests.py //secrets
@@ -105,7 +106,8 @@ The following resources will be deleted:
   delete resources.secret_scopes.my_scope
 
 This action will result in the deletion of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:
   delete resources.secret_scopes.my_scope
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/secret-scope-basic-[UNIQUE_NAME]/default

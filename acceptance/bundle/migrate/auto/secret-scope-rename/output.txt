@@ -21,7 +21,8 @@ Notice: migrating your bundle to direct deployment engine (https://github.com/da
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:
   recreate resources.secret_scopes.foo
 Warn: Migration not committed, keeping Terraform state
 Error: the deployment requires destructive actions, but the current console does not support prompting.
@@ -29,6 +30,9 @@ Deleting data assets such as schemas, pipelines, or volumes may cause permanent 
 To proceed, use --auto-approve after reviewing the plan above.
 
 Files: 2 uploaded, 0 deleted
+
+>>> [CLI] secrets list-scopes -o json
+test-scope-[UNIQUE_NAME]
 
 === Deploy on direct with --auto-approve
 
@@ -38,7 +42,8 @@ Notice: migrating your bundle to direct deployment engine (https://github.com/da
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:
   recreate resources.secret_scopes.foo
 Migrated 2 resources to direct deployment engine.
 Recreated secret_scopes.foo
@@ -68,7 +73,8 @@ The following resources will be deleted:
   delete resources.secret_scopes.foo
 
 This action will result in the deletion of the following secret scopes.
-All secrets stored in them, including secrets this bundle does not manage, will be permanently lost:
+For Databricks-backed scopes, all secrets stored in them are permanently deleted.
+For Azure Key Vault-backed scopes, the secrets remain in the Key Vault:
   delete resources.secret_scopes.foo
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
