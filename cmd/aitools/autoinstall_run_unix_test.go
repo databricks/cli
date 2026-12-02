@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -137,24 +138,23 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	stdin, err := helper.StdinPipe()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stdin.Close() })
-	stderr, err := helper.StderrPipe()
-	require.NoError(t, err)
+	stderr := &helperOutput{}
+	helper.Stderr = stderr
 	require.NoError(t, helper.Start())
 
 	// The card and the line that takes the answer are two writes, and the
 	// debug logs of the config that resolves meanwhile can come between them.
-	output := waitForOutput(t, stderr, installQuestion)
+	output := stderr.waitFor(t, installQuestion)
 	// The card is styled for the helper's terminal; the question line is not.
-	require.Contains(t, ansi.Strip(output), cursorCard)
+	plain := ansi.Strip(output)
+	card := strings.Index(plain, cursorCard)
+	require.True(t, card >= 0 && card < strings.Index(plain, installQuestion), "the card is not above the question:\n%s", output)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
-	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {
-		output += waitForOutput(t, stderr, resolved)
-	}
+	stderr.waitFor(t, "finished resolving profile test to upload with")
 	require.NoError(t, helper.Process.Signal(syscall.SIGINT))
-	rest := waitForOutput(t, stderr, "logs uploaded successfully")
-	assert.Contains(t, rest, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
-	output += rest
+	output = stderr.waitFor(t, "logs uploaded successfully")
+	assert.Contains(t, output, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
 
 	waitErr := make(chan error, 1)
 	go func() { waitErr <- helper.Wait() }()
@@ -192,11 +192,11 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 			t.Setenv("TERM", "xterm")
 			helper := exec.Command(os.Args[0])
 			helper.Env = append(os.Environ(), autoInstallSignalHelperEnv+"=1")
-			stderr, err := helper.StderrPipe()
-			require.NoError(t, err)
+			stderr := &helperOutput{}
+			helper.Stderr = stderr
 			require.NoError(t, helper.Start())
 
-			output := waitForOutput(t, stderr, gateLookupStarted)
+			output := stderr.waitFor(t, gateLookupStarted)
 			require.NoError(t, helper.Process.Signal(sig))
 
 			waitErr := make(chan error, 1)
@@ -220,30 +220,39 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 	}
 }
 
-// waitForOutput reads r until it has printed want, and returns what it read.
-func waitForOutput(t *testing.T, r io.Reader, want string) string {
+// helperOutput is what a helper printed so far. It is the helper's
+// cmd.Stderr, so exec reads the helper's stderr to the end, and Wait returns
+// once all of it is here.
+type helperOutput struct {
+	mu  sync.Mutex
+	out bytes.Buffer
+}
+
+func (h *helperOutput) Write(p []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.out.Write(p)
+}
+
+func (h *helperOutput) String() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.out.String()
+}
+
+// waitFor waits until the helper has printed want, and returns all that it
+// printed so far.
+func (h *helperOutput) waitFor(t *testing.T, want string) string {
 	t.Helper()
-	found := make(chan struct{})
-	var out bytes.Buffer
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := r.Read(buf)
-			out.Write(buf[:n])
-			if bytes.Contains(out.Bytes(), []byte(want)) {
-				close(found)
-				return
-			}
-			if err != nil {
-				return
-			}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		out := h.String()
+		if strings.Contains(out, want) {
+			return out
 		}
-	}()
-	select {
-	case <-found:
-		return out.String()
-	case <-time.After(10 * time.Second):
-		t.Fatalf("the helper did not print %q", want)
-		return ""
+		if time.Now().After(deadline) {
+			t.Fatalf("the helper did not print %q; it printed:\n%s", want, out)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
