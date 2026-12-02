@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/log"
@@ -148,8 +149,7 @@ func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) e
 }
 
 // quoteWhitespaceOnlyLines double-quotes multi-line strings with whitespace-only lines or lines that
-// end in a space. yaml.v4 writes them as block scalars, where preserveBlankLines empties such lines
-// the next time the file is synced and editors strip trailing spaces.
+// end in a space. yaml.v4 writes them as block scalars, where editors strip trailing spaces.
 func quoteWhitespaceOnlyLines(node *yaml.Node) {
 	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!str" && hasWhitespaceOnlyLine(node.Value) {
 		node.Style = yaml.DoubleQuotedStyle
@@ -545,12 +545,45 @@ func clearFlowStyleNodes(node *yaml.Node) {
 
 const blankLineMarker = "# __YAMLPATCH_BLANK_LINE__"
 
+// nodeProperties matches the anchor and tag a block scalar can have before its indicator.
+const nodeProperties = `(?:[&!]\S*\s+)*`
+
 // blockScalarRe matches YAML lines that start a block scalar (| or >).
+// (.*?) — what comes before the indicator, which must not start a comment
 // [-:]  — colon (mapping value) or dash (sequence item)
 // [|>]  — literal or folded block scalar indicator
 // [-+0-9]* — optional chomp (+/-) and indent indicators
 // (?:#.*)? — optional comment
-var blockScalarRe = regexp.MustCompile(`[-:]\s+([|>])([-+0-9]*)\s*(?:#.*)?$`)
+var blockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^(.*?)[-:]\s+` + nodeProperties + `([|>])([-+0-9]*)\s*(?:#.*)?$`)
+})
+
+// itemBlockScalarRe matches a sequence item's content that is a block scalar.
+var itemBlockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + nodeProperties + `[|>]`)
+})
+
+// hasComment reports whether a comment starts in s: a # at its start or after a space or tab, outside
+// quoted strings.
+func hasComment(s string) bool {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == '"' && c == '\\', quote == '\'' && c == '\'' && i+1 < len(s) && s[i+1] == '\'':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
+			return true
+		case (c == '"' || c == '\'') && (i == 0 || strings.IndexByte(" \t[{,", s[i-1]) >= 0):
+			quote = c
+		}
+	}
+	return false
+}
 
 // preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
 func preserveBlankLines(content []byte) []byte {
@@ -559,6 +592,8 @@ func preserveBlankLines(content []byte) []byte {
 
 	inBlockScalar := false
 	blockScalarIndent := 0
+	// contentIndent is the block scalar's content indentation, -1 until known.
+	contentIndent := -1
 	literalBlock := false
 	keepsTabLines := false
 	keepsTrailingLines := false
@@ -578,25 +613,31 @@ func preserveBlankLines(content []byte) []byte {
 		// Exit block scalar when indentation decreases.
 		if inBlockScalar && indent <= blockScalarIndent {
 			inBlockScalar = false
-			// Trailing lines up to the last tab line still belong to the scalar,
-			// and keep chomping (+) keeps all of them.
+			// Trailing lines up to the last tab line or space-only line indented past the
+			// content still belong to the scalar, and keep chomping (+) keeps all of them.
 			n := 0
 			for j, blank := range pendingBlanks {
-				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") {
+				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") ||
+					contentIndent >= 0 && len(blank) > contentIndent && !strings.Contains(blank, "\t") {
 					n = j + 1
 				}
 			}
-			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines)
+			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines, contentIndent >= 0)
 			pendingBlanks = pendingBlanks[n:]
 		}
 
 		// Flush buffered blank lines: keep them inside block scalars,
 		// replace with markers otherwise.
 		if inBlockScalar {
-			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines)
+			// A space-only line before the first content line could set the indentation,
+			// so those are emptied unless an indicator sets it.
+			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines, contentIndent >= 0)
 			// Folding would change tab lines of folded scalars, and go-yaml rejects
 			// a tab before the first content line, so those are emptied.
 			keepsTabLines = literalBlock
+			if contentIndent < 0 {
+				contentIndent = indent
+			}
 		} else {
 			for range pendingBlanks {
 				result = append(result, blankLineMarker)
@@ -605,12 +646,16 @@ func preserveBlankLines(content []byte) []byte {
 		pendingBlanks = nil
 
 		if !inBlockScalar {
-			if m := blockScalarRe.FindStringSubmatch(trimmed); m != nil {
+			if m := blockScalarRe().FindStringSubmatch(trimmed); m != nil && !hasComment(m[1]) {
 				inBlockScalar = true
 				blockScalarIndent = blockScalarParentIndent(line)
-				literalBlock = m[1] == "|"
+				literalBlock = m[2] == "|"
 				keepsTabLines = false
-				keepsTrailingLines = strings.Contains(m[2], "+")
+				keepsTrailingLines = strings.Contains(m[3], "+")
+				contentIndent = -1
+				if d := strings.IndexAny(m[3], "123456789"); d >= 0 {
+					contentIndent = blockScalarIndent + int(m[3][d]-'0')
+				}
 			}
 		}
 
@@ -620,12 +665,12 @@ func preserveBlankLines(content []byte) []byte {
 	return []byte(strings.Join(result, "\n"))
 }
 
-// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Only lines ending in a
-// tab are kept as is.
-// TODO: go-yaml v4 keeps space-only lines of block scalars too, so those could be kept as well.
-func appendBlockScalarBlanks(result, blanks []string, keepTabLines bool) []string {
+// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab
+// are kept as is when keepTabLines is set, and space-only lines when keepSpaceLines is.
+func appendBlockScalarBlanks(result, blanks []string, keepTabLines, keepSpaceLines bool) []string {
 	for _, blank := range blanks {
-		if !keepTabLines || !strings.HasSuffix(blank, "\t") {
+		tabs := strings.Contains(blank, "\t")
+		if tabs && (!keepTabLines || !strings.HasSuffix(blank, "\t")) || !tabs && !keepSpaceLines {
 			blank = ""
 		}
 		result = append(result, blank)
@@ -640,7 +685,7 @@ func blockScalarParentIndent(line string) int {
 	rest := line[indent:]
 	for strings.HasPrefix(rest, "- ") {
 		item := strings.TrimLeft(rest[1:], " ")
-		if strings.HasPrefix(item, "|") || strings.HasPrefix(item, ">") {
+		if itemBlockScalarRe().MatchString(item) {
 			break
 		}
 		indent += len(rest) - len(item)

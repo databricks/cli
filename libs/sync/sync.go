@@ -33,6 +33,12 @@ type SyncOptions struct {
 	Include      []string
 	Exclude      []string
 
+	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
+	// RemotePath, whose remote copies another writer owns (the bundle's
+	// deployment state and lock when they live under the synced directory).
+	// Sync never uploads or deletes them, or anything under them.
+	ProtectedPaths []string
+
 	RemotePath string
 
 	Full bool
@@ -118,6 +124,8 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 			return nil, fmt.Errorf("unable to load sync snapshot: %w", err)
 		}
 	}
+
+	snapshot.protected = opts.ProtectedPaths
 
 	if remotePathMissing && !opts.DryRun {
 		// The remote path exists again by now, so the next run would trust the stale
@@ -236,7 +244,11 @@ func (s *Sync) FileCounts() FileCounts {
 
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
-	return s.fileList.Files(ctx)
+	files, err := s.fileList.Files(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return withoutProtected(files, s.ProtectedPaths), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {

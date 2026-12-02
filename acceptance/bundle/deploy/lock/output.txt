@@ -3,7 +3,7 @@
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Files: 3 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
@@ -42,28 +42,49 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
 
-=== the deploy uploads a local state/deploy.lock over its own lock: releasing fails because the lock is not ours
+=== a local state/deploy.lock is not synced over the lock: deploy releases its own lock; other files in state/ are synced
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
-Error: unlock called when lock is not held: deploy lock acquired by someone-else at [TIMESTAMP] +0000 UTC.
-Another deployment may be in progress. Use --force-lock to override, but this may
-conflict with the other deployment if it is still active
 
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
-{"ID":"[UUID]","AcquisitionTime":"[TIMESTAMP]","IsForced":false,"User":"someone-else"}
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/notes.txt
+notes
 
-=== the deploy deletes state/deploy.lock, its own lock, removed locally: releasing fails because the lock is gone
+=== the files directory is deleted out of band: deploy uploads all files again, still not state/deploy.lock, and releases its own lock
 
->>> [CLI] bundle deploy --force-lock
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files
+
+>>> [CLI] bundle validate
+Name: test-bundle-[UNIQUE_NAME]
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Validation OK!
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/notes.txt
+notes
+
+=== a sync snapshot from an older CLI tracks state/deploy.lock: removing state/ locally deletes notes.txt but not the lock
+
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 0 uploaded, 1 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
-Error: unlock called when lock is not held: no active lock on target dir: file does not exist: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
-
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock
 Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files/state/deploy.lock) doesn't exist.

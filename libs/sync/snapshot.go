@@ -50,6 +50,9 @@ type Snapshot struct {
 	// Path in workspace for project repo
 	RemotePath string `json:"remote_path"`
 
+	// See [SyncOptions.ProtectedPaths].
+	protected []string
+
 	*SnapshotState
 }
 
@@ -195,6 +198,13 @@ func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
 	if err != nil {
 		return diff{}, fmt.Errorf("error while computing new sync state: %w", err)
 	}
+
+	// Forgetting protected files in the current state keeps the diff from
+	// deleting their remote copies. The file list already leaves them out, but
+	// a notebook whose type cannot be read keeps its previous remote name, so
+	// the target state is filtered too, which keeps it from being uploaded.
+	currentState.forget(s.protected)
+	targetState.forget(s.protected)
 
 	// Compute diff to apply to get from current state to new target state.
 	diff := computeDiff(targetState, currentState)

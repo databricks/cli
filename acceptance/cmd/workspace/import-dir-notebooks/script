@@ -1,0 +1,48 @@
+DIR="/Users/$CURRENT_USER_NAME/import-dir-notebooks-$UNIQUE_NAME"
+
+cleanup() {
+    $CLI workspace delete --recursive "$DIR" >> LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
+
+SOURCE_NOTEBOOKS="pyNb rNb sqlNb scalaNb"
+JUPYTER_NOTEBOOKS="pythonJupyterNb rJupyterNb scalaJupyterNb sqlJupyterNotebook"
+
+# Prints each notebook's type and language, then its SOURCE export as a JSON
+# string, so the golden pins the exact bytes. An imported Jupyter notebook reports
+# language PYTHON whatever its kernel, on the cloud and on the testserver alike.
+show_all() {
+    for name in $SOURCE_NOTEBOOKS $JUPYTER_NOTEBOOKS; do
+        echo "--- $name"
+        $CLI workspace get-status "$DIR/$name" | jq -c '{object_type, language}'
+        $CLI workspace export "$DIR/$name" | jq -Rs .
+    done
+}
+
+$CLI workspace mkdirs "$DIR"
+
+title "import-dir creates a notebook for each source and Jupyter file"
+trace $CLI workspace import-dir ./testdata/v1 "$DIR"
+show_all
+
+title "import-dir without --overwrite skips every existing notebook"
+trace $CLI workspace import-dir ./testdata/v2 "$DIR"
+show_all
+
+title "import-dir --overwrite replaces every notebook"
+trace $CLI workspace import-dir ./testdata/v2 "$DIR" --overwrite
+show_all
+
+title "export-dir reads every notebook back through the workspace filer"
+# export-dir names each file by the reported language, so every Jupyter notebook
+# comes back as .py.
+$CLI workspace export-dir "$DIR" "$TEST_TMP_DIR/export" > LOG.export-dir 2>&1
+for f in $(ls "$TEST_TMP_DIR/export" | sort); do
+    echo "--- $f"
+    jq -Rs . < "$TEST_TMP_DIR/export/$f"
+done
+
+title "delete removes the test directory"
+trace $CLI workspace delete --recursive "$DIR"
+trace musterr $CLI workspace get-status "$DIR"
+trap - EXIT

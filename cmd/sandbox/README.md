@@ -46,12 +46,37 @@ These commands require workspace support for sandbox HTTP/WebSocket port
 forwarding. They do not connect to the legacy Gateway SSH endpoint or register
 keys with its registry.
 
+## Lifecycle output
+
+`sandbox create`, `sandbox status` and `sandbox list` return public Sandbox SDK
+resources with `--json` or `-o json`. List output aggregates all pages into the
+existing collection. Optional SDK data, including timestamps and metadata, is
+retained when provided by the API.
+
+Scripts using the previous JSON schema must migrate:
+
+| Previous field | SDK field |
+| --- | --- |
+| `sandboxId` | `name`, in the form `sandboxes/<id>` |
+| Display label in `name` | `display_name` |
+| String `status` | `status.state`, such as `SANDBOX_STATE_RUNNING` |
+| `idleTimeout` | `spec.compute.inactivity_timeout` |
+
+The synthetic `noAutostop` field is removed; a zero inactivity timeout disables
+auto-stop. Terminal text remains readable: create waits for Running and prints
+the short ID, and list/status keep their text layouts. SSH still accepts IDs,
+cached display labels and the saved default; `ssh-setup` is unchanged.
+
 ## Migrating from gateway key registration
 
 The legacy `databricks sandbox register`, `databricks sandbox ssh-key list`,
 and `databricks sandbox ssh-key delete` commands have been removed. SSH now uses
 workspace OAuth authentication and sandbox port forwarding; separate registration
 with the gateway key registry is no longer needed.
+
+Invoking the retired commands, including their old flags, returns an error with
+migration instructions. These hidden entrypoints perform no authentication,
+key registration, key revocation, or SSH configuration changes.
 
 Authenticate with `databricks auth login --host https://<workspace-host>`, then use
 `databricks sandbox ssh SANDBOX_ID`. For editor Remote-SSH, `ssh`, `scp`, or `sftp`,
