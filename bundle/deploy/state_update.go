@@ -20,7 +20,8 @@ import (
 
 type stateUpdate struct {
 	// keepInternalFiles keeps listing the previous state's entries under the
-	// target's .internal directory that are not on disk; see StateUpdateForSavedPlan.
+	// target's .internal directory whose local path and remote name no synced file
+	// uses and that this run's sync did not delete; see StateUpdateForSavedPlan.
 	keepInternalFiles bool
 }
 
@@ -79,22 +80,25 @@ func (s *stateUpdate) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnost
 	return nil
 }
 
-// withKeptFiles appends the kept entries whose remote name no synced file uses and
-// the sync did not delete (deleted holds remote names). Comparing remote names
-// rather than local paths keeps the list loadable: a snapshot rejects two local
-// files with the same remote name (x.py and x.ipynb notebooks).
+// withKeptFiles appends the kept entries whose local path and remote name no synced
+// file uses and that the sync did not delete (deleted holds remote names). A sync
+// snapshot rejects two entries with the same local path (a notebook that lost its
+// header) or the same remote name (x.py and x.ipynb notebooks), so the state must not
+// list them either.
 func withKeptFiles(synced, kept Filelist, deleted []string) Filelist {
-	taken := make(map[string]bool, len(synced)+len(deleted))
+	localTaken := make(map[string]bool, len(synced))
+	remoteTaken := make(map[string]bool, len(synced)+len(deleted))
 	for _, f := range synced {
-		taken[f.remoteName()] = true
+		localTaken[filepath.ToSlash(f.LocalPath)] = true
+		remoteTaken[f.remoteName()] = true
 	}
 	for _, name := range deleted {
-		taken[name] = true
+		remoteTaken[name] = true
 	}
 	for _, f := range kept {
 		// States written by CLI versions <= v0.220.0 on Windows use backslashes.
 		f.LocalPath = filepath.ToSlash(f.LocalPath)
-		if !taken[f.remoteName()] {
+		if !localTaken[f.LocalPath] && !remoteTaken[f.remoteName()] {
 			synced = append(synced, f)
 		}
 	}
