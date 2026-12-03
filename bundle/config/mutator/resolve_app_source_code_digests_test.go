@@ -97,14 +97,39 @@ func TestResolveAppSourceCodeDigestsFollowsSourceContent(t *testing.T) {
 		files   map[string]string
 		changed bool
 	}{
-		{name: "file content changed", files: map[string]string{"app/app.py": "print(2)"}, changed: true},
-		{name: "file added", files: map[string]string{"app/util.py": "x = 1"}, changed: true},
-		// An empty content removes the file.
-		{name: "file renamed", files: map[string]string{"app/app.py": "", "app/main.py": "print(1)"}, changed: true},
-		{name: "file outside source_code_path changed", files: map[string]string{"other/notes.txt": "more notes"}},
-		{name: "file matching sync.exclude changed", files: map[string]string{"app/data/seed.csv": "c,d"}},
-		{name: "git-ignored file added", files: map[string]string{".gitignore": "*.log\n", "app/debug.log": "x"}},
-		{name: "git-ignored file matching sync.include added", files: map[string]string{".gitignore": "build/\n", "app/build/out.js": "x"}, changed: true},
+		{
+			name:    "file content changed",
+			files:   map[string]string{"app/app.py": "print(2)"},
+			changed: true,
+		},
+		{
+			name:    "file added",
+			files:   map[string]string{"app/util.py": "x = 1"},
+			changed: true,
+		},
+		{
+			name: "file renamed",
+			// An empty content removes the file.
+			files:   map[string]string{"app/app.py": "", "app/main.py": "print(1)"},
+			changed: true,
+		},
+		{
+			name:  "file outside source_code_path changed",
+			files: map[string]string{"other/notes.txt": "more notes"},
+		},
+		{
+			name:  "file matching sync.exclude changed",
+			files: map[string]string{"app/data/seed.csv": "c,d"},
+		},
+		{
+			name:  "git-ignored file added",
+			files: map[string]string{".gitignore": "*.log\n", "app/debug.log": "x"},
+		},
+		{
+			name:    "git-ignored file matching sync.include added",
+			files:   map[string]string{".gitignore": "build/\n", "app/build/out.js": "x"},
+			changed: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
