@@ -188,7 +188,7 @@ linters:
             - "**/integration/**"
             - "**/internal/testcli/**"
             - "**/internal/testutil/**"
-            - "**/libs/testdiff/**"
+            - "**/internal/testdiff/**"
             - "**/libs/python/pythontest/**"
         - name: error-return
         - name: errorf

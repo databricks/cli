@@ -34,7 +34,7 @@ func TestLabelerTestOnlyDirsNotInBinary(t *testing.T) {
 	globs := match["any-glob-to-all-files"]
 	require.Len(t, globs, 1)
 
-	// Directory entries look like "libs/testserver/**". Entries such as
+	// Directory entries look like "internal/testserver/**". Entries such as
 	// "**/*_test.go" match by file name and are skipped.
 	var dirs []string
 	for alt := range strings.SplitSeq(strings.Trim(globs[0], "{}"), ",") {

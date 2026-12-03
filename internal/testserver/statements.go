@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/databricks/cli/libs/testserver/testsql"
+	"github.com/databricks/cli/internal/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
 

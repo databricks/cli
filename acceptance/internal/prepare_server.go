@@ -20,11 +20,11 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/databricks/cli/internal/testproxy"
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/iamutil"
-	"github.com/databricks/cli/libs/testproxy"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/iam"

@@ -15,8 +15,8 @@ import (
 
 	"dario.cat/mergo"
 	"github.com/BurntSushi/toml"
-	"github.com/databricks/cli/libs/testdiff"
-	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/internal/testdiff"
+	"github.com/databricks/cli/internal/testserver"
 	ignore "github.com/sabhiram/go-gitignore"
 	"github.com/stretchr/testify/require"
 )
@@ -37,7 +37,7 @@ type TestConfig struct {
 	// If absent, default to true.
 	GOOS map[string]bool
 
-	// Every test runs locally against the fake server in libs/testserver. None of the
+	// Every test runs locally against the fake server in internal/testserver. None of the
 	// three cloud fields that follow can prevent that: they are only consulted when
 	// CLOUD_ENV is set (an additional run against a real workspace) and can only
 	// subtract from that run. What skips a test locally is a different set entirely:
@@ -82,7 +82,7 @@ type TestConfig struct {
 	// out.requests.txt
 	RecordRequests *bool
 
-	// If true, local runs route the CLI through the recording proxy (libs/testproxy)
+	// If true, local runs route the CLI through the recording proxy (internal/testproxy)
 	// instead of straight to the testserver, matching the cloud topology.
 	Proxy *bool
 

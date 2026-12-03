@@ -29,7 +29,7 @@ type HandlerFunc func(req Request) any
 //
 //   - ServeMux panics on duplicate pattern registration. Router silently
 //     drops the later registration — first wins. Two callers rely on this:
-//     AddDefaultHandlers (libs/testserver/handlers.go) installs fallback
+//     AddDefaultHandlers (internal/testserver/handlers.go) installs fallback
 //     handlers that any test stub for the same pattern can override, and
 //     startLocalServer (acceptance/internal/prepare_server.go) iterates
 //     test.toml stubs in reverse so leaf-directory configs register first

@@ -217,7 +217,7 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      it is dead at this commit. For a change to a shared helper under
      `acceptance/bin`, check that some golden shows each new option doing
      something.
-   - The fake server in `libs/testserver` only returns what its handlers were
+   - The fake server in `internal/testserver` only returns what its handlers were
      taught, so a test that records the request, or a handler that echoes a
      field back, shows what the CLI sends, not what the API accepts. When the
      change sends a new field, a new value format (paths, identifiers,

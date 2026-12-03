@@ -39,8 +39,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/internal/testdiff"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/testdiff"
 	"github.com/stretchr/testify/require"
 )
 

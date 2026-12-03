@@ -93,7 +93,7 @@ func (s *FakeWorkspace) GenieSpaceCreate(req Request) Response {
 		ParentPath:      createReq.ParentPath,
 		WarehouseId:     createReq.WarehouseId,
 		SerializedSpace: canonicalizeGenieSerializedSpace(createReq.SerializedSpace),
-		// Mirror libs/testserver/dashboards.go: initialize etag to a numeric
+		// Mirror internal/testserver/dashboards.go: initialize etag to a numeric
 		// string so each subsequent update can bump it monotonically.
 		Etag: "1",
 	}

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/internal/testserver"
 )
 
 // StartRejectingProxy starts an HTTP proxy server bound to a loopback port and

@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/databricks/cli/internal/fakefs"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/fakefs"
 	"github.com/stretchr/testify/assert"
 )
 

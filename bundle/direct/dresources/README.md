@@ -128,7 +128,7 @@ Use `OverrideChangeDesc` only as a last resort when the `<resource_type>.yml` se
 
 ## Testing
 
- - Make sure to implement CRUD for testserver in libs/testserver
+ - Make sure to implement CRUD for testserver in internal/testserver
  - Test first with go test ./bundle/direct/dresources
    - You might need to add test fixture in all\_test.go
  - Implement acceptance tests in acceptance/bundle/resources/<resource>/<subtest>

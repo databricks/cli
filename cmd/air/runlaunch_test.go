@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/cli/libs/filer"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
