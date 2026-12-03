@@ -28,6 +28,10 @@ var noticeExclude = map[string]bool{
 	"github.com/databricks/sdk-go/auth":       true,
 	"github.com/databricks/sdk-go/files":      true,
 	"github.com/databricks/sdk-go/options":    true,
+
+	// sdk-go modules that only tests import.
+	"github.com/databricks/sdk-go/clusterpolicies": true,
+	"github.com/databricks/sdk-go/postgres":        true,
 }
 
 // Expected order of license sections in the NOTICE file.
