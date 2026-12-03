@@ -6,7 +6,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"sync"
+
+	"github.com/databricks/cli/libs/patchwheel"
 )
 
 // IsLocalPath returns true if the specified path indicates that
@@ -77,11 +78,28 @@ func IsLibraryLocal(dep string) bool {
 		return false
 	}
 
-	if mavenCoordinateRegex().MatchString(dep) {
-		return false
+	return IsLocalPath(dep) && looksLikePath(dep)
+}
+
+var libraryFileExtensions = []string{".whl", ".jar", ".egg", ".txt", ".zip", ".tar.gz", ".tgz"}
+
+// looksLikePath tells a file from a requirement the way pip does: a name without a
+// path separator is a file only with a library file extension, so a Maven coordinate
+// such as com.databricks:spark-xml_2.12:0.17.0 or a dotted package name is not one.
+func looksLikePath(dep string) bool {
+	dep = strings.Trim(dep, `"'`)
+	if strings.ContainsAny(dep, `/\`) {
+		return true
 	}
 
-	return IsLocalPath(dep)
+	name, _ := patchwheel.SplitWheelExtras(dep)
+	name = strings.ToLower(name)
+	for _, ext := range libraryFileExtensions {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 var PipFlagsWithLocalPaths = []string{
@@ -130,12 +148,6 @@ func isPackage(name string) bool {
 
 	return isUrlBasedLookup(name)
 }
-
-// mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
-// e.g. com.databricks:spark-xml_2.12:0.17.0 or a version range such as org.example:lib:[1.0,2.0).
-var mavenCoordinateRegex = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+\[\](),]+){1,3}$`)
-})
 
 func isUrlBasedLookup(name string) bool {
 	parts := strings.Split(name, " @ ")
