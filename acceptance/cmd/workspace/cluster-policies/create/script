@@ -25,5 +25,5 @@ title "a library that sets two members of its oneof"
 # each SDK printed and sent.
 trace $CLI cluster-policies create --json '{"name": "oneof", "libraries": [{"jar": "dbfs:/a.jar", "whl": "dbfs:/a.whl"}]}' &> out.oneof.$DATABRICKS_CLI_GO_SDK.txt || true
 # Both SDKs send this one, so each records a request to print after the case above.
-trace $CLI cluster-policies create --name after-oneof &>> out.oneof.$DATABRICKS_CLI_GO_SDK.txt
+trace $CLI cluster-policies create --name after-oneof >> out.oneof.$DATABRICKS_CLI_GO_SDK.txt 2>&1
 print_requests.py //policies >> out.oneof.$DATABRICKS_CLI_GO_SDK.txt
