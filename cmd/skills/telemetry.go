@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 
@@ -14,6 +15,11 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 )
+
+// telemetryAuthBudget is how long, counted from the start of the run, an exit waits for the upload's auth. Typical auth
+// resolves in a few milliseconds, so a longer wait only delays the agent's call. An unfinished resolution drops the
+// event.
+const telemetryAuthBudget = 500 * time.Millisecond
 
 // recordRuns logs one SkillsCommandEvent per run of each command in the group, and resolves the upload's auth in the
 // background, as aitools does. It is best effort: it never fails, prompts or changes output or exit codes.
@@ -37,6 +43,7 @@ func recordRuns(group *cobra.Command) {
 		}
 		// Wrapped last, so its wrapper runs outside ours and sees WaitAtExit after the run.
 		auth = root.WithTelemetryAuth(c)
+		auth.Budget = telemetryAuthBudget
 	}
 }
 

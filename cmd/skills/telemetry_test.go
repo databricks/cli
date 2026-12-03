@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io/fs"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/env"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
@@ -110,4 +112,38 @@ func TestRecordRunsDisabledLogsNothing(t *testing.T) {
 	ctx := env.Set(telemetry.WithNewLogger(t.Context()), "DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	assert.NoError(t, group.ExecuteContext(ctx))
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
+}
+
+// A run whose source resolved waits for a stuck auth resolution only up to telemetryAuthBudget, not the shared budget.
+func TestSkillsRunWaitsAtMostTelemetryAuthBudget(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	origResolver, origBudget := root.TelemetryAuthResolver, root.TelemetryAuthBudget
+	t.Cleanup(func() { root.TelemetryAuthResolver, root.TelemetryAuthBudget = origResolver, origBudget })
+	root.TelemetryAuthBudget = time.Minute
+	root.TelemetryAuthResolver = func(*cobra.Command, []string) error {
+		<-release
+		return nil
+	}
+
+	group := &cobra.Command{Use: "skills"}
+	group.AddCommand(&cobra.Command{
+		Use: "list",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := libskills.Resolve(cmd.Context())
+			return err
+		},
+	})
+	recordRuns(group)
+	cmd := group.Commands()[0]
+	cmd.Flags().String("profile", "", "")
+	ctx := env.Set(telemetry.WithNewLogger(t.Context()), "DATABRICKS_CLI_DISABLE_TELEMETRY", "")
+	cmd.SetContext(env.Set(ctx, "DATABRICKS_SKILLS_DIR", "../../libs/skills/testdata/release"))
+
+	require.NoError(t, cmd.PreRunE(cmd, nil))
+	start := time.Now()
+	require.NoError(t, cmd.RunE(cmd, nil))
+	elapsed := time.Since(start)
+	assert.GreaterOrEqual(t, elapsed, telemetryAuthBudget-100*time.Millisecond)
+	assert.Less(t, elapsed, 10*time.Second)
 }
