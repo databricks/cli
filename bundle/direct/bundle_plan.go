@@ -2073,7 +2073,7 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		})
 
 		// Store an unredacted copy in the cache so Apply can deploy with the
-		// actual values. newStateConfig is serialised into the plan and redacted there.
+		// actual values. newStateConfig is serialized into the plan and redacted there.
 		stateType := adapter.StateType()
 		cacheCopyPtr := reflect.New(stateType.Elem())
 		cacheCopyPtr.Elem().Set(reflect.ValueOf(newStateConfig).Elem())

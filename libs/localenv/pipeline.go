@@ -132,7 +132,7 @@ func (p *Pipeline) Run(ctx context.Context) (*Result, error) {
 	defer func() { p.res.DurationMs = time.Since(start).Milliseconds() }()
 
 	if err := p.run(ctx); err != nil {
-		// A cancelled context means the user or parent interrupted us (SIGINT/
+		// A canceled context means the user or parent interrupted us (SIGINT/
 		// SIGTERM). The phase that was running reports its own failure (e.g. uv
 		// sync exiting on the signal surfaces as E_PROVISION with "signal:
 		// terminated"), which misleads a --json consumer into thinking something

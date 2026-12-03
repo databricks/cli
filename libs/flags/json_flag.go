@@ -164,6 +164,12 @@ func (j *JsonFlag) Type() string {
 	return "JSON"
 }
 
+// Source is the name that diagnostics give the value's location: "(inline)",
+// "(stdin)" or the file path.
+func (j *JsonFlag) Source() string {
+	return j.source
+}
+
 // Raw returns the raw JSON bytes the flag was set to (or nil when the flag
 // was not provided, or "@-" failed to read stdin: Validate and Unmarshal
 // report that error). Exposed so command overrides can do shape-level

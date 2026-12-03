@@ -66,7 +66,7 @@ func UploadTunnelReleases(ctx context.Context, client *databricks.WorkspaceClien
 // fails, from the CLI's wheel on PyPI: networks that block GitHub often allow PyPI or point pip
 // at a mirror of it. Once GitHub fails, the provider goes straight to PyPI for the remaining
 // architectures. Development versions are not published to PyPI, so their GitHub error is
-// returned as it is, as is the error of a cancelled command.
+// returned as it is, as is the error of a canceled command.
 func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
 	var githubErr error
 	return func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {

@@ -73,16 +73,16 @@ func TestServeParsesArgvThatAddWrites(t *testing.T) {
 }
 
 func TestRefreshGuardPassesThroughWhileTokensRefresh(t *testing.T) {
-	cancelled := false
+	canceled := false
 	g := &refreshGuard{
 		authenticate: func(*http.Request) error { return nil },
 		profile:      testProfile,
-		cancel:       func() { cancelled = true },
+		cancel:       func() { canceled = true },
 	}
 
 	require.NoError(t, g.authenticateRequest(&http.Request{Header: http.Header{}}))
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 }
 
 func TestRefreshGuardStopsProxyOnFirstFailure(t *testing.T) {
@@ -183,7 +183,7 @@ func TestRefreshGuardAuthErrorNamesPinnedConfigFile(t *testing.T) {
 // request with the "try again" message and no login command. The proxy keeps running, and the next request asks for a
 // token again.
 func TestRefreshGuardTransientFailureFailsOnlyThatRequest(t *testing.T) {
-	cancelled := false
+	canceled := false
 	asked := 0
 	transient := errors.New("dial tcp: i/o timeout")
 	g := &refreshGuard{
@@ -195,7 +195,7 @@ func TestRefreshGuardTransientFailureFailsOnlyThatRequest(t *testing.T) {
 			return nil
 		},
 		profile: "logfood",
-		cancel:  func() { cancelled = true },
+		cancel:  func() { canceled = true },
 	}
 
 	err := g.authenticateRequest(&http.Request{Header: http.Header{}})
@@ -206,7 +206,7 @@ func TestRefreshGuardTransientFailureFailsOnlyThatRequest(t *testing.T) {
 	assert.NotContains(t, err.Error(), "auth login", "a login does not fix a transient failure")
 	assert.NotContains(t, err.Error(), "restart")
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 	assert.NoError(t, g.authenticateRequest(&http.Request{Header: http.Header{}}))
 	assert.Equal(t, 2, asked)
 }
@@ -563,14 +563,14 @@ func TestServeTransportKeepsHTTP2WhenSkippingVerification(t *testing.T) {
 	assert.Equal(t, 2, resp.ProtoMajor)
 }
 
-// TestRefreshGuardIgnoresRequestThatEnded checks that a request whose own context ended (the client cancelled it, or
+// TestRefreshGuardIgnoresRequestThatEnded checks that a request whose own context ended (the client canceled it, or
 // shutdown began) fails that request only: the token was not shown to be unusable.
 func TestRefreshGuardIgnoresRequestThatEnded(t *testing.T) {
-	cancelled := false
+	canceled := false
 	g := &refreshGuard{
 		authenticate: func(r *http.Request) error { return r.Context().Err() },
 		profile:      testProfile,
-		cancel:       func() { cancelled = true },
+		cancel:       func() { canceled = true },
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -579,17 +579,17 @@ func TestRefreshGuardIgnoresRequestThatEnded(t *testing.T) {
 
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 }
 
 // TestRefreshGuardIgnoresSessionDelete checks that the session DELETE at shutdown is best effort. Its auth failure is
 // logged by the bridge, and a normal shutdown exits 0.
 func TestRefreshGuardIgnoresSessionDelete(t *testing.T) {
-	cancelled := false
+	canceled := false
 	g := &refreshGuard{
 		authenticate: func(*http.Request) error { return refreshRejected },
 		profile:      testProfile,
-		cancel:       func() { cancelled = true },
+		cancel:       func() { canceled = true },
 	}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, "https://workspace.test/mcp", nil)
 	require.NoError(t, err)
@@ -597,7 +597,7 @@ func TestRefreshGuardIgnoresSessionDelete(t *testing.T) {
 	require.Error(t, g.authenticateRequest(req))
 
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 }
 
 // TestServeAgentKeepsOnlyKnownAgents checks that an unknown agent is left out of the User-Agent and reported once on
@@ -1300,7 +1300,7 @@ func TestServeSignalHelper(t *testing.T) {
 	defer cancel()
 	fmt.Println("ready")
 	<-ctx.Done()
-	fmt.Println("cancelled")
+	fmt.Println("canceled")
 	time.Sleep(time.Minute)
 }
 
@@ -1330,7 +1330,7 @@ func TestServeSecondSignalEndsProcess(t *testing.T) {
 	}()
 	waitForChildLine(t, lines, "ready")
 	require.NoError(t, cmd.Process.Signal(os.Interrupt))
-	waitForChildLine(t, lines, "cancelled")
+	waitForChildLine(t, lines, "canceled")
 	require.NoError(t, cmd.Process.Signal(os.Interrupt))
 
 	exited := make(chan error, 1)
@@ -1959,10 +1959,10 @@ func TestServeSignInProgressNamesThePage(t *testing.T) {
 	}
 }
 
-// TestServeSignInPageIsNotCancelledWithTheRequest checks that the page of a sign-in whose request is cancelled is opened with
+// TestServeSignInPageIsNotCanceledWithTheRequest checks that the page of a sign-in whose request is canceled is opened with
 // a context that the cancellation does not reach. A browser command the request's context started would be killed with the
 // request, and the page the user is on with it.
-func TestServeSignInPageIsNotCancelledWithTheRequest(t *testing.T) {
+func TestServeSignInPageIsNotCanceledWithTheRequest(t *testing.T) {
 	prevPoll, prevWait := signInPollInterval, signInWaitTimeout
 	t.Cleanup(func() { signInPollInterval, signInWaitTimeout = prevPoll, prevWait })
 	signInPollInterval, signInWaitTimeout = time.Millisecond, 10*time.Second
@@ -1978,7 +1978,7 @@ func TestServeSignInPageIsNotCancelledWithTheRequest(t *testing.T) {
 		return nil
 	}
 
-	// The credential is never signed in, so the sign-in waits until its request is cancelled.
+	// The credential is never signed in, so the sign-in waits until its request is canceled.
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
 		rw.WriteHeader(http.StatusNotFound)

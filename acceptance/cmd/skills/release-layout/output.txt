@@ -1,0 +1,22 @@
+
+=== The latest release is looked up and its catalog is served with no provenance line
+
+>>> [CLI] skills list
+version lookups: 1
+
+=== The catalog is stored in the release folder, keyed by the release version
+release folders: 1
+
+=== A file is read at the release of the catalog and stored next to it
+
+>>> [CLI] skills read guide-skill
+cached files: 1
+
+=== A file that is not stored yet is read with the manifest fetched once for the command
+
+>>> [CLI] skills read-file guide-skill references/guide.md
+manifest requests: 1
+
+=== With the server down, the stored file is read from the cache
+
+>>> [CLI] skills read guide-skill

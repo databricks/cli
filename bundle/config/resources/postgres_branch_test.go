@@ -14,7 +14,7 @@ import (
 // NoExpiry is omitempty, so its zero value is emitted only because the embedded
 // BranchSpec.ForceSendFields names it, and the SDK marshaler is what honors
 // ForceSendFields. With a pointer-receiver MarshalJSON, only *T satisfies
-// json.Marshaler, so marshalling a value falls back to the promoted
+// json.Marshaler, so marshaling a value falls back to the promoted
 // BranchSpec.MarshalJSON, which drops the config's own fields.
 func TestPostgresBranchConfigMarshalHonorsForceSendFields(t *testing.T) {
 	c := PostgresBranchConfig{
