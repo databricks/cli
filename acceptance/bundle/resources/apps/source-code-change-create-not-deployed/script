@@ -14,7 +14,7 @@ print_digest() {
 title "The first app deployment fails"
 # appdeploy.Deploy sends the deployment again after a failure, so both attempts fail.
 fault.py "POST /api/2.0/apps/*/deployments" 400 0 2
-errcode trace $CLI bundle deploy
+musterr trace $CLI bundle deploy
 trace print_app_requests
 
 title "The app is in the state, without the digest of the source that was not deployed"
