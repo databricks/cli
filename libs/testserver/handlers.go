@@ -1603,6 +1603,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ExperimentDelete(req)
 	})
 
+	server.Handle("POST", "/api/2.0/mlflow/experiments/set-experiment-tag", func(req Request) any {
+		return req.Workspace.ExperimentSetTag(req)
+	})
+
 	// Model registry models.
 	server.Handle("POST", "/api/2.0/mlflow/registered-models/create", func(req Request) any {
 		return req.Workspace.ModelRegistryCreateModel(req)
@@ -1618,6 +1622,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.0/mlflow/registered-models/delete", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.ModelRegistryModels, req.URL.Query().Get("name"))
+	})
+
+	server.Handle("POST", "/api/2.0/mlflow/registered-models/set-tag", func(req Request) any {
+		return req.Workspace.ModelRegistrySetModelTag(req)
+	})
+
+	server.Handle("DELETE", "/api/2.0/mlflow/registered-models/delete-tag", func(req Request) any {
+		return req.Workspace.ModelRegistryDeleteModelTag(req)
 	})
 
 	// Serving Endpoints:
