@@ -480,6 +480,11 @@ tasks:
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml
+      # internal/sdkgoparity reads both specs and checks its two files against them.
+      - .codegen/cli.json
+      - .codegen/climod/.codegen/cli.json
+      - internal/sdkgoparity/known_differences.json
+      - internal/sdkgoparity/REPORT.md
     generates:
       - test-output-unit-root.json
     cmds:
