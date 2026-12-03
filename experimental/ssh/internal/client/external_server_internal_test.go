@@ -132,13 +132,13 @@ func TestValidateExternalServer(t *testing.T) {
 		},
 		{
 			name:    "no name",
-			modify:  func(o *ClientOptions) { o.ConnectionName = ""; o.ProxyMode = true },
+			modify:  func(o *ClientOptions) { o.ConnectionName = "" },
 			wantErr: "an externally started SSH server needs --name",
 		},
 		{
 			name:    "no timeout",
 			modify:  func(o *ClientOptions) { o.ExternalServerTimeout = 0 },
-			wantErr: "needs a positive wait timeout",
+			wantErr: "needs a positive ExternalServerTimeout",
 		},
 		{
 			name:    "accelerator",
