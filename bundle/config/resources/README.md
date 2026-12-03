@@ -52,11 +52,11 @@ This is the list of files a new resource type needs, in the order you would writ
 
 Optional acceptance tests that no coverage test requires: grants (`acceptance/bundle/resources/grants/<key>/`) and implicit dependencies (`acceptance/bundle/resource_deps/`). Helpers for the type's acceptance tests (`acceptance/bin/`, `script.prepare`) are needed only by the tests that call them.
 
-### Behaviour that needs the whole bundle
+### Behavior that needs the whole bundle
 
-A type that needs more than its declarations adds one file per behaviour in the package that runs it, named `<key>.go` or `<key>_<aspect>.go`, and registers it from `init()`. Nothing checks that a type registers these; the tests of the behaviour do.
+A type that needs more than its declarations adds one file per behavior in the package that runs it, named `<key>.go` or `<key>_<aspect>.go`, and registers it from `init()`. Nothing checks that a type registers these; the tests of the behavior do.
 
-| Behaviour | File | Registration |
+| Behavior | File | Registration |
 |---|---|---|
 | Mutator or validator at a point of the pipeline | `bundle/config/mutator/resourcemutator/<key>_<aspect>.go`, `bundle/config/validate/<key>_<aspect>.go` | `stages.Register(stage, "<key>", ...)`; the stages are documented in `bundle/config/stages/stages.go` |
 | `bundle run` | `bundle/run/<key>.go` | `registerRunner` |

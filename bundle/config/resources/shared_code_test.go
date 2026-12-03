@@ -384,7 +384,7 @@ func isResourcesValue(expr ast.Expr, locals map[string]bool) bool {
 }
 
 // resourcesLocals returns the names of the variables that decl assigns, with := or =, a
-// value that isResourcesValue recognises or a pointer to one. Assignments are matched by
+// value that isResourcesValue recognizes or a pointer to one. Assignments are matched by
 // name in source order, without resolving scopes.
 func resourcesLocals(decl ast.Decl) map[string]bool {
 	locals := map[string]bool{}
