@@ -69,6 +69,9 @@ func TestComputeIdToClusterIdInUnselectedTarget(t *testing.T) {
 	}
 
 	diags := bundle.Apply(t.Context(), b, mutator.ComputeIdToClusterId())
+	assert.Equal(t, "compute-id-dev", b.Config.Targets["dev"].ClusterId)
+	assert.Equal(t, []string{"dev"}, b.ComputeIdWrittenIn)
+
 	diags = diags.Extend(bundle.Apply(t.Context(), b, mutator.SelectTarget("other")))
 	assert.Empty(t, diags)
 	assert.Empty(t, b.Config.Bundle.ClusterId)

@@ -32,3 +32,20 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
 
 Found 2 warnings
+
+=== target with compute_id that fails to merge
+
+>>> musterr [CLI] bundle validate -t undefined_var
+Warning: compute_id is deprecated, please use cluster_id instead
+  at bundle.compute_id
+  in databricks.yml:3:15
+
+Warning: compute_id is deprecated, please use cluster_id instead
+  at targets.undefined_var.compute_id
+  in databricks.yml:11:17
+
+Error: failed to perform target override for target=undefined_var: variable foo is not defined but is assigned a value
+
+Name: test-bundle
+
+Found 1 error and 2 warnings
