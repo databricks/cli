@@ -303,6 +303,21 @@ next: value
 			expected: "a: first\r\r  last\nb: one\u0085\u0085  two\nc: x\u2028\n\n  y\nd: |\n  one\n\n  two\n\n  three\ne: f\n",
 		},
 		{
+			name:     "lone line breaks between entries",
+			input:    "a: 1\rb: 2\u0085c: \"one\n\n  two\"\nd: |\n  one\n\n  two\n\ne: f\n",
+			expected: "a: 1\rb: 2\u0085c: \"one\n\n  two\"\nd: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\ne: f\n",
+		},
+		{
+			name:     "properties and comments before lone line breaks",
+			input:    "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y   'one\n\n  two'\nd: |\n  one\n\n  two\n\ne: f\n",
+			expected: "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y   'one\n\n  two'\nd: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\ne: f\n",
+		},
+		{
+			name:     "quoted scalar right after a key on the first line after a byte order mark",
+			input:    "\xef\xbb\xbf{\"a\":\"one\n\n  two\"}\n",
+			expected: "\xef\xbb\xbf{\"a\":\"one\n\n  two\"}\n",
+		},
+		{
 			name:     "plain scalar with CRLF line endings before a block scalar",
 			input:    "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
 			expected: "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",

@@ -731,7 +731,11 @@ func flowScalarLines(lines []string) (map[int]bool, error) {
 		}
 		r := []rune(line)
 		from := 0
-		for j := 0; j <= len(r); j++ {
+		// go-yaml skips a byte order mark at the start of the file.
+		if i == 0 && len(r) > 0 && r[0] == 0xFEFF {
+			from = 1
+		}
+		for j := from; j <= len(r); j++ {
 			if j < len(r) && r[j] != 0x85 && r[j] != 0x2028 && r[j] != 0x2029 && (r[j] != '\r' || j+1 == len(r)) {
 				continue
 			}
@@ -778,14 +782,16 @@ func scalarStart(lines []string, line, col int) (int, int, error) {
 		r := []rune(lines[i])
 		for col < len(r) {
 			switch r[col] {
-			case ' ', '\t':
+			case ' ', '\t', '\r', 0x85, 0x2028, 0x2029:
 				col++
 			case '&', '!':
-				for col < len(r) && r[col] != ' ' && r[col] != '\t' {
+				for col < len(r) && !strings.ContainsRune(" \t\r\u0085  ", r[col]) {
 					col++
 				}
 			case '#':
-				col = len(r)
+				for col < len(r) && !strings.ContainsRune("\r\u0085  ", r[col]) {
+					col++
+				}
 			default:
 				return i, col, nil
 			}
