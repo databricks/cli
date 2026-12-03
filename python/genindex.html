@@ -1019,6 +1019,10 @@
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.ProtobufTransformerOptions.as_dict">(ProtobufTransformerOptions method)</a>
 </li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonOperatorTask.as_dict">(PythonOperatorTask method)</a>
+</li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonOperatorTaskParameter.as_dict">(PythonOperatorTaskParameter method)</a>
+</li>
         <li><a href="databricks.bundles.cluster_policies.html#databricks.bundles.cluster_policies.PythonPyPiLibrary.as_dict">(PythonPyPiLibrary method)</a>, <a href="databricks.bundles.clusters.html#databricks.bundles.clusters.PythonPyPiLibrary.as_dict">[1]</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonPyPiLibrary.as_dict">[2]</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonWheelTask.as_dict">(PythonWheelTask method)</a>
@@ -1888,6 +1892,8 @@
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.ConditionTaskOp">ConditionTaskOp (class in databricks.bundles.jobs)</a>
 </li>
+      <li><a href="databricks.bundles.clusters.html#databricks.bundles.clusters.GcpAttributes.confidential_compute_type">confidential_compute_type (GcpAttributes attribute)</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.GcpAttributes.confidential_compute_type">[1]</a>, <a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.GcpAttributes.confidential_compute_type">[2]</a>
+</li>
       <li><a href="databricks.bundles.clusters.html#databricks.bundles.clusters.ConfidentialComputeType.CONFIDENTIAL_COMPUTE_TYPE_NONE">CONFIDENTIAL_COMPUTE_TYPE_NONE (ConfidentialComputeType attribute)</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.ConfidentialComputeType.CONFIDENTIAL_COMPUTE_TYPE_NONE">[1]</a>, <a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.ConfidentialComputeType.CONFIDENTIAL_COMPUTE_TYPE_NONE">[2]</a>
 </li>
       <li><a href="databricks.bundles.clusters.html#databricks.bundles.clusters.ConfidentialComputeType">ConfidentialComputeType (class in databricks.bundles.clusters)</a>
@@ -2539,10 +2545,10 @@
 </li>
       <li><a href="databricks.bundles.features.html#databricks.bundles.features.DataSource.delta_table_source">delta_table_source (DataSource attribute)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.vector_search_indexes.html#databricks.bundles.vector_search_indexes.DeltaSyncVectorIndexSpecRequest">DeltaSyncVectorIndexSpecRequest (class in databricks.bundles.vector_search_indexes)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="databricks.bundles.features.html#databricks.bundles.features.DeltaTableSource">DeltaTableSource (class in databricks.bundles.features)</a>
 
       <ul>
@@ -2781,8 +2787,12 @@
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.disable_auto_optimization">disable_auto_optimization (Task attribute)</a>
 </li>
-      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.disabled">disabled (Task attribute)</a>
+      <li><a href="databricks.bundles.model_provider_services.html#databricks.bundles.model_provider_services.InferenceTableConfig.disabled">disabled (InferenceTableConfig attribute)</a>, <a href="databricks.bundles.model_services.html#databricks.bundles.model_services.InferenceTableConfig.disabled">[1]</a>
+
+      <ul>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.disabled">(Task attribute)</a>
 </li>
+      </ul></li>
       <li><a href="databricks.bundles.instance_pools.html#databricks.bundles.instance_pools.DiskSpec.disk_count">disk_count (DiskSpec attribute)</a>
 </li>
       <li><a href="databricks.bundles.instance_pools.html#databricks.bundles.instance_pools.DiskSpec.disk_iops">disk_iops (DiskSpec attribute)</a>
@@ -3816,6 +3826,10 @@
 </li>
         <li><a href="databricks.bundles.pipelines.html#databricks.bundles.pipelines.ProtobufTransformerOptions.from_dict">(ProtobufTransformerOptions class method)</a>
 </li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonOperatorTask.from_dict">(PythonOperatorTask class method)</a>
+</li>
+        <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonOperatorTaskParameter.from_dict">(PythonOperatorTaskParameter class method)</a>
+</li>
         <li><a href="databricks.bundles.cluster_policies.html#databricks.bundles.cluster_policies.PythonPyPiLibrary.from_dict">(PythonPyPiLibrary class method)</a>, <a href="databricks.bundles.clusters.html#databricks.bundles.clusters.PythonPyPiLibrary.from_dict">[1]</a>, <a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonPyPiLibrary.from_dict">[2]</a>
 </li>
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonWheelTask.from_dict">(PythonWheelTask class method)</a>
@@ -4175,6 +4189,8 @@
         <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.HardwareAcceleratorType.GPU_1X_H100">(HardwareAcceleratorType attribute)</a>
 </li>
       </ul></li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.ComputeSpecAcceleratorType.GPU_1X_RTX6000">GPU_1X_RTX6000 (ComputeSpecAcceleratorType attribute)</a>
+</li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.ComputeSpecAcceleratorType.GPU_8X_B300">GPU_8X_B300 (ComputeSpecAcceleratorType attribute)</a>
 
       <ul>
@@ -5718,6 +5734,8 @@
 </li>
       <li><a href="databricks.bundles.model_serving_endpoints.html#databricks.bundles.model_serving_endpoints.EmailNotifications.on_update_success">on_update_success (EmailNotifications attribute)</a>
 </li>
+      <li><a href="databricks.bundles.job_runs.html#databricks.bundles.job_runs.JobRunTrigger.on_value_change">on_value_change (JobRunTrigger attribute)</a>
+</li>
       <li><a href="databricks.bundles.job_runs.html#databricks.bundles.job_runs.JobRun.only">only (JobRun attribute)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.ConditionTask.op">op (ConditionTask attribute)</a>
@@ -6251,6 +6269,10 @@
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.SparkPythonTask.python_file">python_file (SparkPythonTask attribute)</a>
 </li>
       <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.Task.python_wheel_task">python_wheel_task (Task attribute)</a>
+</li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonOperatorTask">PythonOperatorTask (class in databricks.bundles.jobs)</a>
+</li>
+      <li><a href="databricks.bundles.jobs.html#databricks.bundles.jobs.PythonOperatorTaskParameter">PythonOperatorTaskParameter (class in databricks.bundles.jobs)</a>
 </li>
       <li><a href="databricks.bundles.cluster_policies.html#databricks.bundles.cluster_policies.PythonPyPiLibrary">PythonPyPiLibrary (class in databricks.bundles.cluster_policies)</a>
 

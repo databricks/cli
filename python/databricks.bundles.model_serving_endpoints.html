@@ -2282,8 +2282,8 @@ maintains fixed capacity at provisioned_model_units.</p>
 <dd><dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.model_serving_endpoints.TelemetryConfig.enabled_telemetry_features">
 <span class="sig-name descname"><span class="pre">enabled_telemetry_features</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/stdtypes.html#list" title="(in Python v3.10)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#databricks.bundles.model_serving_endpoints.TelemetryFeature" title="databricks.bundles.model_serving_endpoints._models.telemetry_feature.TelemetryFeature"><span class="pre">TelemetryFeature</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#databricks.bundles.model_serving_endpoints.TelemetryConfig.enabled_telemetry_features" title="Link to this definition">¶</a></dt>
-<dd><p>[Public Preview] The telemetry signals to enable for this endpoint. If empty or omitted, all signals are
-enabled; otherwise only the listed signals are enabled.</p>
+<dd><p>[Public Preview] The telemetry signals to enable for this endpoint. If empty or omitted, all signals except
+opt-in ones are enabled; otherwise only the listed signals are enabled.</p>
 </dd></dl>
 
 <dl class="py attribute">

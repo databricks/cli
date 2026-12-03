@@ -1031,6 +1031,14 @@ VMs, on-demand VMs, or preemptible VMs with a fallback to on-demand VMs if the f
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="databricks.bundles.pipelines.GcpAttributes.confidential_compute_type">
+<span class="sig-name descname"><span class="pre">confidential_compute_type</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#databricks.bundles.pipelines.ConfidentialComputeType" title="databricks.bundles.pipelines._models.confidential_compute_type.ConfidentialComputeType"><span class="pre">ConfidentialComputeType</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.GcpAttributes.confidential_compute_type" title="Link to this definition">¶</a></dt>
+<dd><p>The confidential computing technology for this cluster’s instances.
+Currently only SEV_SNP is supported, and only on N2D instance types.
+When not set, no confidential computing is applied.</p>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="databricks.bundles.pipelines.GcpAttributes.first_on_demand">
 <span class="sig-name descname"><span class="pre">first_on_demand</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/functions.html#int" title="(in Python v3.10)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3.10/library/constants.html#None" title="(in Python v3.10)"><span class="pre">None</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#databricks.bundles.pipelines.GcpAttributes.first_on_demand" title="Link to this definition">¶</a></dt>
 <dd><p>The first <cite>first_on_demand</cite> nodes of the cluster will be placed on on-demand instances.
