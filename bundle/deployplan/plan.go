@@ -18,7 +18,9 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+// Version 3 added PlanEntry.PreventDestroy. A version 2 plan lacks it, so applying one would
+// record every resource it creates or updates as unprotected.
+const currentPlanVersion = 3
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`

@@ -65,6 +65,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/prevent-destroy/de
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
+>>> musterr [CLI] bundle deploy --plan .databricks/plan.json --auto-approve
+Error: plan version mismatch: plan has version 2 (generated with CLI "[CLI_VERSION]"), but current version is 3
+
+
 >>> [CLI] bundle plan
 delete pipelines.my_pipelines
 delete schemas.my_schema

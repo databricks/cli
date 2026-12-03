@@ -30,6 +30,13 @@ update_file.py resources/schema.yml 'prevent_destroy: false' 'prevent_destroy: t
 { trace $CLI bundle plan -o json | jq '.plan | map_values({action, prevent_destroy, prevent_destroy_changed})'; } >>out.txt 2>&1
 trace $CLI bundle deploy >>out.txt 2>&1
 
+# An older CLI saves plans at version 2, without prevent_destroy. Applying one that updates the schema
+# would record it as unprotected, so the plan is refused for its version and the state keeps the flag
+update_file.py resources/schema.yml '      name: test-schema' $'      name: test-schema\n      comment: updated'
+$CLI bundle plan -o json | jq '.plan_version = 2 | del(.plan[].prevent_destroy)' > .databricks/plan.json
+trace musterr $CLI bundle deploy --plan .databricks/plan.json --auto-approve >>out.txt 2>&1
+update_file.py resources/schema.yml $'\n      comment: updated' ''
+
 # Removing the pipeline and schema: their last deployment had prevent_destroy set, so neither deploy nor destroy may delete them
 mv resources removed
 trace $CLI bundle plan >>out.txt 2>&1
