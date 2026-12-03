@@ -188,6 +188,9 @@ func nextDashboardID() string {
 type FileEntry struct {
 	Info workspace.ObjectInfo
 	Data []byte
+	// Modified is when an import or the Files API last wrote the file, or zero
+	// for a file written otherwise, such as a dashboard (see nextModifiedLocked).
+	Modified time.Time
 }
 
 type fakeDashboard struct {
@@ -229,6 +232,10 @@ type FakeWorkspace struct {
 	// token (see files_multipart.go).
 	multipartUploads    map[string]*fakeMultipartUpload
 	nextMultipartUpload int
+
+	// filesWritten counts the imported files and notebooks, for their
+	// Last-Modified.
+	filesWritten int
 
 	// dbfs is the DBFS namespace, created on first use (see dbfs.go).
 	dbfs *fakeDbfs
@@ -1508,7 +1515,8 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 			Path:       filePath,
 			ObjectId:   nextTreenodeID(),
 		},
-		Data: body,
+		Data:     body,
+		Modified: s.nextModifiedLocked(),
 	}
 	return Response{}
 }
@@ -1534,7 +1542,8 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 			Language:   language,
 			ObjectId:   nextTreenodeID(),
 		},
-		Data: body,
+		Data:     body,
+		Modified: s.nextModifiedLocked(),
 	}
 	return Response{}
 }

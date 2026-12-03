@@ -448,11 +448,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		if req.Workspace.FileExists(path) {
-			return Response{StatusCode: 200}
-		}
-		return Response{StatusCode: 404}
+		return req.Workspace.FilesHead(req.Vars["path"])
 	})
 
 	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
@@ -515,17 +511,18 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		data := req.Workspace.WorkspaceFilesExportFile(path)
-		if data == nil {
-			return Response{
-				StatusCode: 404,
-				Body: map[string]string{
-					"message": "file does not exist",
-				},
-			}
+		return req.Workspace.FilesDownload(req.Vars["path"], req.Headers, false)
+	})
+
+	server.Handle("POST", "/api/2.0/fs/create-download-url", func(req Request) any {
+		return req.Workspace.FilesCreateDownloadURL(server.presignKey(req.Token), req.URL.Query())
+	})
+
+	server.Handle("GET", presignedDownloadPath+"/{key}/{path...}", func(req Request) any {
+		if req.Workspace == nil {
+			return Response{StatusCode: http.StatusForbidden, Body: "unknown download URL"}
 		}
-		return data
+		return req.Workspace.FilesDownload(req.Vars["path"], req.Headers, true)
 	})
 
 	// Sandbox lifecycle APIs share state across requests and command invocations.
