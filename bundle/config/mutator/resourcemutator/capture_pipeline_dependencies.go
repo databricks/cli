@@ -15,7 +15,6 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type capturePipelineDependencies struct{}
@@ -127,10 +126,10 @@ func directDependencies(b *bundle.Bundle, node string) ([]string, error) {
 	return deps, nil
 }
 
-// referencedNodes returns the nodes that the fields of the resource at node refer to. A field is only
-// considered when keep returns true for it; nil keeps every field. References from nested grants or
-// permissions are left out, they belong to those nodes.
-func referencedNodes(b *bundle.Bundle, node string, keep func(field *structpath.PathNode) bool) ([]string, error) {
+// referencedNodes returns the nodes that the fields of the resource at node refer to. keep receives
+// each field's path relative to node, and a field is only considered when it returns true; nil keeps
+// every field. References from nested grants or permissions are left out, they belong to those nodes.
+func referencedNodes(b *bundle.Bundle, node string, keep func(rel dyn.Path) bool) ([]string, error) {
 	path, err := dyn.NewPathFromString(node)
 	if err != nil {
 		return nil, fmt.Errorf("parsing %q: %w", node, err)
@@ -148,14 +147,8 @@ func referencedNodes(b *bundle.Bundle, node string, keep func(field *structpath.
 			if !ok {
 				return nil
 			}
-			if keep != nil {
-				field, err := structpath.ParsePath(rel.String())
-				if err != nil {
-					return fmt.Errorf("parsing field %q: %w", rel, err)
-				}
-				if !keep(field) {
-					return nil
-				}
+			if keep != nil && !keep(rel) {
+				return nil
 			}
 			for _, r := range ref.References() {
 				refPath, err := dyn.NewPathFromString(r)
@@ -177,12 +170,17 @@ func referencedNodes(b *bundle.Bundle, node string, keep func(field *structpath.
 
 // parentNodes returns the catalogs and schemas that the schema or volume at node refers to in its
 // parent ID fields. Other references, e.g. from a comment, do not make a parent. The fields are the
-// parent_id_fields of the resource's lifecycle config in dresources/configs.
+// parent_id_fields of the resource's lifecycle config in dresources/configs. They are top-level, so
+// a field matches on its first key. The path is not parsed: a map key such as a property name can
+// hold characters that are not valid in a field path, and that must not fail the walk.
 func parentNodes(b *bundle.Bundle, node string) ([]string, error) {
 	rules := dresources.GetResourceConfig(config.GetResourceTypeFromKey(node)).ParentIDFields
-	return referencedNodes(b, node, func(field *structpath.PathNode) bool {
+	return referencedNodes(b, node, func(rel dyn.Path) bool {
+		if len(rel) == 0 || rel[0].Key() == "" {
+			return false
+		}
 		return slices.ContainsFunc(rules, func(r dresources.FieldRule) bool {
-			return field.HasPatternPrefix(r.Field)
+			return r.Field.String() == rel[0].Key()
 		})
 	})
 }
