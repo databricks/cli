@@ -47,9 +47,13 @@ func (s *Server) presignKey(token string) string {
 	return key
 }
 
-// presignedToken returns the token of the workspace a part URL path names, or "".
+// presignedToken returns the token of the workspace a part or download URL
+// path names, or "".
 func (s *Server) presignedToken(urlPath string) string {
 	rest, ok := strings.CutPrefix(urlPath, presignedUploadPath+"/")
+	if !ok {
+		rest, ok = strings.CutPrefix(urlPath, presignedDownloadPath+"/")
+	}
 	if !ok {
 		return ""
 	}
