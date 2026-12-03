@@ -333,15 +333,15 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 		}
 	}
 
-	// List the saved configs of each experiment the runs used.
+	// List the saved configs of each experiment the runs used. The ids are
+	// collected first: the listing goroutines write byExperiment, so the loop
+	// that starts them must not range over it.
+	experimentIDs := slices.Compact(slices.Sorted(maps.Values(runExperiment)))
 	byExperiment := map[string][]savedRunConfig{}
-	for _, id := range runExperiment {
-		byExperiment[id] = nil
-	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(wrapConfigConcurrency)
 	var mu sync.Mutex
-	for id := range byExperiment {
+	for _, id := range experimentIDs {
 		name := experimentBaseName(experiments[id].Name)
 		if name == "" {
 			continue

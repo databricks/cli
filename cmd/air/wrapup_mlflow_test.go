@@ -553,3 +553,22 @@ func TestMLflowWrapStatsWithoutSavedConfigsStillCountsRuns(t *testing.T) {
 	assert.Zero(t, stats.DistinctGPUTypes)
 	assert.Equal(t, &longestRun{Name: "run-100", DurationSeconds: 3600}, stats.LongestRun, "the run's length is known without its hardware")
 }
+
+func TestMLflowWrapStatsReadsManyExperimentsConcurrently(t *testing.T) {
+	// More experiments than wrapConfigConcurrency, so their config listings run
+	// in parallel while the remaining experiments are still being scheduled.
+	n := 3 * wrapConfigConcurrency
+	f := &fakeWrapMLflow{experimentPages: [][]ml.Experiment{nil}, runPages: [][]ml.Run{nil}}
+	for i := range n {
+		id, name := strconv.Itoa(i+1), "exp"+strconv.Itoa(i)
+		start := march2 + int64(i)*hourMillis
+		f.experimentPages[0] = append(f.experimentPages[0], airExperiment(id, name))
+		f.runPages[0] = append(f.runPages[0], airMLflowRun(id, "r"+id, "job"+id, "task"+id, start, start+hourMillis, ml.RunInfoStatusFinished))
+		f.configs = append(f.configs, savedConfig(name, name+"_1", "GPU_1xA10", 1, start-1000))
+	}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, int64(n), stats.TotalRuns)
+	assert.Equal(t, int64(n), stats.Coverage.RunsWithInferredHardware)
+	assert.InDelta(t, float64(n), *stats.TotalGPUHours, 1e-9)
+}
