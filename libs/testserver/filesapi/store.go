@@ -85,4 +85,8 @@ type State struct {
 	// is how many URLs minted next expire at once (see expireNextURLs).
 	urls       map[string]mintedURL
 	expireNext int
+
+	// endpoints are the endpoints GET /api/2.0/fs/endpoints lists, or nil for
+	// the default (see setEndpoints).
+	endpoints []string
 }
