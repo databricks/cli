@@ -1,0 +1,63 @@
+package direct
+
+import (
+	"testing"
+
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDowngradeAction(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["jobs"], "jobs", nil)
+	require.NoError(t, err)
+
+	// The job as deployed: description resolved to the value already in state.
+	value := &jobs.JobSettings{Name: "consumer", Description: "by alice"}
+	placeholder := func() *deployplan.ChangeDesc {
+		return &deployplan.ChangeDesc{Action: deployplan.Update, Old: "by alice", New: "by ${resources.jobs.other.creator_user_name}", Remote: "by alice"}
+	}
+
+	for _, tt := range []struct {
+		name  string
+		entry *deployplan.PlanEntry
+		want  deployplan.ActionType
+	}{
+		{
+			name:  "reference resolved to the saved value",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, Changes: deployplan.Changes{"description": placeholder()}},
+			want:  deployplan.Skip,
+		},
+		{
+			name: "another change remains",
+			entry: &deployplan.PlanEntry{Action: deployplan.Recreate, Changes: deployplan.Changes{
+				"description": func() *deployplan.ChangeDesc { ch := placeholder(); ch.Action = deployplan.Recreate; return ch }(),
+				"name":        {Action: deployplan.Update, Old: "old", New: "consumer", Remote: "old"},
+			}},
+			want: deployplan.Update,
+		},
+		{
+			name: "remote drifted from the saved value",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, Changes: deployplan.Changes{
+				"description": func() *deployplan.ChangeDesc { ch := placeholder(); ch.Remote = "by bob"; return ch }(),
+			}},
+			want: deployplan.Update,
+		},
+		{
+			name:  "action not explained by the changes",
+			entry: &deployplan.PlanEntry{Action: deployplan.UpdateWithID, Changes: deployplan.Changes{"description": placeholder()}},
+			want:  deployplan.UpdateWithID,
+		},
+		{
+			name:  "state-only update",
+			entry: &deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, Changes: deployplan.Changes{"description": placeholder()}},
+			want:  deployplan.Update,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value))
+		})
+	}
+}
