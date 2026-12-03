@@ -1,10 +1,8 @@
 package validate
 
 import (
-	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -49,10 +47,7 @@ func (m *noPathSyntaxInResourceKey) Apply(_ context.Context, b *bundle.Bundle) d
 		return diag.FromErr(err)
 	}
 
-	// Typed-to-dynamic conversion iterates Go maps, so resource order is random; sort for stable output.
-	slices.SortFunc(diags, func(x, y diag.Diagnostic) int {
-		return cmp.Compare(x.Paths[0].String(), y.Paths[0].String())
-	})
+	sortDiagnostics(diags)
 
 	return diags
 }
