@@ -197,7 +197,7 @@ func (o *ClientOptions) validateExternalServer() error {
 		return errors.New("an externally started SSH server needs --name")
 	}
 	if o.ExternalServerTimeout <= 0 {
-		return errors.New("an externally started SSH server needs a positive wait timeout")
+		return errors.New("an externally started SSH server needs a positive ExternalServerTimeout")
 	}
 	ignored := []struct {
 		flag string
@@ -218,6 +218,13 @@ func (o *ClientOptions) validateExternalServer() error {
 }
 
 func (o *ClientOptions) Validate() error {
+	// First, so an external server's own rules give the answer (say, "needs --name") before the
+	// generic ones, which would suggest --cluster.
+	if o.ExternalServerCheck != nil {
+		if err := o.validateExternalServer(); err != nil {
+			return err
+		}
+	}
 	if !o.ProxyMode && o.ClusterID == "" && o.ConnectionName == "" {
 		return errors.New("please provide --cluster flag with the cluster ID, or --name flag with the connection name (for serverless compute)")
 	}
@@ -226,11 +233,6 @@ func (o *ClientOptions) Validate() error {
 	}
 	if o.UsagePolicyID != "" && o.ClusterID != "" {
 		return errors.New("--usage-policy-id flag can only be used with serverless compute (--name flag)")
-	}
-	if o.ExternalServerCheck != nil {
-		if err := o.validateExternalServer(); err != nil {
-			return err
-		}
 	}
 	// The accelerator is interpolated into the ProxyCommand. Enforce
 	// a safe shape; the backend validates available GPU types and environment versions,
