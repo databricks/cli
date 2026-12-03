@@ -8,6 +8,6 @@
   "file_path": "/Workspace/Users/[USERNAME]/.bundle/written-zero-values/default/files",
   "artifact": {
     "path": "[TEST_TMP_DIR]",
-    "build": "python3 setup.py bdist_wheel"
+    "build_kept": false
   }
 }
