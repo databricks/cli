@@ -112,7 +112,7 @@ Teach the fake instead.
 comes from.
 
 **A shared list or a branch on the type's name.** Shared code derives the list of resource types
-from `config.Resources`; a fact about the type is a declaration in its own file, and behaviour is a
+from `config.Resources`; a fact about the type is a declaration in its own file, and behavior is a
 per-type file that registers itself. An edit to a shared file other than the field in
 `bundle/config/resources.go` (and `dmsResourceTypes`, or an opt-out entry with its reason) means a
 declaration was missed.

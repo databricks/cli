@@ -90,7 +90,7 @@ Check: the seven items are written down and the exemplar's files are open side b
 Follow `references/wiring.md` sections 1 and 2 in order: the field in `bundle/config/resources.go`,
 the config type with its declarations, the bind fixture, the target mode examples, the adapter and
 its test fixture, `configs/<plural>.yml` with only the rules the proto cannot express (each with a
-one-line comment naming the API behaviour), the fake server. The adapter, fake and per-type test
+one-line comment naming the API behavior), the fake server. The adapter, fake and per-type test
 files register themselves from `init()`; no shared list needs the type.
 
 Rules that review enforces on the adapter:
@@ -170,7 +170,7 @@ launch stage, bind, create recovery, deployment-history allowlist or exclusion, 
 Each decision is recorded where the code records it: the declaration in
 `bundle/config/resources/<plural>.go`, the registration in the per-type test file, the `-exclude.toml`
 or `EnvMatrixExclude` line, with a one-line comment when the reason is not obvious from its
-neighbours. "Not applicable" is a valid decision when that comment says why.
+neighbors. "Not applicable" is a valid decision when that comment says why.
 
 Check: the phase 2 and phase 3 test commands pass, and every row of wiring section 6 except the
 last two (the changelog fragment and the PR scope, which phase 6 checks) is verified.

@@ -20,7 +20,7 @@ Every per-type file is named after the key under `resources:` (`<plural>`, as in
 - **Acceptance:** under `acceptance/bundle/`: `resources/<plural>/`, `deployment/bind/<plural>/`,
   `invariant/configs/<plural>.yml.tmpl` and its sidecars, `python/<plural>-support/` when PyDABs
   generates the type (`testing.md` section 2).
-- **Generated files** (section 4) and `.nextchanges/bundles/<plural>.md`. Behaviour that needs the
+- **Generated files** (section 4) and `.nextchanges/bundles/<plural>.md`. Behavior that needs the
   whole bundle (a mutator, a runner, a pre-deploy check) only if the type needs it, as in the
   README table of that name.
 
@@ -124,7 +124,7 @@ such test. Verify them by hand.
 | The acceptance set; `TestResourceTestDirsCoverage` requires `resources/<plural>/` to exist, not what it holds | `ls acceptance/bundle/resources/<plural>/` lists `basic`, `lifecycle`, `remote-delete`; `grep Cloud acceptance/bundle/resources/<plural>/lifecycle/out.test.toml` shows `Cloud = true` |
 | The test fixture populates every field | Compare the `registerTestConfig` call in `<plural>_test.go` with the input fields in `acceptance/bundle/refschema/output/<plural>.txt` |
 | The `KeyedSlices` key is a real, client-settable field | Readiness check 2.2, and an acceptance case that reorders the list and plans nothing |
-| `api_type` names an existing type; a misspelled one yields no rules | `configs/<plural>.generated.yml` exists and lists the behaviours you expect |
+| `api_type` names an existing type; a misspelled one yields no rules | `configs/<plural>.generated.yml` exists and lists the behaviors you expect |
 | UC names in a field without `catalog` or `schema` in its name (a three-part `name`, a `parent`), which `TestResourceTypesWithUCNameFieldsDeclareThem` does not see | `rg -n UCNames bundle/config/resources/<plural>.go` |
 | The implicit-deps acceptance case for a type that declares `UCNames()`; no coverage test requires it | `ls acceptance/bundle/resource_deps/implicit_deps_<singular>/` lists the case, and its output deploys the catalog or schema first |
 | A `Deploy` approval message has a `Destroy` message (or `DestroyFromState`); `TestApprovalDeclarations` checks `Order`, `DestroyFromState` against the hooks and `DeploySkipChildren`, not this | `rg -n -A12 'Approval\(\) Approval' bundle/config/resources/<plural>.go` shows both messages, or a comment saying why destroy needs none |
