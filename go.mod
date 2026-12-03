@@ -14,12 +14,103 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.0 // MIT
 	github.com/charmbracelet/x/ansi v0.11.9 // MIT
 	github.com/databricks/databricks-sdk-go v0.207.0 // Apache-2.0
+	github.com/databricks/sdk-go/accessmanagement v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/agentkit v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/aifunctions v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/aigateway v0.25.0 // Apache-2.0
+	github.com/databricks/sdk-go/aisearch v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/alerts v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/apps v0.14.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
+	github.com/databricks/sdk-go/authentication v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/budgetpolicy v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/budgets v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/cleanrooms v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusterlibraries v0.8.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusters v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/commandexecution v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/computemigrations v0.5.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
+	github.com/databricks/sdk-go/customllms v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/database v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/dataclassification v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/dataquality v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/disasterrecovery v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/domains v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/environments v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/experiments v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/features v0.27.0 // Apache-2.0
+	github.com/databricks/sdk-go/featurestore v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/forecasting v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/genie v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/genieagents v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/geniemigrate v0.3.0 // Apache-2.0
+	github.com/databricks/sdk-go/gitcredentials v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/globalinitscripts v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/instancepools v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/instanceprofiles v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/jobs v0.21.0 // Apache-2.0
+	github.com/databricks/sdk-go/keyconfigurations v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/knowledgeassistants v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/lakeview v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/lakewatch v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/logdelivery v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/marketplaces v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/modelregistry v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/modelserving v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/modelservingquery v0.6.0 // Apache-2.0
+	github.com/databricks/sdk-go/networking v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/notificationdestinations v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/oauth v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
+	github.com/databricks/sdk-go/pipelines v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/policyfamilies v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/queries v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/queryhistory v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/repos v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/sandbox v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/scim v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/secrets v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/settings v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/sharing v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/softwareartifacts v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/statementexecution v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/storageconfigurations v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/supervisoragents v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/tagassignments v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/tagpolicies v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/tokenmanagement v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/tokens v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/abacpolicies v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/artifactallowlists v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/catalogs v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/connections v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/credentials v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/entitytagassignments v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallineage v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externallocations v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/externalmetadata v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/functions v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/grants v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/metastores v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/onlinetables v0.7.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/registeredmodels v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/resourcequotas v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/rfa v0.10.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/schemas v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/secrets v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/systemschemas v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/tables v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/volumes v0.9.0 // Apache-2.0
+	github.com/databricks/sdk-go/uc/workspacebindings v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/usagedashboards v0.8.0 // Apache-2.0
+	github.com/databricks/sdk-go/vectorsearch v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/warehouses v0.14.0 // Apache-2.0
+	github.com/databricks/sdk-go/workspacefiles v0.6.0 // Apache-2.0
+	github.com/databricks/sdk-go/workspaces v0.8.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause

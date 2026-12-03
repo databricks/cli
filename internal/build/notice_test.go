@@ -24,15 +24,11 @@ var moduleToGitHub = map[string]string{
 // Modules excluded from NOTICE requirements (Databricks-owned).
 var noticeExclude = map[string]bool{
 	"github.com/databricks/databricks-sdk-go": true,
-	"github.com/databricks/sdk-go/core":       true,
-	"github.com/databricks/sdk-go/auth":       true,
-	"github.com/databricks/sdk-go/files":      true,
-	"github.com/databricks/sdk-go/options":    true,
-
-	// sdk-go modules that only tests import.
-	"github.com/databricks/sdk-go/clusterpolicies": true,
-	"github.com/databricks/sdk-go/postgres":        true,
 }
+
+// noticeExcludePrefix excludes every module of sdk-go, which is Databricks-owned and has one
+// module per API.
+const noticeExcludePrefix = "github.com/databricks/sdk-go/"
 
 // Expected order of license sections in the NOTICE file.
 var expectedSectionOrder = []string{
@@ -136,7 +132,7 @@ func TestNoticeFileCompleteness(t *testing.T) {
 	// Build expected: license → sorted list of slugs.
 	expected := map[string][]string{}
 	for _, r := range modFile.Require {
-		if r.Indirect || noticeExclude[r.Mod.Path] {
+		if r.Indirect || noticeExclude[r.Mod.Path] || strings.HasPrefix(r.Mod.Path, noticeExcludePrefix) {
 			continue
 		}
 		slug := githubSlugFromModule(r.Mod.Path)
