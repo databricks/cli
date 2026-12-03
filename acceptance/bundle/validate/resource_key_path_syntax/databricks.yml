@@ -12,6 +12,13 @@ resources:
             notebook_path: ./nb.py
     job-b:
       name: job-b
+    # These do not break path parsing in the direct engine either, but they cannot
+    # appear in a ${...} reference, so permissions or grants on them fail to plan;
+    # #7970 rejects that case.
+    a]:
+      name: close-bracket
+    a,b:
+      name: comma
     a.b:
       name: dotted
       tasks:
