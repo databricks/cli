@@ -44,6 +44,10 @@ def literal_pattern(value):
     True
     >>> re.search(literal_pattern("21"), "842521b7-a159-4c21-849b") is None
     True
+    >>> re.search(literal_pattern("ab1"), "xab1y") is None
+    True
+    >>> re.search(literal_pattern("3a9"), "commit 3a939489e027") is None
+    True
     >>> re.search(literal_pattern("/tmp/x/"), "/tmp/x/abc") is not None
     True
     """

@@ -7,12 +7,15 @@ my job is [JOB_ID]
 >>> add_repl.py [MY_TEXT_2] MY_TEXT
 
 >>> add_repl.py [SHORT_ID] SHORT_ID
-id [SHORT_ID], commit 33939489e027, number 3390
+id [SHORT_ID], commit 3a939489e027, word 3a90
 job_[SHORT_ID] deploy-[SHORT_ID] /[SHORT_ID]/ [SHORT_ID],[SHORT_ID]
+
+>>> add_repl.py [DIGIT_ID] DIGIT_ID
+job_[DIGIT_ID], commit 33939489e027
 
 >>> diff.py commit.txt mangled.txt
 --- commit.txt
 +++ mangled.txt
 @@ -1 +1 @@
--commit 33939489e027
+-commit 3a939489e027
 +commit [SHORT_ID]39489e027

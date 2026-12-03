@@ -127,6 +127,12 @@ func TestReplacement_WholeWord(t *testing.T) {
 			want:  "commit 33939489e027",
 		},
 		{
+			name:  "value with a letter inside a hex string is not replaced",
+			value: "3a9",
+			input: "commit 3a939489e027",
+			want:  "commit 3a939489e027",
+		},
+		{
 			name:  "inside a longer number is not replaced",
 			value: "339",
 			input: "id 3390",
