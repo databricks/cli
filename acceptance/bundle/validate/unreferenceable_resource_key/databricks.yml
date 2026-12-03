@@ -66,6 +66,26 @@ resources:
       catalog_name: main
       schema_name: s
       name: v
+    # A genie agent that lists a bundle volume is linked to it with a
+    # ${resources.volumes.<key>.name} reference.
+    "2024_03":
+      catalog_name: main
+      schema_name: other
+      name: listed
+    # Not reported: no genie agent lists this volume.
+    "2024_04":
+      catalog_name: main
+      schema_name: other
+      name: unlisted
+
+  genie_agents:
+    lists_volume:
+      display_name: lists volume
+      warehouse_id: test-warehouse-id
+      definition:
+        resources:
+          volumes:
+            - path: /Volumes/main/other/listed/subdir
 
   secret_scopes:
     "_2":

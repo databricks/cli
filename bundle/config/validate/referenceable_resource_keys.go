@@ -18,8 +18,8 @@ type referenceableResourceKeys struct{ bundle.RO }
 // ReferenceableResourceKeys rejects a resource whose key cannot appear in a ${...}
 // reference when the CLI links something to it with such a reference: the direct
 // engine links permissions and grants to their resource, and CaptureUCDependencies
-// links resources to the bundle catalog or schema they are in. Planning or deploying
-// what is linked would fail.
+// links resources to the bundle catalog or schema they are in and genie agents to the
+// bundle volumes they list. Planning or deploying what is linked would fail.
 func ReferenceableResourceKeys() bundle.ReadOnlyMutator {
 	return &referenceableResourceKeys{}
 }
@@ -43,9 +43,9 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 			diags = diags.Append(diag.Diagnostic{
 				Severity: diag.Error,
 				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
-				Detail: "Permissions and grants are linked to their resource, and resources to the bundle catalog " +
-					"or schema they are in, with a ${resources...} reference. Every secret scope has permissions " +
-					"for the deploying identity. " +
+				Detail: "Permissions and grants are linked to their resource, resources to the bundle catalog " +
+					"or schema they are in, and genie agents to the bundle volumes they list, with a " +
+					"${resources...} reference. Every secret scope has permissions for the deploying identity. " +
 					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
 					"digit or underscore, with at least one letter, ending with a letter or a digit.",
 				Locations: v.Locations(),
@@ -77,8 +77,9 @@ func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string 
 	if hasItems(v, "grants") {
 		linked = append(linked, "its grants")
 	}
-	if group == "catalogs" || group == "schemas" {
-		// CaptureUCDependencies writes this reference into the resources in the catalog or schema.
+	if group == "catalogs" || group == "schemas" || group == "volumes" {
+		// CaptureUCDependencies writes this reference into the resources in the catalog or
+		// schema, and into the genie agent volume paths that list the volume.
 		linked = append(linked, resourcesContaining(root, fmt.Sprintf("${resources.%s.%s.name}", group, key))...)
 	}
 	return linked
