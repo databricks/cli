@@ -27,6 +27,15 @@ In unit tests, use `require` for preconditions that make the rest of the test me
 },
 ```
 
+## Unit test environment
+
+**RULE: A unit test that builds an SDK config must not inherit the developer's `DATABRICKS_*` or SDK credential variables.** A host's `DATABRICKS_WORKSPACE_ID` replaces the fixture's and fails the test only on that machine.
+
+- Package-wide: call `hostenv.UnsetSDKEnv()` in `TestMain` before `m.Run()`. This is safe with `t.Parallel`. See `cmd/root/main_test.go`.
+- Stricter: `hostenv.Isolate()` also fails the package on non-loopback requests and writes to HOME; exit with `os.Exit(finish(m.Run()))`. See `cmd/aitools/main_test.go`.
+- A re-exec helper entrypoint (`runTestHelper()`) runs before either.
+- Per test: `testutil.CleanupEnvironment(t)` also works, but it changes the environment, so it cannot be used with `t.Parallel`. Where a package already uses it, no `TestMain` is needed.
+
 ## Acceptance tests
 
 Tests live in `acceptance/`, one directory per test, with sources (`script`, `test.toml`, `databricks.yml`, inputs) and generated outputs (`output.txt` and anything starting with `out`). `test.toml` options are documented in `acceptance/internal/config.go` and inherited from parent directories; the effective values are dumped to `out.test.toml`. `script.prepare` files from parent directories are prepended to the script.
