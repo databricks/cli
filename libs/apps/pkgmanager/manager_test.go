@@ -134,6 +134,8 @@ func TestDetect(t *testing.T) {
 		source      string
 		ignored     []string
 		unsupported []string
+		declaration string
+		invalid     bool
 	}{
 		{
 			name:     "neither uses the fallback",
@@ -210,12 +212,22 @@ func TestDetect(t *testing.T) {
 			ignored:  []string{"package-lock.json"},
 		},
 		{
-			name:     "unsupported declaration uses lockfiles",
-			manifest: `{"packageManager":"yarn@4.0.0"}`,
-			files:    []string{"package-lock.json"},
-			fallback: pnpm,
-			want:     "npm",
-			source:   "package-lock.json",
+			name:        "unsupported declaration uses lockfiles",
+			manifest:    `{"packageManager":"yarn@4.0.0"}`,
+			files:       []string{"package-lock.json"},
+			fallback:    pnpm,
+			want:        "npm",
+			source:      "package-lock.json",
+			declaration: "yarn@4.0.0",
+		},
+		{
+			name:     "non-string declaration uses lockfiles",
+			manifest: `{"packageManager":{"name":"npm"}}`,
+			files:    []string{"pnpm-lock.yaml"},
+			fallback: npm,
+			want:     "pnpm",
+			source:   "pnpm-lock.yaml",
+			invalid:  true,
 		},
 		{
 			name:        "unsupported lockfiles are reported",
@@ -240,6 +252,8 @@ func TestDetect(t *testing.T) {
 			assert.Equal(t, tt.source, d.Source)
 			assert.Equal(t, tt.ignored, d.Ignored)
 			assert.Equal(t, tt.unsupported, d.Unsupported)
+			assert.Equal(t, tt.declaration, d.UnsupportedDeclaration)
+			assert.Equal(t, tt.invalid, d.InvalidDeclaration)
 		})
 	}
 }

@@ -66,3 +66,6 @@ npm-shrinkwrap.json
     npm ci && npm run dev
 
 package-lock.json
+
+=== A packageManager declaration without its lockfile is rejected
+Error: template has pnpm-lock.yaml but no npm-shrinkwrap.json or package-lock.json required by "npm ci"; use --package-manager pnpm or add npm-shrinkwrap.json or package-lock.json to the template

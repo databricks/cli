@@ -100,18 +100,20 @@ type Detection struct {
 	Ignored []string
 	// Unsupported lists lockfiles of unsupported package managers (Yarn, Bun).
 	Unsupported []string
+	// UnsupportedDeclaration is package.json's packageManager value when it names neither npm nor pnpm.
+	UnsupportedDeclaration string
+	// InvalidDeclaration reports a packageManager value that is not a string.
+	InvalidDeclaration bool
 }
 
 // Detect selects the package manager of the Node.js project or template in dir.
 // An npm or pnpm packageManager declaration in package.json wins. Otherwise the first
 // lockfile found selects the manager, checking fallback's lockfiles first, so lockfiles
 // for both managers select fallback. Without either, Detect selects fallback.
-// Warning about ignored or unsupported lockfiles is left to the caller.
+// Warning about ignored lockfiles and declarations is left to the caller.
 func Detect(ctx context.Context, dir string, fallback Manager) (Detection, error) {
 	d := Detection{Manager: fallback}
-	if name := readDeclaredManager(ctx, dir); name != "" {
-		d.Manager, d.Source = managers[name], packagejson.FileName
-	}
+	readDeclaredManager(ctx, dir, &d)
 
 	order := []Manager{fallback}
 	for _, name := range []string{"pnpm", "npm"} {
@@ -149,36 +151,37 @@ func Detect(ctx context.Context, dir string, fallback Manager) (Detection, error
 	return d, nil
 }
 
-// readDeclaredManager returns the npm or pnpm name from package.json's packageManager
-// field, or "" when there is no supported declaration.
-func readDeclaredManager(ctx context.Context, dir string) string {
+// readDeclaredManager selects the manager from package.json's packageManager field when
+// it names npm or pnpm, and records an unsupported or invalid value in d.
+func readDeclaredManager(ctx context.Context, dir string, d *Detection) {
 	fields, err := packagejson.Read(dir)
 	if err != nil {
 		// Leave manifest diagnostics to the package manager instead of failing detection.
 		log.Debugf(ctx, "cannot read package manager metadata: %v", err)
-		return ""
+		return
 	}
 	value, ok := fields["packageManager"]
 	if !ok {
-		return ""
+		return
 	}
 	var declaration string
 	if err := json.Unmarshal(value, &declaration); err != nil {
-		log.Warnf(ctx, "ignoring invalid packageManager in %s; expected a string", packagejson.FileName)
-		return ""
+		d.InvalidDeclaration = true
+		return
 	}
 	if declaration == "" {
-		return ""
+		return
 	}
 
 	// Only select the tool; its version policy remains native:
 	// https://nodejs.org/api/packages.html#packagemanager.
 	name, _, _ := strings.Cut(declaration, "@")
-	if _, ok := managers[name]; !ok {
-		log.Warnf(ctx, "ignoring unsupported packageManager %q in %s; only npm and pnpm are supported", declaration, packagejson.FileName)
-		return ""
+	m, ok := managers[name]
+	if !ok {
+		d.UnsupportedDeclaration = declaration
+		return
 	}
-	return name
+	d.Manager, d.Source = m, packagejson.FileName
 }
 
 // IsNodeTemplate reports whether the template contains a Node.js package manifest.
