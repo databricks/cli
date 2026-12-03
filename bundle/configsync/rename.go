@@ -168,7 +168,7 @@ func holdBackAll(changes ResourceChanges) renameSet {
 		unpairedPaths: map[string]string{},
 	}
 	for path := range changes {
-		set.unpairedPaths[path] = "the bundle build failed and an element with library paths in this resource was renamed"
+		set.unpairedPaths[path] = "the bundle build failed and an element with library paths in this resource may have been renamed"
 	}
 	return set
 }

@@ -62,36 +62,36 @@ Warning: file doesn't exist ./lib/helper.whl
           "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/helper.whl",
           "requests==2.32.0"
         ],
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "environments[environment_key='default'].spec.dependencies[0]": {
         "operation": "skip",
         "value": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/helper.whl",
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "max_concurrent_runs": {
         "operation": "skip",
         "value": 3,
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "tasks[task_key='after'].depends_on[task_key='main']": {
         "operation": "skip",
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "tasks[task_key='after'].depends_on[task_key='renamed']": {
         "operation": "skip",
         "value": {
           "task_key": "renamed"
         },
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "tasks[task_key='main']": {
         "operation": "skip",
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "tasks[task_key='main'].libraries[0].whl": {
         "operation": "skip",
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       },
       "tasks[task_key='renamed']": {
         "operation": "skip",
@@ -112,7 +112,7 @@ Warning: file doesn't exist ./lib/helper.whl
           "task_key": "renamed",
           "timeout_seconds": 600
         },
-        "reason": "the bundle build failed and an element with library paths in this resource was renamed"
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
       }
     }
   }
