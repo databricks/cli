@@ -89,13 +89,22 @@ func slowServer(t *testing.T, first, rest time.Duration, fsys fs.FS) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 }
 
+// setLiveBudget sets the first-answer wait and the total budget of a cached
+// catalog's refresh for one test.
+func setLiveBudget(t *testing.T, firstAnswer, total time.Duration) {
+	oldFirst, oldTotal := liveFirstAnswerWait, liveBudget
+	liveFirstAnswerWait, liveBudget = firstAnswer, total
+	t.Cleanup(func() { liveFirstAnswerWait, liveBudget = oldFirst, oldTotal })
+}
+
 // A server that has answered once is slow, not hung. The refresh takes longer
 // than the first-answer wait in all, and still completes and is cached, so a
 // slow network that works converges. The catalog read makes a second request
 // (RULES.md, from catalog_rules in the manifest), and only that one is slow.
-// The first is answered at once: a first answer close to the wait makes the
-// test flaky on a loaded CI runner.
+// The first is answered at once, but a loaded CI runner has delivered it later
+// than the default 300ms wait, so the wait is widened here.
 func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
+	setLiveBudget(t, time.Second, 5*time.Second)
 	slowServer(t, 0, liveFirstAnswerWait+100*time.Millisecond, os.DirFS("testdata/release"))
 	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
 	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
