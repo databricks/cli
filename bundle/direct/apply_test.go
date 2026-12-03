@@ -171,6 +171,15 @@ func finalizedStateEntry(t *testing.T, db *dstate.DeploymentState, path, key str
 	return database.State[key]
 }
 
+// schemaState is the state of the schema main.src with the given backend-assigned fields.
+func schemaState(storageRoot, schemaID string) *dresources.SchemaState {
+	state := &dresources.SchemaState{SchemaId: schemaID}
+	state.CatalogName = "main"
+	state.Name = "src"
+	state.StorageRoot = storageRoot
+	return state
+}
+
 // A state-only update for a changed depends_on keeps the saved state, which can hold fields the config
 // does not (storage_root here, which the backend assigns), and changes only the edges. A saved state
 // that lacks the internal ID takes the config-derived state, as it always did, and records the ID.
@@ -182,14 +191,11 @@ func TestRecordStateStateOnlyUpdate(t *testing.T) {
 	const id = "main.src"
 	edges := []deployplan.DependsOnEntry{{Node: "resources.jobs.job1", Label: "depends_on"}}
 	remote := &catalog.SchemaInfo{CatalogName: "main", Name: "src", SchemaId: "schema-id-1", StorageRoot: "s3://root/src"}
-	configState := &dresources.SchemaState{CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "src"}}
+	configState := schemaState("", "")
 
 	t.Run("depends_on only keeps the saved state", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "resources.json")
-		saved := &dresources.SchemaState{
-			CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "src", StorageRoot: "s3://root/src"},
-			SchemaId:     "schema-id-1",
-		}
+		saved := schemaState("s3://root/src", "schema-id-1")
 		seedDeploymentState(t, path, key, id, saved, nil)
 
 		db := &dstate.DeploymentState{}
@@ -207,9 +213,7 @@ func TestRecordStateStateOnlyUpdate(t *testing.T) {
 
 	t.Run("missing internal id saves the config-derived state with the id", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "resources.json")
-		saved := &dresources.SchemaState{
-			CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "src", StorageRoot: "s3://root/src"},
-		}
+		saved := schemaState("s3://root/src", "")
 		seedDeploymentState(t, path, key, id, saved, nil)
 
 		db := &dstate.DeploymentState{}
