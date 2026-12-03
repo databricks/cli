@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -536,6 +537,21 @@ resources:
 	assert.Equal(t, input, string(restoreBlankLines(preserveBlankLines([]byte(input)))))
 }
 
+func TestKeepMarkersSearchesTheTailOfARejectedGroup(t *testing.T) {
+	// A scalar with 1000 blank lines inside it and one after it, then another blank line.
+	scalar := make([]int, 1001)
+	for i := range scalar {
+		scalar[i] = i
+	}
+	calls := 0
+	kept := keepMarkers(nil, [][]int{scalar, {2000}}, func(at []int) bool {
+		calls++
+		return !slices.ContainsFunc(at, func(i int) bool { return i < 1000 })
+	})
+	assert.Equal(t, []int{1000, 2000}, kept)
+	assert.Less(t, calls, 20)
+}
+
 func TestApplyChangeScalarParents(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -793,7 +809,7 @@ func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
 }
 
 func TestApplyChangeKeepsMultilineFlowScalarsAfterOtherLineBreaks(t *testing.T) {
-	// go-yaml also breaks lines at a lone CR and at LS, which moves the lines it reports.
+	// A lone CR and LS are line breaks to go-yaml too.
 	content := "job:\n  name: old\n  note: \"x\u2028y\rz\"\n  description: \"first\n\n    last\"\n"
 	out, err := syncChanges(t, content, FieldChange{
 		WritePath: "job.name",
