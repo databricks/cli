@@ -58,8 +58,19 @@ func readVersionPackage(ctx context.Context, w *databricks.WorkspaceClient, mode
 	if len(content) > maxMLmodelBytes {
 		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("the MLmodel of %s is larger than %d bytes", described, maxMLmodelBytes))
 	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(content, &node); err != nil {
+		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("the MLmodel of %s isn't valid YAML: %w", described, err))
+	}
+	// An empty or null document would read as an ordinary model.
+	if len(node.Content) == 0 || node.Content[0].ShortTag() == "!!null" {
+		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("the MLmodel of %s is empty", described))
+	}
+	if node.Content[0].Kind != yaml.MappingNode {
+		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("the MLmodel of %s must be a YAML mapping of its fields, such as flavors and metadata", described))
+	}
 	var doc map[string]any
-	if err := yaml.Unmarshal(content, &doc); err != nil {
+	if err := node.Decode(&doc); err != nil {
 		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("the MLmodel of %s isn't valid YAML: %w", described, err))
 	}
 	return mlmodelServedBy(doc), nil

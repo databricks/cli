@@ -240,9 +240,10 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 // on every poll. It creates the endpoint if it doesn't exist. An endpoint that
 // already serves entity isn't updated. With watch, it waits until the endpoint is
 // ready, including for an update to entity that an earlier air serve started;
-// without it, it returns once the endpoint accepts the update. It reports whether
-// the endpoint serves entity and is ready.
-func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, progress func(*servingEndpoint)) (bool, error) {
+// without it, it returns once the endpoint accepts the update. beforeUpdate, when
+// set, is called with the endpoint just before an update replaces its served
+// entity. It reports whether the endpoint serves entity and is ready.
+func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name string, entity servedEntity, watch bool, beforeUpdate, progress func(*servingEndpoint)) (bool, error) {
 	e, err := newEndpointAPI(w)
 	if err != nil {
 		return false, err
@@ -279,6 +280,9 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 	}
 	if servesOnly(currentEntities(endpoint), entity) {
 		return checkServes(endpoint, entity)
+	}
+	if beforeUpdate != nil {
+		beforeUpdate(endpoint)
 	}
 	if err := e.update(ctx, name, entity); err != nil {
 		return false, err
@@ -429,9 +433,13 @@ func servesOnly(served []observedEntity, entity servedEntity) bool {
 		len(s.EnvironmentVars) == 0
 }
 
-// untilDeadline is the time left before ctx's deadline, which air serve always
-// sets from --timeout.
+// untilDeadline is the timeout of a poll: the time left before ctx's deadline,
+// which air serve sets from --timeout. Without a deadline it is negative, with which
+// retries.Poll waits until ctx is done.
 func untilDeadline(ctx context.Context) time.Duration {
-	deadline, _ := ctx.Deadline()
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return -1
+	}
 	return time.Until(deadline)
 }

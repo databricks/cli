@@ -45,26 +45,86 @@ func TestMLmodelServedBy(t *testing.T) {
 		mlmodel string
 		want    versionPackage
 	}{
-		{"a command", commandMLmodel, versionPackage{command: true, task: "llm/v1/chat"}},
-		{"a dedicated checkpoint", dedicatedMLmodel, versionPackage{dedicated: true, task: "llm/v1/chat"}},
-		{"a logged model", loggedMLmodel, versionPackage{}},
+		{
+			name:    "a command",
+			mlmodel: commandMLmodel,
+			want:    versionPackage{command: true, task: "llm/v1/chat"},
+		},
+		{
+			name:    "a dedicated checkpoint",
+			mlmodel: dedicatedMLmodel,
+			want:    versionPackage{dedicated: true, task: "llm/v1/chat"},
+		},
+		{
+			name:    "a logged model",
+			mlmodel: loggedMLmodel,
+			want:    versionPackage{},
+		},
 		// The server writes MLmodel as JSON, which is valid YAML.
-		{"a dedicated checkpoint written as JSON", `{"flavors": {"python_function": {"artifacts": {"model_dir": {"path": "artifacts/gemma", "uri": "/Volumes/a/b/c/gemma"}}}}, "metadata": {"task": "llm/v1/chat"}}`, versionPackage{dedicated: true, task: "llm/v1/chat"}},
-		{"a command written as JSON", `{"metadata": {"task": "llm/v1/embeddings", "entrypoint": "python serve.py"}}`, versionPackage{command: true, task: "llm/v1/embeddings"}},
-		{"an audio command", replaceFirst("task: llm/v1/chat", "task: llm/v1/audio/transcriptions")(commandMLmodel), versionPackage{command: true, task: "llm/v1/audio/transcriptions"}},
+		{
+			name:    "a dedicated checkpoint written as JSON",
+			mlmodel: `{"flavors": {"python_function": {"artifacts": {"model_dir": {"path": "artifacts/gemma", "uri": "/Volumes/a/b/c/gemma"}}}}, "metadata": {"task": "llm/v1/chat"}}`,
+			want:    versionPackage{dedicated: true, task: "llm/v1/chat"},
+		},
+		{
+			name:    "a command written as JSON",
+			mlmodel: `{"metadata": {"task": "llm/v1/embeddings", "entrypoint": "python serve.py"}}`,
+			want:    versionPackage{command: true, task: "llm/v1/embeddings"},
+		},
+		{
+			name:    "an audio command",
+			mlmodel: replaceFirst("task: llm/v1/chat", "task: llm/v1/audio/transcriptions")(commandMLmodel),
+			want:    versionPackage{command: true, task: "llm/v1/audio/transcriptions"},
+		},
 		// The server refuses a custom entrypoint for dedicated inference.
-		{"a model_dir with an entrypoint", dedicatedMLmodel + "  entrypoint: python serve.py\n", versionPackage{command: true, task: "llm/v1/chat"}},
-		{"a model_dir without a path", replaceFirst("path: artifacts/gemma4_e4b, ", "")(dedicatedMLmodel), versionPackage{task: "llm/v1/chat"}},
-		{"a blank entrypoint", replaceFirst("entrypoint: python -m vllm.entrypoints.openai.api_server --model base --port 8080", `entrypoint: " "`)(commandMLmodel), versionPackage{task: "llm/v1/chat"}},
-		{"a model_dir that isn't a map", "flavors: {python_function: {artifacts: {model_dir: weights}}}\n", versionPackage{}},
+		{
+			name:    "a model_dir with an entrypoint",
+			mlmodel: dedicatedMLmodel + "  entrypoint: python serve.py\n",
+			want:    versionPackage{command: true, task: "llm/v1/chat"},
+		},
+		{
+			name:    "a model_dir without a path",
+			mlmodel: replaceFirst("path: artifacts/gemma4_e4b, ", "")(dedicatedMLmodel),
+			want:    versionPackage{task: "llm/v1/chat"},
+		},
+		{
+			name:    "a blank entrypoint",
+			mlmodel: replaceFirst("entrypoint: python -m vllm.entrypoints.openai.api_server --model base --port 8080", `entrypoint: " "`)(commandMLmodel),
+			want:    versionPackage{task: "llm/v1/chat"},
+		},
+		{
+			name:    "a model_dir that isn't a map",
+			mlmodel: "flavors: {python_function: {artifacts: {model_dir: weights}}}\n",
+			want:    versionPackage{},
+		},
 		// The server serves only an LLM task with dedicated inference, so a custom
 		// Python model's model_dir artifact doesn't make it a dedicated checkpoint.
-		{"a model_dir without a task", replaceFirst("  task: llm/v1/chat\n", "")(dedicatedMLmodel), versionPackage{}},
-		{"a model_dir with an audio task", replaceFirst("task: llm/v1/chat", "task: llm/v1/audio/transcriptions")(dedicatedMLmodel), versionPackage{task: "llm/v1/audio/transcriptions"}},
-		{"a model_dir with another task", replaceFirst("task: llm/v1/chat", "task: classification")(dedicatedMLmodel), versionPackage{task: "classification"}},
+		{
+			name:    "a model_dir without a task",
+			mlmodel: replaceFirst("  task: llm/v1/chat\n", "")(dedicatedMLmodel),
+			want:    versionPackage{},
+		},
+		{
+			name:    "a model_dir with an audio task",
+			mlmodel: replaceFirst("task: llm/v1/chat", "task: llm/v1/audio/transcriptions")(dedicatedMLmodel),
+			want:    versionPackage{task: "llm/v1/audio/transcriptions"},
+		},
+		{
+			name:    "a model_dir with another task",
+			mlmodel: replaceFirst("task: llm/v1/chat", "task: classification")(dedicatedMLmodel),
+			want:    versionPackage{task: "classification"},
+		},
 		// The server refuses any entrypoint key, whatever its value.
-		{"a model_dir with a null entrypoint", dedicatedMLmodel + "  entrypoint:\n", versionPackage{task: "llm/v1/chat"}},
-		{"metadata that isn't a map", "metadata: []\nflavors: {python_function: x}\n", versionPackage{}},
+		{
+			name:    "a model_dir with a null entrypoint",
+			mlmodel: dedicatedMLmodel + "  entrypoint:\n",
+			want:    versionPackage{task: "llm/v1/chat"},
+		},
+		{
+			name:    "metadata that isn't a map",
+			mlmodel: "metadata: []\nflavors: {python_function: x}\n",
+			want:    versionPackage{},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,10 +167,47 @@ func TestReadVersionPackageFailures(t *testing.T) {
 		version string
 		wantErr string
 	}{
-		{"no MLmodel", dedicatedMLmodel, "4", "version 4 of main.models.qwen doesn't exist or has no MLmodel, so air serve can't tell what serves it"},
-		{"not YAML", "flavors: [", "3", "the MLmodel of version 3 of main.models.qwen isn't valid YAML"},
-		{"not a mapping", "- flavors\n", "3", "the MLmodel of version 3 of main.models.qwen isn't valid YAML"},
-		{"too large", "metadata: {task: " + string(make([]byte, maxMLmodelBytes)) + "}", "3", "the MLmodel of version 3 of main.models.qwen is larger than 1048576 bytes"},
+		{
+			name:    "no MLmodel",
+			body:    dedicatedMLmodel,
+			version: "4",
+			wantErr: "version 4 of main.models.qwen doesn't exist or has no MLmodel, so air serve can't tell what serves it",
+		},
+		{
+			name:    "not YAML",
+			body:    "flavors: [",
+			version: "3",
+			wantErr: "the MLmodel of version 3 of main.models.qwen isn't valid YAML",
+		},
+		{
+			name:    "not a mapping",
+			body:    "- flavors\n",
+			version: "3",
+			wantErr: "the MLmodel of version 3 of main.models.qwen must be a YAML mapping of its fields",
+		},
+		{
+			name:    "empty",
+			version: "3",
+			wantErr: "the MLmodel of version 3 of main.models.qwen is empty",
+		},
+		{
+			name:    "only comments",
+			body:    "# flavors:\n",
+			version: "3",
+			wantErr: "the MLmodel of version 3 of main.models.qwen is empty",
+		},
+		{
+			name:    "null",
+			body:    "~\n",
+			version: "3",
+			wantErr: "the MLmodel of version 3 of main.models.qwen is empty",
+		},
+		{
+			name:    "too large",
+			body:    "metadata: {task: " + string(make([]byte, maxMLmodelBytes)) + "}",
+			version: "3",
+			wantErr: "the MLmodel of version 3 of main.models.qwen is larger than 1048576 bytes",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
