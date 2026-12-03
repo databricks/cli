@@ -11,7 +11,10 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	clusterpolicies "github.com/databricks/sdk-go/clusterpolicies/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -84,11 +87,20 @@ var createOverrides []func(
 	*compute.CreatePolicy,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK
+// path, which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*clusterpolicies.CreatePolicyRequest,
+)
+
 func newCreate() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq compute.CreatePolicy
 	var createJson flags.JsonFlag
+	var createModularReq clusterpolicies.CreatePolicyRequest
 
 	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
@@ -118,6 +130,53 @@ func newCreate() *cobra.Command {
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
+		modular, err := sdkgo.UseModular(ctx, "cluster-policies")
+		if err != nil {
+			return err
+		}
+		if modular {
+			w := cmdctx.WorkspaceClient(ctx)
+			c, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			if createReq.Definition != "" {
+				createModularReq.Definition = new(createReq.Definition)
+			}
+			if createReq.Description != "" {
+				createModularReq.Description = new(createReq.Description)
+			}
+			if createReq.MaxClustersPerUser != 0 {
+				createModularReq.MaxClustersPerUser = new(createReq.MaxClustersPerUser)
+			}
+			if createReq.Name != "" {
+				createModularReq.Name = new(createReq.Name)
+			}
+			if createReq.PolicyFamilyDefinitionOverrides != "" {
+				createModularReq.PolicyFamilyDefinitionOverrides = new(createReq.PolicyFamilyDefinitionOverrides)
+			}
+			if createReq.PolicyFamilyId != "" {
+				createModularReq.PolicyFamilyId = new(createReq.PolicyFamilyId)
+			}
+
+			if cmd.Flags().Changed("json") {
+				diags := createJson.UnmarshalSDKGo(&createModularReq, &climodMapping, "clusterpolicies/v2.CreatePolicyRequest")
+				if diags.HasError() {
+					return diags.Error()
+				}
+				if len(diags) > 0 {
+					err := cmdio.RenderDiagnostics(ctx, diags)
+					if err != nil {
+						return err
+					}
+				}
+			}
+			response, err := c.CreatePolicy(ctx, createModularReq)
+			if err != nil {
+				return err
+			}
+			return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		if cmd.Flags().Changed("json") {
@@ -149,6 +208,9 @@ func newCreate() *cobra.Command {
 	for _, fn := range createOverrides {
 		fn(cmd, &createReq)
 	}
+	for _, fn := range createModularOverrides {
+		fn(cmd, &createModularReq)
+	}
 
 	return cmd
 }
@@ -162,11 +224,20 @@ var deleteOverrides []func(
 	*compute.DeletePolicy,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK
+// path, which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*clusterpolicies.DeletePolicyRequest,
+)
+
 func newDelete() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var deleteReq compute.DeletePolicy
 	var deleteJson flags.JsonFlag
+	var deleteModularReq clusterpolicies.DeletePolicyRequest
 
 	cmd.Flags().Var(&deleteJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
@@ -198,6 +269,57 @@ func newDelete() *cobra.Command {
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
+		modular, err := sdkgo.UseModular(ctx, "cluster-policies")
+		if err != nil {
+			return err
+		}
+		if modular {
+			w := cmdctx.WorkspaceClient(ctx)
+			c, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+
+			if cmd.Flags().Changed("json") {
+				diags := deleteJson.UnmarshalSDKGo(&deleteModularReq, &climodMapping, "clusterpolicies/v2.DeletePolicyRequest")
+				if diags.HasError() {
+					return diags.Error()
+				}
+				if len(diags) > 0 {
+					err := cmdio.RenderDiagnostics(ctx, diags)
+					if err != nil {
+						return err
+					}
+				}
+			} else {
+				if len(args) == 0 {
+					sp := cmdio.NewSpinner(ctx)
+					sp.Update("No POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+					names, err := w.ClusterPolicies.PolicyNameToPolicyIdMap(ctx, compute.ListClusterPoliciesRequest{})
+					sp.Close()
+					if err != nil {
+						return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+					}
+					id, err := cmdio.Select(ctx, names, "The ID of the policy to delete")
+					if err != nil {
+						return err
+					}
+					args = append(args, id)
+				}
+				if len(args) != 1 {
+					return errors.New("expected to have the id of the policy to delete")
+				}
+				deleteModularReq.PolicyId = new(args[0])
+			}
+			if deleteModularReq.PolicyId == nil {
+				deleteModularReq.PolicyId = new("")
+			}
+			_, err = c.DeletePolicy(ctx, deleteModularReq)
+			if err != nil {
+				return err
+			}
+			return nil
+		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		if cmd.Flags().Changed("json") {
@@ -247,6 +369,9 @@ func newDelete() *cobra.Command {
 	for _, fn := range deleteOverrides {
 		fn(cmd, &deleteReq)
 	}
+	for _, fn := range deleteModularOverrides {
+		fn(cmd, &deleteModularReq)
+	}
 
 	return cmd
 }
@@ -260,11 +385,20 @@ var editOverrides []func(
 	*compute.EditPolicy,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK
+// path, which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var editModularOverrides []func(
+	*cobra.Command,
+	*clusterpolicies.EditPolicyRequest,
+)
+
 func newEdit() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var editReq compute.EditPolicy
 	var editJson flags.JsonFlag
+	var editModularReq clusterpolicies.EditPolicyRequest
 
 	cmd.Flags().Var(&editJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
@@ -304,6 +438,75 @@ func newEdit() *cobra.Command {
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
+		modular, err := sdkgo.UseModular(ctx, "cluster-policies")
+		if err != nil {
+			return err
+		}
+		if modular {
+			w := cmdctx.WorkspaceClient(ctx)
+			c, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			if editReq.Definition != "" {
+				editModularReq.Definition = new(editReq.Definition)
+			}
+			if editReq.Description != "" {
+				editModularReq.Description = new(editReq.Description)
+			}
+			if editReq.MaxClustersPerUser != 0 {
+				editModularReq.MaxClustersPerUser = new(editReq.MaxClustersPerUser)
+			}
+			if editReq.Name != "" {
+				editModularReq.Name = new(editReq.Name)
+			}
+			if editReq.PolicyFamilyDefinitionOverrides != "" {
+				editModularReq.PolicyFamilyDefinitionOverrides = new(editReq.PolicyFamilyDefinitionOverrides)
+			}
+			if editReq.PolicyFamilyId != "" {
+				editModularReq.PolicyFamilyId = new(editReq.PolicyFamilyId)
+			}
+
+			if cmd.Flags().Changed("json") {
+				diags := editJson.UnmarshalSDKGo(&editModularReq, &climodMapping, "clusterpolicies/v2.EditPolicyRequest")
+				if diags.HasError() {
+					return diags.Error()
+				}
+				if len(diags) > 0 {
+					err := cmdio.RenderDiagnostics(ctx, diags)
+					if err != nil {
+						return err
+					}
+				}
+			} else {
+				if len(args) == 0 {
+					sp := cmdio.NewSpinner(ctx)
+					sp.Update("No POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+					names, err := w.ClusterPolicies.PolicyNameToPolicyIdMap(ctx, compute.ListClusterPoliciesRequest{})
+					sp.Close()
+					if err != nil {
+						return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+					}
+					id, err := cmdio.Select(ctx, names, "The ID of the policy to update")
+					if err != nil {
+						return err
+					}
+					args = append(args, id)
+				}
+				if len(args) != 1 {
+					return errors.New("expected to have the id of the policy to update")
+				}
+				editModularReq.PolicyId = new(args[0])
+			}
+			if editModularReq.PolicyId == nil {
+				editModularReq.PolicyId = new("")
+			}
+			_, err = c.EditPolicy(ctx, editModularReq)
+			if err != nil {
+				return err
+			}
+			return nil
+		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		if cmd.Flags().Changed("json") {
@@ -354,6 +557,9 @@ func newEdit() *cobra.Command {
 	for _, fn := range editOverrides {
 		fn(cmd, &editReq)
 	}
+	for _, fn := range editModularOverrides {
+		fn(cmd, &editModularReq)
+	}
 
 	return cmd
 }
@@ -367,10 +573,19 @@ var getOverrides []func(
 	*compute.GetClusterPolicyRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK
+// path, which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*clusterpolicies.GetPolicyRequest,
+)
+
 func newGet() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getReq compute.GetClusterPolicyRequest
+	var getModularReq clusterpolicies.GetPolicyRequest
 
 	cmd.Use = "get POLICY_ID"
 	cmd.Short = `Get a cluster policy.`
@@ -388,6 +603,41 @@ func newGet() *cobra.Command {
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
+		modular, err := sdkgo.UseModular(ctx, "cluster-policies")
+		if err != nil {
+			return err
+		}
+		if modular {
+			w := cmdctx.WorkspaceClient(ctx)
+			c, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No POLICY_ID argument specified. Loading names for Cluster Policies drop-down.")
+				names, err := w.ClusterPolicies.PolicyNameToPolicyIdMap(ctx, compute.ListClusterPoliciesRequest{})
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for Cluster Policies drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				id, err := cmdio.Select(ctx, names, "Canonical unique identifier for the Cluster Policy")
+				if err != nil {
+					return err
+				}
+				args = append(args, id)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have canonical unique identifier for the cluster policy")
+			}
+			getModularReq.PolicyId = new(args[0])
+			response, err := c.GetPolicy(ctx, getModularReq)
+			if err != nil {
+				return err
+			}
+			return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		if len(args) == 0 {
@@ -424,6 +674,9 @@ func newGet() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range getOverrides {
 		fn(cmd, &getReq)
+	}
+	for _, fn := range getModularOverrides {
+		fn(cmd, &getModularReq)
 	}
 
 	return cmd
@@ -581,10 +834,19 @@ var listOverrides []func(
 	*compute.ListClusterPoliciesRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK
+// path, which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*clusterpolicies.ListPoliciesRequest,
+)
+
 func newList() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listReq compute.ListClusterPoliciesRequest
+	var listModularReq clusterpolicies.ListPoliciesRequest
 	// Registered for all paginated methods. Validated at call time in the
 	// method-call template. Paginated list methods never have Wait or LRO
 	// branches, so the method-call path is always reached.
@@ -616,6 +878,36 @@ func newList() *cobra.Command {
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
+		modular, err := sdkgo.UseModular(ctx, "cluster-policies")
+		if err != nil {
+			return err
+		}
+		if modular {
+			w := cmdctx.WorkspaceClient(ctx)
+			c, err := sdkgo.NewClient(ctx, w.Config, clusterpolicies.NewClient)
+			if err != nil {
+				return err
+			}
+			if listReq.SortColumn != "" {
+				listModularReq.SortColumn = clusterpolicies.PolicySortColumn(listReq.SortColumn)
+			}
+			if listReq.SortOrder != "" {
+				listModularReq.SortOrder = clusterpolicies.ListOrder(listReq.SortOrder)
+			}
+
+			if listLimit < 0 {
+				return fmt.Errorf("--limit must be a non-negative integer, got %d", listLimit)
+			}
+			response, err := c.ListPolicies(ctx, listModularReq)
+			if err != nil {
+				return err
+			}
+			if listLimit > 0 {
+				ctx = cmdio.WithLimit(ctx, listLimit)
+			}
+			items := listing.SliceIterator[clusterpolicies.Policy](response.Policies)
+			return cmdio.RenderIterator[clusterpolicies.Policy](cmdio.WithSortedKeys(ctx), &items)
+		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		response := w.ClusterPolicies.List(ctx, listReq)
@@ -636,6 +928,9 @@ func newList() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range listOverrides {
 		fn(cmd, &listReq)
+	}
+	for _, fn := range listModularOverrides {
+		fn(cmd, &listModularReq)
 	}
 
 	return cmd

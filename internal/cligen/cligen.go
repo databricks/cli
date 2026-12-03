@@ -23,10 +23,12 @@ import (
 
 func main() {
 	input := flag.String("input", ".codegen/cli.json", "path to the cli.json spec")
+	climodInput := flag.String("climod-input", ".codegen/climod/.codegen/cli.json",
+		"path to climod's cli.json, which describes the modular Go SDK")
 	output := flag.String("output", ".", "target directory (CLI repo root)")
 	flag.Parse()
 
-	files, err := Generate(*input, *output)
+	files, err := Generate(*input, *climodInput, *output)
 	if err != nil {
 		log.Fatalf("cligen: %v", err)
 	}
@@ -57,9 +59,10 @@ func writeGitAttributes(dir string, files []string) error {
 	return os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte(sb.String()), 0o644)
 }
 
-// Generate reads the cli.json spec at jsonPath and writes the command stubs
-// under targetDir. It returns the list of files written (relative to targetDir).
-func Generate(jsonPath, targetDir string) ([]string, error) {
+// Generate reads the cli.json spec at jsonPath and climod's cli.json at climodPath,
+// and writes the command stubs under targetDir. It returns the list of files written
+// (relative to targetDir).
+func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	doc, err := clijson.Parse(jsonPath)
 	if err != nil {
 		return nil, err
@@ -71,6 +74,11 @@ func Generate(jsonPath, targetDir string) ([]string, error) {
 	if err := batch.Resolve(); err != nil {
 		return nil, fmt.Errorf("%s: %w", jsonPath, err)
 	}
+	climodDoc, err := parseClimod(climodPath)
+	if err != nil {
+		return nil, err
+	}
+	coverage := planModular(batch, newModularPlanner(climodDoc, doc.Schemas))
 
 	var filenames []string
 
@@ -105,7 +113,25 @@ func Generate(jsonPath, targetDir string) ([]string, error) {
 			return nil, fmt.Errorf("render %s: %w", out, err)
 		}
 		filenames = append(filenames, out)
+
+		mapping, err := renderMapping(svc, climodDoc)
+		if err != nil {
+			return nil, fmt.Errorf("render the climod mapping of %s: %w", out, err)
+		}
+		if mapping != nil {
+			out := mappingFilename(svc)
+			err := os.WriteFile(filepath.Join(targetDir, out), mapping, 0o644)
+			if err != nil {
+				return nil, err
+			}
+			filenames = append(filenames, out)
+		}
 	}
+
+	if err := writeCoverage(targetDir, coverage); err != nil {
+		return nil, err
+	}
+	filenames = append(filenames, coverageFile)
 
 	return filenames, nil
 }

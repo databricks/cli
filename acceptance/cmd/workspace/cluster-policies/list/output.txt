@@ -1,0 +1,81 @@
+
+=== list renders the ID and the name
+
+>>> [CLI] cluster-policies list
+5678                                  wrong-cluster-policy
+[UUID][0]  beta
+[UUID][1]  alpha
+9876                                  some-test-cluster-policy
+
+=== list -o json
+
+>>> [CLI] cluster-policies list -o json
+[
+  {
+    "name": "wrong-cluster-policy",
+    "policy_id": "5678"
+  },
+  {
+    "definition": "{}",
+    "name": "beta",
+    "policy_id": "[UUID][0]"
+  },
+  {
+    "definition": "{}",
+    "description": "the first",
+    "max_clusters_per_user": 1,
+    "name": "alpha",
+    "policy_id": "[UUID][1]"
+  },
+  {
+    "name": "some-test-cluster-policy",
+    "policy_id": "9876"
+  }
+]
+
+=== --limit caps the results
+
+>>> [CLI] cluster-policies list --limit 1 -o json
+[
+  {
+    "name": "wrong-cluster-policy",
+    "policy_id": "5678"
+  }
+]
+
+=== the sort flags go in the query
+
+>>> [CLI] cluster-policies list --sort-column POLICY_NAME --sort-order ASC
+5678                                  wrong-cluster-policy
+[UUID][0]  beta
+[UUID][1]  alpha
+9876                                  some-test-cluster-policy
+
+=== a negative --limit fails before a request
+
+>>> [CLI] cluster-policies list --limit -1
+Error: --limit must be a non-negative integer, got -1
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/clusters/list
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/list",
+  "q": {
+    "sort_column": "POLICY_NAME",
+    "sort_order": "ASC"
+  }
+}

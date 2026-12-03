@@ -102,6 +102,10 @@ type ServiceJSON struct {
 	// Re-linked in Resolve().
 	ParentService *ServiceJSON   `json:"-"`
 	Subservices   []*ServiceJSON `json:"-"`
+
+	// ModularImports are the sdk-go packages that the modular branches of the
+	// service's methods use, set by Generate.
+	ModularImports []ModularImport `json:"-"`
 }
 
 // Casing methods derive from Name via the ported genkit name functions
@@ -135,6 +139,7 @@ type MethodJSON struct {
 	// Service/Field, Method.Summary() reads a separate field, not the first
 	// sentence of the description).
 	Summary string `json:"summary,omitempty"`
+	Verb    string `json:"verb,omitempty"`
 	Path    string `json:"path,omitempty"`
 
 	IsLegacyEmptyRequest           bool `json:"is_legacy_empty_request,omitempty"`
@@ -163,6 +168,10 @@ type MethodJSON struct {
 	Pagination           *PaginationJSON `json:"pagination,omitempty"`
 	Wait                 *WaitJSON       `json:"wait,omitempty"`
 	LongRunningOperation *LROJSON        `json:"long_running_operation,omitempty"`
+
+	// Modular is the method's branch that calls the modular Go SDK, set by Generate
+	// for the methods of the groups in modularGroups that can have one.
+	Modular *ModularJSON `json:"-"`
 }
 
 func (m *MethodJSON) KebabName() string  { return kebabName(m.Name) }

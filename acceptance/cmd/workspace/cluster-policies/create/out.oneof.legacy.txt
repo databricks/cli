@@ -1,0 +1,30 @@
+
+>>> [CLI] cluster-policies create --json {"name": "oneof", "libraries": [{"jar": "dbfs:/a.jar", "whl": "dbfs:/a.whl"}]}
+{
+  "policy_id": "[UUID][0]"
+}
+
+>>> [CLI] cluster-policies create --name after-oneof
+{
+  "policy_id": "[UUID][1]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "libraries": [
+      {
+        "jar": "dbfs:/a.jar",
+        "whl": "dbfs:/a.whl"
+      }
+    ],
+    "name": "oneof"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "name": "after-oneof"
+  }
+}

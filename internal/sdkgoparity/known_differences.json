@@ -1,0 +1,217 @@
+[
+  {
+    "command": "cluster-policies create",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/create, out.reject.<sdk>.txt, where the server answers definition with policy_family_id with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies create",
+    "case": "error-401-403",
+    "part": [
+      "stderr"
+    ],
+    "difference": "For a 401 or a 403, the classic path adds the profile, host and auth type and the Next steps lines to the error. The modular path prints only `Error: databricks-api error: <message>`. No acceptance case here, since the testserver answers these commands with neither status.",
+    "root_cause": "cmd/root/root.go passes a command's error to EnrichAuthError (libs/auth/error.go), which matches only the classic SDK's *apierr.APIError. sdk-go returns its own core/apierr.APIError, so the error is returned unchanged.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does, so that EnrichAuthError and the other error handlers in cmd/root see an error they recognize. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies create",
+    "case": "oneof-two-members",
+    "part": [
+      "request",
+      "stdout",
+      "stderr",
+      "exit_code"
+    ],
+    "difference": "The classic path sends both members and prints the response. The modular path sends no request and fails with `Error: <Request>.Libraries: element 0: Library.Lib: multiple oneof members set`. Acceptance: acceptance/cmd/workspace/cluster-policies/create, out.oneof.<sdk>.txt, with a library that sets jar and whl.",
+    "root_cause": "JsonFlag.UnmarshalSDKGo (libs/flags/json_flag.go) passes the input to sdk-go's UnmarshalJSON, and sdk-go's decoding of Library (libraryFromWire in clusterpolicies/v2/wire.go) rejects a message that sets more than one member of a oneof. The classic SDK has a field for each member and sends every one that is set. In a group whose flags set a oneof member, a flag plus --json that sets another member reaches the same check, since UnmarshalSDKGo merges --json over the flags as the classic Unmarshal does.",
+    "fix": "Decide which behavior both paths have: the modular path clears the other members of a oneof that --json sets, which sends what the user meant but not what classic sends, or both paths reject the input with an error that names the two members.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies create",
+    "case": "debug-headers",
+    "part": [
+      "stderr"
+    ],
+    "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
+    "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
+    "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies delete",
+    "case": "error-404",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/delete, out.missing.<sdk>.txt and out.no-id.<sdk>.txt, where the testserver answers a missing policy with a 404 and an empty body.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies delete",
+    "case": "error-401-403",
+    "part": [
+      "stderr"
+    ],
+    "difference": "For a 401 or a 403, the classic path adds the profile, host and auth type and the Next steps lines to the error. The modular path prints only `Error: databricks-api error: <message>`. No acceptance case here, since the testserver answers these commands with neither status.",
+    "root_cause": "cmd/root/root.go passes a command's error to EnrichAuthError (libs/auth/error.go), which matches only the classic SDK's *apierr.APIError. sdk-go returns its own core/apierr.APIError, so the error is returned unchanged.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does, so that EnrichAuthError and the other error handlers in cmd/root see an error they recognize. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies delete",
+    "case": "debug-headers",
+    "part": [
+      "stderr"
+    ],
+    "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
+    "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
+    "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies edit",
+    "case": "error-404",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/edit, out.no-id.<sdk>.txt, where the testserver answers a missing policy with a 404 and an empty body.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies edit",
+    "case": "error-401-403",
+    "part": [
+      "stderr"
+    ],
+    "difference": "For a 401 or a 403, the classic path adds the profile, host and auth type and the Next steps lines to the error. The modular path prints only `Error: databricks-api error: <message>`. No acceptance case here, since the testserver answers these commands with neither status.",
+    "root_cause": "cmd/root/root.go passes a command's error to EnrichAuthError (libs/auth/error.go), which matches only the classic SDK's *apierr.APIError. sdk-go returns its own core/apierr.APIError, so the error is returned unchanged.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does, so that EnrichAuthError and the other error handlers in cmd/root see an error they recognize. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies edit",
+    "case": "oneof-two-members",
+    "part": [
+      "request",
+      "stdout",
+      "stderr",
+      "exit_code"
+    ],
+    "difference": "The classic path sends both members and prints the response. The modular path sends no request and fails with `Error: <Request>.Libraries: element 0: Library.Lib: multiple oneof members set`. No acceptance case here; cluster-policies create shows the same root cause.",
+    "root_cause": "JsonFlag.UnmarshalSDKGo (libs/flags/json_flag.go) passes the input to sdk-go's UnmarshalJSON, and sdk-go's decoding of Library (libraryFromWire in clusterpolicies/v2/wire.go) rejects a message that sets more than one member of a oneof. The classic SDK has a field for each member and sends every one that is set. In a group whose flags set a oneof member, a flag plus --json that sets another member reaches the same check, since UnmarshalSDKGo merges --json over the flags as the classic Unmarshal does.",
+    "fix": "Decide which behavior both paths have: the modular path clears the other members of a oneof that --json sets, which sends what the user meant but not what classic sends, or both paths reject the input with an error that names the two members.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies edit",
+    "case": "debug-headers",
+    "part": [
+      "stderr"
+    ],
+    "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
+    "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
+    "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies get",
+    "case": "error-404",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/get, out.missing.<sdk>.txt, where the testserver answers a missing policy with a 404 and an empty body.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies get",
+    "case": "error-401-403",
+    "part": [
+      "stderr"
+    ],
+    "difference": "For a 401 or a 403, the classic path adds the profile, host and auth type and the Next steps lines to the error. The modular path prints only `Error: databricks-api error: <message>`. No acceptance case here, since the testserver answers these commands with neither status.",
+    "root_cause": "cmd/root/root.go passes a command's error to EnrichAuthError (libs/auth/error.go), which matches only the classic SDK's *apierr.APIError. sdk-go returns its own core/apierr.APIError, so the error is returned unchanged.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does, so that EnrichAuthError and the other error handlers in cmd/root see an error they recognize. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies get",
+    "case": "nil-field-in-template",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The text template `{{.Definition | pretty_json}}` fails on both paths with different errors: `error calling pretty_json: unexpected end of JSON input` on the classic path and `dereference of nil pointer of type string` on the modular path. No acceptance case shows it, since the API returns this field for every policy.",
+    "root_cause": "sdk-go holds an optional field in a pointer, which is nil when the response leaves the field out, and text/template fails to pass a nil pointer to a function. The classic SDK holds the field in a string, whose zero value pretty_json fails to parse.",
+    "fix": "A template function in libs/cmdio that reads a nil pointer as the zero value of its type, used by the templates that both paths share.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies get",
+    "case": "debug-headers",
+    "part": [
+      "stderr"
+    ],
+    "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
+    "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
+    "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-404",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. No acceptance case here, since the testserver's list never fails; the error comes from the same sdk-go APIError as for cluster-policies get.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-401-403",
+    "part": [
+      "stderr"
+    ],
+    "difference": "For a 401 or a 403, the classic path adds the profile, host and auth type and the Next steps lines to the error. The modular path prints only `Error: databricks-api error: <message>`. No acceptance case here, since the testserver answers these commands with neither status.",
+    "root_cause": "cmd/root/root.go passes a command's error to EnrichAuthError (libs/auth/error.go), which matches only the classic SDK's *apierr.APIError. sdk-go returns its own core/apierr.APIError, so the error is returned unchanged.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does, so that EnrichAuthError and the other error handlers in cmd/root see an error they recognize. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "nil-field-in-template",
+    "part": [
+      "stdout"
+    ],
+    "difference": "The name column of the text template prints `<nil>` on the modular path and nothing on the classic path. No acceptance case shows it, since the API returns this field for every policy.",
+    "root_cause": "sdk-go holds an optional field in a pointer, which is nil when the response leaves the field out, and text/template prints a nil pointer as `<nil>`. The classic SDK holds the field in a string, whose zero value prints as nothing.",
+    "fix": "A template function in libs/cmdio that prints a nil pointer as the zero value of its type, used by the templates that both paths share.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "debug-headers",
+    "part": [
+      "stderr"
+    ],
+    "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
+    "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
+    "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  }
+]

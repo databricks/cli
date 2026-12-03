@@ -1,0 +1,3 @@
+
+>>> [CLI] cluster-policies create --name both --definition {} --policy-family-id family
+Error: policy_family_id and definition cannot be used together

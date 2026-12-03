@@ -6,6 +6,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// The templates below render the responses of both Go SDKs, since both paths share the
+// command: text/template dereferences the pointer fields of sdk-go's types.
 func listOverride(listCmd *cobra.Command, _ *compute.ListClusterPoliciesRequest) {
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
 	{{range .}}{{.PolicyId | green}}	{{.Name}}
