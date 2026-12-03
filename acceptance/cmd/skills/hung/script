@@ -1,5 +1,8 @@
 mkdir srv
 cp -r $TESTDIR/../release srv/v1.0.0
+# The server's redirect opens the log in the background, so create it first: the
+# readiness loop below must not read it before it exists.
+: > server.log
 python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
 SERVER_PID=$!
 trap 'kill $SERVER_PID $HANG_PID 2>/dev/null || true' EXIT
@@ -11,6 +14,7 @@ export DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:$port
 $CLI skills list > /dev/null
 kill $SERVER_PID
 wait $SERVER_PID 2>/dev/null || true
+: > hang.log
 python3 -u $TESTDIR/hang_server.py $port > hang.log 2>&1 &
 HANG_PID=$!
 for _ in $(seq 100); do grep -q "port" hang.log && break; sleep 0.1; done
