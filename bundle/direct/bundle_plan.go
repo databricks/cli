@@ -1415,14 +1415,16 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
-		value, err := structaccess.Get(remoteState, fieldPath)
-		if err == nil && value != nil {
-			return value, nil
+		if remotePath, ok := remoteListPath(sv, fieldPath); ok {
+			value, err := structaccess.Get(remoteState, remotePath)
+			if err == nil && value != nil {
+				return value, nil
+			}
 		}
 		if isUnresolved {
-			// The remote state lacks the field (e.g. a model with no tags, or an omitted optional field).
-			// Delaying it keeps planning
-			// working: a skipped dependent never needs the value, and a deployed one fails at apply.
+			// The remote state lacks the field (e.g. a model with no tags, a tag added only in the config, or
+			// an omitted optional field). Delaying it keeps planning working: a skipped dependent never needs
+			// the value, and a deployed one fails at apply.
 			return nil, errDelayed
 		}
 		// A resolved reference falls back to the configured value below, as before.
@@ -1486,14 +1488,49 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 
 	if canReadRemoteCache {
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
-		if ok {
-			return structaccess.Get(remoteState, fieldPath)
-		} else {
+		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
+		remotePath, ok := remoteListPath(sv, fieldPath)
+		if !ok {
+			return nil, errDelayed
+		}
+		return structaccess.Get(remoteState, remotePath)
 	}
 
 	return nil, errDelayed
+}
+
+// remoteListPath returns path with each list index replaced by a [key='...'] selector holding the key of
+// the configured element at that index, so the remote element is found by key: the remote list can hold
+// elements the config does not (such as an experiment's system tags) or lack ones it does (a tag added only
+// in the config). An index into an element without a key is kept. ok is false when a key is itself an
+// unresolved reference, so the remote element cannot be identified yet.
+func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*structpath.PathNode, bool) {
+	var configPrefix, remotePath *structpath.PathNode
+	for _, node := range path.AsSlice() {
+		if index, ok := node.Index(); ok {
+			configPrefix = structpath.NewIndex(configPrefix, index)
+			keyPath := structpath.NewDotString(configPrefix, "key")
+			if _, isUnresolved := sv.Refs[keyPath.String()]; isUnresolved {
+				return nil, false
+			}
+			key, err := structaccess.Get(sv.Value, keyPath)
+			if keyString, isString := key.(string); err == nil && isString && keyString != "" {
+				remotePath = structpath.NewKeyValue(remotePath, "key", keyString)
+			} else {
+				remotePath = structpath.NewIndex(remotePath, index)
+			}
+			continue
+		}
+		field, ok := node.StringKey()
+		if !ok {
+			return nil, false
+		}
+		configPrefix = structpath.NewStringKey(configPrefix, field)
+		remotePath = structpath.NewStringKey(remotePath, field)
+	}
+	return remotePath, true
 }
 
 // ignoresLocalChanges reports whether the adapter's resource type ignores local changes to the field,

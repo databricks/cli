@@ -1,0 +1,45 @@
+
+=== Deploy an experiment with one tag and a job that reads it
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
+Created experiments.e
+Created jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is initial
+
+=== Add a tag in front of it: experiment tag changes are ignored, so the experiment is skipped and has no such tag; tags[0] in the config is the new tag, not the remote owner tag
+
+>>> [CLI] bundle plan
+update jobs.reader
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
+Updated jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is data
+
+=== Plan after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Point the new tag at a new job: the reader needs the value at apply, and the experiment has no such tag
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
+Created jobs.new_job
+Error: cannot update resources.jobs.reader: cannot resolve "${resources.experiments.e.tags[0].value}": tags[key='team']: no element found with key="team"
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] jobs get [READER_ID]
+tag is data
