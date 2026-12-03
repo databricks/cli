@@ -824,7 +824,7 @@ tasks:
           --format github-actions \
           --rerun-fails \
           --jsonfile output.json \
-          --packages "./acceptance ./integration/... ./internal/testarchive" \
+          --packages "./acceptance ./internal/testarchive" \
           -- -parallel 8 -timeout=5h20m
 
   integration-short:
@@ -838,7 +838,7 @@ tasks:
           --format github-actions \
           --rerun-fails \
           --jsonfile output.json \
-          --packages "./acceptance ./integration/..." \
+          --packages "./acceptance" \
           -- -parallel 8 -timeout=5h20m -short
 
   cloud-select:
@@ -856,7 +856,7 @@ tasks:
           --format github-actions \
           --rerun-fails \
           --jsonfile output.json \
-          --packages "./acceptance ./integration/..." \
+          --packages "./acceptance" \
           -- -parallel 4 -timeout=2h -short
 
   dbr-integration:

@@ -1,5 +1,8 @@
 mkdir srv
 cp -r $TESTDIR/../release srv/v1.0.0
+# The server's redirect opens the log in the background, so create it first: the
+# readiness loop below must not read it before it exists.
+: > server.log
 python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
 SERVER_PID=$!
 trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
