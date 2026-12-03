@@ -201,7 +201,8 @@ func (j *JsonFlag) Validate() error {
 // of wrapping the body in '{"<outerKey>": ...}' when the flag binds to the
 // inner object (the SDK request type's JSON-tagged outer field). Returns
 // nil when the flag is unset, when the body isn't an object, or when no
-// outerKey is present at the top level.
+// outerKey is present at the top level. Returns the read error when "@-"
+// failed to read stdin.
 //
 // example, if non-empty, is appended to the error as a hint at the correct
 // shape. Callers typically construct it as a self-contained command line.

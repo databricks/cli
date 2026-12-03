@@ -177,6 +177,9 @@ func TestJsonFlagStdinReadError(t *testing.T) {
 	body.SetStdin(iotest.ErrReader(errors.New("boom")))
 	require.NoError(t, body.Set("@-"))
 	assert.EqualError(t, body.Validate(), "read stdin: boom")
+	// The failed read is sticky: Raw after Validate still reports it.
+	_, err := body.Raw()
+	assert.EqualError(t, err, "read stdin: boom")
 	var request any
 	assert.EqualError(t, body.Unmarshal(&request).Error(), "read stdin: boom")
 }
