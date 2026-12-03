@@ -5,4 +5,6 @@
 {
   "update_id": "[UUID][1]"
 }
+Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][1]
+
 Error: stopped waiting for update [UUID][1] after 2s; the update was not canceled. Check its state with: databricks pipelines get-update [UUID][0] [UUID][1]
