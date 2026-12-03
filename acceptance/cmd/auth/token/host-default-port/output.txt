@@ -1,0 +1,12 @@
+
+=== profile host has the default port, --host does not
+
+>>> [CLI] auth token --host https://port.test
+Warn: [hostmetadata] failed to fetch host metadata for https://port.test, will skip for 1m0s
+port-profile-token
+
+=== --host has the default port, profile host does not
+
+>>> [CLI] auth token --host https://port.test:443
+Warn: [hostmetadata] failed to fetch host metadata for https://port.test:443, will skip for 1m0s
+port-profile-token
