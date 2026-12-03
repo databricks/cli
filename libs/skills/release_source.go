@@ -24,14 +24,18 @@ var releaseTimeout = 5 * time.Second
 // release ResolveRelease resolves, and a release tag once At has pinned it.
 type releaseSource struct {
 	ref string
+	// memo is shared by the sources At derives, so a command that read the
+	// catalog does not fetch the manifest again for each file.
+	memo *manifestMemo
 }
 
 // NewReleaseSource returns a Source over the published skills release: the
-// release ResolveRelease resolves, read from GetSkillsBaseURL. Each call reads
-// the release again. A release that cannot be reached, by a timeout, a refused
+// release ResolveRelease resolves, read from GetSkillsBaseURL. Each Catalog call
+// reads the release again. File reads reuse a manifest already validated for
+// that release by a catalog or file read. A release that cannot be reached, by a timeout, a refused
 // connection or a server error, fails with ErrSourceUnreachable.
 func NewReleaseSource() Source {
-	return releaseSource{}
+	return releaseSource{memo: &manifestMemo{}}
 }
 
 // At returns the source that reads the release with the given Catalog.Version,
@@ -41,7 +45,7 @@ func NewReleaseSource() Source {
 // source is returned as it is.
 func (s releaseSource) At(version string) Source {
 	if tag := "v" + version; semver.IsValid(tag) && ReleaseVersion(tag) == version {
-		return releaseSource{ref: tag}
+		return releaseSource{ref: tag, memo: s.memo}
 	}
 	return s
 }
@@ -49,7 +53,7 @@ func (s releaseSource) At(version string) Source {
 func (s releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, rel, err := openRelease(ctx, s.ref)
+	src, rel, err := openRelease(ctx, s.ref, s.memo)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +76,7 @@ func (s releaseSource) Catalog(ctx context.Context) (*Catalog, error) {
 func (s releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	src, _, err := openRelease(ctx, s.ref)
+	src, _, err := openRelease(ctx, s.ref, s.memo)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +89,7 @@ func (s releaseSource) ReadFile(ctx context.Context, skill, file string) ([]byte
 // release and sets LookupErr on the Release it returns; a release that cannot be
 // resolved at all is ErrSourceUnreachable, and the caller decides what to serve
 // instead.
-func openRelease(ctx context.Context, ref string) (Source, Release, error) {
+func openRelease(ctx context.Context, ref string, memo *manifestMemo) (Source, Release, error) {
 	rel := Release{Ref: ref, Pinned: true}
 	if ref == "" {
 		var err error
@@ -105,6 +109,7 @@ func openRelease(ctx context.Context, ref string) (Source, Release, error) {
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
 		label: redactUserinfo(base),
+		memo:  memo,
 	}, rel, nil
 }
 
