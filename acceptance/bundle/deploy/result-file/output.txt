@@ -62,6 +62,38 @@ Files: 1 uploaded, 0 deleted
 >>> jq -c . result.json
 {"error_class":"SERVICE"}
 
+=== A dependent target that deploys writes an empty result
+
+>>> [CLI] bundle deploy -t dependent
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/result-file/dependent/files...
+Created jobs.bar
+Created jobs.foo
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq -c . result.json
+{}
+
+=== A redeploy whose dependency fails reading the job because the service does is SERVICE
+
+>>> musterr [CLI] bundle deploy -t dependent
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/result-file/dependent/files...
+Error: cannot plan resources.jobs.foo: reading id="[FOO_ID_2]": Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[FOO_ID_2]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Error: cannot plan resources.jobs.bar: dependency failed: resources.jobs.foo
+
+Error: planning failed
+
+Files: 0 uploaded, 0 deleted
+
+>>> jq -c . result.json
+{"error_class":"SERVICE"}
+
 === A deploy that fails because of the bundle is USER
 
 >>> musterr [CLI] bundle deploy -t broken

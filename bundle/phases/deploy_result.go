@@ -127,12 +127,5 @@ func apiStatus(err error) (int, bool) {
 	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok {
 		return httpErr.HTTPStatusCode(), true
 	}
-	// The SDK reports some OAuth token failures as these sentinels instead of an HTTP error.
-	serviceStatuses := []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
-	for _, status := range serviceStatuses {
-		if sentinel, ok := apierr.ByStatusCode(status); ok && errors.Is(err, sentinel) {
-			return status, true
-		}
-	}
-	return 0, false
+	return retry.OAuthTokenStatus(err)
 }

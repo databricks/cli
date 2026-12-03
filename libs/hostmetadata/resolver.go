@@ -16,7 +16,7 @@ import (
 
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 )
@@ -123,24 +123,13 @@ func isSDKInactivityTimeout(err error) bool {
 	return strings.HasPrefix(uerr.Err.Error(), sdkInactivityTimeoutPrefix)
 }
 
-// transientAPIErrors are the sentinels the SDK's refresh client unwraps a
-// transient HTTP status to (see tokenError in the SDK's config package).
-var transientAPIErrors = []error{
-	apierr.ErrTooManyRequests,
-	apierr.ErrInternalError,
-	apierr.ErrTemporarilyUnavailable,
-	apierr.ErrDeadlineExceeded,
-}
-
 // isTransientHTTPError reports whether err is an HTTP response with a status
 // that a later attempt may not repeat: 408, 429 or 5xx other than 501. The
 // SDK's refresh client unwraps statuses it knows to an apierr sentinel and
 // leaves others (e.g. 502) as an [httpclient.HttpError].
 func isTransientHTTPError(err error) bool {
-	for _, sentinel := range transientAPIErrors {
-		if errors.Is(err, sentinel) {
-			return true
-		}
+	if _, ok := retry.OAuthTokenStatus(err); ok {
+		return true
 	}
 	herr, ok := errors.AsType[*httpclient.HttpError](err)
 	if !ok || herr.Response == nil {
