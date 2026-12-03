@@ -107,7 +107,9 @@ Table: `item | finding (file:line) | verdict: fine / ask upstream / redesign at 
 
 Check against `bundle/direct/dresources/README.md` and the `IResource` interface in `adapter.go`:
 one SDK call per `DoCreate`/`DoUpdate`/`DoDelete`; SDK errors returned unwrapped; no nil checks on
-arguments the framework guarantees; `DoCreate` cannot return an empty id; `RemapState` is a trivial copy; remapping lives in `DoRead`;
+arguments the framework guarantees; `DoCreate` and `DoUpdateWithID` return the API's id (the framework
+rejects an empty id before saving state, so no duplicate check is needed unless it adds useful error
+context); `RemapState` is a trivial copy; remapping lives in `DoRead`;
 `Exists` uses `apierr.IsMissing`; `GetURL` returns `"", false` with a comment only when there is no
 UI page; marshal methods on the config type have the right receivers.
 Table: `method | contract point | ok? (file:line)`

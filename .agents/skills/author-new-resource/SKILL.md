@@ -95,8 +95,9 @@ Rules that review enforces on the adapter:
 - Asynchronous waits go in `WaitAfterCreate`, `WaitAfterUpdate`, `WaitAfterDelete`, so state is
   persisted before polling.
 - `RemapState` is a field copy; any remapping lives in `DoRead`.
-- No nil checks on arguments the framework guarantees. `DoCreate` must return a non-empty id; if
-  the API can complete without one, return an error.
+- No nil checks on arguments the framework guarantees. `DoCreate` and `DoUpdateWithID` return the
+  id from the API response or operation metadata; the framework rejects an empty id before saving
+  state. Add an adapter check only if a more specific error would add useful context.
 - No `OverrideChangeDesc`. If you believe you need it, go back to phase 0.
 - Update mask `*` when the API accepts it, otherwise a static list with a comment.
 

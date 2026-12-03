@@ -53,8 +53,9 @@ one line. Return SDK errors as they are.
 
 **Checking what the framework guarantees.** Receivers, the arguments to `DoCreate`, `DoUpdate` and
 `DoDelete`, and the id passed in are never nil or empty; a check "just in case" is dead code. The
-id you return from `DoCreate` is your responsibility: an empty one is saved as state and the next
-plan creates the resource again.
+framework also rejects an empty id returned by `DoCreate` or `DoUpdateWithID` before saving state.
+Take the id from the API response or operation metadata; repeat the check in the adapter only if
+a more specific error would add useful context.
 
 **Logic in `RemapState`.** It is a field-by-field copy. Remapping a differently named field there
 hides real drift. Put the remap in `DoRead` and make the field part of the remote type.
