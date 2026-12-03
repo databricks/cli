@@ -274,7 +274,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			logdiag.LogError(ctx, err)
 			return
 		}
-		cmdio.LogString(ctx, "Deployment cancelled!")
+		cmdio.LogString(ctx, "Deployment canceled!")
 		return
 	}
 

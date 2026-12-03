@@ -381,7 +381,7 @@ func TestTaskRunReportsTheTasksOwnState(t *testing.T) {
 			want: "UPSTREAM_FAILED",
 		},
 		{
-			name:     "a cancelled task keeps its state while another task still runs",
+			name:     "a canceled task keeps its state while another task still runs",
 			runState: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 			tasks: []jobs.RunTask{
 				finished(aiRuntimeTask("train", 11, "e", "GPU_1xA10", 1), jobs.RunLifeCycleStateTerminated, jobs.RunResultStateCanceled),

@@ -212,7 +212,7 @@ func TestNewCacheOffWithoutPreview(t *testing.T) {
 	assert.Nil(t, NewCache(ctx), "the feature is off, so nothing is cached")
 }
 
-func TestNewCacheHonoursCacheEnabled(t *testing.T) {
+func TestNewCacheHonorsCacheEnabled(t *testing.T) {
 	ctx := newCacheTestCtx(t)
 
 	assert.Nil(t, NewCache(env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")), "a disabled cache stores nothing")

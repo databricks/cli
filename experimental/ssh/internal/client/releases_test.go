@@ -246,8 +246,8 @@ func TestWithPyPIFallback(t *testing.T) {
 		version   string
 		githubErr error
 		pypiErr   error
-		// cancelled cancels the command before the download.
-		cancelled bool
+		// canceled cancels the command before the download.
+		canceled  bool
 		wantCalls []string
 		want      string
 		wantErrs  []error
@@ -274,10 +274,10 @@ func TestWithPyPIFallback(t *testing.T) {
 			wantErrs:  []error{errGithub, errPyPI},
 		},
 		{
-			name:      "command cancelled",
+			name:      "command canceled",
 			version:   testWheelVersion,
 			githubErr: context.Canceled,
-			cancelled: true,
+			canceled:  true,
 			wantCalls: []string{"github"},
 			wantErrs:  []error{context.Canceled},
 		},
@@ -296,7 +296,7 @@ func TestWithPyPIFallback(t *testing.T) {
 			getRelease := withPyPIFallback(provider("github", tt.githubErr, &calls), provider("pypi", tt.pypiErr, &calls))
 			ctx, cancel := context.WithCancel(pipConfigContext(t, "", ""))
 			defer cancel()
-			if tt.cancelled {
+			if tt.canceled {
 				cancel()
 			}
 

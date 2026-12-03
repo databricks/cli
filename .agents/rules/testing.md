@@ -27,6 +27,14 @@ In unit tests, use `require` for preconditions that make the rest of the test me
 },
 ```
 
+### Tests that use cmdio
+
+Build the cmdio context with `cmdio.NewTestIO`, `cmdio.NewTestIOWith` or `cmdio.SetupTest`, and declare the streams through `cmdio.TestOptions`.
+
+**RULE: Do not build `cmdio.NewIO` with `FakeTTY` or `FakeTTYReader` in tests outside `libs/cmdio`.** NewIO reads the process environment (NO_COLOR, TERM), so results differ between a laptop and a CI runner.
+
+Assert on plain text. When color is the point, compare against the helper's own output on the same context, for example `cmdio.Bold(ctx, "x")`, after requiring that it differs from `"x"`. Do not guard with `cmdio.SupportsColor(ctx, w)`: it asks whether `w` is a terminal, which a test buffer never is.
+
 ## Unit test environment
 
 **RULE: A unit test that builds an SDK config must not inherit the developer's `DATABRICKS_*` or SDK credential variables.** A host's `DATABRICKS_WORKSPACE_ID` replaces the fixture's and fails the test only on that machine.

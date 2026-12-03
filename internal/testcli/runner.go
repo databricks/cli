@@ -19,7 +19,7 @@ import (
 
 // Helper for running the root command in the background.
 // It ensures that the background goroutine terminates upon
-// test completion through cancelling the command context.
+// test completion through canceling the command context.
 type Runner struct {
 	testutil.TestingT
 

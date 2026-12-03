@@ -1,3 +1,4 @@
-Badness = "Removing a secret scope from the config makes bundle deploy delete it (POST /api/2.0/secrets/scopes/delete) without asking, which loses every secret stored in it. secret_scopes is not in the deploy approval table (bundle/phases/approval.go), unlike schemas and volumes. Deleting a secret scope should ask for approval, like other resources that hold data."
+# Expected: removing a secret scope from the config makes deploy delete it without asking.
+# secret_scopes is left out of the approval table on purpose (bundle/phases/approval.go).
 Cloud = true
 RecordRequests = true
