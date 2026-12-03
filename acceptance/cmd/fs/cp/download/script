@@ -1,0 +1,129 @@
+VOLUME="fs-cp-download-${UNIQUE_NAME}"
+DIR="dbfs:/Volumes/main/default/${VOLUME}"
+$CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
+
+# 60 MiB is over the 50 MiB at which the download engine fetches a file to a
+# local path in parallel ranges of 10 MiB.
+head -c $((60 * 1024 * 1024)) /dev/zero | tr '\0' '\377' > big.bin
+$CLI fs cp big.bin ${DIR}/big.bin > LOG.setup
+$CLI fs cp small.txt ${DIR}/small.txt >> LOG.setup
+mkdir local
+print_requests.py --get > LOG.setup-requests
+
+title "A large file is downloaded to a local path in parallel ranges"
+trace $CLI fs cp ${DIR}/big.bin local/big.bin
+trace print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+cmp local/big.bin big.bin
+# Nothing but the file: the download's temp file was renamed into place.
+trace ls -A local
+
+title "An existing local file is skipped without --overwrite, with no download"
+echo "old contents" > local/small.txt
+trace $CLI fs cp ${DIR}/small.txt local/small.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+trace cat local/small.txt
+
+title "With --overwrite, it is replaced"
+trace $CLI fs cp --overwrite ${DIR}/small.txt local/small.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+trace cat local/small.txt
+
+title "fs cat reads the file with one GET, as before the engine"
+trace $CLI fs cat ${DIR}/small.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+
+title "A download that fails on every endpoint leaves no local file"
+fault.py "GET /testserver/presigned-download/**" 403 0 1 PERMISSION_DENIED
+fault.py "GET /api/2.0/fs/files/**" 403 0 1 PERMISSION_DENIED
+musterr trace $CLI fs cp ${DIR}/small.txt local/failed.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+trace ls -A local
+
+title "A missing file fails before any download"
+musterr trace $CLI fs cp ${DIR}/missing.txt local/missing.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+
+title "fs cat of a missing file is one GET too"
+musterr trace $CLI fs cat ${DIR}/missing.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+trace ls -A local
+
+title "With the kill switch, a download is one GET to the workspace"
+rm local/small.txt
+DATABRICKS_FILES_DOWNLOAD_ENGINE=false trace $CLI fs cp ${DIR}/small.txt local/small.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+trace cat local/small.txt
+
+# The §6 download cells. Each section sets the endpoints the workspace lists,
+# and puts back the default (presigned URLs, then Files API 2.0) at its end.
+set_endpoints() {
+  MSYS_NO_PATHCONV=1 $CLI api post /__testserver/files/endpoints --json "{\"endpoints\": $1}" > /dev/null
+}
+
+title "With presigned URLs the only endpoint, the ranges go to the storage host"
+set_endpoints '["IO_OFFLOAD"]'
+trace $CLI fs cp --overwrite ${DIR}/big.bin local/big.bin
+trace print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+cmp local/big.bin big.bin
+set_endpoints '["IO_OFFLOAD", "FILES_API_2.0"]'
+
+title "With Files API 2.0 the only endpoint, the ranges go to the workspace"
+set_endpoints '["FILES_API_2.0"]'
+trace $CLI fs cp --overwrite ${DIR}/big.bin local/big.bin
+trace print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+cmp local/big.bin big.bin
+set_endpoints '["IO_OFFLOAD", "FILES_API_2.0"]'
+
+title "Without the endpoints API, the download uses the default endpoints"
+# The workspace would list Files API 2.0 only, so presigned GETs show that the
+# engine fell back to its built-in order, presigned URLs first.
+set_endpoints '["FILES_API_2.0"]'
+fault.py "GET /api/2.0/fs/endpoints" 404 0 1 ENDPOINT_NOT_FOUND
+trace $CLI fs cp --overwrite ${DIR}/big.bin local/big.bin
+echo "presigned GETs: $(print_requests.py --get --keep //testserver/presigned-download --oneline | grep -c '"GET"')"
+echo "Files API 2.0 GETs: $(print_requests.py --get //api/2.0/fs/files --oneline | grep -c '"GET"')"
+set_endpoints '["IO_OFFLOAD", "FILES_API_2.0"]'
+
+cmp local/big.bin big.bin
+
+title "An expired presigned URL is minted again"
+MSYS_NO_PATHCONV=1 $CLI api post /__testserver/files/expire-urls --json '{"count": 1}' > /dev/null
+trace $CLI fs cp --overwrite ${DIR}/big.bin local/big.bin
+trace print_requests.py --keep //api/2.0/fs/create-download-url --oneline
+echo "presigned GETs: $(print_requests.py --get //testserver/presigned-download --oneline | grep -c '"GET"')"
+cmp local/big.bin big.bin
+
+title "Once bytes have landed, a range that fails with a retryable 503 is sent again"
+# The fourth range fails once. A failure before any byte would instead move the
+# download on to the next endpoint (see the last section).
+fault.py --host storage "GET /testserver/presigned-download/**" 503 3 1 TEMPORARILY_UNAVAILABLE
+trace $CLI fs cp --overwrite ${DIR}/big.bin local/big.bin
+echo "presigned GETs: $(print_requests.py --get --keep //testserver/presigned-download --oneline | grep -c '"GET"')"
+echo "Files API 2.0 GETs: $(print_requests.py --get //api/2.0/fs/files --oneline | grep -c '"GET"')"
+cmp local/big.bin big.bin
+
+title "A directory of large files is downloaded whole"
+mkdir -p tree
+for i in 1 2 3; do cp big.bin tree/big$i.bin; done
+$CLI fs cp -r tree ${DIR}/tree > LOG.tree-upload
+print_requests.py --get > LOG.tree-upload-requests
+trace $CLI fs cp -r ${DIR}/tree local/tree | sort_lines.py
+for i in 1 2 3; do cmp local/tree/big$i.bin big.bin; done
+echo "create-download-url: $(print_requests.py --get --keep //api/2.0/fs/create-download-url --oneline | grep -c create-download-url)"
+echo "presigned GETs: $(print_requests.py --get //testserver/presigned-download --oneline | grep -c '"GET"')"
+
+title "A file that changes during its download fails it, and leaves no local file"
+# Once the first range is handled, and before its answer is sent, another
+# client rewrites the file. The fake's Last-Modified moves on by a second with
+# every write, so the next ranges' If-Unmodified-Since no longer holds.
+hook.py "GET /testserver/presigned-download/**" 0 1 "PUT /api/2.0/fs/files/Volumes/main/default/${VOLUME}/big.bin?overwrite=true" "changed"
+musterr trace $CLI fs cp ${DIR}/big.bin local/changed.bin
+print_requests.py --get > LOG.changed-requests
+trace ls -A local
+
+# Last: the rule below stays set for the rest of the test.
+title "When presigned URLs fail before any bytes, the download moves on to Files API 2.0"
+fault.py --host storage "GET /testserver/presigned-download/**" 403 0 100 AccessDenied
+trace $CLI fs cp ${DIR}/small.txt local/walked.txt
+trace print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+trace cat local/walked.txt
