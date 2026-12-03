@@ -99,7 +99,7 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		// on it again, but such a failure says nothing about the host's config
 		// and the SDK falls back to the user config, so it is logged at Debug
 		// too.
-		if isSDKInactivityTimeout(err) || isTransientHTTPError(err) || isConnectionLost(err) {
+		if isSDKInactivityTimeout(err) || isTransientHTTPError(err) || isConnectionDropped(err) {
 			log.Debugf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
 		} else {
 			log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
@@ -160,17 +160,19 @@ func isTransientHTTPError(err error) bool {
 	}
 }
 
-// isConnectionLost reports whether the connection was closed or reset before
+// isConnectionDropped reports whether the connection was closed or reset before
 // the response was complete. The SDK's refresh client doesn't retry an EOF or
 // a truncated body, and it recognizes a reset only by the Unix message
 // "connection reset by peer", so on Windows a single reset fails the fetch.
-// A misconfigured host fails differently: DNS, connection refused, TLS, a
-// non-transient status or a body that isn't the metadata JSON.
-func isConnectionLost(err error) bool {
+// A misconfigured host usually fails differently: DNS, connection refused, a
+// certificate error or TLS alert, a non-transient status or a body that isn't
+// the metadata JSON. A middlebox that silently closes the TLS handshake also
+// reads as EOF; the command's next API call then fails with that error anyway.
+func isConnectionDropped(err error) bool {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
-	return slices.ContainsFunc(connectionLostErrnos, func(errno syscall.Errno) bool {
+	return slices.ContainsFunc(connectionDroppedErrnos, func(errno syscall.Errno) bool {
 		return errors.Is(err, errno)
 	})
 }

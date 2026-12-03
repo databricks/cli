@@ -4,4 +4,4 @@ package hostmetadata
 
 import "syscall"
 
-var connectionLostErrnos = []syscall.Errno{syscall.ECONNRESET, syscall.ECONNABORTED}
+var connectionDroppedErrnos = []syscall.Errno{syscall.ECONNRESET, syscall.ECONNABORTED}

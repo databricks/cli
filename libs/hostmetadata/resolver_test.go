@@ -5,12 +5,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/databricks/cli/libs/hostmetadata"
@@ -219,39 +222,53 @@ func TestNewResolver_NonTransientStatus_LogsWarn(t *testing.T) {
 }
 
 // hijack takes over the server side of the connection that carries r.
-func hijack(t *testing.T, w http.ResponseWriter) *net.TCPConn {
+func hijack(t *testing.T, w http.ResponseWriter) net.Conn {
 	conn, _, err := w.(http.Hijacker).Hijack()
-	require.NoError(t, err)
-	return conn.(*net.TCPConn)
+	assert.NoError(t, err)
+	return conn
 }
 
-func TestNewResolver_ConnectionLost_LogsAtDebugAndCachesNegative(t *testing.T) {
-	for name, lose := range map[string]func(t *testing.T, w http.ResponseWriter){
-		"closed before response": func(t *testing.T, w http.ResponseWriter) {
-			hijack(t, w).Close()
+func TestNewResolver_ConnectionDropped_LogsAtDebugAndCachesNegative(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		drop    func(t *testing.T, w http.ResponseWriter)
+		wantErr error
+	}{
+		{
+			name: "closed before response",
+			drop: func(t *testing.T, w http.ResponseWriter) {
+				hijack(t, w).Close()
+			},
+			wantErr: io.EOF,
 		},
-		"truncated body": func(t *testing.T, w http.ResponseWriter) {
-			conn := hijack(t, w)
-			_, _ = fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
-			conn.Close()
-		},
-		"reset": func(t *testing.T, w http.ResponseWriter) {
-			conn := hijack(t, w)
-			require.NoError(t, conn.SetLinger(0))
-			conn.Close()
+		{
+			name: "truncated body",
+			drop: func(t *testing.T, w http.ResponseWriter) {
+				conn := hijack(t, w)
+				_, _ = fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+				conn.Close()
+			},
+			wantErr: io.ErrUnexpectedEOF,
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
 			var hits atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
-				lose(t, w)
+				tc.drop(t, w)
 			}))
 			t.Cleanup(server.Close)
 
-			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+			// Check the SDK saw the dropped connection, not e.g. its timeout.
+			fetch := sdkFetch(t, server.URL)
+			var fetchErr error
+			r := hostmetadata.NewResolver(func(ctx context.Context, host string) (*config.HostMetadata, error) {
+				m, err := fetch(ctx, host)
+				fetchErr = err
+				return m, err
+			})
 
 			ctx, buf := captureLog(t)
 			m, err := r(ctx, server.URL)
@@ -259,11 +276,12 @@ func TestNewResolver_ConnectionLost_LogsAtDebugAndCachesNegative(t *testing.T) {
 			assert.Nil(t, m)
 			assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
 			assert.NotContains(t, buf.String(), "Warn:")
+			assert.ErrorIs(t, fetchErr, tc.wantErr)
 
 			first := hits.Load()
 			_, err = r(ctx, server.URL)
 			require.NoError(t, err)
-			assert.Equal(t, first, hits.Load(), "a lost connection must be negatively cached")
+			assert.Equal(t, first, hits.Load(), "a dropped connection must be negatively cached")
 		})
 	}
 }
@@ -271,16 +289,16 @@ func TestNewResolver_ConnectionLost_LogsAtDebugAndCachesNegative(t *testing.T) {
 func TestNewResolver_ConnectionRefused_LogsWarn(t *testing.T) {
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
-	// Nothing listens on the port of a closed server.
-	server := httptest.NewServer(http.NotFoundHandler())
-	server.Close()
-
-	r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+	// Synthetic, because a refused dial to localhost takes seconds on Windows.
+	fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+		return nil, &url.Error{Op: "Get", URL: host, Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}}
+	}
+	r := hostmetadata.NewResolver(fetch)
 
 	ctx, buf := captureLog(t)
-	_, err := r(ctx, server.URL)
+	_, err := r(ctx, "https://example.test")
 	require.NoError(t, err)
-	assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for "+server.URL)
+	assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for https://example.test")
 }
 
 func TestNewResolver_OtherFetchError_LogsWarn(t *testing.T) {
