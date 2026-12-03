@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/log"
@@ -167,6 +168,11 @@ type Bundle struct {
 	// wrote, not what the rename produced.
 	ComputeIdWrittenIn []string
 	ClusterIdWrittenIn []string
+
+	// TargetComputeIdWarnings holds the compute_id deprecation warning of each
+	// target that sets it. The rename runs for every target before one is
+	// selected; SelectTarget reports only the selected target's warning.
+	TargetComputeIdWarnings map[string]diag.Diagnostics
 
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
