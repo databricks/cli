@@ -2,7 +2,6 @@ package bundle
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -36,7 +35,8 @@ func TestPromptRunArgumentSameNameJobs(t *testing.T) {
 			_, err := tm.Result()
 			assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 
-			assert.Equal(t, 2, strings.Count(screen, "Job: "+name), screen)
+			assert.Contains(t, screen, "Job: "+name+" (job_a)", screen)
+			assert.Contains(t, screen, "Job: "+name+" (job_b)", screen)
 		})
 	}
 }
