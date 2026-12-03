@@ -89,9 +89,10 @@ func slowServer(t *testing.T, first, rest time.Duration, fsys fs.FS) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 }
 
-// setLiveBudget sets the first-answer wait and the total budget of a cached
-// catalog's refresh for one test. It changes package variables, so a test that
-// calls it must not run in parallel.
+// setLiveBudget overrides the package variables liveFirstAnswerWait and
+// liveBudget for one test. liveBudget is also both waits of the bundled-only
+// plan (cold or stale catalogs and file reads), so the override applies there
+// too. A test that calls it must not run in parallel.
 func setLiveBudget(t *testing.T, firstAnswer, total time.Duration) {
 	oldFirst, oldTotal := liveFirstAnswerWait, liveBudget
 	liveFirstAnswerWait, liveBudget = firstAnswer, total
