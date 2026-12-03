@@ -1,0 +1,6 @@
+$CLI catalogs create mycatalog > LOG.catalog
+
+trace $CLI catalogs delete mycatalog --force
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/catalogs

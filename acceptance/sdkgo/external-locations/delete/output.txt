@@ -1,0 +1,22 @@
+
+>>> [CLI] external-locations delete myloc --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/external-locations
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/external-locations",
+  "body": {
+    "credential_name": "mycred",
+    "name": "myloc",
+    "url": "s3://bucket/path"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/external-locations/myloc",
+  "q": {
+    "force": "true"
+  }
+}

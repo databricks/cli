@@ -1,0 +1,29 @@
+
+>>> [CLI] connections update myconn --json {"options": {"host": "db2.example.test", "port": "5432"}} --new-name renamed --owner other@example.com
+{
+  "comment": "setup",
+  "connection_type": "POSTGRESQL",
+  "name": "myconn",
+  "options": {
+    "host": "db.example.test",
+    "port": "5432"
+  },
+  "owner": "someone@example.com",
+  "read_only": true
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/connections
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/connections/myconn",
+  "body": {
+    "new_name": "renamed",
+    "options": {
+      "host": "db2.example.test",
+      "port": "5432"
+    },
+    "owner": "other@example.com"
+  }
+}

@@ -1,0 +1,4 @@
+trace $CLI tables list-summaries main --schema-name-pattern 'def%' --table-name-pattern 'tr%' --max-results 10
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/table-summaries

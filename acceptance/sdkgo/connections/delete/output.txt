@@ -1,0 +1,10 @@
+
+>>> [CLI] connections delete myconn
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/connections
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/connections/myconn"
+}

@@ -1,0 +1,66 @@
+
+>>> [CLI] catalogs update mycatalog --comment updated --isolation-mode ISOLATED --enable-predictive-optimization ENABLE
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "updated",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "enable_predictive_optimization": "ENABLE",
+  "full_name": "mycatalog",
+  "isolation_mode": "ISOLATED",
+  "metastore_id": "[UUID]",
+  "name": "mycatalog",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] catalogs update mycatalog --json {"comment": "from json", "properties": {"k": "v"}} --owner someone@example.com
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "enable_predictive_optimization": "ENABLE",
+  "full_name": "mycatalog",
+  "isolation_mode": "ISOLATED",
+  "metastore_id": "[UUID]",
+  "name": "mycatalog",
+  "owner": "someone@example.com",
+  "properties": {
+    "k": "v"
+  },
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/catalogs
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "name": "mycatalog"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "body": {
+    "comment": "updated",
+    "enable_predictive_optimization": "ENABLE",
+    "isolation_mode": "ISOLATED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "body": {
+    "comment": "from json",
+    "owner": "someone@example.com",
+    "properties": {
+      "k": "v"
+    }
+  }
+}

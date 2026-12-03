@@ -1,0 +1,34 @@
+
+>>> [CLI] catalogs get mycatalog --include-browse
+{
+  "catalog_type": "MANAGED_CATALOG",
+  "comment": "setup",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "full_name": "mycatalog",
+  "isolation_mode": "OPEN",
+  "metastore_id": "[UUID]",
+  "name": "mycatalog",
+  "owner": "[USERNAME]",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "updated_by": "[USERNAME]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/catalogs
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "body": {
+    "comment": "setup",
+    "name": "mycatalog"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
+  "q": {
+    "include_browse": "true"
+  }
+}
