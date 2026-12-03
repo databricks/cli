@@ -26,6 +26,13 @@ func Page[R, T any](resp *R, err error, items func(*R) []T) iter.Seq2[*T, error]
 	}
 }
 
+// WithPaginationUserAgent returns ctx with the User-Agent segment sdk-feature/pagination,
+// which the classic SDK adds to every request of its list methods, so that a list
+// command on sdk-go sends the same User-Agent.
+func WithPaginationUserAgent(ctx context.Context) context.Context {
+	return useragent.InContext(ctx, "sdk-feature", "pagination")
+}
+
 // NameToIDMap returns the map from the name to the id of each item that list yields,
 // which a command's prompt selects from, as the classic SDK's <Item>NameTo<Id>Map methods
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
