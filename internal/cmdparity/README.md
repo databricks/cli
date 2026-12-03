@@ -33,8 +33,9 @@ On the legacy SDK, every case of every generated command reaches the API and suc
 | --- | --- |
 | Commands that start a long-running operation, such as `postgres create-branch` | The suite returns an error for the operation types, which have no synthesized response yet. They need the operation and its polling responses. |
 | `account billable-usage download`, `genie download-message-attachment-visualization`, `serving-endpoints export-metrics`, `serving-endpoints get-open-api`, `serving-endpoints http-request` | Their responses are byte streams, which the suite doesn't synthesize. |
-| `apps create`, `apps deploy`, `apps update` | Their RunE rejects `--source-code-path` together with the `--git-*` flags, so the `flags` cases need one or the other. |
-| `secrets put-secret` | Its RunE rejects `--bytes-value` together with `--string-value`, so the `flags` cases need one or the other. |
+| `apps create`, `apps deploy`, `apps update` | Their RunE rejects `--source-code-path` together with the `--git-*` flags, so the cases that set every flag need one or the other. |
+| `secrets put-secret` | Its RunE rejects `--bytes-value` together with `--string-value`, so the cases that set every flag need one or the other. |
+| `clusters list` | Its override adds `--cluster-sources`, a list flag that the suite has no value for. |
 | `workspace export` | It decodes the response's `content` as base64, which a synthesized string isn't. |
 | `jobs list` | With `--expand-tasks`, it gets each job that has more tasks, so the server needs a `jobs get` response next to the list pages. |
 | `pipelines stop` | The CLI's `pipelines` command reads a bundle for it, so it needs one in the working directory. |
