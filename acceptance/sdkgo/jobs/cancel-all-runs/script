@@ -1,0 +1,17 @@
+title "cancel the runs of a job, with flags"
+trace $CLI jobs cancel-all-runs --job-id 123 --all-queued-runs
+
+title "cancel the queued runs of every job"
+trace $CLI jobs cancel-all-runs --all-queued-runs
+
+title "--json with a quoted integer"
+trace $CLI jobs cancel-all-runs --json '{"job_id": "456"}'
+
+title "--json sets its keys over the flags, a zero value included"
+trace $CLI jobs cancel-all-runs --job-id 7 --all-queued-runs --json '{"all_queued_runs": false}'
+
+title "an unknown field in --json warns"
+trace $CLI jobs cancel-all-runs --json '{"job_id": 8, "not_a_field": true}'
+
+title "Recorded requests"
+trace print_requests.py //jobs/runs/cancel-all
