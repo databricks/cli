@@ -17,6 +17,16 @@ func LogString(ctx context.Context, str string) {
 	_, _ = io.WriteString(c.err, str+"\n")
 }
 
+// LogRawString writes str to the error writer as is, followed by a newline. It
+// is for output passed through from a local process, such as a bundle script,
+// where escape sequences (a progress bar, cursor movement) are the process's
+// own, and for text in which the caller escaped each value itself. Everything
+// else goes through [LogString].
+func LogRawString(ctx context.Context, str string) {
+	c := fromContext(ctx)
+	_, _ = io.WriteString(c.err, str+"\n")
+}
+
 type quietKey struct{}
 
 // WithQuiet returns a context in which [LogProgress] writes nothing. Only
