@@ -184,7 +184,11 @@ type ClientOptions struct {
 }
 
 // validateExternalServer rejects the options that only shape the server job this client would
-// submit: an externally started server was launched without them, so they would be ignored.
+// submit: an externally started server was launched without them, so they would be ignored. The
+// server-job settings that have defaults (MaxClients, ServerTimeout, ShutdownDelay,
+// TaskStartupTimeout) don't apply either; Validate skips their checks, and the server's own
+// flags decide them. ExternalServerCheck is set only by code, never by an `ssh connect` flag, so
+// no flag the user passed is dropped.
 func (o *ClientOptions) validateExternalServer() error {
 	if o.ClusterID != "" {
 		return errors.New("--cluster cannot be used with an externally started SSH server, use --name")
@@ -263,6 +267,11 @@ func (o *ClientOptions) Validate() error {
 	}
 	if o.EnvironmentVersion > 0 && o.ClusterID != "" {
 		return errors.New("--environment-version can only be used with serverless compute")
+	}
+	// The checks below are for the server job this client submits, which an externally started
+	// server has none of.
+	if o.ExternalServerCheck != nil {
+		return nil
 	}
 	// A server started with fewer than one client slot rejects every connection with an
 	// opaque websocket handshake failure, so catch it here instead.

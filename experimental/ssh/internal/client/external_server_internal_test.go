@@ -112,12 +112,10 @@ func TestWaitForExternalServerCancelled(t *testing.T) {
 }
 
 func TestValidateExternalServer(t *testing.T) {
-	// The fields every connection needs, so only the external-server rules can fail.
+	// The server-job settings (max clients, server timeout, shutdown delay) are left unset: they
+	// don't apply to an externally started server, so Validate doesn't check them.
 	valid := func() ClientOptions {
-		return ClientOptions{
-			ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour,
-			MaxClients: 1, ShutdownDelay: time.Minute, HandoverTimeout: time.Minute, ServerTimeout: time.Hour,
-		}
+		return ClientOptions{ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour}
 	}
 	opts := valid()
 	require.NoError(t, opts.Validate())
