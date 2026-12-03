@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/fakefs"
+	"github.com/databricks/cli/internal/fakefs"
 )
 
 type FakeFiler struct {

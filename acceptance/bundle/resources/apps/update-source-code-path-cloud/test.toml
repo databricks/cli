@@ -1,6 +1,6 @@
 # Runs against a real workspace: production rejects source_code_path in the UpdateApp mask
 # (400 INVALID_PARAMETER_VALUE), so changing it on an existing app must not call UpdateApp.
-# Locally the fake server enforces the same rule; see libs/testserver/apps.go.
+# Locally the fake server enforces the same rule; see internal/testserver/apps.go.
 Cloud = true
 RecordRequests = true
 

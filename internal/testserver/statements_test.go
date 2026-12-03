@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/databricks/cli/libs/testserver/testsql"
+	"github.com/databricks/cli/internal/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -15,12 +15,12 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/cli/libs/snapshot"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
@@ -1386,7 +1386,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	// Apps DoDelete is fire-and-forget: the API returns success while the app
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
-	// mirrors that in libs/testserver/apps.go. DoRead therefore still succeeds
+	// mirrors that in internal/testserver/apps.go. DoRead therefore still succeeds
 	// here; the planner treats this transient state as gone via ResourceApp.IsGone
 	// so delete/destroy stay idempotent (acceptance/bundle/invariant/{delete,destroy}_idempotent).
 	deleteLeavesDeleting := group == "apps"

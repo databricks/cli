@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

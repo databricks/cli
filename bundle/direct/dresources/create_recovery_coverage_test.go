@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
@@ -59,8 +59,8 @@ var createRecoveryOptOut = map[string]string{
 	"cluster_policies":     "candidate: policy names are unique and the read response has created_at_timestamp, but the backend assigns the id, so the lookup has to go by name",
 	"apps":                 "candidate: app names are unique and the read response has create_time, but DoCreate already handles an app that is being deleted, and recovery has to fit with that",
 	"database_instances":   "candidate: instance names are unique and the read response has creation_time; not done yet",
-	"experiments":          "candidate: experiment names are unique and the read response has creation_time, but libs/testserver has neither get-by-name nor creation_time",
-	"models":               "candidate: model names are unique and the read response has creation_timestamp, but libs/testserver does not set it",
+	"experiments":          "candidate: experiment names are unique and the read response has creation_time, but internal/testserver has neither get-by-name nor creation_time",
+	"models":               "candidate: model names are unique and the read response has creation_timestamp, but internal/testserver does not set it",
 	"postgres_data_apis":   "candidate: a database has one Data API, but the read response takes its spec from the status, which can be empty while it is being enabled, so a recovered Data API needs a wait the create operation would otherwise do",
 }
 

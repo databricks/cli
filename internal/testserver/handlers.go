@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/databricks/cli/internal/testserver/testsql"
 	"github.com/databricks/cli/libs/notebook"
-	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"

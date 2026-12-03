@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"

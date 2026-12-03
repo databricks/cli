@@ -3,9 +3,9 @@ package appdeploy
 import (
 	"testing"
 
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/retry"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	sdkapps "github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/stretchr/testify/assert"

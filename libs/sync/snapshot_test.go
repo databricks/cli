@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testfile"
 	"github.com/databricks/cli/libs/git"
-	"github.com/databricks/cli/libs/testfile"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

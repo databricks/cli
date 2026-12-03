@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/databricks/cli/internal/fakefs"
 	"github.com/databricks/cli/libs/cmdctx"
-	"github.com/databricks/cli/libs/fakefs"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/spf13/cobra"

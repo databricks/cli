@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testserver"
 	cliauth "github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/sdk-go/core/apierr"
 	"github.com/databricks/sdk-go/core/ops"

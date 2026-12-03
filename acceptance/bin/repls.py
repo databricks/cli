@@ -29,7 +29,7 @@ def read_entries():
 
 
 def literal_pattern(value):
-    r"""Mirror appendLiteral in libs/testdiff: a short numeric id must not match inside UUIDs.
+    r"""Mirror appendLiteral in internal/testdiff: a short numeric id must not match inside UUIDs.
 
     >>> literal_pattern("21")
     '\\b21\\b'
@@ -53,7 +53,7 @@ def read_repls():
             entries.append((order, item["Old"], new, item["Distinct"]))
             continue
 
-        # Set() in libs/testdiff also registers the JSON-encoded form of the value, so that
+        # Set() in internal/testdiff also registers the JSON-encoded form of the value, so that
         # values with quotes or backslashes are replaced inside JSON output as well.
         encoded = json.dumps(literal, ensure_ascii=False)[1:-1]
         if encoded != literal:

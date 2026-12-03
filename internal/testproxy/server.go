@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 
+	"github.com/databricks/cli/internal/testserver"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/httptransport"
-	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"

@@ -2,7 +2,7 @@ Acceptance tests are blackbox tests that are run against compiled binary.
 
 ## Where tests run
 
-**Every test runs locally**, against a "fake" HTTP server pretending to be Databricks API (`libs/testserver`). This is what `./task test` does and it covers the whole `acceptance` tree.
+**Every test runs locally**, against a "fake" HTTP server pretending to be Databricks API (`internal/testserver`). This is what `./task test` does and it covers the whole `acceptance` tree.
 
 A test can *additionally* opt into running against a real workspace by setting `Cloud = true` in its `test.toml`. That is an extra run, not a different one: `Cloud = true` never means "this test does not run locally". Related settings:
 

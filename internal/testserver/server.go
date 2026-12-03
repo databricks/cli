@@ -17,8 +17,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/internal/testserver/testsql"
 	"github.com/databricks/cli/internal/testutil"
-	"github.com/databricks/cli/libs/testserver/testsql"
 )
 
 const testPidKey = "test-pid"
