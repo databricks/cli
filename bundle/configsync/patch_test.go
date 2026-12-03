@@ -319,6 +319,11 @@ next: value
 			expected: "\xef\xbb\xbf{\"a\":\"one\n\n  two\"}\n",
 		},
 		{
+			name:     "blank lines after a line separator and after properties",
+			input:    "a: x\u2028\n\nb: \"one\n\n  two\"\nc: &d # e\n\n  'first\n\n  last'\n",
+			expected: "a: x\u2028\n# __YAMLPATCH_BLANK_LINE__\nb: \"one\n\n  two\"\nc: &d # e\n# __YAMLPATCH_BLANK_LINE__\n  'first\n\n  last'\n",
+		},
+		{
 			name:     "plain scalar with CRLF line endings before a block scalar",
 			input:    "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
 			expected: "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
@@ -549,7 +554,7 @@ func TestKeepMarkersSearchesTheTailOfARejectedGroup(t *testing.T) {
 		return !slices.ContainsFunc(at, func(i int) bool { return i < 1000 })
 	})
 	assert.Equal(t, []int{1000, 2000}, kept)
-	assert.Less(t, calls, 20)
+	assert.Less(t, calls, 30)
 }
 
 func TestApplyChangeScalarParents(t *testing.T) {

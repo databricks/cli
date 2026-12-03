@@ -677,7 +677,7 @@ func preserveBlankLines(content []byte) []byte {
 	// A marker inside a multi-line quoted or plain scalar would end up in its value or end it. A file
 	// that doesn't parse gets no markers, and the caller's parse reports the error.
 	var want yaml.Node
-	if yaml.Unmarshal(withMarkers(nil), &want) != nil {
+	if len(markers) == 0 || yaml.Unmarshal(withMarkers(nil), &want) != nil {
 		return withMarkers(nil)
 	}
 	return withMarkers(keepMarkers(nil, markerGroups(&want, markers), func(at []int) bool {
@@ -686,8 +686,9 @@ func preserveBlankLines(content []byte) []byte {
 	}))
 }
 
-// markerGroups splits markers, indexes of lines, into runs that follow the same node of doc. A
-// multi-line scalar starts a run, so the markers inside it come before the rest of the run.
+// markerGroups splits markers, indexes of lines, into runs that follow the same node of doc, so the
+// markers inside a multi-line scalar are usually in one run with only those after it or after its
+// properties.
 func markerGroups(doc *yaml.Node, markers []int) [][]int {
 	var starts []int
 	walkYAML(doc, func(n *yaml.Node) { starts = append(starts, n.Line) })
@@ -707,8 +708,9 @@ func markerGroups(doc *yaml.Node, markers []int) [][]int {
 }
 
 // keepMarkers adds to kept the groups of markers that ok accepts, halving rejected groups of
-// groups. Of a rejected group it keeps the longest tail ok accepts, since the markers that change
-// a value come first. The result is kept itself or a set ok accepted.
+// groups. Of a rejected group it keeps the longest tail and then the longest head that ok accepts,
+// since the markers that change a value are usually together. The result is kept itself or a set ok
+// accepted.
 func keepMarkers(kept []int, groups [][]int, ok func([]int) bool) []int {
 	if len(groups) == 0 {
 		return kept
@@ -721,9 +723,11 @@ func keepMarkers(kept []int, groups [][]int, ok func([]int) bool) []int {
 		return keepMarkers(keepMarkers(kept, groups[:half], ok), groups[half:], ok)
 	}
 	g := groups[0]
-	// Search returns len(g)-1, which keeps none of g, or an index whose tail ok accepted.
+	// Each Search returns an index ok accepted, or one that keeps nothing more.
 	i := sort.Search(len(g)-1, func(i int) bool { return ok(slices.Concat(kept, g[i+1:])) })
-	return slices.Concat(kept, g[i+1:])
+	kept, head := slices.Concat(kept, g[i+1:]), g[:i]
+	j := sort.Search(len(head), func(j int) bool { return !ok(slices.Concat(kept, head[:j+1])) })
+	return slices.Concat(kept, head[:j])
 }
 
 // sameValues reports whether two parsed files hold the same nodes with the same values, whatever
