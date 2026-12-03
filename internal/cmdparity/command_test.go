@@ -23,8 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// command is one generated command, joined to its cli_v1 method and to the classic SDK method
-// that its legacy path calls.
+// command is a generated command, joined to its cli_v1, classic SDK and climod methods.
 type command struct {
 	// path is the command as typed after "databricks", such as "account groups list".
 	path    string
@@ -33,8 +32,7 @@ type command struct {
 	method  *clijson.MethodJSON
 	cobra   *cobra.Command
 
-	// classic is the type of the classic SDK method, without its receiver. classicPath names
-	// the client field, the subservice accessor if any and the method that lead to it.
+	// classic is the classic method's type; classicPath leads to it from the client.
 	classic     reflect.Type
 	classicPath []string
 
@@ -42,16 +40,14 @@ type command struct {
 	modular *climodMethod
 }
 
-// climodDoc is climod's cli.json: libs/climod's mapping and the methods block, which only
-// cligen and this suite read.
+// climodDoc is climod's cli.json, with the methods block that libs/climod leaves out.
 type climodDoc struct {
 	climod.Mapping
 
 	Methods map[string]*climodMethod `json:"methods"`
 }
 
-// climodMethod is the part of a climod method that the suite reads: the schema keys of its
-// request and response.
+// climodMethod holds the schema keys of a climod method's request and response.
 type climodMethod struct {
 	JoinKey  string `json:"join_key"`
 	Request  string `json:"request"`
@@ -70,19 +66,17 @@ func readClimod(path string) (*climodDoc, error) {
 	return &doc, nil
 }
 
-// pathParam matches a path parameter of a path template, with its segment pattern if it has
-// one, as in "{name}" or "{name=projects/*}".
+// pathParam matches a path parameter, such as "{name}" or "{name=projects/*}".
 var pathParam = regexp.MustCompile(`\{[^}=]*(=[^}]*)?\}`)
 
-// joinKey is the key that joins a cli_v1 method to its climod method: the verb and the path,
-// with the name of each path parameter left out and its segment pattern kept. It is the rule
-// of joinKey in internal/cligen, which this package can't import.
+// joinKey joins a cli_v1 method to its climod method, as joinKey in internal/cligen does:
+// the verb and the path without the names of its parameters.
 func joinKey(verb, path string) string {
 	return verb + " " + pathParam.ReplaceAllString(path, "{${1}}")
 }
 
-// readCoverage returns the paths of the commands that the coverage file marks modular. Each of
-// its lines is "<command path>: modular" or "<command path>: classic-only: <reason>".
+// readCoverage returns the commands that the coverage file marks modular. Its lines are
+// "<command path>: modular" or "<command path>: classic-only: <reason>".
 func readCoverage(path string) ([]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -105,13 +99,12 @@ func readCoverage(path string) ([]string, error) {
 	return modular, s.Err()
 }
 
-// useModularCall matches the call through which a generated command asks the selector in
-// libs/sdkgo for its SDK, and captures the command group that it names.
+// useModularCall matches a generated command's call to the selector, and captures its
+// group.
 var useModularCall = regexp.MustCompile(`sdkgo\.UseModular\(ctx, "([^"]+)"\)`)
 
-// modularBranchGroups returns the command groups whose generated commands have a modular
-// branch, which calls sdkgo.UseModular. cligen generates the branch only for the groups on its
-// allowlist, and a command of such a group that the coverage file marks modular has one.
+// modularBranchGroups returns the groups whose generated commands call sdkgo.UseModular,
+// which cligen generates only for the groups on its allowlist.
 func modularBranchGroups(root string) (map[string]bool, error) {
 	groups := map[string]bool{}
 	for _, dir := range []string{"workspace", "account"} {
@@ -135,15 +128,15 @@ func modularBranchGroups(root string) (map[string]bool, error) {
 	return groups, nil
 }
 
-// commandGroup is the group that a command's modular branch names to the selector: its path
-// without the command's own name, such as "account groups-v2".
+// commandGroup is the group that a command names to the selector, such as "account
+// groups-v2".
 func commandGroup(path string) string {
 	words := strings.Fields(path)
 	return strings.Join(words[:len(words)-1], " ")
 }
 
-// nameKey folds a name into the form that cli_v1 names, Go names and kebab-case command names
-// share, so that they can be compared without porting cligen's casing functions.
+// nameKey folds cli_v1, Go and kebab-case command names into one form, so that they
+// compare without cligen's casing functions.
 func nameKey(name string) string {
 	var b strings.Builder
 	for _, r := range name {
@@ -154,8 +147,7 @@ func nameKey(name string) string {
 	return b.String()
 }
 
-// serviceKey is the nameKey of a service's command name, which cligen derives from the service
-// name without its "account" prefix.
+// serviceKey is the nameKey of a service's command name, which drops an "account" prefix.
 func serviceKey(name string) string {
 	return strings.TrimPrefix(nameKey(name), "account")
 }
@@ -190,8 +182,7 @@ func (t *commandTree) find(words []string) (*cobra.Command, error) {
 	return c, nil
 }
 
-// resolveCommand joins the command at path to its cli_v1 method, its cobra command, its
-// classic SDK method and its climod method.
+// resolveCommand joins the command at path to its methods and its cobra command.
 func resolveCommand(doc *clijson.CliJSON, modular *climodDoc, tree *commandTree, path string) (*command, error) {
 	words := strings.Fields(path)
 	c := &command{path: path}
@@ -274,8 +265,8 @@ func resolveCommand(doc *clijson.CliJSON, modular *climodDoc, tree *commandTree,
 	return c, nil
 }
 
-// clientField returns the type of the field of a classic client that holds the service, which
-// cligen names after the service with or without its "account" prefix.
+// clientField returns the classic client's field of a service, with or without its
+// "account" prefix.
 func clientField(client reflect.Type, service string) (reflect.StructField, error) {
 	for _, key := range []string{nameKey(service), serviceKey(service)} {
 		for f := range client.Fields() {

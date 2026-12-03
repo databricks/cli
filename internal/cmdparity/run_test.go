@@ -3,6 +3,7 @@ package cmdparity
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -74,8 +75,8 @@ type suite struct {
 	recorder *recorder
 	home     string
 
-	// workspace and account are classic clients that no request is sent through. They give
-	// the page type of a paginated method, which only the iterator that it returns names.
+	// workspace and account give the page types of paginated methods; they send no
+	// request.
 	workspace *databricks.WorkspaceClient
 	account   *databricks.AccountClient
 }
@@ -128,27 +129,26 @@ type parityCase struct {
 	respond func(n int) reply
 }
 
-// cases returns the cases of a command: every flag, a --json body with every field, an error
-// response of each kind, and two pages for a paginated command.
+// cases returns the cases of a command: every flag, a --json body with every field, an
+// error response of each kind, and two pages for a paginated command.
 func (s *suite) cases(ctx context.Context, c *command) ([]parityCase, error) {
 	full, paginated, err := s.response(ctx, c)
 	if err != nil {
 		return nil, err
 	}
-	fullBody, err := marshal(full)
+	fullBody, err := json.Marshal(full)
 	if err != nil {
 		return nil, err
 	}
-	// A page with a token makes the classic SDK ask for the next page, even for a method that
-	// isn't paginated, such as a job's get, which pages through the job's tasks. An empty page
-	// ends an iterator that pages by offset. So only the first response has a token, and an
-	// unpaginated case of a paginated method sends one page.
+	// Only the first response has a page token, since the classic SDK follows one even
+	// for a method that isn't paginated, such as jobs get. An empty page ends an offset
+	// iterator.
 	lastBody := fullBody
 	if page, ok := full.(map[string]any); ok {
 		page = maps.Clone(page)
 		delete(page, "next_page_token")
 		delete(page, "next_page")
-		lastBody, err = marshal(page)
+		lastBody, err = json.Marshal(page)
 		if err != nil {
 			return nil, err
 		}
@@ -187,14 +187,13 @@ func (s *suite) cases(ctx context.Context, c *command) ([]parityCase, error) {
 		}
 	}
 	jsonArgs := slices.Concat(positionalArgs(c, true), []string{"--json", string(body)})
-	// Each case reaches the API: a command that can only reach it with --json gets it in
-	// every case.
+	// A command that reaches the API only with --json gets it in every case.
 	input := positionalArgs(c, false)
 	if body != nil && needsJSON(c.method) {
 		input = jsonArgs
 	}
-	// The json and pagination cases don't wait for a waiter's state, which the recorder
-	// doesn't serve. The cases that set every flag set --no-wait.
+	// The recorder serves no waiter state, so the cases without every flag pass
+	// --no-wait.
 	var noWait []string
 	if c.cobra.Flags().Lookup("no-wait") != nil {
 		noWait = []string{"--no-wait"}
@@ -212,8 +211,7 @@ func (s *suite) cases(ctx context.Context, c *command) ([]parityCase, error) {
 	if body != nil {
 		cases = append(cases, parityCase{name: caseJSON, args: with(jsonArgs, noWait, jsonOutput), respond: ok})
 	}
-	// The error cases set every flag too, as a command can fill an unset field with a random
-	// value, such as a request ID.
+	// Error cases set every flag too: a command can fill an unset field with a random ID.
 	cases = append(cases,
 		parityCase{name: caseError404, args: with(input, flags), respond: always(http.StatusNotFound, []byte(error404Body))},
 		parityCase{name: caseError400, args: with(input, flags), respond: always(http.StatusBadRequest, []byte(error400Body))},
@@ -227,8 +225,8 @@ func (s *suite) cases(ctx context.Context, c *command) ([]parityCase, error) {
 	return cases, nil
 }
 
-// requestBody returns a --json body with every field of what the command decodes it into:
-// the request, or the request field that cligen names as the body.
+// requestBody returns a --json body for the request, or for its body field if cligen
+// names one.
 func (s *suite) requestBody(c *command) ([]byte, error) {
 	t := c.classic.In(1)
 	var key string
@@ -241,17 +239,21 @@ func (s *suite) requestBody(c *command) ([]byte, error) {
 			return nil, fmt.Errorf("%s has no body field %s", t, f.Name)
 		}
 		t = field.Type
-		key = s.climodRef(key, f.Name)
+		ref := ""
+		if m, ok := s.climod.Schemas[key]; ok && m.Fields[f.Name] != nil {
+			ref = m.Fields[f.Name].Ref
+		}
+		key = ref
 	}
 	v, err := s.synth.value(t, key)
 	if err != nil {
 		return nil, err
 	}
-	return marshal(v)
+	return json.Marshal(v)
 }
 
-// response returns the synthesized response body of the command's method, and whether the
-// classic method pages through it.
+// response returns the synthesized response, and whether the classic method pages through
+// it.
 func (s *suite) response(ctx context.Context, c *command) (any, bool, error) {
 	if c.method.IsResponseByteStream {
 		return nil, false, fmt.Errorf("%s: a byte-stream response is not supported", c.path)
@@ -285,18 +287,8 @@ func (s *suite) response(ctx context.Context, c *command) (any, bool, error) {
 	return v, paginated, err
 }
 
-// climodRef returns the schema key of a message field of a climod schema.
-func (s *suite) climodRef(key, field string) string {
-	if m, ok := s.climod.Schemas[key]; ok {
-		if f, ok := m.Fields[field]; ok {
-			return f.Ref
-		}
-	}
-	return ""
-}
-
-// pageType returns the type of one page of a paginated method. The classic method returns a
-// listing.PaginatingIterator, whose function that gets a page returns it.
+// pageType returns the page type of a paginated method, from its
+// listing.PaginatingIterator.
 func (s *suite) pageType(ctx context.Context, c *command) (reflect.Type, error) {
 	client := reflect.ValueOf(s.workspace)
 	if c.account {
@@ -331,8 +323,8 @@ type outcome struct {
 	exitCode int
 }
 
-// runTimeout bounds a run, so that a command that keeps polling the recorder fails its case
-// instead of the whole test binary.
+// runTimeout makes a command that keeps polling the recorder fail its case, not the
+// binary.
 const runTimeout = 20 * time.Second
 
 // run runs a case with the given SDK in this process, as the CLI's main function does.
@@ -385,8 +377,8 @@ var (
 	uuidFormat        = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
-// renderRequests writes the requests of a run as text that is equal for two runs exactly when
-// the contract holds between them.
+// renderRequests writes requests as text that is equal for two runs when the contract
+// holds.
 func renderRequests(requests []recordedRequest) string {
 	var b strings.Builder
 	for _, r := range requests {
@@ -412,8 +404,8 @@ func renderRequests(requests []recordedRequest) string {
 	return b.String()
 }
 
-// traceparent masks the random trace and parent IDs, which the classic SDK sets on every
-// request, of a valid W3C traceparent header, and keeps its version and flags.
+// traceparent masks the random IDs of a valid W3C traceparent and keeps its version and
+// flags.
 func traceparent(value string) string {
 	m := traceparentFormat.FindStringSubmatch(value)
 	if m == nil || m[1] == strings.Repeat("0", 32) || m[2] == strings.Repeat("0", 16) {
@@ -422,11 +414,8 @@ func traceparent(value string) string {
 	return "00-[trace-id]-[parent-id]-" + m[3]
 }
 
-// userAgentSegments returns the segments of a User-Agent without the ones that name an SDK and
-// its version, which are the only segments that may differ. The first segment stays first as
-// sent, because usage monitoring attributes a request by its product segment; the others are
-// sorted, since their order may differ. maskSegment masks the values that the machine and the
-// run decide.
+// userAgentSegments drops the SDK segments, the only ones that may differ, and sorts the
+// rest after the first, the product, by which usage monitoring attributes a request.
 func userAgentSegments(ua string) string {
 	fields := strings.Fields(ua)
 	if len(fields) == 0 {
@@ -443,8 +432,7 @@ func userAgentSegments(ua string) string {
 	return strings.Join(append([]string{maskSegment(fields[0])}, rest...), " ")
 }
 
-// maskSegment masks the value of a User-Agent segment that depends on the machine or the
-// build rather than on the command, which both runs share, so that a known difference's
+// maskSegment masks the values that the machine, the build or the run decide, so that an
 // expected diff is the same everywhere.
 func maskSegment(s string) string {
 	key, value, _ := strings.Cut(s, "/")
@@ -465,8 +453,8 @@ func isSDKSegment(s string) bool {
 	return strings.HasPrefix(s, classicSDKSegment) || strings.HasPrefix(s, "sdk-go-")
 }
 
-// sdkOf reports whether the User-Agent of a request names the classic SDK and whether it
-// names sdk-go, which libs/sdkgo's transport puts in place of the classic SDK's segment.
+// sdkOf reports whether a request's User-Agent names the classic SDK and whether it names
+// sdk-go.
 func sdkOf(r recordedRequest) (classic, modular bool) {
 	segments := strings.Fields(r.header.Get("User-Agent"))
 	classic = slices.ContainsFunc(segments, func(s string) bool { return strings.HasPrefix(s, classicSDKSegment) })
@@ -486,9 +474,8 @@ func apiRequests(o outcome) []recordedRequest {
 }
 
 // checkExercised returns a problem when a run didn't reach the API through the SDK it
-// selected, or when a case that must succeed failed, since then the run compares nothing of
-// the SDKs. The User-Agent tells the SDKs apart: a modular request names sdk-go in place of
-// the classic SDK.
+// selected, or a case that must succeed failed, since such a run compares nothing of the
+// SDKs.
 func checkExercised(pc parityCase, sdk string, o outcome) []string {
 	var problems []string
 	api := apiRequests(o)

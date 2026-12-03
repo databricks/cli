@@ -2,6 +2,7 @@ package cmdparity
 
 import (
 	"bytes"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// harnessGroup is the group whose commands test the harness. It exists with the legacy SDK
-// alone, so the harness is tested whether or not a command is modular.
+// harnessGroup is the group whose commands test the harness. It exists with the legacy
+// SDK alone, so the harness is tested whether or not a command is modular.
 const harnessGroup = "cluster-policies"
 
 func harnessSuite(t *testing.T) (*suite, map[string]*command) {
@@ -35,9 +36,9 @@ func findCase(t *testing.T, s *suite, c *command, name string) parityCase {
 	return cases[i]
 }
 
-// TestHarnessLegacyRunsAreEqual runs every case of every command of the group twice with the
-// legacy SDK. The runs must be equal, so nothing in the suite's runs differs by chance, and
-// each case must reach the server.
+// TestHarnessLegacyRunsAreEqual runs every case of every command of the group twice with
+// the legacy SDK. The runs must be equal, so nothing in the suite's runs differs by
+// chance, and each case must reach the server.
 func TestHarnessLegacyRunsAreEqual(t *testing.T) {
 	s, commands := harnessSuite(t)
 	for name, c := range commands {
@@ -55,8 +56,9 @@ func TestHarnessLegacyRunsAreEqual(t *testing.T) {
 	}
 }
 
-// TestHarnessInputs checks that the inputs set every flag, the positional arguments and every
-// field of the --json body, with the values that a decoder through float64 would change.
+// TestHarnessInputs checks that the inputs set every flag, the positional arguments and
+// every field of the --json body, with the values that a decoder through float64 would
+// change.
 func TestHarnessInputs(t *testing.T) {
 	s, commands := harnessSuite(t)
 
@@ -82,9 +84,10 @@ func TestHarnessInputs(t *testing.T) {
 	get := findCase(t, s, commands["get"], caseFlags)
 	assert.Equal(t, []string{"cluster-policies", "get", "policy_id-value", "--output", "json"}, get.args)
 
-	// The body sets nested messages, lists and enums. A Library sets only the first member of
-	// its oneof, which climod's schema names. The edit command takes its required policy_id
-	// from the body when --json is set, so it gets no positional argument.
+	// The body sets nested messages, lists and enums. A Library sets only the first
+	// member of its oneof, which climod's schema names. The edit command takes its
+	// required policy_id from the body when --json is set, so it gets no positional
+	// argument.
 	edit := findCase(t, s, commands["edit"], caseJSON)
 	require.Equal(t, []string{"cluster-policies", "edit", "--json"}, edit.args[:3])
 	body := edit.args[3]
@@ -106,8 +109,8 @@ func TestHarnessInputs(t *testing.T) {
 	assert.Contains(t, string(resp.body), `"is_default":true`)
 }
 
-// TestHarnessDetectsDifferences changes one part of the second run of a case and checks that
-// the suite reports it as an unlisted difference, and that a listed one passes.
+// TestHarnessDetectsDifferences changes one part of the second run of a case and checks
+// that the suite reports it as an unlisted difference, and that a listed one passes.
 func TestHarnessDetectsDifferences(t *testing.T) {
 	s, commands := harnessSuite(t)
 
@@ -188,13 +191,7 @@ func TestHarnessDetectsDifferences(t *testing.T) {
 			}
 
 			diffs := differences(legacy, other)
-			assert.Equal(t, []string{tc.part}, slices.Sorted(func(yield func(string) bool) {
-				for p := range diffs {
-					if !yield(p) {
-						return
-					}
-				}
-			}))
+			assert.Equal(t, []string{tc.part}, slices.Sorted(maps.Keys(diffs)))
 			assert.Contains(t, diffs[tc.part], tc.want)
 
 			problems := checkKnown(nil, c.path, tc.caseOf, diffs)
@@ -240,8 +237,8 @@ func TestRenderRequestsComparesTheContract(t *testing.T) {
 	}
 	want := renderRequests([]recordedRequest{base})
 
-	// The SDK segments, the order of the segments after the product, the execution ID and the
-	// trace ID may differ.
+	// The SDK segments, the order of the segments after the product, the execution ID and
+	// the trace ID may differ.
 	assert.Equal(t, want, with(func(r *recordedRequest) {
 		r.header.Set("User-Agent", "cli/1.0.0 auth/pat sdk-go-core/0.1.0 sdk-go-clusterpolicies/0.1.0 cmd-exec-id/0b4d0e9a-2c2f-4f39-9d53-0e3b9b8e2a12 os/linux go/1.27 cmd/cluster-policies_get")
 		r.header.Set("Traceparent", "00-fedcba9876543210fedcba9876543210-fedcba9876543210-01")

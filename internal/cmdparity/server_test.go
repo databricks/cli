@@ -10,11 +10,11 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 )
 
-// hostMetadataPath is where the classic SDK reads host metadata while it resolves the config.
+// hostMetadataPath is where the classic SDK reads host metadata while it resolves the
+// config.
 const hostMetadataPath = "/.well-known/databricks-config"
 
-// workspaceID is the workspace ID that the host metadata gives, so requests carry the
-// workspace routing header that a real host makes the CLI send.
+// workspaceID is in the host metadata, so requests carry the workspace routing header.
 const workspaceID = "1234567890"
 
 // recordedRequest is a request as the server read it off the wire.
@@ -35,9 +35,8 @@ type reply struct {
 	body   []byte
 }
 
-// recorder is an httptest server that records each request of a run and answers the n-th API
-// request of the run with respond(n), counting from 0. It answers host metadata requests
-// itself.
+// recorder records each request of a run and answers its n-th API request, from 0, with
+// respond(n). It answers host metadata requests itself.
 type recorder struct {
 	server *httptest.Server
 
@@ -54,8 +53,7 @@ func newRecorder(t *testing.T) *recorder {
 	return r
 }
 
-// start forgets the requests of the previous run and answers the next run's API requests
-// with respond.
+// start forgets the previous run's requests and answers the next run's with respond.
 func (r *recorder) start(respond func(n int) reply) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -72,7 +70,8 @@ func (r *recorder) recorded() []recordedRequest {
 }
 
 func (r *recorder) serve(w http.ResponseWriter, req *http.Request) {
-	// A port watcher on the machine can probe the server; the probe is no request of a run.
+	// A port watcher on the machine can probe the server; the probe is no request of a
+	// run.
 	if testserver.IsLocalhostProbe(req) {
 		return
 	}
@@ -82,7 +81,8 @@ func (r *recorder) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.mu.Lock()
-	// Both runs of a case send to the same recorder, whose port differs on every test run.
+	// Both runs of a case send to the same recorder, whose port differs on every test
+	// run.
 	host := req.Host
 	if host == r.server.Listener.Addr().String() {
 		host = "[recorder]"

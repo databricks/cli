@@ -1,7 +1,7 @@
 // Package cmdparity runs every generated command that .codegen/sdk-go-coverage.txt marks
 // modular once with the legacy Go SDK and once with the modular one, against a recording
-// server, and checks that the requests, the output and the exit code are byte-equal, apart
-// from the differences that the known-differences file lists.
+// server, and checks that the requests, the output and the exit code are byte-equal,
+// apart from the differences that the known-differences file lists.
 package cmdparity
 
 import (
@@ -22,8 +22,8 @@ const (
 	cmdRoot              = "../../cmd"
 )
 
-// ciProviderEnv lists the variables through which the classic SDK finds the CI provider that it
-// names in the User-Agent (useragent/cicd.go in databricks-sdk-go).
+// ciProviderEnv lists the variables through which the classic SDK finds the CI provider
+// that it names in the User-Agent (useragent/cicd.go in databricks-sdk-go).
 var ciProviderEnv = []string{
 	"BITBUCKET_BUILD_NUMBER",
 	"CIRCLECI",
@@ -39,8 +39,8 @@ var ciProviderEnv = []string{
 
 func TestMain(m *testing.M) {
 	finish := hostenv.Isolate()
-	// The expected diffs of known differences hold User-Agents, which must be the same on a
-	// developer's machine and in CI.
+	// The expected diffs of known differences hold User-Agents, which must be the same on
+	// a developer's machine and in CI.
 	for _, key := range ciProviderEnv {
 		os.Unsetenv(key)
 	}
@@ -57,8 +57,8 @@ func TestCommandParity(t *testing.T) {
 	require.NoError(t, err)
 	s := newSuite(t)
 
-	// Plan every case before running any, so that the stale-entry check below sees them all
-	// even when -run selects some.
+	// Plan every case before running any, so that the stale-entry check below sees them
+	// all even when -run selects some.
 	type plan struct {
 		path  string
 		cases []parityCase

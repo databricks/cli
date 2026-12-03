@@ -2,7 +2,6 @@ package cmdparity
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -17,8 +16,8 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// The deterministic values that the suite gives inputs and responses. An int64 is above 2^53,
-// which a float64 can't hold, so a decoder that goes through float64 changes it.
+// The deterministic values that the suite gives inputs and responses. An int64 is above
+// 2^53, which a float64 can't hold, so a decoder that goes through float64 changes it.
 const (
 	int64Value     = int64(1)<<53 + 1
 	intValue       = 42
@@ -30,20 +29,16 @@ const (
 
 const sdkModule = "github.com/databricks/databricks-sdk-go"
 
-// synthesizer builds JSON values from the cli_v1 schemas, which list the fields of each message
-// and the values of each enum. They don't give scalar types, so the classic SDK's Go type of
-// each message gives them, and its JSON tags join the Go fields to the schema fields. cli_v1
-// doesn't mark oneofs either, so climod's schema of the same message, when the command's
-// method has one, says which fields are members of a oneof.
+// synthesizer builds JSON values from the cli_v1 schemas, which list each message's
+// fields and each enum's values. The classic Go types give the scalar types, which the
+// schemas leave out, and climod's schemas, where the method has one, give the oneofs.
 type synthesizer struct {
 	schemas map[string]*clijson.SchemaJSON
 	climod  map[string]*climod.Schema
 }
 
-// value returns a JSON value of type t with every field of its cli_v1 schema set, except that
-// only the first member of each oneof is set, as a valid message has at most one. climodKey
-// is climod's schema key of the same message, or empty when its method has none. A message
-// that repeats inside its own path is left out there, so the value is finite.
+// value returns a value of type t with every field of its cli_v1 schema set, but only the
+// first member of each oneof of climod's schema climodKey, and no message inside itself.
 func (s *synthesizer) value(t reflect.Type, climodKey string) (any, error) {
 	return s.typed(t, "value", nil, climodKey, nil)
 }
@@ -69,8 +64,7 @@ func (s *synthesizer) typed(t reflect.Type, name string, enum []string, climodKe
 		if len(enum) > 0 {
 			return enum[0], nil
 		}
-		// The value is itself a JSON document, as some fields are and as text templates that
-		// pretty-print them need.
+		// The value is a JSON document too, which pretty-printing text templates need.
 		return strconv.Quote(name + "-value"), nil
 	case reflect.Bool:
 		return true, nil
@@ -116,8 +110,7 @@ func (s *synthesizer) typed(t reflect.Type, name string, enum []string, climodKe
 	}
 }
 
-// elementCount is the number of elements of a list or map. Two scalars show the order in which
-// they are sent; one message keeps nested lists small.
+// elementCount gives two scalars, which show their order, and one message, to stay small.
 func elementCount(elem reflect.Type, enum []string) int {
 	if elem.Kind() == reflect.Pointer {
 		elem = elem.Elem()
@@ -139,7 +132,8 @@ func rotate(enum []string, i int) []string {
 	return append(slices.Clone(enum[i:]), enum[:i]...)
 }
 
-// schemaKey is the cli_v1 schema key of a classic SDK type, such as "compute.CreatePolicy".
+// schemaKey is the cli_v1 schema key of a classic SDK type, such as
+// "compute.CreatePolicy".
 func schemaKey(t reflect.Type) string {
 	return path.Base(t.PkgPath()) + "." + t.Name()
 }
@@ -167,8 +161,7 @@ func (s *synthesizer) message(t reflect.Type, climodKey string, seen []reflect.T
 		field := schema.Fields[name]
 		f, ok := fields[name]
 		if !ok {
-			// The classic SDK can neither send nor decode a field that its type doesn't have,
-			// and the Go type is what gives the field's value its type.
+			// The classic SDK can neither send nor decode a field that its type lacks.
 			continue
 		}
 		if slices.Contains(seen, messageType(f.Type)) {
@@ -200,7 +193,8 @@ func (s *synthesizer) message(t reflect.Type, climodKey string, seen []reflect.T
 	return out, errors.Join(errs...)
 }
 
-// messageType returns the message that a field holds, directly or as a list or map element.
+// messageType returns the message that a field holds, directly or as a list or map
+// element.
 func messageType(t reflect.Type) reflect.Type {
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
 		t = t.Elem()
@@ -220,34 +214,17 @@ func jsonFields(t reflect.Type) map[string]reflect.StructField {
 	return out
 }
 
-// marshal encodes a synthesized value. Map keys come out sorted, so the bytes are the same on
-// every run.
-func marshal(v any) ([]byte, error) {
-	return json.Marshal(v)
-}
-
-// fieldKinds maps a method's fields by the nameKey of their names, which matches the flag
-// that cligen generates for a field.
+// fieldKinds maps a method's fields by nameKey, which matches the flags that cligen
+// generates.
 func fieldKinds(m *clijson.MethodJSON) map[string]*clijson.FieldJSON {
 	out := map[string]*clijson.FieldJSON{}
 	for _, f := range m.AllFields {
 		out[nameKey(f.Name)] = f
 	}
-	if p := m.Pagination; p != nil {
-		for _, f := range []*clijson.FieldJSON{p.Offset, p.Limit, p.MaxResults} {
-			if f != nil {
-				out[nameKey(f.Name)] = f
-			}
-		}
-		if p.Token != nil && p.Token.PollField != nil {
-			out[nameKey(p.Token.PollField.Name)] = p.Token.PollField
-		}
-	}
 	return out
 }
 
-// scalarArg returns the text of a deterministic valid value of a field given as a positional
-// argument or a flag.
+// scalarArg returns a deterministic valid value of a positional argument or a flag.
 func scalarArg(name string, e *clijson.EntityJSON) string {
 	switch {
 	case e == nil:
@@ -272,13 +249,11 @@ func scalarArg(name string, e *clijson.EntityJSON) string {
 	return name + "-value"
 }
 
-// mutuallyExclusive is the annotation in which cobra keeps a flag's mutually exclusive groups,
-// each a space-separated list of flag names.
+// mutuallyExclusive is cobra's annotation of a flag's mutually exclusive groups.
 const mutuallyExclusive = "cobra_annotation_mutually_exclusive"
 
-// flagArgs returns every flag of the command, other than --json, set to a deterministic valid
-// value, in the order of the flag names. Of the flags of a mutually exclusive group, only the
-// first is set.
+// flagArgs sets every flag but --json to a deterministic valid value, and only the first
+// flag of a mutually exclusive group.
 func flagArgs(c *command) ([]string, error) {
 	kinds := fieldKinds(c.method)
 	var args []string
@@ -325,7 +300,8 @@ func flagArgs(c *command) ([]string, error) {
 	return args, errors.Join(errs...)
 }
 
-// enumValue returns the first value of a classic SDK enum flag, whose Values method lists them.
+// enumValue returns the first value of a classic SDK enum flag, whose Values method lists
+// them.
 func enumValue(v pflag.Value) (string, error) {
 	values := reflect.ValueOf(v).MethodByName("Values")
 	if !values.IsValid() {
@@ -338,8 +314,8 @@ func enumValue(v pflag.Value) (string, error) {
 	return fmt.Sprint(out.Index(0).Interface()), nil
 }
 
-// positionalArgs returns the command's required positional arguments. With --json, cligen
-// takes only the ones in the URL when the body has required fields that JSON must give.
+// positionalArgs returns the required positional arguments, which with --json can be only
+// the ones in the URL.
 func positionalArgs(c *command, withJSON bool) []string {
 	fields := c.method.RequiredPositionalArguments
 	if withJSON && differentArgsWithJSON(c.method) {
@@ -352,9 +328,8 @@ func positionalArgs(c *command, withJSON bool) []string {
 	return args
 }
 
-// needsJSON reports whether a command reaches the API only with --json: it must have it, or a
-// required positional argument is a message, a list or a map, which cligen can't parse from
-// the argument's text.
+// needsJSON reports whether a command reaches the API only with --json, as when a
+// required positional argument is a message, a list or a map, which cligen can't parse.
 func needsJSON(m *clijson.MethodJSON) bool {
 	if m.MustUseJson {
 		return true
@@ -365,7 +340,8 @@ func needsJSON(m *clijson.MethodJSON) bool {
 	})
 }
 
-// differentArgsWithJSON mirrors $hasDifferentArgsWithJsonFlag in cligen's service template.
+// differentArgsWithJSON mirrors $hasDifferentArgsWithJsonFlag in cligen's service
+// template.
 func differentArgsWithJSON(m *clijson.MethodJSON) bool {
 	request := m.Request
 	if m.RequestBodyField != nil {
