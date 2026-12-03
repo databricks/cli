@@ -32,14 +32,14 @@ func (m *dropStaleSnapshot) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 		return nil
 	}
 
-	// With the state path elsewhere, nothing recreates the file path before the sync,
-	// which then notices the missing path itself.
+	// This only covers the deploy lock: with the state path elsewhere, taking the lock
+	// does not recreate the file path.
 	if _, ok := statePathInFilePath(b); !ok {
 		return nil
 	}
 
 	w := b.WorkspaceClient(ctx)
-	// The read has no side effects, so a transient failure is safe to replay instead of failing the deploy.
+	// The read has no side effects, so a transient failure is safe to replay.
 	_, err := retry.With(ctx, retry.IsTransientRead, func() (*workspace.ObjectInfo, error) {
 		return w.Workspace.GetStatusByPath(ctx, b.Config.Workspace.FilePath)
 	})
@@ -47,7 +47,10 @@ func (m *dropStaleSnapshot) Apply(ctx context.Context, b *bundle.Bundle) diag.Di
 		return nil
 	}
 	if !apierr.IsMissing(err) {
-		return diag.FromErr(err)
+		// Leave other errors, such as a permission error, to lock.Acquire and Upload,
+		// which report them with more context than this check could.
+		log.Debugf(ctx, "Unable to check whether file path %s exists: %v", b.Config.Workspace.FilePath, err)
+		return nil
 	}
 
 	log.Debugf(ctx, "File path %s does not exist; removing the sync snapshot", b.Config.Workspace.FilePath)
