@@ -197,7 +197,7 @@ func newCreateDefaultWarehouseOverride() *cobra.Command {
 	cmd.Flags().Var(&createDefaultWarehouseOverrideJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, "name", createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, `The resource name of the default warehouse override.`)
-	cmd.Flags().StringVar(&createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The specific warehouse ID when type is CUSTOM.`)
+	cmd.Flags().StringVar(&createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", createDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The ID of the SQL warehouse to preselect when type is CUSTOM.`)
 
 	cmd.Use = "create-default-warehouse-override DEFAULT_WAREHOUSE_OVERRIDE_ID TYPE"
 	cmd.Short = `*Beta* Create default warehouse override.`
@@ -206,7 +206,8 @@ func newCreateDefaultWarehouseOverride() *cobra.Command {
 Create default warehouse override.
 
   Creates a new default warehouse override for a user. Users can create their
-  own override. Admins can create overrides for any user.
+  own override. Admins can create overrides for any user. If the user already
+  has an override, the request fails with ALREADY_EXISTS.
 
   Arguments:
     DEFAULT_WAREHOUSE_OVERRIDE_ID: Required. The ID to use for the override, which will become the final
@@ -643,8 +644,9 @@ func newGetDefaultWarehouseOverride() *cobra.Command {
 Get default warehouse override.
 
   Returns the default warehouse override for a user. Users can fetch their own
-  override. Admins can fetch overrides for any user. If no override exists, the
-  UI will fallback to the workspace default warehouse.
+  override. Admins can fetch overrides for any user. If the user has no
+  override, the request fails with NOT_FOUND and the workspace default
+  warehouse is used.
 
   Arguments:
     NAME: Required. The resource name of the default warehouse override to retrieve.
@@ -1414,7 +1416,7 @@ func newUpdateDefaultWarehouseOverride() *cobra.Command {
 
 	cmd.Flags().BoolVar(&updateDefaultWarehouseOverrideReq.AllowMissing, "allow-missing", updateDefaultWarehouseOverrideReq.AllowMissing, `If set to true, and the override is not found, a new override will be created.`)
 	cmd.Flags().StringVar(&updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, "name", updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.Name, `The resource name of the default warehouse override.`)
-	cmd.Flags().StringVar(&updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The specific warehouse ID when type is CUSTOM.`)
+	cmd.Flags().StringVar(&updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, "warehouse-id", updateDefaultWarehouseOverrideReq.DefaultWarehouseOverride.WarehouseId, `The ID of the SQL warehouse to preselect when type is CUSTOM.`)
 
 	cmd.Use = "update-default-warehouse-override NAME UPDATE_MASK TYPE"
 	cmd.Short = `*Beta* Update default warehouse override.`
@@ -1423,11 +1425,14 @@ func newUpdateDefaultWarehouseOverride() *cobra.Command {
 Update default warehouse override.
 
   Updates an existing default warehouse override for a user. Users can update
-  their own override. Admins can update overrides for any user.
+  their own override. Admins can update overrides for any user. If the user has
+  no override, the request fails with NOT_FOUND unless allow_missing is
+  true.
 
   Arguments:
     NAME: The resource name of the default warehouse override. Format:
-      default-warehouse-overrides/{default_warehouse_override_id}
+      default-warehouse-overrides/{default_warehouse_override_id} Responses
+      always contain the numeric user ID, even when the request used me.
     UPDATE_MASK: Required. Field mask specifying which fields to update. Only the fields
       specified in the mask will be updated. Use "*" to update all fields. When
       allow_missing is true, this field is ignored and all fields are applied.

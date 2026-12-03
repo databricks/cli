@@ -37,7 +37,8 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 			// but we must not report a directory that is still there as deleted.
 			switch {
 			case ctx.Err() != nil:
-				// The sync is being cancelled; the cancellation is reported instead.
+				// The sync is being cancelled. The snapshot does not track
+				// directories; groupRunParallel fails the run if later work is skipped.
 				log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
 			case filer.IsDirectoryNotEmpty(err):
 				// A directory that holds a protected path is expected to stay.
@@ -98,11 +99,13 @@ func (s *Sync) applyPut(ctx context.Context, localName string) error {
 	return nil
 }
 
-func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.Context, string) error, path string) {
+// groupRunSingle schedules fn for path and reports false if it skipped path
+// because ctx is already cancelled.
+func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.Context, string) error, path string) bool {
 	// Return early if the context has already been cancelled.
 	select {
 	case <-ctx.Done():
-		return
+		return false
 	default:
 		// Proceed.
 	}
@@ -110,18 +113,30 @@ func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.
 	group.Go(func() error {
 		return fn(ctx, path)
 	})
+	return true
 }
 
 func groupRunParallel(ctx context.Context, paths []string, fn func(context.Context, string) error) error {
-	group, ctx := errgroup.WithContext(ctx)
+	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(MaxRequestsInFlight)
 
+	skipped := false
 	for _, path := range paths {
-		groupRunSingle(ctx, group, fn, path)
+		if !groupRunSingle(groupCtx, group, fn, path) {
+			skipped = true
+			break
+		}
 	}
 
 	// Wait for goroutines to finish and return first non-nil error return if any.
-	return group.Wait()
+	err := group.Wait()
+	if err != nil || !skipped {
+		return err
+	}
+
+	// Without an error from fn, a path is skipped only when ctx is cancelled.
+	// Report it, so that RunOnce does not save a snapshot that records it.
+	return ctx.Err()
 }
 
 func (s *Sync) applyDiff(ctx context.Context, d diff) error {

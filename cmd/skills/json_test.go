@@ -25,7 +25,7 @@ func TestRunListJSONStaleCatalogSaysStale(t *testing.T) {
 	require.NoError(t, runList(cmd, listFakeSource{catalog}, false))
 	assert.Contains(t, stdout.String(), `"stale": true`)
 	assert.Contains(t, stdout.String(), `"fetched_at": "2026-11-01T00:00:00Z"`)
-	assert.Contains(t, stderr.String(), "fetched 2026-11-01T00:00:00Z")
+	assert.Contains(t, stderr.String(), "Skills come from cached (release 1.2.3, fetched ")
 }
 
 // The JSON says "stale": true and leaves out fetched_at, because a bundled copy

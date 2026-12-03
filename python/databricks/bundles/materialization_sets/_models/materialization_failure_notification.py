@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
-from databricks.bundles.core._variable import VariableOrList, VariableOrOptional
+from databricks.bundles.core._variable import VariableOrList
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -34,22 +34,6 @@ class MaterializationFailureNotification:
     [Private Preview] Email addresses to notify.
     """
 
-    final_attempt_only: VariableOrOptional[bool] = None
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] If true, notify only when the final attempt of a run fails. If false or unset, notify on
-    every failed attempt, including attempts that will be retried.
-    
-    Batch materialization does not retry failures that need a fix on your side, such as missing
-    permissions or invalid configuration, so the first attempt is the final one. Other batch
-    failures are retried up to twice.
-    
-    Streaming materialization restarts a failed update indefinitely unless the error cannot be
-    retried. With this set, a streaming materialized feature notifies only on errors that cannot
-    be retried, and never on failures that are restarted.
-    """
-
     @classmethod
     def from_dict(cls, value: "MaterializationFailureNotificationDict") -> "Self":
         return _transform(cls, value)
@@ -74,22 +58,6 @@ class MaterializationFailureNotificationDict(TypedDict, total=False):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] Email addresses to notify.
-    """
-
-    final_attempt_only: VariableOrOptional[bool]
-    """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] If true, notify only when the final attempt of a run fails. If false or unset, notify on
-    every failed attempt, including attempts that will be retried.
-    
-    Batch materialization does not retry failures that need a fix on your side, such as missing
-    permissions or invalid configuration, so the first attempt is the final one. Other batch
-    failures are retried up to twice.
-    
-    Streaming materialization restarts a failed update indefinitely unless the error cannot be
-    retried. With this set, a streaming materialized feature notifies only on errors that cannot
-    be retried, and never on failures that are restarted.
     """
 
 

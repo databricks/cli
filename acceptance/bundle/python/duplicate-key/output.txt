@@ -1,0 +1,11 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+Warning: duplicate key "1"; the last value is used
+  at resources.jobs.my_job.tags.1
+  in resources.py:6:1
+
+Python code wrote the key twice to one mapping, for example as the keys 1 and "1" of a dict. A future release will reject duplicate keys.
+
+{
+  "1": "second"
+}
