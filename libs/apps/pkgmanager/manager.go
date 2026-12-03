@@ -2,6 +2,7 @@ package pkgmanager
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/apps/packagejson"
+	"github.com/databricks/cli/libs/log"
 	"golang.org/x/mod/semver"
 )
 
@@ -78,20 +81,104 @@ func Default() Manager {
 	return managers["pnpm"]
 }
 
-// Detect selects pnpm when its lockfile exists, otherwise npm when its lockfile exists.
-// Lockless templates use the default manager and require --skip-install.
-func Detect(dir string) (Manager, error) {
+// unsupportedLockfiles belong to package managers that are not supported.
+var unsupportedLockfiles = []string{
+	// https://classic.yarnpkg.com/lang/en/docs/yarn-lock/
+	"yarn.lock",
+	// https://bun.sh/docs/install/lockfile
+	"bun.lock",
+	"bun.lockb",
+}
+
+// Detection is the result of Detect.
+type Detection struct {
+	Manager Manager
+	// Source is package.json when its packageManager field selected Manager, the lockfile
+	// that selected it, or empty when Manager is the fallback.
+	Source string
+	// Ignored lists lockfiles of the supported manager that was not selected.
+	Ignored []string
+	// Unsupported lists lockfiles of unsupported package managers (Yarn, Bun).
+	Unsupported []string
+}
+
+// Detect selects the package manager of the Node.js project or template in dir.
+// An npm or pnpm packageManager declaration in package.json wins. Otherwise the first
+// lockfile found selects the manager, checking fallback's lockfiles first, so lockfiles
+// for both managers select fallback. Without either, Detect selects fallback.
+// Warning about ignored or unsupported lockfiles is left to the caller.
+func Detect(ctx context.Context, dir string, fallback Manager) (Detection, error) {
+	d := Detection{Manager: fallback}
+	if name := readDeclaredManager(ctx, dir); name != "" {
+		d.Manager, d.Source = managers[name], packagejson.FileName
+	}
+
+	order := []Manager{fallback}
 	for _, name := range []string{"pnpm", "npm"} {
-		m := managers[name]
-		lockfile, err := m.FindLockfile(dir)
-		if err != nil {
-			return Manager{}, err
-		}
-		if lockfile != "" {
-			return m, nil
+		if name != fallback.Name {
+			order = append(order, managers[name])
 		}
 	}
-	return Default(), nil
+	for _, m := range order {
+		for _, name := range m.LockfileNames {
+			info, err := os.Stat(filepath.Join(dir, name))
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return Detection{}, fmt.Errorf("failed to inspect %s: %w", name, err)
+			}
+			if !info.Mode().IsRegular() {
+				return Detection{}, fmt.Errorf("lockfile %s must be a regular file", name)
+			}
+			if d.Source == "" {
+				d.Manager, d.Source = m, name
+			}
+			if m.Name != d.Manager.Name {
+				d.Ignored = append(d.Ignored, name)
+			}
+		}
+	}
+
+	// These are only reported, so an entry that cannot be inspected still counts.
+	for _, name := range unsupportedLockfiles {
+		if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+			d.Unsupported = append(d.Unsupported, name)
+		}
+	}
+	return d, nil
+}
+
+// readDeclaredManager returns the npm or pnpm name from package.json's packageManager
+// field, or "" when there is no supported declaration.
+func readDeclaredManager(ctx context.Context, dir string) string {
+	fields, err := packagejson.Read(dir)
+	if err != nil {
+		// Leave manifest diagnostics to the package manager instead of failing detection.
+		log.Debugf(ctx, "cannot read package manager metadata: %v", err)
+		return ""
+	}
+	value, ok := fields["packageManager"]
+	if !ok {
+		return ""
+	}
+	var declaration string
+	if err := json.Unmarshal(value, &declaration); err != nil {
+		log.Warnf(ctx, "ignoring invalid packageManager in %s; expected a string", packagejson.FileName)
+		return ""
+	}
+	if declaration == "" {
+		return ""
+	}
+
+	// Only select the tool; its version policy remains native:
+	// https://nodejs.org/api/packages.html#packagemanager.
+	name, _, _ := strings.Cut(declaration, "@")
+	if _, ok := managers[name]; !ok {
+		log.Warnf(ctx, "ignoring unsupported packageManager %q in %s; only npm and pnpm are supported", declaration, packagejson.FileName)
+		return ""
+	}
+	return name
 }
 
 // IsNodeTemplate reports whether the template contains a Node.js package manifest.

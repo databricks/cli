@@ -49,3 +49,20 @@ package-lock.json
     npm ci && npm run dev
 
 npm-shrinkwrap.json
+
+=== A packageManager declaration selects npm over the default pnpm
+
+>>> [CLI] apps init --name declared-npm-app --template declared-npm-template --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/declared-npm-app
+  Files: 3
+
+  Next steps:
+
+    cd declared-npm-app
+    npm ci && npm run dev
+
+package-lock.json
