@@ -52,7 +52,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
-=== updating an unwatched field of the referenced job re-fires through the remote-only field
+=== updating an unwatched field of the referenced job does not re-fire
 
 >>> changes
 {
@@ -70,21 +70,10 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default/files...
 Updated jobs.other
-Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_2]?o=[WORKSPACE_ID]
-Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
-Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/run-now",
-  "body": {
-    "idempotency_token": "[UUID][1]",
-    "job_id": [MY_JOB_ID]
-  }
-}
 
 === changing the watched config field re-fires
 
@@ -121,7 +110,7 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID][2]",
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID]
   }
 }

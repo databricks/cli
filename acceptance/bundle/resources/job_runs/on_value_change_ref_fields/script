@@ -24,10 +24,10 @@ trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.t
 title "redeploy with nothing changed plans nothing"
 trace $CLI bundle plan
 
-# Known limitation: a remote-only field is unknown at plan time while its resource
-# is updated, so the run re-fires although creator_user_name stays the same. The
-# same holds for any job_runs field referencing a remote-only field.
-title "updating an unwatched field of the referenced job re-fires through the remote-only field"
+# A remote-only field is unknown at plan time while its resource is updated, so the
+# plan shows a recreate. Once the job is deployed, creator_user_name resolves to the
+# stored value, and the run is not recreated.
+title "updating an unwatched field of the referenced job does not re-fire"
 update_file.py databricks.yml "description: first" "description: second"
 trace changes
 trace $CLI bundle deploy
