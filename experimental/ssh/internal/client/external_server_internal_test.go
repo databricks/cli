@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -200,6 +204,28 @@ func TestSpawnSSHClientDoesNotReportAStartWhenSSHNeverRuns(t *testing.T) {
 
 	require.Error(t, err)
 	assert.False(t, started)
+}
+
+func TestSpawnSSHClientReportsAStartWhenSSHExitsNonZero(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as a fake ssh")
+	}
+	// ssh also exits 255 when a session that ran drops. It started, so the session counts as
+	// started and Run doesn't mark the error as not connected: the run may hold the user's work.
+	// The fake reports a host key failure, whose hint needs no workspace call.
+	ctx := cmdio.MockDiscard(t.Context())
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\necho 'Host key verification failed.' >&2\nexit 255\n"), 0o755))
+	t.Setenv("PATH", dir)
+	opts := ClientOptions{ConnectionName: "air-ssh-0123456789abcdef", AdditionalArgs: []string{"true"}}
+	started := false
+
+	err := spawnSSHClient(ctx, nil, "user", "key", "known_hosts", 7772, runComputeID, opts, func() { started = true })
+
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr)
+	assert.Equal(t, 255, exitErr.ExitCode())
+	assert.True(t, started)
 }
 
 func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {

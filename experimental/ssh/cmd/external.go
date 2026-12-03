@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/keys"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -53,9 +54,11 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 	if err := validateExternalServer(w.Config.Profile, s); err != nil {
 		return "", err
 	}
+	opts := externalServerOptions(w.Config.Profile, s)
 	return prepareExternalServer(ctx, prepareSteps{
+		// Logs its own failure, with the category of the check that failed.
 		check: func(ctx context.Context) error {
-			return client.CheckExternalServerPreconditions(ctx, w, externalServerOptions(w.Config.Profile, s))
+			return client.CheckExternalServerPreconditions(ctx, w, opts)
 		},
 		upload: func(ctx context.Context) error {
 			return client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, s.ReleasesDir)
@@ -68,6 +71,9 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 			return err
 		},
 		deleteScope: func(ctx context.Context, scope string) { DeleteExternalServerScope(ctx, w, scope) },
+		report: func(ctx context.Context, category protos.SshTunnelErrorCategory, err error) {
+			client.LogExternalServerFailure(ctx, opts, category, err)
+		},
 	})
 }
 
@@ -79,6 +85,8 @@ type prepareSteps struct {
 	createScope func(ctx context.Context) (string, error)
 	createKey   func(ctx context.Context, scope string) error
 	deleteScope func(ctx context.Context, scope string)
+	// Records a failed upload, scope or key in telemetry, under the category Run gives it.
+	report func(ctx context.Context, category protos.SshTunnelErrorCategory, err error)
 }
 
 func prepareExternalServer(ctx context.Context, steps prepareSteps) (string, error) {
@@ -87,16 +95,21 @@ func prepareExternalServer(ctx context.Context, steps prepareSteps) (string, err
 	}
 	// Uploaded before the scope exists, since it is the step most likely to fail.
 	if err := steps.upload(ctx); err != nil {
+		steps.report(ctx, protos.SshTunnelErrorCategoryBinaryUploadFailed, err)
 		return "", err
 	}
 	// A new scope only: the session name must be new, and the scope is deleted on failure.
 	scope, err := steps.createScope(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to create secret scope: %w", err)
+		err = fmt.Errorf("failed to create secret scope: %w", err)
+		steps.report(ctx, protos.SshTunnelErrorCategorySecretScopeFailed, err)
+		return "", err
 	}
 	if err := steps.createKey(ctx, scope); err != nil {
 		steps.deleteScope(ctx, scope)
-		return "", fmt.Errorf("failed to create the SSH client key: %w", err)
+		err = fmt.Errorf("failed to create the SSH client key: %w", err)
+		steps.report(ctx, protos.SshTunnelErrorCategoryKeyGenerationFailed, err)
+		return "", err
 	}
 	return scope, nil
 }
