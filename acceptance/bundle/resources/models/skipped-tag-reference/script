@@ -8,3 +8,8 @@ trace $CLI bundle deploy
 
 title "Plan after the deploy"
 trace $CLI bundle plan
+
+title "Point m1's tag at another new job and add a new job reading it: m1 is skipped and has no remote tag, so the reader cannot be deployed"
+update_file.py databricks.yml "#READER:" ""
+update_file.py databricks.yml 'value: ${resources.jobs.new_job.id}' 'value: ${resources.jobs.new_job2.id}'
+trace musterr $CLI bundle deploy

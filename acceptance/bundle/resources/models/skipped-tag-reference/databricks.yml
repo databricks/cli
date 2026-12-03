@@ -17,3 +17,8 @@ resources:
   #TO_ADD:jobs:
   #TO_ADD:  new_job:
   #TO_ADD:    name: new job
+  #READER:  new_job2:
+  #READER:    name: new job 2
+  #READER:  reader:
+  #READER:    name: reader
+  #READER:    description: "tag is ${resources.models.m1.tags[0].value}"

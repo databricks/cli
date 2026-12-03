@@ -25,3 +25,12 @@ Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Point m1's tag at another new job and add a new job reading it: m1 is skipped and has no remote tag, so the reader cannot be deployed
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default/files...
+Created jobs.new_job2
+Error: cannot create resources.jobs.reader: cannot resolve "${resources.models.m1.tags[0].value}": tags: cannot access nil value
+
+Files: 1 uploaded, 0 deleted
