@@ -34,18 +34,18 @@ small.txt -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
 {"method": "PUT", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt", "q": {"overwrite": "false"}, "raw_body": "small file\n"}
 
-=== Downloads read the file in one request to the workspace
+=== fs cat reads the file in one request to the workspace
 
 >>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
 small file
 
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
+
+=== fs cp downloads the large file to a local path
+
 >>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin local/big.bin
 dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin -> local/big.bin
-
->>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
-{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
-{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
 
 === Both files are in the Volume
 

@@ -15,6 +15,14 @@ EnvRepl.MULTIPART = false
 EnvMatrixExclude.multipart_local = ["MULTIPART=true", "DST=local"]
 EnvMatrixExclude.multipart_dbfs = ["MULTIPART=true", "DST=dbfs"]
 
+# Reads from a Volume run through the download engine when
+# DATABRICKS_FILES_DOWNLOAD_ENGINE (set from DOWNLOAD in script.prepare) turns
+# it on. The flag has no effect on other sources, so those run once.
+EnvMatrix.DOWNLOAD = ["false", "true"]
+EnvRepl.DOWNLOAD = false
+EnvMatrixExclude.download_local = ["DOWNLOAD=false", "SRC=local"]
+EnvMatrixExclude.download_dbfs = ["DOWNLOAD=false", "SRC=dbfs"]
+
 # Error messages name remote paths without the dbfs: scheme.
 [[Repls]]
 Old = 'source path /(?:tmp|Volumes)/\S+/empty is'
