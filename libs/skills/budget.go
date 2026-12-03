@@ -26,12 +26,10 @@ var (
 	liveBudget = 1500 * time.Millisecond
 )
 
-const (
-	// liveBudgetNoStandIn is how long a call may take when nothing can stand in
-	// for the live source (a pinned release, and no cache): a timeout is then a
-	// failure, so it keeps the limit the release source had before.
-	liveBudgetNoStandIn = 5 * time.Second
-)
+// liveBudgetNoStandIn is how long a call may take when nothing can stand in
+// for the live source (a pinned release, and no cache): a timeout is then a
+// failure, so it keeps the limit the release source had before.
+const liveBudgetNoStandIn = 5 * time.Second
 
 // liveTimeoutEnv overrides the live budget, as a Go duration, for tests and
 // slow networks. It replaces both the wait for the first answer and the total.
