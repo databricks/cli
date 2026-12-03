@@ -1,0 +1,11 @@
+# Every command runs once on each Go SDK, and both runs must record the same requests and
+# print the same output.txt. The permissions commands have no sdk-go method, so both runs
+# use the classic SDK for them.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+
+# Each SDK writes the output of a case where the two differ to its own
+# out.<name>.<sdk>.txt: an API error, which the SDKs render differently until the owner
+# decides how the modular path renders it, and a request that only sdk-go rejects. Each
+# case's difference is in internal/sdkgoparity/known_differences.json.
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

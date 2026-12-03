@@ -1,0 +1,3 @@
+
+>>> [CLI] cluster-policies delete --json {}
+Error: databricks-api error: 

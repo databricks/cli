@@ -14,11 +14,16 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
+	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/{{.Package.Name}}"
+	{{- range .ModularImports}}
+	{{.Alias}} "{{.Path}}"
+	{{- end}}
 	"github.com/spf13/cobra"
 
 	{{range .Subservices -}}
@@ -140,6 +145,16 @@ var {{.CamelName}}Overrides []func(
 	*{{$.Package.Name}}.{{.Request.PascalName}},
 	{{- end }}
 )
+{{- if .Modular }}
+
+// Slice with functions to override default command behavior on the modular Go SDK
+// path, which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var {{.CamelName}}ModularOverrides []func(
+	*cobra.Command,
+	*{{.Modular.Request}},
+)
+{{- end }}
 
 {{- $excludeFromJson := list "http-request"}}
 
@@ -157,6 +172,12 @@ func new{{.PascalName}}() *cobra.Command {
 	var {{.CamelName}}Json flags.JsonFlag
 	{{- end}}
 	{{- end}}
+	{{- if .Modular }}
+	var {{.Modular.Var}} {{.Modular.Request}}
+	{{- with .Modular.Setup }}
+	{{.}}
+	{{- end }}
+	{{- end }}
 	{{- if .Pagination }}
 	// Registered for all paginated methods. Validated at call time in the
 	// method-call template. Paginated list methods never have Wait or LRO
@@ -363,6 +384,9 @@ func new{{.PascalName}}() *cobra.Command {
 	cmd.PreRunE = root.Must{{if $.IsAccounts}}Account{{else}}Workspace{{end}}Client
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
+		{{- if .Modular }}
+		{{template "modular-run" (dict "Method" . "Service" $ "Request" $request "CanUseJson" $canUseJson "HasPosArgs" $hasPosArgs "HasIdPrompt" $hasIdPrompt "PromptInElse" $hasSingleRequiredRequestBodyFieldWithPrompt)}}
+		{{- end }}
 		{{if $.IsAccounts}}a := cmdctx.AccountClient(ctx){{else}}w := cmdctx.WorkspaceClient(ctx){{end}}
 		{{- if not .IsLegacyEmptyRequest }}
 			{{ if $canUseJson }}
@@ -518,12 +542,137 @@ func new{{.PascalName}}() *cobra.Command {
 	for _, fn := range {{.CamelName}}Overrides {
 		fn(cmd{{if not .IsLegacyEmptyRequest}}, &{{.CamelName}}Req{{end}})
 	}
+	{{- if .Modular }}
+	for _, fn := range {{.CamelName}}ModularOverrides {
+		fn(cmd, &{{.Modular.Var}})
+	}
+	{{- end }}
 
 	return cmd
 }
 
 {{end}}
 // end service {{.Name}}{{end}}
+
+{{- /* The branch of RunE that sends the request through the modular Go SDK. It
+       follows the classic branch step by step: the flags, then --json, then the
+       positional arguments with the same prompt, so the two read the same input in
+       the same order. */ -}}
+{{- define "modular-run" -}}
+	{{- $method := .Method -}}
+	{{- $service := .Service -}}
+	{{- $request := .Request -}}
+	{{- $canUseJson := .CanUseJson -}}
+	{{- $hasIdPrompt := .HasIdPrompt -}}
+	{{- $mod := $method.Modular -}}
+		modular, err := sdkgo.UseModular(ctx, "{{$mod.Group}}")
+		if err != nil {
+			return err
+		}
+		if modular {
+			{{if $service.IsAccounts}}a := cmdctx.AccountClient(ctx){{else}}w := cmdctx.WorkspaceClient(ctx){{end}}
+			c, err := sdkgo.NewClient(ctx, {{if $service.IsAccounts}}a{{else}}w{{end}}.Config, {{$mod.Constructor}})
+			if err != nil {
+				return err
+			}
+			{{- range $mod.Flags}}
+			{{.}}
+			{{- end}}
+			{{ if $canUseJson }}
+			if cmd.Flags().Changed("json") {
+				diags := {{$method.CamelName}}Json.UnmarshalSDKGo({{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+				if diags.HasError() {
+					return diags.Error()
+				}
+				if len(diags) > 0 {
+					err := cmdio.RenderDiagnostics(ctx, diags)
+					if err != nil {
+						return err
+					}
+				}
+			}{{end}}{{ if $method.MustUseJson }}else {
+				return errors.New("please provide command input in JSON format by specifying the --json flag")
+			}{{- end}}
+			{{- if .HasPosArgs }}
+			{{- if and $canUseJson .PromptInElse }} else {
+			{{- end}}
+			{{- if $hasIdPrompt}}
+				if len(args) == 0 {
+					sp := cmdio.NewSpinner(ctx)
+					sp.Update("No{{range $request.RequiredFields}} {{.ConstantName}}{{end}} argument specified. Loading names for {{$service.TitleName}} drop-down.")
+					names, err := {{if $service.IsAccounts}}a{{else}}w{{end}}.{{($service.TrimPrefix "account").PascalName}}.{{$service.List.NamedIdMap.PascalName}}(ctx{{if not $service.List.IsLegacyEmptyRequest}}, {{$service.Package.Name}}.{{$service.List.Request.PascalName}}{}{{end}})
+					sp.Close()
+					if err != nil {
+						return fmt.Errorf("failed to load names for {{$service.TitleName}} drop-down. Please manually specify required arguments. Original error: %w", err)
+					}
+					id, err := cmdio.Select(ctx, names, "{{range $request.RequiredFields}}{{.Summary | trimSuffix "."}}{{end}}")
+					if err != nil {
+						return err
+					}
+					args = append(args, id)
+				}
+				if len(args) != 1 {
+					return errors.New("expected to have {{range $request.RequiredFields}}{{.Summary | trimSuffix "." | lower}}{{end}}")
+				}
+			{{- end -}}
+			{{- range $arg, $field := $method.RequiredPositionalArguments}}
+				{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) (and $field.IsRequestBodyField $canUseJson) }}
+				{{- if $optionalIfJsonIsUsed }}
+				if !cmd.Flags().Changed("json") {
+				{{- end }}
+				{{index $mod.Args $arg}}
+				{{- if $optionalIfJsonIsUsed }}
+				}
+				{{- end }}
+			{{- end -}}
+			{{- range $mod.Params}}
+			{{.}}
+			{{- end}}
+			{{- if and $canUseJson .PromptInElse }}
+			}
+			{{- end}}
+			{{- end}}
+			{{- range $mod.Required}}
+			{{.}}
+			{{- end}}
+			{{if $mod.Iterator -}}
+			response := sdkgo.NewIterator(c.{{$mod.Iterator}}(ctx, {{$mod.Var}}))
+			defer response.Stop()
+			if {{$method.CamelName}}Limit < 0 {
+				return fmt.Errorf("--limit must be a non-negative integer, got %d", {{$method.CamelName}}Limit)
+			}
+			if {{$method.CamelName}}Limit > 0 {
+				ctx = cmdio.WithLimit(ctx, {{$method.CamelName}}Limit)
+			}
+			return cmdio.RenderIterator[{{$mod.Item}}](cmdio.WithSortedKeys(ctx), response)
+			{{- else if $mod.Items -}}
+			if {{$method.CamelName}}Limit < 0 {
+				return fmt.Errorf("--limit must be a non-negative integer, got %d", {{$method.CamelName}}Limit)
+			}
+			response, err := c.{{$mod.Method}}(ctx, {{$mod.Var}})
+			if err != nil {
+				return err
+			}
+			if {{$method.CamelName}}Limit > 0 {
+				ctx = cmdio.WithLimit(ctx, {{$method.CamelName}}Limit)
+			}
+			items := listing.SliceIterator[{{$mod.Item}}](response.{{$mod.Items}})
+			return cmdio.RenderIterator[{{$mod.Item}}](cmdio.WithSortedKeys(ctx), &items)
+			{{- else if not $method.Response.IsEmptyResponse -}}
+			response, err := c.{{$mod.Method}}(ctx, {{$mod.Var}})
+			if err != nil {
+				return err
+			}
+			return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+			{{- else -}}
+			{{if $mod.HasResponse}}_, err = {{else}}err = {{end}}c.{{$mod.Method}}(ctx, {{$mod.Var}})
+			if err != nil {
+				return err
+			}
+			return nil
+			{{- end}}
+		}
+{{- end -}}
 
 {{- define "method-call" -}}
 	{{- $method := .Method -}}

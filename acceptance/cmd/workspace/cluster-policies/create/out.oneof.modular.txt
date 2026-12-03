@@ -1,0 +1,15 @@
+
+>>> [CLI] cluster-policies create --json {"name": "oneof", "libraries": [{"jar": "dbfs:/a.jar", "whl": "dbfs:/a.whl"}]}
+Error: CreatePolicyRequest.Libraries: element 0: Library.Lib: multiple oneof members set
+
+>>> [CLI] cluster-policies create --name after-oneof
+{
+  "policy_id": "[UUID]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "name": "after-oneof"
+  }
+}

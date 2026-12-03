@@ -1,0 +1,29 @@
+title "create with flags"
+trace $CLI cluster-policies create --name flags --definition '{"spark_version":{"type":"fixed","value":"13.3.x-scala2.12"}}' --description 'from flags' --max-clusters-per-user 3
+
+title "create with --json: a quoted integer and libraries"
+trace $CLI cluster-policies create --json '{"name": "json", "definition": "{}", "max_clusters_per_user": "5", "libraries": [{"pypi": {"package": "requests"}}, {"jar": "dbfs:/a.jar"}]}'
+
+title "--json sets its keys over the flags, a zero value included"
+trace $CLI cluster-policies create --name from-flag --description from-flag --max-clusters-per-user 2 --json '{"name": "from-json", "max_clusters_per_user": 0}'
+
+title "an unknown field in --json warns"
+trace $CLI cluster-policies create --json '{"name": "unknown", "not_a_field": true}'
+
+title "the server rejects a definition with a policy family"
+musterr trace $CLI cluster-policies create --name both --definition '{}' --policy-family-id family &> out.reject.$DATABRICKS_CLI_GO_SDK.txt
+
+title "-o json"
+trace $CLI cluster-policies create --name json-output -o json
+
+title "Recorded requests"
+trace print_requests.py //policies
+
+title "a library that sets two members of its oneof"
+# The classic SDK sends both members and sdk-go rejects the request, so the exit code
+# differs (internal/sdkgoparity/known_differences.json). out.oneof.<sdk>.txt holds what
+# each SDK printed and sent.
+trace $CLI cluster-policies create --json '{"name": "oneof", "libraries": [{"jar": "dbfs:/a.jar", "whl": "dbfs:/a.whl"}]}' &> out.oneof.$DATABRICKS_CLI_GO_SDK.txt || true
+# Both SDKs send this one, so each records a request to print after the case above.
+trace $CLI cluster-policies create --name after-oneof &>> out.oneof.$DATABRICKS_CLI_GO_SDK.txt
+print_requests.py //policies >> out.oneof.$DATABRICKS_CLI_GO_SDK.txt

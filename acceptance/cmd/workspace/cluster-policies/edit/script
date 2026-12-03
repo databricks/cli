@@ -1,0 +1,16 @@
+ID=$($CLI cluster-policies create --name edit --definition '{}' --description before | jq -r .policy_id)
+
+title "edit with flags"
+trace $CLI cluster-policies edit $ID --name edited --definition '{"autotermination_minutes": {"type": "fixed", "value": 30}}' --max-clusters-per-user 7
+
+title "edit with --json"
+trace $CLI cluster-policies edit --json '{"policy_id": "'$ID'", "name": "edited-json", "definition": "{}", "libraries": [{"whl": "dbfs:/a.whl"}]}'
+
+title "edit with --json and no policy_id"
+musterr trace $CLI cluster-policies edit --json '{"name": "no-id"}' &> out.no-id.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the policy after the edits"
+trace $CLI cluster-policies get $ID -o json
+
+title "Recorded requests"
+trace print_requests.py //policies/clusters/edit

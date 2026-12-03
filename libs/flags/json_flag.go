@@ -1,14 +1,18 @@
 package flags
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"reflect"
 
+	"github.com/databricks/cli/libs/climod"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -158,6 +162,148 @@ func (j *JsonFlag) Unmarshal(v any) diag.Diagnostics {
 	}
 
 	return diags
+}
+
+// SDKGoMessage is a message of the modular Go SDK (github.com/databricks/sdk-go),
+// which has its own JSON methods.
+type SDKGoMessage interface {
+	json.Marshaler
+	json.Unmarshaler
+}
+
+// UnmarshalSDKGo is [JsonFlag.Unmarshal] for a message of the modular Go SDK,
+// whose structs have no JSON tags. It normalizes the input against the message's
+// schema in the climod mapping, where schema is the message's key in m.Schemas,
+// and decodes the result with v's UnmarshalJSON. Like Unmarshal, it keeps the
+// fields of v that the input doesn't set.
+func (j *JsonFlag) UnmarshalSDKGo(v SDKGoMessage, m *climod.Mapping, schema string) diag.Diagnostics {
+	if err := j.readStdin(); err != nil {
+		return diag.FromErr(err)
+	}
+	if j.raw == nil {
+		return nil
+	}
+
+	dv, err := jsonloader.LoadJSON(j.raw, j.source)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	nv, diags := convert.NormalizeMessage(m, schema, dv)
+	if diags.HasError() {
+		return diags
+	}
+
+	if !nv.IsValid() {
+		return diags.Append(diag.Diagnostic{
+			Severity: diag.Error,
+			Summary:  "Invalid command input",
+			Detail:   fmt.Sprintf("expected JSON object, received %s", dv.Kind()),
+		})
+	}
+
+	// Unmarshal leaves v as it is for a null input.
+	if nv.Kind() == dyn.KindNil {
+		return diags
+	}
+
+	// UnmarshalJSON replaces all of v, so set the input over v's own JSON first.
+	current, err := v.MarshalJSON()
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+	decoder := json.NewDecoder(bytes.NewReader(current))
+	// Keep int64 values above 2^53 exact.
+	decoder.UseNumber()
+	var currentValue any
+	err = decoder.Decode(&currentValue)
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+
+	data, err := json.Marshal(mergeMessage(m, schema, currentValue, nv.AsAny()))
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+
+	err = v.UnmarshalJSON(data)
+	if err != nil {
+		return diags.Extend(diag.FromErr(err))
+	}
+
+	return diags
+}
+
+// mergeMessage sets src over dst, the JSON of the message schema in m, the way
+// encoding/json decodes into an existing value, which is what Unmarshal does: a
+// message merges field by field, a map merges key by key and replaces each value, a
+// list decodes each element into the one at its index, and any other value replaces
+// dst. src holds only the fields that the normalization kept.
+func mergeMessage(m *climod.Mapping, schema string, dst, src any) any {
+	d, ok := dst.(map[string]any)
+	if !ok {
+		return src
+	}
+	s, ok := src.(map[string]any)
+	if !ok {
+		return src
+	}
+	fields := m.Schemas[schema].Fields
+	for k, v := range s {
+		d[k] = mergeField(m, fields[k], d[k], v)
+	}
+	return d
+}
+
+func mergeField(m *climod.Mapping, f *climod.Field, dst, src any) any {
+	switch f.Type {
+	case climod.TypeObject:
+		return mergeValue(m, f.Ref, dst, src)
+	case climod.TypeMap:
+		return mergeMap(dst, src)
+	case climod.TypeArray:
+		if f.Items != climod.TypeObject {
+			return src
+		}
+		d, ok := dst.([]any)
+		if !ok {
+			return src
+		}
+		s, ok := src.([]any)
+		if !ok {
+			return src
+		}
+		for i := range s {
+			if i < len(d) {
+				s[i] = mergeValue(m, f.Ref, d[i], s[i])
+			}
+		}
+		return s
+	default:
+		return src
+	}
+}
+
+// mergeValue merges an object: a message when ref names its schema, and a Struct,
+// which is a Go map, when ref is empty.
+func mergeValue(m *climod.Mapping, ref string, dst, src any) any {
+	if ref == "" {
+		return mergeMap(dst, src)
+	}
+	return mergeMessage(m, ref, dst, src)
+}
+
+func mergeMap(dst, src any) any {
+	d, ok := dst.(map[string]any)
+	if !ok {
+		return src
+	}
+	s, ok := src.(map[string]any)
+	if !ok {
+		return src
+	}
+	maps.Copy(d, s)
+	return d
 }
 
 func (j *JsonFlag) Type() string {

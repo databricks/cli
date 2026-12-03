@@ -2,6 +2,7 @@
 description: Rules for how to deal with auto-generated files
 globs:
   - ".codegen/cli.json"
+  - ".codegen/sdk-go-coverage.txt"
   - ".gitattributes"
   - "acceptance/**/out*"
   - "acceptance/**/output.txt"
@@ -21,6 +22,7 @@ globs:
   - "python/databricks/bundles/*/_models/*.py"
 paths:
   - ".codegen/cli.json"
+  - ".codegen/sdk-go-coverage.txt"
   - ".gitattributes"
   - "acceptance/**/out*"
   - "acceptance/**/output.txt"
@@ -47,7 +49,7 @@ Files matching this rule's globs are generated; they usually say so in a header 
 **RULE: Do not manually edit generated files. Edit the source (logic, template, annotation, test script) and regenerate, then commit both.**
 
 - `./task generate` — runs all generators below.
-- `./task generate-cligen` — `cmd/account/**`, `cmd/workspace/**` and `.gitattributes` from the checked-in `.codegen/cli.json`.
+- `./task generate-cligen` — `cmd/account/**`, `cmd/workspace/**`, `.codegen/sdk-go-coverage.txt` and `.gitattributes` from the checked-in `.codegen/cli.json` and `.codegen/climod/.codegen/cli.json`.
 - `./task generate-clijson` — refreshes `.codegen/cli.json` and `internal/genkit/tagging.py` from the OpenAPI spec (requires the universe repo).
 - `./task generate-direct` — direct engine generated YAML.
 - `./task generate-schema` — `bundle/schema/jsonschema.json`; also rewrites `bundle/internal/schema/annotations.yml` in place (upstream docs come from `.codegen/cli.json`).

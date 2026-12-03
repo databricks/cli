@@ -1,0 +1,61 @@
+
+=== edit with flags
+
+>>> [CLI] cluster-policies edit [UUID] --name edited --definition {"autotermination_minutes": {"type": "fixed", "value": 30}} --max-clusters-per-user 7
+
+=== edit with --json
+
+>>> [CLI] cluster-policies edit --json {"policy_id": "[UUID]", "name": "edited-json", "definition": "{}", "libraries": [{"whl": "dbfs:/a.whl"}]}
+
+=== edit with --json and no policy_id
+
+=== the policy after the edits
+
+>>> [CLI] cluster-policies get [UUID] -o json
+{
+  "definition": "{}",
+  "description": "",
+  "libraries": [
+    {
+      "whl": "dbfs:/a.whl"
+    }
+  ],
+  "name": "edited-json",
+  "policy_id": "[UUID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //policies/clusters/edit
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/edit",
+  "body": {
+    "definition": "{\"autotermination_minutes\": {\"type\": \"fixed\", \"value\": 30}}",
+    "max_clusters_per_user": 7,
+    "name": "edited",
+    "policy_id": "[UUID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/edit",
+  "body": {
+    "definition": "{}",
+    "libraries": [
+      {
+        "whl": "dbfs:/a.whl"
+      }
+    ],
+    "name": "edited-json",
+    "policy_id": "[UUID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/edit",
+  "body": {
+    "name": "no-id",
+    "policy_id": ""
+  }
+}
