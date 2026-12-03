@@ -1,0 +1,49 @@
+
+>>> [CLI] warehouses list --page-size 3
+ID  Name      Size    State
+w1  running   Small   RUNNING
+w2  stopped   Medium  STOPPED
+w3  starting  Large   STARTING
+w4                    DELETED
+
+>>> [CLI] warehouses list -o json
+[
+  {
+    "cluster_size": "Small",
+    "id": "w1",
+    "name": "running",
+    "num_clusters": 1,
+    "state": "RUNNING"
+  },
+  {
+    "cluster_size": "Medium",
+    "id": "w2",
+    "name": "stopped",
+    "state": "STOPPED"
+  },
+  {
+    "cluster_size": "Large",
+    "id": "w3",
+    "name": "starting",
+    "state": "STARTING"
+  },
+  {
+    "id": "w4",
+    "state": "DELETED"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses",
+  "q": {
+    "page_size": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses"
+}

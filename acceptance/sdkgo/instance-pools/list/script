@@ -1,0 +1,5 @@
+trace $CLI instance-pools list
+trace $CLI instance-pools list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //instance-pools

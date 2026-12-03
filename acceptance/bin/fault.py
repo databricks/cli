@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Set up a fault rule on the testserver for the current test token.
 
-Usage: fault.py [--after-handler] [--body-contains SUBSTR] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]
+Usage: fault.py [--after-handler] [--body-contains SUBSTR] [--body BODY] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]
 
   --after-handler  run the handler first; keep its effect and replace only the response
   --body-contains  only fire when the request body contains SUBSTR, e.g. to target one
                    file's /workspace/import upload (all uploads share that path)
+  --body           respond with BODY instead of an error, e.g. a resource in a state that
+                   it leaves on a later request, which the handler then answers
   PATTERN     HTTP method and path; * matches within one path segment, ** spans /,
               e.g. "POST /api/2.0/bundle/deployments/*/versions/*/complete"
               or "PATCH /api/2.0/bundle/**"
@@ -42,16 +44,23 @@ if "--body-contains" in args:
     body_contains = args[i + 1]
     del args[i : i + 2]
 
-if len(args) not in (4, 5):
+body = None
+if "--body" in args:
+    i = args.index("--body")
+    body = args[i + 1]
+    del args[i : i + 2]
+
+if len(args) not in (4, 5) or (body is not None and len(args) == 5):
     print(
-        f"usage: {sys.argv[0]} [--after-handler] [--body-contains SUBSTR] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]",
+        f"usage: {sys.argv[0]} [--after-handler] [--body-contains SUBSTR] [--body BODY] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]",
         file=sys.stderr,
     )
     sys.exit(1)
 
 pattern, status_code, offset, times = args[0], int(args[1]), int(args[2]), int(args[3])
-error_code = args[4] if len(args) == 5 else "INJECTED"
-body = json.dumps({"error_code": error_code, "message": "Fault injected by test."})
+if body is None:
+    error_code = args[4] if len(args) == 5 else "INJECTED"
+    body = json.dumps({"error_code": error_code, "message": "Fault injected by test."})
 
 data = json.dumps(
     {

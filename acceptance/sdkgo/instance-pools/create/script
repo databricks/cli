@@ -1,0 +1,4 @@
+trace $CLI instance-pools create flags r5d.large --min-idle-instances 1 --max-capacity 4 --idle-instance-autotermination-minutes 30 --enable-elastic-disk | jq keys
+
+title "Recorded requests"
+trace print_requests.py --get //instance-pools

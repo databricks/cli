@@ -1,3 +1,7 @@
+# This test also runs `warehouses get` and `warehouses stop` on each Go SDK in the
+# matrix, which holds only the classic one until they support the modular one.
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+
 RecordRequests = true
 
 # Starting warehouses can take a while on infra under load.

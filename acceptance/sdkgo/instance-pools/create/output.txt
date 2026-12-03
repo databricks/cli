@@ -1,0 +1,21 @@
+
+>>> [CLI] instance-pools create flags r5d.large --min-idle-instances 1 --max-capacity 4 --idle-instance-autotermination-minutes 30 --enable-elastic-disk
+[
+  "instance_pool_id"
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-pools
+{
+  "method": "POST",
+  "path": "/api/2.0/instance-pools/create",
+  "body": {
+    "enable_elastic_disk": true,
+    "idle_instance_autotermination_minutes": 30,
+    "instance_pool_name": "flags",
+    "max_capacity": 4,
+    "min_idle_instances": 1,
+    "node_type_id": "r5d.large"
+  }
+}

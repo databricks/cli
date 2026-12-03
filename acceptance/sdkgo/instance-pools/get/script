@@ -1,0 +1,7 @@
+$CLI instance-pools create setup r5d.large > LOG.pool
+POOL_ID=$(jq -r .instance_pool_id LOG.pool)
+
+trace $CLI instance-pools get $POOL_ID
+
+title "Recorded requests"
+trace print_requests.py --get //instance-pools

@@ -1,0 +1,13 @@
+# The testserver lists warehouses in no fixed order, and these leave fields out.
+[[Server]]
+Pattern = "GET /api/2.0/sql/warehouses"
+Response.Body = '''
+{
+  "warehouses": [
+    {"id": "w1", "name": "running", "cluster_size": "Small", "state": "RUNNING", "num_clusters": 1},
+    {"id": "w2", "name": "stopped", "cluster_size": "Medium", "state": "STOPPED"},
+    {"id": "w3", "name": "starting", "cluster_size": "Large", "state": "STARTING"},
+    {"id": "w4", "state": "DELETED"}
+  ]
+}
+'''
