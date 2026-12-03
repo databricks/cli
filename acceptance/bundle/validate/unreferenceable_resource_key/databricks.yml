@@ -25,6 +25,11 @@ resources:
       permissions:
         - level: CAN_VIEW
           group_name: users
+    "-job":
+      name: leading hyphen
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
 
     # Not reported: a key with a letter that ends with a letter or digit can be referenced.
     00_clear:

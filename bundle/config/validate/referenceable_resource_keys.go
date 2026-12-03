@@ -46,8 +46,8 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 				Detail: "Permissions and grants are linked to their resource, and resources to the bundle catalog " +
 					"or schema they are in, with a ${resources...} reference. Every secret scope has permissions " +
 					"for the deploying identity. " +
-					"Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, " +
-					"ending with a letter or a digit.",
+					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
+					"digit or underscore, with at least one letter, ending with a letter or a digit.",
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})

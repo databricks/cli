@@ -48,11 +48,11 @@ Error: resource key "123" cannot be referenced, so its permissions cannot be dep
   at resources.jobs.123
   in databricks.yml:7:7
 
-Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
+Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "456" cannot be referenced, so its permissions cannot be deployed
   at resources.jobs.456
   in databricks.yml:12:7
 
-Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
+Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore, with at least one letter, ending with a letter or a digit.
 
