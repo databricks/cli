@@ -14,12 +14,13 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 )
 
 type resolveAppSourceCodeDigests struct{}
 
 // ResolveAppSourceCodeDigests sets source_code_digest on every app whose source the bundle
-// deploys (lifecycle.started: true): a digest of the files file sync uploads to its
+// may deploy (see appMayBeStarted): a digest of the files file sync uploads to its
 // source_code_path. The digest is recorded in the deployment state, so a deploy that
 // changes nothing but those files still plans an update and creates a new app deployment.
 // It is a content digest because a fresh checkout has no sync snapshot and uploads every
@@ -35,6 +36,9 @@ func (*resolveAppSourceCodeDigests) Name() string {
 func (*resolveAppSourceCodeDigests) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	prefixes := make(map[string]string)
 	for name, app := range b.Config.Resources.Apps {
+		if !appMayBeStarted(b, name, app) {
+			continue
+		}
 		if prefix, ok := appSourcePrefix(b, app); ok {
 			prefixes[name] = prefix
 		}
@@ -67,15 +71,28 @@ func (*resolveAppSourceCodeDigests) Apply(ctx context.Context, b *bundle.Bundle)
 	return diags
 }
 
+// appMayBeStarted reports whether the bundle may start the app and create an app deployment:
+// lifecycle.started is true or a ${resources...} reference. The typed config reads such a
+// reference as false, but the direct engine resolves it at plan time and starts the app if it
+// is true. If it resolves to false, a change to the source plans an update that does nothing.
+func appMayBeStarted(b *bundle.Bundle, name string, app *resources.App) bool {
+	if app.Lifecycle == nil || app.Lifecycle.Started == nil {
+		return false
+	}
+	if *app.Lifecycle.Started {
+		return true
+	}
+	started := b.Config.Value().Get("resources").Get("apps").Get(name).Get("lifecycle").Get("started")
+	ref, ok := started.AsString()
+	return ok && dynvar.IsPureVariableReference(ref)
+}
+
 // appSourcePrefix returns the path prefix, relative to the sync root, of the files that file
 // sync uploads to the app's source_code_path: "app/" for a subdirectory, "" for the sync
 // root itself. It reports false for an app whose source the bundle does not deploy from
-// local files: lifecycle.started is not true (the bundle creates no app deployment), the
-// app uses git_source, or source_code_path is a workspace path outside the bundle's files.
+// local files: the app uses git_source, or source_code_path is a workspace path outside the
+// bundle's files.
 func appSourcePrefix(b *bundle.Bundle, app *resources.App) (string, bool) {
-	if app.Lifecycle == nil || app.Lifecycle.Started == nil || !*app.Lifecycle.Started {
-		return "", false
-	}
 	// TranslatePaths has already rewritten a local source_code_path to its workspace path.
 	root := pathlib.Clean(b.RemoteFilePath())
 	sourceCodePath := pathlib.Clean(app.SourceCodePath)

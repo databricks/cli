@@ -64,7 +64,7 @@ type App struct {
 	ThumbnailContent string `json:"thumbnail_content,omitempty" bundle:"internal"`
 
 	// SourceCodeDigest is the content digest of the files file sync uploads to SourceCodePath,
-	// set for apps with lifecycle.started: true (see ResolveAppSourceCodeDigests).
+	// set for apps the bundle may start (see ResolveAppSourceCodeDigests).
 	SourceCodeDigest string `json:"source_code_digest,omitempty" bundle:"internal"`
 
 	Permissions []AppPermission `json:"permissions,omitempty"`

@@ -28,8 +28,9 @@ import (
 // persisted in state.
 // thumbnail is the base64-encoded image; state keeps only its hash (hashed_fields in apps.yml).
 // source_code_digest is the digest of the local files behind source_code_path as of the last
-// app deployment the bundle made, set while lifecycle.started is true. A change to it is what
-// plans an update, and with it a new app deployment, when only the source files changed.
+// app deployment the bundle made, set while lifecycle.started is true or a reference to another
+// resource's field (see ResolveAppSourceCodeDigests). A change to it is what plans an update,
+// and with it a new app deployment, when only the source files changed.
 type AppState struct {
 	apps.App
 	Config           *resources.AppConfig `json:"config,omitempty"`
