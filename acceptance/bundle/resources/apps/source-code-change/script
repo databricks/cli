@@ -14,6 +14,10 @@ trace print_app_requests
 title "State records the digest of the source files"
 trace print_state.py | jq '.state["resources.apps.myapp"].state.source_code_digest'
 
+title "Only deploy and plan compute the digest"
+trace $CLI bundle validate -o json | jq '.resources.apps.myapp | has("source_code_digest")'
+trace $CLI bundle summary -o json | jq '.resources.apps.myapp | has("source_code_digest")'
+
 title "Nothing changed: no new app deployment"
 trace $CLI bundle plan
 trace $CLI bundle deploy

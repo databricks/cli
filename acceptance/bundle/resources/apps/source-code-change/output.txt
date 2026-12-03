@@ -41,6 +41,14 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_state.py
 "sha256:[HASH][0]"
 
+=== Only deploy and plan compute the digest
+
+>>> [CLI] bundle validate -o json
+false
+
+>>> [CLI] bundle summary -o json
+false
+
 === Nothing changed: no new app deployment
 
 >>> [CLI] bundle plan
