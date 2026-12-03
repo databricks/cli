@@ -361,7 +361,7 @@ var Registry = []*Agent{
 		Name:        NameCodex,
 		DisplayName: "Codex CLI",
 		ConfigDir:   codexConfigDir,
-		// Skills installed before CODEX_HOME was honoured are under ~/.codex.
+		// Skills installed before CODEX_HOME was honored are under ~/.codex.
 		defaultConfigDir: homeSubdir(".codex"),
 		// Codex reads repository skills from .agents/skills and follows
 		// symlinked skill folders, but its plugin (`codex plugin add`) has no

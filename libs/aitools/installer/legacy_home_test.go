@@ -233,14 +233,21 @@ func TestUntrackedSkillAgentsIgnoresTheLegacyHome(t *testing.T) {
 	assert.True(t, found)
 }
 
-// A link whose target is gone loads nothing, so it is not an install.
-func TestHasOwnSkillsInIgnoresADanglingLink(t *testing.T) {
+// In a legacy directory only a link into the store whose target exists counts:
+// a dangling link loads nothing, and a copy there is stale.
+func TestHasLinkedSkillsInOnlyCountsLiveLinks(t *testing.T) {
 	f := newLegacyHomeFixture(t)
 	link := f.linkLegacy(t, "databricks-sql")
-	assert.True(t, HasOwnSkillsIn(f.legacy, f.canonical, f.state))
+	assert.True(t, HasLinkedSkillsIn(f.legacy, f.canonical))
 
 	require.NoError(t, os.RemoveAll(filepath.Join(f.canonical, "databricks-sql")))
 	_, err := os.Lstat(link)
 	require.NoError(t, err, "the link is still there")
-	assert.False(t, HasOwnSkillsIn(f.legacy, f.canonical, f.state))
+	assert.False(t, HasLinkedSkillsIn(f.legacy, f.canonical), "dangling")
+
+	copyDir := filepath.Join(f.legacy, "databricks-jobs")
+	require.NoError(t, os.MkdirAll(copyDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(copyDir, "SKILL.md"), []byte("# databricks-jobs"), 0o644))
+	assert.True(t, HasOwnSkillsIn(f.legacy, f.canonical, f.state), "a matching copy is ours in the agent's own directory")
+	assert.False(t, HasLinkedSkillsIn(f.legacy, f.canonical), "but not in a legacy one")
 }
