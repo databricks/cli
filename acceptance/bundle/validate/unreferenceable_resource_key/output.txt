@@ -2,7 +2,7 @@
 >>> [CLI] bundle validate
 Error: resource key "_3" cannot be referenced, so resources.schemas.in_catalog cannot be deployed
   at resources.catalogs._3
-  in databricks.yml:45:7
+  in databricks.yml:40:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
@@ -32,25 +32,25 @@ Permissions and grants are linked to their resource, and resources to the bundle
 
 Error: resource key "2024_02" cannot be referenced, so its grants cannot be deployed
   at resources.schemas.2024_02
-  in databricks.yml:49:7
+  in databricks.yml:44:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "2024_02" cannot be referenced, so resources.volumes.in_schema cannot be deployed
   at resources.schemas.2024_02
-  in databricks.yml:49:7
+  in databricks.yml:44:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "999" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes.999
-  in databricks.yml:72:7
+  in databricks.yml:73:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "_2" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes._2
-  in databricks.yml:66:7
+  in databricks.yml:67:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
@@ -65,7 +65,7 @@ Found 9 errors
 >>> [CLI] bundle plan
 Error: resource key "_3" cannot be referenced, so resources.schemas.in_catalog cannot be deployed
   at resources.catalogs._3
-  in databricks.yml:45:7
+  in databricks.yml:40:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
@@ -95,25 +95,25 @@ Permissions and grants are linked to their resource, and resources to the bundle
 
 Error: resource key "2024_02" cannot be referenced, so its grants cannot be deployed
   at resources.schemas.2024_02
-  in databricks.yml:49:7
+  in databricks.yml:44:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "2024_02" cannot be referenced, so resources.volumes.in_schema cannot be deployed
   at resources.schemas.2024_02
-  in databricks.yml:49:7
+  in databricks.yml:44:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "999" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes.999
-  in databricks.yml:72:7
+  in databricks.yml:73:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 
 Error: resource key "_2" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes._2
-  in databricks.yml:66:7
+  in databricks.yml:67:7
 
 Permissions and grants are linked to their resource, and resources to the bundle catalog or schema they are in, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
 

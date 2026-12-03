@@ -26,11 +26,6 @@ resources:
         - level: CAN_VIEW
           group_name: users
 
-    # Not reported: an empty list plans no permissions.
-    "456":
-      name: empty permissions
-      permissions: []
-
     # Not reported: a key with a letter that ends with a letter or digit can be referenced.
     00_clear:
       name: leading digit
@@ -54,6 +49,12 @@ resources:
     in_catalog:
       catalog_name: c
       name: s2
+    # Not reported: an empty list plans no grants. Unlike grants, an empty
+    # permissions list on a job is dropped before the check runs.
+    "456":
+      catalog_name: main
+      name: empty grants
+      grants: []
 
   volumes:
     in_schema:
