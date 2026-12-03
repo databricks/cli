@@ -231,11 +231,15 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      measures only the unit tests and the CLI binary, on Linux, so it also
      lists harness lines that only `TestAccept` reaches and lines only
      another OS runs: break those as above. A mutation that stays green has
-     two causes: no test reaches the branch, or no output shows its effect.
-     For the first, name the input that reaches it. For the second, name the
-     input that tells the two versions apart (two batch elements, an error
-     on the second item), or the missing assertion. Skip guards whose
-     removal no user could see.
+     three causes: the test that catches it was not in the rerun, no test
+     reaches the branch, or no output shows its effect. Rule out the first
+     before asking for a test: grep for tests that assert the affected
+     output (the error text, the field, the golden line), often in another
+     package such as `bundle/tests`, and run them. For the second, name the
+     input that reaches the branch. For the third, name the input that
+     tells the two versions apart (two batch elements, an error on the
+     second item), or the missing assertion. Skip guards whose removal no
+     user could see.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
