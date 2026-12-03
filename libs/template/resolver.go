@@ -194,11 +194,14 @@ type Resolver struct {
 var ErrCustomSelected = errors.New("custom template selected")
 
 // Configures the reader and the writer for template and returns
-// a handle to the template.
-// Prompts the user if needed.
+// a handle to the template. TemplatePathOrUrl is required; callers that
+// prompt for a template use SelectTemplate first.
 func (r Resolver) Resolve(ctx context.Context) (*Template, error) {
 	if r.Tag != "" && r.Branch != "" {
 		return nil, errors.New("only one of tag or branch can be specified")
+	}
+	if r.TemplatePathOrUrl == "" {
+		return nil, errors.New("template path, name or URL is required")
 	}
 
 	// Git ref to use for template initialization
@@ -207,21 +210,7 @@ func (r Resolver) Resolve(ctx context.Context) (*Template, error) {
 		ref = r.Tag
 	}
 
-	var err error
-	var templateName TemplateName
-
-	if r.TemplatePathOrUrl == "" {
-		// Prompt the user to select a template
-		// if a template path or URL is not provided.
-		templateName, err = SelectTemplate(ctx)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		templateName = TemplateName(r.TemplatePathOrUrl)
-	}
-
-	tmpl := GetDatabricksTemplate(templateName)
+	tmpl := GetDatabricksTemplate(TemplateName(r.TemplatePathOrUrl))
 
 	// If we could not find a databricks template with the name provided by the user,
 	// then we assume that the user provided us with a reference to a custom template.
@@ -242,7 +231,7 @@ func (r Resolver) Resolve(ctx context.Context) (*Template, error) {
 			Writer: customWriter(r.TemplatePathOrUrl, r.TemplateDir, isGit),
 		}
 	}
-	err = tmpl.Writer.Configure(ctx, r.ConfigFile, r.OutputDir)
+	err := tmpl.Writer.Configure(ctx, r.ConfigFile, r.OutputDir)
 	if err != nil {
 		return nil, err
 	}
