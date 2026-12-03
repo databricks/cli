@@ -61,28 +61,33 @@ func managedRawSkillEntriesForAgent(ctx context.Context, agent *agents.Agent, sc
 			return nil, err
 		}
 	}
-	agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-	if err != nil {
-		return nil, err
-	}
-
-	entries, err := os.ReadDir(agentDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		// No skills dir for this agent; nothing to clean up.
-		return nil, nil
-	}
-	if err != nil {
+	if _, err := agentSkillsDirForScope(ctx, agent, scope, cwd); err != nil {
 		return nil, err
 	}
 
 	var managed []string
-	for _, entry := range entries {
-		entryPath := filepath.Join(agentDir, entry.Name())
-		canonicalDir := filepath.Join(baseDir, entry.Name())
-		if !exposureRemovable(entryPath, canonicalDir, entry.Name(), state) {
+	// A skills directory the CLI cannot read is an error for the agent's own
+	// directory, but not for a legacy one, which may not exist.
+	for i, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+		entries, err := os.ReadDir(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			// No skills dir for this agent; nothing to clean up.
 			continue
 		}
-		managed = append(managed, entryPath)
+		if err != nil {
+			if i == 0 {
+				return nil, err
+			}
+			continue
+		}
+		for _, entry := range entries {
+			entryPath := filepath.Join(dir, entry.Name())
+			canonicalDir := filepath.Join(baseDir, entry.Name())
+			if !exposureRemovable(entryPath, canonicalDir, entry.Name(), state) {
+				continue
+			}
+			managed = append(managed, entryPath)
+		}
 	}
 	return managed, nil
 }

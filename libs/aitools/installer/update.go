@@ -375,12 +375,10 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
-			return false
+		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
+				return false
+			}
 		}
 	}
 	return true
@@ -395,17 +393,15 @@ func removeSkillExposures(ctx context.Context, baseDir, skillName, scope, cwd st
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		entry := filepath.Join(agentDir, skillName)
-		if !exposureRemovable(entry, canonicalDir, skillName, state) {
-			continue
-		}
-		// RemoveAll on a symlink removes the link, not its target.
-		if err := os.RemoveAll(entry); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(agentDir, skillName)
+			if !exposureRemovable(entry, canonicalDir, skillName, state) {
+				continue
+			}
+			// RemoveAll on a symlink removes the link, not its target.
+			if err := os.RemoveAll(entry); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+			}
 		}
 	}
 	if err := os.RemoveAll(canonicalDir); err != nil {
