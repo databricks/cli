@@ -246,20 +246,44 @@ func TestResolveRecordsNoSkillNameForPinnedSource(t *testing.T) {
 	tests := []struct {
 		name, ref, baseURL string
 	}{
-		{name: "non-default ref", ref: "v1.2.0", baseURL: "http://127.0.0.1:1"},
+		{name: "non-default ref", ref: "v1.2.0"},
 		{name: "non-default base URL", baseURL: "http://127.0.0.1:1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
+			if tc.ref != "" {
+				serveReleases(t, map[string]fs.FS{"v1.2.0": os.DirFS("testdata/release")})
+				tc.baseURL = os.Getenv(baseURLEnv)
+			}
 			ctx := env.Set(offlineCtx(t), refEnv, tc.ref)
 			ctx = env.Set(ctx, baseURLEnv, tc.baseURL)
 			ctx, rec := WithRecord(ctx)
 
 			src, err := Resolve(ctx)
 			require.NoError(t, err)
-			_, _ = src.ReadFile(ctx, "alpha", "SKILL.md")
+			_, err = src.ReadFile(ctx, "alpha", "SKILL.md")
+			require.NoError(t, err)
 			assert.Empty(t, rec.SkillName)
+		})
+	}
+}
+
+func TestPinnedSource(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ref     string
+		baseURL string
+		want    bool
+	}{
+		{name: "published"},
+		{name: "ref only", ref: "v1.2.0", want: true},
+		{name: "base URL only", baseURL: "https://skills.test", want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), refEnv, tc.ref)
+			ctx = env.Set(ctx, baseURLEnv, tc.baseURL)
+			assert.Equal(t, tc.want, pinnedSource(ctx))
 		})
 	}
 }
