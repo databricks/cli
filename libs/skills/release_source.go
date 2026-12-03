@@ -31,8 +31,8 @@ type releaseSource struct {
 
 // NewReleaseSource returns a Source over the published skills release: the
 // release ResolveRelease resolves, read from GetSkillsBaseURL. Each Catalog call
-// reads the release again, and a file read reuses the manifest the last Catalog
-// call validated, so a command fetches the manifest once. A release that cannot be reached, by a timeout, a refused
+// reads the release again. File reads reuse a manifest already validated for
+// that release by a catalog or file read. A release that cannot be reached, by a timeout, a refused
 // connection or a server error, fails with ErrSourceUnreachable.
 func NewReleaseSource() Source {
 	return releaseSource{memo: &manifestMemo{}}

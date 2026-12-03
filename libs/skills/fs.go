@@ -24,9 +24,9 @@ type fsSource struct {
 	stat  func(name string) (fs.FileInfo, error)
 	label string
 
-	// memo keeps the manifest the last Catalog call validated, so a file read
-	// does not fetch it again to find the file's repo_dir. It is nil for a
-	// source that reads a local folder.
+	// memo keeps manifests validated by catalog or file reads, so file reads
+	// can reuse each release's repo_dir mappings. Local and bundled sources
+	// leave it nil.
 	memo *manifestMemo
 }
 
