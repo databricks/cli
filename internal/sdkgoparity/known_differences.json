@@ -47,6 +47,17 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies create",
+    "case": "error-404",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-404 case of internal/cmdparity, where the server answers with a 404 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
     "command": "cluster-policies delete",
     "case": "error-404",
     "part": [
@@ -77,6 +88,17 @@
     "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
     "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
     "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies delete",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
     "accepted": false
   },
   {
@@ -127,6 +149,17 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies edit",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
     "command": "cluster-policies get",
     "case": "error-404",
     "part": [
@@ -171,6 +204,17 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies get",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
     "command": "cluster-policies list",
     "case": "error-404",
     "part": [
@@ -212,6 +256,61 @@
     "difference": "With DATABRICKS_DEBUG_HEADERS set, in the --debug log, the modular path shows the Authorization, X-Databricks-Azure-Sp-Management-Token and X-Databricks-Gcp-Sa-Access-Token headers as REDACTED, and the classic path shows them unmasked.",
     "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
     "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "flags",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the flags case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "flags-text",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the flags-text case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-404",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the error-404 case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-400",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the error-400 case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
     "accepted": false
   }
 ]
