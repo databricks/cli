@@ -1579,8 +1579,6 @@ func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceCl
 // caller that starts the server itself runs them first, so it doesn't start a server it can't
 // reach; Run skips them when ExternalServerCheck is set, so a failure is reported to telemetry
 // here.
-//
-//deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
 	category, err := checkLocalPreconditions(ctx, client, opts)
 	if err == nil && opts.IDE == "" {
@@ -1598,8 +1596,6 @@ func CheckExternalServerPreconditions(ctx context.Context, client *databricks.Wo
 // telemetry Run sends for a connection, under the category Run would give the same step. Run
 // never runs these steps for an external server, so its event can't carry them. An empty
 // category is UNKNOWN, as for an unattributed failure in Run.
-//
-//deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
 func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category protos.SshTunnelErrorCategory, err error) {
 	logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 }

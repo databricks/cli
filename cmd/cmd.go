@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/cmd/psql"
 	ssh "github.com/databricks/cli/experimental/ssh/cmd"
 	sandboxssh "github.com/databricks/cli/experimental/ssh/sandbox"
+	"github.com/databricks/databricks-sdk-go"
 
 	"github.com/databricks/cli/cmd/account"
 	"github.com/databricks/cli/cmd/api"
@@ -97,6 +98,34 @@ func New(ctx context.Context) *root.Tree {
 	return cli
 }
 
+// airSpec adds `air ssh`, whose SSH tunnel client lives in experimental/ssh.
+func airSpec() root.CommandSpec {
+	spec := aircmd.Spec
+	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
+		aircmd.Spec.Build(ctx, cmd)
+		cmd.AddCommand(aircmd.NewSSHCommand(aircmd.SSHTunnel{
+			Prepare: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) (string, error) {
+				return ssh.PrepareExternalServer(ctx, w, externalServer(s))
+			},
+			Connect: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) error {
+				return ssh.ConnectToExternalServer(ctx, w, externalServer(s))
+			},
+		}))
+	}
+	return spec
+}
+
+func externalServer(s aircmd.SSHServer) ssh.ExternalServer {
+	return ssh.ExternalServer{
+		ConnectionName:    s.Session,
+		Check:             s.Check,
+		Timeout:           s.Timeout,
+		IDE:               s.IDE,
+		AdditionalArgs:    s.Args,
+		SkipSettingsCheck: s.SkipSettingsCheck,
+	}
+}
+
 func sandboxSpec() root.CommandSpec {
 	spec := sandbox.Spec
 	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
@@ -111,7 +140,7 @@ func sandboxSpec() root.CommandSpec {
 func topLevelSpecs() []root.CommandSpec {
 	specs := []root.CommandSpec{
 		withGroups(account.Spec, account.Groups()),
-		aircmd.Spec,
+		airSpec(),
 		aitoolscmd.Spec,
 		api.Spec,
 		auth.Spec,
