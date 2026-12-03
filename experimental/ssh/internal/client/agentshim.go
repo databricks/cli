@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
+
 	"github.com/databricks/cli/experimental/ssh/internal/agentlauncher"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/auth"
@@ -354,6 +356,7 @@ func newProbeAPIClient(cfg *config.Config) (*client.DatabricksClient, error) {
 	}
 	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 	clientCfg.TransientErrors = nil
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	return client.NewWithClient(cfg, httpclient.NewApiClient(clientCfg))
 }
 
