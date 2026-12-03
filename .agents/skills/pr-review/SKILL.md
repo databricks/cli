@@ -230,11 +230,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      its per-test table only those with another result: a changed test
      missing from that table is not proof it ran. Use the report when the
      PR cloud run itself is not readable. In it, flaky means fail-then-pass
-     on rerun and RECOVERED means the test is listed in `known_failures.txt`
-     on the `ciconfig` branch and passed. On a flake-fix PR, read that file
-     (and its commit history) before treating a flaky mark on the changed
-     tests as evidence the fix did not work; the entry often names a
-     different error.
+     on rerun, RECOVERED means the test is listed in `known_failures.txt`
+     on the `ciconfig` branch and passed, and KNOWN means it is listed and
+     failed. A listed failure does not fail the job, so a green Integration
+     Tests check does not show that a listed changed test passed. On a
+     flake-fix PR, read that file (and its commit history) before treating
+     a flaky mark on the changed tests as evidence the fix did not work;
+     the entry often names a different error.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
