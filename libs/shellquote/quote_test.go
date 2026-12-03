@@ -1,9 +1,12 @@
 package shellquote
 
 import (
+	"os/exec"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBashArg(t *testing.T) {
@@ -144,4 +147,29 @@ func TestArg(t *testing.T) {
 
 	_, ok = Arg("linux", "/tmp/a\nb")
 	assert.False(t, ok)
+}
+
+// BashArg's result is one argument with the original value when a POSIX shell
+// runs it, control characters included.
+func TestBashArgRoundTripsThroughShell(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no POSIX shell on PATH")
+	}
+	for _, value := range []string{
+		"",
+		"plain",
+		"it's",
+		"a\nb",
+		"a\r\nb",
+		"tab\there",
+		"\x1b[2Kescape",
+		"$HOME `id` $(id) * ? ~ ! #",
+	} {
+		t.Run(strconv.Quote(value), func(t *testing.T) {
+			out, err := exec.Command(sh, "-c", "printf %s "+BashArg(value)).Output()
+			require.NoError(t, err)
+			assert.Equal(t, value, string(out))
+		})
+	}
 }

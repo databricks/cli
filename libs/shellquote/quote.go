@@ -1,3 +1,9 @@
+// Package shellquote quotes arguments for shells.
+//
+// BashArg quotes for a POSIX shell that runs the result: a script the CLI
+// writes or a remote command it passes to ssh. Arg and WindowsArg quote a
+// command the CLI prints for a user to paste; they refuse values that the
+// paste would not keep literal, such as control characters.
 package shellquote
 
 import (
@@ -8,6 +14,11 @@ import (
 // BashArg quotes a string for safe use as a bash command argument.
 // It returns the argument unquoted if it contains only safe characters,
 // otherwise it wraps it in single quotes and escapes any single quotes within.
+// Inside single quotes a POSIX shell keeps every byte literal, line breaks and
+// other control characters included, so the result is one argument however it
+// is run. A command printed for a user to paste should use Arg instead: the
+// terminal interprets control characters when it prints them, and a line
+// break splits the printed command over several lines.
 func BashArg(s string) string {
 	if s == "" {
 		return "''"
