@@ -162,14 +162,14 @@ func TestSpinnerModelEscapesControlCharactersInSuffix(t *testing.T) {
 	}{
 		{
 			name:         "colors on",
-			capabilities: Capabilities{stderrIsTTY: true, termColor: true},
+			capabilities: TestOptions{StderrTTY: true}.capabilities(),
 			// The CLI's own colors are kept; a style left on is ended.
 			expected: "\x1b[32mWaiting\x1b[0m" + escaped + "\x1b[8mhidden\x1b[0m",
 		},
 		{
 			// The spinner runs with NO_COLOR too. The CLI adds no colors then.
 			name:         "colors off",
-			capabilities: Capabilities{stderrIsTTY: true},
+			capabilities: TestOptions{StderrTTY: true, NoColor: true}.capabilities(),
 			expected:     `\u001b[32mWaiting\u001b[0m` + escaped + `\u001b[8mhidden`,
 		},
 	}
