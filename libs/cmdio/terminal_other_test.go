@@ -17,9 +17,12 @@ import (
 func TestAskCancelableAfterQuestionWithoutDiscard(t *testing.T) {
 	r, w, err := os.Pipe()
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = r.Close(); _ = w.Close() })
+	t.Cleanup(func() { _ = r.Close() })
 	_, err = w.WriteString("y\n")
 	require.NoError(t, err)
+	// With the writer closed, a read of input that should have stayed unread
+	// ends at EOF instead of blocking the test.
+	require.NoError(t, w.Close())
 	ctx := InContext(t.Context(), NewTestIOWith(r, io.Discard, io.Discard, TestOptions{StdinTTY: true}))
 
 	_, _, err = AskCancelableAfterQuestion(ctx, "Question", "")
