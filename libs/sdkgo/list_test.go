@@ -1,0 +1,105 @@
+package sdkgo
+
+import (
+	"context"
+	"errors"
+	"iter"
+	"testing"
+
+	"github.com/databricks/databricks-sdk-go/useragent"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// policy and listPolicies stand in for a list response of sdk-go and its items.
+type policy struct {
+	ID   *string
+	Name *string
+}
+
+type listPolicies struct {
+	Policies []policy
+}
+
+func policies(resp *listPolicies) []policy {
+	return resp.Policies
+}
+
+func TestPageYieldsTheItems(t *testing.T) {
+	resp := &listPolicies{Policies: []policy{{ID: new("1")}, {ID: new("2")}}}
+	var ids []string
+	for item, err := range Page(resp, nil, policies) {
+		require.NoError(t, err)
+		ids = append(ids, *item.ID)
+	}
+	assert.Equal(t, []string{"1", "2"}, ids)
+}
+
+func TestPageYieldsTheError(t *testing.T) {
+	failed := errors.New("list failed")
+	var errs []error
+	for item, err := range Page(nil, failed, policies) {
+		assert.Nil(t, item)
+		errs = append(errs, err)
+	}
+	assert.Equal(t, []error{failed}, errs)
+}
+
+func TestPageStops(t *testing.T) {
+	resp := &listPolicies{Policies: []policy{{ID: new("1")}, {ID: new("2")}}}
+	n := 0
+	for range Page(resp, nil, policies) {
+		n++
+		break
+	}
+	assert.Equal(t, 1, n)
+}
+
+func policyName(p *policy) *string { return p.Name }
+
+func policyID(p *policy) *string { return p.ID }
+
+// listOf returns a list function that yields items, and records the User-Agent of the
+// context that it was called with.
+func listOf(
+	userAgent *string,
+	items ...policy,
+) func(context.Context) iter.Seq2[*policy, error] {
+	return func(ctx context.Context) iter.Seq2[*policy, error] {
+		*userAgent = useragent.FromContext(ctx)
+		return Page(&listPolicies{Policies: items}, nil, policies)
+	}
+}
+
+func TestNameToIDMap(t *testing.T) {
+	var userAgent string
+	list := listOf(&userAgent,
+		policy{ID: new("1"), Name: new("a")},
+		policy{ID: new("2"), Name: new("b")},
+		policy{ID: new("3")},
+		policy{Name: new("c")},
+	)
+	got, err := NameToIDMap(t.Context(), list, policyName, policyID, "Name")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"a": "1", "b": "2", "": "3", "c": ""}, got)
+	assert.Contains(t, userAgent, "sdk-feature/name-to-id")
+}
+
+func TestNameToIDMapFailsOnADuplicateName(t *testing.T) {
+	var userAgent string
+	list := listOf(&userAgent,
+		policy{ID: new("1"), Name: new("a")},
+		policy{ID: new("2"), Name: new("a")},
+	)
+	_, err := NameToIDMap(t.Context(), list, policyName, policyID, "Name")
+	assert.EqualError(t, err, "duplicate .Name: a")
+}
+
+func TestNameToIDMapReturnsTheListError(t *testing.T) {
+	failed := errors.New("list failed")
+	list := func(context.Context) iter.Seq2[*policy, error] {
+		return Page[listPolicies](nil, failed, policies)
+	}
+	_, err := NameToIDMap(t.Context(), list, policyName, policyID, "Name")
+	assert.ErrorIs(t, err, failed)
+}
