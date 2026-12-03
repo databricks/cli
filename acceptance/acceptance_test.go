@@ -923,8 +923,6 @@ func ciUniqueName(prefix, random string) string {
 	return prefix + random[:cut]
 }
 
-// runTest runs the test in dir, then, in fault mode, reruns it with one request failed in each of
-// its fault=k subtests.
 // runTest runs a test, then, in fault mode and if it passed, faultCount fault runs of it (-1 for
 // all), each with one request failed.
 func runTest(t *testing.T,
