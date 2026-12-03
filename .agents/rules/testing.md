@@ -37,12 +37,12 @@ Assert on plain text. When color is the point, compare against the helper's own 
 
 ## Unit test environment
 
-**RULE: A unit test that builds an SDK config must not inherit the developer's `DATABRICKS_*` or SDK credential variables.** A host's `DATABRICKS_WORKSPACE_ID` replaces the fixture's and fails the test only on that machine.
+**RULE: A unit test that builds an SDK config must not inherit the developer's `DATABRICKS_*` or SDK credential variables.** An inherited `DATABRICKS_WORKSPACE_ID` can populate an otherwise-unset fixture workspace ID.
 
-- Package-wide: call `hostenv.UnsetSDKEnv()` in `TestMain` before `m.Run()`. This is safe with `t.Parallel`. See `cmd/root/main_test.go`.
-- Stricter: `hostenv.Isolate()` also fails the package on non-loopback requests and writes to HOME; exit with `os.Exit(finish(m.Run()))`. See `cmd/aitools/main_test.go`.
+- Package-wide: prefer `finish := hostenv.Isolate()` in `TestMain`. It isolates HOME/cache and reports non-loopback HTTP or files left in HOME. Exit with `os.Exit(finish(m.Run()))` so isolation checks can fail an otherwise passing suite. See `cmd/aitools/main_test.go`.
+- SDK-only fallback: for packages whose tests still reach other hosts or write to HOME, call `hostenv.UnsetSDKEnv()` before `m.Run()`. This does not isolate HOME or network and is safe with `t.Parallel`. See `cmd/root/main_test.go`.
 - If `TestMain` dispatches a re-exec helper, do that before isolation so it keeps the environment supplied by the parent test. See the local `runTestHelper` in `cmd/aitools/main_test.go`.
-- Per test: `testutil.CleanupEnvironment(t)` also works, but it changes the environment, so it cannot be used with `t.Parallel`. A package can rely on this instead of `TestMain` only if every test that builds an SDK config calls it.
+- Per test: `testutil.CleanupEnvironment(t)` resets the whole process environment and sets HOME to PWD, so it cannot be used with `t.Parallel`. A package can rely on this instead of `TestMain` only if every test that builds an SDK config calls it.
 
 ## Acceptance tests
 
