@@ -169,7 +169,7 @@ func (h *fuzzHarness) run(t *testing.T, leaf leafCommand, args []string) {
 		}
 	}()
 
-	// Honour cobra's arg validator. Counts it would reject are unreachable in
+	// Honor cobra's arg validator. Counts it would reject are unreachable in
 	// practice, so we don't fail on panics behind them.
 	if leaf.cmd.Args != nil {
 		if err := leaf.cmd.Args(leaf.cmd, args); err != nil {

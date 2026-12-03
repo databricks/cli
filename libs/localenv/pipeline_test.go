@@ -118,7 +118,7 @@ func (p *recordingPM) Provision(_ context.Context, _, python string) error {
 }
 
 // cancelPM simulates uv being interrupted: Provision closes entered (so the test
-// knows the pipeline reached this phase), blocks until the context is cancelled,
+// knows the pipeline reached this phase), blocks until the context is canceled,
 // then returns a *process.ProcessError carrying uv's stderr (NOT context.Canceled),
 // exactly as a real `uv sync` does when it exits on SIGTERM mid-resolution. The
 // stderr is the real diagnostic; the pipeline's uvFailure folds it into the
@@ -346,7 +346,7 @@ func TestPipelineReportsDurationOnFailure(t *testing.T) {
 }
 
 func TestPipelineReportsCancellationNotProvisionFailure(t *testing.T) {
-	// When the context is cancelled mid-provision (a Ctrl-C / SIGTERM), the run
+	// When the context is canceled mid-provision (a Ctrl-C / SIGTERM), the run
 	// must surface E_CANCELED, not E_PROVISION — the provision phase's own error
 	// ("signal: terminated") would otherwise imply something broke.
 	dir := writeProject(t)

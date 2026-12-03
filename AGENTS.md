@@ -14,6 +14,8 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 
 **RULE: Before adding a new helper, search the codebase for an existing one.** Common homes: `libs/` (notably `libs/cmdio/`, `libs/env/`, `libs/filer/`, `libs/dyn/`, `libs/structs/`), `acceptance/bin/` (acceptance test helpers), `internal/mocks/` (generated mocks).
 
+**RULE: Use American English spelling in code, comments, and docs (color, behavior).** API wire values such as `CANCELLED` keep their upstream spelling.
+
 # Development Commands
 
 - `./task build` - Build the CLI binary

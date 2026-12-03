@@ -327,14 +327,14 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 
 	fetchErr := errors.New("fetch failed")
 	blockedStarted := make(chan struct{})
-	cancelled := make(chan struct{})
+	canceled := make(chan struct{})
 
 	fetchFileFn = func(ctx context.Context, _, _, _, filePath string) ([]byte, error) {
 		switch filePath {
 		case "blocked.md":
 			close(blockedStarted)
 			<-ctx.Done()
-			close(cancelled)
+			close(canceled)
 			return nil, ctx.Err()
 		case "fail.md":
 			select {
@@ -369,7 +369,7 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 	require.ErrorIs(t, err, fetchErr)
 
 	select {
-	case <-cancelled:
+	case <-canceled:
 	default:
 		require.Fail(t, "expected in-flight fetch to observe context cancellation")
 	}

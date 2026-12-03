@@ -1714,10 +1714,10 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			Refs:  refs,
 		})
 
-		// Redact sensitive fields before serialising. Sensitive values always come
+		// Redact sensitive fields before serializing. Sensitive values always come
 		// from bundle variables (enforced by ValidateSecretValueIsVariable), which
 		// are resolved before plan time, so SyncToJSON (called when cross-resource
-		// refs are resolved during planNode) will never re-serialise these fields.
+		// refs are resolved during planNode) will never re-serialize these fields.
 		if err := redactStruct(adapter, newStateConfig); err != nil {
 			return nil, fmt.Errorf("%s: cannot redact state: %w", node, err)
 		}

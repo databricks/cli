@@ -32,7 +32,7 @@ func NewTestIO(in io.Reader, out, err io.Writer) *cmdIO {
 	return NewTestIOWith(in, out, err, TestOptions{PromptSupported: true})
 }
 
-// NewTestIOWith is NewTestIO with the streams' terminal and colour status
+// NewTestIOWith is NewTestIO with the streams' terminal and color status
 // chosen by opts instead of forced on. It is environment-independent for the
 // same reason as NewTestIO.
 func NewTestIOWith(in io.Reader, out, err io.Writer, opts TestOptions) *cmdIO {

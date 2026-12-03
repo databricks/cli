@@ -180,7 +180,7 @@ func TestNewTestIOWithMapsStreamsToCapabilities(t *testing.T) {
 			wantStdout:    true,
 		},
 		{
-			name: "stderr terminal only, colour off",
+			name: "stderr terminal only, color off",
 			opts: TestOptions{StderrTTY: true, NoColor: true},
 		},
 	}

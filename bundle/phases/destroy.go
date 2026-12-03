@@ -285,7 +285,7 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	// DMS recording of this destroy: the version is created after approval, so a cancelled
+	// DMS recording of this destroy: the version is created after approval, so a canceled
 	// destroy records nothing. Deferred before lock.Release to hold the lock; a no-op once
 	// destroyCore has completed the version.
 	defer func() {
@@ -374,6 +374,6 @@ func Destroy(ctx context.Context, b *bundle.Bundle) {
 		if b.MigratingToDirect {
 			log.Warnf(ctx, "Migration not committed, keeping Terraform state")
 		}
-		cmdio.LogString(ctx, "Destroy cancelled!")
+		cmdio.LogString(ctx, "Destroy canceled!")
 	}
 }

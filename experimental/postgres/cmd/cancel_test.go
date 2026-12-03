@@ -34,7 +34,7 @@ func TestReportCancellation_SignalCanceled(t *testing.T) {
 	signalCancel()
 	stmtCtx := signalCtx
 	msg, invocationScoped := reportCancellation(signalCtx, stmtCtx, errors.New("anything"), 0)
-	assert.Equal(t, "Query cancelled.", msg)
+	assert.Equal(t, "Query canceled.", msg)
 	assert.True(t, invocationScoped)
 }
 
@@ -66,7 +66,7 @@ func TestReportCancellation_BothFire_CancelWinsRace(t *testing.T) {
 	defer stmtCancel()
 	<-stmtCtx.Done()
 	msg, invocationScoped := reportCancellation(signalCtx, stmtCtx, errors.New("anything"), time.Second)
-	assert.Equal(t, "Query cancelled.", msg)
+	assert.Equal(t, "Query canceled.", msg)
 	assert.True(t, invocationScoped)
 }
 
@@ -77,13 +77,13 @@ func TestWatchInterruptSignals_CancelOnStop(t *testing.T) {
 	parent, parentCancel := context.WithCancel(t.Context())
 	defer parentCancel()
 
-	cancelled := false
+	canceled := false
 	cancel := func() {
-		cancelled = true
+		canceled = true
 		parentCancel()
 	}
 
 	stop := watchInterruptSignals(parent, cancel)
 	stop()
-	assert.True(t, cancelled, "stop should call cancel to wake the goroutine")
+	assert.True(t, canceled, "stop should call cancel to wake the goroutine")
 }
