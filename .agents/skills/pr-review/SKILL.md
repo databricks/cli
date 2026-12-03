@@ -218,10 +218,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      A variant that still passes does not assert the claim. A test that
      records a bug ahead of its fix (a `Badness` note) has nothing to revert:
      when the description links the fix PR, apply its production hunk and
-     check that the output changes where the note says. For a test that
-     asserts an invariant over existing types or files, run a scratch
-     positive control to see the check fire, and compare the check with the
-     walker or helper the repo already uses for that traversal.
+     check that the output changes where the note says. Otherwise, find the
+     golden line that shows the behavior the note calls wrong, and check
+     that the note or a script comment says what the right output would
+     be. For a test that asserts an invariant over existing types or files,
+     run a scratch positive control to see the check fire, and compare the
+     check with the walker or helper the repo already uses for that
+     traversal.
    - When the change adds several branches, guards or wrapped returns, or a
      new mechanism (batching, a lookup by index), break each one in turn in
      a scratch copy and rerun the package and the nearest acceptance
