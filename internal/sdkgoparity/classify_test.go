@@ -111,7 +111,7 @@ var categories = []*category{
 	{
 		id:        "request-field-missing-in-sdk-go",
 		title:     "Request fields that sdk-go doesn't have",
-		rootCause: "The public proto's sdk-go view (`public_proto_sdk_go` in `deco/public_proto/BUILD.bazel`), which genkit generates sdk-go and climod from, has no such field in the request message: `lakeview/v1.DashboardCreate` has no `etag`, `clusters/v2.ListClustersRequest` has no `filter_by` or `sort_by`. The classic SDK is generated from the OpenAPI spec (`//openapi:all-internal.json`), which has them. sdk-go's `UnmarshalJSON` drops a field it doesn't know, so the request goes out without it.",
+		rootCause: "The public proto's sdk-go view (`public_proto_sdk_go` in `deco/public_proto/BUILD.bazel`), which genkit generates sdk-go from, has no such field in the request message: `lakeview/v1.DashboardCreate` has no `etag`, `clusters/v2.ListClustersRequest` has no `filter_by` or `sort_by`. The classic SDK is generated from the OpenAPI spec (`//openapi:all-internal.json`), which has them. sdk-go's `UnmarshalJSON` drops a field it doesn't know, so the request goes out without it.",
 		fix:       "Universe: add the fields to the public proto, or keep the commands that set them `classic-only` in `.codegen/sdk-go-coverage.txt`.",
 		cause:     "the public proto's sdk-go view lacks the field",
 		remedy:    "Universe: add it to the proto, or keep classic-only",

@@ -2440,6 +2440,11 @@
     },
     "aigateway/v1.InferenceTableConfig": {
       "fields": {
+        "disabled": {
+          "go": "Disabled",
+          "pointer": true,
+          "type": "boolean"
+        },
         "is_deleted": {
           "go": "IsDeleted",
           "pointer": true,
@@ -6652,6 +6657,11 @@
           "go": "ServicePrincipalName",
           "pointer": true,
           "type": "string"
+        },
+        "space_type": {
+          "go": "SpaceType",
+          "type": "string",
+          "enum": "apps/v1.SpaceType"
         },
         "status": {
           "go": "Status",
@@ -19087,6 +19097,11 @@
     },
     "features/v1.FirstDistinctFunction": {
       "fields": {
+        "ignore_nulls": {
+          "go": "IgnoreNulls",
+          "pointer": true,
+          "type": "boolean"
+        },
         "input": {
           "go": "Input",
           "pointer": true,
@@ -19102,6 +19117,11 @@
     },
     "features/v1.FirstFunction": {
       "fields": {
+        "ignore_nulls": {
+          "go": "IgnoreNulls",
+          "pointer": true,
+          "type": "boolean"
+        },
         "input": {
           "go": "Input",
           "pointer": true,
@@ -19111,6 +19131,11 @@
     },
     "features/v1.FirstNFunction": {
       "fields": {
+        "ignore_nulls": {
+          "go": "IgnoreNulls",
+          "pointer": true,
+          "type": "boolean"
+        },
         "input": {
           "go": "Input",
           "pointer": true,
@@ -19520,6 +19545,11 @@
     },
     "features/v1.LastDistinctFunction": {
       "fields": {
+        "ignore_nulls": {
+          "go": "IgnoreNulls",
+          "pointer": true,
+          "type": "boolean"
+        },
         "input": {
           "go": "Input",
           "pointer": true,
@@ -19535,6 +19565,11 @@
     },
     "features/v1.LastFunction": {
       "fields": {
+        "ignore_nulls": {
+          "go": "IgnoreNulls",
+          "pointer": true,
+          "type": "boolean"
+        },
         "input": {
           "go": "Input",
           "pointer": true,
@@ -19544,6 +19579,11 @@
     },
     "features/v1.LastNFunction": {
       "fields": {
+        "ignore_nulls": {
+          "go": "IgnoreNulls",
+          "pointer": true,
+          "type": "boolean"
+        },
         "input": {
           "go": "Input",
           "pointer": true,
@@ -19736,11 +19776,6 @@
           "go": "EmailAddresses",
           "type": "array",
           "items": "string"
-        },
-        "final_attempt_only": {
-          "go": "FinalAttemptOnly",
-          "pointer": true,
-          "type": "boolean"
         }
       }
     },
@@ -20133,10 +20168,25 @@
           "pointer": true,
           "type": "string"
         },
+        "serving_optimizations": {
+          "go": "ServingOptimizations",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.OnlineStoreConfig_ServingOptimizations"
+        },
         "table_name_prefix": {
           "go": "TableNamePrefix",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "features/v1.OnlineStoreConfig_ServingOptimizations": {
+      "fields": {
+        "secondary_key_index": {
+          "go": "SecondaryKeyIndex",
+          "pointer": true,
+          "type": "boolean"
         }
       }
     },
@@ -20365,6 +20415,11 @@
       "fields": {
         "delay": {
           "go": "Delay",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step": {
+          "go": "Step",
           "pointer": true,
           "type": "duration"
         },
@@ -45263,8 +45318,63 @@
         }
       }
     },
+    "notificationdestinations/v1.AsanaConfig": {
+      "fields": {
+        "personal_access_token": {
+          "go": "PersonalAccessToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "personal_access_token_set": {
+          "go": "PersonalAccessTokenSet",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "rule_trigger": {
+          "go": "Target.RuleTrigger",
+          "oneof_variant": "AsanaConfig_Target_RuleTrigger",
+          "type": "object",
+          "ref": "notificationdestinations/v1.AsanaRuleTriggerTarget"
+        },
+        "task_creation": {
+          "go": "Target.TaskCreation",
+          "oneof_variant": "AsanaConfig_Target_TaskCreation",
+          "type": "object",
+          "ref": "notificationdestinations/v1.AsanaTaskCreationTarget"
+        }
+      }
+    },
+    "notificationdestinations/v1.AsanaRuleTriggerTarget": {
+      "fields": {
+        "anchor_task_gid": {
+          "go": "AnchorTaskGid",
+          "pointer": true,
+          "type": "string"
+        },
+        "rule_trigger_gid": {
+          "go": "RuleTriggerGid",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "notificationdestinations/v1.AsanaTaskCreationTarget": {
+      "fields": {
+        "project_gid": {
+          "go": "ProjectGid",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "notificationdestinations/v1.Config": {
       "fields": {
+        "asana": {
+          "go": "Config.Asana",
+          "oneof_variant": "Config_Config_Asana",
+          "type": "object",
+          "ref": "notificationdestinations/v1.AsanaConfig"
+        },
         "databricks_app_slack": {
           "go": "Config.DatabricksAppSlack",
           "oneof_variant": "Config_Config_DatabricksAppSlack",
@@ -45300,6 +45410,12 @@
           "oneof_variant": "Config_Config_Pagerduty",
           "type": "object",
           "ref": "notificationdestinations/v1.PagerdutyConfig"
+        },
+        "service_now": {
+          "go": "Config.ServiceNow",
+          "oneof_variant": "Config_Config_ServiceNow",
+          "type": "object",
+          "ref": "notificationdestinations/v1.ServiceNowConfig"
         },
         "slack": {
           "go": "Config.Slack",
@@ -45587,6 +45703,55 @@
         },
         "integration_key_set": {
           "go": "IntegrationKeySet",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "notificationdestinations/v1.ServiceNowConfig": {
+      "fields": {
+        "oauth_client_id": {
+          "go": "OauthClientId",
+          "pointer": true,
+          "type": "string"
+        },
+        "oauth_client_id_set": {
+          "go": "OauthClientIdSet",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "oauth_client_secret": {
+          "go": "OauthClientSecret",
+          "pointer": true,
+          "type": "string"
+        },
+        "oauth_client_secret_set": {
+          "go": "OauthClientSecretSet",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "oauth_token_url": {
+          "go": "OauthTokenUrl",
+          "pointer": true,
+          "type": "string"
+        },
+        "oauth_token_url_set": {
+          "go": "OauthTokenUrlSet",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "table_scope": {
+          "go": "TableScope",
+          "type": "string",
+          "enum": "notificationdestinations/v1.ServiceNowTableScope"
+        },
+        "url": {
+          "go": "Url",
+          "pointer": true,
+          "type": "string"
+        },
+        "url_set": {
+          "go": "UrlSet",
           "pointer": true,
           "type": "boolean"
         }
@@ -54359,10 +54524,20 @@
     },
     "sandbox/v1.ComputeSpec": {
       "fields": {
+        "cpu": {
+          "go": "Cpu",
+          "pointer": true,
+          "type": "number"
+        },
         "inactivity_timeout": {
           "go": "InactivityTimeout",
           "pointer": true,
           "type": "duration"
+        },
+        "memory_mib": {
+          "go": "MemoryMib",
+          "pointer": true,
+          "type": "integer"
         }
       }
     },
@@ -54835,6 +55010,12 @@
           "pointer": true,
           "type": "object",
           "ref": "sandbox/v1.NetworkSpec"
+        },
+        "storage": {
+          "go": "Storage",
+          "pointer": true,
+          "type": "object",
+          "ref": "sandbox/v1.StorageSpec"
         }
       }
     },
@@ -54862,6 +55043,15 @@
           "go": "Name",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "sandbox/v1.StorageSpec": {
+      "fields": {
+        "persistence_enabled": {
+          "go": "PersistenceEnabled",
+          "pointer": true,
+          "type": "boolean"
         }
       }
     },
@@ -57912,6 +58102,15 @@
         }
       }
     },
+    "settings/v2.ReposAllowListPermissionMessage": {
+      "fields": {
+        "permission": {
+          "go": "Permission",
+          "type": "string",
+          "enum": "settings/v2.ReposAllowListPermissionMessage_Permission"
+        }
+      }
+    },
     "settings/v2.RestrictWorkspaceAdminsMessage": {
       "fields": {
         "disable_gov_tag_creation": {
@@ -58018,6 +58217,12 @@
           "type": "object",
           "ref": "settings/v2.PersonalComputeMessage"
         },
+        "effective_repo_allowlist_permission": {
+          "go": "EffectiveValue.EffectiveRepoAllowlistPermission",
+          "oneof_variant": "Setting_EffectiveValue_EffectiveRepoAllowlistPermission",
+          "type": "object",
+          "ref": "settings/v2.ReposAllowListPermissionMessage"
+        },
         "effective_restrict_workspace_admins": {
           "go": "EffectiveValue.EffectiveRestrictWorkspaceAdmins",
           "oneof_variant": "Setting_EffectiveValue_EffectiveRestrictWorkspaceAdmins",
@@ -58064,6 +58269,12 @@
           "oneof_variant": "Setting_Value_PersonalCompute",
           "type": "object",
           "ref": "settings/v2.PersonalComputeMessage"
+        },
+        "repo_allowlist_permission": {
+          "go": "Value.RepoAllowlistPermission",
+          "oneof_variant": "Setting_Value_RepoAllowlistPermission",
+          "type": "object",
+          "ref": "settings/v2.ReposAllowListPermissionMessage"
         },
         "restrict_workspace_admins": {
           "go": "Value.RestrictWorkspaceAdmins",
@@ -62736,6 +62947,12 @@
           "type": "object",
           "ref": "uc/abacpolicies/v1.RowFilterOptions"
         },
+        "service": {
+          "go": "Options.Service",
+          "oneof_variant": "PolicyInfo_Options_Service",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions"
+        },
         "to_principals": {
           "go": "ToPrincipals",
           "type": "array",
@@ -62771,6 +62988,231 @@
           "type": "array",
           "items": "object",
           "ref": "uc/abacpolicies/v1.FunctionArgument"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions": {
+      "fields": {
+        "builtin": {
+          "go": "Policy.Builtin",
+          "oneof_variant": "ServiceOptions_Policy_Builtin",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Builtin"
+        },
+        "conversation_window": {
+          "go": "ConversationWindow",
+          "pointer": true,
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_ConversationWindow"
+        },
+        "custom": {
+          "go": "Policy.Custom",
+          "oneof_variant": "ServiceOptions_Policy_Custom",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Custom"
+        },
+        "external": {
+          "go": "Policy.External",
+          "oneof_variant": "ServiceOptions_Policy_External",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_External"
+        },
+        "mode": {
+          "go": "Mode",
+          "type": "string",
+          "enum": "uc/abacpolicies/v1.ServiceOptions_Mode"
+        },
+        "phases": {
+          "go": "Phases",
+          "type": "array",
+          "items": "string",
+          "enum": "uc/abacpolicies/v1.ServiceOptions_ExecutionPhase"
+        },
+        "rank": {
+          "go": "Rank",
+          "pointer": true,
+          "type": "integer"
+        },
+        "stream_mode": {
+          "go": "StreamMode",
+          "type": "string",
+          "enum": "uc/abacpolicies/v1.ServiceOptions_StreamMode"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Builtin": {
+      "fields": {
+        "llm_judge": {
+          "go": "Options.LlmJudge",
+          "oneof_variant": "ServiceOptions_Builtin_Options_LlmJudge",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Builtin_LlmJudge"
+        },
+        "sensitive_data": {
+          "go": "Options.SensitiveData",
+          "oneof_variant": "ServiceOptions_Builtin_Options_SensitiveData",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Builtin_SensitiveData"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Builtin_LlmJudge": {
+      "fields": {
+        "guardrail": {
+          "go": "Guardrail",
+          "type": "string",
+          "enum": "uc/abacpolicies/v1.ServiceOptions_Builtin_LlmJudge_Guardrail"
+        },
+        "is_deleted": {
+          "go": "IsDeleted",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "model_service_name": {
+          "go": "ModelServiceName",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Builtin_SensitiveData": {
+      "fields": {
+        "action": {
+          "go": "Action",
+          "type": "string",
+          "enum": "uc/abacpolicies/v1.ServiceOptions_Action"
+        },
+        "classifiers": {
+          "go": "Classifiers",
+          "type": "array",
+          "items": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Builtin_SensitiveData_Classifier"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Builtin_SensitiveData_Classifier": {
+      "fields": {
+        "classifier_name": {
+          "go": "ClassifierName",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_ConversationWindow": {
+      "fields": {
+        "max_turns": {
+          "go": "MaxTurns",
+          "pointer": true,
+          "type": "integer"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Custom": {
+      "fields": {
+        "llm_judge": {
+          "go": "Handler.LlmJudge",
+          "oneof_variant": "ServiceOptions_Custom_Handler_LlmJudge",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Custom_LlmJudge"
+        },
+        "python_function": {
+          "go": "Handler.PythonFunction",
+          "oneof_variant": "ServiceOptions_Custom_Handler_PythonFunction",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Custom_PythonFunction"
+        },
+        "sql_function": {
+          "go": "Handler.SqlFunction",
+          "oneof_variant": "ServiceOptions_Custom_Handler_SqlFunction",
+          "type": "object",
+          "ref": "uc/abacpolicies/v1.ServiceOptions_Custom_SqlFunction"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Custom_LlmJudge": {
+      "fields": {
+        "action": {
+          "go": "Action",
+          "type": "string",
+          "enum": "uc/abacpolicies/v1.ServiceOptions_Action"
+        },
+        "is_deleted": {
+          "go": "IsDeleted",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "model_service_name": {
+          "go": "ModelServiceName",
+          "pointer": true,
+          "type": "string"
+        },
+        "prompt": {
+          "go": "Prompt",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Custom_PythonFunction": {
+      "fields": {
+        "config": {
+          "go": "Config",
+          "type": "map",
+          "items": "string"
+        },
+        "function_name": {
+          "go": "FunctionName",
+          "pointer": true,
+          "type": "string"
+        },
+        "is_deleted": {
+          "go": "IsDeleted",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Custom_SqlFunction": {
+      "fields": {
+        "function_name": {
+          "go": "FunctionName",
+          "pointer": true,
+          "type": "string"
+        },
+        "is_deleted": {
+          "go": "IsDeleted",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "uc/abacpolicies/v1.ServiceOptions_External": {
+      "fields": {
+        "connection_name": {
+          "go": "ConnectionName",
+          "pointer": true,
+          "type": "string"
+        },
+        "is_deleted": {
+          "go": "IsDeleted",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "path": {
+          "go": "Path",
+          "pointer": true,
+          "type": "string"
+        },
+        "policy_config": {
+          "go": "PolicyConfig",
+          "pointer": true,
+          "type": "string"
+        },
+        "timeout": {
+          "go": "Timeout",
+          "pointer": true,
+          "type": "duration"
         }
       }
     },
@@ -77231,6 +77673,19 @@
         }
       ]
     },
+    "apps/v1.SpaceType": {
+      "go": "SpaceType",
+      "values": [
+        {
+          "wire": "SPACE_TYPE_STANDARD",
+          "go": "SpaceType_SpaceTypeStandard"
+        },
+        {
+          "wire": "SPACE_TYPE_DEFAULT",
+          "go": "SpaceType_SpaceTypeDefault"
+        }
+      ]
+    },
     "apps/v1.SpaceUpdateState": {
       "go": "SpaceUpdateState",
       "values": [
@@ -82493,10 +82948,6 @@
         {
           "wire": "DESTINATION_KIND_FILE",
           "go": "DestinationKind_DestinationKindFile"
-        },
-        {
-          "wire": "DESTINATION_KIND_DESIGNER_FILE",
-          "go": "DestinationKind_DestinationKindDesignerFile"
         }
       ]
     },
@@ -82882,20 +83333,8 @@
           "go": "SourceDialect_SourceDialectBigquery"
         },
         {
-          "wire": "SOURCE_DIALECT_INFORMATICA",
-          "go": "SourceDialect_SourceDialectInformatica"
-        },
-        {
           "wire": "SOURCE_DIALECT_ORACLE",
           "go": "SourceDialect_SourceDialectOracle"
-        },
-        {
-          "wire": "SOURCE_DIALECT_SSIS",
-          "go": "SourceDialect_SourceDialectSsis"
-        },
-        {
-          "wire": "SOURCE_DIALECT_ALTERYX",
-          "go": "SourceDialect_SourceDialectAlteryx"
         }
       ]
     },
@@ -82909,14 +83348,6 @@
         {
           "wire": "TARGET_FRAMEWORK_PYSPARK",
           "go": "TargetFramework_TargetFrameworkPyspark"
-        },
-        {
-          "wire": "TARGET_FRAMEWORK_SPARK_DECLARATIVE_PIPELINES",
-          "go": "TargetFramework_TargetFrameworkSparkDeclarativePipelines"
-        },
-        {
-          "wire": "TARGET_FRAMEWORK_DESIGNER",
-          "go": "TargetFramework_TargetFrameworkDesigner"
         }
       ]
     },
@@ -83259,6 +83690,10 @@
         {
           "wire": "GPU_8xB300",
           "go": "ComputeSpec_AcceleratorType_Gpu8xB300"
+        },
+        {
+          "wire": "GPU_1xRTX6000",
+          "go": "ComputeSpec_AcceleratorType_Gpu1xRtx6000"
         }
       ]
     },
@@ -86113,6 +86548,27 @@
         {
           "wire": "DATABRICKS_APP_TEAMS",
           "go": "DestinationType_DatabricksAppTeams"
+        },
+        {
+          "wire": "ASANA",
+          "go": "DestinationType_Asana"
+        },
+        {
+          "wire": "SERVICE_NOW",
+          "go": "DestinationType_ServiceNow"
+        }
+      ]
+    },
+    "notificationdestinations/v1.ServiceNowTableScope": {
+      "go": "ServiceNowTableScope",
+      "values": [
+        {
+          "wire": "SERVICE_NOW_TABLE_SCOPE_APPLICATION",
+          "go": "ServiceNowTableScope_ServiceNowTableScopeApplication"
+        },
+        {
+          "wire": "SERVICE_NOW_TABLE_SCOPE_GLOBAL",
+          "go": "ServiceNowTableScope_ServiceNowTableScopeGlobal"
         }
       ]
     },
@@ -88397,6 +88853,23 @@
         }
       ]
     },
+    "settings/v2.ReposAllowListPermissionMessage_Permission": {
+      "go": "ReposAllowListPermissionMessage_Permission",
+      "values": [
+        {
+          "wire": "ALL_REPOS",
+          "go": "ReposAllowListPermissionMessage_Permission_AllRepos"
+        },
+        {
+          "wire": "ALLOWLISTED_COMMIT_PUSH",
+          "go": "ReposAllowListPermissionMessage_Permission_AllowlistedCommitPush"
+        },
+        {
+          "wire": "ALLOWLISTED_CLONE_COMMIT_PUSH",
+          "go": "ReposAllowListPermissionMessage_Permission_AllowlistedCloneCommitPush"
+        }
+      ]
+    },
     "settings/v2.RestrictWorkspaceAdminsMessage_Status": {
       "go": "RestrictWorkspaceAdminsMessage_Status",
       "values": [
@@ -89132,6 +89605,10 @@
         {
           "wire": "POLICY_TYPE_GRANT",
           "go": "PolicyType_PolicyTypeGrant"
+        },
+        {
+          "wire": "POLICY_TYPE_SERVICE",
+          "go": "PolicyType_PolicyTypeService"
         }
       ]
     },
@@ -89233,6 +89710,79 @@
         {
           "wire": "FEATURE",
           "go": "SecurableType_Feature"
+        }
+      ]
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Action": {
+      "go": "ServiceOptions_Action",
+      "values": [
+        {
+          "wire": "BLOCK",
+          "go": "ServiceOptions_Action_Block"
+        },
+        {
+          "wire": "ASK",
+          "go": "ServiceOptions_Action_Ask"
+        },
+        {
+          "wire": "MASK",
+          "go": "ServiceOptions_Action_Mask"
+        }
+      ]
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Builtin_LlmJudge_Guardrail": {
+      "go": "ServiceOptions_Builtin_LlmJudge_Guardrail",
+      "values": [
+        {
+          "wire": "UNSAFE_CONTENT",
+          "go": "ServiceOptions_Builtin_LlmJudge_Guardrail_UnsafeContent"
+        },
+        {
+          "wire": "JAILBREAK",
+          "go": "ServiceOptions_Builtin_LlmJudge_Guardrail_Jailbreak"
+        },
+        {
+          "wire": "HALLUCINATION",
+          "go": "ServiceOptions_Builtin_LlmJudge_Guardrail_Hallucination"
+        }
+      ]
+    },
+    "uc/abacpolicies/v1.ServiceOptions_ExecutionPhase": {
+      "go": "ServiceOptions_ExecutionPhase",
+      "values": [
+        {
+          "wire": "PRE_CALL",
+          "go": "ServiceOptions_ExecutionPhase_PreCall"
+        },
+        {
+          "wire": "POST_CALL",
+          "go": "ServiceOptions_ExecutionPhase_PostCall"
+        }
+      ]
+    },
+    "uc/abacpolicies/v1.ServiceOptions_Mode": {
+      "go": "ServiceOptions_Mode",
+      "values": [
+        {
+          "wire": "ENFORCE",
+          "go": "ServiceOptions_Mode_Enforce"
+        },
+        {
+          "wire": "LOG",
+          "go": "ServiceOptions_Mode_Log"
+        }
+      ]
+    },
+    "uc/abacpolicies/v1.ServiceOptions_StreamMode": {
+      "go": "ServiceOptions_StreamMode",
+      "values": [
+        {
+          "wire": "WINDOWED_SYNC",
+          "go": "ServiceOptions_StreamMode_WindowedSync"
+        },
+        {
+          "wire": "FULLY_BUFFERED",
+          "go": "ServiceOptions_StreamMode_FullyBuffered"
         }
       ]
     },

@@ -287,7 +287,7 @@ class Task:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTask] = None
@@ -541,7 +541,7 @@ class TaskDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTaskParam]
