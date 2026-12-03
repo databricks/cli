@@ -110,8 +110,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    scratch directory and quote the real output in the comment.
    For a race, write down its preconditions: which fault (a timeout, a
    lost response, a 5xx), which second actor, and how wide the window is.
-   Then check what BASE does under the same interleaving. When BASE has
-   the same exposure, the finding is a design question, not a bug.
+   Then check what BASE does under the same interleaving. When BASE fails
+   the same way with a window at least as wide, and the change does not
+   claim to close the race, the finding is a design question, not a bug.
    Table: `line | input or state | what happens | is that right?`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
@@ -289,7 +290,8 @@ in the Evidence section.
 - State what you expected when the code contradicts it: "I thought this
   would fall back to Y."
 - Give an out on genuine judgment calls ("or is this not worth it?"), not on
-  bugs. A race BASE already has is a judgment call.
+  bugs. A race that pass 1 calls a design question gets that out, and no
+  other race does.
 - No praise, no verdict, no summary of the change.
 
 **Order.** List inline comments by severity: wrong behavior users can hit
@@ -320,9 +322,10 @@ short list if there are several.
    ask was not addressed. If an earlier thread of yours asked for a fix and
    the new code shows the same hazard one layer down, your ask was
    incomplete: write one follow-up with every remaining layer, say which
-   the design can close, and give your position. Print it under that
-   thread's `path:LINE`, marked as a reply to the thread. Don't open a new
-   thread per layer.
+   the design can close, and give your position. Print it under its own
+   heading, `### path:LINE (reply to <thread URL>)`, with LINE from
+   `TARGET`, since the thread's line may be on an older commit. Don't open
+   a new thread per layer.
 
 ## 5. Output
 
@@ -333,6 +336,9 @@ Print, do not post:
 
 ### path/to/file.go:LINE
 <comment>
+
+### path/to/file.go:LINE (reply to <thread URL>)
+<follow-up from section 4, step 5>
 
 ## Review body
 <cross-cutting asks and grouped nits, or nothing>
