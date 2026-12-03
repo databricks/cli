@@ -94,6 +94,10 @@ func Register(server Router) {
 	server.HandleFiles("POST", "/__testserver/files/expire-urls", func(req Request) Response {
 		return expireNextURLs(req.Workspace, req.Body)
 	})
+
+	server.HandleFiles("POST", "/__testserver/files/endpoints", func(req Request) Response {
+		return setEndpoints(req.Workspace, req.Body)
+	})
 }
 
 // fsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is

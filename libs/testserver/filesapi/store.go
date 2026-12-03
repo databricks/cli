@@ -87,4 +87,8 @@ type State struct {
 	// expireNextURLs).
 	urls       map[string]time.Time
 	expireNext int
+
+	// endpoints are the endpoints GET /api/2.0/fs/endpoints lists, or nil for
+	// the default (see setEndpoints).
+	endpoints []string
 }
