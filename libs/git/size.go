@@ -185,14 +185,15 @@ func objectStoreSize(ctx context.Context, gitCommonDir vfs.Path) (*int64, error)
 		if !dir.IsDir() || (dir.Name() != "pack" && !isLooseObjectDir(dir.Name())) {
 			continue
 		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
 		entries, err := gitCommonDir.ReadDir(path.Join("objects", dir.Name()))
 		if err != nil {
 			return nil, err
 		}
 		for _, entry := range entries {
+			// Checked per entry, since each one costs a stat.
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			// A partial clone (e.g. --filter=blob:none) marks every pack it
 			// fetched with a .promisor file. The config marker differs across
 			// git versions. See https://git-scm.com/docs/partial-clone
