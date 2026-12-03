@@ -557,6 +557,16 @@ func TestKeepMarkersSearchesTheTailOfARejectedGroup(t *testing.T) {
 	assert.Less(t, calls, 30)
 }
 
+func TestKeepMarkersKeepsTheHeadOfARejectedGroup(t *testing.T) {
+	calls := 0
+	kept := keepMarkers(nil, [][]int{{0, 1, 2, 3}}, func(at []int) bool {
+		calls++
+		return !slices.ContainsFunc(at, func(i int) bool { return i == 1 || i == 2 })
+	})
+	assert.Equal(t, []int{3, 0}, kept)
+	assert.Less(t, calls, 8)
+}
+
 func TestApplyChangeScalarParents(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
