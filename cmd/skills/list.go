@@ -86,10 +86,7 @@ func renderText(rules string, list []libskills.Skill) string {
 	// Every width lays the list out again, so each description is joined into
 	// one line once, here.
 	list = oneLineSkills(list)
-	notes := make([]string, len(list))
-	for i, s := range list {
-		notes[i] = newerCLINote(s)
-	}
+	notes := newerCLINotes(list)
 	// A description only makes its line longer, and the search hint is the one
 	// line a wider width can leave out. So when the names do not fit even with
 	// the hint, no width does, and the names-only text is the answer.
@@ -178,6 +175,15 @@ func layoutText(rules string, list []libskills.Skill, notes []string, width int)
 	}
 	b.WriteString(readHint + "\n")
 	return b.String()
+}
+
+// newerCLINotes returns the newer-CLI note of each skill, in the order of list.
+func newerCLINotes(list []libskills.Skill) []string {
+	notes := make([]string, len(list))
+	for i, s := range list {
+		notes[i] = newerCLINote(s)
+	}
+	return notes
 }
 
 // newerCLINote returns the note that marks a skill which needs a newer CLI than

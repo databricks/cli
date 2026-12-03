@@ -323,3 +323,10 @@ func TestReleaseSourceVersionDropsLeadingV(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactUserinfo(t *testing.T) {
+	assert.Equal(t, "https://mirror.test/v1.2.3", redactUserinfo("https://user:secret@mirror.test/v1.2.3"))
+	assert.Equal(t, "https://mirror.test/v1.2.3", redactUserinfo("https://user@mirror.test/v1.2.3"))
+	assert.Equal(t, "https://mirror.test/v1.2.3", redactUserinfo("https://mirror.test/v1.2.3"))
+	assert.Equal(t, "not a url\x7f", redactUserinfo("not a url\x7f"))
+}

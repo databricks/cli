@@ -33,6 +33,12 @@ const (
 	latestReleasePointer = "main/metaplugin/version.meta.json"
 )
 
+// refEnv and baseURLEnv pin the live source to one release and to a mirror.
+const (
+	refEnv     = "DATABRICKS_SKILLS_REF"
+	baseURLEnv = "DATABRICKS_SKILLS_BASE_URL"
+)
+
 // FetchConcurrency caps the number of in-flight skill file fetches.
 // Each file is one HTTPS GET to raw.githubusercontent.com; sequential
 // fetches were latency-bound on TLS handshakes. 8 is enough to amortise
@@ -95,7 +101,7 @@ type Release struct {
 // allowFallback the lookup error is returned, for callers that cannot tell
 // whether the fallback would overwrite newer content.
 func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool) (Release, error) {
-	if ref := env.Get(ctx, "DATABRICKS_SKILLS_REF"); ref != "" {
+	if ref := env.Get(ctx, refEnv); ref != "" {
 		return Release{Ref: ref, Pinned: true}, nil
 	}
 	sel, err := clicompat.ResolveAgentSkills(ctx)
@@ -275,7 +281,7 @@ func checkReleasePublished(ctx context.Context, tag string) error {
 // GetSkillsBaseURL returns the manifest and skill fetch base URL.
 // DATABRICKS_SKILLS_BASE_URL overrides GitHub raw URLs for acceptance tests.
 func GetSkillsBaseURL(ctx context.Context) string {
-	if base := env.Get(ctx, "DATABRICKS_SKILLS_BASE_URL"); base != "" {
+	if base := env.Get(ctx, baseURLEnv); base != "" {
 		return strings.TrimRight(base, "/")
 	}
 	return "https://raw.githubusercontent.com/" + RepoOwner + "/" + RepoName

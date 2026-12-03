@@ -1,0 +1,1 @@
+* CLI 1.30.0 and newer now update the Databricks AI tools that an earlier CLI version installed (for example with `databricks aitools install`) automatically, on the first run of each new CLI version. Turn this off with `databricks aitools auto-install disable` or `DATABRICKS_AITOOLS_AUTO_INSTALL=false`. ([#8290](https://github.com/databricks/cli/pull/8290))

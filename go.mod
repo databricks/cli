@@ -13,13 +13,13 @@ require (
 	github.com/charmbracelet/huh v1.0.0 // MIT
 	github.com/charmbracelet/lipgloss v1.1.0 // MIT
 	github.com/charmbracelet/x/ansi v0.11.9 // MIT
-	github.com/databricks/databricks-sdk-go v0.204.0 // Apache-2.0
-	github.com/databricks/sdk-go/auth v0.2.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusterpolicies v0.10.0 // Apache-2.0
-	github.com/databricks/sdk-go/core v0.1.0 // Apache-2.0
-	github.com/databricks/sdk-go/files v0.9.0 // Apache-2.0
-	github.com/databricks/sdk-go/options v0.3.0 // Apache-2.0
-	github.com/databricks/sdk-go/postgres v0.15.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.207.0 // Apache-2.0
+	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusterpolicies v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
+	github.com/databricks/sdk-go/files v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
+	github.com/databricks/sdk-go/postgres v0.17.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause

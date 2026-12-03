@@ -75,3 +75,6 @@
 3231 resources.model_services.*.grants[*].principal
 3232 resources.model_services.*.grants[*].privileges
 3233 resources.model_services.*.grants[*].privileges[*]
+5438 resources.model_services.*.config.inference_table.disabled
+5439 resources.model_services.*.config.inference_table.disabled=true
+5440 resources.model_services.*.config.inference_table.disabled=false

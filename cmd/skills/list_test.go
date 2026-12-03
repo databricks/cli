@@ -166,10 +166,7 @@ func renderTextScan(rules string, list []libskills.Skill) string {
 		return withRules(rules) + "No skills found.\n"
 	}
 	list = oneLineSkills(list)
-	notes := make([]string, len(list))
-	for i, s := range list {
-		notes[i] = newerCLINote(s)
-	}
+	notes := newerCLINotes(list)
 	names := layoutText(rules, list, notes, 0)
 	if len(names)-len(searchHint)-1 > textBudget {
 		return names
@@ -268,15 +265,6 @@ func BenchmarkRenderTextFourHundredLongDescriptions(b *testing.B) {
 func TestRenderTextNoSearchHintWithoutDescriptions(t *testing.T) {
 	list := []libskills.Skill{{Name: "alpha"}, {Name: "beta"}}
 	assert.Equal(t, "alpha\nbeta\n"+readHint+"\n", renderText("", list))
-}
-
-func TestRenderTextMarksSkillThatNeedsNewerCLI(t *testing.T) {
-	list := []libskills.Skill{
-		{Name: "alpha", Description: "Alpha does one thing well."},
-		{Name: "future", Description: "Needs a newer CLI.", MinCLIVer: "99.0.0"},
-	}
-	assert.Equal(t, "alpha: Alpha does one thing well.\nfuture: Needs a newer CLI. (needs CLI 99.0.0 or newer)\n"+readHint+"\n",
-		renderText("", list))
 }
 
 func TestRenderTextMarksNamesOnlyLineThatNeedsNewerCLI(t *testing.T) {

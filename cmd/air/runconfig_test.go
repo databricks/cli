@@ -971,7 +971,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			t.Cleanup(srv.Close)
 
 			var out, errOut strings.Builder
-			cmd := newRunCommand()
+			cmd := newRunCommand(true)
 			cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL)))
 			cmd.SetOut(&out)
 			cmd.SetErr(&errOut)
@@ -1043,7 +1043,7 @@ func TestRenderComputeHelpDocs(t *testing.T) {
 			field, err := resolveConfigField(tt.path)
 			require.NoError(t, err)
 			var out strings.Builder
-			renderConfigField(&out, field, tt.options)
+			renderConfigField(&out, field, tt.options, false)
 			if tt.wantDocs {
 				assert.Contains(t, out.String(), "\n  Docs:\n")
 				assert.Contains(t, out.String(), "#accelerator-types")
@@ -1099,7 +1099,7 @@ targets:
 `), 0o600))
 
 	var out strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.Flags().String("target", "", "bundle target")
 	cmd.SetContext(t.Context())
 	cmd.SetOut(&out)
@@ -1149,7 +1149,7 @@ func TestFirstSentence(t *testing.T) {
 // inherit a help function from, so this also covers that nil case.
 func TestRunCommandHelp_NoConfigPath(t *testing.T) {
 	var out strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"-h"})
 	require.NoError(t, cmd.Execute())
@@ -1166,7 +1166,7 @@ func TestRunCommandHelp_ConfigPath(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var out strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL)))
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"-h", "config.compute.accelerator_type"})
@@ -1181,7 +1181,7 @@ func TestRunCommandHelp_ConfigPath(t *testing.T) {
 // cobra treats the help path.
 func TestRunCommandHelp_UnknownConfigPath(t *testing.T) {
 	var out, errOut strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
 	cmd.SetArgs([]string{"-h", "config.nope"})
