@@ -39,13 +39,21 @@ func (m *computeIdToClusterId) Apply(ctx context.Context, b *bundle.Bundle) diag
 		return dyn.MapByPattern(v, dyn.NewPattern(dyn.Key("targets"), dyn.AnyKey()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 			clusterIdSet := hasClusterId(v, dyn.Path{})
 			v, d := rewriteComputeIdToClusterId(v, dyn.Path{}, p)
+			// Errors fail the load now; only the warning waits for target selection.
+			if d.HasError() {
+				diags = diags.Extend(d)
+				return v, nil
+			}
 			if len(d) > 0 {
 				b.ComputeIdWrittenIn = append(b.ComputeIdWrittenIn, p[1].Key())
+				if b.TargetComputeIdWarnings == nil {
+					b.TargetComputeIdWarnings = make(map[string]diag.Diagnostics)
+				}
+				b.TargetComputeIdWarnings[p[1].Key()] = d
 			}
 			if clusterIdSet {
 				b.ClusterIdWrittenIn = append(b.ClusterIdWrittenIn, p[1].Key())
 			}
-			diags = diags.Extend(d)
 			return v, nil
 		})
 	})
