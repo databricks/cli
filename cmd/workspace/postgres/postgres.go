@@ -2961,9 +2961,16 @@ func newGenerateDatabaseCredential() *cobra.Command {
 	cmd.Short = `Generate OAuth credentials for a Postgres database.`
 	cmd.Long = `Generate OAuth credentials for a Postgres database.
 
+  Generates a short-lived OAuth token for connecting to a Postgres endpoint. Use
+  the token as the password and the caller's Databricks identity as the user
+  name. The identity must have a corresponding Postgres role. When the request
+  sets no expiration, the token expires after one hour. For connection steps,
+  see https://docs.databricks.com/aws/en/oltp/projects/authentication.
+
   Arguments:
     ENDPOINT: The endpoint resource name for which this credential will be generated.
-      Format: projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}`
+      Format: projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
+      The endpoint must exist in the caller's workspace.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -3616,7 +3623,12 @@ func newGetOperation() *cobra.Command {
 	cmd.Short = `Get an Operation.`
 	cmd.Long = `Get an Operation.
 
-  Retrieves the status of a long-running operation.
+  Retrieves the status of a long-running operation. Methods that create, update
+  or delete Postgres resources, such as projects, branches and endpoints, return
+  an operation. Pass the full operation name that such a call returned. While
+  the operation runs, done is false. When it finishes, done is true and either
+  response holds the result of the method or error explains why the operation
+  failed or was cancelled.
 
   Arguments:
     NAME: The name of the operation resource.`
@@ -3857,7 +3869,9 @@ func newGetSnapshotSchedule() *cobra.Command {
 	cmd.Long = `Get a Snapshot Schedule.
 
   Retrieves the snapshot schedule for a branch. A branch with no configured
-  schedule returns an empty schedule (not NOT_FOUND).
+  schedule returns an empty schedule (not NOT_FOUND). Snapshots that the
+  schedule takes are returned by List Snapshots along with the project's other
+  snapshots.
 
   Arguments:
     NAME: The resource name of the branch's snapshot schedule. Format:
@@ -4519,7 +4533,7 @@ func newListProjects() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listProjectsLimit int
 
-	cmd.Flags().IntVar(&listProjectsReq.PageSize, "page-size", listProjectsReq.PageSize, `Upper bound for the number of projects returned.`)
+	cmd.Flags().IntVar(&listProjectsReq.PageSize, "page-size", listProjectsReq.PageSize, `The requested number of projects in one page.`)
 	cmd.Flags().BoolVar(&listProjectsReq.ShowDeleted, "show-deleted", listProjectsReq.ShowDeleted, `Whether to include soft-deleted projects in the response.`)
 
 	// Limit flag for total result capping.
@@ -6190,7 +6204,8 @@ func newUpdateSnapshotSchedule() *cobra.Command {
 	cmd.Long = `Update a Snapshot Schedule.
 
   Sets the snapshot schedule for a branch. The schedule field is replaced
-  wholesale; an empty schedule disables automatic snapshots.
+  wholesale; an empty schedule disables automatic snapshots. The caller needs
+  CAN_MANAGE permission on the project.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
