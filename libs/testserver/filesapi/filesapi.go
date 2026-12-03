@@ -54,4 +54,9 @@ type Router interface {
 
 	// PresignKeys returns the server's presigned URL keys.
 	PresignKeys() *PresignKeys
+
+	// Host adds the server's host called name, if it has none yet, and returns
+	// its URL and the Router for its routes. A request no route matches is
+	// answered by notFound.
+	Host(name string, notFound HandlerFunc) (string, Router)
 }

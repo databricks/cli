@@ -1,7 +1,6 @@
 package filesapi
 
 import (
-	"net/http"
 	"path"
 	"slices"
 	"strings"
@@ -9,8 +8,11 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/files"
 )
 
-// Register registers the Files API routes the workspace host serves.
+// Register registers the Files API routes: the workspace host's, and the
+// storage host's, which it adds.
 func Register(server Router) {
+	storageURL := registerStorage(server)
+
 	server.HandleFiles("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) Response {
 		dirPath := req.Vars["path"]
 
@@ -74,14 +76,7 @@ func Register(server Router) {
 	})
 
 	server.HandleFiles("POST", "/api/2.0/fs/create-upload-part-urls", func(req Request) Response {
-		return filesCreateUploadPartURLs(req.Workspace, server.PresignKeys().Key(req.Token), req.Body)
-	})
-
-	server.HandleFiles("PUT", presignedUploadPath+"/{key}/{token}/{part}", func(req Request) Response {
-		if req.Workspace == nil {
-			return Response{StatusCode: http.StatusForbidden, Body: "unknown part URL"}
-		}
-		return presignedUploadPart(req.Workspace, req.Vars["token"], req.Vars["part"], req.Body)
+		return filesCreateUploadPartURLs(req.Workspace, storageURL, server.PresignKeys().Key(req.Token), req.Body)
 	})
 
 	server.HandleFiles("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) Response {
@@ -93,14 +88,11 @@ func Register(server Router) {
 	})
 
 	server.HandleFiles("POST", "/api/2.0/fs/create-download-url", func(req Request) Response {
-		return filesCreateDownloadURL(req.Workspace, server.PresignKeys().Key(req.Token), req.URL.Query())
+		return filesCreateDownloadURL(req.Workspace, storageURL, server.PresignKeys().Key(req.Token), req.URL.Query())
 	})
 
-	server.HandleFiles("GET", presignedDownloadPath+"/{key}/{path...}", func(req Request) Response {
-		if req.Workspace == nil {
-			return Response{StatusCode: http.StatusForbidden, Body: "unknown download URL"}
-		}
-		return filesDownload(req.Workspace, req.Vars["path"], req.Headers, true)
+	server.HandleFiles("POST", "/__testserver/files/expire-urls", func(req Request) Response {
+		return expireNextURLs(req.Workspace, req.Body)
 	})
 }
 

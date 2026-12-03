@@ -74,10 +74,17 @@ type Store interface {
 }
 
 // State is a workspace's Files API state other than its files: the open
-// multipart uploads. The workspace holds one, under its lock.
+// multipart uploads and the presigned URLs minted. The workspace holds one,
+// under its lock.
 type State struct {
 	// sessions are the open multipart uploads, by session token; next numbers
 	// them.
 	sessions map[string]*fakeMultipartUpload
 	next     int
+
+	// urls are the presigned URLs minted, by path, with when each expires.
+	// expireNext is how many URLs minted next expire at once (see
+	// expireNextURLs).
+	urls       map[string]time.Time
+	expireNext int
 }
