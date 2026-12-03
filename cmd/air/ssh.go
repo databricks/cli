@@ -60,6 +60,8 @@ type SSHServer struct {
 	Timeout time.Duration
 	IDE     string
 	Args    []string
+	// Don't check or update the IDE's settings, as `ssh connect --skip-settings-check`.
+	SkipSettingsCheck bool
 }
 
 // NewSSHCommand returns `air ssh`. It is added from cmd/cmd.go, which can supply the tunnel.
@@ -70,6 +72,7 @@ func NewSSHCommand(tunnel SSHTunnel) *cobra.Command {
 		timeLimit      time.Duration
 		startupTimeout time.Duration
 		ide            string
+		skipSettings   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "ssh -f FILE [-- SSH_ARGS...]",
@@ -86,6 +89,7 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 	cmd.Flags().DurationVar(&timeLimit, "time-limit", 0, "How long the session may run, e.g. 2h (default: set by the server)")
 	cmd.Flags().DurationVar(&startupTimeout, "startup-timeout", time.Hour, "How long to wait for compute and the SSH server to start")
 	cmd.Flags().StringVar(&ide, "ide", "", "Open a remote IDE window instead of a terminal: vscode or cursor")
+	cmd.Flags().BoolVar(&skipSettings, "skip-settings-check", false, "Skip checking and updating the IDE's settings, as for ssh connect")
 	_ = cmd.MarkFlagRequired("file")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
@@ -100,6 +104,10 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
+		// Only the IDE path has settings to check.
+		if skipSettings && ide == "" {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--skip-settings-check can only be used with --ide"))
+		}
 		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)
 		if err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -117,10 +125,11 @@ the run is cancelled. Arguments after -- are passed to the ssh client.`,
 		server := SSHServer{
 			Session: session,
 			// Called only while connecting, after submit has set runID.
-			Check:   func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) },
-			Timeout: startupTimeout,
-			IDE:     ide,
-			Args:    args,
+			Check:             func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) },
+			Timeout:           startupTimeout,
+			IDE:               ide,
+			Args:              args,
+			SkipSettingsCheck: skipSettings,
 		}
 		// Before submit, so bad options fail before a run starts, and the server finds its key
 		// and binaries as soon as the run does.
@@ -215,5 +224,9 @@ func runEndedError(run *jobs.Run) error {
 	if run.State == nil || !isTerminalState(run.State) {
 		return nil
 	}
-	return fmt.Errorf("run %d ended (%s): %s", run.RunId, run.State.LifeCycleState, run.State.StateMessage)
+	// A run cancelled or failed before its server came up often has no state message.
+	if run.State.StateMessage == "" {
+		return fmt.Errorf("run %d ended (%s)", run.RunId, displayRunStatus(run))
+	}
+	return fmt.Errorf("run %d ended (%s): %s", run.RunId, displayRunStatus(run), run.State.StateMessage)
 }

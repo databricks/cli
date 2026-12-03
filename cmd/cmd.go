@@ -117,11 +117,12 @@ func airSpec() root.CommandSpec {
 
 func externalServer(s aircmd.SSHServer) ssh.ExternalServer {
 	return ssh.ExternalServer{
-		ConnectionName: s.Session,
-		Check:          s.Check,
-		Timeout:        s.Timeout,
-		IDE:            s.IDE,
-		AdditionalArgs: s.Args,
+		ConnectionName:    s.Session,
+		Check:             s.Check,
+		Timeout:           s.Timeout,
+		IDE:               s.IDE,
+		AdditionalArgs:    s.Args,
+		SkipSettingsCheck: s.SkipSettingsCheck,
 	}
 }
 
