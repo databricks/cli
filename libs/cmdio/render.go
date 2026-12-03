@@ -370,19 +370,20 @@ var staticTemplateFuncs = template.FuncMap{
 	"value": templateValue,
 }
 
-// templateValue returns v, or the value that v points to. A nil value or a nil pointer,
-// such as an optional field that a response left out, reads as the empty string, so
-// that a template prints nothing for it, as for a zero value.
+// templateValue returns v, or the value that v points to. A nil pointer, such as an
+// optional field that a response left out, reads as the zero value of its element type,
+// as the classic SDK's value field does: "", 0 or false. A nil value reads as "".
 func templateValue(v any) any {
 	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
-			return ""
-		}
-		rv = rv.Elem()
-	}
 	if !rv.IsValid() {
 		return ""
+	}
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			rv = reflect.Zero(rv.Type().Elem())
+			continue
+		}
+		rv = rv.Elem()
 	}
 	return rv.Interface()
 }
