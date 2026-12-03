@@ -43,8 +43,8 @@ trace $CLI bundle plan >>out.txt 2>&1
 trace musterr $CLI bundle deploy --auto-approve >>out.txt 2>&1
 trace musterr $CLI bundle destroy --auto-approve >>out.txt 2>&1
 
-# The flag is read from the state, not the plan: a saved plan without it, as an older CLI writes one, is refused too
-$CLI bundle plan -o json | jq 'del(.plan[].prevent_destroy)' > .databricks/plan.json
+# Applying a saved plan is refused too: its delete entries carry no prevent_destroy, so the check reads the flag from the state
+$CLI bundle plan -o json > .databricks/plan.json
 trace musterr $CLI bundle deploy --plan .databricks/plan.json --auto-approve >>out.txt 2>&1
 
 # Adding them back with prevent_destroy: false and deploying records that; only then can they be removed
