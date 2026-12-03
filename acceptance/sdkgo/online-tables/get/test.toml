@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "GET /api/2.0/online-tables/{name}"
+Response.Body = '{"name": "main.default.trips_online", "spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}, "table_serving_url": "https://serving.example.test/trips_online", "unity_catalog_provisioning_state": "ACTIVE", "status": {"detailed_state": "ONLINE_NO_PENDING_UPDATE", "message": "ready"}}'

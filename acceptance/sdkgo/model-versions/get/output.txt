@@ -1,0 +1,29 @@
+
+>>> [CLI] model-versions get main.default.mymodel 1 --include-aliases --include-browse
+{
+  "aliases": [
+    {
+      "alias_name": "champion",
+      "version_num": 1
+    }
+  ],
+  "catalog_name": "main",
+  "comment": "setup",
+  "model_name": "mymodel",
+  "schema_name": "default",
+  "source": "dbfs:/tmp/model",
+  "status": "READY",
+  "version": 1
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/models
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/versions/1",
+  "q": {
+    "include_aliases": "true",
+    "include_browse": "true"
+  }
+}

@@ -1,0 +1,11 @@
+# The second metastore leaves out the fields that the text template prints.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/metastores"
+Response.Body = '''
+{
+  "metastores": [
+    {"metastore_id": "11111111-2222-3333-4444-555555555555", "name": "mymetastore", "region": "us-west-2"},
+    {}
+  ]
+}
+'''

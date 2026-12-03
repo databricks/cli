@@ -1,0 +1,10 @@
+
+>>> [CLI] online-tables delete main.default.trips_online
+
+=== Recorded requests
+
+>>> print_requests.py --get //online-tables
+{
+  "method": "DELETE",
+  "path": "/api/2.0/online-tables/main.default.trips_online"
+}

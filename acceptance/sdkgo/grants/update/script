@@ -1,0 +1,6 @@
+# One principal per securable: the testserver returns assignments in random order.
+trace $CLI grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "add": ["USE_CATALOG", "BROWSE"]}]}'
+trace $CLI grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "remove": ["BROWSE"]}]}' --omit-permissions-in-response
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/permissions

@@ -1,0 +1,14 @@
+
+>>> [CLI] metastores undrop-metastore-by-id [UUID]
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/metastores
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/metastores:undropById",
+  "body": {
+    "id": "[UUID]"
+  }
+}

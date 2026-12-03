@@ -1,0 +1,4 @@
+trace $CLI online-tables get main.default.trips_online
+
+title "Recorded requests"
+trace print_requests.py --get //online-tables

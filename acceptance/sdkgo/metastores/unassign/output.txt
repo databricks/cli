@@ -1,0 +1,13 @@
+
+>>> [CLI] metastores unassign 1234567890123456 [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/workspaces
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/workspaces/1234567890123456/metastore",
+  "q": {
+    "metastore_id": "[UUID]"
+  }
+}

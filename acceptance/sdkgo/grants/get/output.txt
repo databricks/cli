@@ -1,0 +1,38 @@
+
+>>> [CLI] grants get catalog main --principal someone@example.com --max-results 10
+{
+  "privilege_assignments": [
+    {
+      "principal": "someone@example.com",
+      "privileges": [
+        "USE_CATALOG"
+      ]
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/catalog/main",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "USE_CATALOG"
+        ],
+        "principal": "someone@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/permissions/catalog/main",
+  "q": {
+    "max_results": "10",
+    "principal": "someone@example.com"
+  }
+}

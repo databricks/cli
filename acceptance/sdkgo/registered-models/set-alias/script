@@ -1,0 +1,7 @@
+$CLI registered-models create --json '{"catalog_name": "main", "schema_name": "default", "name": "mymodel"}' > LOG.model
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/mlflow/unity-catalog/model-versions/create --json '{"name": "main.default.mymodel", "source": "dbfs:/tmp/model"}' > LOG.version
+
+trace $CLI registered-models set-alias main.default.mymodel champion 1
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models
