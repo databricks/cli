@@ -913,8 +913,10 @@ tasks:
       - task: generate-direct
       - task: pydabs-codegen
 
-  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**) and
-  # .gitattributes from the checked-in .codegen/cli.json. No universe checkout,
+  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
+  # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in
+  # .codegen/cli.json and, for the coverage of the modular Go SDK,
+  # .codegen/climod/.codegen/cli.json. No universe checkout,
   # no spec download, no network: cli.json is the self-describing spec
   # produced upstream by `generate-clijson`. internal/cligen renders the
   # templates derived from genkit's cli_v0 generator and formats the output
@@ -924,15 +926,21 @@ tasks:
     desc: Regenerate CLI command stubs from .codegen/cli.json
     sources:
       - .codegen/cli.json
+      - .codegen/climod/.codegen/cli.json
       - .gitattributes.manual
+      # The coverage file reads the override hooks that hand-written files next to
+      # the generated ones register.
+      - cmd/workspace/**/*.go
+      - cmd/account/**/*.go
       - internal/cligen/**/*.go
       - internal/cligen/templates/*.tmpl
     generates:
       - cmd/workspace/**/*.go
       - cmd/account/**/*.go
+      - .codegen/sdk-go-coverage.txt
       - .gitattributes
     cmds:
-      - go run ./internal/cligen --input .codegen/cli.json --output .
+      - go run ./internal/cligen --input .codegen/cli.json --climod-input .codegen/climod/.codegen/cli.json --output .
 
   # Refreshes .codegen/cli.json from the Universe commit pinned in
   # .codegen/_openapi_sha.
