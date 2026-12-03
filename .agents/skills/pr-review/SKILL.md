@@ -176,12 +176,12 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    Docstrings and `--help` text in `acceptance/bin/*.py` count, and so does
    the doc comment of a new test function when the change is test-only;
    otherwise those passes come up empty for exactly the changes where the
-   comment is the point. Notes in acceptance tests count too, indented or
-   not: `Badness` strings and `#` comments in `test.toml` (`'*/test.toml'`
-   with `^\+\s*(#|Badness)`) and `#` comments in `script`,
-   `script.prepare` and `script.cleanup` (`'*/script*'` with `^\+\s*#`).
-   Check each against the golden output and the `script` titles, and grep
-   the API or helper names it mentions in the code and the pinned SDK.
+   comment is the point. Notes in acceptance tests count too. Grep the
+   added lines of `'*/test.toml'`, `'*/script*'` and `'*/_script'` with
+   `^\+.*(#|Badness)`. That covers indented and trailing `#` comments and
+   `title "Badness: ..."` in scripts. Check each against the golden output
+   and the `script` titles, and grep the API or helper names it mentions
+   in the code and the pinned SDK.
    Each comment above a new top-level declaration goes in the table. It
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
@@ -192,11 +192,15 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    a quirk, check that the other callers of the same API agree with it.
    When a comment or `Badness` note says something is disabled until a bug
    is fixed ("Re-enable once", "known issue, see #N"), check that the bug
-   still exists. `git log -S` a phrase from the note finds the commit that
-   added it, but not a fix that left the note in place, so search
-   `<that commit>..origin/main` for one: `git log -S` the API or helper
-   the note names and `--grep` its `#N`. Then run the disabled steps in a
-   scratch copy.
+   still exists. Start from the commit that added the disabling line
+   (`git log -S` on `Cloud = false` or the commented-out step). `-S` on the
+   note's wording finds the last rewording instead. Search
+   `<that commit>..origin/main` with `git log -- <file the note names>`,
+   `git log -L :<func>:<file>` for the function the note names, and a
+   separate `git log --grep '#N'`: combined with `-S`, git ANDs the terms.
+   If the test sets `Cloud = false`, a local run passes either way, so
+   check whether the fake now models the behavior the note says it lacks.
+   Otherwise run the disabled steps in a scratch copy.
    Table: `line | what the comment claims | what the code does | precise
    enough?`
 9. **Tests.** Review test code as carefully as the code under test.
