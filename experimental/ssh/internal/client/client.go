@@ -482,37 +482,11 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		cmdio.LogString(ctx, fmt.Sprintf("Connecting to %s...", sessionID))
 	}
 
-	// The caller of an externally started server ran CheckExternalServerPreconditions before it
-	// started the server, so none of the local checks below run again for it.
-	externalChecked := opts.ExternalServerCheck != nil
-
-	// Skipped when reconnecting with --metadata (the ProxyCommand child): the server is already
-	// running, so there is no compute left to spare, and every IDE reconnect would repeat the read.
-	if opts.IsServerlessMode() && opts.ServerMetadata == "" && !externalChecked {
-		if err := checkPortForwardingToServerless(ctx, client); err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryPortForwardingDisabled
-			return err
-		}
-	}
-
-	if opts.IDE != "" && !opts.ProxyMode && !externalChecked {
-		if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
-			outcome.errorCategory = ideCommandErrorCategory(err)
-			return err
-		}
-		if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
-			outcome.errorCategory = sshExtensionErrorCategory(err)
-			return err
-		}
-	}
-
-	// Check and update IDE settings for serverless mode, where we must set up
-	// desired server ports (or socket connection mode) for the connection to go through
-	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
-	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
-	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck && !externalChecked {
-		if err := checkIDESettings(ctx, opts); err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
+	// The caller of an externally started server ran CheckExternalServerPreconditions, which
+	// runs the same checks, before it started the server, so they don't run again for it.
+	if opts.ExternalServerCheck == nil {
+		if category, err := checkLocalPreconditions(ctx, client, opts); err != nil {
+			outcome.errorCategory = category
 			return err
 		}
 	}
@@ -1767,10 +1741,7 @@ func checkIDESettings(ctx context.Context, opts ClientOptions) error {
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
 	cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
-	// A caller with an external server (`air ssh`) has no --skip-settings-check flag to offer.
-	if opts.ExternalServerCheck == nil {
-		cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
-	}
+	cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
 	if opts.AutoApprove {
 		return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
 	}
@@ -1803,30 +1774,56 @@ func NotConnected(err error) error {
 	return notConnectedError{err}
 }
 
-// CheckExternalServerPreconditions checks what a connection needs from the workspace and this
-// machine, not from the server: serverless port forwarding, the IDE with its extension and
-// settings, as Run checks them, and for a terminal session the ssh client on PATH. A caller that
-// starts the server itself runs them first, so it doesn't start a server it can't reach; Run
-// skips them when ExternalServerCheck is set.
+// checkLocalPreconditions runs the checks a connection needs from the workspace and this
+// machine before any compute starts, and returns the telemetry category of the one that failed.
+func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (protos.SshTunnelErrorCategory, error) {
+	// Skipped when reconnecting with --metadata (the ProxyCommand child): the server is already
+	// running, so there is no compute left to spare, and every IDE reconnect would repeat the read.
+	if opts.IsServerlessMode() && opts.ServerMetadata == "" {
+		if err := checkPortForwardingToServerless(ctx, client); err != nil {
+			return protos.SshTunnelErrorCategoryPortForwardingDisabled, err
+		}
+	}
+
+	if opts.IDE != "" && !opts.ProxyMode {
+		if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
+			return ideCommandErrorCategory(err), err
+		}
+		if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
+			return sshExtensionErrorCategory(err), err
+		}
+	}
+
+	// Check and update IDE settings for serverless mode, where we must set up
+	// desired server ports (or socket connection mode) for the connection to go through
+	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
+	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
+	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck {
+		if err := checkIDESettings(ctx, opts); err != nil {
+			return protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined, err
+		}
+	}
+	return "", nil
+}
+
+// CheckExternalServerPreconditions runs Run's local checks (serverless port forwarding, the IDE
+// with its extension and settings) and, for a terminal session, finds the ssh client on PATH. A
+// caller that starts the server itself runs them first, so it doesn't start a server it can't
+// reach; Run skips them when ExternalServerCheck is set, so a failure is reported to telemetry
+// here.
 //
 //deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
-	if err := checkPortForwardingToServerless(ctx, client); err != nil {
-		return err
-	}
-	if opts.IDE == "" {
-		if _, err := exec.LookPath("ssh"); err != nil {
-			return fmt.Errorf("the ssh client was not found on PATH: %w", err)
+	category, err := checkLocalPreconditions(ctx, client, opts)
+	if err == nil && opts.IDE == "" {
+		if _, lookErr := exec.LookPath("ssh"); lookErr != nil {
+			err = fmt.Errorf("the ssh client was not found on PATH: %w", lookErr)
 		}
-		return nil
 	}
-	if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
-		return err
+	if err != nil {
+		logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 	}
-	if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
-		return err
-	}
-	return checkIDESettings(ctx, opts)
+	return err
 }
 
 // waitForExternalServer polls fetch until it returns the server's metadata, for a server this
