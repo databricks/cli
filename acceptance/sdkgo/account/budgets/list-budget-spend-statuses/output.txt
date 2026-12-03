@@ -1,0 +1,32 @@
+
+>>> [CLI] account budgets list-budget-spend-statuses accounts/abc-123 --filter workspace_id = 1234 --page-size 10
+{
+  "budget_spend_statuses": [
+    {
+      "alert_spend_statuses": [
+        {
+          "scope_type": "ACCOUNT",
+          "spend": "42.50",
+          "threshold": "100.00",
+          "time_period": "MONTH"
+        }
+      ],
+      "name": "accounts/abc-123/budget-spend-statuses/budget-1"
+    },
+    {
+      "name": "accounts/abc-123/budget-spend-statuses/budget-2"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.1/accounts/abc-123/budget-spend-statuses",
+  "q": {
+    "filter": "workspace_id = 1234",
+    "page_size": "10"
+  }
+}
