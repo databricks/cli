@@ -763,10 +763,9 @@ func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) 
 		}
 		log.Debugf(ctx, "Could not read the plugin manifest of %s, using the install state: %v", a.DisplayName, err)
 	} else if scope == installer.ScopeGlobal {
-		marketplaces, err := configPluginMarketplaces(ctx, a, scope)
-		if err == nil {
-			return len(marketplaces) > 0
-		}
+		return a.PluginConfiguredOrRecorded(ctx, func() bool {
+			return installer.PluginRecorded(ctx, scope, a.Name)
+		})
 	}
 	return installer.PluginRecorded(ctx, scope, a.Name)
 }
@@ -784,7 +783,7 @@ func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string
 	}
 	marketplaces, err := a.DatabricksPluginConfigMarketplaces(ctx)
 	if err != nil {
-		log.Debugf(ctx, "Could not read the plugin config of %s, using the install state: %v", a.DisplayName, err)
+		log.Debugf(ctx, "Could not read the plugin config of %s: %v", a.DisplayName, err)
 	}
 	return marketplaces, err
 }
@@ -945,7 +944,9 @@ func skillsBatchError(ctx context.Context, rerun installInvocation, skillsAgents
 // would keep treating them as plugin agents and never refresh their skill
 // files. The record is machine-wide, so with several Codex or Copilot homes it
 // can also be the plugin of another home, whose own config still shows it; that
-// plugin is then no longer known to list and uninstall. The skills are already
+// plugin is then no longer known to list, update and uninstall. A later update
+// in that home can add skill files next to its plugin because the skills-only
+// choice is also machine-wide. The skills are already
 // installed, so a failure here is only a warning.
 func forgetStalePluginRecords(ctx context.Context, scope string, items []agentPlanItem) {
 	if len(items) == 0 {

@@ -152,6 +152,7 @@ func (m *processInclude) Name() string {
 
 func (m *processInclude) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	this, diags := config.Load(m.fullPath)
+	b.Telemetry.MarkYAMLDuplicateKeys(diags)
 	if diags.HasError() {
 		return diags
 	}

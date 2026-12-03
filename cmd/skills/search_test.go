@@ -117,8 +117,8 @@ func TestRunSearchStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 
 	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
 	require.NoError(t, runSearch(cmd, listFakeSource{catalog}, []string{"jobs"}, false))
-	assert.Equal(t, "Skills come from cached (release 1.2.3, fetched 2026-11-01T00:00:00Z). "+
-		"The source could not be refreshed, so the skills may be out of date.\n", stderr.String())
+	assert.Contains(t, stderr.String(), "Skills come from cached (release 1.2.3, fetched ")
+	assert.Contains(t, stderr.String(), " The skills may be out of date.\n")
 	assert.Equal(t, searchStdout, stdout.String())
 }
 

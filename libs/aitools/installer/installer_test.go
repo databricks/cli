@@ -106,7 +106,7 @@ func setupTestHome(t *testing.T) string {
 // from, so agent dirs derive from the temp HOME of setupTestHome rather than
 // from the host's overrides.
 func clearAgentDirOverrides(t *testing.T) {
-	for _, v := range []string{"CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT", "APPDATA", "XDG_CONFIG_HOME"} {
+	for _, v := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT", "APPDATA", "XDG_CONFIG_HOME"} {
 		t.Setenv(v, "")
 	}
 }
@@ -2330,4 +2330,13 @@ func TestResolveInstalledReleaseCountsPluginRecords(t *testing.T) {
 	rel, err = ResolveInstalledRelease(ctx, ScopeGlobal)
 	require.NoError(t, err)
 	assert.Equal(t, "v0.5.0", rel.Ref)
+}
+
+// A recorded release that is not a full semver, such as "v1.2", still counts
+// for the downgrade check: its display form does not decide how it is parsed.
+func TestInstalledSkillsReleaseParsesShortRecordedRelease(t *testing.T) {
+	state := &InstallState{Release: "v1.2", Skills: map[string]string{"alpha": "1"}}
+	ref, allowFallback := installedSkillsRelease(state)
+	assert.Equal(t, "v1.2.0", ref)
+	assert.True(t, allowFallback)
 }
