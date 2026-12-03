@@ -190,11 +190,13 @@ func TestBatchStaysUnderTheSizeCap(t *testing.T) {
 	require.True(t, ok)
 	batch, carried := s.collect(t.Context(), first)
 
-	size := batchRequestOverhead
+	request := bundledeployments.BatchUpdateOperationsRequest{}
 	for _, e := range batch {
-		size += len(e.body) + 1
+		request.Requests = append(request.Requests, e.request)
 	}
-	assert.LessOrEqual(t, size, maxBatchBytes)
+	body, err := json.Marshal(request)
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(body), maxBatchBytes)
 	assert.Less(t, len(batch), maxBatchOperations)
 	assert.NotNil(t, carried, "the update past the cap starts the next batch")
 }

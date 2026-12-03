@@ -4,17 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/log"
-	databricksclient "github.com/databricks/databricks-sdk-go/client"
-	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -100,9 +96,6 @@ type OperationBuffer struct {
 	// from a single goroutine. The service requires them today, so the client cannot
 	// simply stop sending them.
 	sequenceIDs map[string]int64
-
-	// apiClient sends the batches. Built by run on its first write, and only run uses it.
-	apiClient *databricksclient.DatabricksClient
 
 	// mu guards the fields below.
 	mu sync.Mutex
@@ -229,24 +222,12 @@ type queuedWrite struct {
 	entry *bufferedUpdate
 }
 
-// batchEntry is a queued write with its request entry, encoded once so its size is known.
+// batchEntry is a queued write with its request entry, built once at the sequence id its
+// resource is at. size is the entry's encoded length, which the batch size cap counts.
 type batchEntry struct {
 	queuedWrite
-	body json.RawMessage
-}
-
-// The BatchUpdateOperations wire shapes. Each entry names its operation in the body.
-type batchUpdateOperationsRequest struct {
-	Requests []json.RawMessage `json:"requests"`
-}
-
-type operationUpdateRequest struct {
-	Operation  bundledeployments.Operation `json:"operation"`
-	UpdateMask fieldmask.FieldMask         `json:"update_mask"`
-}
-
-type batchUpdateOperationsResponse struct {
-	Operations []bundledeployments.Operation `json:"operations"`
+	request bundledeployments.UpdateOperationRequest
+	size    int
 }
 
 // batchRequestOverhead is the size of a request with no entries.
@@ -326,16 +307,16 @@ func (b *OperationBuffer) collect(ctx context.Context, first queuedWrite) ([]bat
 		if slices.ContainsFunc(batch, func(e batchEntry) bool { return e.key == w.key }) {
 			return batch, &w
 		}
-		body, err := b.encode(w)
+		e, err := b.entry(w)
 		switch {
 		case err != nil:
-			b.finish([]batchEntry{{queuedWrite: w}}, err)
+			b.finish([]batchEntry{e}, err)
 			b.setErr(fmt.Errorf("recording operation for %s: %w", w.key, err))
-		case len(batch) > 0 && size+len(body)+1 > maxBatchBytes:
+		case len(batch) > 0 && size+e.size+1 > maxBatchBytes:
 			return batch, &w
 		default:
-			batch = append(batch, batchEntry{queuedWrite: w, body: body})
-			size += len(body) + 1
+			batch = append(batch, e)
+			size += e.size + 1
 		}
 		if len(batch) == maxBatchOperations {
 			return batch, nil
@@ -347,12 +328,16 @@ func (b *OperationBuffer) collect(ctx context.Context, first queuedWrite) ([]bat
 	}
 }
 
-// encode builds w's request entry, at the sequence id its resource is at.
-func (b *OperationBuffer) encode(w queuedWrite) (json.RawMessage, error) {
-	return json.Marshal(operationUpdateRequest{
-		Operation:  w.entry.update.operation(OperationName(b.deploymentID, b.versionNum, w.key), b.sequenceIDs[w.key]),
+// entry builds w's request entry, at the sequence id its resource is at, and measures it.
+func (b *OperationBuffer) entry(w queuedWrite) (batchEntry, error) {
+	name := OperationName(b.deploymentID, b.versionNum, w.key)
+	request := bundledeployments.UpdateOperationRequest{
+		Name:       name,
+		Operation:  w.entry.update.operation(name, b.sequenceIDs[w.key]),
 		UpdateMask: w.entry.update.Fields.Mask(),
-	})
+	}
+	body, err := json.Marshal(request)
+	return batchEntry{queuedWrite: w, request: request, size: len(body)}, err
 }
 
 // write sends one batch and returns the first update that could not be recorded. The service
@@ -389,12 +374,7 @@ func (b *OperationBuffer) writeEach(ctx context.Context, batch []batchEntry) err
 	w := cmdctx.WorkspaceClient(ctx)
 	var firstErr error
 	for _, e := range batch {
-		name := OperationName(b.deploymentID, b.versionNum, e.key)
-		result, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
-			Name:       name,
-			Operation:  e.entry.update.operation(name, b.sequenceIDs[e.key]),
-			UpdateMask: e.entry.update.Fields.Mask(),
-		})
+		result, err := w.BundleDeployments.UpdateOperation(ctx, e.request)
 		b.finish([]batchEntry{e}, err)
 		if err != nil {
 			if firstErr == nil {
@@ -407,26 +387,16 @@ func (b *OperationBuffer) writeEach(ctx context.Context, batch []batchEntry) err
 	return firstErr
 }
 
-// send posts batch through a raw client, since the SDK leaves BatchUpdateOperations out while
-// the service stages the method DEVELOPMENT.
-//
-// TODO: switch to the SDK's generated method once the SDK has it.
-func (b *OperationBuffer) send(ctx context.Context, batch []batchEntry) (batchUpdateOperationsResponse, error) {
-	var result batchUpdateOperationsResponse
-	if b.apiClient == nil {
-		client, err := databricksclient.New(cmdctx.WorkspaceClient(ctx).Config)
-		if err != nil {
-			return result, err
-		}
-		b.apiClient = client
+// send posts batch as one BatchUpdateOperations request.
+func (b *OperationBuffer) send(ctx context.Context, batch []batchEntry) (*bundledeployments.BatchUpdateOperationsResponse, error) {
+	request := bundledeployments.BatchUpdateOperationsRequest{
+		Parent:   VersionName(b.deploymentID, b.versionNum),
+		Requests: make([]bundledeployments.UpdateOperationRequest, len(batch)),
 	}
-	request := batchUpdateOperationsRequest{Requests: make([]json.RawMessage, len(batch))}
 	for i, e := range batch {
-		request.Requests[i] = e.body
+		request.Requests[i] = e.request
 	}
-	path := "/api/2.0/bundle/" + VersionName(b.deploymentID, b.versionNum) + "/operations:batchUpdate"
-	err := b.apiClient.Do(ctx, http.MethodPost, path, auth.WorkspaceIDHeaders(b.apiClient.Config), nil, request, &result)
-	return result, err
+	return cmdctx.WorkspaceClient(ctx).BundleDeployments.BatchUpdateOperations(ctx, request)
 }
 
 // finish records the outcome of the batch's upload for each update in it.
