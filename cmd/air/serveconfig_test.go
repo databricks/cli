@@ -50,9 +50,21 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		pkg  versionPackage
 		want servedEntity
 	}{
-		{"a command", commandPackage, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}}},
-		{"a dedicated checkpoint", dedicatedPackage, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}}},
-		{"any other version", otherPackage, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}}},
+		{
+			name: "a command",
+			pkg:  commandPackage,
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}},
+		},
+		{
+			name: "a dedicated checkpoint",
+			pkg:  dedicatedPackage,
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}},
+		},
+		{
+			name: "any other version",
+			pkg:  otherPackage,
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -88,13 +100,48 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 		pkg  versionPackage
 		want servedEntity
 	}{
-		{"only a mode", minimalServeConfig + "compute: {mode: Throughput_Optimized}\n", dedicatedPackage, servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_THROUGHPUT", ProvisionedModelUnits: 600}}},
-		{"only min_units", minimalServeConfig + "compute: {model_units: {min_units: 50}}\n", dedicatedPackage, servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 50}}},
-		{"only max_units", minimalServeConfig + "compute: {model_units: {max_units: 100}}\n", dedicatedPackage, servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 100}}},
-		{"only an accelerator", minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100}}\n", commandPackage, servedEntity{Serving: servingCompute{WorkloadType: "GPU_XLARGE", MinConcurrency: 4, MaxConcurrency: 4}}},
-		{"only min_replicas", minimalServeConfig + "compute: {gpu: {min_replicas: 2}}\n", commandPackage, servedEntity{Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 8, MaxConcurrency: 8}}},
-		{"scale to zero", minimalServeConfig + "compute: {gpu: {min_replicas: 0}}\n", otherPackage, servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 0, MaxConcurrency: 4, ScaleToZero: true}}},
-		{"only max_replicas", minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n", otherPackage, servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 20}}},
+		{
+			name: "only a mode",
+			text: minimalServeConfig + "compute: {mode: Throughput_Optimized}\n",
+			pkg:  dedicatedPackage,
+			want: servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_THROUGHPUT", ProvisionedModelUnits: 600}},
+		},
+		{
+			name: "only min_units",
+			text: minimalServeConfig + "compute: {model_units: {min_units: 50}}\n",
+			pkg:  dedicatedPackage,
+			want: servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 50}},
+		},
+		{
+			name: "only max_units",
+			text: minimalServeConfig + "compute: {model_units: {max_units: 100}}\n",
+			pkg:  dedicatedPackage,
+			want: servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 100}},
+		},
+		{
+			name: "only an accelerator",
+			text: minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_XLARGE", MinConcurrency: 4, MaxConcurrency: 4}},
+		},
+		{
+			name: "only min_replicas",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 2}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 8, MaxConcurrency: 8}},
+		},
+		{
+			name: "scale to zero",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 0}}\n",
+			pkg:  otherPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 0, MaxConcurrency: 4, ScaleToZero: true}},
+		},
+		{
+			name: "only max_replicas",
+			text: minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
+			pkg:  otherPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 20}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,12 +180,42 @@ func TestServeConfigRefusesComputeOfTheOtherKind(t *testing.T) {
 		pkg     versionPackage
 		wantErr string
 	}{
-		{"replicas for a dedicated checkpoint", gpuServeConfig, dedicatedPackage, "compute.gpu can't be set: version 3 of main.models.qwen is a checkpoint registered without engine, which is served with dedicated inference; set compute.model_units, or leave compute out"},
-		{"model units for a command", dedicatedServeConfig, commandPackage, "compute.model_units can't be set: it's for a checkpoint registered without engine, and version 3 of main.models.qwen isn't one; set compute.gpu, or leave compute out"},
-		{"model units for another version", dedicatedServeConfig, otherPackage, "compute.model_units can't be set"},
-		{"a mode for a command", minimalServeConfig + "compute: {mode: throughput_optimized}\n", commandPackage, "compute.mode can't be set: version 3 of main.models.qwen is served on replicas, which have no mode yet; leave it out"},
-		{"a mode for another version", minimalServeConfig + "compute: {mode: latency_sensitive}\n", otherPackage, "compute.mode can't be set"},
-		{"CPU for a command", minimalServeConfig + "compute: {gpu: {accelerator_type: CPU}}\n", commandPackage, "compute.gpu.accelerator_type can't be CPU: version 3 of main.models.qwen is served by its command, whose environment is registered for a GPU"},
+		{
+			name:    "replicas for a dedicated checkpoint",
+			text:    gpuServeConfig,
+			pkg:     dedicatedPackage,
+			wantErr: "compute.gpu can't be set: version 3 of main.models.qwen is a checkpoint registered without engine, which is served with dedicated inference; set compute.model_units, or leave compute out",
+		},
+		{
+			name:    "model units for a command",
+			text:    dedicatedServeConfig,
+			pkg:     commandPackage,
+			wantErr: "compute.model_units can't be set: it's for a checkpoint registered without engine, and version 3 of main.models.qwen isn't one; set compute.gpu, or leave compute out",
+		},
+		{
+			name:    "model units for another version",
+			text:    dedicatedServeConfig,
+			pkg:     otherPackage,
+			wantErr: "compute.model_units can't be set",
+		},
+		{
+			name:    "a mode for a command",
+			text:    minimalServeConfig + "compute: {mode: throughput_optimized}\n",
+			pkg:     commandPackage,
+			wantErr: "compute.mode can't be set: version 3 of main.models.qwen is served on replicas, which have no mode yet; leave it out",
+		},
+		{
+			name:    "a mode for another version",
+			text:    minimalServeConfig + "compute: {mode: latency_sensitive}\n",
+			pkg:     otherPackage,
+			wantErr: "compute.mode can't be set",
+		},
+		{
+			name:    "CPU for a command",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: CPU}}\n",
+			pkg:     commandPackage,
+			wantErr: "compute.gpu.accelerator_type can't be CPU: version 3 of main.models.qwen is served by its command, whose environment is registered for a GPU",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -156,31 +233,131 @@ func TestServeConfigValidation(t *testing.T) {
 		text    string
 		wantErr string
 	}{
-		{"no model name", "endpoint_name: qwen-chat\n", `uc_model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got ""`},
-		{"bad model name", "uc_model: qwen\nendpoint_name: qwen-chat\n", "uc_model must be a Unity Catalog model name"},
-		{"no endpoint", "uc_model: main.models.qwen\n", `endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got ""`},
-		{"endpoint with a path", "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n", "endpoint_name must be a serving endpoint name"},
-		{"a version that isn't a number", minimalServeConfig + "model_version: v3\n", `model_version must be a model version number such as 3, got "v3"`},
-		{"version zero", minimalServeConfig + "model_version: 0\n", "model_version must be a model version number"},
-		{"an unknown mode", minimalServeConfig + "compute: {mode: realtime}\n", `compute.mode must be one of latency_sensitive, throughput_optimized, got "realtime"`},
-		{"both kinds of compute", minimalServeConfig + "compute: {gpu: {min_replicas: 1}, model_units: {min_units: 1}}\n", "compute can set gpu or model_units, not both"},
-		{"a mode with replicas", minimalServeConfig + "compute: {mode: latency_sensitive, gpu: {min_replicas: 1}}\n", "compute.mode can't be set with compute.gpu: it selects the profile of dedicated inference, and replicas have no mode yet"},
-		{"a minimum whose concurrency overflows", minimalServeConfig + "compute: {gpu: {min_replicas: 4611686018427387904}}\n", "compute.gpu.min_replicas must be at most 536870911, got 4611686018427387904"},
-		{"an unknown accelerator", minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_2xA10}}\n", `compute.gpu.accelerator_type must be one of GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, CPU, got "GPU_2xA10"`},
-		{"a lowercase accelerator", minimalServeConfig + "compute: {gpu: {accelerator_type: gpu_1xa10}}\n", "compute.gpu.accelerator_type must be one of"},
-		{"a negative minimum", minimalServeConfig + "compute: {gpu: {min_replicas: -1}}\n", "compute.gpu.min_replicas must be 0 or more, got -1"},
-		{"a zero maximum", minimalServeConfig + "compute: {gpu: {min_replicas: 0, max_replicas: 0}}\n", "compute.gpu.max_replicas must be at least 1, got 0"},
-		{"a minimum above the maximum", minimalServeConfig + "compute: {gpu: {min_replicas: 3, max_replicas: 2}}\n", "compute.gpu.min_replicas must be at most max_replicas, got 3 and 2"},
-		{"a maximum whose concurrency overflows", minimalServeConfig + "compute: {gpu: {max_replicas: 4611686018427387904}}\n", "compute.gpu.max_replicas must be at most 536870911, got 4611686018427387904"},
-		{"a range on an H100", minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, min_replicas: 1, max_replicas: 2}}\n", "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2"},
-		{"scale to zero on an H100", minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_8xH100, min_replicas: 0}}\n", "compute.gpu.min_replicas must equal max_replicas on GPU_8xH100"},
-		{"half a replica", minimalServeConfig + "compute: {gpu: {min_replicas: 0.5}}\n", `"0.5" is not a whole number`},
-		{"a unit range", minimalServeConfig + "compute: {model_units: {min_units: 600, max_units: 900}}\n", "compute.model_units.min_units must equal max_units, because dedicated endpoints don't scale yet; got 600 and 900"},
-		{"zero units", minimalServeConfig + "compute: {model_units: {min_units: 0}}\n", "compute.model_units must be above 0, got 0"},
-		{"a reservation term", minimalServeConfig + "compute: {model_units: {reservation_term: ONE_MONTH}}\n", "compute.model_units.reservation_term isn't supported yet"},
-		{"fractional units", minimalServeConfig + "compute: {model_units: {min_units: 600.7}}\n", `"600.7" is not a whole number`},
-		{"a register field", minimalServeConfig + "model_source: /Volumes/a/b/c/w\n", `line 3: unknown field "model_source"; run "databricks air serve -h config" for the list of fields`},
-		{"environment variables", minimalServeConfig + "env_variables: {LOG_LEVEL: info}\n", `line 3: unknown field "env_variables"; run "databricks air serve -h config" for the list of fields`},
+		{
+			name:    "no model name",
+			text:    "endpoint_name: qwen-chat\n",
+			wantErr: `uc_model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got ""`,
+		},
+		{
+			name:    "bad model name",
+			text:    "uc_model: qwen\nendpoint_name: qwen-chat\n",
+			wantErr: "uc_model must be a Unity Catalog model name",
+		},
+		{
+			name:    "no endpoint",
+			text:    "uc_model: main.models.qwen\n",
+			wantErr: `endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got ""`,
+		},
+		{
+			name:    "endpoint with a path",
+			text:    "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n",
+			wantErr: "endpoint_name must be a serving endpoint name",
+		},
+		{
+			name:    "a version that isn't a number",
+			text:    minimalServeConfig + "model_version: v3\n",
+			wantErr: `model_version must be a model version number such as 3, got "v3"`,
+		},
+		{
+			name:    "version zero",
+			text:    minimalServeConfig + "model_version: 0\n",
+			wantErr: "model_version must be a model version number",
+		},
+		{
+			name:    "an unknown mode",
+			text:    minimalServeConfig + "compute: {mode: realtime}\n",
+			wantErr: `compute.mode must be one of latency_sensitive, throughput_optimized, got "realtime"`,
+		},
+		{
+			name:    "both kinds of compute",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 1}, model_units: {min_units: 1}}\n",
+			wantErr: "compute can set gpu or model_units, not both",
+		},
+		{
+			name:    "a mode with replicas",
+			text:    minimalServeConfig + "compute: {mode: latency_sensitive, gpu: {min_replicas: 1}}\n",
+			wantErr: "compute.mode can't be set with compute.gpu: it selects the profile of dedicated inference, and replicas have no mode yet",
+		},
+		{
+			name:    "a minimum whose concurrency overflows",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 4611686018427387904}}\n",
+			wantErr: "compute.gpu.min_replicas must be at most 536870911, got 4611686018427387904",
+		},
+		{
+			name:    "an unknown accelerator",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_2xA10}}\n",
+			wantErr: `compute.gpu.accelerator_type must be one of GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, CPU, got "GPU_2xA10"`,
+		},
+		{
+			name:    "a lowercase accelerator",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: gpu_1xa10}}\n",
+			wantErr: "compute.gpu.accelerator_type must be one of",
+		},
+		{
+			name:    "a negative minimum",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: -1}}\n",
+			wantErr: "compute.gpu.min_replicas must be 0 or more, got -1",
+		},
+		{
+			name:    "a zero maximum",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 0, max_replicas: 0}}\n",
+			wantErr: "compute.gpu.max_replicas must be at least 1, got 0",
+		},
+		{
+			name:    "a minimum above the maximum",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 3, max_replicas: 2}}\n",
+			wantErr: "compute.gpu.min_replicas must be at most max_replicas, got 3 and 2",
+		},
+		{
+			name:    "a maximum whose concurrency overflows",
+			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 4611686018427387904}}\n",
+			wantErr: "compute.gpu.max_replicas must be at most 536870911, got 4611686018427387904",
+		},
+		{
+			name:    "a range on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, min_replicas: 1, max_replicas: 2}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2",
+		},
+		{
+			name:    "scale to zero on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_8xH100, min_replicas: 0}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_8xH100",
+		},
+		{
+			name:    "half a replica",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 0.5}}\n",
+			wantErr: `"0.5" is not a whole number`,
+		},
+		{
+			name:    "a unit range",
+			text:    minimalServeConfig + "compute: {model_units: {min_units: 600, max_units: 900}}\n",
+			wantErr: "compute.model_units.min_units must equal max_units, because dedicated endpoints don't scale yet; got 600 and 900",
+		},
+		{
+			name:    "zero units",
+			text:    minimalServeConfig + "compute: {model_units: {min_units: 0}}\n",
+			wantErr: "compute.model_units must be above 0, got 0",
+		},
+		{
+			name:    "a reservation term",
+			text:    minimalServeConfig + "compute: {model_units: {reservation_term: ONE_MONTH}}\n",
+			wantErr: "compute.model_units.reservation_term isn't supported yet",
+		},
+		{
+			name:    "fractional units",
+			text:    minimalServeConfig + "compute: {model_units: {min_units: 600.7}}\n",
+			wantErr: `"600.7" is not a whole number`,
+		},
+		{
+			name:    "a register field",
+			text:    minimalServeConfig + "model_source: /Volumes/a/b/c/w\n",
+			wantErr: `line 3: unknown field "model_source"; run "databricks air serve -h config" for the list of fields`,
+		},
+		{
+			name:    "environment variables",
+			text:    minimalServeConfig + "env_variables: {LOG_LEVEL: info}\n",
+			wantErr: `line 3: unknown field "env_variables"; run "databricks air serve -h config" for the list of fields`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,11 +397,31 @@ func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
 		opts    serveOptions
 		wantErr string
 	}{
-		{"an empty version", serveOptions{ucModel: "a.b.c", endpoint: "ep", flagsSet: map[string]bool{modelVersionFlag: true}}, "--model-version cannot be empty"},
-		{"an empty endpoint over a file", serveOptions{file: "unused.yaml", flagsSet: map[string]bool{endpointNameFlag: true}}, "--endpoint-name cannot be empty"},
-		{"a bad version", serveOptions{ucModel: "a.b.c", endpoint: "ep", modelVersion: "latest"}, `--model-version must be a model version number such as 3, got "latest"`},
-		{"a bad model", serveOptions{ucModel: "qwen", endpoint: "ep"}, `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`},
-		{"a bad endpoint", serveOptions{ucModel: "a.b.c", endpoint: "a/b"}, `--endpoint-name must be a serving endpoint name of letters, digits, '-' and '_', got "a/b"`},
+		{
+			name:    "an empty version",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "ep", flagsSet: map[string]bool{modelVersionFlag: true}},
+			wantErr: "--model-version cannot be empty",
+		},
+		{
+			name:    "an empty endpoint over a file",
+			opts:    serveOptions{file: "unused.yaml", flagsSet: map[string]bool{endpointNameFlag: true}},
+			wantErr: "--endpoint-name cannot be empty",
+		},
+		{
+			name:    "a bad version",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "ep", modelVersion: "latest"},
+			wantErr: `--model-version must be a model version number such as 3, got "latest"`,
+		},
+		{
+			name:    "a bad model",
+			opts:    serveOptions{ucModel: "qwen", endpoint: "ep"},
+			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
+		},
+		{
+			name:    "a bad endpoint",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "a/b"},
+			wantErr: `--endpoint-name must be a serving endpoint name of letters, digits, '-' and '_', got "a/b"`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

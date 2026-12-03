@@ -12,8 +12,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -36,9 +39,15 @@ type fakeServing struct {
 	mlmodel   string
 	// versions is the version listing, modelVersionsJSON unless a test sets one.
 	versions string
-	mu       sync.Mutex
-	listings int
+	// versionStatus is the status a version's lookup reports, READY unless set;
+	// versionMissing makes the version not exist.
+	versionStatus map[string]string
+	mu            sync.Mutex
+	listings      int
 }
+
+// versionMissing is a versionStatus for a version that doesn't exist.
+const versionMissing = "missing"
 
 func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
@@ -51,6 +60,18 @@ func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			versions = modelVersionsJSON
 		}
 		_, _ = w.Write([]byte(versions))
+	case strings.Contains(r.URL.Path, "/unity-catalog/models/main.models.qwen/versions/"):
+		version := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		status := f.versionStatus[version]
+		switch status {
+		case versionMissing:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Model version does not exist."}`))
+			return
+		case "":
+			status = "READY"
+		}
+		_, _ = fmt.Fprintf(w, `{"version": %s, "status": %q}`, version, status)
 	case strings.HasPrefix(r.URL.Path, "/api/2.0/fs/files/Models/main/models/qwen/") && strings.HasSuffix(r.URL.Path, "/MLmodel") && f.mlmodel != "":
 		_, _ = w.Write([]byte(f.mlmodel))
 	case strings.HasPrefix(r.URL.Path, "/api/2.0/fs/files/"):
@@ -123,6 +144,81 @@ func TestServeText(t *testing.T) {
 	assert.Contains(t, out, "Serving version 4, the newest READY version of main.models.qwen.")
 	assert.Contains(t, out, "Serving version 4 of main.models.qwen on endpoint qwen-chat")
 	assert.Contains(t, out, "Endpoint qwen-chat serves version 4 of main.models.qwen.\nQuery it at: "+srv.URL+"/serving-endpoints/qwen-chat/invocations\n")
+	// Creating an endpoint replaces nothing.
+	assert.NotContains(t, out, "Warning: updating endpoint")
+}
+
+func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
+	existing := endpointServing(testEntity("2"), readyState)
+	existing.Config.ServedEntities[0].EnvironmentVars = map[string]string{"MODE": "fast", "HF_TOKEN": "{{secrets/serving/hf}}"}
+	endpoints := newFakeEndpoints(t, existing)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true"))
+	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, and its environment variables HF_TOKEN, MODE are removed.")
+	// Values can reference secrets.
+	assert.NotContains(t, buf.String(), "secrets/serving/hf")
+	assert.Equal(t, []string{"update"}, endpoints.writes)
+}
+
+func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
+	endpoints := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	cmd := withOutput(newServeCommand(), flags.OutputJSON)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "serve.yaml", minimalServeConfig)))
+	require.NoError(t, cmd.Flags().Set("watch", "true"))
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
+	cmd.SetOut(&stdout)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Warning: updating endpoint qwen-chat replaces its configuration")
+	assert.NotContains(t, stdout.String(), "Warning")
+	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
+}
+
+func TestServeRefusesAGivenVersionThatIsNotReady(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  string
+		wantErr string
+	}{
+		{
+			name:    "still registering",
+			status:  "PENDING_REGISTRATION",
+			wantErr: "version 5 of main.models.qwen is PENDING_REGISTRATION, not READY, so it can't be served; register one with databricks air models register, or leave out model_version",
+		},
+		{
+			name:    "failed registration",
+			status:  "FAILED_REGISTRATION",
+			wantErr: "version 5 of main.models.qwen is FAILED_REGISTRATION, not READY",
+		},
+		{
+			name:    "missing",
+			status:  versionMissing,
+			wantErr: "version 5 of main.models.qwen doesn't exist; register one with databricks air models register",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			endpoints := newFakeEndpoints(t, nil)
+			srv, fake := serveServer(t, endpoints, commandMLmodel)
+			fake.versionStatus = map[string]string{"5": tt.status}
+
+			var buf bytes.Buffer
+			err := runModelCmd(t, newServeCommand(), flags.OutputJSON, &buf, srv.URL,
+				"uc-model", "main.models.qwen", "endpoint-name", "qwen-chat", "model-version", "5")
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+			assert.Empty(t, endpoints.writes)
+		})
+	}
 }
 
 func TestServeWithoutWatchReturnsWhileTheEndpointUpdates(t *testing.T) {
@@ -298,6 +394,10 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.Contains(t, buf.String(), `Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.`)
 
 	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", gpuServeConfig, "dry-run", "true"))
+	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the file. Serving checks that the version can run on it.")
+
+	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
 	got := serveJSON(t, &buf)
 	assert.Equal(t, "DRY_RUN_OK", got.Status)
@@ -316,11 +416,19 @@ func TestServeResumeCommand(t *testing.T) {
 	opts := serveOptions{file: "my serve.yaml", overrides: []string{"compute.gpu.max_replicas=4"}, endpoint: "other"}
 	assert.Equal(t,
 		"databricks air serve -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'compute.gpu.max_replicas=4' --endpoint-name other --model-version 4 --watch -p dev",
-		serveResumeCommand("dev", opts, "4"))
+		serveResumeCommand("dev", opts, "4", false))
 
 	assert.Equal(t,
 		"databricks air serve --uc-model a.b.c --endpoint-name ep --model-version 2 --watch",
-		serveResumeCommand("", serveOptions{ucModel: "a.b.c", endpoint: "ep"}, "2"))
+		serveResumeCommand("", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: defaultServeTimeout}, "2", false))
+
+	assert.Equal(t,
+		"databricks air serve --uc-model a.b.c --endpoint-name ep --model-version 2 --watch --timeout 3h0m0s -o json -p dev",
+		serveResumeCommand("dev", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: 3 * time.Hour}, "2", true))
+}
+
+func TestServeHelpSaysAnUpdateReplacesTheConfiguration(t *testing.T) {
+	assert.Contains(t, newServeCommand().Long, "Updating an existing endpoint replaces its configuration instead of merging\ninto it")
 }
 
 func TestServeHelpDocumentsAField(t *testing.T) {
@@ -346,10 +454,21 @@ func TestEndpointQueryURL(t *testing.T) {
 		task string
 		want string
 	}{
-		{"llm/v1/chat", "https://h/serving-endpoints/ep/invocations"},
-		{taskAudioTranscriptions, "https://h/serving-endpoints/ep/audio/transcriptions"},
-		{taskAudioTranslations, "https://h/serving-endpoints/ep/audio/translations"},
-		{"", "https://h/serving-endpoints/ep/invocations"},
+		{
+			task: "llm/v1/chat",
+			want: "https://h/serving-endpoints/ep/invocations",
+		},
+		{
+			task: taskAudioTranscriptions,
+			want: "https://h/serving-endpoints/ep/audio/transcriptions",
+		},
+		{
+			task: taskAudioTranslations,
+			want: "https://h/serving-endpoints/ep/audio/translations",
+		},
+		{
+			want: "https://h/serving-endpoints/ep/invocations",
+		},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, endpointQueryURL("https://h/", "ep", tt.task))
