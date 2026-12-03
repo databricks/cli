@@ -1,0 +1,81 @@
+
+>>> [CLI] account metastores get metastore-1
+{
+  "metastore_info": {
+    "metastore_id": "metastore-1",
+    "name": "metastore"
+  }
+}
+
+>>> [CLI] account metastores create --json {"metastore_info": {"name": "metastore"}}
+{
+  "metastore_info": {
+    "metastore_id": "metastore-1",
+    "name": "metastore"
+  }
+}
+
+>>> [CLI] account metastores get metastore-1
+{
+  "metastore_info": {
+    "metastore_id": "metastore-1",
+    "name": "metastore"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/account_metastores_get cmd-exec-id/[UUID][0] interactive/none auth/pat"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1"
+}
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "Content-Type": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/account_metastores_create cmd-exec-id/[UUID][1] interactive/none auth/pat"
+    ]
+  },
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/metastores",
+  "body": {
+    "metastore_info": {
+      "name": "metastore"
+    }
+  }
+}
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "Authorization": [
+      "Bearer [DATABRICKS_TOKEN]"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/account_metastores_get cmd-exec-id/[UUID][2] interactive/none auth/pat"
+    ]
+  },
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1"
+}

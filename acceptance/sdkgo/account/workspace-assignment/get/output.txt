@@ -1,0 +1,21 @@
+
+>>> [CLI] account workspace-assignment get 1234
+{
+  "permissions": [
+    {
+      "description": "Workspace admin",
+      "permission_level": "ADMIN"
+    },
+    {
+      "permission_level": "USER"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/permissionassignments/permissions"
+}

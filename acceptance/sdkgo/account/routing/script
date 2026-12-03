@@ -1,0 +1,6 @@
+trace $CLI account metastores get metastore-1
+trace $CLI account metastores create --json '{"metastore_info": {"name": "metastore"}}'
+DATABRICKS_WORKSPACE_ID=1234 trace $CLI account metastores get metastore-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

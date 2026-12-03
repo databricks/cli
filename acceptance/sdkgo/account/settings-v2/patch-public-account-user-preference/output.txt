@@ -1,0 +1,25 @@
+
+>>> [CLI] account settings-v2 patch-public-account-user-preference user-1 pref-1 --json {"boolean_val": {"value": true}}
+{
+  "boolean_val": {
+    "value": true
+  },
+  "effective_boolean_val": {
+    "value": true
+  },
+  "name": "pref-1",
+  "user_id": "user-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PATCH",
+  "path": "/api/2.1/accounts/abc-123/users/user-1/settings/pref-1",
+  "body": {
+    "boolean_val": {
+      "value": true
+    }
+  }
+}
