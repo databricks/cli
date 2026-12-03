@@ -1,4 +1,4 @@
-package flags
+package sdkgo
 
 import (
 	"encoding/json"
@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/databricks/cli/libs/climod"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	clusterpoliciesv2 "github.com/databricks/sdk-go/clusterpolicies/v2"
@@ -21,41 +21,41 @@ const climodPath = "../../.codegen/climod/.codegen/cli.json"
 type requestPair struct {
 	schema  string
 	classic func() any
-	sdkGo   func() SDKGoMessage
+	sdkGo   func() Message
 }
 
 var (
 	createPolicy = requestPair{
 		schema:  "clusterpolicies/v2.CreatePolicyRequest",
 		classic: func() any { return &compute.CreatePolicy{} },
-		sdkGo:   func() SDKGoMessage { return &clusterpoliciesv2.CreatePolicyRequest{} },
+		sdkGo:   func() Message { return &clusterpoliciesv2.CreatePolicyRequest{} },
 	}
 	endpoint = requestPair{
 		schema:  "postgres/v1.Endpoint",
 		classic: func() any { return &postgres.Endpoint{} },
-		sdkGo:   func() SDKGoMessage { return &postgresv1.Endpoint{} },
+		sdkGo:   func() Message { return &postgresv1.Endpoint{} },
 	}
 	branch = requestPair{
 		schema:  "postgres/v1.Branch",
 		classic: func() any { return &postgres.Branch{} },
-		sdkGo:   func() SDKGoMessage { return &postgresv1.Branch{} },
+		sdkGo:   func() Message { return &postgresv1.Branch{} },
 	}
 	project = requestPair{
 		schema:  "postgres/v1.Project",
 		classic: func() any { return &postgres.Project{} },
-		sdkGo:   func() SDKGoMessage { return &postgresv1.Project{} },
+		sdkGo:   func() Message { return &postgresv1.Project{} },
 	}
 )
 
-func loadClimod(t *testing.T) *climod.Mapping {
+func loadClimod(t *testing.T) *Mapping {
 	data, err := os.ReadFile(climodPath)
 	require.NoError(t, err)
-	var m climod.Mapping
+	var m Mapping
 	require.NoError(t, json.Unmarshal(data, &m))
 	return &m
 }
 
-func TestJsonFlagUnmarshalSDKGoMatchesClassic(t *testing.T) {
+func TestUnmarshalJSONFlagMatchesClassic(t *testing.T) {
 	m := loadClimod(t)
 
 	cases := []struct {
@@ -165,6 +165,20 @@ func TestJsonFlagUnmarshalSDKGoMatchesClassic(t *testing.T) {
 			want:    `{"name": "p"}`,
 			diags:   []string{"expected sequence, found map"},
 		},
+		{
+			name:    "invalid nested scalars",
+			request: endpoint,
+			input:   `{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_WRITE", "disabled": "maybe", "autoscaling_limit_min_cu": null, "autoscaling_limit_max_cu": "fast"}}`,
+			want:    `{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_WRITE"}}`,
+			diags:   []string{"expected bool, found string", "expected a float value, found null", `cannot parse "fast" as a floating point number`},
+		},
+		{
+			name:    "invalid and converted top-level scalars",
+			request: createPolicy,
+			input:   `{"max_clusters_per_user": "many", "name": 7}`,
+			want:    `{"name": "7"}`,
+			diags:   []string{`cannot parse "many" as an integer`},
+		},
 	}
 
 	for _, tc := range cases {
@@ -180,9 +194,9 @@ func TestJsonFlagUnmarshalSDKGoMatchesClassic(t *testing.T) {
 	}
 }
 
-// TestJsonFlagUnmarshalSDKGoKeepsFields checks that, as with Unmarshal, the
+// TestUnmarshalJSONFlagKeepsFields checks that, as with Unmarshal, the
 // fields set before the --json input are kept unless the input sets them.
-func TestJsonFlagUnmarshalSDKGoKeepsFields(t *testing.T) {
+func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 	m := loadClimod(t)
 
 	cases := []struct {
@@ -190,7 +204,7 @@ func TestJsonFlagUnmarshalSDKGoKeepsFields(t *testing.T) {
 		schema  string
 		input   string
 		classic any
-		sdkGo   SDKGoMessage
+		sdkGo   Message
 		want    string
 	}{
 		{
@@ -237,15 +251,15 @@ func TestJsonFlagUnmarshalSDKGoKeepsFields(t *testing.T) {
 // TestMergeMessage covers the merge of the types that the classic and sdk-go
 // requests above don't have.
 func TestMergeMessage(t *testing.T) {
-	m := &climod.Mapping{Schemas: map[string]*climod.Schema{
-		"test/v1.Message": {Fields: map[string]*climod.Field{
-			"value":    {Go: "Value", Type: climod.TypeAny},
-			"struct":   {Go: "Struct", Type: climod.TypeObject},
-			"messages": {Go: "Messages", Type: climod.TypeMap, Items: climod.TypeObject, Ref: "test/v1.Inner"},
+	m := &Mapping{Schemas: map[string]*Schema{
+		"test/v1.Message": {Fields: map[string]*Field{
+			"value":    {Go: "Value", Type: JSONTypeAny},
+			"struct":   {Go: "Struct", Type: JSONTypeObject},
+			"messages": {Go: "Messages", Type: JSONTypeMap, Items: JSONTypeObject, Ref: "test/v1.Inner"},
 		}},
-		"test/v1.Inner": {Fields: map[string]*climod.Field{
-			"a": {Go: "A", Type: climod.TypeString},
-			"b": {Go: "B", Type: climod.TypeString},
+		"test/v1.Inner": {Fields: map[string]*Field{
+			"a": {Go: "A", Type: JSONTypeString},
+			"b": {Go: "B", Type: JSONTypeString},
 		}},
 	}}
 
@@ -294,15 +308,15 @@ func TestMergeMessage(t *testing.T) {
 }
 
 // assertSameDecoding decodes the flag value into classicReq with Unmarshal and
-// into sdkGoReq with UnmarshalSDKGo, and checks that both give the same
+// into sdkGoReq with UnmarshalJSONFlag, and checks that both give the same
 // diagnostics, with the summaries in diags, and the same JSON, equal to want.
-func assertSameDecoding(t *testing.T, m *climod.Mapping, schema, value string, classicReq any, sdkGoReq SDKGoMessage, want string, diags []string) {
-	var classicFlag, sdkGoFlag JsonFlag
+func assertSameDecoding(t *testing.T, m *Mapping, schema, value string, classicReq any, sdkGoReq Message, want string, diags []string) {
+	var classicFlag, sdkGoFlag flags.JsonFlag
 	require.NoError(t, classicFlag.Set(value))
 	require.NoError(t, sdkGoFlag.Set(value))
 
 	classicDiags := classicFlag.Unmarshal(classicReq)
-	sdkGoDiags := sdkGoFlag.UnmarshalSDKGo(sdkGoReq, m, schema)
+	sdkGoDiags := UnmarshalJSONFlag(&sdkGoFlag, sdkGoReq, m, schema)
 
 	assert.Equal(t, classicDiags, sdkGoDiags)
 	var summaries []string
@@ -319,17 +333,17 @@ func assertSameDecoding(t *testing.T, m *climod.Mapping, schema, value string, c
 	assert.JSONEq(t, want, string(sdkGoJSON))
 }
 
-func TestJsonFlagUnmarshalSDKGoUnset(t *testing.T) {
-	var flag JsonFlag
+func TestUnmarshalJSONFlagUnset(t *testing.T) {
+	var flag flags.JsonFlag
 	req := &clusterpoliciesv2.CreatePolicyRequest{}
-	diags := flag.UnmarshalSDKGo(req, loadClimod(t), createPolicy.schema)
+	diags := UnmarshalJSONFlag(&flag, req, loadClimod(t), createPolicy.schema)
 	assert.Empty(t, diags)
 	assert.Equal(t, &clusterpoliciesv2.CreatePolicyRequest{}, req)
 }
 
-func TestJsonFlagUnmarshalSDKGoUnknownSchema(t *testing.T) {
-	var flag JsonFlag
+func TestUnmarshalJSONFlagUnknownSchema(t *testing.T) {
+	var flag flags.JsonFlag
 	require.NoError(t, flag.Set(`{}`))
-	diags := flag.UnmarshalSDKGo(&clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), "clusterpolicies/v2.Missing")
+	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), "clusterpolicies/v2.Missing")
 	assert.EqualError(t, diags.Error(), `climod mapping has no schema "clusterpolicies/v2.Missing"`)
 }
