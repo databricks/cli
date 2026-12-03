@@ -1,0 +1,33 @@
+
+=== Deploy an experiment with two tags and a job that reads the second
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-remote-only/default/files...
+Created experiments.e
+Created jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is initial
+
+=== Drop the first tag from the config and point the owner tag at a new job: experiment tag changes are ignored, so the experiment keeps both tags, and the reader's tags[0] is matched to the remote owner tag by key
+
+>>> [CLI] bundle plan
+create jobs.new_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-remote-only/default/files...
+Created jobs.new_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is initial
+
+=== Plan after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

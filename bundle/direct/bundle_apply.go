@@ -246,6 +246,16 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 		return nil, fmt.Errorf("internal error: %s: missing remote state", targetResourceKey)
 	}
 
+	// A plan made in this process has every resource's configuration, so list elements are matched by
+	// key; a saved plan has none for a skipped resource, which keeps the index.
+	if sv, ok := b.StateCache.Load(targetResourceKey); ok {
+		remotePath, ok := remoteListPath(sv, fieldPath)
+		if !ok {
+			return nil, fmt.Errorf("%s: the key of a list element in %s is still a reference", targetResourceKey, fieldPathS)
+		}
+		fieldPath = remotePath
+	}
+
 	return structaccess.Get(remoteState, fieldPath)
 }
 
