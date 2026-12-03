@@ -81,7 +81,11 @@ func IsLibraryLocal(dep string) bool {
 	return IsLocalPath(dep) && looksLikePath(dep)
 }
 
-var libraryFileExtensions = []string{".whl", ".jar", ".egg", ".txt", ".zip", ".tar.gz", ".tgz"}
+// The library files and the archives pip installs from a local file.
+var libraryFileExtensions = []string{
+	".whl", ".jar", ".egg", ".txt", ".zip",
+	".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
+}
 
 // looksLikePath tells a file from a requirement the way pip does: a name without a
 // path separator is a file only with a library file extension, so a Maven coordinate
@@ -90,6 +94,11 @@ func looksLikePath(dep string) bool {
 	dep = strings.Trim(dep, `"'`)
 	if strings.ContainsAny(dep, `/\`) {
 		return true
+	}
+
+	// Outside a path, a colon only appears in a coordinate such as group:artifact:version.
+	if strings.Contains(dep, ":") {
+		return false
 	}
 
 	name, _ := patchwheel.SplitWheelExtras(dep)

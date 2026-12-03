@@ -122,6 +122,8 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "test.whl[train]", expected: true},
 		{path: "Test.JAR", expected: true},
 		{path: "requirements.txt", expected: true},
+		{path: "package-1.0.tar.bz2", expected: true},
+		{path: "com.example:lib:1.0.jar", expected: false},
 		{path: "local/a:b:1.0.jar", expected: true},
 		{path: "com.databricks:spark-xml_2.12:0.17.0", expected: false},
 		{path: "com.example:my-lib:jar:tests:1.0.0-SNAPSHOT", expected: false},
