@@ -145,7 +145,7 @@ func dryRunSuccessNote(experimentName, file string, withOverrides bool) string {
 }
 
 // runLong is the run help text without the skill pointer. It is used alone when
-// DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set; otherwise runSkillLong is appended.
+// agentSkill is false; otherwise runSkillLong is appended.
 const runLong = `Submit a workload to Databricks serverless GPU compute.
 
 The workload is described by a YAML file (see --file). To look up a YAML
