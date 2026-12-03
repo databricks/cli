@@ -21,8 +21,14 @@ trace musterr $CLI bundle run my_job --restart --params foo=bar
 trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
 trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'
 
-title "--restart with valid arguments cancels the active run and starts a new one"
+title "--restart with --pipeline-params other than full_refresh"
 start_run ACTIVE_RUN_3
+trace musterr $CLI bundle run my_job --restart --pipeline-params foo=bar
+trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'
+
+title "--restart with valid arguments cancels the active run and starts a new one"
+start_run ACTIVE_RUN_4
 trace $CLI bundle run my_job --restart --only task_1 --no-wait
 trace print_requests.py --sort //jobs/runs/cancel //jobs/run-now
 trace $CLI jobs get-run $RUN_ID | jq -r '.state | "\(.life_cycle_state) \(.result_state)"'

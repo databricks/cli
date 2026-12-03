@@ -46,6 +46,37 @@ Error: the job to run does not define job parameters; specifying job parameters 
 >>> [CLI] jobs get-run [ACTIVE_RUN_2]
 TERMINATED CANCELED
 
+=== --restart with --pipeline-params other than full_refresh
+
+>>> musterr [CLI] bundle run my_job --restart --pipeline-params foo=bar
+Error: job run argument --pipeline-params only supports `full_refresh=<bool>`
+
+>>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_1]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_2]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_3]
+  }
+}
+
+>>> [CLI] jobs get-run [ACTIVE_RUN_3]
+TERMINATED CANCELED
+
 === --restart with valid arguments cancels the active run and starts a new one
 
 >>> [CLI] bundle run my_job --restart --only task_1 --no-wait
@@ -84,6 +115,13 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
     "run_id": [ACTIVE_RUN_3]
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel",
+  "body": {
+    "run_id": [ACTIVE_RUN_4]
+  }
+}
 
->>> [CLI] jobs get-run [ACTIVE_RUN_3]
+>>> [CLI] jobs get-run [ACTIVE_RUN_4]
 TERMINATED CANCELED
