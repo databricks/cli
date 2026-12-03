@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
@@ -124,10 +125,6 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
-		// The IDE path opens a window and never runs a remote command.
-		if ide != "" && len(args) > 0 {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("arguments after -- cannot be used with --ide: they are passed to a terminal ssh session"))
-		}
 		// Only the IDE path has prompts for --auto-approve to answer.
 		if autoApprove && ide == "" {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--auto-approve can only be used with --ide"))
@@ -165,10 +162,10 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
 		}
-		// From here a Ctrl-C must not just end the process: the scope and, after submit, the run
-		// have to be cleaned up. The root command installs no handler, and client.Run installs
-		// its own only once Connect starts.
-		ctx, stopInterrupt := notifyInterrupt(ctx)
+		// From here a Ctrl-C, a closed terminal or a kill must not just end the process: the scope
+		// and, after submit, the run have to be cleaned up. The root command installs no handler,
+		// and client.Run installs its own only once Connect starts.
+		ctx, stopInterrupt := notifyInterrupt(ctx, syscall.SIGHUP, syscall.SIGTERM)
 		defer stopInterrupt()
 		// Before submit, so bad options fail before a run starts, and the server finds its key
 		// and binaries as soon as the run does.
