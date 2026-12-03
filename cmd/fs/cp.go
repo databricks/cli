@@ -122,6 +122,14 @@ func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string) er
 }
 
 func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) error {
+	if d, localPath, ok := c.localDownloader(ctx, targetPath); ok {
+		var mode []filer.WriteMode
+		if c.overwrite {
+			mode = append(mode, filer.OverwriteIfExists)
+		}
+		return c.copied(ctx, sourcePath, targetPath, d.DownloadTo(ctx, sourcePath, localPath, mode...))
+	}
+
 	// Get reader for file at source path
 	r, err := c.sourceFiler.Read(ctx, sourcePath)
 	if err != nil {
@@ -147,7 +155,12 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 		writeErr = c.targetFiler.Write(ctx, targetPath, r)
 	}
 	closeProgress()
+	return c.copied(ctx, sourcePath, targetPath, writeErr)
+}
 
+// copied reports the copy of sourcePath to targetPath, which failed with
+// writeErr unless it is nil.
+func (c *copy) copied(ctx context.Context, sourcePath, targetPath string, writeErr error) error {
 	// skip if file already exists
 	if !c.overwrite && writeErr != nil && errors.Is(writeErr, fs.ErrExist) {
 		return c.emitFileSkippedEvent(ctx, sourcePath, targetPath)
@@ -156,6 +169,42 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 		return writeErr
 	}
 	return c.emitFileCopiedEvent(ctx, sourcePath, targetPath)
+}
+
+// localDownloader returns the source filer as a [filer.LocalDownloader], and
+// the local path of targetPath, when a UC Volume file is copied to the local
+// filesystem with the download engine on. Downloading straight to the file
+// lets the engine resume a broken connection and fetch a large file in
+// parallel ranges.
+func (c *copy) localDownloader(ctx context.Context, targetPath string) (filer.LocalDownloader, string, bool) {
+	if !filer.DownloadEngineEnabled(ctx) {
+		return nil, "", false
+	}
+	d, ok := unwrapFiler(c.sourceFiler).(filer.LocalDownloader)
+	if !ok {
+		return nil, "", false
+	}
+	local, ok := unwrapFiler(c.targetFiler).(*filer.LocalClient)
+	if !ok {
+		return nil, "", false
+	}
+	localPath, err := local.LocalPath(targetPath)
+	if err != nil {
+		// Write reports the error.
+		return nil, "", false
+	}
+	return d, localPath, true
+}
+
+// unwrapFiler returns the filer f wraps, such as a retrying filer, or f.
+func unwrapFiler(f filer.Filer) filer.Filer {
+	for {
+		u, ok := f.(interface{ Unwrap() filer.Filer })
+		if !ok {
+			return f
+		}
+		f = u.Unwrap()
+	}
 }
 
 // TODO: emit these events on stderr
