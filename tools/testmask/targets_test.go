@@ -115,7 +115,6 @@ func TestGetTargets(t *testing.T) {
 			files: []string{
 				".agents/rules/testing.md",
 				".claude/settings.json",
-				".cursor/rules/testing.mdc",
 				".github/PULL_REQUEST_TEMPLATE.md",
 				".nextchanges/cli/7483.md",
 				"AGENTS.md",

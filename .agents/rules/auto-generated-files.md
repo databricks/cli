@@ -1,25 +1,5 @@
 ---
 description: Rules for how to deal with auto-generated files
-globs:
-  - ".codegen/cli.json"
-  - ".codegen/sdk-go-coverage.txt"
-  - ".gitattributes"
-  - "acceptance/**/out*"
-  - "acceptance/**/output.txt"
-  - "acceptance/**/output.*.txt"
-  - "acceptance/**/output/**"
-  - "cmd/account/*.go"
-  - "cmd/account/**/*.go"
-  - "cmd/workspace/*.go"
-  - "cmd/workspace/**/*.go"
-  - "internal/genkit/tagging.py"
-  - "internal/mocks/**/*.go"
-  - "bundle/direct/dresources/configs/*.generated.yml"
-  - "bundle/internal/validation/generated/*.go"
-  - "bundle/schema/jsonschema.json"
-  - "python/databricks/bundles/version.py"
-  - "python/databricks/bundles/*/__init__.py"
-  - "python/databricks/bundles/*/_models/*.py"
 paths:
   - ".codegen/cli.json"
   - ".codegen/sdk-go-coverage.txt"
