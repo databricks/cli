@@ -35,3 +35,11 @@ trace $CLI workspace get-status "$BUNDLE_PATH/files" | get_status_fields
 title "The next deploy still uploads the files again"
 trace $CLI bundle deploy
 trace $CLI workspace get-status "$BUNDLE_PATH/files/hello_world.py" | get_status_fields
+
+title "The files directory is created but the mkdirs response fails: the next deploy still uploads the files again"
+trace $CLI workspace delete --recursive "$BUNDLE_PATH/files"
+# --after-handler creates the directory and only replaces the response with a 500.
+env -u MSYS_NO_PATHCONV fault.py --after-handler --body-contains 'default/files"' "POST /api/2.0/workspace/mkdirs" 500 0 1
+trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
+trace $CLI workspace get-status "$BUNDLE_PATH/files/hello_world.py" | get_status_fields

@@ -36,7 +36,8 @@ func repoPathForPath(me *iam.User, remotePath string) string {
 // expected base paths and if it is a directory or repository.
 // If dryRun is set, a missing remote directory is not created.
 // It reports whether the remote path was missing, in which case nothing that
-// was synchronized to it before is there anymore.
+// was synchronized to it before is there anymore. It reports this together with
+// an error that follows the lookup, because the directory may exist by then.
 func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string, me *iam.User, dryRun bool) (bool, error) {
 	var err error
 
@@ -66,7 +67,7 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 			repoPath := repoPathForPath(me, remotePath)
 			_, err = getStatusWithRetry(ctx, wsc, repoPath)
 			if err != nil && apierr.IsMissing(err) {
-				return false, fmt.Errorf("%s does not exist; please create it first", repoPath)
+				return true, fmt.Errorf("%s does not exist; please create it first", repoPath)
 			}
 		}
 
@@ -78,11 +79,11 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 		// The workspace path doesn't exist. Create it and try again.
 		err = wsc.Workspace.MkdirsByPath(ctx, remotePath)
 		if err != nil {
-			return false, fmt.Errorf("unable to create directory at %s: %w", remotePath, err)
+			return true, fmt.Errorf("unable to create directory at %s: %w", remotePath, err)
 		}
 		info, err = getStatusWithRetry(ctx, wsc, remotePath)
 		if err != nil {
-			return false, err
+			return true, err
 		}
 	}
 
@@ -99,5 +100,5 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 		return missing, nil
 	}
 
-	return false, fmt.Errorf("%s points to a %s", remotePath, strings.ToLower(info.ObjectType.String()))
+	return missing, fmt.Errorf("%s points to a %s", remotePath, strings.ToLower(info.ObjectType.String()))
 }
