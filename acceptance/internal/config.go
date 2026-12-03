@@ -84,7 +84,8 @@ type TestConfig struct {
 
 	// Fault mode (-faultcount, see request_fault.go) reruns the test with one request failed.
 	// Set to false for a test that can't pass that way, e.g. one that pins the exact sequence of
-	// requests or injects faults itself with fault.py or kill_after.py.
+	// requests, or drives a released CLI whose retries this repo can't fix. Tests that kill or
+	// fail requests themselves (kill_after.py, fault.py, hook.py) are left out without it.
 	FaultInjection *bool
 
 	// Request keys or patterns ("GET /api/2.0/bundle/enrollments:check", "*" within a path
