@@ -87,7 +87,9 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 		name := pair.Key.MustString()
 		f, ok := s.Fields[name]
 		if !ok {
-			diags = diags.Append(unknownField(s, pair.Key, path))
+			// JSON has no YAML anchors, which convert.Normalize doesn't warn on.
+			_, hasValueFrom := s.Fields["value_from"]
+			diags = diags.Append(convert.UnknownFieldWarning(pair.Key, hasValueFrom, path))
 			continue
 		}
 		nv, fieldDiags := n.field(f, pair.Value, path.Append(dyn.Key(name)))
@@ -99,27 +101,6 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 		out.SetLoc(name, pair.Key.Locations(), nv)
 	}
 	return dyn.NewValue(out, src.Locations()), diags
-}
-
-// unknownField is the warning that convert.Normalize gives for a field that the
-// message doesn't have. JSON has no YAML anchors, which it doesn't warn on.
-func unknownField(s *Schema, key dyn.Value, path dyn.Path) diag.Diagnostic {
-	name := key.MustString()
-	if _, ok := s.Fields["value_from"]; ok && name == "valueFrom" {
-		return diag.Diagnostic{
-			Severity:  diag.Warning,
-			Summary:   "Use 'value_from' instead of 'valueFrom'",
-			Detail:    "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.",
-			Locations: key.Locations(),
-			Paths:     dyn.ToStructPaths(path),
-		}
-	}
-	return diag.Diagnostic{
-		Severity:  diag.Warning,
-		Summary:   "unknown field: " + name,
-		Locations: key.Locations(),
-		Paths:     dyn.ToStructPaths(path),
-	}
 }
 
 // dict normalizes a map, where items and ref give the type of its values.
