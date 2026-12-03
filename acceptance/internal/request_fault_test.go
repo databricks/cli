@@ -100,6 +100,7 @@ func TestDrawFaultsOptOut(t *testing.T) {
 func TestDrawFaultsSkipsSelfFaultedTests(t *testing.T) {
 	s := testserver.New(t)
 	s.Handle("GET", "/api/2.0/ok", func(req testserver.Request) any { return map[string]string{} })
+	s.Handle("POST", "/__testserver/setup", func(req testserver.Request) any { return map[string]string{} })
 	run := &FaultRun{}
 	run.attach(t, s.RequestFaults(""))
 	get(t, s.URL+"/api/2.0/ok")
@@ -107,7 +108,14 @@ func TestDrawFaultsSkipsSelfFaultedTests(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, faults, 1)
 
-	resp, err := http.Post(s.URL+"/__testserver/kill", "application/json", strings.NewReader(`{"pattern": "GET /none", "times": 0}`))
+	// Other /__testserver/ endpoints, such as the genie agent move, are test setup, not faults.
+	resp, err := http.Post(s.URL+"/__testserver/setup", "application/json", strings.NewReader(`{}`))
+	require.NoError(t, err)
+	resp.Body.Close()
+	_, err = DrawFaults(t, TestConfig{}, run, 1)
+	require.NoError(t, err)
+
+	resp, err = http.Post(s.URL+"/__testserver/kill", "application/json", strings.NewReader(`{"pattern": "GET /none", "times": 0}`))
 	require.NoError(t, err)
 	resp.Body.Close()
 	_, err = DrawFaults(t, TestConfig{}, run, 1)
@@ -142,9 +150,14 @@ func TestParseFaultFlags(t *testing.T) {
 	require.NoError(t, setFaultFlags(t, "all", "10", "abc", ""))
 	assert.Equal(t, -1, FaultCount(true))
 
+	require.NoError(t, setFaultFlags(t, "", "", "", "POST /api/2.0/workspace-files/import-file/a b+c/e+f g#i.txt #1 504"))
+	faults, err := DrawFaults(t, TestConfig{}, nil, 0)
+	require.NoError(t, err)
+	assert.Equal(t, []testserver.RequestFault{{Request: "POST /api/2.0/workspace-files/import-file/a b+c/e+f g#i.txt", Occurrence: 1, Kind: "504"}}, faults)
+
 	require.NoError(t, setFaultFlags(t, "", "", "", "GET /api/2.0/x/[NUMID] #2 eof-after"))
 	assert.True(t, FaultMode())
-	faults, err := DrawFaults(t, TestConfig{}, nil, 0)
+	faults, err = DrawFaults(t, TestConfig{}, nil, 0)
 	require.NoError(t, err)
 	assert.Equal(t, []testserver.RequestFault{{Request: "GET /api/2.0/x/[NUMID]", Occurrence: 2, Kind: "eof-after"}}, faults)
 	assert.Equal(t, "GET /api/2.0/x/[NUMID] #2 eof-after", FormatFault(faults[0]))
