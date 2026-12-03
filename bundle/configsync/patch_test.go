@@ -285,7 +285,7 @@ next: value
 		{
 			name:     "blank lines inside quoted and plain scalars",
 			input:    "a: \"one\n\n  two\"\n\nb: 'one\n  \n  two'\n\nc: one\n\n  two\n\nd: \"x\\n\\\n\n  y\"\n",
-			expected: "a: \"one\n\n  two\"\n# __YAMLPATCH_BLANK_LINE__\nb: 'one\n  \n  two'\n# __YAMLPATCH_BLANK_LINE__\nc: one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: \"x\\n\\\n\n  y\"\n",
+			expected: "a: \"one\n\n  two\"\n# __YAMLPATCH_BLANK_LINE__\nb: 'one\n\n  two'\n# __YAMLPATCH_BLANK_LINE__\nc: one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: \"x\\n\\\n\n  y\"\n",
 		},
 		{
 			name:     "quoted scalar in a file go-yaml parses only after the block scalars are normalized",
@@ -409,9 +409,7 @@ resources:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := preserveBlankLines([]byte(tt.input))
-			require.NoError(t, err)
-			assert.Equal(t, tt.expected, string(got))
+			assert.Equal(t, tt.expected, string(preserveBlankLines([]byte(tt.input))))
 		})
 	}
 }
@@ -535,9 +533,7 @@ resources:
         env: dev
         team: data-eng
 `)
-	preserved, err := preserveBlankLines([]byte(input))
-	require.NoError(t, err)
-	assert.Equal(t, input, string(restoreBlankLines(preserved)))
+	assert.Equal(t, input, string(restoreBlankLines(preserveBlankLines([]byte(input)))))
 }
 
 func TestApplyChangeScalarParents(t *testing.T) {

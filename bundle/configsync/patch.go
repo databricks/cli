@@ -35,12 +35,8 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 				return nil, fmt.Errorf("failed to read file %s: %w", filePath, err)
 			}
 			originalFiles[filePath] = content
-			preserved, err := preserveBlankLines(content)
-			if err != nil {
-				return nil, fmt.Errorf("failed to parse file %s: %w", filePath, err)
-			}
 			doc := &yaml.Node{}
-			if err := yaml.Unmarshal(preserved, doc); err != nil {
+			if err := yaml.Unmarshal(preserveBlankLines(content), doc); err != nil {
 				return nil, fmt.Errorf("failed to parse file %s: %w", filePath, err)
 			}
 			docs[filePath] = doc
@@ -590,13 +586,11 @@ func hasComment(s string) bool {
 }
 
 // preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
-func preserveBlankLines(content []byte) ([]byte, error) {
+func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
 	result := make([]string, 0, len(lines))
-	inFlowScalar, err := flowScalarLines(lines)
-	if err != nil {
-		return nil, err
-	}
+	// markers are the indexes in result of the blank lines that can get a marker.
+	var markers []int
 
 	inBlockScalar := false
 	blockScalarIndent := 0
@@ -608,11 +602,6 @@ func preserveBlankLines(content []byte) ([]byte, error) {
 	var pendingBlanks []string
 
 	for i, line := range lines {
-		if inFlowScalar[i] {
-			result = append(result, line)
-			continue
-		}
-
 		trimmed := strings.TrimRight(line, " \t")
 
 		// Buffer blank lines (except the trailing empty element from Split).
@@ -653,7 +642,8 @@ func preserveBlankLines(content []byte) ([]byte, error) {
 			}
 		} else {
 			for range pendingBlanks {
-				result = append(result, blankLineMarker)
+				markers = append(markers, len(result))
+				result = append(result, "")
 			}
 		}
 		pendingBlanks = nil
@@ -675,7 +665,54 @@ func preserveBlankLines(content []byte) ([]byte, error) {
 		result = append(result, line)
 	}
 
-	return []byte(strings.Join(result, "\n")), nil
+	withMarkers := func(at []int) []byte {
+		marked := slices.Clone(result)
+		for _, i := range at {
+			marked[i] = blankLineMarker
+		}
+		return []byte(strings.Join(marked, "\n"))
+	}
+	// A marker inside a multi-line quoted or plain scalar would end up in its value or end it, so
+	// only markers that leave every value as it is are written. A file that doesn't parse gets
+	// none, and the caller's parse reports the error.
+	var want yaml.Node
+	if yaml.Unmarshal(withMarkers(nil), &want) != nil {
+		return withMarkers(nil)
+	}
+	return withMarkers(keepMarkers(nil, markers, func(at []int) bool {
+		var got yaml.Node
+		return yaml.Unmarshal(withMarkers(at), &got) == nil && sameValues(&want, &got)
+	}))
+}
+
+// keepMarkers adds to kept the candidates that ok accepts, halving a rejected group until each
+// rejected candidate is alone. The result is kept itself or a set ok accepted.
+func keepMarkers(kept, candidates []int, ok func([]int) bool) []int {
+	if len(candidates) == 0 {
+		return kept
+	}
+	if all := slices.Concat(kept, candidates); ok(all) {
+		return all
+	}
+	if len(candidates) == 1 {
+		return kept
+	}
+	half := len(candidates) / 2
+	return keepMarkers(keepMarkers(kept, candidates[:half], ok), candidates[half:], ok)
+}
+
+// sameValues reports whether two parsed files hold the same nodes with the same values, whatever
+// their comments.
+func sameValues(a, b *yaml.Node) bool {
+	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
+		return false
+	}
+	for i := range a.Content {
+		if !sameValues(a.Content[i], b.Content[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab
@@ -705,134 +742,6 @@ func blockScalarParentIndent(line string) int {
 		rest = item
 	}
 	return indent
-}
-
-// yamlLine is one of the lines go-yaml reads: the line of the file it is on, the column (in runes,
-// from 0) it starts at, and whether it is a blank line that adds a line feed to a plain value.
-type yamlLine struct {
-	line, col int
-	blankFeed bool
-}
-
-// flowScalarLines returns the indexes of the lines preserveBlankLines copies unchanged: for each
-// quoted or plain scalar whose value has a line feed, the lines after its first one, up to the
-// closing quote or, for a plain scalar, its last blank line. A marker on such a line would end up in
-// a quoted value or end a plain one.
-func flowScalarLines(lines []string) (map[int]bool, error) {
-	// Every whitespace-only line is emptied first, since go-yaml rejects some of them in block
-	// scalars and emptying them doesn't change a quoted or plain value.
-	normalized := make([]string, len(lines))
-	// go-yaml also breaks lines at a lone CR, NEL, LS and PS, so each of its lines is mapped to the
-	// line it is on here.
-	var yamlLines []yamlLine
-	for i, line := range lines {
-		if strings.TrimRight(line, " \t") != "" {
-			normalized[i] = line
-		}
-		r := []rune(line)
-		from := 0
-		// go-yaml skips a byte order mark at the start of the file.
-		if i == 0 && len(r) > 0 && r[0] == 0xFEFF {
-			from = 1
-		}
-		for j := from; j <= len(r); j++ {
-			if j < len(r) && r[j] != 0x85 && r[j] != 0x2028 && r[j] != 0x2029 && (r[j] != '\r' || j+1 == len(r)) {
-				continue
-			}
-			// go-yaml keeps an LS or PS in a value and turns the other line breaks into line feeds.
-			feed := (j == len(r) || r[j] == 0x85 || r[j] == '\r') && strings.TrimRight(string(r[from:j]), " \t\r") == ""
-			yamlLines = append(yamlLines, yamlLine{line: i, col: from, blankFeed: feed})
-			from = j + 1
-		}
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(strings.Join(normalized, "\n")), &doc); err != nil {
-		return nil, err
-	}
-	inside := map[int]bool{}
-	var err error
-	walkYAML(&doc, func(n *yaml.Node) {
-		if err != nil || n.Kind != yaml.ScalarNode || n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || !strings.Contains(n.Value, "\n") {
-			return
-		}
-		var start, col, end int
-		pos := yamlLines[n.Line-1]
-		if start, col, err = scalarStart(lines, pos.line, pos.col+n.Column-1); err != nil {
-			return
-		}
-		switch {
-		case n.Style&yaml.DoubleQuotedStyle != 0:
-			end, err = quotedScalarEnd(lines, start, col, '"')
-		case n.Style&yaml.SingleQuotedStyle != 0:
-			end, err = quotedScalarEnd(lines, start, col, '\'')
-		default:
-			end, err = plainScalarEnd(yamlLines[n.Line-1:], start, col, strings.Count(n.Value, "\n"))
-		}
-		for i := start + 1; i <= end; i++ {
-			inside[i] = true
-		}
-	})
-	return inside, err
-}
-
-// scalarStart returns the line and column (in runes, from 0) where a scalar's content starts. A
-// node's position is that of its anchor or tag, which comments and line breaks can follow.
-func scalarStart(lines []string, line, col int) (int, int, error) {
-	for i := line; i < len(lines); i, col = i+1, 0 {
-		r := []rune(lines[i])
-		for col < len(r) {
-			switch r[col] {
-			case ' ', '\t', '\r', 0x85, 0x2028, 0x2029:
-				col++
-			case '&', '!':
-				for col < len(r) && !strings.ContainsRune(" \t\r\u0085\u2028\u2029", r[col]) {
-					col++
-				}
-			case '#':
-				for col < len(r) && !strings.ContainsRune("\r\u0085\u2028\u2029", r[col]) {
-					col++
-				}
-			default:
-				return i, col, nil
-			}
-		}
-	}
-	return 0, 0, fmt.Errorf("cannot find the scalar at line %d", line+1)
-}
-
-// quotedScalarEnd returns the line holding the closing quote of the scalar whose opening quote is
-// at column col (in runes, from 0) of lines[start].
-func quotedScalarEnd(lines []string, start, col int, quote rune) (int, error) {
-	for i := start; i < len(lines); i++ {
-		line := []rune(lines[i])
-		j := 0
-		if i == start {
-			j = col + 1
-		}
-		for ; j < len(line); j++ {
-			switch c := line[j]; {
-			case quote == '"' && c == '\\', quote == '\'' && c == '\'' && j+1 < len(line) && line[j+1] == '\'':
-				j++
-			case c == quote:
-				return i, nil
-			}
-		}
-	}
-	return 0, fmt.Errorf("cannot find the closing quote of the scalar at line %d", start+1)
-}
-
-// plainScalarEnd returns the line holding the last blank line of the plain scalar whose content
-// starts at column col of lines[start], from the go-yaml lines of the scalar's node on. Every line
-// feed of a plain value comes from a blank line inside it.
-func plainScalarEnd(yamlLines []yamlLine, start, col, feeds int) (int, error) {
-	for _, l := range yamlLines {
-		if l.blankFeed && (l.line > start || l.line == start && l.col > col) {
-			if feeds--; feeds == 0 {
-				return l.line, nil
-			}
-		}
-	}
-	return 0, fmt.Errorf("cannot find the end of the scalar at line %d", start+1)
 }
 
 // flushBlanks appends blank lines to result. When markers are present,
