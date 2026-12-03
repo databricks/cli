@@ -40,11 +40,12 @@ func TestComputeIdToClusterIdInTargetOverride(t *testing.T) {
 		},
 	}
 
+	// The target's warning is reported only when that target is selected.
 	diags := bundle.Apply(t.Context(), b, mutator.ComputeIdToClusterId())
-	assert.NoError(t, diags.Error())
+	assert.Empty(t, diags)
 	assert.Empty(t, b.Config.Targets["dev"].ComputeId)
 
-	diags = diags.Extend(bundle.Apply(t.Context(), b, mutator.SelectTarget("dev")))
+	diags = bundle.Apply(t.Context(), b, mutator.SelectTarget("dev"))
 	assert.NoError(t, diags.Error())
 
 	assert.Equal(t, "compute-id-dev", b.Config.Bundle.ClusterId)
@@ -53,4 +54,22 @@ func TestComputeIdToClusterIdInTargetOverride(t *testing.T) {
 	assert.Len(t, diags, 1)
 	assert.Equal(t, "compute_id is deprecated, please use cluster_id instead", diags[0].Summary)
 	assert.Equal(t, diag.Warning, diags[0].Severity)
+}
+
+func TestComputeIdToClusterIdInUnselectedTarget(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Targets: map[string]*config.Target{
+				"dev": {
+					ComputeId: "compute-id-dev",
+				},
+				"other": {},
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, mutator.ComputeIdToClusterId())
+	diags = diags.Extend(bundle.Apply(t.Context(), b, mutator.SelectTarget("other")))
+	assert.Empty(t, diags)
+	assert.Empty(t, b.Config.Bundle.ClusterId)
 }

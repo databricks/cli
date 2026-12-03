@@ -62,5 +62,5 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	b.Config.Targets = nil
 	b.Config.Environments = nil
 
-	return nil
+	return b.TargetComputeIdWarnings[m.name]
 }
