@@ -2,8 +2,6 @@ package skills
 
 import (
 	"context"
-
-	"github.com/databricks/cli/libs/env"
 )
 
 // Origin says which kind of source served a catalog. Its values are the names of the proto's SkillsSource enum.
@@ -36,13 +34,14 @@ func WithRecord(ctx context.Context) (context.Context, *Record) {
 }
 
 // record wraps src so that reads through it fill in the Record of ctx. Without a Record, src is returned as it is.
-func record(ctx context.Context, src Source, origin Origin) Source {
+// published says whether src's skill names are published ones. Only then does a read record the skill's name.
+func record(ctx context.Context, src Source, origin Origin, published bool) Source {
 	rec, ok := ctx.Value(recordKey{}).(*Record)
 	if !ok {
 		return src
 	}
 	rec.Origin = origin
-	r := &recordingSource{Source: src, rec: rec}
+	r := &recordingSource{Source: src, rec: rec, published: published}
 	if sizer, ok := src.(FileSizer); ok {
 		return &recordingSizer{recordingSource: r, sizer: sizer}
 	}
@@ -53,6 +52,9 @@ func record(ctx context.Context, src Source, origin Origin) Source {
 type recordingSource struct {
 	Source
 	rec *Record
+
+	// published is whether the wrapped source's skill names are published.
+	published bool
 
 	// catalog is the last catalog read through this source.
 	catalog *Catalog
@@ -99,15 +101,10 @@ func (r *recordingSource) ReadFile(ctx context.Context, skill, file string) ([]b
 	}
 	// A source reads a file only for a skill its catalog lists, so a successful read names a listed skill. The catalog
 	// still gives the version, which the source's read does not return.
-	if _, cerr := r.catalogOnce(ctx); cerr == nil && r.namesArePublished(ctx) {
+	if _, cerr := r.catalogOnce(ctx); cerr == nil && r.published {
 		r.rec.SkillName = skill
 	}
 	return data, nil
-}
-
-// namesArePublished reports whether the skill names are published. A folder's, or a ref's or base URL's, are the user's.
-func (r *recordingSource) namesArePublished(ctx context.Context) bool {
-	return r.rec.Origin != OriginFolder && env.Get(ctx, "DATABRICKS_SKILLS_REF") == "" && env.Get(ctx, "DATABRICKS_SKILLS_BASE_URL") == ""
 }
 
 // catalogOnce returns the catalog read through this source, reading it first if no call has made one. A read-file

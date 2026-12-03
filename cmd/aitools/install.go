@@ -748,13 +748,13 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 }
 
 // pluginAlreadyInstalled reports whether the agent already has the databricks
-// plugin for this install scope. When the CLI can read the agent's own plugin
-// manifest, the manifest decides, as in agents.DatabricksTooling: a plugin
-// removed with the agent's own CLI leaves the CLI's record behind. Otherwise,
-// or when the manifest exists but cannot be read, the CLI's install state for
-// the scope does, together with the plugin the agent's own config records for
-// the scope (see configPluginMarketplaces), which covers one installed without
-// the CLI.
+// plugin for this install scope. The agent's own records decide, as in
+// agents.DatabricksTooling: its plugin manifest (Claude Code) or its config
+// (Codex, Copilot; see configPluginMarketplaces). They follow the agent's home
+// and cover a plugin installed or removed without the CLI. The CLI's install
+// state is machine-wide, so it counts only when those records cannot be read,
+// and for a project install by an agent without a manifest reader, where it is
+// the only record.
 func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) bool {
 	if a.HasPluginManifestReader() {
 		active, err := manifestPluginActive(ctx, a, scope)
@@ -762,8 +762,12 @@ func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) 
 			return active
 		}
 		log.Debugf(ctx, "Could not read the plugin manifest of %s, using the install state: %v", a.DisplayName, err)
+	} else if scope == installer.ScopeGlobal {
+		return a.PluginConfiguredOrRecorded(ctx, func() bool {
+			return installer.PluginRecorded(ctx, scope, a.Name)
+		})
 	}
-	return len(configPluginMarketplaces(ctx, a, scope)) > 0 || installer.PluginRecorded(ctx, scope, a.Name)
+	return installer.PluginRecorded(ctx, scope, a.Name)
 }
 
 // configPluginMarketplaces returns the marketplaces of the databricks plugins
@@ -771,17 +775,17 @@ func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) 
 // agents.Agent.DatabricksPluginConfigured) that serve this install scope. Those
 // agents install plugins for the user only, so their plugin serves a global
 // install. A project install is shared through the repository, which a
-// personal plugin does not cover, as in manifestPluginActive. An unreadable
-// config has none.
-func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string) []string {
+// personal plugin does not cover, as in manifestPluginActive. A config that
+// cannot be read has none, and its error is returned.
+func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string) ([]string, error) {
 	if scope != installer.ScopeGlobal {
-		return nil
+		return nil, nil
 	}
 	marketplaces, err := a.DatabricksPluginConfigMarketplaces(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not read the plugin config of %s: %v", a.DisplayName, err)
 	}
-	return marketplaces
+	return marketplaces, err
 }
 
 // agentRecordsPlugin reports whether the agent's own records show a databricks
@@ -793,7 +797,8 @@ func agentRecordsPlugin(ctx context.Context, a *agents.Agent, scope string) bool
 	if active, err := manifestPluginActive(ctx, a, scope); err == nil && active {
 		return true
 	}
-	return len(configPluginMarketplaces(ctx, a, scope)) > 0
+	marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
+	return len(marketplaces) > 0
 }
 
 // manifestPluginActive reports whether the agent's own plugin manifest has a
@@ -935,10 +940,14 @@ func skillsBatchError(ctx context.Context, rerun installInvocation, skillsAgents
 // that were just given skill files, whether or not every file could be
 // written: those whose CLI is missing, and those under --skills-only. They
 // have no plugin (see pluginAlreadyInstalled and planItemFor), so a record
-// left by a removal with the agent's own CLI, or in the agent itself, is
-// stale, and list and update would keep treating them as plugin agents and
-// never refresh their skill files. The skills are already installed, so a
-// failure here is only a warning.
+// left by a removal with the agent's own CLI is stale, and list and update
+// would keep treating them as plugin agents and never refresh their skill
+// files. The record is machine-wide, so with several Codex or Copilot homes it
+// can also be the plugin of another home, whose own config still shows it; that
+// plugin is then no longer known to list, update and uninstall. A later update
+// in that home can add skill files next to its plugin because the skills-only
+// choice is also machine-wide. The skills are already
+// installed, so a failure here is only a warning.
 func forgetStalePluginRecords(ctx context.Context, scope string, items []agentPlanItem) {
 	if len(items) == 0 {
 		return

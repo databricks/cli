@@ -5,6 +5,7 @@ title "Wheel with an executable file and a .data directory:"
 trace ziplist.py --modes mypkg-1.0-py3-none-any.whl
 trace $CLI selftest patchwhl mypkg-1.0-py3-none-any.whl
 trace ziplist.py --modes mypkg-1.0+*-py3-none-any.whl
+trace unzip -p mypkg-1.0+*-py3-none-any.whl '*.dist-info/RECORD'
 
 title "Wheel whose distribution name contains its version:"
 trace $CLI selftest patchwhl lib2-2-py3-none-any.whl
@@ -12,8 +13,7 @@ trace ziplist.py --modes lib2-2+*-py3-none-any.whl
 
 title "Wheel whose description contains a Version: line:"
 trace $CLI selftest patchwhl readme-1.0-py3-none-any.whl
-musterr trace unzip -p readme-1.0+*-py3-none-any.whl '*/METADATA'
-printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace unzip -p readme-1.0+*-py3-none-any.whl '*/METADATA'
 
 title "Wheel whose description contains a Version: line equal to the version:"
 trace $CLI selftest patchwhl samever-1.0-py3-none-any.whl

@@ -502,17 +502,17 @@ func skipRecovery(inv installInvocation, it agentPlanItem) string {
 // managed settings, which neither CLI can change, so an administrator has to
 // remove it. An agent without a manifest reader (Codex, Copilot) has each
 // databricks plugin its own config records (see configPluginMarketplaces) and
-// the one the record names (see pluginAlreadyInstalled). A plugin of the
-// config that the record does not cover gets the agent's own command; the
-// record's plugin, or the record alone, has to be removed through 'databricks
-// aitools uninstall', which also clears the record. Both need the agent's CLI
-// on PATH.
+// the one the record names. A plugin of the config that the record does not
+// cover gets the agent's own command; the record's plugin, or the record alone,
+// has to be removed through 'databricks aitools uninstall', which also clears
+// the record. Both need the agent's CLI on PATH.
 func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) string {
 	uninstall := fmt.Sprintf("databricks aitools uninstall --scope=%s --agents=%s", scope, a.Name)
 	if !a.HasPluginManifestReader() {
 		rec, recorded := installer.RecordedPlugin(ctx, scope, a.Name)
 		var own []string
-		for _, marketplace := range configPluginMarketplaces(ctx, a, scope) {
+		marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
+		for _, marketplace := range marketplaces {
 			if recorded && marketplace == rec.Marketplace {
 				continue
 			}

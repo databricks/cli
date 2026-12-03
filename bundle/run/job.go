@@ -125,7 +125,9 @@ func (m *jobRunMonitor) onProgress(info *jobs.Run) {
 	log.Info(m.ctx, event.String())
 }
 
-func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, error) {
+// runNowRequest builds the run-now request from the command line flags. It
+// must be called once per run: convertPythonParams modifies opts.
+func (r *jobRunner) runNowRequest(opts *Options) (*jobs.RunNow, error) {
 	jobID, err := strconv.ParseInt(r.job.ID, 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("job ID is not an integer: %s", r.job.ID)
@@ -136,12 +138,18 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 		return nil, err
 	}
 
-	// construct request payload from cmd line flags args
-	req, err := opts.Job.toPayload(r.job, jobID)
+	return opts.Job.toPayload(r.job, jobID)
+}
+
+func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, error) {
+	req, err := r.runNowRequest(opts)
 	if err != nil {
 		return nil, err
 	}
+	return r.runNow(ctx, req, opts)
+}
 
+func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options) (output.RunOutput, error) {
 	// Include resource key in logger.
 	ctx = log.NewContext(ctx, log.GetLogger(ctx).With("resource", r.Key()))
 
@@ -285,6 +293,13 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 }
 
 func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutput, error) {
+	// Reject invalid arguments before cancelling anything, so a typo doesn't
+	// leave the job with no run at all.
+	req, err := r.runNowRequest(opts)
+	if err != nil {
+		return nil, err
+	}
+
 	// We don't need to cancel existing runs if the job is continuous and unpaused.
 	// the /jobs/run-now API will automatically cancel any existing runs before starting a new one.
 	//
@@ -293,18 +308,18 @@ func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutpu
 	// In this case, we need to cancel the existing runs before starting a new one.
 	continuous := r.job.Continuous
 	if continuous != nil && continuous.PauseStatus == jobs.PauseStatusUnpaused {
-		return r.Run(ctx, opts)
+		return r.runNow(ctx, req, opts)
 	}
 
 	sp := cmdio.NewSpinner(ctx)
 	sp.Update("Cancelling all active job runs")
-	err := r.Cancel(ctx)
+	err = r.Cancel(ctx)
 	sp.Close()
 	if err != nil {
 		return nil, err
 	}
 
-	return r.Run(ctx, opts)
+	return r.runNow(ctx, req, opts)
 }
 
 func (r *jobRunner) ParseArgs(args []string, opts *Options) error {

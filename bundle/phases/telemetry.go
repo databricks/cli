@@ -19,9 +19,11 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -239,6 +241,140 @@ func bundleGitInfo(b *bundle.Bundle) *protos.BundleGitInfo {
 		Branch:    git.Branch,
 		Commit:    git.Commit,
 	}
+}
+
+// Exclusive upper bounds for the tracked file count buckets. Counts at or above
+// the last bound fall in the final bucket. Kept in sync with
+// GitTrackedFileCountBucket in the universe proto.
+var trackedFileCountBuckets = []struct {
+	below  int64
+	bucket protos.GitTrackedFileCountBucket
+}{
+	{1_000, protos.GitTrackedFileCountUnder1K},
+	{5_000, protos.GitTrackedFileCount1KTo5K},
+	{10_000, protos.GitTrackedFileCount5KTo10K},
+	{20_000, protos.GitTrackedFileCount10KTo20K},
+	{50_000, protos.GitTrackedFileCount20KTo50K},
+	{100_000, protos.GitTrackedFileCount50KTo100K},
+	{500_000, protos.GitTrackedFileCount100KTo500K},
+	{1_000_000, protos.GitTrackedFileCount500KTo1M},
+}
+
+func trackedFileCountBucket(count int64) protos.GitTrackedFileCountBucket {
+	for _, b := range trackedFileCountBuckets {
+		if count < b.below {
+			return b.bucket
+		}
+	}
+	return protos.GitTrackedFileCountOver1M
+}
+
+// Exclusive upper bounds in bytes for the pack size buckets. Sizes at or above
+// the last bound fall in the final bucket. Kept in sync with GitPackSizeBucket
+// in the universe proto.
+var packSizeBuckets = []struct {
+	below  int64
+	bucket protos.GitPackSizeBucket
+}{
+	{10 << 20, protos.GitPackSizeUnder10MB},
+	{100 << 20, protos.GitPackSize10MBTo100MB},
+	{500 << 20, protos.GitPackSize100MBTo500MB},
+	{1 << 30, protos.GitPackSize500MBTo1GB},
+	{2 << 30, protos.GitPackSize1GBTo2GB},
+	{5 << 30, protos.GitPackSize2GBTo5GB},
+	{20 << 30, protos.GitPackSize5GBTo20GB},
+}
+
+func packSizeBucket(size int64) protos.GitPackSizeBucket {
+	for _, b := range packSizeBuckets {
+		if size < b.below {
+			return b.bucket
+		}
+	}
+	return protos.GitPackSizeOver20GB
+}
+
+// Time budget for reading the git repository size. The read takes about a
+// millisecond on a local disk, and stops with what it has when the budget runs
+// out.
+const gitRepoSizeTimeout = 200 * time.Millisecond
+
+// Extra time to wait after the budget for the reader to return what it has.
+// A reader that is still not back is blocked in a file call. The deploy waits
+// at most the budget plus this grace.
+const gitRepoSizeGrace = 50 * time.Millisecond
+
+// gitRepoSizeReader matches git.FetchRepositorySize. Tests pass a fake.
+type gitRepoSizeReader func(ctx context.Context, root vfs.Path) (git.RepositorySize, error)
+
+// readGitRepoSize returns the repository size, or false when the read did not
+// return within the grace after ctx was done. A context cannot interrupt a
+// blocked file call, so on a hung filesystem the read would never return. It
+// runs on its own goroutine, which is abandoned in that case. That goroutine
+// only uses its arguments and ends with the process, which does not wait for
+// it.
+func readGitRepoSize(ctx context.Context, root vfs.Path, read gitRepoSizeReader) (git.RepositorySize, bool) {
+	type result struct {
+		size     git.RepositorySize
+		err      error
+		panicked any
+	}
+	// Capacity one, so a late send does not block.
+	resc := make(chan result, 1)
+	go func() {
+		var res result
+		defer func() {
+			res.panicked = recover()
+			resc <- res
+		}()
+		res.size, res.err = read(ctx, root)
+	}()
+
+	var res result
+	select {
+	case res = <-resc:
+	case <-ctx.Done():
+		select {
+		case res = <-resc:
+		case <-time.After(gitRepoSizeGrace):
+			log.Debugf(ctx, "git repository size read did not return in time")
+			return git.RepositorySize{}, false
+		}
+	}
+	// Raised again here so the CLI reports it like any other panic.
+	if res.panicked != nil {
+		panic(res.panicked)
+	}
+	// On error the values that could be read are still reported.
+	if res.err != nil {
+		log.Debugf(ctx, "failed to read git repository size: %s", res.err)
+	}
+	return res.size, true
+}
+
+// bundleGitRepoSize reports the coarse size of the local git repository the
+// bundle is in. Only buckets are sent, exact values never leave the machine.
+// Nil for Databricks Git folders, whose size the workspace already knows, and
+// when neither value could be read in time.
+func bundleGitRepoSize(ctx context.Context, b *bundle.Bundle) *protos.BundleGitRepoSize {
+	if b.InGitRepo == nil || !*b.InGitRepo || fromWorkspaceFolder(ctx, b) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, gitRepoSizeTimeout)
+	defer cancel()
+	size, ok := readGitRepoSize(ctx, b.WorktreeRoot, git.FetchRepositorySize)
+	if !ok || (size.TrackedFileCount == nil && size.PackSizeBytes == nil) {
+		return nil
+	}
+
+	out := &protos.BundleGitRepoSize{}
+	if size.TrackedFileCount != nil {
+		out.TrackedFileCount = trackedFileCountBucket(*size.TrackedFileCount)
+	}
+	if size.PackSizeBytes != nil {
+		out.PackSize = packSizeBucket(*size.PackSizeBytes)
+	}
+	return out
 }
 
 // fromWorkspaceFolder reports whether the bundle was deployed from a workspace
@@ -474,6 +610,7 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 			Git:                 bundleGitInfo(b),
 			FromWorkspaceFolder: fromWorkspaceFolder(ctx, b),
 			InGitRepo:           b.InGitRepo,
+			GitRepoSize:         bundleGitRepoSize(ctx, b),
 			BundleBitmap:        bundleBitmap(ctx, b),
 
 			Experimental: &protos.BundleDeployExperimental{
