@@ -29,9 +29,9 @@ import (
 
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -246,10 +246,8 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
-	// multipartUploads are the open Files API multipart uploads, by session
-	// token (see files_multipart.go).
-	multipartUploads    map[string]*fakeMultipartUpload
-	nextMultipartUpload int
+	// filesAPI is the Files API state other than files (see filesapi).
+	filesAPI filesapi.State
 
 	// filesWritten counts the imported files and notebooks, for their
 	// Last-Modified.
@@ -768,12 +766,6 @@ func cleanWorkspacePath(p string) string {
 		return p
 	}
 	return path.Clean(p)
-}
-
-// cleanFilesPath is cleanWorkspacePath for a path captured from a URL ({path...}),
-// which comes without its leading slash.
-func cleanFilesPath(p string) string {
-	return path.Clean("/" + p)
 }
 
 func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, returnExportInfo bool) Response {
@@ -1300,7 +1292,7 @@ func (s *FakeWorkspace) WorkspaceFilesImportFile(filePath string, body []byte, o
 // entry is imported into the archive's parent folder, the archive itself is not
 // stored, and directories must have their own entry.
 func (s *FakeWorkspace) importFileZip(zipPath string, body []byte, overwrite bool) Response {
-	zipPath = cleanFilesPath(zipPath)
+	zipPath = filesapi.CleanFilesPath(zipPath)
 
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
@@ -1445,7 +1437,7 @@ func (s *FakeWorkspace) WorkspaceImportRawFile(filePath string, body []byte, ove
 // detect always stores a file.
 func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
 	// Keys are stored cleaned, as get-status, list and delete look them up.
-	filePath = cleanFilesPath(filePath)
+	filePath = filesapi.CleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)
@@ -1583,7 +1575,7 @@ func (s *FakeWorkspace) requireParentDirectory(objectPath string) (Response, boo
 // the notebook language is provided explicitly rather than sniffed from a
 // "# Databricks notebook source" header.
 func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, language workspace.Language, format workspace.ExportFormat, overwrite bool) Response {
-	filePath = cleanFilesPath(filePath)
+	filePath = filesapi.CleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 
@@ -1595,7 +1587,7 @@ func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, la
 }
 
 func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
-	path = cleanFilesPath(path)
+	path = filesapi.CleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
@@ -1604,7 +1596,7 @@ func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
 
 // FileExists checks if a file exists at the given path.
 func (s *FakeWorkspace) FileExists(path string) bool {
-	path = cleanFilesPath(path)
+	path = filesapi.CleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
@@ -1614,7 +1606,7 @@ func (s *FakeWorkspace) FileExists(path string) bool {
 
 // DirectoryExists checks if a directory exists at the given path.
 func (s *FakeWorkspace) DirectoryExists(path string) bool {
-	path = cleanFilesPath(path)
+	path = filesapi.CleanFilesPath(path)
 
 	defer s.LockUnlock()()
 

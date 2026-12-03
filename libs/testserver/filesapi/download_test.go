@@ -1,4 +1,4 @@
-package testserver_test
+package filesapi_test
 
 import (
 	"bytes"

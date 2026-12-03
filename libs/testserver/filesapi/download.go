@@ -1,4 +1,4 @@
-package testserver
+package filesapi
 
 // The Files API download, as the files/v2 download engine drives it:
 //
@@ -22,24 +22,24 @@ import (
 	"time"
 )
 
-// FilesCreateDownloadURL implements POST /api/2.0/fs/create-download-url. Like
+// filesCreateDownloadURL implements POST /api/2.0/fs/create-download-url. Like
 // the Files API, it does not check that the file exists: a GET of the URL
 // reports a missing file.
-func (s *FakeWorkspace) FilesCreateDownloadURL(key string, query url.Values) Response {
+func filesCreateDownloadURL(s Store, key string, query url.Values) Response {
 	filePath := query.Get("path")
 	if !strings.HasPrefix(filePath, "/") {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "path must be absolute")
 	}
 	return Response{Body: map[string]any{
-		"url": fmt.Sprintf("%s%s/%s%s", s.url, presignedDownloadPath, key, (&url.URL{Path: filePath}).EscapedPath()),
+		"url": fmt.Sprintf("%s%s/%s%s", s.URL(), presignedDownloadPath, key, (&url.URL{Path: filePath}).EscapedPath()),
 	}}
 }
 
-// FilesHead implements HEAD /api/2.0/fs/files/{path}.
-func (s *FakeWorkspace) FilesHead(filePath string) Response {
-	filePath = cleanFilesPath(filePath)
+// filesHead implements HEAD /api/2.0/fs/files/{path}.
+func filesHead(s Store, filePath string) Response {
+	filePath = CleanFilesPath(filePath)
 	defer s.LockUnlock()()
-	entry, ok := s.files[filePath]
+	entry, ok := s.File(filePath)
 	if !ok {
 		// A HEAD has no body.
 		return Response{StatusCode: http.StatusNotFound}
@@ -49,12 +49,12 @@ func (s *FakeWorkspace) FilesHead(filePath string) Response {
 	return Response{Headers: headers}
 }
 
-// FilesDownload implements a GET of the file, through the workspace or a
+// filesDownload implements a GET of the file, through the workspace or a
 // presigned URL, with its Range and If-Unmodified-Since headers.
-func (s *FakeWorkspace) FilesDownload(filePath string, header http.Header, presigned bool) Response {
-	filePath = cleanFilesPath(filePath)
+func filesDownload(s Store, filePath string, header http.Header, presigned bool) Response {
+	filePath = CleanFilesPath(filePath)
 	defer s.LockUnlock()()
-	entry, ok := s.files[filePath]
+	entry, ok := s.File(filePath)
 	if !ok {
 		return filesAPIErrorInfo(http.StatusNotFound, "NOT_FOUND", "The file being accessed is not found.", "FILES_API_FILE_NOT_FOUND")
 	}
@@ -86,7 +86,7 @@ func (s *FakeWorkspace) FilesDownload(filePath string, header http.Header, presi
 // also sends an ETag, which the engine doesn't read, so the fake leaves it out
 // rather than hash the file on every request. A file written other than by an
 // import has no modification time.
-func fileHeaders(entry FileEntry) http.Header {
+func fileHeaders(entry File) http.Header {
 	headers := http.Header{}
 	headers.Set("Content-Type", "application/octet-stream")
 	headers.Set("Accept-Ranges", "bytes")

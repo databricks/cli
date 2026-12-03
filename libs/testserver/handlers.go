@@ -11,12 +11,12 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/notebook"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -426,6 +426,8 @@ func AddDefaultHandlers(server *Server) {
 		path := req.Vars["path"]
 		return req.Workspace.WorkspaceFilesExportFile(path)
 	})
+
+	filesapi.Register(server)
 
 	// Sandbox lifecycle APIs share state across requests and command invocations.
 	server.Handle("POST", "/api/2.0/sandboxes", func(req Request) any {

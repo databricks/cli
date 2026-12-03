@@ -1,4 +1,6 @@
-package testserver
+package filesapi
+
+import "net/http"
 
 func filesAPIError(status int, code, message string) Response {
 	return Response{
@@ -24,10 +26,10 @@ func filesAPIErrorInfo(status int, code, message, reason string) Response {
 	}
 }
 
-// filesAPIFileExists is what the Files API returns for an upload onto an existing
+// fileAlreadyExists is what the Files API returns for an upload onto an existing
 // file without overwrite, on PUT /api/2.0/fs/files, PUT /api/3.0/fs/files and a
 // multipart complete-upload alike (checked against a workspace).
-func filesAPIFileExists(string) Response {
+func fileAlreadyExists(string) Response {
 	return Response{
 		StatusCode: http.StatusConflict,
 		Body: map[string]any{
