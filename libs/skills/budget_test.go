@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,12 +70,18 @@ func TestPlanBudgetRejectsAnInvalidOverride(t *testing.T) {
 	assert.Zero(t, live.calls)
 }
 
-// slowServer answers every request after delay.
-func slowServer(t *testing.T, delay time.Duration, fsys fs.FS) {
+// slowServer delays the first request it receives by first and every later
+// one by rest.
+func slowServer(t *testing.T, first, rest time.Duration, fsys fs.FS) {
 	t.Helper()
 	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(fsys)))
+	var seen atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(delay)
+		if seen.Swap(true) {
+			time.Sleep(rest)
+		} else {
+			time.Sleep(first)
+		}
 		files.ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
@@ -82,11 +89,14 @@ func slowServer(t *testing.T, delay time.Duration, fsys fs.FS) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
 }
 
-// A server that answers each request in 200 ms is slow, not hung. The refresh
-// takes longer than the 300 ms first-answer wait in all, and still completes
-// and is cached, so a slow network that works converges.
+// A server that has answered once is slow, not hung. The refresh takes longer
+// than the first-answer wait in all, and still completes and is cached, so a
+// slow network that works converges. The catalog read makes a second request
+// (RULES.md, from catalog_rules in the manifest), and only that one is slow.
+// The first is answered at once: a first answer close to the wait makes the
+// test flaky on a loaded CI runner.
 func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
-	slowServer(t, 200*time.Millisecond, os.DirFS("testdata/release"))
+	slowServer(t, 0, liveFirstAnswerWait+100*time.Millisecond, os.DirFS("testdata/release"))
 	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
 	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
 	*now = t0.Add(catalogFreshFor + time.Minute)
@@ -96,14 +106,14 @@ func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "1.2.0", cat.Version)
 	assert.False(t, cat.Stale)
-	assert.Greater(t, time.Since(start), 300*time.Millisecond, "the refresh outlasts the first-answer wait")
+	assert.Greater(t, time.Since(start), liveFirstAnswerWait, "the refresh outlasts the first-answer wait")
 	latest, ok := c.cache.Latest()
 	require.True(t, ok)
 	assert.Equal(t, "1.2.0", latest.Version, "the refresh is stored")
 }
 
 func TestChainOldCatalogRefreshesWithASlowFirstAnswer(t *testing.T) {
-	slowServer(t, 350*time.Millisecond, os.DirFS("testdata/release"))
+	slowServer(t, 350*time.Millisecond, 350*time.Millisecond, os.DirFS("testdata/release"))
 	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
 	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
 	*now = t0.Add(catalogLongWaitAfter)
