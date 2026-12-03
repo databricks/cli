@@ -153,7 +153,7 @@ func TestRenderersKeepColorsOnlyWhenColorsAreOn(t *testing.T) {
 				// Only stdout is a terminal, so RenderIterator does not page.
 				var stdout, stderr bytes.Buffer
 				ctx := InContext(t.Context(), &cmdIO{
-					capabilities: Capabilities{stdoutIsTTY: true, termColor: colors},
+					capabilities: TestOptions{StdoutTTY: true, NoColor: !colors}.capabilities(),
 					outputFormat: flags.OutputText,
 					template:     r.template,
 					out:          &stdout,
@@ -192,10 +192,10 @@ func TestLogStringKeepsColorsWhenEitherStreamHasColors(t *testing.T) {
 		capabilities Capabilities
 		expected     string
 	}{
-		{"stdout", Capabilities{stdoutIsTTY: true, termColor: true}, line + "\n"},
-		{"stderr", Capabilities{stderrIsTTY: true, termColor: true}, line + "\n"},
-		{"neither", Capabilities{}, `\u001b[32mdone\u001b[0m` + "\n"},
-		{"NO_COLOR", Capabilities{stdoutIsTTY: true, stderrIsTTY: true}, `\u001b[32mdone\u001b[0m` + "\n"},
+		{"stdout", TestOptions{StdoutTTY: true}.capabilities(), line + "\n"},
+		{"stderr", TestOptions{StderrTTY: true}.capabilities(), line + "\n"},
+		{"neither", TestOptions{}.capabilities(), `\u001b[32mdone\u001b[0m` + "\n"},
+		{"NO_COLOR", TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(), `\u001b[32mdone\u001b[0m` + "\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
