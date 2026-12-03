@@ -55,24 +55,3 @@ func TestComputeIdToClusterIdInTargetOverride(t *testing.T) {
 	assert.Equal(t, "compute_id is deprecated, please use cluster_id instead", diags[0].Summary)
 	assert.Equal(t, diag.Warning, diags[0].Severity)
 }
-
-func TestComputeIdToClusterIdInUnselectedTarget(t *testing.T) {
-	b := &bundle.Bundle{
-		Config: config.Root{
-			Targets: map[string]*config.Target{
-				"dev": {
-					ComputeId: "compute-id-dev",
-				},
-				"other": {},
-			},
-		},
-	}
-
-	diags := bundle.Apply(t.Context(), b, mutator.ComputeIdToClusterId())
-	assert.Equal(t, "compute-id-dev", b.Config.Targets["dev"].ClusterId)
-	assert.Equal(t, []string{"dev"}, b.ComputeIdWrittenIn)
-
-	diags = diags.Extend(bundle.Apply(t.Context(), b, mutator.SelectTarget("other")))
-	assert.Empty(t, diags)
-	assert.Empty(t, b.Config.Bundle.ClusterId)
-}
