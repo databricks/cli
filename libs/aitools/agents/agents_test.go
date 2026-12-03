@@ -40,6 +40,41 @@ func TestClaudeConfigDir(t *testing.T) {
 	}
 }
 
+func TestCodexAndCopilotConfigDirs(t *testing.T) {
+	for _, agentCase := range []struct {
+		name string
+		env  string
+		dir  string
+	}{
+		{name: NameCodex, env: codexHomeEnv, dir: ".codex"},
+		{name: NameCopilot, env: copilotHomeEnv, dir: ".copilot"},
+	} {
+		t.Run(agentCase.name, func(t *testing.T) {
+			ctx, home := clearMCPOverrides(t)
+			for _, tc := range []struct {
+				name     string
+				override string
+				want     string
+			}{
+				{name: "default", want: filepath.Join(home, agentCase.dir)},
+				{name: "absolute", override: home, want: home},
+				{name: "relative", override: "custom-agent", want: "custom-agent"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					ctx := env.Set(ctx, agentCase.env, tc.override)
+					a := ByName(agentCase.name)
+					dir, err := a.ConfigDir(ctx)
+					require.NoError(t, err)
+					assert.Equal(t, tc.want, dir)
+					skills, err := a.SkillsDir(ctx)
+					require.NoError(t, err)
+					assert.Equal(t, filepath.Join(tc.want, "skills"), skills)
+				})
+			}
+		})
+	}
+}
+
 func TestSupportedNamesMatchesRegistry(t *testing.T) {
 	names := SupportedNames()
 	assert.Len(t, names, len(Registry))

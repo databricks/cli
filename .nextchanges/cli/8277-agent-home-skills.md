@@ -1,0 +1,1 @@
+* Respect `CODEX_HOME` and `COPILOT_HOME` when installing skill files. Existing links in the default home may need cleanup after switching homes. ([#8277](https://github.com/databricks/cli/pull/8277))

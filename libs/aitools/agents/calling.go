@@ -82,7 +82,7 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 			return ToolingPlugin
 		}
 	case a.Plugin != nil:
-		if a.pluginConfiguredOrRecorded(ctx, pluginRecorded) {
+		if a.PluginConfiguredOrRecorded(ctx, pluginRecorded) {
 			return ToolingPlugin
 		}
 	}
@@ -99,10 +99,10 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 	return ToolingNone
 }
 
-// pluginConfiguredOrRecorded reports whether an agent without a plugin manifest
+// PluginConfiguredOrRecorded reports whether an agent without a plugin manifest
 // reader has the plugin: the one its own config records, or, only when that
 // config cannot be read, the one the CLI install state records.
-func (a *Agent) pluginConfiguredOrRecorded(ctx context.Context, pluginRecorded func() bool) bool {
+func (a *Agent) PluginConfiguredOrRecorded(ctx context.Context, pluginRecorded func() bool) bool {
 	configured, err := a.DatabricksPluginConfigured(ctx)
 	return configured || (err != nil && pluginRecorded())
 }
