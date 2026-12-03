@@ -8,7 +8,10 @@
     "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/create, out.reject.<sdk>.txt, where the server answers definition with policy_family_id with a 400 and a message.",
     "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
     "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
-    "accepted": false
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Invalid parameter value.\n+Error: databricks-api error: Invalid parameter value.\n"
+    }
   },
   {
     "command": "cluster-policies create",
@@ -47,6 +50,20 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies create",
+    "case": "error-404",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-404 case of internal/cmdparity, where the server answers with a 404 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Resource does not exist.\n+Error: databricks-api error: Resource does not exist.\n"
+    }
+  },
+  {
     "command": "cluster-policies delete",
     "case": "error-404",
     "part": [
@@ -55,7 +72,10 @@
     "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/delete, out.missing.<sdk>.txt and out.no-id.<sdk>.txt, where the testserver answers a missing policy with a 404 and an empty body.",
     "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
     "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
-    "accepted": false
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Resource does not exist.\n+Error: databricks-api error: Resource does not exist.\n"
+    }
   },
   {
     "command": "cluster-policies delete",
@@ -80,6 +100,20 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies delete",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Invalid parameter value.\n+Error: databricks-api error: Invalid parameter value.\n"
+    }
+  },
+  {
     "command": "cluster-policies edit",
     "case": "error-404",
     "part": [
@@ -88,7 +122,10 @@
     "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/edit, out.no-id.<sdk>.txt, where the testserver answers a missing policy with a 404 and an empty body.",
     "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
     "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
-    "accepted": false
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Resource does not exist.\n+Error: databricks-api error: Resource does not exist.\n"
+    }
   },
   {
     "command": "cluster-policies edit",
@@ -127,6 +164,20 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies edit",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Invalid parameter value.\n+Error: databricks-api error: Invalid parameter value.\n"
+    }
+  },
+  {
     "command": "cluster-policies get",
     "case": "error-404",
     "part": [
@@ -135,7 +186,10 @@
     "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. Acceptance: acceptance/cmd/workspace/cluster-policies/get, out.missing.<sdk>.txt, where the testserver answers a missing policy with a 404 and an empty body.",
     "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
     "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
-    "accepted": false
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Resource does not exist.\n+Error: databricks-api error: Resource does not exist.\n"
+    }
   },
   {
     "command": "cluster-policies get",
@@ -171,6 +225,20 @@
     "accepted": false
   },
   {
+    "command": "cluster-policies get",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Invalid parameter value.\n+Error: databricks-api error: Invalid parameter value.\n"
+    }
+  },
+  {
     "command": "cluster-policies list",
     "case": "error-404",
     "part": [
@@ -179,7 +247,10 @@
     "difference": "The classic path prints `Error: <message>`, or the HTTP status text, such as `Error: Not Found`, when the body has no message. The modular path prints `Error: databricks-api error: <message>`, with nothing after the colon when the body has no message. No acceptance case here, since the testserver's list never fails; the error comes from the same sdk-go APIError as for cluster-policies get.",
     "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message, and its message is empty for a body without one. The classic SDK's apierr (apierr/errors.go) uses the HTTP status text for a body without a message, and its errors have no prefix.",
     "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
-    "accepted": false
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Resource does not exist.\n+Error: databricks-api error: Resource does not exist.\n"
+    }
   },
   {
     "command": "cluster-policies list",
@@ -213,5 +284,75 @@
     "root_cause": "maskingLogger in libs/sdkgo/transport.go masks these headers on the modular path, and the classic client turns off the masking of its log formatter (httpclient/api_client.go).",
     "fix": "The owner decides which way both paths go, an open decision in the migration's STATUS.md.",
     "accepted": false
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-400",
+    "part": [
+      "stderr"
+    ],
+    "difference": "The classic path prints `Error: <message>`. The modular path prints `Error: databricks-api error: <message>`. Parity suite: the error-400 case of internal/cmdparity, where the server answers with a 400 and a message.",
+    "root_cause": "sdk-go's APIError.Error (core/apierr/apierr.go) returns \"databricks-api error: \" followed by the message. The classic SDK's apierr (apierr/errors.go) has no prefix.",
+    "fix": "Render the modular path's API errors as the classic path renders them, as databricks/cli#8275 does. How modular errors render is the owner's open decision, which the first default flip waits for.",
+    "accepted": false,
+    "expected": {
+      "stderr": "--- legacy\n+++ modular\n@@ -1 +1 @@\n-Error: Invalid parameter value.\n+Error: databricks-api error: Invalid parameter value.\n"
+    }
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "flags",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the flags case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false,
+    "expected": {
+      "request": "--- legacy\n+++ modular\n@@ -15,7 +15,7 @@\n Accept-Encoding: gzip\n Authorization: Bearer dapi-parity-token\n Traceparent: 00-[trace-id]-[parent-id]-01\n-User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os] sdk-feature/pagination\n+User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os]\n X-Databricks-Workspace-Id: 1234567890\n \n \n"
+    }
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "flags-text",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the flags-text case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false,
+    "expected": {
+      "request": "--- legacy\n+++ modular\n@@ -15,7 +15,7 @@\n Accept-Encoding: gzip\n Authorization: Bearer dapi-parity-token\n Traceparent: 00-[trace-id]-[parent-id]-01\n-User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os] sdk-feature/pagination\n+User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os]\n X-Databricks-Workspace-Id: 1234567890\n \n \n"
+    }
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-404",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the error-404 case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false,
+    "expected": {
+      "request": "--- legacy\n+++ modular\n@@ -15,7 +15,7 @@\n Accept-Encoding: gzip\n Authorization: Bearer dapi-parity-token\n Traceparent: 00-[trace-id]-[parent-id]-01\n-User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os] sdk-feature/pagination\n+User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os]\n X-Databricks-Workspace-Id: 1234567890\n \n \n"
+    }
+  },
+  {
+    "command": "cluster-policies list",
+    "case": "error-400",
+    "part": [
+      "request"
+    ],
+    "difference": "The classic path's list requests carry the User-Agent segment `sdk-feature/pagination`, and the modular path's don't. Parity suite: the error-400 case of internal/cmdparity.",
+    "root_cause": "The classic SDK adds the segment to the context of each page request (service/compute/impl.go, clusterPoliciesImpl.List: useragent.InContext(ctx, \"sdk-feature\", \"pagination\")). The modular branch passes the command's context to sdk-go's iterator (libs/sdkgo/iterator.go), and nothing adds the segment.",
+    "fix": "Give the modular branch of a paginated command the classic segment: call the sdk-go iterator with useragent.InContext(ctx, \"sdk-feature\", \"pagination\"), which libs/sdkgo's transport hands to the classic client that writes the User-Agent.",
+    "accepted": false,
+    "expected": {
+      "request": "--- legacy\n+++ modular\n@@ -15,7 +15,7 @@\n Accept-Encoding: gzip\n Authorization: Bearer dapi-parity-token\n Traceparent: 00-[trace-id]-[parent-id]-01\n-User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os] sdk-feature/pagination\n+User-Agent: cli/[cli] auth/pat cmd-exec-id/[uuid] cmd/cluster-policies_list go/[go] interactive/none os/[os]\n X-Databricks-Workspace-Id: 1234567890\n \n \n"
+    }
   }
 ]
