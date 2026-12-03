@@ -1,0 +1,10 @@
+# With DATABRICKS_CLI_DISABLE_AGENT_FEATURES set, the air help pages name no
+# aitools install but keep the rest of their text.
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI air --help | contains.py "databricks air run -h config" "!aitools install" > LOG.air
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI air run --help | contains.py "all fields" "!aitools install" > LOG.run
+trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 $CLI air run -h config | contains.py "MLFLOW_RUN_ID" "!aitools install" > LOG.config
+
+# Unset, the same pages name it, so the checks above can fail.
+trace env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES $CLI air --help | contains.py "aitools install" > LOG.air-unset
+trace env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES $CLI air run --help | contains.py "aitools install" > LOG.run-unset
+trace env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES $CLI air run -h config | contains.py "aitools install" > LOG.config-unset

@@ -1,0 +1,119 @@
+package aircmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestStoppedWaiting(t *testing.T) {
+	assert.NoError(t, stoppedWaiting(t.Context(), errors.New("boom")))
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	// The SDK's endpoint poller reports Ctrl-C as its own timeout.
+	assert.ErrorIs(t, stoppedWaiting(canceled, &retries.ErrTimedOut{}), errInterrupted)
+	assert.ErrorIs(t, stoppedWaiting(canceled, context.Canceled), errInterrupted)
+
+	expired, cancelExpired := context.WithTimeout(t.Context(), -time.Second)
+	defer cancelExpired()
+	assert.ErrorIs(t, stoppedWaiting(expired, context.DeadlineExceeded), errTimedOut)
+	assert.ErrorIs(t, stoppedWaiting(t.Context(), &retries.ErrTimedOut{}), errTimedOut)
+}
+
+func TestModelErrorCode(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		err       error
+		code      string
+		retryable bool
+	}{
+		{
+			name:      "interrupted",
+			err:       fmt.Errorf("air serve %w", errInterrupted),
+			code:      "INTERRUPTED",
+			retryable: true,
+		},
+		{
+			name:      "timed out",
+			err:       fmt.Errorf("air models register %w", errTimedOut),
+			code:      "TIMEOUT",
+			retryable: true,
+		},
+		{
+			name: "invalid input",
+			err:  withCode(codeInvalidArgs, false, errors.New("uc_model must be a Unity Catalog model name")),
+			code: "INVALID_ARGS",
+		},
+		{
+			name:      "staging failed",
+			err:       withCode(codeStagingFailed, true, errors.New("copying failed")),
+			code:      "STAGING_FAILED",
+			retryable: true,
+		},
+		{
+			name:      "server unavailable",
+			err:       fmt.Errorf("x: %w", &apierr.APIError{ErrorCode: "TEMPORARILY_UNAVAILABLE", StatusCode: 503}),
+			code:      "TEMPORARILY_UNAVAILABLE",
+			retryable: true,
+		},
+		{
+			name: "bad request",
+			err:  fmt.Errorf("x: %w", &apierr.APIError{ErrorCode: "INVALID_PARAMETER_VALUE", StatusCode: 400}),
+			code: "INVALID_PARAMETER_VALUE",
+		},
+		{
+			name: "rejected credential",
+			err:  &apierr.APIError{ErrorCode: "UNAUTHENTICATED", StatusCode: 401},
+			code: "UNAUTHENTICATED",
+		},
+		{
+			name: "rejected credential without a code",
+			err:  &apierr.APIError{StatusCode: 401},
+			code: "UNAUTHENTICATED",
+		},
+		{
+			name: "missing privilege",
+			err:  fmt.Errorf("x: %w", &apierr.APIError{ErrorCode: "PERMISSION_DENIED", StatusCode: 403}),
+			code: "PERMISSION_DENIED",
+		},
+		{
+			name:      "request timeout",
+			err:       &apierr.APIError{ErrorCode: "REQUEST_TIMEOUT", StatusCode: 408},
+			code:      "REQUEST_TIMEOUT",
+			retryable: true,
+		},
+		{
+			name:      "5xx without a body",
+			err:       &apierr.APIError{StatusCode: 502},
+			code:      "INTERNAL_ERROR",
+			retryable: true,
+		},
+		{
+			name: "error body without a code",
+			err:  &apierr.APIError{ErrorCode: "<nil>", StatusCode: 400},
+			code: "INTERNAL_ERROR",
+		},
+		{
+			name:      "lost connection",
+			err:       errors.New("connection reset by peer"),
+			code:      "INTERNAL_ERROR",
+			retryable: true,
+		},
+		{
+			name: "endpoint not ready",
+			err:  withCode(codeEndpointNotReady, false, errors.New("endpoint isn't ready")),
+			code: "ENDPOINT_NOT_READY",
+		},
+	} {
+		code, retryable := modelErrorCode(tt.err)
+		assert.Equal(t, tt.code, code, tt.name)
+		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
+}

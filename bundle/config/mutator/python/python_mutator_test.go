@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
@@ -41,9 +42,10 @@ func TestPythonMutator_Name_applyMutators(t *testing.T) {
 }
 
 func TestPythonMutator_loadResources(t *testing.T) {
-	withFakeVEnv(t, ".venv")
-
 	rootPath := filepath.Join(t.TempDir(), "my_project")
+
+	// the current directory is not the bundle root, venv_path is relative to the bundle root
+	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
 
 	b := loadYaml("databricks.yml", `
 experimental:
@@ -62,7 +64,7 @@ workspace: { current_user: { userName: test }}`)
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			pythonPath,
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -121,8 +123,15 @@ workspace: { current_user: { userName: test }}`)
 		assert.Equal(t, "pipeline_0", pipeline0.Name)
 	}
 
+	// The added resources are recorded in the bitmap; pipelines exist only in Python.
+	bits, err := b.Bitmap.Bits(struct{}{})
+	require.NoError(t, err)
+	text := bitmap.Text(bitmap.EmbeddedSchema(), bits, bitmap.ContextFullBundle)
+	assert.Contains(t, text, "P   resources.pipelines")
+	assert.Contains(t, text, "P   resources.pipelines.*.name")
+
 	// output of locations.json should be applied to underlying dyn.Value
-	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+	err = b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		// location is databricks.yml, because output contains resource as-is
 		jobName0, err := dyn.GetByPath(v, dyn.MustPathFromString("resources.jobs.job0.name"))
 		require.NoError(t, err)
@@ -170,7 +179,7 @@ workspace: { current_user: { userName: test }}`)
 }
 
 func TestPythonMutator_applyMutators(t *testing.T) {
-	withFakeVEnv(t, ".venv")
+	pythonPath := withFakeVEnv(t, ".venv")
 	b := loadYaml("databricks.yml", `
 experimental:
   python:
@@ -185,7 +194,7 @@ resources:
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			pythonPath,
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -235,6 +244,11 @@ resources:
 		return v, nil
 	})
 	assert.NoError(t, err)
+
+	// The field the mutator set on a YAML resource is recorded in the bitmap.
+	bits, err := b.Bitmap.Bits(struct{}{})
+	require.NoError(t, err)
+	assert.Contains(t, bitmap.Text(bitmap.EmbeddedSchema(), bits, bitmap.ContextFullBundle), "P   resources.jobs.*.description")
 }
 
 func TestPythonConfigSection(t *testing.T) {
@@ -256,7 +270,7 @@ experimental: {python: {resources: ["resources:load"]}}`, protos.PydabsConfigSec
 }
 
 func TestPythonMutator_badOutput(t *testing.T) {
-	withFakeVEnv(t, ".venv")
+	pythonPath := withFakeVEnv(t, ".venv")
 	b := loadYaml("databricks.yml", `
 experimental:
   python:
@@ -271,7 +285,7 @@ resources:
 	ctx := withProcessStub(
 		t,
 		[]string{
-			interpreterPath(".venv"),
+			pythonPath,
 			"-m",
 			"databricks.bundles.build",
 			"--phase",
@@ -293,6 +307,71 @@ resources:
 	assert.EqualError(t, diag.Error(), "unknown field: unknown_property")
 }
 
+func TestPythonMutator_duplicateKeyInOutput(t *testing.T) {
+	rootPath := filepath.Join(t.TempDir(), "my_project")
+	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
+	b := loadYaml("databricks.yml", `
+experimental:
+  python:
+    venv_path: .venv
+    resources:
+      - "resources:load_resources"
+resources:
+  jobs:
+    job0:
+      name: job_0`)
+	b.BundleRootPath = rootPath
+
+	// json.dump writes the keys 1 and "1" of one Python dict as the same string.
+	ctx := withProcessStub(
+		t,
+		[]string{
+			pythonPath,
+			"-m",
+			"databricks.bundles.build",
+			"--phase",
+			"load_resources",
+		},
+		`{
+			"experimental": {"python": {"venv_path": ".venv", "resources": ["resources:load_resources"]}},
+			"resources": {"jobs": {"job0": {"name": "job_0"}, "job1": {"name": "job_1", "tags": {"1": "x", "1": "y"}}}}
+		}`, "",
+		`{"path": "resources.jobs.job1", "file": "src/job1.py", "line": 3, "column": 5}`,
+	)
+
+	mutator := PythonMutator(PythonMutatorPhaseLoadResources)
+	diags := bundle.Apply(ctx, b, mutator)
+
+	require.NoError(t, diags.Error())
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Warning, diags[0].Severity)
+	assert.Equal(t, diag.YAMLDuplicateKey, diags[0].ID)
+	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
+	assert.Equal(t, "resources.jobs.job1.tags.1", diags[0].Paths[0].String())
+	require.Len(t, diags[0].Locations, 1)
+	loc := diags[0].Locations[0]
+	assert.Equal(t, filepath.ToSlash(filepath.Join(rootPath, "src", "job1.py")), filepath.ToSlash(loc.File))
+	assert.Equal(t, []int{3, 5}, []int{loc.Line, loc.Column})
+	assert.True(t, b.Telemetry.YAMLDuplicateKeys)
+	assert.Equal(t, map[string]string{"1": "y"}, b.Config.Resources.Jobs["job1"].Tags)
+}
+
+func TestPythonDuplicateKeyWarningsWithoutPythonLocation(t *testing.T) {
+	// A Python mutator can write a duplicate into a job defined in YAML, which
+	// has no Python location; the generated output is deleted, so drop it.
+	diags := diag.Diagnostics{{
+		ID:        diag.YAMLDuplicateKey,
+		Severity:  diag.Warning,
+		Locations: []diag.Location{{File: filepath.Join("root", generatedFileName), Line: 1, Column: 2}},
+		Paths:     dyn.ToStructPaths(dyn.MustPathFromString("resources.jobs.job0.tags.1")),
+	}}
+
+	diags = pythonDuplicateKeyWarnings(diags, newPythonLocations())
+
+	assert.Empty(t, diags[0].Locations)
+	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
+}
+
 func TestPythonMutator_disabled(t *testing.T) {
 	b := loadYaml("databricks.yml", ``)
 
@@ -301,6 +380,17 @@ func TestPythonMutator_disabled(t *testing.T) {
 	diag := bundle.Apply(ctx, b, mutator)
 
 	assert.NoError(t, diag.Error())
+}
+
+func TestIsRelativeToBundleRoot(t *testing.T) {
+	assert.True(t, isRelativeToBundleRoot(".venv"))
+	assert.True(t, isRelativeToBundleRoot(filepath.Join("..", "venv")))
+	assert.False(t, isRelativeToBundleRoot(t.TempDir()))
+
+	if runtime.GOOS == "windows" {
+		assert.False(t, isRelativeToBundleRoot(`\envs\venv`))
+		assert.False(t, isRelativeToBundleRoot(`C:envs\venv`))
+	}
 }
 
 func TestPythonMutator_venvNotFound(t *testing.T) {
@@ -556,6 +646,9 @@ func withProcessStub(t *testing.T, args []string, output, diagnostics, locations
 		_, err := os.Stat(inputPath)
 		assert.NoError(t, err)
 
+		require.Greater(t, len(actual.Args), len(args))
+		require.Equal(t, args, actual.Args[:len(args)])
+
 		actualInputPath := getArg(actual.Args, "--input")
 		actualOutputPath := getArg(actual.Args, "--output")
 		actualDiagnosticsPath := getArg(actual.Args, "--diagnostics")
@@ -601,12 +694,17 @@ func loadYaml(name, content string) *bundle.Bundle {
 		panic(diag.Error())
 	}
 
-	return &bundle.Bundle{
+	// Initialize records the loaded config in the bitmap before the Python mutator runs.
+	b := &bundle.Bundle{
 		Config: *v,
+		Bitmap: bitmap.NewBuilder(bitmap.EmbeddedSchema()),
 	}
+	b.Bitmap.Mark(v.Value())
+	return b
 }
 
-func withFakeVEnv(t *testing.T, venvPath string) {
+// withFakeVEnv creates a fake virtual environment and returns the absolute path of its interpreter.
+func withFakeVEnv(t *testing.T, venvPath string) string {
 	t.Chdir(t.TempDir())
 
 	interpreterPath := interpreterPath(venvPath)
@@ -625,6 +723,10 @@ func withFakeVEnv(t *testing.T, venvPath string) {
 	if err != nil {
 		panic(err)
 	}
+
+	absInterpreterPath, err := filepath.Abs(interpreterPath)
+	require.NoError(t, err)
+	return absInterpreterPath
 }
 
 func interpreterPath(venvPath string) string {

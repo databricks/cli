@@ -28,6 +28,45 @@ func TestUpdateNoStateReturnsInstallHint(t *testing.T) {
 	assert.EqualError(t, err, "no skills or plugins installed. Run 'databricks aitools install' to install")
 }
 
+// With no agents to update, there is no global-only agent to name, so the
+// error points at the install that gives agents project skills instead.
+func TestUpdateProjectNoAgentsReturnsInstallHint(t *testing.T) {
+	setupTestHome(t)
+	t.Chdir(t.TempDir())
+	ctx := cmdio.MockDiscard(t.Context())
+
+	src := &mockManifestSource{manifest: testManifest()}
+	_, err := UpdateSkills(ctx, src, nil, UpdateOptions{Scope: ScopeProject})
+	assert.EqualError(t, err, "no agents have project-scoped skills to update. Run 'databricks aitools install --scope project' to install them; Codex CLI gets project skill files only with --skills-only --agents=codex")
+}
+
+// HasOwnSkillsIn counts a symlink into the canonical dir and an unmodified
+// copy, not a databricks skill dir another tool wrote.
+func TestHasOwnSkillsIn(t *testing.T) {
+	root := t.TempDir()
+	baseDir := filepath.Join(root, "canonical")
+	canonical := filepath.Join(baseDir, "databricks-core")
+	require.NoError(t, os.MkdirAll(canonical, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(canonical, "SKILL.md"), []byte("core"), 0o644))
+	state := &InstallState{Files: map[string]FileRecord{"databricks-core/SKILL.md": {SHA256: sha("core")}}}
+
+	foreign := filepath.Join(root, "foreign")
+	require.NoError(t, os.MkdirAll(filepath.Join(foreign, "databricks-core"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(foreign, "databricks-core", "SKILL.md"), []byte("other"), 0o644))
+	assert.False(t, HasOwnSkillsIn(foreign, baseDir, state))
+	assert.False(t, HasOwnSkillsIn(filepath.Join(root, "missing"), baseDir, state))
+
+	linked := filepath.Join(root, "linked")
+	require.NoError(t, os.MkdirAll(linked, 0o755))
+	require.NoError(t, os.Symlink(canonical, filepath.Join(linked, "databricks-core")))
+	assert.True(t, HasOwnSkillsIn(linked, baseDir, state))
+
+	copied := filepath.Join(root, "copied")
+	require.NoError(t, os.MkdirAll(filepath.Join(copied, "databricks-core"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(copied, "databricks-core", "SKILL.md"), []byte("core"), 0o644))
+	assert.True(t, HasOwnSkillsIn(copied, baseDir, state))
+}
+
 func TestUpdateLegacyInstallDetected(t *testing.T) {
 	tmp := setupTestHome(t)
 	ctx := cmdio.MockDiscard(t.Context())
@@ -869,4 +908,41 @@ func TestUpdateAfterPruningEverySkillAddsNewSkills(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, state)
 	assert.Contains(t, state.Skills, "databricks-sql")
+}
+
+// A pinned first install that stops partway records no release, so the next
+// pinned update installs the skills it did not reach instead of reporting
+// that it is already up to date.
+func TestUpdateFinishesAPinnedFirstInstallThatStopped(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+
+	// Skills install in name order: databricks-jobs, then databricks-sql.
+	fetch := fetchFileFn
+	fetchFileFn = func(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) {
+		if skillName == "databricks-sql" {
+			return nil, errors.New("connection reset")
+		}
+		return fetch(ctx, ref, repoDir, skillName, filePath)
+	}
+	src := &mockManifestSource{manifest: testManifest()}
+	agent := testAgent(tmp)
+	require.Error(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{agent}, InstallOptions{}))
+
+	state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"databricks-jobs": "0.1.0"}, state.Skills)
+	assert.Empty(t, state.Release)
+
+	fetchFileFn = fetch
+	result, err := UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []SkillUpdate{{Name: "databricks-sql", NewVersion: "0.1.0"}}, result.Added)
+
+	state, err = LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+	require.NoError(t, err)
+	assert.Equal(t, testSkillsRef, state.Release)
+	assert.Len(t, state.Skills, 2)
 }

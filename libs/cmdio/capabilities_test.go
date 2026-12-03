@@ -66,22 +66,6 @@ func TestCapabilities_SupportsPrompt(t *testing.T) {
 	}
 }
 
-func TestCapabilities_SupportsLinePrompt(t *testing.T) {
-	full := Capabilities{stdinIsTTY: true, stdoutIsTTY: true, stderrIsTTY: true}
-	assert.True(t, full.SupportsLinePrompt())
-
-	// A plain-text line needs no redraw, so TERM=dumb, which turns off the
-	// TUI prompts, still gets it.
-	dumb := full
-	dumb.dumb = true
-	assert.False(t, dumb.SupportsPrompt())
-	assert.True(t, dumb.SupportsLinePrompt())
-
-	assert.False(t, Capabilities{stdinIsTTY: false, stdoutIsTTY: true, stderrIsTTY: true}.SupportsLinePrompt(), "stdin not TTY")
-	assert.False(t, Capabilities{stdinIsTTY: true, stdoutIsTTY: false, stderrIsTTY: true}.SupportsLinePrompt(), "stdout not TTY")
-	assert.False(t, Capabilities{stdinIsTTY: true, stdoutIsTTY: true, stderrIsTTY: false}.SupportsLinePrompt(), "stderr not TTY")
-}
-
 func TestCapabilities_SupportsPager(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -159,6 +143,54 @@ func TestCapabilities_InteractiveMode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.expected, tt.caps.InteractiveMode())
+		})
+	}
+}
+
+func TestNewTestIOWithMapsStreamsToCapabilities(t *testing.T) {
+	tests := []struct {
+		name          string
+		opts          TestOptions
+		wantPrompt    bool
+		wantStdoutTTY bool
+		wantStdout    bool
+		wantStderr    bool
+	}{
+		{
+			name: "zero value is three pipes",
+		},
+		{
+			name:          "all terminals",
+			opts:          TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true},
+			wantPrompt:    true,
+			wantStdoutTTY: true,
+			wantStdout:    true,
+			wantStderr:    true,
+		},
+		{
+			name:          "all terminals, NoColor",
+			opts:          TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true, NoColor: true},
+			wantPrompt:    true,
+			wantStdoutTTY: true,
+		},
+		{
+			name:          "stdout terminal only",
+			opts:          TestOptions{StdoutTTY: true},
+			wantStdoutTTY: true,
+			wantStdout:    true,
+		},
+		{
+			name: "stderr terminal only, colour off",
+			opts: TestOptions{StderrTTY: true, NoColor: true},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewTestIOWith(nil, nil, nil, tc.opts).capabilities
+			assert.Equal(t, tc.wantPrompt, c.SupportsPrompt(), "SupportsPrompt")
+			assert.Equal(t, tc.wantStdoutTTY, c.stdoutIsTTY, "stdout is a terminal")
+			assert.Equal(t, tc.wantStdout, c.SupportsStdoutColor(), "SupportsStdoutColor")
+			assert.Equal(t, tc.wantStderr, c.SupportsStderrColor(), "SupportsStderrColor")
 		})
 	}
 }

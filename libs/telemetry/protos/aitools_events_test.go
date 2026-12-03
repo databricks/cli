@@ -19,6 +19,12 @@ func TestAitoolsEventsWireKeys(t *testing.T) {
 	assert.JSONEq(t, `{"aitools_hint_event":{"hint_kind":"INSTALL_TEXT"}}`, string(b))
 
 	b, err = json.Marshal(DatabricksCliLog{
+		AitoolsHintEvent: &AitoolsHintEvent{HintKind: AitoolsHintKindSkillsListText},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"aitools_hint_event":{"hint_kind":"SKILLS_LIST_TEXT"}}`, string(b))
+
+	b, err = json.Marshal(DatabricksCliLog{
 		AitoolsCommandEvent: &AitoolsCommandEvent{
 			Command: AitoolsCommandList,
 			Stage:   AitoolsCommandStageStarted,
@@ -40,4 +46,14 @@ func TestAitoolsEventsWireKeys(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"command":"INSTALL","stage":"FINISHED","outcome":"FAILURE","error_category":"NETWORK",
 		"interactive":true,"install_mode":"DEFAULT","agents":["CODEX"],"scope":"GLOBAL"}`, string(b))
+
+	b, err = json.Marshal(DatabricksCliLog{
+		AitoolsConsentEvent: &AitoolsConsentEvent{
+			Occasion: AitoolsConsentOccasionAuthLoginQuestion,
+			Answer:   AitoolsConsentAnswerUnanswered,
+			Previous: AitoolsStoredConsentUnknown,
+		},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"aitools_consent_event":{"occasion":"AUTH_LOGIN_QUESTION","answer":"UNANSWERED","previous":"UNKNOWN"}}`, string(b))
 }

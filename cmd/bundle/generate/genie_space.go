@@ -25,7 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const genieSpaceWatchInterval = 1 * time.Second
@@ -179,7 +179,9 @@ func (g *genieSpace) updateGenieSpaceForResource(ctx context.Context, b *bundle.
 	}
 
 	genieSpaceID := resource.ID
-	genieSpacePath := resource.FilePath
+
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	genieSpacePath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 
