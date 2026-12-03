@@ -31,7 +31,7 @@ class MaterializationNotifications:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Who to notify when a run fails, and on which attempts.
+    [Private Preview] Who to notify when a run fails.
     """
 
     on_success: VariableOrOptional[MaterializationSuccessNotification] = None
@@ -56,7 +56,7 @@ class MaterializationNotificationsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Who to notify when a run fails, and on which attempts.
+    [Private Preview] Who to notify when a run fails.
     """
 
     on_success: VariableOrOptional[MaterializationSuccessNotificationParam]

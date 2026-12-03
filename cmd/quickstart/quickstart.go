@@ -29,9 +29,11 @@ var humanQuickstart string
 //go:embed quickstart-agent.md
 var agentQuickstart string
 
-// Marker lines that split agentQuickstart into variants. A block holds the
-// skills variant, then the aitools variant, then the plain variant, between
-// skillsMarker and endMarker. Text outside blocks is shared by all variants.
+// Marker lines that split agentQuickstart and humanQuickstart into variants.
+// An agent block holds the skills variant, then the aitools variant, then the
+// plain variant, between skillsMarker and endMarker; a human block holds just
+// the aitools variant, which the plain variant drops. Text outside blocks is
+// shared by all variants.
 const (
 	skillsMarker  = "<!--skills-->"
 	aitoolsMarker = "<!--aitools-->"
@@ -86,7 +88,7 @@ denser, agent-oriented version instead.`
 // it is false the plain blocks are kept instead.
 func quickstartFor(interactive, skillsVariant, aitoolsNudge bool) string {
 	if interactive {
-		return strings.TrimRight(humanQuickstart, "\n")
+		return strings.TrimRight(variantText(humanQuickstart, false, aitoolsNudge), "\n")
 	}
 	return stripFrontmatter(variantText(agentQuickstart, skillsVariant, aitoolsNudge))
 }

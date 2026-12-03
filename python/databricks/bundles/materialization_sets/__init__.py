@@ -36,6 +36,9 @@ __all__ = [
     "OnlineStoreConfig",
     "OnlineStoreConfigDict",
     "OnlineStoreConfigParam",
+    "OnlineStoreConfigServingOptimizations",
+    "OnlineStoreConfigServingOptimizationsDict",
+    "OnlineStoreConfigServingOptimizationsParam",
     "StreamingMode",
     "StreamingModeDict",
     "StreamingModeParam",
@@ -107,6 +110,11 @@ from databricks.bundles.materialization_sets._models.online_store_config import 
     OnlineStoreConfig,
     OnlineStoreConfigDict,
     OnlineStoreConfigParam,
+)
+from databricks.bundles.materialization_sets._models.online_store_config_serving_optimizations import (
+    OnlineStoreConfigServingOptimizations,
+    OnlineStoreConfigServingOptimizationsDict,
+    OnlineStoreConfigServingOptimizationsParam,
 )
 from databricks.bundles.materialization_sets._models.streaming_mode import (
     StreamingMode,

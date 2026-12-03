@@ -15,12 +15,6 @@ import (
 // other source, so a developer can point the CLI at a local copy.
 const dirEnv = "DATABRICKS_SKILLS_DIR"
 
-// refEnv and baseURLEnv pin the live source to one release and to a mirror.
-const (
-	refEnv     = "DATABRICKS_SKILLS_REF"
-	baseURLEnv = "DATABRICKS_SKILLS_BASE_URL"
-)
-
 // pinnedSource reports whether the live source is pinned to a release or a
 // mirror. The cache, which is keyed by release version only, is off for it.
 func pinnedSource(ctx context.Context) bool {

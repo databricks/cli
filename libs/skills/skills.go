@@ -3,11 +3,11 @@
 //
 // The catalog and source code is source-neutral. The release lookup in ref.go
 // and the fetch helpers in fetch.go are the only code here that talks to GitHub.
-// resolve.go reads DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL to
-// recognize a pinned source (no bundled fallback, and no cache unless a test
-// asks for one); cache.go hashes them into the folder of a pinned source that a
-// test caches. They sit in this package for now, next to the installer code that
-// already uses them.
+// DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL are named once, by refEnv
+// and baseURLEnv in ref.go. resolve.go reads them to recognize a pinned source
+// (no bundled fallback, and no cache unless a test asks for one); cache.go
+// hashes them into the folder of a pinned source that a test caches. They sit in
+// this package for now, next to the installer code that already uses them.
 package skills
 
 import (
@@ -76,8 +76,9 @@ type Catalog struct {
 	// the cache never stores because a local folder bypasses it.
 	Version string
 
-	// Label says where the catalog came from.
-	Label string
+	// Label says where the catalog came from. It is not stored, so a cached
+	// catalog never keeps it: the cache sets it again on every read.
+	Label string `json:"-"`
 
 	// FetchedAt is when the source produced the catalog. A source that serves
 	// a cached copy sets it to the time the copy was fetched. Zero means the
