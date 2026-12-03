@@ -205,7 +205,7 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      (`gh pr view --comments` prints every review too):
 
      ```bash
-     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.body | startswith("## Regression test report")) | .body'
+     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Regression test report"))) | .body'
      ```
 
      It ran the changed acceptance tests against main and the latest release,
