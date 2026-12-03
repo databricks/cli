@@ -51,7 +51,7 @@ const (
 	GitTrackedFileCountOver1M            GitTrackedFileCountBucket = "FILES_OVER_1M"
 )
 
-// GitPackSizeBucket is a coarse bucket for the on-disk size of git pack files.
+// GitPackSizeBucket is a coarse bucket for the git object store size: pack files plus loose objects.
 type GitPackSizeBucket string
 
 const (

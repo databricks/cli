@@ -95,7 +95,7 @@ type BundleGitRepoSize struct {
 	// Bucketed entry count from the git index header.
 	TrackedFileCount GitTrackedFileCountBucket `json:"tracked_file_count,omitempty"`
 
-	// Bucketed total size of the files in `.git/objects/pack`.
+	// Bucketed total size of the git object store: pack files plus loose objects.
 	PackSize GitPackSizeBucket `json:"pack_size,omitempty"`
 }
 
