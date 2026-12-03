@@ -3,9 +3,12 @@ package aircmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -140,8 +143,11 @@ func TestCancelUnusedRun(t *testing.T) {
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
+	// It usually follows a Ctrl-C, so a cancelled context must not stop the cancel.
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	cancel()
 
-	cancelUnusedRun(cmdio.MockDiscard(t.Context()), w, 42)
+	cancelUnusedRun(ctx, w, 42)
 
 	assert.Equal(t, int64(42), cancelled)
 }
@@ -241,4 +247,124 @@ func TestRunStillUp(t *testing.T) {
 			assert.Equal(t, tc.want, runStillUp(ctx, w, 42))
 		})
 	}
+}
+
+// sessionCalls records what runSSHSession did to the workspace and the tunnel.
+type sessionCalls struct {
+	submitted, cancelled, deleted []string
+}
+
+// sessionFixture is a workspace whose runs/cancel and runs/get answer for run 42, and a fake
+// tunnel. connectErr is what Connect returns; notConnected is what NotConnected says about it.
+func sessionFixture(t *testing.T, calls *sessionCalls, connectErr error, notConnected bool) (*databricks.WorkspaceClient, SSHTunnel) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
+		var body jobs.CancelRun
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		calls.cancelled = append(calls.cancelled, strconv.FormatInt(body.RunId, 10))
+		return map[string]any{}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	return w, SSHTunnel{
+		Prepare: func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) { return "scope-1", nil },
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return connectErr },
+		DeleteScope: func(_ context.Context, _ *databricks.WorkspaceClient, scope string) {
+			calls.deleted = append(calls.deleted, scope)
+		},
+		NotConnected: func(error) bool { return notConnected },
+	}
+}
+
+func submitting(calls *sessionCalls, err error) sshSubmit {
+	return sshSubmit{
+		submit: func(context.Context) (int64, string, error) {
+			if err != nil {
+				return 0, "", err
+			}
+			return 42, "", nil
+		},
+		submitted: func(_ context.Context, runID int64, _ string) {
+			calls.submitted = append(calls.submitted, strconv.FormatInt(runID, 10))
+		},
+	}
+}
+
+func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
+	sessionEnded := errors.New("ssh exited with status 1")
+	for _, tc := range []struct {
+		name         string
+		submitErr    error
+		connectErr   error
+		notConnected bool
+		wantErr      error
+		want         sessionCalls
+	}{
+		{
+			// A session ran: the run and scope stay, for the work the user left in them.
+			name:       "session ran",
+			connectErr: sessionEnded,
+			wantErr:    sessionEnded,
+			want:       sessionCalls{submitted: []string{"42"}},
+		},
+		{
+			name:      "submit fails",
+			submitErr: errors.New("usage policy not found"),
+			wantErr:   errors.New("usage policy not found"),
+			want:      sessionCalls{deleted: []string{"scope-1"}},
+		},
+		{
+			name:         "nobody connected",
+			connectErr:   errors.New("the SSH server did not start within 1h0m0s"),
+			notConnected: true,
+			wantErr:      errors.New("the SSH server did not start within 1h0m0s"),
+			want:         sessionCalls{submitted: []string{"42"}, cancelled: []string{"42"}, deleted: []string{"scope-1"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls sessionCalls
+			w, tunnel := sessionFixture(t, &calls, tc.connectErr, tc.notConnected)
+
+			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, tc.submitErr))
+
+			assert.EqualError(t, err, tc.wantErr.Error())
+			assert.Equal(t, tc.want, calls)
+		})
+	}
+}
+
+func TestRunSSHSessionInterrupted(t *testing.T) {
+	t.Run("after prepare", func(t *testing.T) {
+		var calls sessionCalls
+		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+		w, tunnel := sessionFixture(t, &calls, nil, false)
+		tunnel.Prepare = func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) {
+			cancel()
+			return "scope-1", nil
+		}
+
+		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
+
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		assert.Equal(t, sessionCalls{deleted: []string{"scope-1"}}, calls)
+	})
+	t.Run("after submit", func(t *testing.T) {
+		var calls sessionCalls
+		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+		w, tunnel := sessionFixture(t, &calls, nil, false)
+		sub := submitting(&calls, nil)
+		sub.submit = func(context.Context) (int64, string, error) {
+			cancel()
+			return 42, "", nil
+		}
+
+		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, sub)
+
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		assert.Equal(t, sessionCalls{cancelled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
+	})
 }

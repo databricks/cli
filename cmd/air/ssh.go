@@ -150,11 +150,8 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 		warnExperimentalContainers(ctx, cfg)
 
 		w := cmdctx.WorkspaceClient(ctx)
-		var runID int64
 		server := SSHServer{
-			Session: session,
-			// Called only while connecting, after submit has set runID.
-			Check:             func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) },
+			Session:           session,
 			Timeout:           startupTimeout,
 			IDE:               ide,
 			Args:              args,
@@ -167,69 +164,100 @@ the run is canceled. Arguments after -- are passed to the ssh client.`,
 		// and client.Run installs its own only once Connect starts.
 		ctx, stopInterrupt := notifyInterrupt(ctx, syscall.SIGHUP, syscall.SIGTERM)
 		defer stopInterrupt()
-		// Before submit, so bad options fail before a run starts, and the server finds its key
-		// and binaries as soon as the run does.
-		scope, err := tunnel.Prepare(ctx, w, server)
-		if err != nil {
-			// Prepare cleans up its own scope on failure, so only the message is left.
-			if ctx.Err() != nil {
-				cmdio.LogString(ctx, "Interrupted before the run was submitted.")
-				return root.ErrAlreadyPrinted
-			}
-			return err
-		}
-		if ctx.Err() != nil {
-			tunnel.DeleteScope(ctx, w, scope)
-			cmdio.LogString(ctx, "Interrupted before the run was submitted.")
-			return root.ErrAlreadyPrinted
-		}
-		// TODO (v.chen): after a session ran, nothing is cleaned up yet: when its run ends, delete
-		// the scope, and the local key pair, known_hosts file and SSH config entry the client
-		// writes for it.
-		cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
-		// A Ctrl-C stops staging; submitWorkload doesn't interrupt the submit request itself, so
-		// a run it created always comes back with its ID, and is cancelled just below.
-		runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
-		if err != nil {
-			tunnel.DeleteScope(ctx, w, scope)
-			// A Ctrl-C during staging ends submit with context.Canceled.
-			if ctx.Err() != nil {
-				cmdio.LogString(ctx, "Interrupted before the run was submitted.")
-				return root.ErrAlreadyPrinted
-			}
-			// Same as air run. Only here: a session's own exit status is not a CLI error.
-			return withDebugErrorTip(cmd, err)
-		}
-		if ctx.Err() != nil {
-			cancelUnusedRun(ctx, w, runID)
-			tunnel.DeleteScope(ctx, w, scope)
-			cmdio.LogString(ctx, "Interrupted before connecting.")
-			return root.ErrAlreadyPrinted
-		}
-		printSubmitResult(ctx, cmd.OutOrStdout(), strconv.FormatInt(runID, 10), dashboardURL)
-		grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+		return runSSHSession(ctx, w, tunnel, server, sshSubmit{
+			submit: func(ctx context.Context) (int64, string, error) {
+				cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
+				runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
+				// Same as air run. Only here: a session's own exit status is not a CLI error.
+				return runID, dashboardURL, withDebugErrorTip(cmd, err)
+			},
+			submitted: func(ctx context.Context, runID int64, dashboardURL string) {
+				printSubmitResult(ctx, cmd.OutOrStdout(), strconv.FormatInt(runID, 10), dashboardURL)
+				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
+			},
+		})
+	}
+	return cmd
+}
 
-		err = tunnel.Connect(ctx, w, server)
-		if err != nil && tunnel.NotConnected(err) {
-			// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
-			// scope behind. The connect may have ended on Ctrl-C; both calls detach from ctx's
-			// cancellation.
-			cancelUnusedRun(ctx, w, runID)
-			tunnel.DeleteScope(ctx, w, scope)
-			if ctx.Err() != nil {
-				cmdio.LogString(ctx, "Interrupted before connecting.")
-				return root.ErrAlreadyPrinted
-			}
-			return err
-		}
-		// The run outlives the session: its node stays up until the time limit. Only worth
-		// saying while it is still up.
-		if runStillUp(ctx, w, runID) {
-			cmdio.LogString(ctx, "The run keeps its compute until its time limit. To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+const (
+	interruptedBeforeSubmit  = "Interrupted before the run was submitted."
+	interruptedBeforeConnect = "Interrupted before connecting."
+)
+
+// sshSubmit submits an `air ssh` run and reports it, apart from runSSHSession so a test can
+// drive its cleanup paths without staging a workload.
+type sshSubmit struct {
+	// Submits the run. A Ctrl-C stops staging; the submit request itself is not interrupted, so
+	// a run it created always comes back with its ID.
+	submit func(ctx context.Context) (runID int64, dashboardURL string, err error)
+	// Reports a submitted run, once it is known that a session will be attempted.
+	submitted func(ctx context.Context, runID int64, dashboardURL string)
+}
+
+// runSSHSession prepares the server, submits its run and connects, and cleans up whatever no
+// session will use: the scope when the run was never submitted, and the run too when nobody
+// connected. ctx is cancelled by an interrupt.
+func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, server SSHServer, sub sshSubmit) error {
+	var runID int64
+	// Called only while connecting, after submit has set runID.
+	server.Check = func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) }
+	// Before submit, so bad options fail before a run starts, and the server finds its key
+	// and binaries as soon as the run does.
+	scope, err := tunnel.Prepare(ctx, w, server)
+	if err != nil {
+		// Prepare cleans up its own scope on failure, so only the message is left.
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeSubmit)
+			return root.ErrAlreadyPrinted
 		}
 		return err
 	}
-	return cmd
+	if ctx.Err() != nil {
+		tunnel.DeleteScope(ctx, w, scope)
+		cmdio.LogString(ctx, interruptedBeforeSubmit)
+		return root.ErrAlreadyPrinted
+	}
+	// TODO (v.chen): after a session ran, nothing is cleaned up yet: when its run ends, delete
+	// the scope, and the local key pair, known_hosts file and SSH config entry the client
+	// writes for it.
+	runID, dashboardURL, err := sub.submit(ctx)
+	if err != nil {
+		tunnel.DeleteScope(ctx, w, scope)
+		// A Ctrl-C during staging ends submit with context.Canceled.
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeSubmit)
+			return root.ErrAlreadyPrinted
+		}
+		return err
+	}
+	if ctx.Err() != nil {
+		cancelUnusedRun(ctx, w, runID)
+		tunnel.DeleteScope(ctx, w, scope)
+		cmdio.LogString(ctx, interruptedBeforeConnect)
+		return root.ErrAlreadyPrinted
+	}
+	sub.submitted(ctx, runID, dashboardURL)
+
+	err = tunnel.Connect(ctx, w, server)
+	if err != nil && tunnel.NotConnected(err) {
+		// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
+		// scope behind. The connect may have ended on Ctrl-C; both calls detach from ctx's
+		// cancellation.
+		cancelUnusedRun(ctx, w, runID)
+		tunnel.DeleteScope(ctx, w, scope)
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeConnect)
+			return root.ErrAlreadyPrinted
+		}
+		return err
+	}
+	// The run outlives the session: its node stays up until the time limit. Only worth
+	// saying while it is still up.
+	if runStillUp(ctx, w, runID) {
+		cmdio.LogString(ctx, "The run keeps its compute until its time limit. To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+	}
+	return err
 }
 
 // makeInteractive turns cfg into an `air ssh` run: the interactive block, plus the env vars that
@@ -329,7 +357,7 @@ func cancelUnusedRun(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	defer cancel()
 	// Also requested when the run already ended on its own, which Jobs accepts.
 	if err := cancelRun(ctx, w, strconv.FormatInt(runID, 10), true); err != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, which no session connected to: %v", runID, err))
+		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, which no session connected to: %v\nIts compute stays up until its time limit. To stop it: %s", runID, err, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10))))
 		return
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Requested cancellation of run %d, which no session connected to.", runID))
