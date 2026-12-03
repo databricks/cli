@@ -1,5 +1,6 @@
 
 === Initial deployment
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-ref-both-[UNIQUE_NAME]/default/files...
 Created postgres_catalogs.my_catalog
@@ -8,9 +9,11 @@ Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Bump pg_version: recreates the project; project_id and name are unchanged
+
 >>> update_file.py databricks.yml pg_version: 16 pg_version: 17
 
 === Plan
+
 >>> [CLI] bundle plan
 recreate postgres_catalogs.my_catalog
 recreate postgres_projects.my_project
@@ -18,6 +21,7 @@ recreate postgres_projects.my_project
 Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged
 
 === Deploy the recreate and record the requests (see out.requests.txt)
+
 >>> print_requests.py --sort //postgres
 
 >>> [CLI] bundle destroy --auto-approve
