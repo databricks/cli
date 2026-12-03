@@ -439,6 +439,17 @@ func (s *Server) AddHost(name string, notFound HandlerFunc) string {
 	return server.URL
 }
 
+// HostURLs returns the URLs of the hosts AddHost added, by name.
+func (s *Server) HostURLs() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	urls := make(map[string]string, len(s.hosts))
+	for name, host := range s.hosts {
+		urls[name] = host.url
+	}
+	return urls
+}
+
 // HandleOn registers handler for method and path on the named host, which
 // AddHost added. First registration wins, as with Handle.
 func (s *Server) HandleOn(host, method, path string, handler HandlerFunc) {
