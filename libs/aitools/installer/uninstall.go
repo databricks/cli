@@ -274,26 +274,26 @@ func removeSkillExposuresFromAgents(ctx context.Context, skillName, canonicalDir
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
+		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(agentDir, skillName)
+			if !exposureRemovable(entry, canonicalDir, skillName, state) {
+				log.Debugf(ctx, "Skipping unmanaged skill %s for %s", entry, agent.DisplayName)
+				continue
+			}
+			// exposureRemovable also accepts a missing entry; there is nothing to remove.
+			if _, err := os.Lstat(entry); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err := removeAllFn(entry); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+				failures = append(failures, err)
+				if !slices.Contains(failedAgents, name) {
+					failedAgents = append(failedAgents, name)
+				}
+				continue
+			}
+			removed = true
 		}
-		entry := filepath.Join(agentDir, skillName)
-		if !exposureRemovable(entry, canonicalDir, skillName, state) {
-			log.Debugf(ctx, "Skipping unmanaged skill %s for %s", entry, agent.DisplayName)
-			continue
-		}
-		// exposureRemovable also accepts a missing entry; there is nothing to remove.
-		if _, err := os.Lstat(entry); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err := removeAllFn(entry); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
-			failures = append(failures, err)
-			failedAgents = append(failedAgents, name)
-			continue
-		}
-		removed = true
 	}
 	return removed, failures, failedAgents
 }
@@ -307,13 +307,10 @@ func hasRemainingSkillExposure(ctx context.Context, skillName, canonicalDir, sco
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		entry := filepath.Join(agentDir, skillName)
-		if skillExposureExists(entry, canonicalDir) {
-			return true
+		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			if skillExposureExists(filepath.Join(agentDir, skillName), canonicalDir) {
+				return true
+			}
 		}
 	}
 	return false
@@ -374,34 +371,31 @@ func removeSkillEntriesFromAgents(ctx context.Context, skillName, canonicalDir, 
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
+		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			destDir := filepath.Join(agentDir, skillName)
 
-		destDir := filepath.Join(agentDir, skillName)
+			_, err := os.Lstat(destDir)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				log.Warnf(ctx, "Failed to stat %s for %s: %v", destDir, agent.DisplayName, err)
+				continue
+			}
 
-		_, err = os.Lstat(destDir)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			log.Warnf(ctx, "Failed to stat %s for %s: %v", destDir, agent.DisplayName, err)
-			continue
-		}
+			if !exposureRemovable(destDir, canonicalDir, skillName, state) {
+				log.Debugf(ctx, "Skipping unmanaged skill %s for %s", destDir, agent.DisplayName)
+				continue
+			}
 
-		if !exposureRemovable(destDir, canonicalDir, skillName, state) {
-			log.Debugf(ctx, "Skipping unmanaged skill %s for %s", destDir, agent.DisplayName)
-			continue
+			// RemoveAll on a symlink removes the link, not its target.
+			if err := os.RemoveAll(destDir); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", destDir, err)
+				continue
+			}
+			removed = true
+			log.Debugf(ctx, "Removed %q from %s", skillName, agent.DisplayName)
 		}
-
-		// RemoveAll on a symlink removes the link, not its target.
-		if err := os.RemoveAll(destDir); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", destDir, err)
-			continue
-		}
-		removed = true
-		log.Debugf(ctx, "Removed %q from %s", skillName, agent.DisplayName)
 	}
 	return removed
 }
@@ -413,50 +407,52 @@ func cleanOrphanedSymlinks(ctx context.Context, baseDir, scope, cwd string) {
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
+		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			cleanOrphanedSymlinksIn(ctx, agentDir, baseDir)
+		}
+	}
+}
+
+// cleanOrphanedSymlinksIn removes the symlinks in agentDir that point into baseDir.
+func cleanOrphanedSymlinksIn(ctx context.Context, agentDir, baseDir string) {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return
+	}
+
+	for _, entry := range entries {
+		entryPath := filepath.Join(agentDir, entry.Name())
+
+		fi, err := os.Lstat(entryPath)
 		if err != nil {
 			continue
 		}
 
-		entries, err := os.ReadDir(agentDir)
+		if fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+
+		target, err := os.Readlink(entryPath)
 		if err != nil {
 			continue
 		}
 
-		for _, entry := range entries {
-			entryPath := filepath.Join(agentDir, entry.Name())
+		// Resolve relative symlinks to absolute for comparison.
+		absTarget := target
+		if !filepath.IsAbs(target) {
+			absTarget = filepath.Clean(filepath.Join(filepath.Dir(entryPath), target))
+		}
 
-			fi, err := os.Lstat(entryPath)
-			if err != nil {
-				continue
-			}
+		// Check if the symlink points into our managed skills dir.
+		if !strings.HasPrefix(absTarget, baseDir+string(os.PathSeparator)) && absTarget != baseDir {
+			continue
+		}
 
-			if fi.Mode()&os.ModeSymlink == 0 {
-				continue
-			}
-
-			target, err := os.Readlink(entryPath)
-			if err != nil {
-				continue
-			}
-
-			// Resolve relative symlinks to absolute for comparison.
-			absTarget := target
-			if !filepath.IsAbs(target) {
-				absTarget = filepath.Clean(filepath.Join(filepath.Dir(entryPath), target))
-			}
-
-			// Check if the symlink points into our managed skills dir.
-			if !strings.HasPrefix(absTarget, baseDir+string(os.PathSeparator)) && absTarget != baseDir {
-				continue
-			}
-
-			// This symlink points into our managed dir. Remove it.
-			if err := os.Remove(entryPath); err != nil {
-				log.Warnf(ctx, "Failed to remove orphaned symlink %s: %v", entryPath, err)
-			} else {
-				log.Debugf(ctx, "Removed orphaned symlink %s -> %s", entryPath, target)
-			}
+		// This symlink points into our managed dir. Remove it.
+		if err := os.Remove(entryPath); err != nil {
+			log.Warnf(ctx, "Failed to remove orphaned symlink %s: %v", entryPath, err)
+		} else {
+			log.Debugf(ctx, "Removed orphaned symlink %s -> %s", entryPath, target)
 		}
 	}
 }

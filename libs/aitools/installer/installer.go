@@ -817,6 +817,22 @@ func agentSkillsDirForScope(ctx context.Context, agent *agents.Agent, scope, cwd
 	return agent.SkillsDir(ctx)
 }
 
+// agentSkillsDirsForScope returns every directory the CLI may have exposed
+// skills in for the agent: its skills directory first, then, in the global
+// scope, the legacy ones (see agents.Agent.LegacySkillsDirs). It is for reading
+// and removing what the CLI installed; installs write to the first only.
+func agentSkillsDirsForScope(ctx context.Context, agent *agents.Agent, scope, cwd string) []string {
+	dir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
+	if err != nil {
+		return nil
+	}
+	dirs := []string{dir}
+	if scope != ScopeProject {
+		dirs = append(dirs, agent.LegacySkillsDirs(ctx)...)
+	}
+	return dirs
+}
+
 // backupThirdPartySkill moves destDir to a temp directory if it exists and is not
 // a symlink pointing to canonicalDir. This preserves skills installed by other tools.
 func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName, agentName string) error {

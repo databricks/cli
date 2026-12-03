@@ -660,3 +660,44 @@ func TestLoadStateForScopeKeepsSkillsState(t *testing.T) {
 	require.NotNil(t, state)
 	assert.Equal(t, "1.0.0", state.Skills["databricks"])
 }
+
+func TestBuildAgentEntriesFindsSkillsLinkedInTheLegacyHome(t *testing.T) {
+	// CODEX_HOME moved Codex's home after the CLI linked skills under
+	// ~/.codex/skills. Those links are still the CLI's, so list reports them; a
+	// databricks skill another tool put there is not.
+	for _, tc := range []struct {
+		name      string
+		thirdPart bool
+		want      bool
+	}{
+		{name: "a link into the CLI's skills", want: true},
+		{name: "a skill of another tool", thirdPart: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			ctx = env.Set(ctx, "CODEX_HOME", t.TempDir())
+
+			canonical := filepath.Join(home, ".databricks", "aitools", "skills", "databricks-jobs")
+			require.NoError(t, os.MkdirAll(canonical, 0o755))
+			legacy := filepath.Join(home, ".codex", "skills")
+			require.NoError(t, os.MkdirAll(legacy, 0o755))
+			if tc.thirdPart {
+				require.NoError(t, os.MkdirAll(filepath.Join(legacy, "databricks-jobs"), 0o755))
+			} else {
+				require.NoError(t, os.Symlink(canonical, filepath.Join(legacy, "databricks-jobs")))
+			}
+
+			entries := buildAgentEntries(ctx, map[string]*installer.InstallState{
+				installer.ScopeGlobal: {Release: "0.2.6"},
+			})
+			for _, e := range entries {
+				if e.Name != "codex" {
+					continue
+				}
+				_, installed := e.Installed[installer.ScopeGlobal]
+				assert.Equal(t, tc.want, installed)
+			}
+		})
+	}
+}
