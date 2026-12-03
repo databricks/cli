@@ -79,7 +79,7 @@ func indexEntryCount(ctx context.Context, gitDir, gitCommonDir vfs.Path) (*int64
 	}
 	defer f.Close()
 
-	partial, err := indexHeaderIsPartial(ctx, gitDir, gitCommonDir)
+	partial, err := indexHeaderIsPartial(ctx, gitDir, gitCommonDir, info)
 	if err != nil || partial {
 		return nil, err
 	}
@@ -101,8 +101,8 @@ func indexEntryCount(ctx context.Context, gitDir, gitCommonDir vfs.Path) (*int64
 // A plain sparse checkout keeps an entry per file, so its count is complete.
 // Detecting either from the index itself needs a full parse, so this checks
 // the files and config git keeps next to it.
-func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path) (bool, error) {
-	split, err := splitIndexIsActive(gitDir)
+func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path, index fs.FileInfo) (bool, error) {
+	split, err := splitIndexIsActive(gitDir, index)
 	if err != nil || split {
 		return split, err
 	}
@@ -114,11 +114,7 @@ func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path) (b
 // write. After split index is turned off the old shared index files stay
 // (splitIndex.sharedIndexExpire, two weeks by default) but are no longer
 // touched, so they are older than the index.
-func splitIndexIsActive(gitDir vfs.Path) (bool, error) {
-	index, err := gitDir.Stat("index")
-	if err != nil {
-		return false, err
-	}
+func splitIndexIsActive(gitDir vfs.Path, index fs.FileInfo) (bool, error) {
 	entries, err := gitDir.ReadDir(".")
 	if err != nil {
 		return false, err
