@@ -3,6 +3,7 @@ package phases
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"math"
 	"reflect"
@@ -23,6 +24,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -294,26 +296,64 @@ func packSizeBucket(size int64) protos.GitPackSizeBucket {
 }
 
 // Time budget for reading the git repository size. The read takes about a
-// millisecond on a local disk. The budget keeps a slow filesystem from holding
-// up the deploy.
+// millisecond on a local disk. The budget keeps a slow or hung filesystem from
+// holding up the deploy.
 const gitRepoSizeTimeout = 200 * time.Millisecond
+
+// gitRepoSizeReader matches git.FetchRepositorySize. Tests pass a fake.
+type gitRepoSizeReader func(ctx context.Context, root vfs.Path) (git.RepositorySize, error)
+
+// readGitRepoSize returns the repository size, or false when the read did not
+// finish before ctx was done. A context cannot interrupt a blocked file call,
+// so on a hung filesystem the read would never return. It runs on its own
+// goroutine, which is abandoned on timeout. That goroutine only uses its
+// arguments and ends with the process, which does not wait for it.
+func readGitRepoSize(ctx context.Context, root vfs.Path, read gitRepoSizeReader) (git.RepositorySize, bool) {
+	type result struct {
+		size git.RepositorySize
+		err  error
+	}
+	// Capacity one, so a late send does not block.
+	resc := make(chan result, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				resc <- result{err: fmt.Errorf("panic: %v", r)}
+			}
+		}()
+		size, err := read(ctx, root)
+		resc <- result{size, err}
+	}()
+
+	select {
+	case res := <-resc:
+		// select picks at random when both are ready. The deadline wins.
+		if ctx.Err() != nil {
+			break
+		}
+		// On error the values that could be read are still reported.
+		if res.err != nil {
+			log.Debugf(ctx, "failed to read git repository size: %s", res.err)
+		}
+		return res.size, true
+	case <-ctx.Done():
+	}
+	log.Debugf(ctx, "git repository size read did not finish in time: %s", ctx.Err())
+	return git.RepositorySize{}, false
+}
 
 // bundleGitRepoSize reports the coarse size of the local git repository the
 // bundle is in. Only buckets are sent, exact values never leave the machine.
 // Nil for Databricks Git folders, whose size the workspace already knows, and
-// when neither value could be read.
+// when neither value could be read in time.
 func bundleGitRepoSize(ctx context.Context, b *bundle.Bundle) *protos.BundleGitRepoSize {
 	if b.InGitRepo == nil || !*b.InGitRepo || fromWorkspaceFolder(ctx, b) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitRepoSizeTimeout)
 	defer cancel()
-	// On error the values that could be read are still reported.
-	size, err := git.FetchRepositorySize(ctx, b.WorktreeRoot)
-	if err != nil {
-		log.Debugf(ctx, "failed to read git repository size: %s", err)
-	}
-	if size.TrackedFileCount == nil && size.PackSizeBytes == nil {
+	size, ok := readGitRepoSize(ctx, b.WorktreeRoot, git.FetchRepositorySize)
+	if !ok || (size.TrackedFileCount == nil && size.PackSizeBytes == nil) {
 		return nil
 	}
 
