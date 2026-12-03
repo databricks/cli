@@ -131,7 +131,7 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		// The remote path exists again by now, so the next run would trust the stale
 		// snapshot file. Remove it here instead of relying on this run to overwrite it:
 		// "bundle validate" only lists the files, and a failed upload does not save.
-		err = snapshot.remove()
+		err = RemoveSnapshot(&opts)
 		if err != nil {
 			return nil, err
 		}

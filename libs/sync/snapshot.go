@@ -136,9 +136,13 @@ func (s *Snapshot) Save(ctx context.Context) error {
 	return nil
 }
 
-// remove deletes the snapshot file from disk, if there is one.
-func (s *Snapshot) remove() error {
-	err := os.Remove(s.snapshotPath)
+// RemoveSnapshot deletes the snapshot file for opts from disk, if there is one.
+func RemoveSnapshot(opts *SyncOptions) error {
+	snapshotPath, err := SnapshotPath(opts)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(snapshotPath)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("failed to remove sync snapshot from disk: %w", err)
 	}
