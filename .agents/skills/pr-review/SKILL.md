@@ -190,8 +190,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      no checks for the head, say so in Evidence and run the changed tests
      locally; missing checks are not a green build. For a change to the
      acceptance harness or to CI test selection, a green cell shows the
-     suite passed, not that the new path ran: grep the job log for the line
-     the change adds (`gh run view --job <id> --log`).
+     suite passed, not that the new path ran: grep the job log
+     (`gh run view --job <id> --log`) for output only that path produces,
+     such as a test name it should now select or skip, the harness's
+     `Summary (dirs)` line or a message it prints. A line the change adds to
+     a workflow or `Taskfile.yml` is in the log either way, since Actions
+     echoes each step's script and `env:` and Task echoes each command. If
+     the new path prints nothing, say in Evidence that it is unverified.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
