@@ -362,9 +362,9 @@ const (
 	// resource that was unknown at plan time, and it resolved to the value already deployed.
 	ReasonResolvedUnchanged = "resolved_unchanged"
 
-	// ReasonNoDeleteAPI: the config no longer has an element that the API has no call to remove
-	// from an existing resource (an MLflow experiment tag), so it stays on the resource.
-	ReasonNoDeleteAPI = "no_delete_api"
+	// ReasonKeptOnResource: a tag removed from the config that deploy leaves on the resource
+	// (MLflow experiment tags, which the API has no call to delete).
+	ReasonKeptOnResource = "kept_on_resource"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"

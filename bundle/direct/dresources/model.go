@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -92,21 +93,19 @@ func (*ResourceMlflowModel) OverrideChangeDesc(_ context.Context, path *structpa
 	return nil
 }
 
+func modelTagKeyValue(tag ml.ModelTag) (string, string) {
+	return tag.Key, tag.Value
+}
+
 // updateTags sets every config tag whose value differs from the remote one, and deletes the tags
-// the plan removes from the config.
+// the plan removes from the config that are still on the model.
 func (r *ResourceMlflowModel) updateTags(ctx context.Context, name string, desired []ml.ModelTag, entry *PlanEntry) error {
-	remoteValues := make(map[string]string)
-	for _, tag := range entry.RemoteState.(*MlflowModelRemote).Tags {
-		remoteValues[tag.Key] = tag.Value
-	}
-	for _, tag := range desired {
-		if value, ok := remoteValues[tag.Key]; ok && value == tag.Value {
-			continue
-		}
-		err := r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: name, Key: tag.Key, Value: tag.Value})
-		if err != nil {
-			return err
-		}
+	remote := entry.RemoteState.(*MlflowModelRemote).Tags
+	err := setChangedTags(desired, remote, modelTagKeyValue, func(key, value string) error {
+		return r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: name, Key: key, Value: value})
+	})
+	if err != nil {
+		return err
 	}
 
 	removed, err := removedTagKeys(entry.Changes)
@@ -114,7 +113,11 @@ func (r *ResourceMlflowModel) updateTags(ctx context.Context, name string, desir
 		return err
 	}
 	for _, key := range removed {
-		if _, ok := remoteValues[key]; !ok {
+		// A key the plan saw as removed can still be in the config once references are
+		// resolved at apply time.
+		inConfig := slices.ContainsFunc(desired, func(tag ml.ModelTag) bool { return tag.Key == key })
+		onModel := slices.ContainsFunc(remote, func(tag ml.ModelTag) bool { return tag.Key == key })
+		if inConfig || !onModel {
 			continue
 		}
 		err := r.client.ModelRegistry.DeleteModelTag(ctx, ml.DeleteModelTagRequest{Name: name, Key: key})

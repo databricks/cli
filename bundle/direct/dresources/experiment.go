@@ -82,7 +82,9 @@ func (r *ResourceExperiment) DoUpdate(ctx context.Context, id string, config *ml
 	}
 
 	if hasTagChange(entry.Changes) {
-		err := r.setChangedTags(ctx, id, config.Tags, entry.RemoteState.(*ml.Experiment).Tags)
+		err := setChangedTags(config.Tags, entry.RemoteState.(*ml.Experiment).Tags, experimentTagKeyValue, func(key, value string) error {
+			return r.client.Experiments.SetExperimentTag(ctx, ml.SetExperimentTag{ExperimentId: id, Key: key, Value: value})
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -91,27 +93,8 @@ func (r *ResourceExperiment) DoUpdate(ctx context.Context, id string, config *ml
 	return nil, nil
 }
 
-// setChangedTags sets every config tag whose value differs from the remote one. Tags removed from
-// the config are skipped at plan time: there is no API to delete them.
-func (r *ResourceExperiment) setChangedTags(ctx context.Context, id string, desired, remote []ml.ExperimentTag) error {
-	remoteValues := make(map[string]string, len(remote))
-	for _, tag := range remote {
-		remoteValues[tag.Key] = tag.Value
-	}
-	for _, tag := range desired {
-		if value, ok := remoteValues[tag.Key]; ok && value == tag.Value {
-			continue
-		}
-		err := r.client.Experiments.SetExperimentTag(ctx, ml.SetExperimentTag{
-			ExperimentId: id,
-			Key:          tag.Key,
-			Value:        tag.Value,
-		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+func experimentTagKeyValue(tag ml.ExperimentTag) (string, string) {
+	return tag.Key, tag.Value
 }
 
 func (r *ResourceExperiment) DoDelete(ctx context.Context, id string, _ *ml.CreateExperiment) error {
@@ -127,17 +110,8 @@ func (r *ResourceExperiment) DoDelete(ctx context.Context, id string, _ *ml.Crea
 //
 // This matches the Terraform provider's experimentNameSuppressDiff behavior.
 // https://github.com/databricks/terraform-provider-databricks/blob/8945a7b2328659b1fc976d04e32457305860131f/mlflow/resource_mlflow_experiment.go#L13
-func (*ResourceExperiment) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, _ *ml.Experiment) error {
-	if change.Action == deployplan.Skip || skipUnmanagedTag(path, change) {
-		return nil
-	}
-
-	// The MLflow API on Databricks has no call to delete an experiment tag
-	// (experiments/delete-experiment-tag returns "No API found"), so a tag removed from
-	// the config stays on the experiment.
-	if isTagRemoval(path, change) {
-		change.Action = deployplan.Skip
-		change.Reason = deployplan.ReasonNoDeleteAPI
+func (*ResourceExperiment) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.Experiment) error {
+	if change.Action == deployplan.Skip || skipUnmanagedTag(path, change) || skipTagRemoval(ctx, path, change, func() string { return "experiment " + remote.Name }) {
 		return nil
 	}
 
