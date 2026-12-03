@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/testserver/testsql"
@@ -431,9 +433,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 	}
 
 	if _, err := w.Write(resp.Body); err != nil {
+		if clientHungUp(r, err) {
+			s.t.Logf("Client closed the connection during the response: %s", err)
+			return
+		}
 		s.t.Errorf("Failed to write response: %s", err)
 		return
 	}
+}
+
+// clientHungUp reports whether a failed write of a response body is the
+// client closing the connection before reading all of it, which a test of a
+// broken download does on purpose. Whether the write sees it depends on the
+// OS's socket buffers: Linux usually takes the whole body, macOS fails the
+// write with EPIPE.
+func clientHungUp(r *http.Request, err error) bool {
+	return r.Context().Err() != nil || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func getToken(r *http.Request) string {
