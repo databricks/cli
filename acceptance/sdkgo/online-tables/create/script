@@ -1,0 +1,7 @@
+# The first poll finds the table provisioning, and the stub answers the next one.
+fault.py --body '{"name": "main.default.trips_online", "unity_catalog_provisioning_state": "PROVISIONING"}' "GET /api/2.0/online-tables/main.default.trips_online" 200 0 1
+trace $CLI online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --timeout 5m
+trace $CLI online-tables create --name main.default.trips_online --json '{"spec": {"source_table_full_name": "main.default.trips", "primary_key_columns": ["id"], "run_triggered": {}}}' --no-wait
+
+title "Recorded requests"
+trace print_requests.py --get //online-tables

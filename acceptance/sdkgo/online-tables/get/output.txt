@@ -1,0 +1,26 @@
+
+>>> [CLI] online-tables get main.default.trips_online
+{
+  "name": "main.default.trips_online",
+  "spec": {
+    "primary_key_columns": [
+      "id"
+    ],
+    "run_triggered": {},
+    "source_table_full_name": "main.default.trips"
+  },
+  "status": {
+    "detailed_state": "ONLINE_NO_PENDING_UPDATE",
+    "message": "ready"
+  },
+  "table_serving_url": "https://serving.example.test/trips_online",
+  "unity_catalog_provisioning_state": "ACTIVE"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //online-tables
+{
+  "method": "GET",
+  "path": "/api/2.0/online-tables/main.default.trips_online"
+}

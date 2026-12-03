@@ -1,0 +1,23 @@
+
+>>> [CLI] system-schemas list [UUID]
+[
+  {
+    "schema": "access",
+    "state": "ENABLE_COMPLETED"
+  },
+  {
+    "schema": "billing",
+    "state": ""
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //systemschemas
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/metastores/[UUID]/systemschemas",
+  "q": {
+    "max_results": "0"
+  }
+}

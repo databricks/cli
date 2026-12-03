@@ -1,0 +1,24 @@
+
+>>> [CLI] metastores create mymetastore --region us-west-2 --storage-root s3://bucket/root --external-access-enabled
+{
+  "delta_sharing_scope": "INTERNAL",
+  "metastore_id": "[UUID]",
+  "name": "mymetastore",
+  "owner": "someone@example.com",
+  "region": "us-west-2",
+  "storage_root": "s3://bucket/root"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/metastores
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/metastores",
+  "body": {
+    "external_access_enabled": true,
+    "name": "mymetastore",
+    "region": "us-west-2",
+    "storage_root": "s3://bucket/root"
+  }
+}

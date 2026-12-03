@@ -1,0 +1,30 @@
+
+>>> [CLI] registered-models set-alias main.default.mymodel champion 1
+{
+  "alias_name": "champion",
+  "catalog_name": "main",
+  "id": "[UUID]",
+  "model_name": "mymodel",
+  "schema_name": "default",
+  "version_num": 1
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/models
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/models",
+  "body": {
+    "catalog_name": "main",
+    "name": "mymodel",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/aliases/champion",
+  "body": {
+    "version_num": 1
+  }
+}

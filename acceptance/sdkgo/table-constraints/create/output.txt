@@ -1,0 +1,29 @@
+
+>>> [CLI] table-constraints create --json {"full_name_arg": "main.default.trips", "constraint": {"primary_key_constraint": {"name": "trips_pk", "child_columns": ["id"]}}}
+{
+  "primary_key_constraint": {
+    "child_columns": [
+      "id"
+    ],
+    "name": "trips_pk"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/constraints
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/constraints",
+  "body": {
+    "constraint": {
+      "primary_key_constraint": {
+        "child_columns": [
+          "id"
+        ],
+        "name": "trips_pk"
+      }
+    },
+    "full_name_arg": "main.default.trips"
+  }
+}

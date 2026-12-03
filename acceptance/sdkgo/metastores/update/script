@@ -1,0 +1,5 @@
+trace $CLI metastores update 11111111-2222-3333-4444-555555555555 --new-name renamed --delta-sharing-scope INTERNAL_AND_EXTERNAL --delta-sharing-recipient-token-lifetime-in-seconds 3600
+trace $CLI metastores update 11111111-2222-3333-4444-555555555555 --json '{"owner": "other@example.com", "external_access_enabled": false}'
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/metastores

@@ -1,0 +1,10 @@
+
+>>> [CLI] system-schemas disable [UUID] access
+
+=== Recorded requests
+
+>>> print_requests.py --get //systemschemas
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/metastores/[UUID]/systemschemas/access"
+}

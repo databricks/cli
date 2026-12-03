@@ -1,0 +1,26 @@
+
+>>> [CLI] registered-models delete-alias main.default.mymodel champion
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/models
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/models",
+  "body": {
+    "catalog_name": "main",
+    "name": "mymodel",
+    "schema_name": "default"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/aliases/champion",
+  "body": {
+    "version_num": 1
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/models/main.default.mymodel/aliases/champion"
+}

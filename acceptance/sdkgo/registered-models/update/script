@@ -1,0 +1,7 @@
+$CLI registered-models create --json '{"catalog_name": "main", "schema_name": "default", "name": "mymodel"}' > LOG.model
+
+trace $CLI registered-models update main.default.mymodel --comment "updated" --owner someone@example.com
+trace $CLI registered-models update main.default.mymodel --json '{"comment": "from json"}' --new-name renamed
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/models
