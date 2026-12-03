@@ -691,13 +691,15 @@ func TestBuildAgentEntriesFindsSkillsLinkedInTheLegacyHome(t *testing.T) {
 			entries := buildAgentEntries(ctx, map[string]*installer.InstallState{
 				installer.ScopeGlobal: {Release: "0.2.6"},
 			})
-			for _, e := range entries {
-				if e.Name != "codex" {
-					continue
+			var codex *agentEntry
+			for i := range entries {
+				if entries[i].Name == "codex" {
+					codex = &entries[i]
 				}
-				_, installed := e.Installed[installer.ScopeGlobal]
-				assert.Equal(t, tc.want, installed)
 			}
+			require.NotNil(t, codex)
+			_, installed := codex.Installed[installer.ScopeGlobal]
+			assert.Equal(t, tc.want, installed)
 		})
 	}
 }
