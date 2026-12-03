@@ -13,6 +13,8 @@ import (
 type valueItem struct {
 	Name       string
 	Definition string
+	Count      int64
+	Enabled    bool
 }
 
 // pointerItem holds an optional field the way the modular Go SDK does, as a pointer
@@ -20,11 +22,15 @@ type valueItem struct {
 type pointerItem struct {
 	Name       *string
 	Definition *string
+	Count      *int64
+	Enabled    *bool
+	Nested     **int64
 }
 
 func TestTemplateValueAndPrettyJSON(t *testing.T) {
 	name := "a"
 	definition := `{"b":1}`
+	count := int64(3)
 	testCases := []struct {
 		name     string
 		v        any
@@ -54,6 +60,30 @@ func TestTemplateValueAndPrettyJSON(t *testing.T) {
 			v:        pointerItem{},
 			template: "[{{.Name | value}}]",
 			expected: "[]",
+		},
+		{
+			name:     "value number and bool unset",
+			v:        valueItem{},
+			template: "[{{.Count | value}} {{.Enabled | value}}]",
+			expected: "[0 false]",
+		},
+		{
+			name:     "pointer number set",
+			v:        pointerItem{Count: &count},
+			template: "[{{.Count | value}}]",
+			expected: "[3]",
+		},
+		{
+			name:     "pointer number and bool unset",
+			v:        pointerItem{},
+			template: "[{{.Count | value}} {{.Enabled | value}}]",
+			expected: "[0 false]",
+		},
+		{
+			name:     "pointer to an unset pointer",
+			v:        pointerItem{},
+			template: "[{{.Nested | value}}]",
+			expected: "[0]",
 		},
 		{
 			name:     "nil value",

@@ -71,6 +71,17 @@ func listOf(
 	}
 }
 
+func TestWithPaginationUserAgent(t *testing.T) {
+	ctx := WithPaginationUserAgent(t.Context())
+	assert.Contains(t, useragent.FromContext(ctx), "sdk-feature/pagination")
+
+	// The classic SDK's map methods call their list method, so a prompt's list sends
+	// both segments, in this order.
+	ctx = useragent.InContext(t.Context(), "sdk-feature", "name-to-id")
+	ctx = WithPaginationUserAgent(ctx)
+	assert.Contains(t, useragent.FromContext(ctx), "sdk-feature/name-to-id sdk-feature/pagination")
+}
+
 func TestNameToIDMap(t *testing.T) {
 	var userAgent string
 	list := listOf(&userAgent,
