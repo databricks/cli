@@ -129,7 +129,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// Note, unlike Delete(), we hard error on 403 here intentionally.
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
-	// place, matching the Terraform provider's recreate behaviour.
+	// place, matching the Terraform provider's recreate behavior.
 	_, err = retry.With(ctx, retry.IsTransient, func() (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
@@ -414,7 +414,7 @@ func logDeletedDespiteError(ctx context.Context, resourceKey, id string, err err
 
 // deleteConfirmedGone reports whether a failed DoDelete can be treated as
 // complete: the backend already removed the resource, or it is in a transient
-// terminal-teardown state (e.g. an app in DELETING) that IsGone recognises and a
+// terminal-teardown state (e.g. an app in DELETING) that IsGone recognizes and a
 // retried delete would keep rejecting. This closes the plan/apply gap for saved
 // plans: IsGone is consulted at plan time, but with `deploy --plan` the resource
 // may enter that state only after the plan is saved. We re-read rather than match
@@ -478,7 +478,7 @@ func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {
 	destPtr := reflect.New(destType).Interface()
 	err := json.Unmarshal(raw, destPtr)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshalling into %s: %w", destType, err)
+		return nil, fmt.Errorf("unmarshaling into %s: %w", destType, err)
 	}
 
 	return reflect.ValueOf(destPtr).Elem().Interface(), nil

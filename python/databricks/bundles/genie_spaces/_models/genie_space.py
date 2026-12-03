@@ -50,7 +50,7 @@ class GenieSpace(Resource):
 
     serialized_space: VariableOrOptional[Any] = None
     """
-    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshalled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
+    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshaled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
     """
 
     title: VariableOrOptional[str] = None
@@ -103,7 +103,7 @@ class GenieSpaceDict(TypedDict, total=False):
 
     serialized_space: VariableOrOptional[Any]
     """
-    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshalled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
+    Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshaled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
     """
 
     title: VariableOrOptional[str]

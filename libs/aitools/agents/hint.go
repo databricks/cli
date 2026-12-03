@@ -158,7 +158,7 @@ type agentHint struct {
 	// durableThrottle prints the text only once its throttle marker is
 	// persisted (see claimHintMarker), so an unwritable cache can't turn the
 	// hint into a line on every command. False for Claude Code, whose marker
-	// write stays best-effort so its existing throttle behaviour is unchanged.
+	// write stays best-effort so its existing throttle behavior is unchanged.
 	durableThrottle bool
 
 	// native returns a line the agent itself acts on (for Claude Code, its

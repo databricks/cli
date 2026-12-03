@@ -152,7 +152,7 @@ func TestConnectionsManager_ShutdownTimer_TriggersOnEmptyConnections(t *testing.
 	})
 }
 
-func TestConnectionsManager_ShutdownTimer_CancelledWhenConnectionAdded(t *testing.T) {
+func TestConnectionsManager_ShutdownTimer_CanceledWhenConnectionAdded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cm := NewConnectionsManager(3, time.Second)
 		timedOut := false
@@ -191,7 +191,7 @@ func TestConnectionsManager_ShutdownTimer_RestartsWhenLastConnectionRemoved(t *t
 		result := cm.TryAdd("test-id", conn)
 		require.True(t, result)
 
-		// Wait a bit to ensure timer would have triggered if not cancelled
+		// Wait a bit to ensure timer would have triggered if not canceled
 		synctest.Sleep(time.Hour)
 		assert.False(t, timedOut, "Unexpected timeout signal while connection exists")
 

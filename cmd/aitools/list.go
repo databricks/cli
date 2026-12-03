@@ -352,7 +352,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 
 	// The text view keeps its original "Plugin installs:" section: only agents with
 	// a recorded plugin install are shown here, so an agent whose only install is
-	// raw skills isn't labelled as a plugin (its skills show in the table below).
+	// raw skills isn't labeled as a plugin (its skills show in the table below).
 	// The richer per-agent detection state (every registry agent, skills installs
 	// included) is JSON-only, for the extension.
 	var pluginInstalls []agentEntry

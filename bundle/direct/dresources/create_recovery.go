@@ -141,7 +141,7 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
 // whether the resource was created. Besides the transient errors retry.IsTransient covers, these are:
-//   - 499 CANCELLED: the backend cancelled its own handling of the request (observed on model
+//   - 499 CANCELLED: the backend canceled its own handling of the request (observed on model
 //     provider service creates, 2026-11), possibly after the resource was written;
 //   - an HTTP/2 stream reset, e.g. "response body: stream error: stream ID N; INTERNAL_ERROR"
 //     (observed on AI Gateway creates, 2026-11). It may come before or after the request was
@@ -155,14 +155,14 @@ func isUncertainCreateError(ctx context.Context, err error) bool {
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		// Match the status, not apierr.ErrCancelled: a mapped error_code takes precedence over it.
-		return apiErr.StatusCode == statusCancelled
+		return apiErr.StatusCode == statusCanceled
 	}
 	// net/http bundles its http2 types unexported, so match the message of http2StreamError.
 	return strings.Contains(err.Error(), "stream error: stream ID ")
 }
 
-// statusCancelled is the non-standard status the API uses for CANCELLED.
-const statusCancelled = 499
+// statusCanceled is the non-standard status the API uses for CANCELLED.
+const statusCanceled = 499
 
 // isUncertainRead reports whether the lookup after a failed create is worth repeating.
 func isUncertainRead(ctx context.Context, err error) bool {

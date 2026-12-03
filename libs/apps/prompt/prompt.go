@@ -318,7 +318,7 @@ func PromptForProjectName(ctx context.Context, outputDir string) (string, error)
 // PromptScaffoldLocation asks where the new app should be scaffolded when the
 // current directory is suitable for in-place use. Defaults to a new
 // subdirectory so users who hit Enter through the prompts get today's
-// behaviour. Returns true when the user opts in to in-place scaffolding.
+// behavior. Returns true when the user opts in to in-place scaffolding.
 func PromptScaffoldLocation(ctx context.Context, basename string) (bool, error) {
 	theme := AppkitTheme()
 
@@ -1125,7 +1125,7 @@ func stripEllipsis(s string) string {
 
 // RunWithSpinnerCtx runs a function while showing a spinner with the given title.
 // On success, prints a styled checkmark completion line.
-// The spinner stops and the function returns early if the context is cancelled.
+// The spinner stops and the function returns early if the context is canceled.
 // Panics in the action are recovered and returned as errors.
 func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) error {
 	spinner := cmdio.NewSpinner(ctx)
@@ -1151,7 +1151,7 @@ func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) e
 	case <-ctx.Done():
 		spinner.Close()
 		// Wait for action goroutine to complete to avoid orphaned goroutines.
-		// For exec.CommandContext, the process is killed when context is cancelled.
+		// For exec.CommandContext, the process is killed when context is canceled.
 		<-done
 		return ctx.Err()
 	}
@@ -1169,7 +1169,7 @@ func ListAllApps(ctx context.Context) ([]apps.App, error) {
 }
 
 // PromptForAppSelection shows a picker to select an existing app.
-// Returns the selected app name or error if cancelled/no apps found.
+// Returns the selected app name or error if canceled/no apps found.
 func PromptForAppSelection(ctx context.Context, title string) (string, error) {
 	if !cmdio.IsPromptSupported(ctx) {
 		return "", errors.New("--name is required in non-interactive mode")

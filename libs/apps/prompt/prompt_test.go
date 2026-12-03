@@ -138,7 +138,7 @@ func TestRunWithSpinnerCtx(t *testing.T) {
 		assert.Equal(t, expectedErr, err)
 	})
 
-	t.Run("context cancelled", func(t *testing.T) {
+	t.Run("context canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 		actionStarted := make(chan struct{})
 		actionDone := make(chan struct{})
