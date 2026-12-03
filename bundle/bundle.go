@@ -61,10 +61,13 @@ func (b *Bundle) SuppressProgress() bool {
 }
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=direct
-const resourcesFilename = "resources.json"
+const ResourcesFilename = "resources.json"
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=terraform
-const terraformStateFilename = "terraform.tfstate"
+const TerraformStateFilename = "terraform.tfstate"
+
+// Filename the remote terraform state is moved to once the bundle uses DATABRICKS_BUNDLE_ENGINE=direct
+const TerraformStateBackupFilename = TerraformStateFilename + ".backup"
 
 // This struct is used as a communication channel to collect metrics
 // from all over the bundle codebase to finally be emitted as telemetry.
@@ -173,6 +176,16 @@ type Bundle struct {
 	// to end in those two segments does not count.
 	RootPathIsNameTargetScoped bool
 
+	// JobRunValueTriggers maps each job_run's resolved on_value_change values to the
+	// expressions that resolved to them, recorded around every variable resolution of
+	// resources. ResolveJobRunValueTriggers keys triggers_state by these expressions.
+	JobRunValueTriggers map[string]map[string][]string
+
+	// JobRunValueTriggerExpressions holds, from SnapshotJobRunValueTriggers until
+	// RecordJobRunValueTriggers, the unresolved on_value_change expressions per job_run
+	// and trigger index.
+	JobRunValueTriggerExpressions map[string]map[int]string
+
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
 	// a bundle deployment.
@@ -227,6 +240,7 @@ type Bundle struct {
 	// rename a pipeline root folder in the UI), and the updated paths may not exist
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
+	// An artifact file that matches nothing is reported as a warning and kept as written.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.
@@ -471,11 +485,11 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state
 func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string) {
-	return resourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), resourcesFilename))
+	return ResourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), ResourcesFilename))
 }
 
 func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
-	return terraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", terraformStateFilename))
+	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
 }
 
 // SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the

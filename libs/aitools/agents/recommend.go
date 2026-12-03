@@ -2,12 +2,15 @@ package agents
 
 import (
 	"context"
+	"slices"
+	"sync"
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 )
@@ -19,7 +22,7 @@ const skillsTipText = "Tip: coding agents detected without Databricks skills. Ru
 // and records that it was shown. Callers decide whether the tooling is missing
 // (see HasDatabricksToolingInstalled).
 func PrintSkillsTip(ctx context.Context) {
-	if agent.NotAnAgent(ctx) {
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
 		return
 	}
 	cmdio.LogString(ctx, skillsTipText)
@@ -31,45 +34,41 @@ func PrintSkillsTip(ctx context.Context) {
 // MaybeHint hints (Claude Code and the registry agents, see isHintedAgent) are
 // skipped: `version` is in hintExemptCommands, and the tip must not undo that
 // exemption for them. installedPlugins is a parameter because this package
-// cannot import the installer; callers pass installer.InstalledPluginAgents,
-// which counts a plugin recorded in the CLI install state with or without a
-// known version. No telemetry is logged: `databricks version` never resolves
-// auth, so the event would not be uploaded (see logHintShown).
+// cannot import the installer; callers pass installer.InstalledPluginAgents.
+// As in Agent.DatabricksTooling, a plugin recorded in the CLI install state
+// counts only for an agent whose own config cannot be read. No telemetry is
+// logged: `databricks version` never resolves auth, so the event would not be
+// uploaded (see logHintShown).
 func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Context) []string) {
-	if agent.NotAnAgent(ctx) || isHintedAgent(useragent.AgentProvider()) {
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) || isHintedAgent(useragent.AgentProvider()) {
 		return
 	}
 	if dbr.HasDetection(ctx) && dbr.RunsOnRuntime(ctx) {
 		return
 	}
-	// Any recorded plugin returns first, so the install state is read once.
-	if len(installedPlugins(ctx)) > 0 || HasDatabricksToolingInstalled(ctx, noInstalledPlugins) {
+	// One read of the install state serves both checks below.
+	recorded := sync.OnceValue(func() []string { return installedPlugins(ctx) })
+	if HasDatabricksToolingInstalled(ctx, func(context.Context) []string { return recorded() }) {
 		return
 	}
-	// Recorded plugins are checked above, so DatabricksTooling only needs the
-	// agent's own manifest, its skills dir and the project dirs up to the
-	// repository root.
 	for _, a := range Registry {
-		if a.DatabricksTooling(ctx, noRecordedPlugin) != ToolingNone {
+		if a.DatabricksTooling(ctx, func() bool { return slices.Contains(recorded(), a.Name) }) != ToolingNone {
 			return
 		}
 	}
 	cmdio.LogString(ctx, skillsTipText)
 }
 
-// noInstalledPlugins is the installedPlugins argument to
-// HasDatabricksToolingInstalled for a CLI install state that records no plugin.
-func noInstalledPlugins(context.Context) []string { return nil }
-
 // RecommendSkillsInstall checks if coding agents are detected without Databricks tooling (skills
 // or the databricks plugin) installed. Callers pass installer.InstalledPluginAgents as
 // installedPlugins (see HasDatabricksToolingInstalled).
 // In interactive mode, prompts the user to install now using installFn; a "no" also turns
 // auto-install off, and a "yes" stores the consent to keep the tools up to date unless the
-// user answered before. In non-interactive mode, prints a hint.
+// user answered before. In non-interactive mode, prints a hint. It does nothing at all when
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set: no hint, no prompt, no install and no consent.
 func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.Context) []string, installFn func(context.Context) error) error {
-	// Under DATABRICKS_NOT_AN_AGENT the run is a baseline: no prompt, no tip and no install.
-	if agent.NotAnAgent(ctx) || HasDatabricksToolingInstalled(ctx, installedPlugins) {
+	// Under either switch the run is a baseline: no prompt, no tip and no install.
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) || HasDatabricksToolingInstalled(ctx, installedPlugins) {
 		return nil
 	}
 

@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -192,14 +193,23 @@ func TestNilCacheStoresNothing(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// newCacheTestCtx points the cache at a temporary folder and clears the pinned
-// source variables, so a developer's shell cannot turn the cache off.
+// newCacheTestCtx points the cache at a temporary folder, turns the feature on,
+// and clears the pinned source variables, so a developer's shell cannot turn the cache off.
 func newCacheTestCtx(t *testing.T) context.Context {
 	ctx := env.Set(t.Context(), "DATABRICKS_CACHE_DIR", t.TempDir())
+	ctx = env.Set(ctx, previewEnv, "1")
+	ctx = env.Set(ctx, pinnedCacheEnv, "")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "true")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "true")
+	ctx = env.Set(ctx, pinnedCacheEnv, "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_REF", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "")
 	return env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
+}
+
+func TestNewCacheOffWithoutPreview(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), "DATABRICKS_SKILLS_PREVIEW", "")
+	assert.Nil(t, NewCache(ctx), "the feature is off, so nothing is cached")
 }
 
 func TestNewCacheHonoursCacheEnabled(t *testing.T) {
@@ -212,13 +222,92 @@ func TestNewCacheHonoursCacheEnabled(t *testing.T) {
 	assert.Equal(t, filepath.Join(env.Get(ctx, "DATABRICKS_CACHE_DIR"), build.GetInfo().GetSanitizedVersion(), "skills"), enabled.dir)
 }
 
-func TestNewCacheOffForPinnedSource(t *testing.T) {
+func TestNewCacheOffForPinnedSourceByDefault(t *testing.T) {
 	ctx := newCacheTestCtx(t)
 	assert.NotNil(t, NewCache(ctx))
 
 	assert.Nil(t, NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0")), "a pinned ref stores nothing")
 	assert.Nil(t, NewCache(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080")), "a custom base URL stores nothing")
 	assert.Nil(t, NewCache(env.Set(ctx, "DATABRICKS_SKILLS_DIR", "testdata/release")), "a local folder stores nothing")
+}
+
+func TestNewCachePinnedSourceUsesItsOwnFolder(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), pinnedCacheEnv, "true")
+	defaultCache := NewCache(ctx)
+	require.NotNil(t, defaultCache)
+	defaultDir := defaultCache.dir
+
+	ref := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"))
+	require.NotNil(t, ref)
+	mirror := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080"))
+	require.NotNil(t, mirror)
+	again := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080"))
+	require.NotNil(t, again)
+	assert.Equal(t, mirror.dir, again.dir, "the same source keeps its folder")
+
+	assert.NotEqual(t, defaultDir, ref.dir, "a pinned ref never shares the release folder")
+	assert.NotEqual(t, defaultDir, mirror.dir, "a mirror never shares the release folder")
+	assert.NotEqual(t, ref.dir, mirror.dir, "each source has its own folder")
+
+	both := NewCache(env.Set(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"), "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080"))
+	require.NotNil(t, both)
+	assert.NotEqual(t, ref.dir, both.dir, "the base URL is part of the key")
+	assert.NotEqual(t, mirror.dir, both.dir, "the ref is part of the key")
+
+	// Each value of the ref and of the base URL has its own folder, and the CLI
+	// version is part of the path.
+	ref2 := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v2.0.0"))
+	require.NotNil(t, ref2)
+	assert.NotEqual(t, ref.dir, ref2.dir, "the ref value is part of the key")
+	mirror2 := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:9090"))
+	require.NotNil(t, mirror2)
+	assert.NotEqual(t, mirror.dir, mirror2.dir, "the base URL value is part of the key")
+	assert.Equal(t, filepath.Join(env.Get(ctx, "DATABRICKS_CACHE_DIR"), build.GetInfo().GetSanitizedVersion(), pinnedDir, sourceKey(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"))), ref.dir)
+
+	local := env.Set(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"), "DATABRICKS_SKILLS_DIR", "testdata/release")
+	assert.Nil(t, NewCache(local), "a local folder stores nothing even with the pinned cache switch")
+
+	off := env.Set(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"), "DATABRICKS_CACHE_ENABLED", "false")
+	assert.Nil(t, NewCache(off), "DATABRICKS_CACHE_ENABLED=false wins over the pinned cache switch")
+
+	require.NoError(t, mirror.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	_, err := os.Stat(defaultDir)
+	assert.ErrorIs(t, err, os.ErrNotExist, "a catalog from a pinned source leaves the release folder alone")
+	latest, ok := mirror.Latest()
+	require.True(t, ok)
+	assert.Equal(t, "1.0.0", latest.Version)
+}
+
+// A test can cache a pinned source. Its folder is keyed by the source, so two
+// sources never share one, and it stores catalogs only, since a pinned branch
+// can change a file without changing the version.
+func TestNewCachePinnedForTests(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), pinnedCacheEnv, "1")
+	plain := NewCache(ctx)
+	one := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"))
+	two := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v2.0.0"))
+	trailing := NewCache(env.Set(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080/"), "DATABRICKS_SKILLS_REF", "v1.0.0"))
+	require.NotNil(t, one)
+	require.NotNil(t, two)
+	require.NotNil(t, trailing)
+	assert.NotEqual(t, one.dir, two.dir)
+	assert.NotEqual(t, plain.dir, one.dir)
+
+	require.NoError(t, one.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	require.NoError(t, one.writeFile("1.0.0", "alpha", "SKILL.md", []byte("body")))
+	_, ok := one.Latest()
+	assert.True(t, ok)
+	_, ok = one.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.False(t, ok, "a pinned source's files are read again")
+}
+
+func TestCacheRejectsZeroFetchTimeAndEmptyFile(t *testing.T) {
+	c := &Cache{dir: t.TempDir()}
+	require.Error(t, c.putCatalog(release("1.0.0")))
+
+	require.NoError(t, c.writeFile("1.0.0", "alpha", "SKILL.md", nil))
+	_, ok := c.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.False(t, ok, "a file a crash left empty is a miss")
 }
 
 func TestNewCacheWithoutCacheFolderStoresNothing(t *testing.T) {
@@ -230,4 +319,35 @@ func TestNewCacheWithoutCacheFolderStoresNothing(t *testing.T) {
 	ctx := env.Set(newCacheTestCtx(t), "DATABRICKS_CACHE_DIR", "")
 
 	assert.Nil(t, NewCache(ctx))
+}
+
+func TestPutCatalogDoesNotStoreTheLabel(t *testing.T) {
+	c := &Cache{dir: t.TempDir()}
+	cat := fetchedAt(release("1.0.0"), t0)
+	cat.Label = "http://user:secret@localhost:8080"
+	require.NoError(t, c.putCatalog(cat))
+
+	data, err := os.ReadFile(filepath.Join(c.dir, "1.0.0", catalogFile))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "secret")
+	assert.NotContains(t, string(data), "Label")
+}
+
+// Two releases whose manifests both say schema version "2" get two cache
+// folders through the release source and the chain, named by their tags.
+func TestChainSameSchemaVersionGetsOneFolderPerRelease(t *testing.T) {
+	serveReleases(t, map[string]fs.FS{"v1.2.0": releaseWithSkillVersion("1.0.0"), "v1.3.0": releaseWithSkillVersion("1.0.0")})
+	c := &Cache{dir: t.TempDir()}
+	for i, ref := range []string{"v1.2.0", "v1.3.0"} {
+		ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_REF", ref)
+		// An hour apart, so the first catalog is no longer fresh.
+		at := t0.Add(time.Duration(i) * time.Hour)
+		_, err := newChain(NewReleaseSource(), c, &fakeSource{}, func() time.Time { return at }).Catalog(ctx)
+		require.NoError(t, err)
+	}
+	entries, err := os.ReadDir(c.dir)
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "1.2.0", entries[0].Name())
+	assert.Equal(t, "1.3.0", entries[1].Name())
 }

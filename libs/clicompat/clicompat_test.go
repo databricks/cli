@@ -373,14 +373,27 @@ func TestResolveAutoInstallFailsOnTheEmbeddedFallback(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestManifestLeavesAutoInstallOff checks that no entry turns auto_install on.
-// The remote manifest is this same file on main, so turning it on anywhere is a
-// launch decision: change this test in the PR that makes it.
-func TestManifestLeavesAutoInstallOff(t *testing.T) {
+// TestManifestTurnsAutoInstallOnFrom1300 checks that auto_install is on from
+// CLI 1.30.0, the first release whose automatic install has a time budget and
+// resumes an interrupted attempt, and off for every older CLI. The remote
+// manifest is this same file on main, so moving that boundary is a launch
+// decision: change this test in the PR that makes it.
+func TestManifestTurnsAutoInstallOnFrom1300(t *testing.T) {
 	m, err := parseManifest(build.CLICompatManifestJSON)
 	require.NoError(t, err)
 	for version, entry := range m {
-		assert.False(t, entry.AutoInstall, "auto_install is on for %s", version)
+		on := semver.Compare("v"+version, "v1.30.0") >= 0
+		assert.Equal(t, on, entry.AutoInstall, "auto_install for the %s entry", version)
+	}
+	for _, version := range []string{"1.29.0", "1.29.5"} {
+		entry, err := Resolve(m, version)
+		require.NoError(t, err)
+		assert.False(t, entry.AutoInstall, "auto_install is on for CLI %s", version)
+	}
+	for _, version := range []string{"1.30.0", "1.31.2"} {
+		entry, err := Resolve(m, version)
+		require.NoError(t, err)
+		assert.True(t, entry.AutoInstall, "auto_install is off for CLI %s", version)
 	}
 }
 
@@ -456,8 +469,11 @@ func TestEmbeddedManifest_IsWellFormed(t *testing.T) {
 
 	// The newest range covers current and future CLIs, which track the latest
 	// skills release. A bump that adds a range must keep "use_latest" on it.
+	// A rollback of a bad skills release pins the range with allow_downgrade
+	// instead (internal/build/README.md), so it passes too.
 	newest := keys[len(keys)-1]
-	assert.True(t, m[newest].UseLatest, "the newest entry %q must set use_latest", newest)
+	assert.True(t, m[newest].UseLatest || m[newest].AllowDowngrade,
+		"the newest entry %q must set use_latest, or allow_downgrade to roll back a bad skills release", newest)
 
 	// Keys must be in ascending semver order.
 	for i := 1; i < len(keys); i++ {

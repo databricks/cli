@@ -29,9 +29,10 @@ type PluginRecordedFunc func(ctx context.Context, agentName string) bool
 // explicit.
 //
 // The hint is gated on the agent's own tooling (Agent.DatabricksTooling, which
-// for Codex and Copilot reads their own config and pluginRecorded). A plugin
-// installed outside `databricks aitools install` in a way that leaves no trace
-// there (e.g. from Cursor itself) gets those users hinted; the throttle bounds
+// for Codex and Copilot reads their own config, and the CLI install record only
+// when that config cannot be read). A plugin the CLI cannot see, such as one
+// installed from Cursor itself (Cursor has no Plugin entry) or in a layout a
+// config reader does not know, gets those users hinted; the throttle bounds
 // that to once per session or per TTL.
 func agentInstallHint(a *Agent, pluginRecorded PluginRecordedFunc) *agentHint {
 	return &agentHint{

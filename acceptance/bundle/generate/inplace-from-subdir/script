@@ -1,0 +1,32 @@
+cd bundle
+trace $CLI bundle deploy
+genie_space_id=$(read_id.py test_genie_space)
+dashboard_id=$(read_id.py test_dashboard)
+
+update_remote() {
+    $CLI genie update-space $genie_space_id --serialized-space "{\"from\":\"$1\"}" >> LOG.update
+    $CLI lakeview update $dashboard_id --serialized-dashboard "{\"from\":\"$1\"}" >> LOG.update
+}
+
+show_files() {
+    trace cat src/space.geniespace.json src/dash.lvdash.json
+    for f in $(find . -name '*.json' -not -path './src/*' -not -path './.databricks/*' | sort); do
+        trace cat $f
+    done
+    find . -name '*.json' -not -path './src/*' -not -path './.databricks/*' -delete
+    find . -type d -empty -delete
+}
+
+title "generate from the bundle root"
+update_remote root
+trace $CLI bundle generate genie-space --resource test_genie_space --force
+trace $CLI bundle generate dashboard --resource test_dashboard --force
+show_files
+
+title "generate from the resources/ subdirectory"
+update_remote subdir
+cd resources
+trace $CLI bundle generate genie-space --resource test_genie_space --force
+trace $CLI bundle generate dashboard --resource test_dashboard --force
+cd ..
+show_files

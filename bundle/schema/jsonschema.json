@@ -1837,6 +1837,10 @@
                       "on_file_change": {
                         "description": "Path or glob relative to the defining YAML file. It must resolve under the sync root. Re-fire the run when a matched file's content hash changes, or when the set of matches appears or disappears. Only files the bundle syncs are hashed, so .gitignore and sync.exclude apply. Use * to match a single directory level; ** is not supported.",
                         "$ref": "#/$defs/string"
+                      },
+                      "on_value_change": {
+                        "description": "Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.",
+                        "$ref": "#/$defs/interface"
                       }
                     },
                     "additionalProperties": false
@@ -6079,6 +6083,11 @@
                   "type": "object",
                   "description": "Configuration for logging request and response payloads to a Unity Catalog\ninference table. When this configuration is present, payload logging is\nenabled by default.",
                   "properties": {
+                    "disabled": {
+                      "description": "[Public Preview] Whether payload logging is disabled. Logging is enabled by default. Set\nthis to `true` to pause logging without deleting the inference table or its\nconfiguration. `parent` remains required when logging is disabled.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                    },
                     "parent": {
                       "description": "Parent Unity Catalog schema where the inference table is created, in the\nform `schemas/{catalog}.{schema}`. Required when configuring an inference\ntable. After the inference table is created, this field cannot be changed.",
                       "$ref": "#/$defs/string",
@@ -8157,10 +8166,6 @@
                   "enum": [
                     "CONFIDENTIAL_COMPUTE_TYPE_NONE",
                     "SEV_SNP"
-                  ],
-                  "enumDescriptions": [
-                    "[Beta]",
-                    "[Beta]"
                   ]
                 },
                 {
@@ -8481,9 +8486,9 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "confidential_compute_type": {
-                      "description": "[Beta] The confidential computing technology for this cluster's instances.\nCurrently only SEV_SNP is supported, and only on N2D instance types.\nWhen not set, no confidential computing is applied.",
+                      "description": "The confidential computing technology for this cluster's instances.\nCurrently only SEV_SNP is supported, and only on N2D instance types.\nWhen not set, no confidential computing is applied.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/compute.ConfidentialComputeType",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "first_on_demand": {
                       "description": "The first `first_on_demand` nodes of the cluster will be placed on on-demand instances.\nThis value should be greater than 0, to make sure the cluster driver node is placed on an\non-demand instance. If this value is greater than or equal to the current cluster size, all\nnodes will be placed on on-demand instances. If this value is less than the current cluster\nsize, `first_on_demand` nodes will be placed on on-demand instances and the remainder will\nbe placed on `availability` instances. Note that this value does not affect\ncluster size and cannot currently be mutated over the lifetime of a cluster.",
@@ -11627,9 +11632,11 @@
                     "GPU_1xA10",
                     "GPU_1xH100",
                     "GPU_8xH100",
-                    "GPU_8xB300"
+                    "GPU_8xB300",
+                    "GPU_1xRTX6000"
                   ],
                   "enumDescriptions": [
+                    "[Public Preview]",
                     "[Public Preview]",
                     "[Public Preview]",
                     "[Public Preview]",
@@ -13313,16 +13320,14 @@
                   "type": "object",
                   "properties": {
                     "main": {
-                      "description": "[Private Preview] Fully qualified name of the main class or function.\nFor example, `my_project.my_function` or `my_project.MyOperator`.",
+                      "description": "[Beta] Fully qualified name of the main class or function.\nFor example, `my_project.my_function` or `my_project.MyOperator`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "parameters": {
-                      "description": "[Private Preview] An ordered list of task parameters.",
+                      "description": "[Beta] An ordered list of task parameters.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/jobs.PythonOperatorTaskParameter",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -13339,16 +13344,14 @@
                   "type": "object",
                   "properties": {
                     "name": {
-                      "description": "[Private Preview]",
+                      "description": "[Beta]",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "value": {
-                      "description": "[Private Preview]",
+                      "description": "[Beta]",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     }
                   },
                   "additionalProperties": false
@@ -14357,10 +14360,9 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "python_operator_task": {
-                      "description": "[Private Preview] The task runs a Python operator task.",
+                      "description": "[Beta] The task runs a Python operator task.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PythonOperatorTask",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "python_wheel_task": {
                       "description": "The task runs a Python wheel when the `python_wheel_task` field is present.",
@@ -15692,6 +15694,12 @@
                   "type": "object",
                   "description": "Returns the first N distinct values, ordered by the feature's timeseries column.",
                   "properties": {
+                    "ignore_nulls": {
+                      "description": "[Private Preview] When true, rows whose input is NULL are skipped.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "input": {
                       "description": "[Private Preview] The input column from which the first N distinct values are returned.",
                       "$ref": "#/$defs/string",
@@ -15723,6 +15731,12 @@
                   "type": "object",
                   "description": "Returns the first value.",
                   "properties": {
+                    "ignore_nulls": {
+                      "description": "[Private Preview] When true, rows whose input is NULL are skipped.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "input": {
                       "description": "The input column from which the first value is returned.",
                       "$ref": "#/$defs/string",
@@ -15746,6 +15760,12 @@
                   "type": "object",
                   "description": "Returns the first N values, ordered by the feature's timeseries column.",
                   "properties": {
+                    "ignore_nulls": {
+                      "description": "[Private Preview] When true, rows whose input is NULL are skipped.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "input": {
                       "description": "[Private Preview] The input column from which the first N values are returned.",
                       "$ref": "#/$defs/string",
@@ -16094,6 +16114,12 @@
                   "type": "object",
                   "description": "Returns the last N distinct values, ordered by the feature's timeseries column.",
                   "properties": {
+                    "ignore_nulls": {
+                      "description": "[Private Preview] When true, rows whose input is NULL are skipped.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "input": {
                       "description": "[Private Preview] The input column from which the last N distinct values are returned.",
                       "$ref": "#/$defs/string",
@@ -16125,6 +16151,12 @@
                   "type": "object",
                   "description": "Returns the last value.",
                   "properties": {
+                    "ignore_nulls": {
+                      "description": "[Private Preview] When true, rows whose input is NULL are skipped.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "input": {
                       "description": "The input column from which the last value is returned.",
                       "$ref": "#/$defs/string",
@@ -16148,6 +16180,12 @@
                   "type": "object",
                   "description": "Returns the last N values, ordered by the feature's timeseries column.",
                   "properties": {
+                    "ignore_nulls": {
+                      "description": "[Private Preview] When true, rows whose input is NULL are skipped.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "input": {
                       "description": "[Private Preview] The input column from which the last N values are returned.",
                       "$ref": "#/$defs/string",
@@ -16248,12 +16286,6 @@
                       "$ref": "#/$defs/slice/string",
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
-                    },
-                    "final_attempt_only": {
-                      "description": "[Private Preview] If true, notify only when the final attempt of a run fails. If false or unset, notify on\nevery failed attempt, including attempts that will be retried.\n\nBatch materialization does not retry failures that need a fix on your side, such as missing\npermissions or invalid configuration, so the first attempt is the final one. Other batch\nfailures are retried up to twice.\n\nStreaming materialization restarts a failed update indefinitely unless the error cannot be\nretried. With this set, a streaming materialized feature notifies only on errors that cannot\nbe retried, and never on failures that are restarted.",
-                      "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
                     }
                   },
                   "additionalProperties": false
@@ -16271,7 +16303,7 @@
                   "description": "Notifications for the jobs and pipelines that materialize features, one field per trigger.",
                   "properties": {
                     "on_failure": {
-                      "description": "[Private Preview] Who to notify when a run fails, and on which attempts.",
+                      "description": "[Private Preview] Who to notify when a run fails.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.MaterializationFailureNotification",
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
@@ -16572,6 +16604,12 @@
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "GA"
                     },
+                    "serving_optimizations": {
+                      "description": "[Private Preview] Read optimizations for the online table.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.OnlineStoreConfigServingOptimizations",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "table_name_prefix": {
                       "description": "Prefix for Unity Catalog table name.\nThe materialized feature will be stored in a Lakebase table with this prefix and a generated postfix.",
                       "$ref": "#/$defs/string",
@@ -16585,6 +16623,27 @@
                     "schema_name",
                     "table_name_prefix"
                   ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "ml.OnlineStoreConfigServingOptimizations": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "How the online table is tuned for the reads it will serve. Only supported for streaming\nmaterializations.",
+                  "properties": {
+                    "secondary_key_index": {
+                      "description": "[Private Preview] Adds a covering index so SecondaryKeys Features can read all of an entity's rows from the\nindex alone. The index holds every Feature value, so Postgres's index limits apply: at most\n32 key and value columns in total, and Features with ARRAY, MAP, STRUCT,\nAPPROX_COUNT_DISTINCT or APPROX_PERCENTILE values cannot be materialized to a table with this\noptimization.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 {
                   "type": "string",
@@ -16729,8 +16788,14 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
+                    "step": {
+                      "description": "[Private Preview] How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,\n12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "window_duration": {
-                      "description": "[Private Preview] The duration of the window. Must be positive and span more than two days when set, so that both\nthe batch (N-1 day) and stale-path (N-2 day) partial aggregates are well defined. The duration\nneed not be a whole number of days (e.g. 3 days 15 minutes is allowed). Absent means lifetime\n(aggregate over the entity's entire history).",
+                      "description": "[Private Preview] The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
@@ -20801,7 +20866,7 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "retention": {
-                      "description": "How long snapshots from this cadence are kept before automatic deletion.\nMust be at least 1 hour. Applied when a snapshot is taken; not retroactive,\nso changing it affects only later snapshots.",
+                      "description": "How long snapshots from this cadence are kept before automatic deletion.\nThe retention must be between 1 hour and 35 days. It is applied when a\nsnapshot is taken and is not retroactive, so changing it affects only later\nsnapshots.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22292,7 +22357,7 @@
                   "type": "object",
                   "properties": {
                     "enabled_telemetry_features": {
-                      "description": "[Public Preview] The telemetry signals to enable for this endpoint. If empty or omitted, all signals are\nenabled; otherwise only the listed signals are enabled.",
+                      "description": "[Public Preview] The telemetry signals to enable for this endpoint. If empty or omitted, all signals except\nopt-in ones are enabled; otherwise only the listed signals are enabled.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/serving.TelemetryFeature",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },

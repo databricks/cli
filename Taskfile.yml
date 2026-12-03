@@ -341,6 +341,12 @@ tasks:
 
   install-pythons:
     desc: Install Python 3.9-3.13 via uv
+    env:
+      # Python builds download from GitHub release assets, which return
+      # HTTP 500 for a few minutes at a time. The default 3 retries give up
+      # after ~5s; 10 retries with uv's exponential backoff wait several minutes.
+      # https://docs.astral.sh/uv/reference/environment/#uv_http_retries
+      UV_HTTP_RETRIES: "10"
     cmds:
       - "uv python install 3.9 3.10 3.11 3.12 3.13"
 
@@ -719,6 +725,7 @@ tasks:
       #   cmd/apps          `apps init` prints the aitools skills tip.
       #   cmd/experimental  registers the experimental aitools command.
       #   cmd/root          runs aitools hooks on every command.
+      #   cmd/skills        uploads its telemetry through aitools auth.
       #   cmd/version       prints the aitools install tip.
       # cmd/air is left out: its only aitools call is covered by the
       # air/image-push golden below, and its unit tests take over a minute
@@ -730,7 +737,7 @@ tasks:
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
-          --packages "./cmd/aitools/... ./libs/aitools/... ./experimental/aitools/... ./internal/testutil/hostenv/... ./cmd ./cmd/apps ./cmd/experimental ./cmd/root ./cmd/version ." \
+          --packages "./cmd/aitools/... ./libs/aitools/... ./experimental/aitools/... ./internal/testutil/hostenv/... ./cmd ./cmd/apps ./cmd/experimental ./cmd/root ./cmd/skills ./cmd/version ." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
       # The help golden prints the aitools command summary, cmd/version prints the
       # aitools install tip, and air/image-push runs a child process with the
@@ -741,7 +748,7 @@ tasks:
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
 
   test-exp-ssh:
     desc: Run experimental SSH unit and acceptance tests
@@ -945,7 +952,7 @@ tasks:
   # version bumps (go.mod/go.sum) are a manual `go get` step beforehand;
   # TestConsistentDatabricksSdkVersion asserts the two stay in sync.
   #
-  # The same run refreshes climod/.codegen/ in genkit's cli-mod mode:
+  # The same run refreshes .codegen/climod/.codegen/ in genkit's cli-mod mode:
   # sdk-go-field-paths.txt maps each field of the modular Go SDK
   # (github.com/databricks/sdk-go) to its JSON path, and cli.json holds the same
   # mapping per message. That SDK's names differ from the classic SDK's, so the
@@ -954,7 +961,7 @@ tasks:
   # No `sources:`/`generates:`: this task deliberately refreshes cli.json from
   # an external Universe checkout whenever it is invoked.
   generate-clijson:
-    desc: Produce .codegen/cli.json and climod/.codegen/ from their pinned Universe commit via genkit
+    desc: Produce .codegen/cli.json and .codegen/climod/.codegen/ from their pinned Universe commit via genkit
     vars:
       UNIVERSE_DIR:
         sh: echo "${UNIVERSE_DIR:-$HOME/universe}"
@@ -1004,7 +1011,7 @@ tasks:
 
         echo "Generating the modular Go SDK's CLI spec..."
         "$BUILD_DIR/universe/bazel-bin/deco/genkit/genkit_/genkit" experimental-update-sdk \
-          --dir "{{.ROOT_DIR}}/climod" \
+          --dir "{{.ROOT_DIR}}/.codegen/climod" \
           --descriptor-set "$BUILD_DIR/universe/bazel-bin/deco/public_proto/public_proto_sdk_go_with_source_info.pb"
       # The SDK-version consistency check runs here for fast feedback when
       # generate-clijson is invoked manually. Cleanup of genkit's output is

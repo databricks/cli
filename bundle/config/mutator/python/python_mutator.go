@@ -289,6 +289,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 			authEnv:        authEnv,
 		})
 		mutateDiags = diags
+		b.Telemetry.MarkYAMLDuplicateKeys(diags)
 		if diags.HasError() {
 			return dyn.InvalidValue, mutateDiagsHasError
 		}
@@ -558,9 +559,11 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to get absolute path: %w", err))
 	}
 
-	generated, err := yamlloader.LoadYAML(virtualPath, outputFile)
+	// Python code can produce a duplicate key: json.dump writes the keys 1 and "1"
+	// of one dict as the same string.
+	generated, dupDiags, err := yamlloader.LoadYAMLWithDiagnostics(virtualPath, outputFile)
 	if err != nil {
-		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to parse output file: %w", err))
+		return dyn.InvalidValue, dupDiags.Extend(diag.FromErr(fmt.Errorf("failed to parse output file: %w", err)))
 	}
 
 	// generated has diag.Location as if it comes from generated YAML file
@@ -570,7 +573,28 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to update locations: %w", err))
 	}
 
-	return strictNormalize(config.Root{}, generatedWithLocations)
+	normalized, diags := strictNormalize(config.Root{}, generatedWithLocations)
+	return normalized, diags.Extend(pythonDuplicateKeyWarnings(dupDiags, locations))
+}
+
+// pythonDuplicateKeyWarnings points duplicate key warnings at the Python code
+// that defined the value, instead of the generated output, which is deleted.
+func pythonDuplicateKeyWarnings(diags diag.Diagnostics, locations *pythonLocations) diag.Diagnostics {
+	for i, d := range diags {
+		d.Detail = "Python code wrote the key twice to one mapping, for example as the keys 1 and \"1\" of a dict. A future release will reject duplicate keys."
+		d.Locations = removeVirtualLocations(d.Locations)
+		if len(d.Paths) == 1 {
+			if path, ok := dyn.FromStructPath(d.Paths[0]); ok && len(path) > 0 {
+				// The position of the first key is in the generated output too.
+				d.Summary = fmt.Sprintf("duplicate key %q; the last value is used", path[len(path)-1].Key())
+				if loc, ok := findPythonLocation(locations, path); ok {
+					d.Locations = []diag.Location{loc}
+				}
+			}
+		}
+		diags[i] = d
+	}
+	return diags
 }
 
 func strictNormalize(dst any, generated dyn.Value) (dyn.Value, diag.Diagnostics) {

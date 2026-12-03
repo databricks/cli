@@ -1,0 +1,6 @@
+# The mock server stands in for the skills release and its lookup, and records
+# what reaches it.
+Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
+Env.DATABRICKS_CLI_GITHUB_API_URL = "$DATABRICKS_HOST"
+Env.DATABRICKS_SKILLS_REF = ""
+RecordRequests = true

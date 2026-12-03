@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
@@ -150,6 +151,18 @@ func nowMilli() int64 {
 	return lastNowMilli
 }
 
+// nowMilli is nowMilli for a handler that stamps a resource with the time of this request. A
+// request sent by a hook can shift it, so that a test gets e.g. a resource that was created 30
+// seconds ago without waiting for 30 seconds. Handlers that call the package-level nowMilli
+// ignore the shift.
+func (r Request) nowMilli() int64 {
+	if r.Context == nil {
+		return nowMilli()
+	}
+	offset, _ := r.Context.Value(clockOffsetKey{}).(int64)
+	return nowMilli() + offset
+}
+
 // nextTimestamp returns a strictly-increasing RFC3339 timestamp with nanosecond
 // precision. The sub-second component keeps distinct events ordered even within the
 // same wall-clock second, which the dashboard publish lifecycle relies on to compare
@@ -216,7 +229,8 @@ type FakeWorkspace struct {
 	dbfs *fakeDbfs
 
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
-	sandboxFiles map[string]*fakeSandboxFs
+	sandboxFiles     map[string]*fakeSandboxFs
+	deletedSandboxes map[string]bool
 
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
@@ -230,6 +244,7 @@ type FakeWorkspace struct {
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
+	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
 	Grants                map[string][]catalog.PrivilegeAssignment
@@ -547,6 +562,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
+		Sandboxes:             map[string]sandbox.Sandbox{},
 		Apps:                  map[string]apps.App{},
 		Catalogs:              map[string]catalog.CatalogInfo{},
 		ExternalLocations:     map[string]catalog.ExternalLocationInfo{},

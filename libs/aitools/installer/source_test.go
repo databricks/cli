@@ -104,7 +104,7 @@ func TestFetchManifestSizeCap(t *testing.T) {
 
 // TestCheckManifestPaths covers every skill name and file in a fetched
 // manifest becoming a local path: an escape fails the manifest, and an entry
-// that is not portable makes unportableSkill skip only its skill.
+// that is not portable makes skills.UnportableSkill skip only its skill.
 func TestCheckManifestPaths(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -112,7 +112,7 @@ func TestCheckManifestPaths(t *testing.T) {
 		file  string
 		// wantErr is the error after the ErrUnsafeManifestPath prefix.
 		wantErr string
-		// wantSkipped is true when unportableSkill skips the skill.
+		// wantSkipped is true when UnportableSkill skips the skill.
 		wantSkipped bool
 	}{
 		{name: "regular file", skill: "databricks-core", file: "SKILL.md"},
@@ -185,7 +185,7 @@ func TestCheckManifestPaths(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.wantSkipped, unportableSkill(tc.skill, []string{tc.file}) != "")
+			assert.Equal(t, tc.wantSkipped, skills.UnportableSkill(tc.skill, []string{tc.file}) != "")
 		})
 	}
 }
@@ -207,7 +207,7 @@ func TestUnportableSkillPathClashes(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, unportableSkill("databricks-core", tc.files))
+			assert.Equal(t, tc.want, skills.UnportableSkill("databricks-core", tc.files))
 		})
 	}
 }
