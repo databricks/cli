@@ -1577,6 +1577,17 @@ func (s *FakeWorkspace) DirectoryExists(path string) bool {
 	return exists
 }
 
+// DirectoryHasChildren reports whether any file or directory lives under the directory at path.
+func (s *FakeWorkspace) DirectoryHasChildren(path string) bool {
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+
+	defer s.LockUnlock()()
+
+	return s.hasChildren(path)
+}
+
 // clusterEnv represents a cached Python venv for an existing cluster.
 type clusterEnv struct {
 	dir           string          // base temp directory containing the venv

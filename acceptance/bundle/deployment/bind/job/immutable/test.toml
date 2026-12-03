@@ -1,3 +1,6 @@
+# The snapshots live in the testserver workspace, which Litebox's workspace fake cannot see.
+Litebox = false
+
 # DMS does not support the immutable snapshot resource yet (see bundle/deploy/immutable/test.toml).
 EnvMatrix.DMS = [""]
 

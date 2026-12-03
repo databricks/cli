@@ -1,3 +1,4 @@
 Cloud = true
+Litebox = false
 EnvMatrix.DMS = [""]
 EnvMatrix.READPLAN = ["", "1"]
