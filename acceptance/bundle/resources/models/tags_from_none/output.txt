@@ -10,8 +10,6 @@ update models.m
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle deploy -qq
-
 >>> print_requests.py //mlflow
 {
   "method": "POST",
@@ -32,8 +30,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 update models.m
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
-
->>> [CLI] bundle deploy -qq
 
 >>> print_requests.py //mlflow
 {
