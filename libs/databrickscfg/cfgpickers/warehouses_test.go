@@ -64,3 +64,20 @@ func TestNoCompatibleWarehouses(t *testing.T) {
 	_, err := AskForWarehouse(ctx, w, WithWarehouseTypes(sql.EndpointInfoWarehouseTypePro))
 	assert.Equal(t, ErrNoCompatibleWarehouses, err)
 }
+
+func TestSelectWarehouseExplainsMissingPermission(t *testing.T) {
+	cfg, server := qa.HTTPFixtures{
+		{
+			Method:   "GET",
+			Resource: "/api/2.0/sql/warehouses?skip_cannot_use=true",
+			Response: sql.ListWarehousesResponse{},
+		},
+	}.Config(t)
+	defer server.Close()
+	w := databricks.Must(databricks.NewWorkspaceClient((*databricks.Config)(cfg)))
+
+	ctx := cmdio.MockDiscard(t.Context())
+	_, err := SelectWarehouse(ctx, w, "")
+	require.ErrorIs(t, err, ErrNoCompatibleWarehouses)
+	assert.ErrorContains(t, err, "CAN_USE is required")
+}
