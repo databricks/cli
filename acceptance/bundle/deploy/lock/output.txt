@@ -59,15 +59,6 @@ notes
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files
 
->>> [CLI] bundle validate
-Name: test-bundle-[UNIQUE_NAME]
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
-
-Validation OK!
-
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 5 uploaded, 0 deleted

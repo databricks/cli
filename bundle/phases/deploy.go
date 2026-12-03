@@ -153,7 +153,8 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	// Core mutators that CRUD resources and modify deployment state. These
 	// mutators need informed consent if they are potentially destructive. The
 	// predeploy script ran in ProcessBundleRet, ahead of this phase.
-	bundle.ApplyContext(ctx, b, lock.Acquire(lock.GoalDeploy))
+	// Taking the lock can recreate a deleted file path, so the snapshot check goes first.
+	bundle.ApplySeqContext(ctx, b, files.DropStaleSnapshot(), lock.Acquire(lock.GoalDeploy))
 	if logdiag.HasError(ctx) {
 		// lock is not acquired here
 		return

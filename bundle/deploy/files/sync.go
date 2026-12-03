@@ -77,16 +77,9 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 // replace them (a local deploy.lock replacing the lock the deploy holds) nor,
 // once removed, make sync delete them. Other files there are synced as usual.
 func protectedSyncPaths(b *bundle.Bundle) []string {
-	filePath := path.Clean(b.Config.Workspace.FilePath)
-	statePath := path.Clean(b.Config.Workspace.StatePath)
-
-	var rel string
-	if statePath != filePath {
-		var ok bool
-		rel, ok = strings.CutPrefix(statePath, filePath+"/")
-		if !ok {
-			return nil
-		}
+	rel, ok := statePathInFilePath(b)
+	if !ok {
+		return nil
 	}
 
 	names := []string{
@@ -104,4 +97,15 @@ func protectedSyncPaths(b *bundle.Bundle) []string {
 		out[i] = path.Join(rel, name)
 	}
 	return out
+}
+
+// statePathInFilePath returns the state path relative to the synced file path,
+// and whether the state path is that path or lies under it.
+func statePathInFilePath(b *bundle.Bundle) (string, bool) {
+	filePath := path.Clean(b.Config.Workspace.FilePath)
+	statePath := path.Clean(b.Config.Workspace.StatePath)
+	if statePath == filePath {
+		return "", true
+	}
+	return strings.CutPrefix(statePath, filePath+"/")
 }

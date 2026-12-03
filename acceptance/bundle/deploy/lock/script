@@ -40,11 +40,7 @@ musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
 trace MSYS_NO_PATHCONV=1 $CLI workspace export $STATE/notes.txt
 
 title "the files directory is deleted out of band: deploy uploads all files again, still not state/deploy.lock, and releases its own lock"
-# A plain deploy would not notice the deletion: taking the lock recreates the files
-# directory, which holds state/, before sync checks it. validate checks it first and
-# drops the stale sync snapshot, so the deploy re-uploads everything while it holds the lock.
 trace MSYS_NO_PATHCONV=1 $CLI workspace delete --recursive $FILES
-trace $CLI bundle validate
 trace $CLI bundle deploy
 musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK
 trace MSYS_NO_PATHCONV=1 $CLI workspace export $STATE/notes.txt
