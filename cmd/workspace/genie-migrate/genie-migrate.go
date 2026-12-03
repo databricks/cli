@@ -365,8 +365,7 @@ func newCreate() *cobra.Command {
     PROJECT_CONFIG: The conversion settings of the project. Required on create. Returned by
       CreateProject, GetProject, and UpdateProject, but not by
       ListProjects.
-    DISPLAY_NAME: The display name of the project. Required on create, and can't be blank.
-      Changing it renames the project.`
+    DISPLAY_NAME: The display name of the project. Required on create, and can't be blank.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
@@ -1117,8 +1116,7 @@ func newUpdate() *cobra.Command {
     PROJECT_CONFIG: The conversion settings of the project. Required on create. Returned by
       CreateProject, GetProject, and UpdateProject, but not by
       ListProjects.
-    DISPLAY_NAME: The display name of the project. Required on create, and can't be blank.
-      Changing it renames the project.`
+    DISPLAY_NAME: The display name of the project. Required on create, and can't be blank.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
