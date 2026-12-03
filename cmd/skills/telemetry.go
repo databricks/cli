@@ -16,9 +16,10 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// telemetryAuthBudget is how long, counted from the start of the run, an exit waits for the upload's auth. Typical auth
-// resolves in a few milliseconds, so a longer wait only delays the agent's call. An unfinished resolution drops the
-// event.
+// telemetryAuthBudget favors prompt skills calls over telemetry from slow auth.
+// Cold host-metadata lookups or credential helpers that exceed it lose their
+// event; a canceled lookup also leaves the metadata cache cold for the next run.
+// It bounds only auth, not the subsequent telemetry upload.
 const telemetryAuthBudget = 500 * time.Millisecond
 
 // recordRuns logs one SkillsCommandEvent per run of each command in the group, and resolves the upload's auth in the

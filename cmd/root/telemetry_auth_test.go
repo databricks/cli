@@ -96,12 +96,12 @@ func TestTelemetryAuthCommandBudgetBoundsTheWait(t *testing.T) {
 	auth.WaitAtExit = true
 	auth.Budget = 100 * time.Millisecond
 	cmd.SetContext(env.Set(telemetry.WithNewLogger(t.Context()), "DATABRICKS_CLI_DISABLE_TELEMETRY", ""))
+	start := time.Now()
 	require.NoError(t, cmd.PreRunE(cmd, nil))
 
-	start := time.Now()
 	require.NoError(t, cmd.RunE(cmd, nil))
 	elapsed := time.Since(start)
-	require.GreaterOrEqual(t, elapsed, 90*time.Millisecond)
+	require.GreaterOrEqual(t, elapsed, auth.Budget)
 	require.Less(t, elapsed, 5*time.Second)
 	require.False(t, cmdctx.HasConfigUsed(cmd.Context()))
 }

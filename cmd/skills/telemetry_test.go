@@ -140,10 +140,10 @@ func TestSkillsRunWaitsAtMostTelemetryAuthBudget(t *testing.T) {
 	ctx := env.Set(telemetry.WithNewLogger(t.Context()), "DATABRICKS_CLI_DISABLE_TELEMETRY", "")
 	cmd.SetContext(env.Set(ctx, "DATABRICKS_SKILLS_DIR", "../../libs/skills/testdata/release"))
 
-	require.NoError(t, cmd.PreRunE(cmd, nil))
 	start := time.Now()
+	require.NoError(t, cmd.PreRunE(cmd, nil))
 	require.NoError(t, cmd.RunE(cmd, nil))
 	elapsed := time.Since(start)
-	assert.GreaterOrEqual(t, elapsed, telemetryAuthBudget-100*time.Millisecond)
+	assert.GreaterOrEqual(t, elapsed, telemetryAuthBudget)
 	assert.Less(t, elapsed, 10*time.Second)
 }
