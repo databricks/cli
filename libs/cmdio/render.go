@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"strings"
 	"text/tabwriter"
 	"text/template"
@@ -366,6 +367,24 @@ var staticTemplateFuncs = template.FuncMap{
 		}
 		return string(out), nil
 	},
+	"value": templateValue,
+}
+
+// templateValue returns v, or the value that v points to. A nil value or a nil pointer,
+// such as an optional field that a response left out, reads as the empty string, so
+// that a template prints nothing for it, as for a zero value.
+func templateValue(v any) any {
+	rv := reflect.ValueOf(v)
+	for rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return ""
+		}
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() {
+		return ""
+	}
+	return rv.Interface()
 }
 
 // renderFuncMap returns the template helpers used by cmdio's rendering
@@ -381,6 +400,10 @@ func renderFuncMap(ctx context.Context) template.FuncMap {
 		return Red(ctx, "NO")
 	}
 	fm["pretty_json"] = func(in string) (string, error) {
+		// A field that the response left out prints as nothing.
+		if in == "" {
+			return "", nil
+		}
 		var tmp any
 		err := json.Unmarshal([]byte(in), &tmp)
 		if err != nil {
