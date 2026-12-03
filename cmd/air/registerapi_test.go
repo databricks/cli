@@ -302,7 +302,7 @@ var malformedStagingStatuses = map[string]struct {
 	},
 	"control characters in the state": {
 		status:  `{"state": "IN_PROGRESS", "model_artifact": {"state": "X\u001b[31m"}, "environment_artifact": {"state": "SUCCEEDED"}}`,
-		wantErr: `unknown state "X" for the weights`,
+		wantErr: `unknown state "X\x1b[31m" for the weights`,
 	},
 }
 
