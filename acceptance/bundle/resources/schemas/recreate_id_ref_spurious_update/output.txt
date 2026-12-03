@@ -1,5 +1,6 @@
 
 === Initial deployment
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-id-ref-[UNIQUE_NAME]/default/files...
 Created schemas.consumer
@@ -8,9 +9,11 @@ Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recreate referent via storage_root (full_name/.id unchanged)
+
 >>> update_file.py databricks.yml s3://my-bucket/v1 s3://my-bucket/v2
 
 === Plan
+
 >>> [CLI] bundle plan
 update schemas.consumer
 recreate schemas.referent
@@ -20,6 +23,7 @@ Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
 >>> [CLI] bundle plan -o json
 
 === Deploy and record the requests (see out.requests.txt)
+
 >>> print_requests.py --sort //schemas
 
 >>> [CLI] bundle destroy --auto-approve
