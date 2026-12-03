@@ -34,9 +34,10 @@ type SyncOptions struct {
 	Exclude      []string
 
 	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
-	// RemotePath, whose remote copies another writer owns (the bundle's
-	// deployment state and lock when they live under the synced directory).
-	// Sync never uploads or deletes them, or anything under them.
+	// RemotePath, whose remote copies another writer owns. Sync never uploads
+	// or deletes them, or anything under them. New cleans them and rejects
+	// entries that name no path under the root: empty, ".", absolute, or
+	// leaving it through "..".
 	ProtectedPaths []string
 
 	RemotePath string
@@ -84,6 +85,12 @@ type Sync struct {
 
 // New initializes and returns a new [Sync] instance.
 func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
+	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
+	if err != nil {
+		return nil, err
+	}
+	opts.ProtectedPaths = protected
+
 	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
 	if err != nil {
 		return nil, err
@@ -120,8 +127,6 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 			return nil, fmt.Errorf("unable to load sync snapshot: %w", err)
 		}
 	}
-
-	snapshot.protected = opts.ProtectedPaths
 
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
@@ -194,7 +199,7 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 		return files, err
 	}
 
-	change, err := s.snapshot.diff(ctx, files)
+	change, err := s.snapshot.diff(ctx, files, s.ProtectedPaths)
 	if err != nil {
 		return files, err
 	}

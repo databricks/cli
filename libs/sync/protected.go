@@ -1,11 +1,32 @@
 package sync
 
 import (
+	"fmt"
+	"path"
 	"strings"
 
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/notebook"
 )
+
+// normalizeProtectedPaths cleans the protected paths, because isProtectedPath
+// compares names as strings: "state/" or "./state" would otherwise protect
+// nothing. An entry that names no path under the sync root is an error, since
+// ignoring it would leave unprotected what the caller meant to protect.
+func normalizeProtectedPaths(paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		clean := path.Clean(p)
+		if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
+			return nil, fmt.Errorf("invalid protected path %q: must be a path under the sync root, relative to it", p)
+		}
+		out[i] = clean
+	}
+	return out, nil
+}
 
 // isProtectedPath reports whether the slash-separated name is one of the
 // protected paths or lies under one.

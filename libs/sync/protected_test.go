@@ -45,3 +45,30 @@ func TestHoldsProtectedPath(t *testing.T) {
 	assert.False(t, holdsProtectedPath("b", protected))
 	assert.False(t, holdsProtectedPath("a/state/deploy.lock", protected))
 }
+
+func TestNormalizeProtectedPaths(t *testing.T) {
+	got, err := normalizeProtectedPaths([]string{
+		"state",
+		"state/",
+		"./state",
+		"state//deploy.lock",
+		"state/../state/deploy.lock",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"state", "state", "state", "state/deploy.lock", "state/deploy.lock"}, got)
+	for _, name := range []string{"state/deploy.lock", "state/sub/x"} {
+		assert.True(t, isProtectedPath(name, got), name)
+	}
+}
+
+func TestNormalizeProtectedPathsRejectsPathsOutsideRoot(t *testing.T) {
+	for _, p := range []string{"", ".", "./", "..", "../state", "state/../../x", "/state", "/"} {
+		_, err := normalizeProtectedPaths([]string{"ok", p})
+		assert.ErrorContains(t, err, "invalid protected path", "%q", p)
+	}
+}
+
+func TestNewRejectsInvalidProtectedPath(t *testing.T) {
+	_, err := New(t.Context(), SyncOptions{ProtectedPaths: []string{"/state"}})
+	assert.ErrorContains(t, err, `invalid protected path "/state"`)
+}
