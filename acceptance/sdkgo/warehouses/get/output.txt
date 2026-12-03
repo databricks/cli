@@ -1,0 +1,21 @@
+
+>>> [CLI] warehouses get [UUID]
+{
+  "auto_stop_mins": 10,
+  "cluster_size": "2X-Small",
+  "creator_name": "[USERNAME]",
+  "id": "[UUID]",
+  "max_num_clusters": 1,
+  "min_num_clusters": 1,
+  "name": "setup",
+  "state": "RUNNING",
+  "warehouse_type": "CLASSIC"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses/
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[UUID]"
+}

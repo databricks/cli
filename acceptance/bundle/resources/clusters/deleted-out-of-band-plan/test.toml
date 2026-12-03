@@ -1,7 +1,3 @@
-# This test also runs `clusters permanent-delete` on each Go SDK in the matrix,
-# which holds only the classic one until it supports the modular one.
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
-
 Cloud = false
 RecordRequests = true
 Ignore = [".databricks/", "plan.json"]

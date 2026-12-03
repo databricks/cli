@@ -1,0 +1,26 @@
+
+>>> [CLI] warehouses stop [UUID]
+{
+  "name": "setup",
+  "state": "STOPPED"
+}
+
+>>> [CLI] warehouses stop [UUID] --no-wait
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses/
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[UUID]/stop",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses/[UUID]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[UUID]/stop",
+  "body": {}
+}

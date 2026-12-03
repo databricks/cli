@@ -1,8 +1,4 @@
 # --plan is direct-engine only.
 EnvMatrix.DMS = [""]
-
-# This test also runs `libraries install` on each Go SDK in the matrix,
-# which holds only the classic one until it supports the modular one.
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
 RecordRequests = true
 Ignore = [".databricks", "tmp.plan.json", "dist"]

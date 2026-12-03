@@ -1,0 +1,9 @@
+$CLI warehouses create --name setup --cluster-size 2X-Small --max-num-clusters 1 --no-wait > LOG.warehouse
+ID=$(jq -r .id LOG.warehouse)
+
+trace $CLI warehouses stop $ID | jq '{name, state}'
+# --no-wait prints nothing, since the stop request's response is empty.
+trace $CLI warehouses stop $ID --no-wait
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses/

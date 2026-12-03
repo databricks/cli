@@ -1,4 +1,3 @@
 Cloud = false
 CloudSlow = false
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
 EnvMatrix.DMS = ["", "true"]
