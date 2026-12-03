@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Set up a fault rule on the testserver for the current test token.
 
-Usage: fault.py [--after-handler] [--body-contains SUBSTR] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]
+Usage: fault.py [--after-handler] [--body-contains SUBSTR] [--host HOST] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]
 
   --after-handler  run the handler first; keep its effect and replace only the response
   --body-contains  only fire when the request body contains SUBSTR, e.g. to target one
                    file's /workspace/import upload (all uploads share that path)
+  --host           only fire on the named host of the test server: "workspace",
+                   or another host such as "storage"; by default every host
   PATTERN     HTTP method and path; * matches within one path segment, ** spans /,
               e.g. "POST /api/2.0/bundle/deployments/*/versions/*/complete"
               or "PATCH /api/2.0/bundle/**"
@@ -42,9 +44,15 @@ if "--body-contains" in args:
     body_contains = args[i + 1]
     del args[i : i + 2]
 
+fault_host = ""
+if "--host" in args:
+    i = args.index("--host")
+    fault_host = args[i + 1]
+    del args[i : i + 2]
+
 if len(args) not in (4, 5):
     print(
-        f"usage: {sys.argv[0]} [--after-handler] [--body-contains SUBSTR] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]",
+        f"usage: {sys.argv[0]} [--after-handler] [--body-contains SUBSTR] [--host HOST] PATTERN STATUS_CODE OFFSET TIMES [ERROR_CODE]",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -62,6 +70,7 @@ data = json.dumps(
         "times": times,
         "after_handler": after_handler,
         "body_contains": body_contains,
+        "host": fault_host,
     }
 ).encode()
 
