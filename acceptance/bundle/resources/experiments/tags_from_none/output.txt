@@ -10,8 +10,6 @@ update experiments.e
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle deploy -qq
-
 >>> print_requests.py //mlflow
 {
   "method": "POST",
@@ -29,11 +27,20 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === remove all tags from the config
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+Warning: Tags removed from the config stay on experiment /Users/[USERNAME]/tags-from-none-[UNIQUE_NAME]: the API has no call to delete experiment tags
 
->>> [CLI] bundle deploy -qq
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> print_requests.py //mlflow
 
 >>> [CLI] bundle plan
+Warning: Tags removed from the config stay on experiment /Users/[USERNAME]/tags-from-none-[UNIQUE_NAME]: the API has no call to delete experiment tags
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== an empty tags list plans no change
+
+>>> [CLI] bundle plan
+Warning: Tag "team" was removed from the config but stays on experiment /Users/[USERNAME]/tags-from-none-[UNIQUE_NAME]: the API has no call to delete experiment tags
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

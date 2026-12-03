@@ -164,17 +164,23 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> envsubst
 
 >>> [CLI] bundle plan
+Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: the API has no call to delete experiment tags
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
+Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: the API has no call to delete experiment tags
+
 {
   "tags[key='k2']": {
     "action": "skip",
-    "reason": "no_delete_api"
+    "reason": "kept_on_resource"
   }
 }
 
 >>> [CLI] bundle deploy -qq
+Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: the API has no call to delete experiment tags
+
 
 >>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
 [
