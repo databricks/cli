@@ -1821,9 +1821,19 @@ func CheckExternalServerPreconditions(ctx context.Context, client *databricks.Wo
 		}
 	}
 	if err != nil {
-		logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
+		LogExternalServerFailure(ctx, opts, category, err)
 	}
 	return err
+}
+
+// LogExternalServerFailure records a failure to prepare an externally started server in the
+// telemetry Run sends for a connection, under the category Run would give the same step. Run
+// never runs these steps for an external server, so its event can't carry them. An empty
+// category is UNKNOWN, as for an unattributed failure in Run.
+//
+//deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
+func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category protos.SshTunnelErrorCategory, err error) {
+	logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 }
 
 // waitForExternalServer polls fetch until it returns the server's metadata, for a server this

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -49,7 +50,7 @@ func TestValidateExternalServer(t *testing.T) {
 		{
 			name:    "no timeout",
 			modify:  func(s *ExternalServer) { s.Timeout = 0 },
-			wantErr: "positive wait timeout",
+			wantErr: "positive ExternalServerTimeout",
 		},
 		{
 			name:    "bad name",
@@ -85,7 +86,7 @@ func TestConnectToExternalServerInvalidIsNotConnected(t *testing.T) {
 
 	err := ConnectToExternalServer(t.Context(), &databricks.WorkspaceClient{Config: &config.Config{}}, s)
 
-	require.ErrorContains(t, err, "positive wait timeout")
+	require.ErrorContains(t, err, "positive ExternalServerTimeout")
 	assert.True(t, IsNotConnected(err))
 }
 
@@ -106,6 +107,9 @@ func fakePrepare(failAt string, ran *[]string) prepareSteps {
 		},
 		createKey:   func(_ context.Context, scope string) error { return step("createKey " + scope) },
 		deleteScope: func(_ context.Context, scope string) { *ran = append(*ran, "deleteScope "+scope) },
+		report: func(_ context.Context, category protos.SshTunnelErrorCategory, _ error) {
+			*ran = append(*ran, "report "+string(category))
+		},
 	}
 }
 
@@ -129,12 +133,17 @@ func TestPrepareExternalServerOrderAndCleanup(t *testing.T) {
 			// The upload comes first, so its failure leaves no scope behind.
 			name:    "upload fails",
 			failAt:  "upload",
-			wantRan: []string{"check", "upload"},
+			wantRan: []string{"check", "upload", "report BINARY_UPLOAD_FAILED"},
+		},
+		{
+			name:    "scope fails",
+			failAt:  "createScope",
+			wantRan: []string{"check", "upload", "createScope", "report SECRET_SCOPE_FAILED"},
 		},
 		{
 			name:    "key fails",
 			failAt:  "createKey scope-1",
-			wantRan: []string{"check", "upload", "createScope", "createKey scope-1", "deleteScope scope-1"},
+			wantRan: []string{"check", "upload", "createScope", "createKey scope-1", "deleteScope scope-1", "report KEY_GENERATION_FAILED"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
