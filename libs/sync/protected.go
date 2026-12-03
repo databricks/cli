@@ -3,6 +3,7 @@ package sync
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/databricks/cli/libs/fileset"
@@ -19,6 +20,11 @@ func normalizeProtectedPaths(paths []string) ([]string, error) {
 	}
 	out := make([]string, len(paths))
 	for i, p := range paths {
+		// On Windows, a native path (one built with filepath.Join, or with a
+		// drive letter) would pass the checks below and still match nothing.
+		if filepath.VolumeName(p) != "" || (filepath.Separator != '/' && strings.ContainsRune(p, filepath.Separator)) {
+			return nil, fmt.Errorf("invalid protected path %q: must be a slash-separated path relative to the sync root", p)
+		}
 		clean := path.Clean(p)
 		if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
 			return nil, fmt.Errorf("invalid protected path %q: must be a path under the sync root, relative to it", p)

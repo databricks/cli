@@ -34,10 +34,11 @@ type SyncOptions struct {
 	Exclude      []string
 
 	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
-	// RemotePath, whose remote copies another writer owns. Sync never uploads
-	// or deletes them, or anything under them. New cleans them and rejects
-	// entries that name no path under the root: empty, ".", absolute, or
-	// leaving it through "..".
+	// RemotePath, whose remote copies another writer owns (for example, a
+	// deployment's state and lock under the synced directory). Sync never
+	// uploads or deletes them, or anything under them. New cleans them and
+	// rejects entries that name no path under the root: empty, ".", absolute,
+	// or leaving it through "..".
 	ProtectedPaths []string
 
 	RemotePath string

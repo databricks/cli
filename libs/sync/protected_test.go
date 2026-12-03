@@ -3,6 +3,7 @@ package sync
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/databricks/cli/libs/fileset"
@@ -71,4 +72,14 @@ func TestNormalizeProtectedPathsRejectsPathsOutsideRoot(t *testing.T) {
 func TestNewRejectsInvalidProtectedPath(t *testing.T) {
 	_, err := New(t.Context(), SyncOptions{ProtectedPaths: []string{"/state"}})
 	assert.ErrorContains(t, err, `invalid protected path "/state"`)
+}
+
+func TestNormalizeProtectedPathsRejectsNativeWindowsPaths(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("backslashes and drive letters are only path syntax on Windows")
+	}
+	for _, p := range []string{`state\deploy.lock`, "C:/repo/state", `C:\repo\state`} {
+		_, err := normalizeProtectedPaths([]string{p})
+		assert.ErrorContains(t, err, "invalid protected path", "%q", p)
+	}
 }
