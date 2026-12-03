@@ -274,9 +274,9 @@ func removeSkillExposuresFromAgents(ctx context.Context, skillName, canonicalDir
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-			entry := filepath.Join(agentDir, skillName)
-			if !exposureRemovable(entry, canonicalDir, skillName, state) {
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(dir.path, skillName)
+			if !dir.removable(entry, canonicalDir, skillName, state) {
 				log.Debugf(ctx, "Skipping unmanaged skill %s for %s", entry, agent.DisplayName)
 				continue
 			}
@@ -307,8 +307,8 @@ func hasRemainingSkillExposure(ctx context.Context, skillName, canonicalDir, sco
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-			if skillExposureExists(filepath.Join(agentDir, skillName), canonicalDir) {
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			if dir.hasExposure(skillName, canonicalDir) {
 				return true
 			}
 		}
@@ -371,8 +371,8 @@ func removeSkillEntriesFromAgents(ctx context.Context, skillName, canonicalDir, 
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-			destDir := filepath.Join(agentDir, skillName)
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			destDir := filepath.Join(dir.path, skillName)
 
 			_, err := os.Lstat(destDir)
 			if errors.Is(err, fs.ErrNotExist) {
@@ -383,7 +383,7 @@ func removeSkillEntriesFromAgents(ctx context.Context, skillName, canonicalDir, 
 				continue
 			}
 
-			if !exposureRemovable(destDir, canonicalDir, skillName, state) {
+			if !dir.removable(destDir, canonicalDir, skillName, state) {
 				log.Debugf(ctx, "Skipping unmanaged skill %s for %s", destDir, agent.DisplayName)
 				continue
 			}
@@ -407,8 +407,8 @@ func cleanOrphanedSymlinks(ctx context.Context, baseDir, scope, cwd string) {
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-			cleanOrphanedSymlinksIn(ctx, agentDir, baseDir)
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			cleanOrphanedSymlinksIn(ctx, dir.path, baseDir)
 		}
 	}
 }

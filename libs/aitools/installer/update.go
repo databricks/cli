@@ -375,8 +375,14 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-			if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			// A legacy directory is not read by the agent, so what is left there
+			// (a stale copy, someone else's skill) must not keep the skill. Its
+			// links into the store go with the skill, in removeSkillExposures.
+			if dir.legacy {
+				continue
+			}
+			if !dir.removable(filepath.Join(dir.path, skillName), canonicalDir, skillName, state) {
 				return false
 			}
 		}
@@ -393,9 +399,9 @@ func removeSkillExposures(ctx context.Context, baseDir, skillName, scope, cwd st
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		for _, agentDir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-			entry := filepath.Join(agentDir, skillName)
-			if !exposureRemovable(entry, canonicalDir, skillName, state) {
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(dir.path, skillName)
+			if !dir.removable(entry, canonicalDir, skillName, state) {
 				continue
 			}
 			// RemoveAll on a symlink removes the link, not its target.
@@ -421,6 +427,10 @@ func HasOwnSkillsIn(agentDir, baseDir string, state *InstallState) bool {
 	for _, e := range entries {
 		name := e.Name()
 		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		// A link whose target is gone loads nothing.
+		if _, err := os.Stat(filepath.Join(agentDir, name)); err != nil {
 			continue
 		}
 		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
