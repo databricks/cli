@@ -217,7 +217,7 @@ func TestFetchManifest_CacheHit(t *testing.T) {
 func TestFetchManifest_FutureModTimeIsStale(t *testing.T) {
 	// A cache file with a mod time in the future (clock skew, a restored
 	// backup) has a negative age. It must not count as fresh, or the machine
-	// never sees a manifest change again.
+	// does not see a manifest change until its clock passes that mod time.
 	ctx := testContext(t)
 	writeCachedManifestFile(t, ctx, `{"0.296.0": {"appkit": "0.88.0", "skills": "0.8.8"}}`, time.Now().Add(time.Hour))
 
@@ -230,6 +230,12 @@ func TestFetchManifest_FutureModTimeIsStale(t *testing.T) {
 	redirectToServer(t, srv)
 
 	result, err := FetchManifest(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "0.99.0", result["0.296.0"].AppKit)
+	assert.Equal(t, int32(1), callCount.Load())
+
+	// The fetch rewrote the cache with a current mod time, so the next call is a hit.
+	result, err = FetchManifest(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "0.99.0", result["0.296.0"].AppKit)
 	assert.Equal(t, int32(1), callCount.Load())

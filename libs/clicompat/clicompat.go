@@ -483,6 +483,14 @@ func writeLocalManifest(ctx context.Context, path string, data []byte) {
 	}
 	if err := atomicfile.Write(path, data, 0o600, atomicfile.MkDir(0o700)); err != nil {
 		log.Warnf(ctx, "Failed to write cache file: %v", err)
+		return
+	}
+	// isFresh measures the age against this machine's clock, so stamp the mod
+	// time from it too. A network file server whose clock runs ahead would
+	// otherwise stamp a future mod time, and the cache would never be fresh.
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); err != nil {
+		log.Debugf(ctx, "Failed to set the mod time of the cache file: %v", err)
 	}
 }
 
