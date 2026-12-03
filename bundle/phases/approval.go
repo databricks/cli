@@ -28,6 +28,11 @@ type approvalEntry struct {
 // Deploy asks for approval only when the plan deletes or recreates a resource in one of
 // these groups. Destroy asks whatever it deletes, and first prints the message of each
 // group it deletes resources from. Messages print in table order.
+//
+// secret_scopes and secrets are not listed on purpose: deploy deletes or recreates them
+// without asking. Secrets are cheap to create again and usually come from elsewhere (a
+// vault, CI variables, another system), so a prompt would mostly break non-interactive
+// deploys without protecting data that only lives in the workspace.
 var approvalTable = []approvalEntry{
 	{group: "schemas", deployMessage: deleteOrRecreateSchemaMessage, deploySkipChildren: true, destroyMessage: deleteSchemaMessage},
 	// Destroy prints the pipeline messages in logPipelineDeleteApproval, which picks one
