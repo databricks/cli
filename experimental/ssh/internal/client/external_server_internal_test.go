@@ -81,6 +81,26 @@ func TestWaitForExternalServerBoundsAHungFetch(t *testing.T) {
 	assert.Contains(t, err.Error(), "did not start within 20ms")
 }
 
+func TestWaitForExternalServerKeepsTheCauseWhenTheDeadlineCutsAFetch(t *testing.T) {
+	// The first poll finds no metadata; the second hangs until the deadline. The error names
+	// the first poll's cause, not the deadline that cut the second one off.
+	calls := 0
+	fetch := func(ctx context.Context) (serverMetadata, error) {
+		calls++
+		if calls == 1 {
+			return serverMetadata{}, notRunningYet
+		}
+		<-ctx.Done()
+		return serverMetadata{}, ctx.Err()
+	}
+
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, 50*time.Millisecond, time.Millisecond)
+
+	require.ErrorIs(t, err, errServerMetadata)
+	assert.NotErrorIs(t, err, context.DeadlineExceeded)
+	assert.Contains(t, err.Error(), "metadata.json not found")
+}
+
 func TestWaitForExternalServerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	fetch, _ := fetchSequence(notRunningYet)
@@ -107,13 +127,46 @@ func TestValidateExternalServer(t *testing.T) {
 		modify  func(*ClientOptions)
 		wantErr string
 	}{
-		{"cluster", func(o *ClientOptions) { o.ConnectionName = ""; o.ClusterID = "0123-456789-abcdefgh" }, "--cluster cannot be used with an externally started SSH server, use --name"},
-		{"no timeout", func(o *ClientOptions) { o.ExternalServerTimeout = 0 }, "needs a positive wait timeout"},
-		{"accelerator", func(o *ClientOptions) { o.Accelerator = "GPU_1xA10" }, "--accelerator cannot be used"},
-		{"usage policy", func(o *ClientOptions) { o.UsagePolicyID = "pol-1" }, "--usage-policy-id cannot be used"},
-		{"keep detached", func(o *ClientOptions) { o.KeepDetachedProcesses = true }, "--keep-detached-processes cannot be used"},
-		{"environment version", func(o *ClientOptions) { o.EnvironmentVersion = 4 }, "--environment-version cannot be used"},
-		{"base environment", func(o *ClientOptions) { o.BaseEnvironment = "/env.yaml" }, "--base-environment cannot be used"},
+		{
+			name:    "cluster",
+			modify:  func(o *ClientOptions) { o.ConnectionName = ""; o.ClusterID = "0123-456789-abcdefgh" },
+			wantErr: "--cluster cannot be used with an externally started SSH server, use --name",
+		},
+		{
+			name:    "no name",
+			modify:  func(o *ClientOptions) { o.ConnectionName = ""; o.ProxyMode = true },
+			wantErr: "an externally started SSH server needs --name",
+		},
+		{
+			name:    "no timeout",
+			modify:  func(o *ClientOptions) { o.ExternalServerTimeout = 0 },
+			wantErr: "needs a positive wait timeout",
+		},
+		{
+			name:    "accelerator",
+			modify:  func(o *ClientOptions) { o.Accelerator = "GPU_1xA10" },
+			wantErr: "--accelerator cannot be used",
+		},
+		{
+			name:    "usage policy",
+			modify:  func(o *ClientOptions) { o.UsagePolicyID = "pol-1" },
+			wantErr: "--usage-policy-id cannot be used",
+		},
+		{
+			name:    "keep detached",
+			modify:  func(o *ClientOptions) { o.KeepDetachedProcesses = true },
+			wantErr: "--keep-detached-processes cannot be used",
+		},
+		{
+			name:    "environment version",
+			modify:  func(o *ClientOptions) { o.EnvironmentVersion = 4 },
+			wantErr: "--environment-version cannot be used",
+		},
+		{
+			name:    "base environment",
+			modify:  func(o *ClientOptions) { o.BaseEnvironment = "/env.yaml" },
+			wantErr: "--base-environment cannot be used",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

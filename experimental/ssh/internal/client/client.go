@@ -179,8 +179,11 @@ type ClientOptions struct {
 // validateExternalServer rejects the options that only shape the server job this client would
 // submit: an externally started server was launched without them, so they would be ignored.
 func (o *ClientOptions) validateExternalServer() error {
-	if !o.IsServerlessMode() {
+	if o.ClusterID != "" {
 		return errors.New("--cluster cannot be used with an externally started SSH server, use --name")
+	}
+	if o.ConnectionName == "" {
+		return errors.New("an externally started SSH server needs --name")
 	}
 	if o.ExternalServerTimeout <= 0 {
 		return errors.New("an externally started SSH server needs a positive wait timeout")
@@ -1513,7 +1516,7 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	lastErr := context.DeadlineExceeded
+	var lastErr error
 	for waitCtx.Err() == nil {
 		if err := check(waitCtx); err != nil {
 			if waitCtx.Err() != nil {
@@ -1525,7 +1528,11 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err
 		}
-		lastErr = err
+		// A fetch cut off by the deadline says nothing about the server; keep the cause an
+		// earlier poll saw, such as "metadata.json not found".
+		if waitCtx.Err() == nil || lastErr == nil {
+			lastErr = err
+		}
 		select {
 		case <-waitCtx.Done():
 		case <-time.After(interval):
@@ -1533,6 +1540,9 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	}
 	if ctx.Err() != nil {
 		return serverMetadata{}, ctx.Err()
+	}
+	if lastErr == nil {
+		lastErr = context.DeadlineExceeded
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }
@@ -1546,7 +1556,6 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		fetch := func(ctx context.Context) (serverMetadata, error) {
 			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 		}
-		cmdio.LogString(ctx, "Waiting for the SSH server to start...")
 		// The wait can last as long as the run waits for compute, so show that time passes.
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		sp.Update("Waiting for the SSH server to start...")
