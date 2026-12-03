@@ -206,9 +206,10 @@ func (c *Cache) readFile(version, skill, file string) ([]byte, bool) {
 	if c == nil || c.pinned || !cacheable(version, skill, file) {
 		return nil, false
 	}
+	// writeFile publishes a file with a rename, so an empty file is one the
+	// release ships (such as __init__.py), not one a crash left behind.
 	data, err := os.ReadFile(c.filePath(version, skill, file))
-	// A file a crash left empty is a miss, not a hit.
-	return data, err == nil && len(data) > 0
+	return data, err == nil
 }
 
 // writeFile stores the bytes of a file of a release version.
