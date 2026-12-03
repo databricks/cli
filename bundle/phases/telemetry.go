@@ -3,7 +3,6 @@ package phases
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
 	"math"
 	"reflect"
@@ -300,15 +299,20 @@ func packSizeBucket(size int64) protos.GitPackSizeBucket {
 // holding up the deploy.
 const gitRepoSizeTimeout = 200 * time.Millisecond
 
+// Extra time to wait after the budget for the reader to return what it has.
+// The reader stops by itself when the budget runs out, unless a file call is
+// blocked.
+const gitRepoSizeGrace = 50 * time.Millisecond
+
 // gitRepoSizeReader matches git.FetchRepositorySize. Tests pass a fake.
 type gitRepoSizeReader func(ctx context.Context, root vfs.Path) (git.RepositorySize, error)
 
 // readGitRepoSize returns the repository size, or false when the read did not
-// finish before ctx was done. A context cannot interrupt a blocked file call,
-// so on a hung filesystem the read would never return. It runs on its own
-// goroutine, which is abandoned on timeout. That goroutine only uses its
-// arguments and ends with the process, which does not wait for it.
-func readGitRepoSize(ctx context.Context, root vfs.Path, read gitRepoSizeReader) (git.RepositorySize, bool) {
+// return within grace after ctx was done. A context cannot interrupt a blocked
+// file call, so on a hung filesystem the read would never return. It runs on
+// its own goroutine, which is abandoned in that case. That goroutine only uses
+// its arguments and ends with the process, which does not wait for it.
+func readGitRepoSize(ctx context.Context, root vfs.Path, read gitRepoSizeReader, grace time.Duration) (git.RepositorySize, bool) {
 	type result struct {
 		size git.RepositorySize
 		err  error
@@ -316,30 +320,26 @@ func readGitRepoSize(ctx context.Context, root vfs.Path, read gitRepoSizeReader)
 	// Capacity one, so a late send does not block.
 	resc := make(chan result, 1)
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				resc <- result{err: fmt.Errorf("panic: %v", r)}
-			}
-		}()
 		size, err := read(ctx, root)
 		resc <- result{size, err}
 	}()
 
+	var res result
 	select {
-	case res := <-resc:
-		// select picks at random when both are ready. The deadline wins.
-		if ctx.Err() != nil {
-			break
-		}
-		// On error the values that could be read are still reported.
-		if res.err != nil {
-			log.Debugf(ctx, "failed to read git repository size: %s", res.err)
-		}
-		return res.size, true
+	case res = <-resc:
 	case <-ctx.Done():
+		select {
+		case res = <-resc:
+		case <-time.After(grace):
+			log.Debugf(ctx, "git repository size read did not return in time")
+			return git.RepositorySize{}, false
+		}
 	}
-	log.Debugf(ctx, "git repository size read did not finish in time: %s", ctx.Err())
-	return git.RepositorySize{}, false
+	// On error the values that could be read are still reported.
+	if res.err != nil {
+		log.Debugf(ctx, "failed to read git repository size: %s", res.err)
+	}
+	return res.size, true
 }
 
 // bundleGitRepoSize reports the coarse size of the local git repository the
@@ -352,7 +352,7 @@ func bundleGitRepoSize(ctx context.Context, b *bundle.Bundle) *protos.BundleGitR
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitRepoSizeTimeout)
 	defer cancel()
-	size, ok := readGitRepoSize(ctx, b.WorktreeRoot, git.FetchRepositorySize)
+	size, ok := readGitRepoSize(ctx, b.WorktreeRoot, git.FetchRepositorySize, gitRepoSizeGrace)
 	if !ok || (size.TrackedFileCount == nil && size.PackSizeBytes == nil) {
 		return nil
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/dbr"
@@ -103,7 +104,7 @@ func TestReadGitRepoSizeReturnsResult(t *testing.T) {
 		return git.RepositorySize{TrackedFileCount: &count}, nil
 	}
 
-	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read)
+	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read, time.Minute)
 	require.True(t, ok)
 	assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
 }
@@ -114,19 +115,26 @@ func TestReadGitRepoSizeKeepsPartialResultOnError(t *testing.T) {
 		return git.RepositorySize{TrackedFileCount: &count}, errors.New("objects unreadable")
 	}
 
-	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read)
+	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read, time.Minute)
 	require.True(t, ok)
 	assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
 }
 
-func TestReadGitRepoSizeReaderPanics(t *testing.T) {
-	read := func(context.Context, vfs.Path) (git.RepositorySize, error) {
-		panic("boom")
+func TestReadGitRepoSizeKeepsPartialResultAfterBudget(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	// The budget runs out while the reader sizes the object store. It stops
+	// and returns the file count it already has.
+	count := int64(7)
+	read := func(ctx context.Context, _ vfs.Path) (git.RepositorySize, error) {
+		cancel()
+		return git.RepositorySize{TrackedFileCount: &count}, ctx.Err()
 	}
 
-	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read)
+	size, ok := readGitRepoSize(ctx, vfs.MustNew(t.TempDir()), read, time.Minute)
 	require.True(t, ok)
-	assert.Equal(t, git.RepositorySize{}, size)
+	assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
 }
 
 func TestReadGitRepoSizeAbandonsBlockedRead(t *testing.T) {
@@ -156,7 +164,7 @@ func TestReadGitRepoSizeAbandonsBlockedRead(t *testing.T) {
 		cancel()
 	}()
 
-	size, ok := readGitRepoSize(ctx, vfs.MustNew(t.TempDir()), read)
+	size, ok := readGitRepoSize(ctx, vfs.MustNew(t.TempDir()), read, time.Millisecond)
 	assert.False(t, ok)
 	assert.Equal(t, git.RepositorySize{}, size)
 	select {
@@ -164,26 +172,4 @@ func TestReadGitRepoSizeAbandonsBlockedRead(t *testing.T) {
 		t.Fatal("the read finished, so the caller did not return while it was blocked")
 	default:
 	}
-}
-
-// expiredContext is past its deadline but never signals Done, so a select
-// can only receive the read result.
-type expiredContext struct {
-	context.Context
-}
-
-func (expiredContext) Done() <-chan struct{} { return nil }
-
-func (expiredContext) Err() error { return context.DeadlineExceeded }
-
-func TestReadGitRepoSizeDropsLateResult(t *testing.T) {
-	// A result that is received after the budget ran out is not used.
-	count := int64(7)
-	read := func(context.Context, vfs.Path) (git.RepositorySize, error) {
-		return git.RepositorySize{TrackedFileCount: &count}, nil
-	}
-
-	size, ok := readGitRepoSize(expiredContext{t.Context()}, vfs.MustNew(t.TempDir()), read)
-	assert.False(t, ok)
-	assert.Equal(t, git.RepositorySize{}, size)
 }
