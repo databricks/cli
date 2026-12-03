@@ -201,8 +201,10 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    for each API or helper the note names, `git log -L :<func>:<file>` for
    a fix inside its body, `git log -- <file the note names>`, and a
    separate `git log --grep '#N'`: combined with `-S`, git ANDs the terms.
-   If the test sets `Cloud = false`, a local run passes either way, so
-   check whether the fake now models the behavior the note says it lacks.
+   If the note says the failure only shows on a real workspace, a local
+   run passes either way, whatever `Cloud` says. Read the recorded requests
+   in the golden and the code the note names; if they don't settle it, say
+   a cloud run is needed rather than calling the bug fixed or still open.
    Otherwise run the disabled steps in a scratch copy.
    Table: `line | what the comment claims | what the code does | precise
    enough?`
