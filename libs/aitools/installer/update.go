@@ -429,11 +429,35 @@ func HasOwnSkillsIn(agentDir, baseDir string, state *InstallState) bool {
 		if !strings.HasPrefix(name, "databricks") {
 			continue
 		}
-		// A link whose target is gone loads nothing.
-		if _, err := os.Stat(filepath.Join(agentDir, name)); err != nil {
+		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasLinkedSkillsIn reports whether agentDir holds a databricks skill that is a
+// link into baseDir whose target exists. It is the rule for a legacy skills
+// directory, where only such a link is ours and loads anything (see
+// agentSkillsDir): a copy there is stale, and a dangling link loads nothing.
+func HasLinkedSkillsIn(agentDir, baseDir string) bool {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
 			continue
 		}
-		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
+		entry := filepath.Join(agentDir, name)
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if _, err := os.Stat(entry); err != nil {
+			continue
+		}
+		if exposureRemovable(entry, filepath.Join(baseDir, name), name, nil) {
 			return true
 		}
 	}

@@ -280,7 +280,7 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 			// agent's own skills dir on disk. This covers both skills-only agents
 			// (Plugin == nil) and plugin-capable agents installed with
 			// --skills-only, which are otherwise indistinguishable here.
-			if agentHasSkillsInScope(ctx, a, scope, st) {
+			if agentHasSkillsInScope(ctx, a, scope) {
 				entry.Installed[scope] = installInfo{
 					Delivery: deliverySkills.String(),
 					Version:  installer.DisplaySkillsVersion(st.Release),
@@ -296,10 +296,11 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 // agentHasSkillsInScope reports whether databricks skills are present in the
 // agent's own skills directory for the given CLI scope. It is the on-disk
 // install signal for skills installs, which have no plugin record to consult.
-// In the global scope it also counts skills the CLI linked in a legacy skills
-// directory (see agents.Agent.LegacySkillsDirs), found through st; a databricks
-// skill another tool put there does not count.
-func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string, st *installer.InstallState) bool {
+// In the global scope it also counts links into the CLI's skills in a legacy
+// skills directory (see agents.Agent.LegacySkillsDirs) that point at something
+// that exists; a databricks skill another tool put there, a stale copy or a
+// dangling link does not count.
+func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string) bool {
 	if scope == installer.ScopeProject {
 		if !a.SupportsProjectSkills {
 			return false
@@ -318,7 +319,7 @@ func agentHasSkillsInScope(ctx context.Context, a *agents.Agent, scope string, s
 		return false
 	}
 	for _, dir := range a.LegacySkillsDirs(ctx) {
-		if installer.HasOwnSkillsIn(dir, baseDir, st) {
+		if installer.HasLinkedSkillsIn(dir, baseDir) {
 			return true
 		}
 	}
