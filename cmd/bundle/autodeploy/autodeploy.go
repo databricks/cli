@@ -8,7 +8,7 @@ func NewAutoDeployCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "auto-deploy",
 		Short: "Deploy a bundle target on every push to a Git branch",
-		Long: `Set up auto-deploy for a bundle target.
+		Long: `Set up and inspect auto-deploy for a bundle target.
 
 Auto-deploy deploys a bundle target whenever commits are pushed to a branch of
 the bundle's Git repository. Run these commands from the bundle directory. The
@@ -23,5 +23,7 @@ Example:
 	}
 
 	cmd.AddCommand(newCreateCommand())
+	cmd.AddCommand(newGetCommand())
+	cmd.AddCommand(newListCommand())
 	return cmd
 }
