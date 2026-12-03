@@ -101,8 +101,8 @@ type RequestFaults struct {
 	pattern *regexp.Regexp
 	matched int
 	fired   *FiredRequestFault
-	// selfFaulted is set once the test calls a /__testserver/ endpoint, to kill or fail requests
-	// itself.
+	// selfFaulted is set once the test calls one of selfFaultEndpoints, to kill, fail or interleave
+	// requests itself.
 	selfFaulted bool
 }
 
