@@ -118,9 +118,12 @@ type cachedManifest struct {
 	modTime  time.Time
 }
 
-// isFresh reports whether the cached manifest is younger than maxAge.
+// isFresh reports whether the cached manifest is younger than maxAge. A mod
+// time in the future (clock skew, a restored backup) is stale, or the cache
+// would stay fresh until the clock caught up and hide manifest changes.
 func (c cachedManifest) isFresh(maxAge time.Duration) bool {
-	return time.Since(c.modTime) < maxAge
+	age := time.Since(c.modTime)
+	return age >= 0 && age < maxAge
 }
 
 // httpClient is the HTTP client used for manifest fetches. Package-level var
