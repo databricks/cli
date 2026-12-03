@@ -15,3 +15,6 @@ musterr trace $CLI air ssh -f valid.yaml --ide vscode -- echo hello
 
 title "--auto-approve is rejected without --ide, the only path with prompts to answer"
 musterr trace $CLI air ssh -f valid.yaml --auto-approve
+
+title "--skip-settings-check is rejected without --ide, the only path with settings to check"
+musterr trace $CLI air ssh -f valid.yaml --skip-settings-check
