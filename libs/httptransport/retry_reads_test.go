@@ -55,8 +55,6 @@ func TestRetryReads(t *testing.T) {
 		statuses []int
 		want     int
 		requests []string
-		// marked: the response says that the read was retried until RetryReads gave up.
-		marked bool
 	}{
 		{
 			name:     "GET succeeds on retry",
@@ -71,7 +69,6 @@ func TestRetryReads(t *testing.T) {
 			statuses: []int{500, 500, 500},
 			want:     500,
 			requests: []string{"GET", "GET", "GET"},
-			marked:   true,
 		},
 		{
 			name:     "HEAD succeeds on retry",
@@ -110,11 +107,10 @@ func TestRetryReads(t *testing.T) {
 			cfg := &config.Config{HTTPTransport: base}
 			RetryReads(cfg)
 
-			status, header, err := roundTrip(t, ctx, cfg.HTTPTransport, tc.method, tc.body)
+			status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, tc.method, tc.body)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, status)
 			assert.Equal(t, tc.requests, *received)
-			assert.Equal(t, tc.marked, header.Get(retry.ReadRetriedHeader) != "")
 		})
 	}
 }
@@ -125,7 +121,8 @@ func TestRetryReadsStopsWhenContextEnds(t *testing.T) {
 		cancel()
 		return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader("")), Request: r}, nil
 	})
-	cfg := &config.Config{HTTPTransport: base}
+	// An HTTP timeout longer than the pause, so that the pause starts and the cancel ends it.
+	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 7200}
 	RetryReads(cfg)
 
 	_, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
@@ -159,11 +156,10 @@ func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
 	cfg := &config.Config{HTTPTransport: base}
 	RetryReads(cfg)
 
-	status, header, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 500, status)
 	assert.Equal(t, []string{"GET"}, *received)
-	assert.NotEmpty(t, header.Get(retry.ReadRetriedHeader))
 }
 
 func TestWithoutReadRetries(t *testing.T) {

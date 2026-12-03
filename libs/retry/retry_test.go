@@ -13,7 +13,6 @@ import (
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -166,23 +165,6 @@ func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 // isNotExist reports a missing file, as the retrying filer does.
 func isNotExist(err error) bool {
 	return errors.Is(err, fs.ErrNotExist)
-}
-
-func TestIsTransientSkipsReadsRetriedByTransport(t *testing.T) {
-	retried := &apierr.APIError{
-		StatusCode: 500,
-		ResponseWrapper: &common.ResponseWrapper{Response: &http.Response{
-			StatusCode: http.StatusInternalServerError,
-			Header:     http.Header{ReadRetriedHeader: {"2"}},
-		}},
-	}
-	assert.False(t, IsTransient(t.Context(), retried))
-
-	notRetried := &apierr.APIError{
-		StatusCode:      500,
-		ResponseWrapper: &common.ResponseWrapper{Response: &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}}},
-	}
-	assert.True(t, IsTransient(t.Context(), notRetried))
 }
 
 func TestIntervalOverridesGivenPause(t *testing.T) {

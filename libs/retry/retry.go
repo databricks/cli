@@ -45,15 +45,10 @@ func Interval(ctx context.Context, d time.Duration) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-// ReadRetriedHeader marks the response to a GET or HEAD that libs/httptransport.RetryReads already
-// retried, so that callers here do not retry the read again and multiply its attempts.
-const ReadRetriedHeader = "X-Databricks-Cli-Read-Retried"
-
 // IsTransient returns true for 5xx and 408 errors that the SDK did not already retry, for the
 // SDK's client-side inactivity timeout, and for an HTTP/2 connection closed by its health check.
 // The SDK retries 504s matching its allTransientErrors patterns (e.g. "deadline exceeded");
-// this covers the remaining 504s like TEMPORARILY_UNAVAILABLE. A 500 marked with ReadRetriedHeader
-// is not transient, since libs/httptransport.RetryReads already retried it.
+// this covers the remaining 504s like TEMPORARILY_UNAVAILABLE.
 func IsTransient(ctx context.Context, err error) bool {
 	if isInactivityTimeout(err) || isConnectionLost(err) {
 		return true
@@ -64,10 +59,6 @@ func IsTransient(ctx context.Context, err error) bool {
 	}
 	if apiErr.IsRetriable(ctx) {
 		// Already handled by SDK
-		return false
-	}
-	if wrapper := apiErr.ResponseWrapper; wrapper != nil && wrapper.Response != nil && wrapper.Response.Header.Get(ReadRetriedHeader) != "" {
-		// Already handled by the transport
 		return false
 	}
 	return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout
