@@ -104,8 +104,20 @@ func openRelease(ctx context.Context, ref string) (Source, Release, error) {
 			// files are read whole.
 			return fetchRelease(ctx, releaseFileURL(base, name), name == manifestFile)
 		},
-		label: base,
+		label: redactUserinfo(base),
 	}, rel, nil
+}
+
+// redactUserinfo drops the user and password from a URL, so a base URL that
+// carries credentials does not reach the label that commands print. A value that
+// is not a URL is returned as given.
+func redactUserinfo(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.User == nil {
+		return raw
+	}
+	u.User = nil
+	return u.String()
 }
 
 // ReleaseVersion strips the leading "v" from a full vMAJOR.MINOR.PATCH tag,

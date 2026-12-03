@@ -3,6 +3,8 @@ package skills
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/snapshot"
 	"golang.org/x/mod/semver"
 )
 
@@ -90,8 +91,9 @@ func NewCache(ctx context.Context) *Cache {
 // sourceKey names the folder of a pinned source: a hash of its ref and base
 // URL, so two pinned sources never share a folder.
 func sourceKey(ctx context.Context) string {
-	key, _ := json.Marshal([]string{env.Get(ctx, "DATABRICKS_SKILLS_REF"), GetSkillsBaseURL(ctx)})
-	return snapshot.HashFromContent(key)
+	key, _ := json.Marshal([]string{env.Get(ctx, refEnv), GetSkillsBaseURL(ctx)})
+	sum := sha256.Sum256(key)
+	return hex.EncodeToString(sum[:])
 }
 
 // Latest returns the cached catalog fetched most recently. It reads the disk only.
@@ -162,7 +164,10 @@ func (c *Cache) catalogs() []*Catalog {
 	return readCatalogs(c.dir, entries)
 }
 
-// readCatalogs reads the catalogs of the release folders in entries.
+// readCatalogs reads the catalogs of the release folders in entries. The order
+// is by fetch time, not release version: a rollback to an older release must
+// stay the newest entry. A clock that moved back is handled where a catalog is
+// stored (storedCopy).
 func readCatalogs(dir string, entries []os.DirEntry) []*Catalog {
 	var cats []*Catalog
 	for _, e := range entries {

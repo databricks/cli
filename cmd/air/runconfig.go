@@ -615,7 +615,7 @@ func writeConfigFieldHelp(w io.Writer, path string) error {
 	if err != nil {
 		return err
 	}
-	renderConfigField(w, field, nil)
+	renderConfigField(w, field, nil, true)
 	return nil
 }
 
@@ -883,7 +883,7 @@ func fieldUsesComputeOptions(path string) bool {
 
 // renderConfigField writes a resolved field's documentation. An object lists its
 // immediate children; a leaf gets its type, required-ness, and description.
-func renderConfigField(w io.Writer, f configField, computeOptions []computeOption) {
+func renderConfigField(w io.Writer, f configField, computeOptions []computeOption, agentSkill bool) {
 	fmt.Fprintf(w, "%s\n", f.path)
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
@@ -947,7 +947,9 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	fmt.Fprintf(w, "\nFor details on a field, run \"databricks air run -h %s.<field>\".\n", f.path)
 	if f.path == configHelpRoot {
 		fmt.Fprint(w, runtimeEnvHelp)
-		fmt.Fprint(w, agentSkillHelp)
+		if agentSkill {
+			fmt.Fprint(w, agentSkillHelp)
+		}
 	}
 }
 
