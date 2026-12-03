@@ -1,3 +1,4 @@
+# A fixed update ID, so that the error event's origin matches it.
 [[Server]]
 Pattern = "POST /api/2.0/pipelines/{pipeline_id}/updates"
 Response.Body = '{"update_id": "00000000-0000-0000-0000-0000000000a1"}'

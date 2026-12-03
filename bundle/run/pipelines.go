@@ -140,7 +140,7 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 		}, nil
 	}
 
-	err = WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
+	_, err = WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
 	if err != nil {
 		return nil, err
 	}
@@ -149,13 +149,10 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 	}, nil
 }
 
-// ErrPipelineUpdateFailed is returned by [WaitForPipelineUpdate] when the update fails.
-var ErrPipelineUpdateFailed = errors.New("update failed")
-
 // WaitForPipelineUpdate polls the update until it ends and logs its progress events.
-// It returns an error if the update fails or is canceled, after logging the error
-// events of a failed update.
-func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string) error {
+// It returns the last state it read, and an error if the update fails or is canceled,
+// after logging the error events of a failed update.
+func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string) (pipelines.UpdateInfoState, error) {
 	// setup progress logger and tracker to query events
 	updateTracker := progress.NewUpdateTracker(pipelineID, updateID, w)
 
@@ -165,7 +162,7 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 	for {
 		events, err := updateTracker.Events(ctx)
 		if err != nil {
-			return err
+			return "", err
 		}
 		for _, event := range events {
 			cmdio.Log(ctx, &event)
@@ -176,7 +173,7 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 			return w.Pipelines.GetUpdateByPipelineIdAndUpdateId(ctx, pipelineID, updateID)
 		})
 		if err != nil {
-			return err
+			return "", err
 		}
 
 		// Log only if the current state is different from the previous state.
@@ -188,22 +185,26 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 
 		if state == pipelines.UpdateInfoStateCanceled {
 			log.Infof(ctx, "Update was canceled!")
-			return errors.New("update canceled")
+			return state, errors.New("update canceled")
 		}
 		if state == pipelines.UpdateInfoStateFailed {
 			log.Infof(ctx, "Update has failed!")
 			err := logErrorEvent(ctx, w, pipelineID, updateID)
 			if err != nil {
-				return fmt.Errorf("%w; listing its error events failed: %w", ErrPipelineUpdateFailed, err)
+				return state, err
 			}
-			return ErrPipelineUpdateFailed
+			return state, errors.New("update failed")
 		}
 		if state == pipelines.UpdateInfoStateCompleted {
 			log.Infof(ctx, "Update has completed successfully!")
-			return nil
+			return state, nil
 		}
 
-		time.Sleep(time.Second)
+		select {
+		case <-ctx.Done():
+			return state, ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
 }
 

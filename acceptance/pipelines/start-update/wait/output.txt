@@ -5,6 +5,8 @@
 {
   "update_id": "[UUID][1]"
 }
+Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][1]
+
 [TIMESTAMP] update_progress INFO "Update 000000 is CREATED."
 [TIMESTAMP] update_progress INFO "Update 000000 is RUNNING."
 [TIMESTAMP] update_progress INFO "Update 000000 is COMPLETED."

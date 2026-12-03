@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/run"
+	"github.com/databricks/cli/bundle/run/progress"
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
@@ -88,7 +90,7 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 	var timeout time.Duration
 	cmd.Flags().BoolVar(&wait, "wait", false, "Wait for the update to complete. Fails if the update fails or is canceled.")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return as soon as the update starts. This is the default.")
-	cmd.Flags().DurationVar(&timeout, "timeout", 0, "With --wait, stop waiting after this duration, for example 100s. The update keeps running.")
+	cmd.Flags().DurationVar(&timeout, "timeout", 0, "With --wait, stop waiting after this duration, for example 100s. The update keeps running. Defaults to no limit.")
 	cmd.MarkFlagsMutuallyExclusive("wait", "no-wait")
 
 	cmd.Long += `
@@ -118,6 +120,7 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 		if err != nil {
 			return err
 		}
+		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
 		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout)
 	}
 }
@@ -137,24 +140,16 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 	return res, err
 }
 
-var errStartUpdateTimeout = errors.New("start-update wait timed out")
-
-// waitForStartedUpdate waits for the update to end. The timeout cancels the wait instead of
-// setting a context deadline, because the SDK rate limiter fails a request that would wait
-// past a deadline with an error that does not name the timeout.
+// waitForStartedUpdate waits for the update to end, or until the timeout passes.
 func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration) error {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	if timeout > 0 {
-		timer := time.AfterFunc(timeout, func() { cancel(errStartUpdateTimeout) })
-		defer timer.Stop()
-	}
+	ctx, stop := pipelinesCli.WithWaitTimeout(ctx, timeout)
+	defer stop()
 
-	err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
-	if !errors.Is(err, context.Canceled) || !errors.Is(context.Cause(ctx), errStartUpdateTimeout) {
+	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
+	if !errors.Is(err, context.Canceled) || !errors.Is(context.Cause(ctx), pipelinesCli.ErrWaitTimeout) {
 		return err
 	}
-	if errors.Is(err, run.ErrPipelineUpdateFailed) {
+	if state == pipelines.UpdateInfoStateFailed {
 		return fmt.Errorf("update %s failed; its error details could not be retrieved within the %s timeout", updateID, timeout)
 	}
 	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: databricks pipelines get-update %s %s", updateID, timeout, pipelineID, updateID)
