@@ -39,10 +39,12 @@ func registerStorage(server Router) string {
 func presigned(handler HandlerFunc) HandlerFunc {
 	return func(req Request) Response {
 		if req.Headers.Get("Authorization") != "" {
-			// What S3 answers a presigned URL sent with an Authorization header.
+			// AWS S3's answer to a presigned URL sent with an Authorization
+			// header too. The SDKs don't read it as an expired URL.
 			return storageError(http.StatusBadRequest, "InvalidArgument", "Only one auth mechanism allowed; only the X-Amz-Algorithm query parameter, Signature query string parameter or the Authorization header should be specified")
 		}
 		if req.Workspace == nil {
+			// AWS S3's answer to a URL with a bad signature.
 			return storageError(http.StatusForbidden, "SignatureDoesNotMatch", "The request signature we calculated does not match the signature you provided.")
 		}
 		unlock := req.Workspace.LockUnlock()
@@ -55,7 +57,8 @@ func presigned(handler HandlerFunc) HandlerFunc {
 	}
 }
 
-// storageError is an S3 error answer.
+// storageError is an AWS S3 error answer: XML with the error's Code and
+// Message.
 func storageError(status int, code, message string) Response {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n<Error><Code>")
@@ -110,10 +113,16 @@ func mintURL(st *State, storageURL, path, escapedPath string, expires time.Time)
 func checkURL(st *State, path string, now time.Time) (Response, bool) {
 	expires, ok := st.urls[path]
 	if !ok {
+		// AWS S3's answer to a URL with a bad signature, which the SDKs don't
+		// read as an expired URL: a URL no one minted can't be minted again.
 		return storageError(http.StatusForbidden, "SignatureDoesNotMatch", "The request signature we calculated does not match the signature you provided."), false
 	}
 	if now.After(expires) {
-		// The SDKs recognize this answer as an expired URL and mint a new one.
+		// AWS S3's answer to an expired presigned URL. It is, on purpose, the
+		// answer the SDKs read as an expired URL and mint again: a 403 whose
+		// XML has Code AccessDenied and Message exactly "Request has expired"
+		// (cloudstorage.IsURLExpired in sdk-go files v0.11.0, which also
+		// reads Azure's AuthenticationFailed).
 		return storageError(http.StatusForbidden, "AccessDenied", "Request has expired"), false
 	}
 	return Response{}, true
