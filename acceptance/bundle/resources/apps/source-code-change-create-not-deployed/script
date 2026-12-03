@@ -1,0 +1,43 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+print_app_requests() {
+    print_requests.py //apps '^//api/2.0/bundle'
+}
+
+print_digest() {
+    print_state.py | jq '.state["resources.apps.myapp"].state.source_code_digest'
+}
+
+title "The first app deployment fails"
+# appdeploy.Deploy sends the deployment again after a failure, so both attempts fail.
+fault.py "POST /api/2.0/apps/*/deployments" 400 0 2
+errcode trace $CLI bundle deploy
+trace print_app_requests
+
+title "The app is in the state, without the digest of the source that was not deployed"
+trace print_digest
+
+title "The next deploy with the same files deploys the app and records the digest"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_app_requests
+trace print_digest
+
+title "Nothing changed since: no new app deployment"
+trace $CLI bundle plan
+
+title "A deploy that does not wait for the new app creates no app deployment and records no digest"
+trace $CLI bundle destroy --auto-approve
+# A deleted app stays DELETING in the testserver, so the app is created under a new name.
+trace update_file.py databricks.yml "name: myapp" "name: myapp-nowait"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI bundle deploy
+trace print_app_requests
+trace print_digest
+
+title "The next deploy with the same files deploys the app"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_app_requests

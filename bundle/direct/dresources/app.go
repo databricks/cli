@@ -547,6 +547,18 @@ func (r *ResourceApp) waitAfterCreate(ctx context.Context, config *AppState) (*A
 	return remote, nil
 }
 
+// StateBeforeWait leaves source_code_digest out of the state recorded right after the app is
+// created: the deployment it describes is only made in WaitAfterCreate (manageLifecycle). If that
+// fails or is cut short, the next deploy with the same files deploys the app again.
+func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
+	if state.SourceCodeDigest == "" {
+		return state
+	}
+	s := *state
+	s.SourceCodeDigest = ""
+	return &s
+}
+
 // waitForApp waits for the app to reach the target state. The target state is either ACTIVE or STOPPED.
 // Apps with no_compute set to true will reach the STOPPED state, otherwise they will reach the ACTIVE state.
 // We can't use the default waiter from SDK because it only waits on ACTIVE state but we need also STOPPED state.
