@@ -121,6 +121,8 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "com.databricks:spark-xml_2.12:0.17.0", expected: false},
 		{path: "org.apache.spark:spark-avro_2.12:jar:3.5.0", expected: false},
 		{path: "com.example:my-lib:jar:tests:1.0.0-SNAPSHOT", expected: false},
+		{path: "org.example:lib:[1.0,2.0)", expected: false},
+		{path: "org.example:lib:(,1.0]", expected: false},
 		{path: "C:\\path\\to\\package.jar", expected: true},
 	}
 

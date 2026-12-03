@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // IsLocalPath returns true if the specified path indicates that
@@ -76,7 +77,7 @@ func IsLibraryLocal(dep string) bool {
 		return false
 	}
 
-	if mavenCoordinateRegex.MatchString(dep) {
+	if mavenCoordinateRegex().MatchString(dep) {
 		return false
 	}
 
@@ -131,8 +132,10 @@ func isPackage(name string) bool {
 }
 
 // mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
-// e.g. com.databricks:spark-xml_2.12:0.17.0.
-var mavenCoordinateRegex = regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+]+){1,3}$`)
+// e.g. com.databricks:spark-xml_2.12:0.17.0 or a version range such as org.example:lib:[1.0,2.0).
+var mavenCoordinateRegex = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+\[\](),]+){1,3}$`)
+})
 
 func isUrlBasedLookup(name string) bool {
 	parts := strings.Split(name, " @ ")
