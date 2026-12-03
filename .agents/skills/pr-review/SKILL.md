@@ -192,11 +192,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    a quirk, check that the other callers of the same API agree with it.
    When a comment or `Badness` note says something is disabled until a bug
    is fixed ("Re-enable once", "known issue, see #N"), check that the bug
-   still exists. Start from the commit that added the disabling line
-   (`git log -S` on `Cloud = false` or the commented-out step). `-S` on the
-   note's wording finds the last rewording instead. Search
-   `<that commit>..origin/main` with `git log -- <file the note names>`,
-   `git log -L :<func>:<file>` for the function the note names, and a
+   still exists. Find the commit that added the disabling line with
+   `git blame -s -L '/^Cloud = false/,+1' origin/main -- <file>` (or `-L`
+   on the commented-out step). Blame follows renames and the anchored
+   pattern skips comments that mention the setting; `git log -S` can
+   return a later rewording or a rename instead. Search
+   `<that commit>..origin/main` with `git log -S '<name>'` (no pathspec)
+   for each API or helper the note names, `git log -L :<func>:<file>` for
+   a fix inside its body, `git log -- <file the note names>`, and a
    separate `git log --grep '#N'`: combined with `-S`, git ANDs the terms.
    If the test sets `Cloud = false`, a local run passes either way, so
    check whether the fake now models the behavior the note says it lacks.
