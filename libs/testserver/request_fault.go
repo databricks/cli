@@ -152,6 +152,10 @@ func requestFaultScope(token string) string {
 	return workspaceKeyForToken(token)
 }
 
+// selfFaultEndpoints are the endpoints through which a test kills, fails or interleaves requests
+// itself (kill_after.py, fault.py, hook.py). An extra fault would shift or mask its own.
+var selfFaultEndpoints = []string{"/__testserver/kill", "/__testserver/fault", "/__testserver/hook"}
+
 // next records a request and returns the fault kind to inject into it, or "" for none.
 func (f *RequestFaults) next(method, path string, headers http.Header) string {
 	if f == nil {
@@ -161,7 +165,9 @@ func (f *RequestFaults) next(method, path string, headers http.Header) string {
 	defer f.mu.Unlock()
 	// Scripts set up kill and fault rules through these; they are not CLI traffic.
 	if strings.HasPrefix(path, "/__testserver/") {
-		f.selfFaulted = true
+		if slices.Contains(selfFaultEndpoints, path) {
+			f.selfFaulted = true
+		}
 		return ""
 	}
 	if headers.Get(NoFaultHeader) != "" {
@@ -219,7 +225,7 @@ func (f *RequestFaults) Keys() []string {
 	return slices.Clone(f.keys)
 }
 
-// SelfFaulted reports whether the test called a /__testserver/ endpoint, as kill_after.py and
+// SelfFaulted reports whether the test called one of selfFaultEndpoints, as kill_after.py and
 // fault.py do. Such a test fails requests itself, and an extra fault would shift or mask them.
 func (f *RequestFaults) SelfFaulted() bool {
 	f.mu.Lock()

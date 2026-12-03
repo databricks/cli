@@ -953,15 +953,26 @@ func runTest(t *testing.T,
 				t.Parallel()
 			}
 			parent := t.Name()[:strings.LastIndex(t.Name(), "/")]
-			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run '%s' -fault '%s'",
-				fault.Request, fault.Occurrence, fault.Kind, exactRunPattern(parent), internal.FormatFault(fault))
-			// Coverage of the fault runs would land in the clean run's directory.
-			run := runTestOnce(t, dir, variant, "", faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, &fault)
+			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run %s -fault %s",
+				fault.Request, fault.Occurrence, fault.Kind, shellQuote(exactRunPattern(parent)), shellQuote(internal.FormatFault(fault)))
+			// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it
+			// would count the error paths of faults, and without one a CLI built with -cover warns
+			// "GOCOVERDIR not set" into the output.
+			faultCoverDir := ""
+			if coverDir != "" {
+				faultCoverDir = t.TempDir()
+			}
+			run := runTestOnce(t, dir, variant, faultCoverDir, faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, &fault)
 			if !t.Failed() && run.Fired() == nil {
 				t.Skip("The fault matched no request: the test made other requests than in its clean run")
 			}
 		})
 	}
+}
+
+// shellQuote quotes s for a POSIX shell.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // exactRunPattern returns a -run pattern that selects only the test named name.
