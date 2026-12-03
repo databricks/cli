@@ -1401,32 +1401,37 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
 	}
 
+	adapter, err := b.getAdapterForKey(targetResourceKey)
+	if err != nil {
+		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+
 	_, isUnresolved := sv.Refs[fieldPathS]
-	if isUnresolved {
-		if targetAction != deployplan.Skip {
-			// The value that is requested is itself a reference; this means it will be resolved after apply
-			return nil, errDelayed
-		}
-		// A skipped target is not deployed, so its field keeps the value in its remote state.
+	if targetAction == deployplan.Skip && (isUnresolved || ignoresLocalChanges(adapter, fieldPath)) {
+		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
+		// still a reference, or one whose local changes the resource ignores (its configured value may be
+		// a reference that now resolves, or point at another skipped resource, and never reaches it).
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
 		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
 		value, err := structaccess.Get(remoteState, fieldPath)
-		if err != nil {
-			// The remote state lacks the field (e.g. a model with no tags). Delaying it keeps planning
+		if err == nil && value != nil {
+			return value, nil
+		}
+		if isUnresolved {
+			// The remote state lacks the field (e.g. a model with no tags, or an omitted optional field).
+			// Delaying it keeps planning
 			// working: a skipped dependent never needs the value, and a deployed one fails at apply.
 			return nil, errDelayed
 		}
-		return value, nil
+		// A resolved reference falls back to the configured value below, as before.
+	} else if isUnresolved {
+		// The value that is requested is itself a reference; this means it will be resolved after apply
+		return nil, errDelayed
 	}
 
 	localConfig := sv.Value
-
-	adapter, err := b.getAdapterForKey(targetResourceKey)
-	if err != nil {
-		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
-	}
 
 	configValidErr := structaccess.ValidatePath(reflect.TypeOf(localConfig), fieldPath)
 	remoteValidErr := structaccess.ValidatePath(adapter.RemoteType(), fieldPath)
@@ -1489,6 +1494,20 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	}
 
 	return nil, errDelayed
+}
+
+// ignoresLocalChanges reports whether the adapter's resource type ignores local changes to the field,
+// so a deployed resource keeps its remote value whatever the config says.
+func ignoresLocalChanges(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		if _, ok := findMatchingRule(path, cfg.IgnoreLocalChanges); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
