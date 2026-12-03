@@ -22,6 +22,11 @@ func NewLocalClient(root string) (Filer, error) {
 	}, nil
 }
 
+// LocalPath returns the path on the local filesystem of the file at name.
+func (w *LocalClient) LocalPath(name string) (string, error) {
+	return w.root.Join(name)
+}
+
 func (w *LocalClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {
 	absPath, err := w.root.Join(name)
 	if err != nil {

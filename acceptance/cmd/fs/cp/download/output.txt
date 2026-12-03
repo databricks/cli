@@ -1,0 +1,186 @@
+
+=== A large file is downloaded to a local path in parallel ranges
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
+
+>>> print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
+
+>>> ls -A local
+big.bin
+
+=== An existing local file is skipped without --overwrite, with no download
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt (skipped; already exists)
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+
+>>> cat local/small.txt
+old contents
+
+=== With --overwrite, it is replaced
+
+>>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}}
+{"method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+
+>>> cat local/small.txt
+new contents
+
+=== fs cat reads the file with one GET, as before the engine
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt
+new contents
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+
+=== A download that fails on every endpoint leaves no local file
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/failed.txt
+Error: databricks-api error: Fault injected by test.
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}}
+{"method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+
+>>> ls -A local
+big.bin
+small.txt
+
+=== A missing file fails before any download
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt local/missing.txt
+Error: file does not exist: /Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt"}
+
+=== fs cat of a missing file is one GET too
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
+Error: file does not exist: /Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/missing.txt"}
+
+>>> ls -A local
+big.bin
+small.txt
+
+=== With the kill switch, a download is one GET to the workspace
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+
+>>> cat local/small.txt
+new contents
+
+=== With presigned URLs the only endpoint, the ranges go to the storage host
+
+>>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
+
+>>> print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
+
+=== With Files API 2.0 the only endpoint, the ranges go to the workspace
+
+>>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
+
+>>> print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+
+=== Without the endpoints API, the download uses the default endpoints
+
+>>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
+presigned GETs: 6
+Files API 2.0 GETs: 0
+
+=== An expired presigned URL is minted again
+
+>>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
+
+>>> print_requests.py --keep //api/2.0/fs/create-download-url --oneline
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
+presigned GETs: 7
+
+=== Once bytes have landed, a range that fails with a retryable 503 is sent again
+
+>>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
+presigned GETs: 7
+Files API 2.0 GETs: 0
+
+=== A directory of large files is downloaded whole
+
+>>> [CLI] fs cp -r dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree local/tree
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin -> local/tree/big1.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin -> local/tree/big2.bin
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/tree/big3.bin
+create-download-url: 3
+presigned GETs: 18
+
+=== A file that changes during its download fails it, and leaves no local file
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/changed.bin
+Error: databricks-api error: The request failed due to a precondition.
+
+>>> ls -A local
+big.bin
+small.txt
+tree
+
+=== When presigned URLs fail before any bytes, the download moves on to Files API 2.0
+
+>>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/walked.txt
+dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/walked.txt
+
+>>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}}
+{"method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+{"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
+
+>>> cat local/walked.txt
+new contents

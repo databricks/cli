@@ -248,6 +248,11 @@ type FilesClient struct {
 
 	// retryBackoff is copied into a fresh retrier for every call.
 	retryBackoff ops.BackoffPolicy
+
+	// downloadPool returns the HTTP client for the presigned GETs of
+	// DownloadTo, shared by all the client's downloads and created on first
+	// use (see connectionPool).
+	downloadPool func() *http.Client
 }
 
 func (w *FilesClient) newCappedRetrier() *cappedRetrier {
@@ -336,6 +341,7 @@ func NewFilesClient(ctx context.Context, w *databricks.WorkspaceClient, root str
 		limiter:        files.NewLimiter(uploadConcurrency),
 		transferClient: newTransferClient(uploadConcurrency),
 		retryBackoff:   filesRetryBackoff,
+		downloadPool:   sync.OnceValue(func() *http.Client { return newDownloadPool(downloadConnections) }),
 	}, nil
 }
 
@@ -553,19 +559,24 @@ func (w *FilesClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 	if err == nil {
 		return resp.Contents, nil
 	}
+	return nil, w.readError(ctx, name, absPath, err)
+}
 
+// readError describes the failure to read the file at name.
+func (w *FilesClient) readError(ctx context.Context, name, absPath string, err error) error {
+	err = redactURLQuery(err)
 	// This API returns a 404 if the specified path does not exist.
 	if httpStatus(err) == http.StatusNotFound {
 		// Check if the path is a directory. If so, return not a file error.
 		if _, err := w.statDir(ctx, name); err == nil {
-			return nil, notAFile{absPath}
+			return notAFile{absPath}
 		}
 
 		// No file or directory exists at the specified path. Return no such file error.
-		return nil, fileDoesNotExistError{absPath}
+		return fileDoesNotExistError{absPath}
 	}
 
-	return nil, describeFilesError(err, "read", absPath)
+	return describeFilesError(err, "read", absPath)
 }
 
 func (w *FilesClient) deleteFile(ctx context.Context, name string) error {
