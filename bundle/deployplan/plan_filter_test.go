@@ -351,7 +351,7 @@ func TestResolveSelectors_PatternRefusedWithStarKey(t *testing.T) {
 	keys := []string{"resources.jobs.foo", "resources.pipelines.p", "resources.pipelines.a*b"}
 	for _, s := range []string{"jobs.*", "*", "f*", "p*.*", "*.p"} {
 		_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{s})
-		assert.EqualError(t, err, "cannot use pattern "+s+`: resource key pipelines.a*b contains "*"; rename it to use patterns`)
+		assert.EqualError(t, err, "cannot use pattern "+s+`: resource key pipelines.a*b contains "*" in config or deployment state; rename it and deploy without --select to use patterns`)
 	}
 
 	// Exact names still work.

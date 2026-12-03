@@ -321,8 +321,9 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 // unqualified "name", or a pattern containing "*" (see matchSelectorPattern); it errors
 // on no match or, when an unqualified name, more than one. A selector that names a
 // resource exactly is never a pattern, so a resource keyed "*" is selected by "*".
-// Patterns are refused while any resource key contains "*", since the pattern could
-// mean that resource or a match.
+// Patterns are refused while any resource key contains "*": "*" would then be literal
+// in some selectors ("jobs.*" naming a job keyed "*") and a wildcard in others
+// ("jobs.f*"), and a reader could not tell which from the selector alone.
 // Duplicate resourceKeys (a resource present in both config and state) collapse, so an
 // unqualified selector is never falsely ambiguous against itself.
 func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]string, error) {
@@ -361,7 +362,7 @@ func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]stri
 		if isPattern {
 			if len(starKeys) > 0 {
 				slices.Sort(starKeys)
-				return nil, fmt.Errorf("cannot use pattern %s: resource key %s contains \"*\"; rename it to use patterns", s, starKeys[0])
+				return nil, fmt.Errorf("cannot use pattern %s: resource key %s contains \"*\" in config or deployment state; rename it and deploy without --select to use patterns", s, starKeys[0])
 			}
 			var matches []string
 			for qualified := range known {

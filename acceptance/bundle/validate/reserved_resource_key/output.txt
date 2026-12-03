@@ -1,5 +1,14 @@
 
->>> [CLI] bundle validate
+>>> [CLI] bundle validate --strict
+Name: test-bundle
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+
+Validation OK!
+
+>>> [CLI] bundle plan --select plain_job
 Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
   at resources.jobs.*
   in databricks.yml:7:7
@@ -12,10 +21,6 @@ Warning: resource key "*" contains "*"; --select patterns cannot be used until i
   at resources.pipelines.*
   in databricks.yml:20:11
 
-Name: test-bundle
-Target: dev
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
+create jobs.plain_job
 
-Found 3 warnings
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected

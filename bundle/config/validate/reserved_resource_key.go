@@ -11,10 +11,11 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 )
 
-// ReservedResourceKey warns about a resource key containing "*" and records it in
-// telemetry. A --select selector containing "*" is a pattern (e.g. "jobs.*" or
-// "etl_*"), and patterns are refused while such a key exists (see
-// deployplan.ResolveSelectors).
+// ReservedResourceKey records in telemetry whether a resource key contains "*" and,
+// when --select is used, warns about it. A --select selector containing "*" is a
+// pattern (e.g. "jobs.*" or "etl_*"), and patterns are refused while such a key
+// exists (see deployplan.ResolveSelectors). Without --select the key is harmless, so
+// it does not warn, which would fail "bundle validate --strict".
 func ReservedResourceKey() bundle.Mutator {
 	return &reservedResourceKey{}
 }
@@ -37,6 +38,9 @@ func (v *reservedResourceKey) Apply(_ context.Context, b *bundle.Bundle) diag.Di
 				return v, nil
 			}
 			b.Telemetry.ResourceKeyHasStar = true
+			if len(b.Select) == 0 {
+				return v, nil
+			}
 			diags = append(diags, diag.Diagnostic{
 				Severity:  diag.Warning,
 				Summary:   fmt.Sprintf("resource key %q contains \"*\"; --select patterns cannot be used until it is renamed", key),
