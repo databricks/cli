@@ -123,9 +123,16 @@ func mergeField(m *Mapping, f *Field, dst, src any) any {
 			return src
 		}
 		for i := range s {
-			if i < len(d) {
-				s[i] = mergeObject(m, f.Ref, d[i], s[i])
+			if i >= len(d) {
+				break
 			}
+			// encoding/json decodes null into a message element as a no-op, and into a
+			// Struct element, which is a Go map, as a nil map.
+			if s[i] == nil && f.Ref != "" {
+				s[i] = d[i]
+				continue
+			}
+			s[i] = mergeObject(m, f.Ref, d[i], s[i])
 		}
 		return s
 	default:

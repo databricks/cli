@@ -232,6 +232,14 @@ func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 			want:    `{"libraries": [{"pypi": {"package": "new", "repo": "private"}}, {"jar": "a.jar"}]}`,
 		},
 		{
+			name:    "null list element keeps the element",
+			schema:  createPolicy.schema,
+			input:   `{"libraries": [null, {"jar": "b.jar"}]}`,
+			classic: &compute.CreatePolicy{Libraries: []compute.Library{{Jar: "a.jar"}}},
+			sdkGo:   &clusterpoliciesv2.CreatePolicyRequest{Libraries: []clusterpoliciesv2.Library{{Lib: &clusterpoliciesv2.Library_Lib_Jar{Jar: "a.jar"}}}},
+			want:    `{"libraries": [{"jar": "a.jar"}, {"jar": "b.jar"}]}`,
+		},
+		{
 			name:    "null input",
 			schema:  endpoint.schema,
 			input:   `null`,
@@ -255,6 +263,7 @@ func TestMergeMessage(t *testing.T) {
 		"test/v1.Message": {Fields: map[string]*Field{
 			"value":    {Go: "Value", Type: JSONTypeAny},
 			"struct":   {Go: "Struct", Type: JSONTypeObject},
+			"structs":  {Go: "Structs", Type: JSONTypeArray, Items: JSONTypeObject},
 			"messages": {Go: "Messages", Type: JSONTypeMap, Items: JSONTypeObject, Ref: "test/v1.Inner"},
 		}},
 		"test/v1.Inner": {Fields: map[string]*Field{
@@ -292,6 +301,12 @@ func TestMergeMessage(t *testing.T) {
 			dst:  `{"struct": {"old": 1}}`,
 			src:  `{"struct": null}`,
 			want: `{"struct": null}`,
+		},
+		{
+			name: "null Struct list element replaces",
+			dst:  `{"structs": [{"a": 1}]}`,
+			src:  `{"structs": [null]}`,
+			want: `{"structs": [null]}`,
 		},
 	}
 
