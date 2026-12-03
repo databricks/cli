@@ -73,6 +73,8 @@ account iam-v2 get-external-service-principal: classic-only: no sdk-go method fo
 account iam-v2 get-external-user: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/external-users/*}
 account iam-v2 get-group: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/groups/*}
 account iam-v2 get-identity-visibility-filter: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/identity-visibility-filters/*}
+account iam-v2 get-me-transitive-parent-group: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/me/transitive-parent-groups/*}
+account iam-v2 get-me: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/me}
 account iam-v2 get-service-principal: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/service-principals/*}
 account iam-v2 get-user: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/users/*}
 account iam-v2 get-workspace-access-detail: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/workspaces/*/workspace-access-details/*}
@@ -81,6 +83,7 @@ account iam-v2 get-workspace-assignment: classic-only: no sdk-go method for GET 
 account iam-v2 list-direct-group-members: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/groups/*}/direct-members
 account iam-v2 list-groups: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*}/groups
 account iam-v2 list-identity-visibility-filters: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*}/identity-visibility-filters
+account iam-v2 list-me-transitive-parent-groups: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/me}/transitive-parent-groups
 account iam-v2 list-service-principals: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*}/service-principals
 account iam-v2 list-transitive-parent-groups: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*/principals/*}/transitive-parent-groups
 account iam-v2 list-users: classic-only: no sdk-go method for GET /api/2.0/identity/{=accounts/*}/users
@@ -359,6 +362,7 @@ assume-group create-restricted-sharing-group: modular
 assume-group delete-restricted-sharing-group: modular
 assume-group get-restricted-sharing-group: modular
 assume-group list-restricted-sharing-groups: modular
+bundle-deployments check-enrollments: classic-only: no sdk-go method for GET /api/2.0/bundle/enrollments:check
 bundle-deployments complete-version: classic-only: no sdk-go method for POST /api/2.0/bundle/{=deployments/*/versions/*}/complete
 bundle-deployments create-deployment: classic-only: no sdk-go method for POST /api/2.0/bundle/deployments
 bundle-deployments create-version: classic-only: no sdk-go method for POST /api/2.0/bundle/{=deployments/*}/versions
@@ -911,11 +915,11 @@ pipelines start-update: modular
 pipelines stop: classic-only: the command waits for a state, which the modular path doesn't do yet
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
-policies create-policy: classic-only: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
+policies create-policy: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of request field service.builtin.sensitive_data.classifiers
 policies delete-policy: modular
-policies get-policy: modular
-policies list-policies: modular
-policies update-policy: classic-only: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+policies get-policy: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of response field service.builtin.sensitive_data.classifiers
+policies list-policies: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of response field policies[*].service.builtin.sensitive_data.classifiers
+policies update-policy: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of request field service.builtin.sensitive_data.classifiers
 policy-compliance-for-clusters cancel-pending-cluster-enforcement: modular
 policy-compliance-for-clusters enforce-compliance: classic-only: cli.json has no schema compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange for the items of response field changes
 policy-compliance-for-clusters get-compliance: classic-only: cli.json has no schema compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange for the items of response field pending_enforcement.target_changes
