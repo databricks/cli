@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -58,6 +60,14 @@ func TestValidateExternalServer(t *testing.T) {
 			modify:  func(s *ExternalServer) { s.IDE = "vim" },
 			wantErr: "invalid IDE value",
 		},
+		{
+			name: "IDE with ssh arguments",
+			modify: func(s *ExternalServer) {
+				s.IDE = "vscode"
+				s.AdditionalArgs = []string{"-L", "8080:localhost:8080"}
+			},
+			wantErr: "additional ssh arguments cannot be used with an IDE session",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := valid
@@ -65,4 +75,15 @@ func TestValidateExternalServer(t *testing.T) {
 			assert.ErrorContains(t, validateExternalServer("", s), tc.wantErr)
 		})
 	}
+}
+
+func TestConnectToExternalServerInvalidIsNotConnected(t *testing.T) {
+	// The caller already started the server, so a rejected option must still tell it nobody
+	// connected, letting it stop the run.
+	s := ExternalServer{ConnectionName: "air-ssh-1", Check: func(context.Context) error { return nil }}
+
+	err := ConnectToExternalServer(t.Context(), &databricks.WorkspaceClient{Config: &config.Config{}}, s)
+
+	require.ErrorContains(t, err, "positive wait timeout")
+	assert.True(t, IsNotConnected(err))
 }

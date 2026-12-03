@@ -18,6 +18,7 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/releases"
 	"github.com/databricks/cli/experimental/ssh/internal/workspace"
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
@@ -246,4 +247,18 @@ func getGithubRelease(ctx context.Context, architecture, version, releasesDir st
 		return nil, fmt.Errorf("failed to download %s from GitHub: %w", getReleaseName(architecture, version), err)
 	}
 	return io.NopCloser(bytes.NewReader(archive)), nil
+}
+
+// UploadTunnelReleasesWithProgress uploads the binaries as UploadTunnelReleases does, showing a
+// spinner while it runs.
+func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string) error {
+	cmdio.LogString(ctx, "Uploading binaries...")
+	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+	sp.Update("Uploading binaries...")
+	err := UploadTunnelReleases(ctx, client, version, releasesDir)
+	sp.Close()
+	if err != nil {
+		return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+	}
+	return nil
 }

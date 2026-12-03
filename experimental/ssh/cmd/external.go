@@ -9,7 +9,6 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/client"
 	"github.com/databricks/cli/experimental/ssh/internal/keys"
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -56,12 +55,8 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 		return "", err
 	}
 	// Uploaded before the scope exists, since it is the step most likely to fail.
-	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-	sp.Update("Uploading binaries...")
-	err := client.UploadTunnelReleases(ctx, w, build.GetInfo().Version, s.ReleasesDir)
-	sp.Close()
-	if err != nil {
-		return "", fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+	if err := client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, s.ReleasesDir); err != nil {
+		return "", err
 	}
 	// A new scope only: the session name must be new, and the scope is deleted on failure.
 	scope, err := keys.CreateNewKeysSecretScope(ctx, w, s.ConnectionName)
@@ -101,8 +96,9 @@ func IsNotConnected(err error) bool {
 //
 //deadcode:allow called by `air ssh`, which comes in the next PR
 func ConnectToExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s ExternalServer) error {
+	// Any failure before Run starts a session leaves the caller's server unused.
 	if err := validateExternalServer(w.Config.Profile, s); err != nil {
-		return err
+		return client.NotConnected(err)
 	}
 	return client.Run(ctx, w, externalServerOptions(w.Config.Profile, s))
 }
@@ -111,6 +107,10 @@ func validateExternalServer(profile string, s ExternalServer) error {
 	// Without a check the client would submit a server job of its own instead of waiting.
 	if s.Check == nil {
 		return errors.New("an external SSH server needs a check")
+	}
+	// Only the terminal session passes AdditionalArgs to ssh; an IDE session would drop them.
+	if s.IDE != "" && len(s.AdditionalArgs) > 0 {
+		return errors.New("additional ssh arguments cannot be used with an IDE session")
 	}
 	opts := externalServerOptions(profile, s)
 	return opts.Validate()
@@ -136,7 +136,5 @@ func externalServerOptions(profile string, s ExternalServer) client.ClientOption
 		ClientPublicKeyName:   clientPublicKeyName,
 		ClientPrivateKeyName:  clientPrivateKeyName,
 		ServerPublicKeyName:   serverPublicKeyName,
-		// PrepareExternalServer already checked them, before the server was started.
-		SkipSettingsCheck: true,
 	}
 }
