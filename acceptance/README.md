@@ -106,7 +106,7 @@ CI runs fault mode in the Linux cells of the `test` job: one fault per test on e
 
 Tests on the shared testserver are told apart by their token, so their requests without one, such as host metadata or OAuth endpoints, are never failed. Tests with a testserver of their own (`[[Server]]` stubs or `RecordRequests`) can have any request failed.
 
-A test opts out with `FaultInjection = false` in its `test.toml`, e.g. when it pins the exact sequence of requests. Tests that set `SuppressLines.warn_retry = ""`, and tests that kill or fail requests themselves through `/__testserver/` (`kill_after.py`, `fault.py`), are left out too. `FaultSkip = ["GET /api/2.0/bundle/enrollments:check"]` keeps a request from being failed; `*` matches within a path segment and `**` across segments. Test helpers that are not the CLI under test send the `X-Databricks-Test-No-Fault` header, and their requests are never failed. See `acceptance/internal/request_fault.go`.
+A test opts out with `FaultInjection = false` in its `test.toml`, e.g. when it pins the exact sequence of requests. Tests that set `SuppressLines.warn_retry = ""`, and tests that kill, fail or interleave requests themselves (`kill_after.py`, `fault.py`, `hook.py`), are left out too. `FaultSkip = ["GET /api/2.0/bundle/enrollments:check"]` keeps a request from being failed; `*` matches within a path segment and `**` across segments. Test helpers that are not the CLI under test send the `X-Databricks-Test-No-Fault` header, and their requests are never failed. See `acceptance/internal/request_fault.go`.
 
 ## Running acceptance tests on Windows
 

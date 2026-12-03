@@ -26,7 +26,9 @@ import (
 // its key (RequestKey) and its occurrence among the requests with that key. All pairs of the clean
 // run are sorted by a hash of the seed, the test name and the pair, and fault=k gets the k-th. So
 // the faults of a test are distinct, they don't depend on the order the test made its requests in,
-// and fault=k is the same fault whatever the count.
+// and fault=k is the same fault whatever the count. Requests with the same key are told apart only
+// by their occurrence, so with concurrent requests to one path (several jobs/create at once), #n
+// can be a different one of them on each run.
 
 // FaultCountFlag is the -faultcount flag: the number of fault runs per test, or "all" for every
 // pair. Empty or "0" means none.
@@ -53,7 +55,8 @@ var (
 )
 
 // faultSpec is the form of -fault and of the faults in the rerun commands.
-var faultSpec = regexp.MustCompile(`^(\S+ \S+) #(\d+) (\S+)$`)
+// The path can contain spaces, so the occurrence and kind are taken from the right.
+var faultSpec = regexp.MustCompile(`^(\S+ .+) #(\d+) (\S+)$`)
 
 // FormatFault returns fault in the form -fault takes.
 func FormatFault(fault testserver.RequestFault) string {
