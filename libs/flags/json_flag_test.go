@@ -173,15 +173,17 @@ func TestJsonFlagStdinReplacedByLaterValue(t *testing.T) {
 }
 
 func TestJsonFlagStdinReadError(t *testing.T) {
+	in := &countingReader{Reader: iotest.ErrReader(errors.New("boom"))}
 	var body JsonFlag
-	body.SetStdin(iotest.ErrReader(errors.New("boom")))
+	body.SetStdin(in)
 	require.NoError(t, body.Set("@-"))
 	assert.EqualError(t, body.Validate(), "read stdin: boom")
-	// The failed read is sticky: Raw after Validate still reports it.
+	// The failed read is sticky: Raw and Unmarshal report it without reading again.
 	_, err := body.Raw()
 	assert.EqualError(t, err, "read stdin: boom")
 	var request any
 	assert.EqualError(t, body.Unmarshal(&request).Error(), "read stdin: boom")
+	assert.Equal(t, 1, in.reads)
 }
 
 func TestJsonFlagStdinReadErrorFromRaw(t *testing.T) {
