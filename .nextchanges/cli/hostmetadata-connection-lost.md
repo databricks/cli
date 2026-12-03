@@ -1,0 +1,1 @@
+* Log `/.well-known/databricks-config` fetch failures where the connection closes or resets before the response is complete at debug level instead of as a warning, like timeouts and transient statuses.

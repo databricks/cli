@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -214,6 +216,71 @@ func TestNewResolver_NonTransientStatus_LogsWarn(t *testing.T) {
 			assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for "+server.URL)
 		})
 	}
+}
+
+// hijack takes over the server side of the connection that carries r.
+func hijack(t *testing.T, w http.ResponseWriter) *net.TCPConn {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	require.NoError(t, err)
+	return conn.(*net.TCPConn)
+}
+
+func TestNewResolver_ConnectionLost_LogsAtDebugAndCachesNegative(t *testing.T) {
+	for name, lose := range map[string]func(t *testing.T, w http.ResponseWriter){
+		"closed before response": func(t *testing.T, w http.ResponseWriter) {
+			hijack(t, w).Close()
+		},
+		"truncated body": func(t *testing.T, w http.ResponseWriter) {
+			conn := hijack(t, w)
+			_, _ = fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+			conn.Close()
+		},
+		"reset": func(t *testing.T, w http.ResponseWriter) {
+			conn := hijack(t, w)
+			require.NoError(t, conn.SetLinger(0))
+			conn.Close()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+			var hits atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				lose(t, w)
+			}))
+			t.Cleanup(server.Close)
+
+			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+
+			ctx, buf := captureLog(t)
+			m, err := r(ctx, server.URL)
+			require.NoError(t, err)
+			assert.Nil(t, m)
+			assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
+			assert.NotContains(t, buf.String(), "Warn:")
+
+			first := hits.Load()
+			_, err = r(ctx, server.URL)
+			require.NoError(t, err)
+			assert.Equal(t, first, hits.Load(), "a lost connection must be negatively cached")
+		})
+	}
+}
+
+func TestNewResolver_ConnectionRefused_LogsWarn(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+	// Nothing listens on the port of a closed server.
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+
+	r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+
+	ctx, buf := captureLog(t)
+	_, err := r(ctx, server.URL)
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for "+server.URL)
 }
 
 func TestNewResolver_OtherFetchError_LogsWarn(t *testing.T) {

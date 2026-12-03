@@ -9,9 +9,12 @@ package hostmetadata
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
@@ -90,12 +93,13 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		// The Warn text is stable (host only) for user visibility. The raw
 		// error is env-dependent (DNS vs TLS vs HTTP) and would make
 		// acceptance goldens brittle, so it stays at Debug.
-		// A host that doesn't answer in time or answers with a transient
-		// status (408, 429, 5xx other than 501) is still cached, so the next commands don't wait
+		// A host that doesn't answer in time, answers with a transient
+		// status (408, 429, 5xx other than 501) or loses the connection before
+		// the response is complete is still cached, so the next commands don't wait
 		// on it again, but such a failure says nothing about the host's config
 		// and the SDK falls back to the user config, so it is logged at Debug
 		// too.
-		if isSDKInactivityTimeout(err) || isTransientHTTPError(err) {
+		if isSDKInactivityTimeout(err) || isTransientHTTPError(err) || isConnectionLost(err) {
 			log.Debugf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
 		} else {
 			log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
@@ -154,4 +158,19 @@ func isTransientHTTPError(err error) bool {
 	default:
 		return herr.StatusCode >= 500
 	}
+}
+
+// isConnectionLost reports whether the connection was closed or reset before
+// the response was complete. The SDK's refresh client doesn't retry an EOF or
+// a truncated body, and it recognizes a reset only by the Unix message
+// "connection reset by peer", so on Windows a single reset fails the fetch.
+// A misconfigured host fails differently: DNS, connection refused, TLS, a
+// non-transient status or a body that isn't the metadata JSON.
+func isConnectionLost(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	return slices.ContainsFunc(connectionLostErrnos, func(errno syscall.Errno) bool {
+		return errors.Is(err, errno)
+	})
 }
