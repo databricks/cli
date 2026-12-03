@@ -27,21 +27,34 @@ func UseModular(ctx context.Context, group string) (bool, error) {
 }
 
 func useModular(ctx context.Context, group string, defaults map[string]bool) (bool, error) {
-	var modular bool
+	modular, err := selectModular(ctx, group, defaults)
+	if err != nil {
+		return false, err
+	}
+	logSelection(ctx, group, modular)
+	return modular, nil
+}
+
+// selectModular is UseModular without its debug log.
+func selectModular(
+	ctx context.Context, group string, defaults map[string]bool,
+) (bool, error) {
 	switch value := env.Get(ctx, EnvVar); value {
 	case "":
-		modular = defaults[group]
+		return defaults[group], nil
 	case legacySDK:
-		modular = false
+		return false, nil
 	case modularSDK:
-		modular = true
+		return true, nil
 	default:
 		return false, fmt.Errorf("invalid value %q for %s: valid values are %q and %q, or unset for the default of each command", value, EnvVar, legacySDK, modularSDK)
 	}
+}
+
+func logSelection(ctx context.Context, group string, modular bool) {
 	sdk := legacySDK
 	if modular {
 		sdk = modularSDK
 	}
 	log.Debugf(ctx, "Using the %s Go SDK for %s commands", sdk, group)
-	return modular, nil
 }
