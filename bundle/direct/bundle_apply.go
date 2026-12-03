@@ -179,14 +179,18 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 		}
 
+		if action == deployplan.Skip {
+			// A skipped node changes nothing, so the remote state planning read is still current: a
+			// reference planning delayed (one in a plan saved by an earlier CLI, or to a field the
+			// remote state lacks) resolves from it without another request.
+			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
+			return true
+		}
+
 		// TODO: Note, we only really need remote state if there are remote references.
 		//       The graph includes edges for both local and remote references. The local references are
 		//       already resolved and should not play a role here.
-		//
-		// A skipped node changes nothing, and planning resolved its dependents' references to it, except
-		// to fields its remote state lacks (see LookupReferencePreDeploy), so only a deployed node's remote
-		// state is read for them.
-		needRemoteState := action != deployplan.Skip && len(g.Adj[resourceKey]) > 0
+		needRemoteState := len(g.Adj[resourceKey]) > 0
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {

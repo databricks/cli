@@ -10,6 +10,14 @@ trace $CLI bundle plan
 trace $CLI bundle deploy
 read_id.py new_job > /dev/null
 
+title "A plan saved by an earlier CLI delays the reader's reference to after apply; apply resolves it from the experiment's remote state in the plan, without reading the experiment"
+ref='${resources.experiments.e.tags[0].value}'
+$CLI bundle plan -o json | jq --arg d "tag is $ref" '.plan["resources.jobs.reader"] |= (.action = "update" | .new_state = {value: ((.remote_state | {deployment, edit_mode, format, max_concurrent_runs, name, queue}) + {description: $d}), vars: {description: $d}})' > old_plan.json
+print_requests.py > /dev/null
+trace $CLI bundle deploy --plan old_plan.json
+trace print_requests.py --get //experiments
+rm old_plan.json
+
 title "The reader still has the tag the experiment holds"
 trace $CLI jobs get $reader_id | jq -r .settings.description
 
