@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -14,9 +15,11 @@ import (
 
 type referenceableResourceKeys struct{ bundle.RO }
 
-// ReferenceableResourceKeys rejects a resource with permissions or grants whose key
-// cannot appear in a ${...} reference. The direct engine links permissions and grants
-// to their resource with such a reference, so planning them would fail.
+// ReferenceableResourceKeys rejects a resource whose key cannot appear in a ${...}
+// reference when the CLI links something to it with such a reference: the direct
+// engine links permissions and grants to their resource, and CaptureUCDependencies
+// links resources to the bundle catalog or schema they are in. Planning or deploying
+// what is linked would fail.
 func ReferenceableResourceKeys() bundle.ReadOnlyMutator {
 	return &referenceableResourceKeys{}
 }
@@ -25,23 +28,24 @@ func (*referenceableResourceKeys) Name() string {
 	return "validate:referenceable_resource_keys"
 }
 
+var resourcePattern = dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
+
 func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	pattern := dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey())
-	_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+	root := b.Config.Value()
+	_, err := dyn.MapByPattern(root, resourcePattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 		if dynvar.IsPureVariableReference("${" + p.String() + "}") {
 			return v, nil
 		}
-		for _, field := range []string{"permissions", "grants"} {
-			// An empty list plans nothing, so it needs no reference.
-			if items, ok := v.Get(field).AsSequence(); !ok || len(items) == 0 {
-				continue
-			}
+		group, key := p[1].Key(), p[2].Key()
+		for _, linked := range linkedByReference(root, group, key, v) {
 			diags = diags.Append(diag.Diagnostic{
 				Severity: diag.Error,
-				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so its %s cannot be deployed", p[len(p)-1].Key(), field),
-				Detail: "Permissions and grants are linked to their resource with a ${resources...} reference. " +
+				Summary:  fmt.Sprintf("resource key %q cannot be referenced, so %s cannot be deployed", key, linked),
+				Detail: "Permissions and grants are linked to their resource, and resources to the bundle catalog " +
+					"or schema they are in, with a ${resources...} reference. Every secret scope has permissions " +
+					"for the deploying identity. " +
 					"Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, " +
 					"ending with a letter or a digit.",
 				Locations: v.Locations(),
@@ -59,4 +63,50 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 		return cmp.Compare(a.Paths[0].String(), b.Paths[0].String())
 	})
 	return diags
+}
+
+// linkedByReference returns what the CLI links to resources.<group>.<key> with a
+// reference to it.
+func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string {
+	var linked []string
+	// SecretScopeFixups, which runs after this check, adds a MANAGE permission for
+	// the deploying identity to every secret scope.
+	if hasItems(v, "permissions") || group == "secret_scopes" {
+		linked = append(linked, "its permissions")
+	}
+	if hasItems(v, "grants") {
+		linked = append(linked, "its grants")
+	}
+	if group == "catalogs" || group == "schemas" {
+		// CaptureUCDependencies writes this reference into the resources in the catalog or schema.
+		linked = append(linked, resourcesContaining(root, fmt.Sprintf("${resources.%s.%s.name}", group, key))...)
+	}
+	return linked
+}
+
+// hasItems reports whether field is a non-empty list. An empty list plans nothing,
+// so it needs no reference.
+func hasItems(v dyn.Value, field string) bool {
+	items, ok := v.Get(field).AsSequence()
+	return ok && len(items) > 0
+}
+
+// resourcesContaining returns the sorted paths of the resources with a string value
+// that contains s.
+func resourcesContaining(root dyn.Value, s string) []string {
+	var paths []string
+	_, _ = dyn.MapByPattern(root, resourcePattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+		found := false
+		_ = dyn.WalkReadOnly(v, func(_ dyn.Path, v dyn.Value) error {
+			str, ok := v.AsString()
+			found = found || (ok && strings.Contains(str, s))
+			return nil
+		})
+		if found {
+			paths = append(paths, p.String())
+		}
+		return v, nil
+	})
+	slices.Sort(paths)
+	return paths
 }

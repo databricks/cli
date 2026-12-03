@@ -38,6 +38,12 @@ resources:
         - level: CAN_VIEW
           group_name: users
 
+  catalogs:
+    # Resources in a bundle catalog or schema are linked to it with a
+    # ${resources.<type>.<key>.name} reference.
+    "_3":
+      name: c
+
   schemas:
     "2024_02":
       catalog_name: main
@@ -45,6 +51,15 @@ resources:
       grants:
         - principal: users
           privileges: [USE_SCHEMA]
+    in_catalog:
+      catalog_name: c
+      name: s2
+
+  volumes:
+    in_schema:
+      catalog_name: main
+      schema_name: s
+      name: v
 
   secret_scopes:
     "_2":
@@ -52,3 +67,6 @@ resources:
       permissions:
         - level: READ
           group_name: users
+    # Every secret scope has permissions for the deploying identity.
+    "999":
+      name: scope without permissions
