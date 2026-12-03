@@ -125,7 +125,7 @@ does not contact the workspace.`,
 // code_source; the emitted `tgz` artifact packages it at deploy.
 func convertToDabs(ctx context.Context, cfg *runConfig, configPath, bundleDir string) (map[string]dyn.Value, []uploadItem, error) {
 	// idempotency_token is intentionally not mapped: it dedups a single runs/submit
-	// call, which has no analogue for a persistent, repeatedly-runnable bundle job.
+	// call, which has no analog for a persistent, repeatedly-runnable bundle job.
 	//
 	// usage_policy_name resolution is not ported (mirrors the submit path).
 	if cfg.UsagePolicyName != nil {

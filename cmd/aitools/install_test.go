@@ -2551,10 +2551,10 @@ func TestAgentPickerEscCancelsLikeCtrlC(t *testing.T) {
 	assert.Contains(t, p.View(), agentPickerHelp)
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled)
+	assert.True(t, p.canceled)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
-	assert.Empty(t, p.View(), "a cancelled picker leaves nothing on screen")
-	assert.ErrorIs(t, pickerError(p.cancelled, nil), huh.ErrUserAborted)
+	assert.Empty(t, p.View(), "a canceled picker leaves nothing on screen")
+	assert.ErrorIs(t, pickerError(p.canceled, nil), huh.ErrUserAborted)
 
 	field = agentPickerField(installer.ScopeGlobal, options, &selected)
 	p = newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
@@ -2565,7 +2565,7 @@ func TestAgentPickerEscCancelsLikeCtrlC(t *testing.T) {
 }
 
 // While the agent picker searches, the first Esc only leaves the search.
-func TestAgentPickerEscLeavesSearchBeforeCancelling(t *testing.T) {
+func TestAgentPickerEscLeavesSearchBeforeCanceling(t *testing.T) {
 	options := []huh.Option[string]{huh.NewOption("Cursor", "cursor"), huh.NewOption("Claude Code", "claude")}
 
 	var selected []string
@@ -2577,20 +2577,20 @@ func TestAgentPickerEscLeavesSearchBeforeCancelling(t *testing.T) {
 	require.True(t, field.GetFiltering())
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.False(t, p.cancelled, "the first Esc leaves the search")
+	assert.False(t, p.canceled, "the first Esc leaves the search")
 	assert.False(t, field.GetFiltering())
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled, "Esc outside the search cancels the picker")
+	assert.True(t, p.canceled, "Esc outside the search cancels the picker")
 }
 
 func TestPickerError(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []struct {
-		name      string
-		cancelled bool
-		err       error
-		want      error
+		name     string
+		canceled bool
+		err      error
+		want     error
 	}{
 		{"completed", false, nil, nil},
 		{"esc", true, nil, huh.ErrUserAborted},
@@ -2599,7 +2599,7 @@ func TestPickerError(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, pickerError(tc.cancelled, tc.err))
+			assert.Equal(t, tc.want, pickerError(tc.canceled, tc.err))
 		})
 	}
 }

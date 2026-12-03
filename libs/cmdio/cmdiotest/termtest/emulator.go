@@ -14,7 +14,7 @@ import (
 // the cmdio prompt/select models run through) emits a small subset of CSI
 // sequences — cursor moves, erase-line, set/reset-mode for cursor
 // visibility — plus printable runes, CR, LF, and BS. SGR styling, alt-screen
-// switches, scroll regions, charsets, OSC, DCS, and friends are recognised
+// switches, scroll regions, charsets, OSC, DCS, and friends are recognized
 // by the underlying ansi parser but intentionally ignored: they do not
 // affect cell text.
 type emulator struct {

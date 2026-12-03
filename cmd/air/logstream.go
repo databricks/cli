@@ -534,7 +534,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 				if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 					return false, err
 				}
-				// A cancelled context (Ctrl-C) is not a transient blip: stop
+				// A canceled context (Ctrl-C) is not a transient blip: stop
 				// promptly instead of retrying forever.
 				if st.ctx.Err() != nil {
 					return false, st.ctx.Err()
@@ -629,7 +629,7 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 }
 
 // sleepOrCancel waits for d, or returns early with the context error if the
-// context is cancelled (e.g. Ctrl-C) so the poll loop exits promptly.
+// context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()

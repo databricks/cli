@@ -68,7 +68,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-interrupt
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
-=== the same run is still tracked, and nothing was cancelled, deleted or triggered
+=== the same run is still tracked, and nothing was canceled, deleted or triggered
 
 >>> read_state.py job_runs my_run id result_state
 job_runs my_run id='[MY_RUN_ID]' result_state=None
