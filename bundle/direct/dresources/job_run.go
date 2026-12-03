@@ -247,7 +247,7 @@ func (r *ResourceJobRun) waitForRun(ctx context.Context, id string) (*JobRunRemo
 		// The wait can end with the run still going (timeout, interrupt), so link
 		// the run page.
 		if ctx.Err() != nil {
-			// A cancelled context is reported as a timeout.
+			// A canceled context is reported as a timeout.
 			return nil, fmt.Errorf("interrupted while waiting for the run to finish: %w%s", ctx.Err(), runPageLine(pageURL))
 		}
 		return nil, fmt.Errorf("%w%s", err, runPageLine(pageURL))
@@ -306,7 +306,7 @@ func taskFailed(task jobs.RunTask) bool {
 			task.State.ResultState == jobs.RunResultStateFailed ||
 			task.State.ResultState == jobs.RunResultStateTimedout
 	}
-	// State is deprecated in favour of Status, so a workspace may stop setting it.
+	// State is deprecated in favor of Status, so a workspace may stop setting it.
 	if task.Status == nil || task.Status.TerminationDetails == nil {
 		return false
 	}

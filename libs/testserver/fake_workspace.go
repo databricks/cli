@@ -407,7 +407,7 @@ func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *
 // response encoding (the stored *Info types are all omitempty).
 //
 // Fields the payload omits are left untouched: a partial-update API changes only what the
-// caller names, and modelling that is the whole point of these fakes. Fields the payload
+// caller names, and modeling that is the whole point of these fakes. Fields the payload
 // names but the stored type lacks (new_name, force) are skipped for the caller to handle.
 // existing must be a pointer; update is passed by value.
 func applyUpdatedFields(existing, update any, fields map[string]json.RawMessage) {

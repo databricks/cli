@@ -92,7 +92,7 @@ type Metrics struct {
 	// StateEngine is the engine that ran (or would have run) the deploy. Set to the
 	// requested engine as soon as it is resolved, then refined to the state's engine
 	// once the state is pulled, so deploy telemetry reports it even when the deploy
-	// fails or is cancelled before applying resources. Empty only when the deploy
+	// fails or is canceled before applying resources. Empty only when the deploy
 	// fails before the engine is resolved.
 	StateEngine engine.EngineType
 

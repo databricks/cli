@@ -375,7 +375,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		return dmsAborted("previous_version_id is outdated; the deployment's most recent version is " + d.Deployment.LastVersionId)
 	}
 
-	// Note: deployment lock not modelled. Tests kill the CLI mid-apply, leaving
+	// Note: deployment lock not modeled. Tests kill the CLI mid-apply, leaving
 	// the version in-progress forever, whereas the real service lets the lease expire.
 
 	// A version records its whole operation set up front; there is no API to add one later.

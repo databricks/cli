@@ -725,16 +725,16 @@ func TestPickerEscCancelsLikeCtrlC(t *testing.T) {
 	require.True(t, field.GetFiltering())
 
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.False(t, m.cancelled, "the first Esc leaves the search")
+	assert.False(t, m.canceled, "the first Esc leaves the search")
 	assert.False(t, field.GetFiltering())
 
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, m.cancelled, "Esc outside the search cancels the picker")
+	assert.True(t, m.canceled, "Esc outside the search cancels the picker")
 
 	confirm := newPicker(huh.NewForm(huh.NewGroup(huh.NewConfirm().Title("Proceed?"))).WithShowHelp(false), nil)
 	confirm.form.Init()
 	confirm.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, confirm.cancelled, "Esc cancels a confirm")
+	assert.True(t, confirm.canceled, "Esc cancels a confirm")
 }
 
 // TestPickerEnterSubmitsAndCtrlCInterrupts checks that Enter on the last field of a picker quits the program, and that
@@ -838,7 +838,7 @@ func TestProceedPickerEscCancelsLikeCtrlC(t *testing.T) {
 	assert.Contains(t, m.View(), "esc to cancel")
 
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, m.cancelled, "Esc cancels the confirm")
+	assert.True(t, m.canceled, "Esc cancels the confirm")
 
 	m = newProceedPicker(&proceed)
 	m.Init()
@@ -865,7 +865,7 @@ func TestMCPAgentPickerCancelsOnEsc(t *testing.T) {
 	assert.NotContains(t, p.View(), "enter to install")
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled)
+	assert.True(t, p.canceled)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
 	assert.Empty(t, p.View())
 }

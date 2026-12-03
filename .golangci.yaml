@@ -227,6 +227,8 @@ linters:
         - encoded-compare # Always replaces Equal() with JSONEq, but sometimes exact string match is wanted for JSON
     exhaustive:
       default-signifies-exhaustive: true
+    misspell:
+      locale: US
   exclusions:
     generated: lax
     presets:
@@ -235,6 +237,9 @@ linters:
       - legacy
       - std-error-handling
     rules:
+      - linters:
+          - misspell
+        text: '`CANCELL(ED|ING)` is a misspelling' # API and telemetry wire values
       - path-except: bundle/direct/dresources|bundle/config/mutator/load_dbalert_files.go
         linters:
           - exhaustruct_v5
