@@ -14,12 +14,6 @@ tag is initial
 
 === Point the tag at a new job: experiment tag changes are ignored, so the experiment is skipped
 
-=== A plan saved with plan version 2 may delay this reference to after apply; it is rejected before anything is deployed
-
->>> musterr [CLI] bundle deploy --plan v2plan.json
-Error: plan version mismatch: plan has version 2 (generated with CLI "[CLI_VERSION]"), but current version is 3
-
-
 >>> [CLI] bundle plan
 create jobs.new_job
 
