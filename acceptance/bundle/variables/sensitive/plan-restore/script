@@ -563,3 +563,97 @@ cp .databricks/restore-fail.yml databricks.yml
 trace env BUNDLE_VAR_a=val-a $CLI bundle plan -o json | contains.py "${SECRETS[@]}" "!val-a" > .databricks/plan-restore-fail.json
 musterr trace env BUNDLE_VAR_a= $CLI bundle deploy --plan .databricks/plan-restore-fail.json
 cp .databricks/base.yml databricks.yml
+
+# The plan has u as a sensitive variable and d as a reference to u.value. Then u is edited to refer to c.value,
+# which is created in the same deploy. The plan has no depends_on edge from u to c, so apply would not order them.
+# The reference must be refused before any upload, since deploy --plan does not plan again.
+cat > .databricks/dep-base.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+EOF2
+cat > .databricks/dep-plan.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.u.value}
+EOF2
+cat > .databricks/dep-edited.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  schemas:
+    s:
+      name: MySchema
+      catalog_name: main
+  secrets:
+    c:
+      name: c
+      catalog_name: main
+      schema_name: default
+      value: ${resources.schemas.s.name}
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.c.value}
+    d:
+      name: d
+      catalog_name: main
+      schema_name: default
+      value: ${resources.secrets.u.value}
+EOF2
+
+title "a reference added to an unchanged secret after planning: refused before any upload"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/dep-base.yml databricks.yml
+trace env BUNDLE_VAR_u_value=u-value $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/dep-plan.yml databricks.yml
+env BUNDLE_VAR_u_value=u-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-dep.json
+cp .databricks/dep-edited.yml databricks.yml
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-dep.json | contains.py "${SECRETS[@]}"
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml

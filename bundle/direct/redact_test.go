@@ -463,6 +463,33 @@ func TestCheckSensitivePlanValuesRefusesBuildOutput(t *testing.T) {
 	assert.EqualError(t, errs[0], "resource resources.secrets.s: sensitive field value references build output ${artifacts.test_artifact.build}; deploy --plan cannot use a build output in a sensitive field, so run 'bundle deploy' without --plan")
 }
 
+// TestCheckSensitivePlanValuesRefusesUnplannedUnchangedReference checks that an unchanged secret whose sensitive
+// field gained a reference after planning is refused, as a planned secret is. The reference is not in the plan's
+// depends_on, so apply would not order the referenced secret before the unchanged one.
+func TestCheckSensitivePlanValuesRefusesUnplannedUnchangedReference(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Secrets: map[string]*resources.Secret{
+			"c": {Secret: catalog.Secret{Name: "c", Value: "literal"}},
+			"u": {Secret: catalog.Secret{Name: "u", Value: "${resources.secrets.c.value}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.secrets.c"] = &deployplan.PlanEntry{
+		Action:   deployplan.Create,
+		NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"c","value":"[redacted]"}`)},
+	}
+	plan.Plan["resources.secrets.u"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.u: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again")
+
+	plan.Plan["resources.secrets.u"].DependsOn = []deployplan.DependsOnEntry{
+		{Node: "resources.secrets.c", Label: "${resources.secrets.c.value}"},
+	}
+	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+}
+
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
 // apply, and a resource the restore has no state for is reported as not in the config.
 func TestRestoredTarget(t *testing.T) {

@@ -454,3 +454,19 @@ Destroy: 2 deleted
 >>> env BUNDLE_VAR_a= [CLI] bundle deploy --plan .databricks/plan-restore-fail.json
 Error: resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
 
+
+=== a reference added to an unchanged secret after planning: refused before any upload
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-dep.json
+Error: resource resources.secrets.u: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again
+
