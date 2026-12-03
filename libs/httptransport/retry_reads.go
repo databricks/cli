@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/databricks/cli/libs/retry"
@@ -13,11 +12,14 @@ import (
 )
 
 // RetryReads makes the clients built from cfg repeat a GET or HEAD answered with HTTP 500, up to
-// retry.MaxRetries times with the warning of libs/retry and the pauses in readRetryPauses. It
-// skips a retry whose pause would outlast the request context's deadline. When it gives up, it
-// marks the response with retry.ReadRetriedHeader so that libs/retry does not retry the read
-// again. Reads have no side effects to apply twice, and a one-off 500 on a read otherwise fails the
-// whole command.
+// retry.MaxRetries times with the warning of libs/retry and the pauses in readRetryPauses. Reads
+// have no side effects to apply twice, and a one-off 500 on a read otherwise fails the whole
+// command.
+//
+// The retries run inside one SDK attempt, so they give up with the 500 rather than outlast the
+// request context's deadline or the SDK's inactivity timeout, which keeps running while they
+// pause. Reads that the caller also wraps in libs/retry keep its longer schedule on top: a 500
+// that RetryReads gave up on is retried there like any other.
 //
 // It is a stopgap: the Go SDK retries 429, 503 and some 504s itself, but not 500, and its
 // ApiClient takes no retry hook from the config, so the transport is the only place to add this.
@@ -67,18 +69,21 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !isRetriableRead(r) {
 		return base.RoundTrip(r)
 	}
+	start := time.Now()
 	for attempt := 0; ; attempt++ {
+		attemptStart := time.Now()
 		resp, err := base.RoundTrip(r)
 		if err != nil || resp.StatusCode != http.StatusInternalServerError {
 			return resp, err
 		}
 		ctx := r.Context()
 		if attempt >= retry.MaxRetries {
-			return markGaveUp(resp, attempt), nil
+			return resp, nil
 		}
 		pause := retry.Interval(ctx, readRetryPauses[attempt])
-		if pauseOutlastsDeadline(ctx, pause) {
-			return markGaveUp(resp, attempt), nil
+		// The next attempt likely takes as long as this one.
+		if pauseOutlastsDeadline(ctx, pause) || time.Since(start)+pause+time.Since(attemptStart) >= t.httpTimeout() {
+			return resp, nil
 		}
 		// Read the rest of the body so the connection can be reused.
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
@@ -90,14 +95,19 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 }
 
-// markGaveUp marks resp as a read that RetryReads gave up on after attempt retries.
-func markGaveUp(resp *http.Response, attempt int) *http.Response {
-	if resp.Header == nil {
-		resp.Header = http.Header{}
+// httpTimeout returns the SDK's inactivity timeout for requests made with t's config. The SDK
+// starts it when it sends the request and extends it only while reading the response body, so the
+// whole RoundTrip, retries and pauses included, must finish within it.
+func (t *readRetrier) httpTimeout() time.Duration {
+	if t.cfg.HTTPTimeoutSeconds > 0 {
+		return time.Duration(t.cfg.HTTPTimeoutSeconds) * time.Second
 	}
-	resp.Header.Set(retry.ReadRetriedHeader, strconv.Itoa(attempt))
-	return resp
+	// The SDK's default when http_timeout_seconds is unset (httpclient.defaultHTTPTimeout).
+	return defaultHTTPTimeout
 }
+
+// defaultHTTPTimeout mirrors the SDK's default inactivity timeout, which it does not export.
+const defaultHTTPTimeout = 60 * time.Second
 
 // pauseOutlastsDeadline reports whether ctx would expire during the pause, in which case the
 // caller is better served by the 500 now than by a deadline error later.
