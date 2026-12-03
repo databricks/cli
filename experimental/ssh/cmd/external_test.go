@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -66,7 +67,7 @@ func TestValidateExternalServer(t *testing.T) {
 				s.IDE = "vscode"
 				s.AdditionalArgs = []string{"-L", "8080:localhost:8080"}
 			},
-			wantErr: "additional ssh arguments cannot be used with an IDE session",
+			wantErr: "ssh arguments cannot be used with an IDE session",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,4 +87,69 @@ func TestConnectToExternalServerInvalidIsNotConnected(t *testing.T) {
 
 	require.ErrorContains(t, err, "positive wait timeout")
 	assert.True(t, IsNotConnected(err))
+}
+
+// fakePrepare records which prepare steps ran, failing the one named in failAt.
+func fakePrepare(failAt string, ran *[]string) prepareSteps {
+	step := func(name string) error {
+		*ran = append(*ran, name)
+		if name == failAt {
+			return errors.New(name + " failed")
+		}
+		return nil
+	}
+	return prepareSteps{
+		check:  func(context.Context) error { return step("check") },
+		upload: func(context.Context) error { return step("upload") },
+		createScope: func(context.Context) (string, error) {
+			return "scope-1", step("createScope")
+		},
+		createKey:   func(_ context.Context, scope string) error { return step("createKey " + scope) },
+		deleteScope: func(_ context.Context, scope string) { *ran = append(*ran, "deleteScope "+scope) },
+	}
+}
+
+func TestPrepareExternalServerOrderAndCleanup(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		failAt  string
+		wantRan []string
+	}{
+		{
+			name:    "success",
+			wantRan: []string{"check", "upload", "createScope", "createKey scope-1"},
+		},
+		{
+			// Nothing is created for a session that can't work.
+			name:    "check fails",
+			failAt:  "check",
+			wantRan: []string{"check"},
+		},
+		{
+			// The upload comes first, so its failure leaves no scope behind.
+			name:    "upload fails",
+			failAt:  "upload",
+			wantRan: []string{"check", "upload"},
+		},
+		{
+			name:    "key fails",
+			failAt:  "createKey scope-1",
+			wantRan: []string{"check", "upload", "createScope", "createKey scope-1", "deleteScope scope-1"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran []string
+
+			scope, err := prepareExternalServer(t.Context(), fakePrepare(tc.failAt, &ran))
+
+			assert.Equal(t, tc.wantRan, ran)
+			if tc.failAt == "" {
+				require.NoError(t, err)
+				assert.Equal(t, "scope-1", scope)
+			} else {
+				require.ErrorContains(t, err, tc.failAt+" failed")
+				assert.Empty(t, scope)
+			}
+		})
+	}
 }

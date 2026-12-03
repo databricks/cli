@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -58,11 +59,19 @@ func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceC
 		return "", fmt.Errorf("failed to get current user: %w", err)
 	}
 	name := scopeName(me.UserName, sessionID)
-	if err := client.Secrets.CreateScope(ctx, workspace.CreateScope{Scope: name}); err != nil {
+	// Not cut short by a Ctrl-C: the workspace could still create the scope after the client gave
+	// up on the request, and the caller, never told its name, could not delete it. The caller sees
+	// the interrupt at its next step and deletes the scope then.
+	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCreateTimeout)
+	defer cancel()
+	if err := client.Secrets.CreateScope(createCtx, workspace.CreateScope{Scope: name}); err != nil {
 		return "", fmt.Errorf("failed to create secrets scope %s: %w", name, err)
 	}
 	return name, nil
 }
+
+// scopeCreateTimeout bounds CreateNewKeysSecretScope's create, which a Ctrl-C does not end.
+const scopeCreateTimeout = time.Minute
 
 // scopeName is the session's scope. The server derives the same name from its owner and session.
 func scopeName(userName, sessionID string) string {

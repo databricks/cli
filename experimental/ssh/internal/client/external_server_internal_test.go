@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -196,4 +200,17 @@ func TestSpawnSSHClientDoesNotReportAStartWhenSSHNeverRuns(t *testing.T) {
 
 	require.Error(t, err)
 	assert.False(t, started)
+}
+
+func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	// The first workspace call after the local checks, which an external server skips.
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, errors.New("unavailable"))
+	opts := ClientOptions{ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour}
+
+	err := Run(ctx, m.WorkspaceClient, opts)
+
+	require.ErrorContains(t, err, "unavailable")
+	assert.True(t, IsNotConnected(err))
 }

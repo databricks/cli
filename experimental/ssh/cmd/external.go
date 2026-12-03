@@ -34,6 +34,8 @@ type ExternalServer struct {
 	// Apply IDE settings updates and install the IDE's SSH extension without asking, as
 	// `ssh connect --auto-approve`.
 	AutoApprove bool
+	// Don't check or update the IDE's settings, as `ssh connect --skip-settings-check`.
+	SkipSettingsCheck bool
 	// Local directory with the server binaries to upload, as `ssh connect --releases-dir`. Empty
 	// means this version's published release.
 	ReleasesDir string
@@ -51,21 +53,49 @@ func PrepareExternalServer(ctx context.Context, w *databricks.WorkspaceClient, s
 	if err := validateExternalServer(w.Config.Profile, s); err != nil {
 		return "", err
 	}
-	if err := client.CheckExternalServerPreconditions(ctx, w, externalServerOptions(w.Config.Profile, s)); err != nil {
+	return prepareExternalServer(ctx, prepareSteps{
+		check: func(ctx context.Context) error {
+			return client.CheckExternalServerPreconditions(ctx, w, externalServerOptions(w.Config.Profile, s))
+		},
+		upload: func(ctx context.Context) error {
+			return client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, s.ReleasesDir)
+		},
+		createScope: func(ctx context.Context) (string, error) {
+			return keys.CreateNewKeysSecretScope(ctx, w, s.ConnectionName)
+		},
+		createKey: func(ctx context.Context, scope string) error {
+			_, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, clientPrivateKeyName, clientPublicKeyName)
+			return err
+		},
+		deleteScope: func(ctx context.Context, scope string) { DeleteExternalServerScope(ctx, w, scope) },
+	})
+}
+
+// prepareSteps are the workspace and local steps of PrepareExternalServer, apart so a test can
+// check their order and cleanup.
+type prepareSteps struct {
+	check       func(ctx context.Context) error
+	upload      func(ctx context.Context) error
+	createScope func(ctx context.Context) (string, error)
+	createKey   func(ctx context.Context, scope string) error
+	deleteScope func(ctx context.Context, scope string)
+}
+
+func prepareExternalServer(ctx context.Context, steps prepareSteps) (string, error) {
+	if err := steps.check(ctx); err != nil {
 		return "", err
 	}
 	// Uploaded before the scope exists, since it is the step most likely to fail.
-	if err := client.UploadTunnelReleasesWithProgress(ctx, w, build.GetInfo().Version, s.ReleasesDir); err != nil {
+	if err := steps.upload(ctx); err != nil {
 		return "", err
 	}
 	// A new scope only: the session name must be new, and the scope is deleted on failure.
-	scope, err := keys.CreateNewKeysSecretScope(ctx, w, s.ConnectionName)
+	scope, err := steps.createScope(ctx)
 	if err != nil {
 		return "", fmt.Errorf("failed to create secret scope: %w", err)
 	}
-	_, _, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, clientPrivateKeyName, clientPublicKeyName)
-	if err != nil {
-		DeleteExternalServerScope(ctx, w, scope)
+	if err := steps.createKey(ctx, scope); err != nil {
+		steps.deleteScope(ctx, scope)
 		return "", fmt.Errorf("failed to create the SSH client key: %w", err)
 	}
 	return scope, nil
@@ -110,15 +140,16 @@ func validateExternalServer(profile string, s ExternalServer) error {
 	}
 	// Only the terminal session passes AdditionalArgs to ssh; an IDE session would drop them.
 	if s.IDE != "" && len(s.AdditionalArgs) > 0 {
-		return errors.New("additional ssh arguments cannot be used with an IDE session")
+		return errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
 	}
 	opts := externalServerOptions(profile, s)
 	return opts.Validate()
 }
 
 // externalServerOptions are the `ssh connect` defaults for a server this client does not start.
-// The server-side settings (max clients, shutdown delay, server timeout) only satisfy Validate:
-// the server's own flags decide them.
+// The server's own flags decide its settings (max clients, shutdown delay, server timeout), and
+// Validate doesn't check them here; they keep `ssh connect`'s defaults because the IDE's
+// ProxyCommand passes some of them on to the `ssh connect` that reconnects through it.
 func externalServerOptions(profile string, s ExternalServer) client.ClientOptions {
 	return client.ClientOptions{
 		Profile:               profile,
@@ -126,6 +157,7 @@ func externalServerOptions(profile string, s ExternalServer) client.ClientOption
 		IDE:                   s.IDE,
 		AdditionalArgs:        s.AdditionalArgs,
 		AutoApprove:           s.AutoApprove,
+		SkipSettingsCheck:     s.SkipSettingsCheck,
 		ExternalServerCheck:   s.Check,
 		ExternalServerTimeout: s.Timeout,
 		ShutdownDelay:         defaultShutdownDelay,
