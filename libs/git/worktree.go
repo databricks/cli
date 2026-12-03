@@ -102,7 +102,16 @@ func resolveGitDirs(root vfs.Path) (vfs.Path, vfs.Path, error) {
 	if filepath.IsAbs(gitDirValue) {
 		gitDir = vfs.MustNew(gitDirValue)
 	} else {
-		gitDir = vfs.MustNew(filepath.Join(root.Native(), gitDirValue))
+		// Git joins a relative gitdir with the physical checkout path, so in a
+		// checkout reached through a symlink ".." leads to the real parent.
+		physicalRoot, err := filepath.EvalSymlinks(root.Native())
+		if err != nil {
+			// The `.git` file was just read through this path, so this is not
+			// expected to fail. If it does, keep the lexical join used before,
+			// which is the same whenever the path has no symlinks.
+			physicalRoot = root.Native()
+		}
+		gitDir = vfs.MustNew(filepath.Join(physicalRoot, gitDirValue))
 	}
 
 	// Check $GIT_DIR is a directory so that a dangling `.git` file is reported
