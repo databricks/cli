@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/bundle"
@@ -104,7 +105,7 @@ func TestReadGitRepoSizeReturnsResult(t *testing.T) {
 		return git.RepositorySize{TrackedFileCount: &count}, nil
 	}
 
-	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read, time.Minute)
+	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read)
 	require.True(t, ok)
 	assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
 }
@@ -115,61 +116,74 @@ func TestReadGitRepoSizeKeepsPartialResultOnError(t *testing.T) {
 		return git.RepositorySize{TrackedFileCount: &count}, errors.New("objects unreadable")
 	}
 
-	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read, time.Minute)
+	size, ok := readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read)
 	require.True(t, ok)
 	assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
+}
+
+func TestReadGitRepoSizePassesOnPanic(t *testing.T) {
+	// A panic in the reader reaches the caller, where the CLI reports it.
+	read := func(context.Context, vfs.Path) (git.RepositorySize, error) {
+		panic("boom")
+	}
+
+	assert.PanicsWithValue(t, "boom", func() {
+		readGitRepoSize(t.Context(), vfs.MustNew(t.TempDir()), read)
+	})
 }
 
 func TestReadGitRepoSizeKeepsPartialResultAfterBudget(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	root := vfs.MustNew(t.TempDir())
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), gitRepoSizeTimeout)
+		defer cancel()
 
-	// The budget runs out while the reader sizes the object store. It stops
-	// and returns the file count it already has.
-	count := int64(7)
-	read := func(ctx context.Context, _ vfs.Path) (git.RepositorySize, error) {
-		cancel()
-		return git.RepositorySize{TrackedFileCount: &count}, ctx.Err()
-	}
+		// The budget runs out while the reader sizes the object store. It stops
+		// and returns the file count it already has.
+		count := int64(7)
+		read := func(ctx context.Context, _ vfs.Path) (git.RepositorySize, error) {
+			<-ctx.Done()
+			return git.RepositorySize{TrackedFileCount: &count}, ctx.Err()
+		}
 
-	size, ok := readGitRepoSize(ctx, vfs.MustNew(t.TempDir()), read, time.Minute)
-	require.True(t, ok)
-	assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
+		start := time.Now()
+		size, ok := readGitRepoSize(ctx, root, read)
+		require.True(t, ok)
+		assert.Equal(t, git.RepositorySize{TrackedFileCount: &count}, size)
+		assert.Equal(t, gitRepoSizeTimeout, time.Since(start))
+	})
 }
 
 func TestReadGitRepoSizeAbandonsBlockedRead(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
+	root := vfs.MustNew(t.TempDir())
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), gitRepoSizeTimeout)
+		defer cancel()
 
-	// The fake stands in for a file call that hangs: it ignores ctx and only
-	// returns when released.
-	started := make(chan struct{})
-	release := make(chan struct{})
-	finished := make(chan struct{})
-	count := int64(7)
-	read := func(context.Context, vfs.Path) (git.RepositorySize, error) {
-		defer close(finished)
-		close(started)
-		<-release
-		return git.RepositorySize{TrackedFileCount: &count}, nil
-	}
-	t.Cleanup(func() {
+		// The fake stands in for a file call that hangs: it ignores ctx and
+		// only returns when released.
+		release := make(chan struct{})
+		finished := make(chan struct{})
+		count := int64(7)
+		read := func(context.Context, vfs.Path) (git.RepositorySize, error) {
+			defer close(finished)
+			<-release
+			return git.RepositorySize{TrackedFileCount: &count}, nil
+		}
+
+		start := time.Now()
+		size, ok := readGitRepoSize(ctx, root, read)
+		assert.False(t, ok)
+		assert.Equal(t, git.RepositorySize{}, size)
+		assert.Equal(t, gitRepoSizeTimeout+gitRepoSizeGrace, time.Since(start))
+		select {
+		case <-finished:
+			t.Fatal("the read finished, so the caller did not return while it was blocked")
+		default:
+		}
+
+		// A result that arrives later is not used.
 		close(release)
 		<-finished
 	})
-
-	// The budget runs out while the read is blocked.
-	go func() {
-		<-started
-		cancel()
-	}()
-
-	size, ok := readGitRepoSize(ctx, vfs.MustNew(t.TempDir()), read, time.Millisecond)
-	assert.False(t, ok)
-	assert.Equal(t, git.RepositorySize{}, size)
-	select {
-	case <-finished:
-		t.Fatal("the read finished, so the caller did not return while it was blocked")
-	default:
-	}
 }
