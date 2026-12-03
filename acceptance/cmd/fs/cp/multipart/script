@@ -33,6 +33,52 @@ trace $CLI fs cp big.bin ${DIR}/no-endpoints.bin
 trace print_requests.py --get //api/2.0/fs/endpoints //api/2.0/fs/files/Volumes/main/default/${VOLUME}/no-endpoints.bin --sort --oneline
 $CLI fs cat ${DIR}/no-endpoints.bin | cmp - big.bin
 
+title "A part whose URL has expired is sent again with a new one"
+# The first part URL the workspace mints has expired; the engine mints that
+# part's URL again and sends the part to it.
+MSYS_NO_PATHCONV=1 $CLI api post /__testserver/files/expire-urls --json '{"count": 1}' > /dev/null
+trace $CLI fs cp big.bin ${DIR}/expired.bin
+trace print_requests.py //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --sort --oneline
+$CLI fs cat ${DIR}/expired.bin | cmp - big.bin
+
+title "A part that storage fails with a retryable status is sent again"
+fault.py --host storage "PUT /testserver/presigned-upload/*/*/2" 503 0 1
+trace $CLI fs cp big.bin ${DIR}/retried.bin
+trace print_requests.py //testserver/presigned-upload --sort --oneline
+$CLI fs cat ${DIR}/retried.bin | cmp - big.bin
+
+title "When the upload can't start on presigned URLs, it is sent in one request"
+# Only initiate-upload POSTs to this path before any bytes are sent.
+fault.py "POST /api/2.0/fs/files/**" 403 0 1 PERMISSION_DENIED
+trace $CLI fs cp big.bin ${DIR}/not-started.bin
+trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/not-started.bin //testserver/presigned-upload --sort --oneline
+$CLI fs cat ${DIR}/not-started.bin | cmp - big.bin
+
+title "A large file replaces an existing file with --overwrite"
+trace $CLI fs cp --overwrite big.bin ${DIR}/big.bin
+trace print_requests.py //api/2.0/fs/files --sort --oneline
+$CLI fs cat ${DIR}/big.bin | cmp - big.bin
+
+title "A small file is sent in one request"
+trace $CLI fs cp small.txt ${DIR}/small.txt
+trace $CLI fs cp small.txt ${DIR}/small.txt
+trace $CLI fs cp --overwrite small.txt ${DIR}/small.txt
+trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/small.txt --oneline
+trace $CLI fs cat ${DIR}/small.txt
+
+title "A directory of large and small files is uploaded whole"
+mkdir -p tree/sub
+for i in 1 2 3; do cp big.bin tree/big$i.bin; done
+for i in $(seq 1 10); do echo "small $i" > tree/sub/small$i.txt; done
+trace $CLI fs cp -r tree ${DIR}/tree | sort_lines.py
+for f in big1.bin big2.bin big3.bin sub/small1.txt sub/small10.txt; do
+  $CLI fs cat ${DIR}/tree/$f | cmp - tree/$f
+done
+# Which session gets which file depends on timing, so count the requests.
+echo "complete-upload: $(print_requests.py //api/2.0/fs/files --keep --oneline | grep -c complete-upload)"
+echo "part PUTs: $(print_requests.py //testserver/presigned-upload --oneline | grep -c '"PUT"')"
+
+# Last: the rule below stays set for the rest of the test.
 title "When no part reaches storage, the upload is aborted and sent in one request"
 # Parts go in parallel, so every part must fail for none to land.
 fault.py "PUT /testserver/presigned-upload/**" 403 0 100 PERMISSION_DENIED
