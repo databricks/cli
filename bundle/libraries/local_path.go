@@ -48,6 +48,7 @@ func IsLocalPath(p string) bool {
 // We can't use IsLocalPath because environment dependencies can be
 // a pypi package name which can be misinterpreted as a local path by IsLocalPath.
 func IsLibraryLocal(dep string) bool {
+	dep = strings.TrimSpace(dep)
 	if dep == "" {
 		return false
 	}
@@ -72,6 +73,10 @@ func IsLibraryLocal(dep string) bool {
 
 	// If the dependency has no extension, it's a PyPi package name
 	if isPackage(dep) {
+		return false
+	}
+
+	if mavenCoordinateRegex.MatchString(dep) {
 		return false
 	}
 
@@ -124,6 +129,10 @@ func isPackage(name string) bool {
 
 	return isUrlBasedLookup(name)
 }
+
+// mavenCoordinateRegex matches groupId:artifactId[:packaging[:classifier]]:version,
+// e.g. com.databricks:spark-xml_2.12:0.17.0.
+var mavenCoordinateRegex = regexp.MustCompile(`^[\w.\-]+:[\w.\-]+(:[\w.\-+]+){1,3}$`)
 
 func isUrlBasedLookup(name string) bool {
 	parts := strings.Split(name, " @ ")

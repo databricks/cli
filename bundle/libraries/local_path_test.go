@@ -110,6 +110,18 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "pip @ https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "requests [security] @ https://github.com/psf/requests/archive/refs/heads/main.zip", expected: false},
+
+		// Surrounding whitespace.
+		{path: " azure-communication-email==1.0.0b1", expected: false},
+		{path: "beautifulsoup4==4.12.3 ", expected: false},
+		{path: "  ", expected: false},
+		{path: " ./local/test.whl", expected: true},
+
+		// Maven coordinates.
+		{path: "com.databricks:spark-xml_2.12:0.17.0", expected: false},
+		{path: "org.apache.spark:spark-avro_2.12:jar:3.5.0", expected: false},
+		{path: "com.example:my-lib:jar:tests:1.0.0-SNAPSHOT", expected: false},
+		{path: "C:\\path\\to\\package.jar", expected: true},
 	}
 
 	for i, tc := range testCases {
