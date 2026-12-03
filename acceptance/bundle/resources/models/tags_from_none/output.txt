@@ -1,0 +1,39 @@
+
+=== deploy without tags
+
+>>> [CLI] bundle deploy -qq
+
+=== add a tag to the existing resource
+
+>>> [CLI] bundle plan
+update models.m
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> print_requests.py //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/registered-models/set-tag",
+  "body": {
+    "key": "team",
+    "name": "tags-from-none-[UNIQUE_NAME]",
+    "value": "ml"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== remove all tags from the config
+
+>>> [CLI] bundle plan
+Warning: Tags removed from the config stay on model tags-from-none-[UNIQUE_NAME]: deploy does not delete tags
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> print_requests.py //mlflow
+
+>>> [CLI] bundle plan
+Warning: Tags removed from the config stay on model tags-from-none-[UNIQUE_NAME]: deploy does not delete tags
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
