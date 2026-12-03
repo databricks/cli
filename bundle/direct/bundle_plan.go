@@ -285,6 +285,11 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		if state == nil {
 			continue
 		}
+		if err := checkUnchangedRefs(adapter, resourceKey, entry.DependsOn, state); err != nil {
+			failed[resourceKey] = true
+			errs = append(errs, err)
+			continue
+		}
 		holds, err := holdsSensitiveRef(adapter, state)
 		if err != nil {
 			failed[resourceKey] = true
@@ -302,7 +307,7 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		resourceKey := queue[0]
 		queue = queue[1:]
 		for _, target := range referencedResources(states[resourceKey]) {
-			if _, ok := states[target]; ok {
+			if _, ok := states[target]; ok || failed[target] {
 				continue
 			}
 			entry, ok := plan.Plan[target]
@@ -322,6 +327,11 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 				continue
 			}
 			if state == nil {
+				continue
+			}
+			if err := checkUnchangedRefs(adapter, target, entry.DependsOn, state); err != nil {
+				failed[target] = true
+				errs = append(errs, err)
 				continue
 			}
 			states[target] = state
@@ -360,6 +370,24 @@ func buildUnchangedState(root *config.Root, adapter *dresources.Adapter, resourc
 		return nil, fmt.Errorf("resource %s: %w", resourceKey, err)
 	}
 	return state, nil
+}
+
+// checkUnchangedRefs returns an error for the first reference of an unchanged resource, rebuilt from the config,
+// that its plan entry does not depend on. Such a reference is resolved without an edge to its target in the graph
+// that makeGraph builds from the plan, so it can race with the target. The error is the one a planned resource gets.
+func checkUnchangedRefs(adapter *dresources.Adapter, resourceKey string, dependsOn []deployplan.DependsOnEntry, sv *structvar.StructVar) error {
+	for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
+		target, ok := unplannedReference(dependsOn, sv.Refs[path])
+		if !ok {
+			continue
+		}
+		kind := "field"
+		if p, err := structpath.ParsePath(path); err == nil && isSensitivePath(adapter.ResourceConfig().SensitiveFields, p) {
+			kind = "sensitive field"
+		}
+		return fmt.Errorf("resource %s: %s %s now references %s, which the saved plan does not depend on; run 'bundle plan' again", resourceKey, kind, path, target)
+	}
+	return nil
 }
 
 // referencedResources returns the resources that the references of sv point to, sorted and without repeats.
