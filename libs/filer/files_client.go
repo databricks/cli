@@ -415,7 +415,7 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 			opts = append(opts, files.WithProgress(fn))
 		}
 		_, uerr := w.client.Upload(ctx, absPath, engineReader, opts...)
-		return describeFilesError(mapUploadError(uerr, absPath), "write", absPath)
+		return describeFilesError(mapUploadError(redactURLQuery(uerr), absPath), "write", absPath)
 	}
 
 	err = w.uploadFile(ctx, absPath, reader, overwrite)
