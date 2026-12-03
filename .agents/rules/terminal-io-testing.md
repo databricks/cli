@@ -1,7 +1,5 @@
 ---
 description: Terminal, pipe and color setup for tests that use cmdio
-globs:
-  - "**/*_test.go"
 paths:
   - "**/*_test.go"
 ---
