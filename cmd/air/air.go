@@ -28,8 +28,8 @@ Learn more:
 
 // airSkillLine is the hard-coded pointer to the air skill. It is printed for air
 // even when the local catalog maps air to a skill, because removing it is a
-// launch change; only DATABRICKS_CLI_DISABLE_AGENT_FEATURES leaves it out. A
-// skill footer, when there is one, follows it.
+// launch change. The agentSkill gate in buildCommand controls its visibility.
+// A skill footer, when there is one, follows it.
 const airSkillLine = "  Coding agent skill       " + skillInstallCommand + "\n"
 
 // Spec declares the air command.
@@ -54,7 +54,7 @@ see your active runs with "databricks air list".`
 		&cobra.Group{ID: capacityGroupID, Title: "Provisioned capacity:"},
 	)
 
-	// Both switches turn off nudges that point an agent at skills or aitools install.
+	// Both switches hide the skill install text in air help.
 	agentSkill := !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
