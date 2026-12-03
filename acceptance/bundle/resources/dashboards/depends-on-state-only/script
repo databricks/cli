@@ -1,0 +1,18 @@
+title "Deploy the dashboard and the job"
+trace $CLI bundle deploy
+ETAG_1=$(print_state.py | jq -r '.state["resources.dashboards.dash1"].state.etag')
+add_repl "$ETAG_1" ETAG_1
+trace print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
+
+title "Add lifecycle.depends_on to the dashboard, with no other change"
+cp with_depends_on.yml databricks.yml
+trace $CLI bundle deploy
+# The recorded etag is kept: the state-only update changes only the edges.
+trace print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
+
+title "Deploy again with no change"
+trace $CLI bundle deploy
+trace print_state.py | jq '.state["resources.dashboards.dash1"] | {etag: (.state.etag // "absent"), depends_on: [.depends_on[]?.node]}'
+
+title "Destroy"
+trace $CLI bundle destroy --auto-approve
