@@ -349,8 +349,8 @@ func (d *DeploymentUnit) Rekey(ctx context.Context, db *dstate.DeploymentState, 
 //   - The saved state lacks the internal ID the remote state has, as a state recorded by an older
 //     CLI or by bind does. newState, the config-derived state, is saved and the ID is recorded from
 //     the remote state.
-//   - Only lifecycle.depends_on changed. The saved state is kept, since it can hold fields the config
-//     does not, such as a dashboard's etag, and only the edges are saved.
+//   - Only the recorded depends_on edges changed. The saved state is kept, since it can hold fields
+//     the config does not, such as a dashboard's etag, and only the edges are saved.
 func (d *DeploymentUnit) RecordState(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
 	persisted, err := d.loadPersistedState(db)
 	if err != nil {
