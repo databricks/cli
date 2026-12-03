@@ -46,9 +46,10 @@ func (m *permissionDiagnostics) Apply(ctx context.Context, b *bundle.Bundle) dia
 	// A CAN_MANAGE grant to a group may apply through groups that could not be read, so
 	// suggesting the identity could be wrong. The groups are unknown whether this command read
 	// them or a cached read of an earlier command failed; the populate step logs only a read
-	// made by this command.
+	// made by this command. Only the recommendation is skipped; run_as diagnostics do not depend
+	// on the groups and stay in diags.
 	if groupsUnknown {
-		return nil
+		return diags
 	}
 
 	me := b.Config.Workspace.CurrentUser.User

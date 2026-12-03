@@ -179,6 +179,29 @@ func TestPermissionDiagnosticsGroupEntryWithUnknownGroupsWithheld(t *testing.T) 
 	assert.Empty(t, bundle.Apply(t.Context(), b, permissions.PermissionDiagnostics()))
 }
 
+// The run_as warning does not depend on the groups, so it is kept when the groups are unknown.
+// Only the CAN_MANAGE recommendation is withheld.
+func TestPermissionDiagnosticsRunAsWarningKeptWhenGroupsUnknown(t *testing.T) {
+	permissionsConfig := []resources.Permission{{Level: "CAN_MANAGE", GroupName: "devs"}}
+	runAs := &jobs.JobRunAs{ServicePrincipalName: "sp-app-id"}
+
+	known := mockBundleWithGroups(t, permissionsConfig)
+	known.Config.RunAs = runAs
+	knownDiags := bundle.Apply(t.Context(), known, permissions.PermissionDiagnostics())
+	require.Len(t, knownDiags, 2)
+	assert.Equal(t, diag.Warning, knownDiags[0].Severity)
+	assert.Contains(t, knownDiags[0].Summary, `run_as identity "sp-app-id" is not in bundle top-level permissions`)
+	assert.Equal(t, diag.Recommendation, knownDiags[1].Severity)
+
+	unknown := mockBundleWithGroups(t, permissionsConfig)
+	unknown.Config.RunAs = runAs
+	unknown.CurrentUserGroupsUnknown = true
+	unknownDiags := bundle.Apply(t.Context(), unknown, permissions.PermissionDiagnostics())
+	require.Len(t, unknownDiags, 1)
+	assert.Equal(t, diag.Warning, unknownDiags[0].Severity)
+	assert.Contains(t, unknownDiags[0].Summary, `run_as identity "sp-app-id" is not in bundle top-level permissions`)
+}
+
 // A member of a CAN_MANAGE group is not told to make sure they are listed.
 func TestPermissionDiagnosticsMemberOfGroupNoListedMessage(t *testing.T) {
 	b := mockBundleWithGroups(t, []resources.Permission{
