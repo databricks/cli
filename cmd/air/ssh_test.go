@@ -158,3 +158,16 @@ func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
 		})
 	}
 }
+
+func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
+	// A failed status read during a long wait for compute says nothing about the run.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+
+	assert.NoError(t, runAliveCheck(w, 42)(t.Context()))
+}
