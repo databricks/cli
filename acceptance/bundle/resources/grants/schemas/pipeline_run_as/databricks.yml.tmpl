@@ -14,6 +14,8 @@ resources:
     src:
       catalog_name: ${resources.catalogs.pipeline_catalog.name}
       name: src
+      properties:
+        "owner name": ${resources.catalogs.pipeline_catalog.name}
       grants:
         - principal: $RUN_AS_SP
           privileges:

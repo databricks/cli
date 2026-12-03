@@ -109,6 +109,26 @@ func TestCapturePipelineDependencies(t *testing.T) {
 			},
 		},
 		{
+			// A property key with a space is not a parent field, so the reference under it is not a parent
+			// reference and the pipeline still waits for the schema's grants.
+			name: "schema with a property key that contains a space and refers to a job",
+			resources: config.Resources{
+				Schemas: map[string]*resources.Schema{"src": {
+					CreateSchema: catalog.CreateSchema{
+						CatalogName: "main",
+						Name:        "src",
+						Properties:  map[string]string{"owner name": "${resources.jobs.job.name}"},
+					},
+					Grants: grants("sp"),
+				}},
+				Jobs:      map[string]*resources.Job{"job": job(nil)},
+				Pipelines: map[string]*resources.Pipeline{"load": pipeline()},
+			},
+			expected: map[string][]resources.DependsOn{
+				"pipelines.load": {{Resource: "schemas.src.grants"}},
+			},
+		},
+		{
 			name: "pipeline that refers to a volume waits for the grants of the volume, its schema and its catalog",
 			resources: config.Resources{
 				Catalogs: map[string]*resources.Catalog{"main": {CreateCatalog: catalog.CreateCatalog{Name: "main"}, Grants: grants("sp")}},
