@@ -243,7 +243,8 @@ func TestAskEscapesControlCharactersInQuestion(t *testing.T) {
 	assert.Equal(t, "Delete \x1b[1mjob\x1b[0m "+`'a\u001b]0;t\u0007\u001b[2J\rb'?: `, stderr.String())
 
 	stderr.Reset()
-	ctx = InContext(t.Context(), NewIO(t.Context(), flags.OutputText, strings.NewReader("\n"), io.Discard, &stderr, "", ""))
+	// Colors off: the CLI adds none, so none is kept.
+	ctx = InContext(t.Context(), NewTestIOWith(strings.NewReader("\n"), io.Discard, &stderr, TestOptions{PromptSupported: true, NoColor: true}))
 	_, err = Ask(ctx, question, "")
 	require.NoError(t, err)
 	assert.Equal(t, `Delete \u001b[1mjob\u001b[0m 'a\u001b]0;t\u0007\u001b[2J\rb'?: `, stderr.String())
