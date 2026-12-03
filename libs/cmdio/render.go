@@ -117,11 +117,7 @@ func (ir iteratorRenderer[T]) renderJson(ctx context.Context, w writeFlusher) er
 		if err != nil {
 			return err
 		}
-		v, err := sortedKeys(ctx, n)
-		if err != nil {
-			return err
-		}
-		res, err := json.MarshalIndent(v, "  ", "  ")
+		res, err := json.MarshalIndent(n, "  ", "  ")
 		if err != nil {
 			return err
 		}
@@ -182,11 +178,7 @@ type defaultRenderer struct {
 
 func (d defaultRenderer) renderJson(ctx context.Context, w writeFlusher) error {
 	c := fromContext(ctx)
-	v, err := sortedKeys(ctx, d.t)
-	if err != nil {
-		return err
-	}
-	pretty, err := marshalJSON(v, c.capabilities.SupportsStdoutColor())
+	pretty, err := marshalJSON(d.t, c.capabilities.SupportsStdoutColor())
 	if err != nil {
 		return err
 	}
