@@ -25,5 +25,5 @@ See also the documentation at https://docs.databricks.com/dev-tools/bundles/inde
 === Warehouse in the generated databricks.yml
 
   warehouse_id:
-      warehouse_id: [VIEW_ONLY_ID]
-      warehouse_id: [VIEW_ONLY_ID]
+      warehouse_id: [USABLE_ID]
+      warehouse_id: [USABLE_ID]
