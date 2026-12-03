@@ -240,6 +240,7 @@ type Bundle struct {
 	// rename a pipeline root folder in the UI), and the updated paths may not exist
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
+	// An artifact file that matches nothing is reported as a warning and kept as written.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.

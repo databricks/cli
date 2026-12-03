@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -40,7 +41,7 @@ type renameSet struct {
 // placed somewhere, and for an element defined in several blocks there is no
 // single right place. Recognising the pair turns it into a key rewrite, which
 // every defining block can apply to its own part.
-func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges) renameSet {
+func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, unresolvedLibraries []dyn.Path) renameSet {
 	set := renameSet{
 		byRemovePath:  map[string]renamedElement{},
 		addPaths:      map[string]struct{}{},
@@ -126,17 +127,48 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 		// separately would delete a split element from every block and recreate it in
 		// one, collapsing the split and moving fields into a scope the user did not
 		// choose.
+		//
+		// An element holding a library path a failed build left local never matches its
+		// renamed copy, which holds the deployed path there and may have other fields
+		// edited too, so an addition that holds that field can be the copy too. Recreating
+		// it would write the deployed path over the local one, and holding back only the
+		// two halves would leave references to the new key (depends_on) pointing at
+		// nothing, so the whole resource waits for a sync whose build works.
+		unresolved := fieldsUnder(unresolvedLibraries, candidate.resolved.path)
+		couldBeEdited := sameFieldsApartFromKey
+		if len(unresolved) > 0 {
+			couldBeEdited = func(oldFields map[string]any, add keyedElement) bool {
+				return sameFieldsApartFromKey(oldFields, add) ||
+					slices.ContainsFunc(unresolved, func(field dyn.Path) bool { return valueAt(add.value, field) != nil })
+			}
+		}
 		var edited []keyedElement
-		for _, add := range matchingAdds(candidate, adds, sameFieldsApartFromKey) {
+		for _, add := range matchingAdds(candidate, adds, couldBeEdited) {
 			// An addition already paired with another removal is that rename's half.
 			if _, taken := set.addPaths[add.path]; !taken {
 				edited = append(edited, add)
 			}
 		}
+		if len(edited) > 0 && len(unresolved) > 0 {
+			return holdBackAll(changes)
+		}
 		if len(edited) > 0 && multiBlockElement(blocks, candidate.resolved) {
 			set.holdBack(candidate.remove.path, addPaths(edited),
 				"a split element cannot be removed and recreated at once")
 		}
+	}
+	return set
+}
+
+// holdBackAll refuses every change of the resource.
+func holdBackAll(changes ResourceChanges) renameSet {
+	set := renameSet{
+		byRemovePath:  map[string]renamedElement{},
+		addPaths:      map[string]struct{}{},
+		unpairedPaths: map[string]string{},
+	}
+	for path := range changes {
+		set.unpairedPaths[path] = "the bundle build failed and an element with library paths in this resource may have been renamed"
 	}
 	return set
 }
@@ -216,6 +248,38 @@ func addPaths(adds []keyedElement) []string {
 		paths = append(paths, add.path)
 	}
 	return paths
+}
+
+// fieldsUnder returns the fields under path, a merged-index path, relative to it.
+func fieldsUnder(fields []dyn.Path, path *structpath.PatternNode) []dyn.Path {
+	prefix, wildcard := dynPrefix(path)
+	if wildcard {
+		return nil
+	}
+	var out []dyn.Path
+	for _, field := range fields {
+		if len(field) > len(prefix) && field.HasPrefix(prefix) {
+			out = append(out, field[len(prefix):])
+		}
+	}
+	return out
+}
+
+// valueAt returns the value at path in a normalized remote value, or nil.
+func valueAt(value any, path dyn.Path) any {
+	for _, c := range path {
+		if key := c.Key(); key != "" {
+			m, _ := value.(map[string]any)
+			value = m[key]
+		} else {
+			s, _ := value.([]any)
+			if c.Index() >= len(s) {
+				return nil
+			}
+			value = s[c.Index()]
+		}
+	}
+	return value
 }
 
 // multiBlockElement reports whether the element the change addresses is assembled
