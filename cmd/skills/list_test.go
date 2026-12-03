@@ -5,11 +5,15 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -29,18 +33,19 @@ func (f listFakeSource) ReadFile(context.Context, string, string) ([]byte, error
 	return nil, libskills.ErrUnknownFile
 }
 
-// listTestCmd returns a command with the root's output flag, whose context
-// captures stderr, and the buffer that captures stdout.
+// listTestCmd returns a command with the root's output flag. The same stdout
+// buffer receives cmdio's rendered output and what the command writes itself,
+// so a test sees both.
 func listTestCmd(t *testing.T, output flags.Output) (*cobra.Command, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), output, nil, &stdout, &stderr, "", ""))
 	cmd := &cobra.Command{}
 	cmd.SetContext(ctx)
 	out := output
 	cmd.Flags().Var(&out, "output", "")
-	var stdout bytes.Buffer
 	cmd.SetOut(&stdout)
-	return cmd, &stdout, stderr
+	return cmd, &stdout, &stderr
 }
 
 // longSkills returns n skills whose descriptions are far longer than the budget
@@ -161,7 +166,8 @@ func renderTextScan(rules string, list []libskills.Skill) string {
 		return withRules(rules) + "No skills found.\n"
 	}
 	list = oneLineSkills(list)
-	names := layoutText(rules, list, 0)
+	notes := newerCLINotes(list)
+	names := layoutText(rules, list, notes, 0)
 	if len(names)-len(searchHint)-1 > textBudget {
 		return names
 	}
@@ -170,7 +176,7 @@ func renderTextScan(rules string, list []libskills.Skill) string {
 		maxLen = max(maxLen, len(s.Description))
 	}
 	for w := min(maxLen, textBudget); w > 0; w-- {
-		if out := layoutText(rules, list, w); len(out) <= textBudget {
+		if out := layoutText(rules, list, notes, w); len(out) <= textBudget {
 			return out
 		}
 	}
@@ -261,6 +267,16 @@ func TestRenderTextNoSearchHintWithoutDescriptions(t *testing.T) {
 	assert.Equal(t, "alpha\nbeta\n"+readHint+"\n", renderText("", list))
 }
 
+func TestRenderTextMarksNamesOnlyLineThatNeedsNewerCLI(t *testing.T) {
+	list := []libskills.Skill{{Name: "alpha"}, {Name: "future", MinCLIVer: "99.0.0"}}
+	assert.Equal(t, "alpha\nfuture: (needs CLI 99.0.0 or newer)\n"+readHint+"\n", renderText("", list))
+}
+
+func TestRenderTextNoMarkWhenCLIIsNewEnough(t *testing.T) {
+	list := []libskills.Skill{{Name: "current", Description: "Current.", MinCLIVer: build.GetInfo().Version}}
+	assert.Equal(t, "current: Current.\n"+readHint+"\n", renderText("", list))
+}
+
 func TestRenderTextNoSkills(t *testing.T) {
 	assert.Equal(t, "No skills found.\n", renderText("", nil))
 }
@@ -317,14 +333,21 @@ func TestRunListStaleCatalogPrintsProvenanceOnStderr(t *testing.T) {
 
 	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
 	require.NoError(t, runList(cmd, listFakeSource{catalog}, false))
-	assert.Contains(t, stderr.String(), "Skills come from cached (release 1.2.3, fetched 2026-11-01T00:00:00Z)")
+	assert.Contains(t, stderr.String(), "Skills come from cached (release 1.2.3, fetched ")
 	assert.NotContains(t, stdout.String(), "Skills come from")
 }
 
+// The bundled copy was never refreshed, so its line must not say a refresh failed.
+func TestProvenanceLineForBundledCopyClaimsNoRefresh(t *testing.T) {
+	catalog := &libskills.Catalog{Label: libskills.BundledLabel, Version: "1.2.3", Stale: true}
+	assert.Equal(t, "Skills come from bundled copy (release 1.2.3). The skills may be out of date.",
+		libskills.ProvenanceLine(catalog, time.Now()))
+}
+
+// A catalog with an unknown fetch time must not print the zero time.
 func TestProvenanceLineOmitsUnknownFetchTime(t *testing.T) {
-	catalog := &libskills.Catalog{Label: "bundled", Version: "1.2.3", Stale: true}
-	assert.Equal(t, "Skills come from bundled (release 1.2.3). The source could not be refreshed, so the list may be out of date.",
-		provenanceLine(catalog))
+	catalog := &libskills.Catalog{Label: "other", Version: "1.2.3", Stale: true}
+	assert.NotContains(t, libskills.ProvenanceLine(catalog, time.Now()), "fetched")
 }
 
 func names(list []libskills.Skill) []string {
@@ -333,4 +356,42 @@ func names(list []libskills.Skill) []string {
 		out = append(out, s.Name)
 	}
 	return out
+}
+
+// With no skills folder set, `skills list` serves the bundled copy and says so,
+// without a fetch time.
+func TestListServesBundledCopyWithoutFetchTime(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
+	cmd, stdout, stderr := listTestCmd(t, flags.OutputText)
+	cmd.SetContext(offlineContext(cmd.Context()))
+
+	require.NoError(t, newListCmd().RunE(cmd, nil))
+
+	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.NotContains(t, stderr.String(), "fetched")
+	assert.NotEmpty(t, stdout.String())
+}
+
+// offlineContext points the live source at a port nobody listens on and
+// unsets the skills folder, so a command falls back to the bundled copy
+// without a network call.
+func offlineContext(ctx context.Context) context.Context {
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
+	// The embedded compatibility data keeps the release lookup off the network.
+	ctx = env.Set(ctx, "DATABRICKS_FORCE_EMBEDDED_COMPAT", "true")
+	return env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://127.0.0.1:1")
+}
+
+// With an unreachable release, no cache and an empty bundled copy, `skills list`
+// fails with the cause and leaves the internals out.
+func TestListWithoutAnySourceFails(t *testing.T) {
+	t.Cleanup(libskills.SetBundledFSForTest(fstest.MapFS{}))
+	cmd, _, _ := listTestCmd(t, flags.OutputText)
+	cmd.SetContext(offlineContext(cmd.Context()))
+
+	err := newListCmd().RunE(cmd, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot get the skills")
+	assert.ErrorIs(t, err, libskills.ErrSourceUnreachable)
+	assert.NotContains(t, err.Error(), "bundled source")
 }

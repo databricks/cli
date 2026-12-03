@@ -5,6 +5,7 @@
 # platform.
 #
 # The variant markers (<!--skills-->, <!--aitools-->, <!--end-->) in
-# quickstart-agent.md are split by variantText, which also accepts a CRLF copy.
+# quickstart-agent.md and quickstart-human.md are split by variantText, which
+# also accepts a CRLF copy.
 # The frontmatter fence still needs LF, so this rule keeps the file LF.
 *.md text eol=lf

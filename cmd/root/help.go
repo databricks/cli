@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
@@ -25,19 +26,20 @@ func setHelpFunc(root *cobra.Command) {
 }
 
 // WriteSkillsHint appends the skill hint to the help of c: the generic line
-// for the root, or the footer for a command group. It reads only the local
-// skills catalog, so help never makes a network call.
+// for the root, or the footer for the skills of the closest mapped command
+// path, so a command and its group show the same skills (see
+// skills.CommandSkills). It reads only the local skills catalog, so help never
+// makes a network call.
 func WriteSkillsHint(c *cobra.Command) {
 	ctx := c.Context()
-	if !skills.HintsEnabled(ctx) {
+	// The footer and the root line address coding agents, so they stay out of output for a caller that
+	// DATABRICKS_NOT_AN_AGENT says is not one.
+	if !skills.HintsEnabled(ctx) || agent.NotAnAgent(ctx) {
 		return
 	}
 	w := c.OutOrStdout()
 	if !c.HasParent() {
 		fmt.Fprintf(w, "\n%s\n", rootSkillsHint)
-		return
-	}
-	if !c.HasSubCommands() {
 		return
 	}
 	group := strings.TrimPrefix(c.CommandPath(), c.Root().CommandPath()+" ")

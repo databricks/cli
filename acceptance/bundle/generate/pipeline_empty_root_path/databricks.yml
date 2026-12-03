@@ -1,0 +1,5 @@
+bundle:
+  name: pipeline_empty_root_path
+
+include:
+  - "*.pipeline.yml"

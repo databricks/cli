@@ -44,9 +44,9 @@ func TestMissingTorchWarning(t *testing.T) {
 
 			got := missingTorchWarning(t.Context(), cfg, path)
 			if tc.want {
-				assert.Contains(t, got, "train.py contains a torch import, but Standard environment 6 does not include PyTorch")
-				assert.Contains(t, got, "may fail")
-				assert.Contains(t, got, "Consider using databricks_ai_v6")
+				assert.Contains(t, got, "train.py imports torch, but Standard environment 6 does not include PyTorch")
+				assert.Contains(t, got, "no direct torch dependency is declared")
+				assert.Contains(t, got, "Add torch to environment.dependencies or use databricks_ai_v6 unless another dependency installs torch.")
 			} else {
 				assert.Empty(t, got)
 			}
@@ -84,7 +84,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		writeRepoFile(t, repo, "src/train.py", "print('hi')\n")
 		cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n")
 
-		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "src/train.py contains a torch import")
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "src/train.py imports torch")
 	})
 
 	t.Run("import only in the working tree", func(t *testing.T) {
@@ -105,7 +105,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		dir := filepath.Join(repo, "proj")
 		cfg := writeTorchRunConfig(t, dir, "  git:\n    commit: "+sha+"\n  include_paths:\n    - model\n")
 
-		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(dir, "run.yaml")), "Warning: model/train.py contains a torch import")
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(dir, "run.yaml")), "Warning: model/train.py imports torch")
 	})
 
 	t.Run("single file include", func(t *testing.T) {
@@ -114,7 +114,7 @@ func TestMissingTorchWarningScansPinnedCommit(t *testing.T) {
 		sha := commitAll(t, repo, "torch")
 		cfg := writeTorchRunConfig(t, repo, "  git:\n    commit: "+sha+"\n  include_paths:\n    - train.py\n")
 
-		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "Warning: train.py contains a torch import")
+		assert.Contains(t, missingTorchWarning(t.Context(), cfg, filepath.Join(repo, "run.yaml")), "Warning: train.py imports torch")
 	})
 
 	t.Run("single file include excludes other imports", func(t *testing.T) {

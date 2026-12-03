@@ -39,10 +39,10 @@ type UpdateOptions struct {
 	KeepModified bool
 
 	// NoDowngrade refuses a release older than the installed one even when
-	// the ref is pinned (by DATABRICKS_SKILLS_REF or the compatibility
-	// manifest). A pinned branch or commit SHA is still installed. Automatic
-	// updates set it: a newer release the user installed is theirs to roll
-	// back.
+	// the ref is pinned (by DATABRICKS_SKILLS_REF, or by a compatibility
+	// manifest entry that sets allow_downgrade). A pinned branch or commit SHA
+	// is still installed. Automatic updates set it: a newer release the user
+	// installed is theirs to roll back.
 	NoDowngrade bool
 }
 
@@ -53,8 +53,9 @@ type UpdateResult struct {
 	Removed   []SkillUpdate // skills pruned because they vanished from the manifest
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
-	// CheckErr is set in check mode when the manifest could not be fetched: the
-	// check is skipped with a warning, so nothing was checked.
+	// CheckErr is set in check mode when the latest release could not be
+	// resolved or the manifest could not be fetched: the check is skipped
+	// with a warning, so nothing was checked.
 	CheckErr error
 }
 
@@ -107,10 +108,17 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	installedRef, allowFallback := installedSkillsRelease(state)
-	latestTag, explicit, err := skills.ResolveSkillsRef(ctx, allowFallback)
+	rel, err := skills.ResolveRelease(ctx, installedRef, allowFallback)
 	if err != nil {
 		return nil, err
 	}
+	if rel.LookupErr != nil && opts.Check {
+		// The check cannot tell whether a newer release exists.
+		log.Warnf(ctx, "Could not resolve the latest skills release: %v", rel.LookupErr)
+		return &UpdateResult{CheckErr: rel.LookupErr}, nil
+	}
+	WarnLookupFallback(ctx, rel)
+	latestTag, explicit := rel.Ref, rel.Pinned
 
 	// Short-circuit only when pinned to an exact ref. When tracking latest (the
 	// default), the ref ("main") never changes, so always reconcile against the
@@ -169,7 +177,7 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 
 		// Keep the installed copy of a skill this CLI cannot install portably,
 		// as for one that needs a newer CLI.
-		if reason := unportableSkill(name, meta.Files); reason != "" {
+		if reason := skills.UnportableSkill(name, meta.Files); reason != "" {
 			log.Warnf(ctx, "Skipping skill %q: %s", name, reason)
 			result.Skipped = append(result.Skipped, name)
 			continue
@@ -234,7 +242,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
 
-	fileRecords := map[string]FileRecord{}
+	if state.RepoDirs == nil {
+		state.RepoDirs = make(map[string]string, len(state.Skills)+len(allChanges))
+	}
+	if state.Files == nil {
+		state.Files = map[string]FileRecord{}
+	}
 	for _, change := range allChanges {
 		meta := manifest.Skills[change.Name]
 		sp.Update("Installing " + change.Name + "...")
@@ -249,28 +262,21 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		if err != nil {
 			return nil, err
 		}
-		maps.Copy(fileRecords, records)
+		// Each skill is recorded at its new version once it is in place, so an
+		// update that stops early keeps a record of the skills it updated, and
+		// the next update skips them. The release is recorded only once every
+		// skill is in: the skills not reached yet are still at the old one, and
+		// a pinned update compares the release to tell whether it is done.
+		recordInstalledSkill(state, change.Name, meta, records)
+		state.LastUpdated = time.Now()
+		if err := SaveState(baseDir, state); err != nil {
+			return nil, err
+		}
 	}
 	sp.Close()
 
-	// Update state.
 	state.Release = latestTag
 	state.LastUpdated = time.Now()
-	if state.RepoDirs == nil {
-		state.RepoDirs = make(map[string]string, len(state.Skills)+len(allChanges))
-	}
-	if state.Files == nil {
-		state.Files = make(map[string]FileRecord, len(fileRecords))
-	}
-	for _, change := range allChanges {
-		meta := manifest.Skills[change.Name]
-		state.Skills[change.Name] = change.NewVersion
-		state.RepoDirs[change.Name] = meta.RepoDir
-		// Drop stale provenance before recording the refetched files, so a file
-		// removed/renamed in the new version doesn't leave an orphaned record.
-		clearFileRecords(state.Files, change.Name)
-	}
-	maps.Copy(state.Files, fileRecords)
 
 	// Prune skills that vanished from the manifest (and that the user hasn't
 	// modified, as decided above). Removes our symlinks and unmodified copies
@@ -522,10 +528,11 @@ type PluginUpdate struct {
 // UpdateInstalledPlugins runs the plugin update for every plugin recorded in the
 // given scope's state, bumping each record's version to ref, or clearing it
 // (version unknown) when the marketplace refresh failed and the record did not
-// already hold ref. A plugin that can't
-// be updated (CLI missing, etc.) is skipped with a warning, never failed, to
-// keep the non-interactive update prompt-free and exit-0 on partial success;
-// it is returned after the updated ones with Err set.
+// already hold ref. An empty ref, for a latest release that could not be
+// resolved, keeps each record's version. A plugin that can't be updated (CLI
+// missing, etc.) is skipped with a warning, never failed, to keep the
+// non-interactive update prompt-free and exit-0 on partial success; it is
+// returned after the updated ones with Err set.
 func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpdate, error) {
 	dir, err := skillsDir(ctx, scope)
 	if err != nil {
@@ -559,9 +566,14 @@ func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpd
 		// version is unknown, unless the record already holds this release: the
 		// local copy can only have moved forward since the refresh that wrote it.
 		// Warn only when the version is cleared, as install does.
-		if refreshErr == nil || rec.Version == version {
+		switch {
+		case version == "":
+			// The latest release could not be resolved, so the record keeps
+			// the version it holds rather than turn unknown, which would read
+			// as a change.
+		case refreshErr == nil || rec.Version == version:
 			rec.Version = version
-		} else {
+		default:
 			warnLocalMarketplaceCopy(ctx, agent, recordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
 			rec.Version = ""
 		}

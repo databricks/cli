@@ -1,9 +1,33 @@
 
 >>> [CLI] bundle bitmap bitmap -o text
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> [CLI] bundle bitmap bitmap -o json
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> [CLI] bundle bitmap bitmap
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> [CLI] bundle bitmap decode
 
@@ -26,6 +50,14 @@
 >>> diff.py out.bitmap.json decoded-python.json
 
 >>> [CLI] bundle bitmap bitmap -o text --var off_flag=false
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> diff.py out.bitmap.txt var-flag.txt
 

@@ -1,0 +1,6 @@
+# The parent test disables request recording; this one asserts on the payload.
+RecordRequests = true
+
+Ignore = [
+    "databricks.yml",
+]

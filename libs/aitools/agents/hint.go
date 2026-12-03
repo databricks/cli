@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/cmdio"
@@ -209,12 +210,13 @@ func (h *agentHint) nativeLine(ctx context.Context) string {
 }
 
 // MaybeHint nudges a supported agent toward Databricks AI tooling when it drives
-// the CLI without it installed. It is a no-op for human callers,
+// the CLI without it installed. It is a no-op when DATABRICKS_CLI_DISABLE_AGENT_FEATURES
+// is set, and for human callers,
 // unsupported agents, hint-exempt commands (isHintExemptCommand), the
 // `databricks skills` commands when skills.HintsEnabled is true, the `auth
 // token` and `auth docker token` credential helpers, a CLI process the CLI
-// started itself, when there is no output stream, and once the tooling is
-// present.
+// started itself, when there is no output stream, once the tooling is
+// present, and when the user turned the tools down (see autoInstallOptedOut).
 // The model-facing text is the skills list recommendation when
 // skills.HintsEnabled is true, else the agent's install text (see message).
 // The agent-native line (if any) and the model-facing text are throttled
@@ -230,9 +232,14 @@ func (h *agentHint) nativeLine(ctx context.Context) string {
 // When the auto-install after cmd may give the agent its tools (see
 // autoinstall.InstallsFor), the hint is withheld: MaybeHint returns a function
 // to call once the command has ended, which prints the hint unless the tooling
-// is installed by then. A failed command, a gate that turns out off or a
-// failed install then still gets the hint. Otherwise it returns nil.
+// is installed or the tools were turned down by then. A failed command, a gate
+// that turns out off or a failed install then still gets the hint. Otherwise
+// it returns nil.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func()) {
+	// Both switches turn the install hint off, as they do the other aitools nudges.
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
+		return nil
+	}
 	hint := hintForAgent(useragent.AgentProvider(), pluginRecorded)
 	if hint == nil {
 		return nil
@@ -272,13 +279,18 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if hint.installed(ctx) {
 		return nil
 	}
+	if autoInstallOptedOut(ctx) {
+		return nil
+	}
 	// The auto-install after this command prints its own notice. The install
 	// text must not ask for an install that run already makes, so both texts
 	// are withheld while it may install: one rule for both. No marker is
 	// written until the hint prints.
 	if autoinstall.InstallsFor != nil && autoinstall.InstallsFor(cmd, hint.agentName) {
 		return func() {
-			if hint.installed(ctx) {
+			// The command may have turned the tools down (a "no" to the
+			// skills prompt of `apps init`).
+			if hint.installed(ctx) || autoInstallOptedOut(ctx) {
 				return
 			}
 			hint.show(ctx, key, native, textDue)
@@ -286,6 +298,22 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	}
 	hint.show(ctx, key, native, textDue)
 	return nil
+}
+
+// autoInstallOptedOut reports whether the user turned the Databricks AI tools
+// down: autoinstall.EnvVar turns auto-install off, a "no" was given earlier in
+// this process, or the state stores an opt-out. Neither hint line then tells
+// the agent to install them. A state that cannot be read counts as no
+// opt-out, so the hint errs toward printing, as on other read failures here.
+func autoInstallOptedOut(ctx context.Context) bool {
+	if autoinstall.EnvOptedOut(ctx) || autoinstall.Declined() {
+		return true
+	}
+	optedOut, err := autoinstall.StoredOptOut(ctx)
+	if err != nil {
+		log.Debugf(ctx, "Could not read the auto-install state for the install hint: %v", err)
+	}
+	return optedOut
 }
 
 // show prints the lines MaybeHint found due, records their throttle markers

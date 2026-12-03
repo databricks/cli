@@ -1,0 +1,44 @@
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+=== first attempt: the last skill's file fails, the skills before it are recorded
+
+>>> DATABRICKS_SKILLS_BASE_URL=[DATABRICKS_URL]/failing [CLI] jobs list
+
+>>> auto_install_outcome
+{"outcome":"FAILED","error_category":"SKILLS_FETCH_FAILED"}
+
+>>> cursor_skills
+databricks-a
+databricks-b
+
+>>> recorded_skills
+{"databricks-a":"1.0.0","databricks-b":"1.0.0"}
+
+=== second attempt once the source recovers: fetches only the missing skill and keeps the edit
+
+>>> [CLI] jobs list
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> auto_install_outcome
+{"outcome":"INSTALLED","error_category":null}
+
+>>> cursor_skills
+databricks-a
+databricks-b
+databricks-c
+
+>>> recorded_skills
+{"databricks-a":"1.0.0","databricks-b":"1.0.0","databricks-c":"1.0.0"}
+
+>>> cat [TEST_TMP_DIR]/home/.databricks/aitools/skills/databricks-a/SKILL.md
+a 1.0.0
+my notes
+
+>>> auto_install_state
+{
+  "last_version": "1.30.0",
+  "consented": true,
+  "id": "treatment-machine"
+}

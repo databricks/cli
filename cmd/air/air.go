@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -24,9 +26,10 @@ Learn more:
   Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart
 `
 
-// airSkillLine is the hard-coded pointer to the air skill. It is always printed
-// for air, even when the local catalog maps air to a skill, because removing it
-// is a launch change. A skill footer, when there is one, follows it.
+// airSkillLine is the hard-coded pointer to the air skill. It is printed for air
+// even when the local catalog maps air to a skill, because removing it is a
+// launch change. The agentSkill gate in buildCommand controls its visibility.
+// A skill footer, when there is one, follows it.
 const airSkillLine = "  Coding agent skill       " + skillInstallCommand + "\n"
 
 // Spec declares the air command.
@@ -51,7 +54,9 @@ see your active runs with "databricks air list".`
 		&cobra.Group{ID: capacityGroupID, Title: "Provisioned capacity:"},
 	)
 
-	runCommand := newRunCommand()
+	// Both switches hide the skill install text in air help.
+	agentSkill := !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
+	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
 	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand())
@@ -66,7 +71,9 @@ see your active runs with "databricks air list".`
 		if c == cmd {
 			w := c.OutOrStdout()
 			fmt.Fprint(w, airHelpLinks)
-			fmt.Fprint(w, airSkillLine)
+			if agentSkill {
+				fmt.Fprint(w, airSkillLine)
+			}
 		}
 		// air sets its own help func, so the root's wrapper does not reach it. This adds
 		// the skills footer for air and for its nested groups, such as air pools.
