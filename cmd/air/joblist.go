@@ -291,6 +291,7 @@ func hydrateJobRuns(ctx context.Context, w *databricks.WorkspaceClient, ids []in
 				}
 				return err
 			}
+			markPreempted(gctx, w, run)
 			runs[i] = run
 			return nil
 		})

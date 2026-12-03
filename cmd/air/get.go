@@ -230,6 +230,7 @@ may yet be retried.`,
 			return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 				fmt.Errorf("failed to get status for run %d: %w", runID, err))
 		}
+		markPreempted(ctx, w, run)
 
 		// From here on, run holds only the selected AI runtime task's task runs,
 		// so the status, timing, MLflow and config lookups all read that task.

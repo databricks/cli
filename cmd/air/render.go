@@ -415,12 +415,15 @@ func isConfigKey(s string) bool {
 // renderBox draws a rounded-border box around body, with title rendered into the
 // top border in the border color. body lines are padded to the widest one (or
 // minBoxInnerWidth), with boxHPad columns and boxVPad rows of padding inside.
-// terminationReasonLine labels why a run ended. A cancel isn't a failure, so it
-// gets a muted "Cancel reason" rather than the red "Failure reason".
+// terminationReasonLine labels why a run ended. A cancel or preemption isn't a
+// failure, so it gets a muted label rather than the red "Failure reason".
 func terminationReasonLine(p palette, status, reason string) string {
 	label := p.red.Render("Failure reason: ")
-	if status == "CANCELED" {
+	switch status {
+	case "CANCELED":
 		label = p.n8.Render("Cancel reason: ")
+	case string(resultStatePreempted):
+		label = p.n8.Render("Preemption reason: ")
 	}
 	return label + p.n12.Render(reason)
 }

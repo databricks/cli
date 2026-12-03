@@ -468,6 +468,7 @@ func (s *jobsScanStrategy) next(want int) ([]runGroup, error) {
 		if s.userFilter != "" && run.CreatorUserName != s.userFilter {
 			continue
 		}
+		markPreempted(s.ctx, s.w, run)
 		if g, ok := matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters); ok {
 			groups = append(groups, g)
 		}

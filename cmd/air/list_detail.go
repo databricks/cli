@@ -22,6 +22,7 @@ func runDetailText(ctx context.Context, w *databricks.WorkspaceClient, runID int
 		}
 		return "", fmt.Errorf("failed to fetch run: %w", err)
 	}
+	markPreempted(ctx, w, run)
 	run, data, err := taskView(run, taskKey)
 	if err != nil {
 		return "", err
