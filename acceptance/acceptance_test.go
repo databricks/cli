@@ -1011,9 +1011,15 @@ func runTest(t *testing.T,
 	args := []string{"bash", "-euo", "pipefail", EntryPointScript}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 
-	cfg, user, workspaceID := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
+	cfg, user, workspaceID, hosts := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
 	testdiff.PrepareReplacementsUser(t, &repls, user)
 	testdiff.PrepareReplacementsWorkspaceConfig(t, &repls, cfg)
+	// The test server's other hosts, e.g. [STORAGE_URL] and [STORAGE_HOST].
+	for _, name := range slices.Sorted(maps.Keys(hosts)) {
+		hostURL := hosts[name]
+		repls.Set(hostURL, "["+strings.ToUpper(name)+"_URL]")
+		repls.Set(strings.TrimPrefix(hostURL, "http://"), "["+strings.ToUpper(name)+"_HOST]")
+	}
 	repls.Set(workspaceID, "[WORKSPACE_ID]")
 
 	cmd.Env = auth.ProcessEnv(cfg)
