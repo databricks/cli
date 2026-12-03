@@ -147,8 +147,9 @@ func isTransientHTTPError(err error) bool {
 // a truncated body, and it recognizes a reset only by the Unix message
 // "connection reset by peer", so on Windows a single reset fails the fetch.
 // retry.IsTransientRead doesn't cover these: it matches only *url.Error, which
-// a truncated body isn't, and it leaves EOF and resets to the SDK's own retries.
-// Adding them there would also make bundle calls retry them.
+// a truncated body isn't, it doesn't match a plain EOF, and it leaves resets to
+// the SDK's own retries. Adding them there would also make bundle calls retry
+// them.
 // A misconfigured host usually fails differently: DNS, connection refused, a
 // certificate error or TLS alert, a non-transient status or a body that isn't
 // the metadata JSON. A middlebox that silently closes the TLS handshake also
