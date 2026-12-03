@@ -1,0 +1,23 @@
+
+>>> [CLI] account network-connectivity create-private-endpoint-rule ncc-1 --resource-id /subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa --group-id blob
+{
+  "account_id": "abc-123",
+  "connection_state": "PENDING",
+  "creation_time": 1600000000000,
+  "group_id": "blob",
+  "network_connectivity_config_id": "ncc-1",
+  "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa",
+  "rule_id": "rule-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/network-connectivity-configs/ncc-1/private-endpoint-rules",
+  "body": {
+    "group_id": "blob",
+    "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa"
+  }
+}

@@ -1,0 +1,32 @@
+
+>>> [CLI] account storage-credentials create metastore-1 --skip-validation --json {"credential_info": {"name": "cred", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc"}}}
+{
+  "credential_info": {
+    "aws_iam_role": {
+      "external_id": "abc-123",
+      "role_arn": "arn:aws:iam::123456789012:role/uc"
+    },
+    "created_at": 1600000000000,
+    "id": "cred-1",
+    "metastore_id": "metastore-1",
+    "name": "cred",
+    "owner": "admins"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials",
+  "body": {
+    "credential_info": {
+      "aws_iam_role": {
+        "role_arn": "arn:aws:iam::123456789012:role/uc"
+      },
+      "name": "cred"
+    },
+    "skip_validation": true
+  }
+}
