@@ -2331,3 +2331,12 @@ func TestResolveInstalledReleaseCountsPluginRecords(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "v0.5.0", rel.Ref)
 }
+
+// A recorded release that is not a full semver, such as "v1.2", still counts
+// for the downgrade check: its display form does not decide how it is parsed.
+func TestInstalledSkillsReleaseParsesShortRecordedRelease(t *testing.T) {
+	state := &InstallState{Release: "v1.2", Skills: map[string]string{"alpha": "1"}}
+	ref, allowFallback := installedSkillsRelease(state)
+	assert.Equal(t, "v1.2.0", ref)
+	assert.True(t, allowFallback)
+}

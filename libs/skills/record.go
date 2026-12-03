@@ -65,11 +65,35 @@ func (r *recordingSource) Catalog(ctx context.Context) (*Catalog, error) {
 	}
 	r.catalog = catalog
 	r.rec.Version = catalog.Version
+	r.rec.Origin = originOf(catalog, r.rec.Origin)
 	return catalog, nil
+}
+
+// originOf says which kind of source served catalog. The chain serves from the
+// cache or the bundled copy when the live release is not used, and labels the
+// catalog; any other label keeps the origin the source was recorded with.
+func originOf(catalog *Catalog, recorded Origin) Origin {
+	switch catalog.Label {
+	case cacheLabel:
+		return OriginCache
+	case BundledLabel:
+		return OriginBundled
+	}
+	return recorded
+}
+
+// served returns the catalog the wrapped source served for the bytes it read
+// last, so Served sees through the wrapper.
+func (r *recordingSource) served() *Catalog {
+	return Served(r.Source)
 }
 
 func (r *recordingSource) ReadFile(ctx context.Context, skill, file string) ([]byte, error) {
 	data, err := r.Source.ReadFile(ctx, skill, file)
+	// A read can fall back to the bundled copy, whatever catalog was served.
+	if served := Served(r.Source); served != nil {
+		r.rec.Origin = originOf(served, r.rec.Origin)
+	}
 	if err != nil {
 		return data, err
 	}
