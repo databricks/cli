@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil/hostenv"
+	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,8 +22,29 @@ const (
 	cmdRoot              = "../../cmd"
 )
 
+// ciProviderEnv lists the variables through which the classic SDK finds the CI provider that it
+// names in the User-Agent (useragent/cicd.go in databricks-sdk-go).
+var ciProviderEnv = []string{
+	"BITBUCKET_BUILD_NUMBER",
+	"CIRCLECI",
+	"CODEBUILD_BUILD_ARN",
+	"GITHUB_ACTIONS",
+	"GITLAB_CI",
+	"JENKINS_URL",
+	"PROJECT_ID",
+	"TF_BUILD",
+	"TFC_RUN_ID",
+	"TRAVIS",
+}
+
 func TestMain(m *testing.M) {
 	finish := hostenv.Isolate()
+	// The expected diffs of known differences hold User-Agents, which must be the same on a
+	// developer's machine and in CI.
+	for _, key := range ciProviderEnv {
+		os.Unsetenv(key)
+	}
+	useragent.ClearCache()
 	os.Exit(finish(m.Run()))
 }
 

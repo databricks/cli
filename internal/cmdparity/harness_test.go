@@ -203,6 +203,14 @@ func TestHarnessDetectsDifferences(t *testing.T) {
 
 			listed := []knownDifference{{Command: c.path, Case: tc.caseOf, Part: []string{tc.part}}}
 			assert.Empty(t, checkKnown(listed, c.path, tc.caseOf, diffs))
+
+			// An entry that expects the exact diff passes it, and fails another one.
+			listed[0].Expected = map[string]string{tc.part: diffs[tc.part]}
+			assert.Empty(t, checkKnown(listed, c.path, tc.caseOf, diffs))
+			listed[0].Expected[tc.part] = strings.Replace(diffs[tc.part], tc.want, "other", 1)
+			problems = checkKnown(listed, c.path, tc.caseOf, diffs)
+			require.Len(t, problems, 1)
+			assert.Contains(t, problems[0], "changed difference in "+tc.part)
 		})
 	}
 }

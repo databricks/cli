@@ -425,8 +425,8 @@ func traceparent(value string) string {
 // userAgentSegments returns the segments of a User-Agent without the ones that name an SDK and
 // its version, which are the only segments that may differ. The first segment stays first as
 // sent, because usage monitoring attributes a request by its product segment; the others are
-// sorted, since their order may differ. The cmd-exec-id segment is random per run, so only its
-// format is kept.
+// sorted, since their order may differ. maskSegment masks the values that the machine and the
+// run decide.
 func userAgentSegments(ua string) string {
 	fields := strings.Fields(ua)
 	if len(fields) == 0 {
@@ -437,13 +437,26 @@ func userAgentSegments(ua string) string {
 		if isSDKSegment(s) {
 			continue
 		}
-		if id, ok := strings.CutPrefix(s, "cmd-exec-id/"); ok && uuidFormat.MatchString(id) {
-			s = "cmd-exec-id/[uuid]"
-		}
-		rest = append(rest, s)
+		rest = append(rest, maskSegment(s))
 	}
 	slices.Sort(rest)
-	return strings.Join(append([]string{fields[0]}, rest...), " ")
+	return strings.Join(append([]string{maskSegment(fields[0])}, rest...), " ")
+}
+
+// maskSegment masks the value of a User-Agent segment that depends on the machine or the
+// build rather than on the command, which both runs share, so that a known difference's
+// expected diff is the same everywhere.
+func maskSegment(s string) string {
+	key, value, _ := strings.Cut(s, "/")
+	switch key {
+	case "cli", "go", "os":
+		return key + "/[" + key + "]"
+	case "cmd-exec-id":
+		if uuidFormat.MatchString(value) {
+			return key + "/[uuid]"
+		}
+	}
+	return s
 }
 
 const classicSDKSegment = "databricks-sdk-go/"

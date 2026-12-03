@@ -82,10 +82,15 @@ func (r *recorder) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	r.mu.Lock()
+	// Both runs of a case send to the same recorder, whose port differs on every test run.
+	host := req.Host
+	if host == r.server.Listener.Addr().String() {
+		host = "[recorder]"
+	}
 	r.requests = append(r.requests, recordedRequest{
 		method:           req.Method,
 		target:           req.RequestURI,
-		host:             req.Host,
+		host:             host,
 		header:           req.Header.Clone(),
 		contentLength:    req.ContentLength,
 		transferEncoding: req.TransferEncoding,

@@ -23,7 +23,7 @@ The requests compare by method, path and query as sent, every header and the bod
 
 ## Known differences
 
-Each entry of `internal/sdkgoparity/known_differences.json` that this suite checks has a `command`, such as `"cluster-policies get"`, and a `case` from the table above. `part` lists any of `request`, `stdout`, `stderr` and `exit_code`, and a part of a case has at most one entry, which describes every difference in it. `difference` says how they differ, `root_cause` names the file and behavior that cause it, `fix` says what fixes it, and `accepted` is whether the owner accepted it. Entries keyed by `method` belong to the SDK-level wire report in `internal/sdkgoparity`.
+Each entry of `internal/sdkgoparity/known_differences.json` that this suite checks has a `command`, such as `"cluster-policies get"`, and a `case` from the table above. `part` lists any of `request`, `stdout`, `stderr` and `exit_code`, and a part of a case has at most one entry, which describes every difference in it. `difference` says how they differ, `root_cause` names the file and behavior that cause it, `fix` says what fixes it, and `accepted` is whether the owner accepted it. `expected` maps each listed part to the exact diff that the suite prints for it, which the entry then requires, so another difference in the same part fails; an entry without it allows any difference in its parts. The suite prints the `expected` member to paste for an unlisted or changed difference. The rendered requests mask what the machine decides, such as the recorder's port and the versions in the User-Agent, so the diffs are the same everywhere. Entries keyed by `method` belong to the SDK-level wire report in `internal/sdkgoparity`.
 
 ## Commands that need a case tweak before they opt in
 

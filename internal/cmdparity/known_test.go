@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 )
 
 // knownDifference is one entry of the known-differences file, which the SDK-level wire report
@@ -24,6 +25,9 @@ type knownDifference struct {
 	RootCause string `json:"root_cause"`
 	Fix       string `json:"fix"`
 	Accepted  bool   `json:"accepted"`
+	// Expected holds, for each listed part, the exact diff that the suite prints for it. An
+	// entry that has one passes only that diff; one without passes any difference in the part.
+	Expected map[string]string `json:"expected,omitempty"`
 }
 
 // suiteEntry reports whether the entry is one that this suite checks: a command's, for one of
@@ -64,6 +68,11 @@ func loadKnown(path string) ([]knownDifference, error) {
 				errs = append(errs, fmt.Errorf("%s: entry %d (%s %s) has unknown part %q, want one of %q", path, i, e.Command, e.Case, p, parts))
 			}
 		}
+		for p := range e.Expected {
+			if !slices.Contains(e.Part, p) {
+				errs = append(errs, fmt.Errorf("%s: entry %d (%s %s) expects a diff of %s, which it doesn't list", path, i, e.Command, e.Case, p))
+			}
+		}
 		if e.Difference == "" || e.RootCause == "" || e.Fix == "" {
 			errs = append(errs, fmt.Errorf("%s: entry %d (%s %s) needs a difference, a root_cause and a fix", path, i, e.Command, e.Case))
 		}
@@ -82,15 +91,28 @@ func checkKnown(entries []knownDifference, command, caseName string, diffs map[s
 		}
 		for _, p := range e.Part {
 			listed[p] = true
-			if _, ok := diffs[p]; !ok {
+			diff, ok := diffs[p]
+			switch want, expected := e.Expected[p]; {
+			case !ok:
 				problems = append(problems, fmt.Sprintf("stale known difference: %s %s lists %s, which is now the same with both SDKs: remove it from the known-differences file", command, caseName, p))
+			case expected && diff != want:
+				problems = append(problems, fmt.Sprintf("changed difference in %s of %s %s; fix it, or update the entry's difference, root cause, fix and expected diff, %s:\n%s", p, command, caseName, expectedJSON(p, diff), diff))
 			}
 		}
 	}
 	for _, p := range slices.Sorted(maps.Keys(diffs)) {
 		if !listed[p] {
-			problems = append(problems, fmt.Sprintf("unlisted difference in %s of %s %s; fix it, or add an entry with its root cause and fix to the known-differences file:\n%s", p, command, caseName, diffs[p]))
+			problems = append(problems, fmt.Sprintf("unlisted difference in %s of %s %s; fix it, or add an entry with its root cause, its fix and the expected diff, %s, to the known-differences file:\n%s", p, command, caseName, expectedJSON(p, diffs[p]), diffs[p]))
 		}
 	}
 	return problems
+}
+
+// expectedJSON returns the "expected" member of an entry whose part has diff, ready to paste.
+func expectedJSON(part, diff string) string {
+	b, err := json.Marshal(map[string]map[string]string{"expected": {part: diff}})
+	if err != nil {
+		panic(err)
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(string(b), "{"), "}")
 }
