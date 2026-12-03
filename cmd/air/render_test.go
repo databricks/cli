@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -347,4 +348,24 @@ func TestTerminationReasonLine(t *testing.T) {
 	p := asciiPalette(t)
 	assert.Equal(t, "Failure reason: Task exited with code 1", terminationReasonLine(p, "FAILED", "Task exited with code 1"))
 	assert.Equal(t, "Cancel reason: Run canceled by user", terminationReasonLine(p, "CANCELED", "Run canceled by user"))
+}
+
+// With color off, none of the styled outputs may leak escape sequences. This
+// guards the Charm v2 switch, where styles emit escapes whatever the writer.
+func TestStyledOutputHasNoEscapesWithoutColor(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &buf, &buf, cmdio.TestOptions{NoColor: true}))
+
+	renderRunText(ctx, &buf, nil, nil, &getData{
+		RunID:           "1",
+		Status:          "SUCCESS",
+		DashboardURL:    "https://h.test/jobs/runs/1",
+		detailsResolved: true,
+	}, nil)
+	printSubmitResult(ctx, &buf, "1", "https://h.test/jobs/runs/1")
+	printLogsDivider(ctx, &buf)
+	printJobRunLink(ctx, &buf, "https://h.test/jobs/runs/1")
+
+	assert.NotContains(t, buf.String(), "\x1b")
+	assert.Contains(t, buf.String(), "View job run at: https://h.test/jobs/runs/1")
 }

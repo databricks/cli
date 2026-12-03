@@ -1,6 +1,8 @@
 package cmdio
 
 import (
+	"bytes"
+	"fmt"
 	"io"
 	"runtime"
 	"strings"
@@ -86,4 +88,36 @@ func TestTermenvEnvLookupIsCaseInsensitiveOnWindows(t *testing.T) {
 	} else {
 		assert.Empty(t, e.Getenv("TERM"))
 	}
+}
+
+// Without color, StyledWriter returns a writer that drops escape sequences so
+// styled text cannot leak into a pipe or a NO_COLOR terminal.
+func TestStyledWriterStripsEscapesWithoutColor(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := InContext(t.Context(), NewTestIOWith(nil, &buf, &buf, TestOptions{NoColor: true}))
+
+	w, r := StyledWriter(ctx, &buf)
+	assert.Equal(t, termenv.Ascii, r.ColorProfile())
+
+	fmt.Fprint(w, "\x1b[31mred\x1b[0m")
+	assert.Equal(t, "red", buf.String())
+
+	buf.Reset()
+	fmt.Fprint(w, "text")
+	assert.Equal(t, "text", buf.String())
+}
+
+// With color, StyledWriter returns w itself and a renderer whose styles carry
+// color, so nothing written is altered.
+func TestStyledWriterPassesThroughWithColor(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := InContext(t.Context(), NewTestIO(nil, &buf, &buf))
+
+	tty := FakeTTY(&buf)
+	w, r := StyledWriter(ctx, tty)
+	assert.Same(t, tty, w)
+	assert.NotEqual(t, termenv.Ascii, r.ColorProfile())
+
+	fmt.Fprint(w, "\x1b[31mred\x1b[0m")
+	assert.Equal(t, "\x1b[31mred\x1b[0m", buf.String())
 }

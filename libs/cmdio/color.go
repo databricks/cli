@@ -9,6 +9,7 @@ import (
 	"text/template"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
 
@@ -170,7 +171,9 @@ func (e termenvEnv) Getenv(key string) string {
 // supports color. The renderer's profile is the one withTerminalColor decided,
 // so styles and the color helpers agree; without color it is Ascii, so every
 // Style it mints emits no SGR escapes. Callers still write rendered strings to
-// w themselves; the renderer only carries the color profile.
+// w themselves; the renderer only carries the color profile. Code that writes
+// styled text straight to a stream, rather than through a Bubble Tea program,
+// must use StyledWriter so the writer and the renderer cannot disagree.
 func NewRenderer(ctx context.Context, w io.Writer) (*lipgloss.Renderer, bool) {
 	color := SupportsColor(ctx, w)
 	r := lipgloss.NewRenderer(w)
@@ -180,4 +183,35 @@ func NewRenderer(ctx context.Context, w io.Writer) (*lipgloss.Renderer, bool) {
 		r.SetColorProfile(termenv.Ascii)
 	}
 	return r, color
+}
+
+// StyledWriter returns a writer and renderer configured for w's color
+// decision. Write rendered output through the returned writer: with color it
+// is w itself; without color it removes ANSI control sequences, so styles
+// minted for w do not leak escapes into a stream that cannot show them.
+// NewRenderer alone stops guaranteeing that once styles carry color whatever
+// the profile, as they do after Charm v2 moves the profile from the renderer
+// to the output.
+func StyledWriter(ctx context.Context, w io.Writer) (io.Writer, *lipgloss.Renderer) {
+	r, color := NewRenderer(ctx, w)
+	if color {
+		return w, r
+	}
+	return &stripWriter{w: w}, r
+}
+
+// stripWriter forwards writes to w with ANSI control sequences removed. Each
+// Write is stripped on its own, so callers must write whole rendered strings;
+// a sequence split across writes would leak its fragments.
+type stripWriter struct {
+	w io.Writer
+}
+
+func (s *stripWriter) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(s.w, ansi.Strip(string(p))); err != nil {
+		return 0, err
+	}
+	// Report the caller's bytes as written, not the shorter stripped count,
+	// or fmt and bufio treat the difference as a short write.
+	return len(p), nil
 }

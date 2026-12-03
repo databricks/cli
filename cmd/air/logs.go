@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/muesli/termenv"
 	"github.com/spf13/cobra"
 )
 
@@ -272,8 +273,9 @@ func fetchLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer
 
 // printJobRunLink leaves the run link below the streamed output, including on failure.
 func printJobRunLink(ctx context.Context, out io.Writer, runURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	out, r := cmdio.StyledWriter(ctx, out)
+	p := newPalette(r)
+	colorOn := r.ColorProfile() != termenv.Ascii
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, runURL, runURL))
 }

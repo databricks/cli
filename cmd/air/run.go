@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/muesli/termenv"
 	"github.com/spf13/cobra"
 )
 
@@ -489,8 +490,9 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 // styled (blue, underlined) and clickable, matching the `air get` view, and
 // degrades to plain text on non-rich terminals.
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	out, r := cmdio.StyledWriter(ctx, out)
+	p := newPalette(r)
+	colorOn := r.ColorProfile() != termenv.Ascii
 
 	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
 	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
@@ -503,8 +505,8 @@ const logsDividerWidth = 60
 // --watch logs begin, separating them from the submit summary. The dim color is
 // dropped on non-rich terminals; the rule characters are always printed.
 func printLogsDivider(ctx context.Context, out io.Writer) {
-	renderer, _ := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	out, r := cmdio.StyledWriter(ctx, out)
+	p := newPalette(r)
 
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
