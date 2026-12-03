@@ -221,7 +221,7 @@ func TestNewResolver_NonTransientStatus_LogsWarn(t *testing.T) {
 	}
 }
 
-// hijack takes over the server side of the connection that carries r.
+// hijack takes over the server side of the connection behind w.
 func hijack(t *testing.T, w http.ResponseWriter) net.Conn {
 	conn, _, err := w.(http.Hijacker).Hijack()
 	assert.NoError(t, err)
@@ -282,6 +282,61 @@ func TestNewResolver_ConnectionDropped_LogsAtDebugAndCachesNegative(t *testing.T
 			_, err = r(ctx, server.URL)
 			require.NoError(t, err)
 			assert.Equal(t, first, hits.Load(), "a dropped connection must be negatively cached")
+		})
+	}
+}
+
+func TestNewResolver_ConnectionReset_LogsAtDebug(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn := hijack(t, w)
+		assert.NoError(t, conn.(*net.TCPConn).SetLinger(0))
+		conn.Close()
+	}))
+	t.Cleanup(server.Close)
+
+	// A plain client, because the SDK retries a reset on Unix until its
+	// deadline. The reset errno is the platform's own (WSAECONNRESET on Windows).
+	fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/.well-known/databricks-config", nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			t.Fatal("expected a reset")
+		}
+		assert.NotErrorIs(t, err, io.EOF)
+		return nil, err
+	}
+	r := hostmetadata.NewResolver(fetch)
+
+	ctx, buf := captureLog(t)
+	_, err := r(ctx, server.URL)
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
+	assert.NotContains(t, buf.String(), "Warn:")
+}
+
+func TestNewResolver_HTTP2ConnectionError_LogsAtDebug(t *testing.T) {
+	// net/http reports these only as text; retry.IsTransientRead matches them.
+	for _, msg := range []string{
+		"http2: client connection lost",
+		"stream error: stream ID 1; REFUSED_STREAM",
+	} {
+		t.Run(msg, func(t *testing.T) {
+			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+			fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+				return nil, &url.Error{Op: "Get", URL: host, Err: errors.New(msg)}
+			}
+			r := hostmetadata.NewResolver(fetch)
+
+			ctx, buf := captureLog(t)
+			_, err := r(ctx, "https://example.test")
+			require.NoError(t, err)
+			assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for https://example.test")
+			assert.NotContains(t, buf.String(), "Warn:")
 		})
 	}
 }
