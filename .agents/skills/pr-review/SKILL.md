@@ -225,13 +225,17 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - When the change adds several branches, guards or wrapped returns, or a
      new mechanism (batching, a lookup by index), break each one in turn in
      a scratch copy and rerun the package and the nearest acceptance
-     directory. If the Coverage comment lists a changed line as no test
-     ran, ask for a test there instead of a mutation. A mutation that stays
-     green has two causes: no test reaches the branch, or no output shows
-     its effect. For the first, name the input that reaches it. For the
-     second, name the input that tells the two versions apart (two batch
-     elements, an error on the second item), or the missing assertion. Skip
-     guards whose removal no user could see.
+     directory. If the Coverage comment's PR commit is the head under
+     review and it lists a changed line of CLI code that runs on Linux as
+     no test ran, ask for a test there instead of a mutation. The comment
+     measures only the unit tests and the CLI binary, on Linux, so it also
+     lists harness lines that only `TestAccept` reaches and lines only
+     another OS runs: break those as above. A mutation that stays green has
+     two causes: no test reaches the branch, or no output shows its effect.
+     For the first, name the input that reaches it. For the second, name the
+     input that tells the two versions apart (two batch elements, an error
+     on the second item), or the missing assertion. Skip guards whose
+     removal no user could see.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
