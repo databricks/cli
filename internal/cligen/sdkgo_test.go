@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
-	"github.com/databricks/cli/libs/climod"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,63 +78,63 @@ func TestFlagBindingsFollowTemplate(t *testing.T) {
 }
 
 func testPlanner() *modularPlanner {
-	str := func(goName string) *climod.Field {
-		return &climod.Field{Go: goName, Pointer: true, Type: climod.TypeString}
+	str := func(goName string) *sdkgo.Field {
+		return &sdkgo.Field{Go: goName, Pointer: true, Type: sdkgo.JSONTypeString}
 	}
 	doc := &climodDoc{
-		Schemas: map[string]*climod.Schema{
-			"widgets/v1.CreateWidgetRequest": {Fields: map[string]*climod.Field{
+		Schemas: map[string]*sdkgo.Schema{
+			"widgets/v1.CreateWidgetRequest": {Fields: map[string]*sdkgo.Field{
 				"id":    str("Id"),
 				"name":  str("Name"),
 				"owner": str("Owner"),
-				"size":  {Go: "Size", Pointer: true, Type: climod.TypeInteger},
+				"size":  {Go: "Size", Pointer: true, Type: sdkgo.JSONTypeInteger},
 				"kind": {
 					Go:   "Kind",
-					Type: climod.TypeString,
+					Type: sdkgo.JSONTypeString,
 					Enum: "widgets/v1.Kind",
 				},
 				"jar": {
 					Go:           "Lib.Jar",
 					OneofVariant: "CreateWidgetRequest_Lib_Jar",
-					Type:         climod.TypeString,
+					Type:         sdkgo.JSONTypeString,
 				},
 				"expire_time": {
 					Go:      "ExpireTime",
 					Pointer: true,
-					Type:    climod.TypeTimestamp,
+					Type:    sdkgo.JSONTypeTimestamp,
 				},
 				"parts": {
 					Go:    "Parts",
-					Type:  climod.TypeArray,
-					Items: climod.TypeObject,
+					Type:  sdkgo.JSONTypeArray,
+					Items: sdkgo.JSONTypeObject,
 					Ref:   "widgets/v1.Part",
 				},
 			}},
 			"widgets/v1.Part": {
-				Fields: map[string]*climod.Field{"label": str("Label")},
+				Fields: map[string]*sdkgo.Field{"label": str("Label")},
 			},
 			"widgets/v1.Widget": {
-				Fields: map[string]*climod.Field{
+				Fields: map[string]*sdkgo.Field{
 					"id":   str("Id"),
 					"name": str("Name"),
 				},
 			},
-			"widgets/v1.ListWidgetsRequest": {Fields: map[string]*climod.Field{}},
+			"widgets/v1.ListWidgetsRequest": {Fields: map[string]*sdkgo.Field{}},
 			"widgets/v1.ListWidgetsResponse": {
-				Fields: map[string]*climod.Field{
+				Fields: map[string]*sdkgo.Field{
 					"widgets": {
 						Go:    "Widgets",
-						Type:  climod.TypeArray,
-						Items: climod.TypeObject,
+						Type:  sdkgo.JSONTypeArray,
+						Items: sdkgo.JSONTypeObject,
 						Ref:   "widgets/v1.Widget",
 					},
 				},
 			},
 		},
-		Enums: map[string]*climod.Enum{
+		Enums: map[string]*sdkgo.Enum{
 			"widgets/v1.Kind": {
 				Go:     "Kind",
-				Values: []climod.EnumValue{{Wire: "SMALL", Go: "Kind_Small"}},
+				Values: []sdkgo.EnumValue{{Wire: "SMALL", Go: "Kind_Small"}},
 			},
 		},
 		Methods: map[string]*climodMethod{
@@ -294,13 +294,13 @@ func TestPlanUsesTheIterator(t *testing.T) {
 
 func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	p := testPlanner()
-	p.climod.Schemas["widgets/v1.CreateWidgetRequest"] = &climod.Schema{
-		Fields: map[string]*climod.Field{
-			"id": {Go: "Id", Pointer: true, Type: climod.TypeString},
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{
+			"id": {Go: "Id", Pointer: true, Type: sdkgo.JSONTypeString},
 			"widget": {
 				Go:      "Widget",
 				Pointer: true,
-				Type:    climod.TypeObject,
+				Type:    sdkgo.JSONTypeObject,
 				Ref:     "widgets/v1.Widget",
 			},
 		},
@@ -402,7 +402,7 @@ func TestPlanReasons(t *testing.T) {
 			name: "a flag of another type",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
-				fields["size"].Type = climod.TypeString
+				fields["size"].Type = sdkgo.JSONTypeString
 			},
 			classic: "request field size has type integer in the classic SDK " +
 				"and string in sdk-go",
@@ -411,10 +411,10 @@ func TestPlanReasons(t *testing.T) {
 			name: "a list without an iterator or a single list field",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.ListWidgetsResponse"].Fields
-				fields["next_page_token"] = &climod.Field{
+				fields["next_page_token"] = &sdkgo.Field{
 					Go:      "NextPageToken",
 					Pointer: true,
-					Type:    climod.TypeString,
+					Type:    sdkgo.JSONTypeString,
 				}
 				classicFields := p.classic["compute.ListWidgetsResponse"].Fields
 				classicFields["next_page_token"] = &clijson.SchemaFieldJSON{}

@@ -31,7 +31,7 @@
       "exit_code"
     ],
     "difference": "The classic path sends both members and prints the response. The modular path sends no request and fails with `Error: <Request>.Libraries: element 0: Library.Lib: multiple oneof members set`. Acceptance: acceptance/cmd/workspace/cluster-policies/create, out.oneof.<sdk>.txt, with a library that sets jar and whl.",
-    "root_cause": "JsonFlag.UnmarshalSDKGo (libs/flags/json_flag.go) passes the input to sdk-go's UnmarshalJSON, and sdk-go's decoding of Library (libraryFromWire in clusterpolicies/v2/wire.go) rejects a message that sets more than one member of a oneof. The classic SDK has a field for each member and sends every one that is set. In a group whose flags set a oneof member, a flag plus --json that sets another member reaches the same check, since UnmarshalSDKGo merges --json over the flags as the classic Unmarshal does.",
+    "root_cause": "sdkgo.UnmarshalJSONFlag (libs/sdkgo/json.go) passes the input to sdk-go's UnmarshalJSON, and sdk-go's decoding of Library (libraryFromWire in clusterpolicies/v2/wire.go) rejects a message that sets more than one member of a oneof. The classic SDK has a field for each member and sends every one that is set. In a group whose flags set a oneof member, a flag plus --json that sets another member reaches the same check, since UnmarshalJSONFlag merges --json over the flags as the classic Unmarshal does.",
     "fix": "Decide which behavior both paths have: the modular path clears the other members of a oneof that --json sets, which sends what the user meant but not what classic sends, or both paths reject the input with an error that names the two members.",
     "accepted": false
   },
@@ -111,7 +111,7 @@
       "exit_code"
     ],
     "difference": "The classic path sends both members and prints the response. The modular path sends no request and fails with `Error: <Request>.Libraries: element 0: Library.Lib: multiple oneof members set`. No acceptance case here; cluster-policies create shows the same root cause.",
-    "root_cause": "JsonFlag.UnmarshalSDKGo (libs/flags/json_flag.go) passes the input to sdk-go's UnmarshalJSON, and sdk-go's decoding of Library (libraryFromWire in clusterpolicies/v2/wire.go) rejects a message that sets more than one member of a oneof. The classic SDK has a field for each member and sends every one that is set. In a group whose flags set a oneof member, a flag plus --json that sets another member reaches the same check, since UnmarshalSDKGo merges --json over the flags as the classic Unmarshal does.",
+    "root_cause": "sdkgo.UnmarshalJSONFlag (libs/sdkgo/json.go) passes the input to sdk-go's UnmarshalJSON, and sdk-go's decoding of Library (libraryFromWire in clusterpolicies/v2/wire.go) rejects a message that sets more than one member of a oneof. The classic SDK has a field for each member and sends every one that is set. In a group whose flags set a oneof member, a flag plus --json that sets another member reaches the same check, since UnmarshalJSONFlag merges --json over the flags as the classic Unmarshal does.",
     "fix": "Decide which behavior both paths have: the modular path clears the other members of a oneof that --json sets, which sends what the user meant but not what classic sends, or both paths reject the input with an error that names the two members.",
     "accepted": false
   },

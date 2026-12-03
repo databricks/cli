@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/climod"
+	"github.com/databricks/cli/libs/sdkgo"
 )
 
 // coverageFile lists, for each generated command, whether it can call the modular Go
@@ -117,14 +117,14 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 			"// DO NOT EDIT.\n\n",
 	)
 	fmt.Fprintf(&sb, "package %s\n\n", s.TrimPrefix("account").SnakeName)
-	sb.WriteString("import \"github.com/databricks/cli/libs/climod\"\n\n")
-	sb.WriteString("// climodMapping holds the messages of the modular Go SDK that the\n")
-	sb.WriteString("// --json flags of this group's commands decode, and the enums of their\n")
-	sb.WriteString("// fields.\n")
-	sb.WriteString("var climodMapping = climod.Mapping{\n")
-	sb.WriteString("Schemas: map[string]*climod.Schema{\n")
+	sb.WriteString("import \"github.com/databricks/cli/libs/sdkgo\"\n\n")
+	sb.WriteString("// climodMapping holds the messages of the modular Go SDK that\n")
+	sb.WriteString("// the --json flags of this group's commands decode, and the\n")
+	sb.WriteString("// enums of their fields.\n")
+	sb.WriteString("var climodMapping = sdkgo.Mapping{\n")
+	sb.WriteString("Schemas: map[string]*sdkgo.Schema{\n")
 	for _, key := range slices.Sorted(maps.Keys(schemas)) {
-		fmt.Fprintf(&sb, "%q: {Fields: map[string]*climod.Field{\n", key)
+		fmt.Fprintf(&sb, "%q: {Fields: map[string]*sdkgo.Field{\n", key)
 		fields := doc.Schemas[key].Fields
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
 			fmt.Fprintf(&sb, "%q: {%s},\n", name, fieldLiteral(fields[name]))
@@ -133,10 +133,10 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	}
 	sb.WriteString("},\n")
 	if len(enums) > 0 {
-		sb.WriteString("Enums: map[string]*climod.Enum{\n")
+		sb.WriteString("Enums: map[string]*sdkgo.Enum{\n")
 		for _, key := range slices.Sorted(maps.Keys(enums)) {
 			e := doc.Enums[key]
-			fmt.Fprintf(&sb, "%q: {Go: %q, Values: []climod.EnumValue{\n", key, e.Go)
+			fmt.Fprintf(&sb, "%q: {Go: %q, Values: []sdkgo.EnumValue{\n", key, e.Go)
 			for _, v := range e.Values {
 				fmt.Fprintf(&sb, "{Wire: %q, Go: %q},\n", v.Wire, v.Go)
 			}
@@ -148,9 +148,9 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	return formatSource([]byte(sb.String()))
 }
 
-// fieldLiteral returns the keyed elements of a climod.Field literal that has f's
+// fieldLiteral returns the keyed elements of a sdkgo.Field literal that has f's
 // non-zero fields.
-func fieldLiteral(f *climod.Field) string {
+func fieldLiteral(f *sdkgo.Field) string {
 	parts := []string{fmt.Sprintf("Go: %q", f.Go)}
 	if f.Pointer {
 		parts = append(parts, "Pointer: true")

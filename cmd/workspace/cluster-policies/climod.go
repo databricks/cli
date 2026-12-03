@@ -3,14 +3,14 @@
 
 package cluster_policies
 
-import "github.com/databricks/cli/libs/climod"
+import "github.com/databricks/cli/libs/sdkgo"
 
-// climodMapping holds the messages of the modular Go SDK that the
-// --json flags of this group's commands decode, and the enums of their
-// fields.
-var climodMapping = climod.Mapping{
-	Schemas: map[string]*climod.Schema{
-		"clusterpolicies/v2.CreatePolicyRequest": {Fields: map[string]*climod.Field{
+// climodMapping holds the messages of the modular Go SDK that
+// the --json flags of this group's commands decode, and the
+// enums of their fields.
+var climodMapping = sdkgo.Mapping{
+	Schemas: map[string]*sdkgo.Schema{
+		"clusterpolicies/v2.CreatePolicyRequest": {Fields: map[string]*sdkgo.Field{
 			"definition":                         {Go: "Definition", Pointer: true, Type: "string"},
 			"description":                        {Go: "Description", Pointer: true, Type: "string"},
 			"libraries":                          {Go: "Libraries", Type: "array", Items: "object", Ref: "clusterpolicies/v2.Library"},
@@ -19,10 +19,10 @@ var climodMapping = climod.Mapping{
 			"policy_family_definition_overrides": {Go: "PolicyFamilyDefinitionOverrides", Pointer: true, Type: "string"},
 			"policy_family_id":                   {Go: "PolicyFamilyId", Pointer: true, Type: "string"},
 		}},
-		"clusterpolicies/v2.DeletePolicyRequest": {Fields: map[string]*climod.Field{
+		"clusterpolicies/v2.DeletePolicyRequest": {Fields: map[string]*sdkgo.Field{
 			"policy_id": {Go: "PolicyId", Pointer: true, Type: "string"},
 		}},
-		"clusterpolicies/v2.EditPolicyRequest": {Fields: map[string]*climod.Field{
+		"clusterpolicies/v2.EditPolicyRequest": {Fields: map[string]*sdkgo.Field{
 			"definition":                         {Go: "Definition", Pointer: true, Type: "string"},
 			"description":                        {Go: "Description", Pointer: true, Type: "string"},
 			"libraries":                          {Go: "Libraries", Type: "array", Items: "object", Ref: "clusterpolicies/v2.Library"},
@@ -32,7 +32,7 @@ var climodMapping = climod.Mapping{
 			"policy_family_id":                   {Go: "PolicyFamilyId", Pointer: true, Type: "string"},
 			"policy_id":                          {Go: "PolicyId", Pointer: true, Type: "string"},
 		}},
-		"clusterpolicies/v2.Library": {Fields: map[string]*climod.Field{
+		"clusterpolicies/v2.Library": {Fields: map[string]*sdkgo.Field{
 			"cran":         {Go: "Lib.Cran", OneofVariant: "Library_Lib_Cran", Type: "object", Ref: "clusterpolicies/v2.RCranLibrary"},
 			"egg":          {Go: "Lib.Egg", OneofVariant: "Library_Lib_Egg", Type: "string"},
 			"jar":          {Go: "Lib.Jar", OneofVariant: "Library_Lib_Jar", Type: "string"},
@@ -41,16 +41,16 @@ var climodMapping = climod.Mapping{
 			"requirements": {Go: "Lib.Requirements", OneofVariant: "Library_Lib_Requirements", Type: "string"},
 			"whl":          {Go: "Lib.Whl", OneofVariant: "Library_Lib_Whl", Type: "string"},
 		}},
-		"clusterpolicies/v2.MavenLibrary": {Fields: map[string]*climod.Field{
+		"clusterpolicies/v2.MavenLibrary": {Fields: map[string]*sdkgo.Field{
 			"coordinates": {Go: "Coordinates", Pointer: true, Type: "string"},
 			"exclusions":  {Go: "Exclusions", Type: "array", Items: "string"},
 			"repo":        {Go: "Repo", Pointer: true, Type: "string"},
 		}},
-		"clusterpolicies/v2.PythonPyPiLibrary": {Fields: map[string]*climod.Field{
+		"clusterpolicies/v2.PythonPyPiLibrary": {Fields: map[string]*sdkgo.Field{
 			"package": {Go: "Package", Pointer: true, Type: "string"},
 			"repo":    {Go: "Repo", Pointer: true, Type: "string"},
 		}},
-		"clusterpolicies/v2.RCranLibrary": {Fields: map[string]*climod.Field{
+		"clusterpolicies/v2.RCranLibrary": {Fields: map[string]*sdkgo.Field{
 			"package": {Go: "Package", Pointer: true, Type: "string"},
 			"repo":    {Go: "Repo", Pointer: true, Type: "string"},
 		}},

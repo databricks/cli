@@ -580,7 +580,7 @@ func new{{.PascalName}}() *cobra.Command {
 			{{- end}}
 			{{ if $canUseJson }}
 			if cmd.Flags().Changed("json") {
-				diags := {{$method.CamelName}}Json.UnmarshalSDKGo({{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+				diags := sdkgo.UnmarshalJSONFlag(&{{$method.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
 				if diags.HasError() {
 					return diags.Error()
 				}

@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/internal/clijson"
-	"github.com/databricks/cli/libs/climod"
+	"github.com/databricks/cli/libs/sdkgo"
 )
 
 // This file joins each cli_v1 method to the method of the modular Go SDK
@@ -34,7 +34,7 @@ const sdkGoImportPrefix = "github.com/databricks/sdk-go/"
 // for it are here; their JSON tags follow deco/genkit/rendering/climod/types.go in
 // Universe.
 type climodDoc struct {
-	climod.Mapping
+	sdkgo.Mapping
 
 	Methods map[string]*climodMethod `json:"methods"`
 }
@@ -301,7 +301,7 @@ func (p *modularPlanner) plan(
 
 	// target returns the message that holds request field f, its climod field and the
 	// message's package.
-	target := func(f *FieldJSON) (string, *climod.Field, string, classicOnly) {
+	target := func(f *FieldJSON) (string, *sdkgo.Field, string, classicOnly) {
 		if m.RequestBodyField != nil && !f.IsPath && !f.IsQuery {
 			mf := p.field(bodySchema, f.Name)
 			if mf == nil {
@@ -460,7 +460,7 @@ func (m *MethodJSON) canUseJSON() bool {
 	return m.CanUseJson && m.Request != nil && m.KebabName() != "http-request"
 }
 
-func (p *modularPlanner) field(schema, name string) *climod.Field {
+func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 	s := p.climod.Schemas[schema]
 	if s == nil {
 		return nil
@@ -469,13 +469,14 @@ func (p *modularPlanner) field(schema, name string) *climod.Field {
 }
 
 // listField returns the only field of a response, when it is a list of messages.
-func (p *modularPlanner) listField(response string) *climod.Field {
+func (p *modularPlanner) listField(response string) *sdkgo.Field {
 	s := p.climod.Schemas[response]
 	if s == nil || len(s.Fields) != 1 {
 		return nil
 	}
 	for _, f := range s.Fields {
-		if f.Type == climod.TypeArray && f.Items == climod.TypeObject && f.Ref != "" {
+		isMessageList := f.Type == sdkgo.JSONTypeArray && f.Items == sdkgo.JSONTypeObject
+		if isMessageList && f.Ref != "" {
 			return f
 		}
 	}
@@ -520,7 +521,7 @@ func (p *modularPlanner) walk(
 			continue
 		}
 		switch {
-		case mf.Type == climod.TypeObject:
+		case mf.Type == sdkgo.JSONTypeObject:
 			nested := p.classic[cf.Ref]
 			if cf.Ref == "" || nested == nil || nested.Enum != nil {
 				continue
@@ -529,8 +530,8 @@ func (p *modularPlanner) walk(
 			if reason != "" {
 				return reason
 			}
-		case (mf.Type == climod.TypeArray || mf.Type == climod.TypeMap) &&
-			mf.Items == climod.TypeObject:
+		case (mf.Type == sdkgo.JSONTypeArray || mf.Type == sdkgo.JSONTypeMap) &&
+			mf.Items == sdkgo.JSONTypeObject:
 			// cli.json names no schema for the items of a list or a map, so they are
 			// paired by the name of sdk-go's type in the classic package.
 			typeName := mf.Ref[strings.LastIndex(mf.Ref, ".")+1:]
@@ -566,7 +567,7 @@ func schemaPackageName(key string) string {
 
 // goType returns the Go type of a scalar climod field, or why it has none.
 func (p *modularPlanner) goType(
-	f *climod.Field,
+	f *sdkgo.Field,
 	imports *serviceImports,
 ) (string, string) {
 	if f.Enum != "" {
@@ -577,16 +578,16 @@ func (p *modularPlanner) goType(
 		return imports.alias(schemaPackage(f.Enum)) + "." + e.Go, ""
 	}
 	switch f.Type {
-	case climod.TypeString:
+	case sdkgo.JSONTypeString:
 		return "string", ""
-	case climod.TypeBoolean:
+	case sdkgo.JSONTypeBoolean:
 		return "bool", ""
-	case climod.TypeInteger:
+	case sdkgo.JSONTypeInteger:
 		if f.Int64 {
 			return "int64", ""
 		}
 		return "int", ""
-	case climod.TypeNumber:
+	case sdkgo.JSONTypeNumber:
 		if f.Float32 {
 			return "float32", ""
 		}
@@ -600,7 +601,7 @@ func (p *modularPlanner) goType(
 // the value of climod field mf, and the condition under which the classic SDK sends
 // the value: the classic flags write fields whose JSON tags have omitempty.
 func (p *modularPlanner) convert(
-	f *FieldJSON, mf *climod.Field, expr string, imports *serviceImports,
+	f *FieldJSON, mf *sdkgo.Field, expr string, imports *serviceImports,
 ) (string, string, classicOnly) {
 	e := f.Entity
 	mismatch := typeMismatch(f.Name, classicKind(e), string(mf.Type))
@@ -610,7 +611,7 @@ func (p *modularPlanner) convert(
 	}
 	switch {
 	case e.IsString || len(e.Enum) > 0:
-		if mf.Enum == "" && mf.Type != climod.TypeString {
+		if mf.Enum == "" && mf.Type != sdkgo.JSONTypeString {
 			return "", "", mismatch
 		}
 		if goType != "string" || len(e.Enum) > 0 {
@@ -623,7 +624,7 @@ func (p *modularPlanner) convert(
 		}
 		return expr, expr, ""
 	case e.IsInt64 || e.IsInt:
-		if mf.Type != climod.TypeInteger {
+		if mf.Type != sdkgo.JSONTypeInteger {
 			return "", "", mismatch
 		}
 		if (goType == "int64") != e.IsInt64 {
@@ -631,7 +632,7 @@ func (p *modularPlanner) convert(
 		}
 		return expr, expr + " != 0", ""
 	case e.IsFloat64:
-		if mf.Type != climod.TypeNumber {
+		if mf.Type != sdkgo.JSONTypeNumber {
 			return "", "", mismatch
 		}
 		if goType != "float64" {
@@ -667,15 +668,15 @@ func classicKind(e *EntityJSON) string {
 // timestamp, duration or field mask of climod field mf, with the classic error.
 func parseWellKnown(
 	f *FieldJSON,
-	mf *climod.Field,
+	mf *sdkgo.Field,
 	holder, expr string,
 ) (string, classicOnly) {
-	want := climod.TypeTimestamp
+	want := sdkgo.JSONTypeTimestamp
 	switch {
 	case f.Entity.IsDuration:
-		want = climod.TypeDuration
+		want = sdkgo.JSONTypeDuration
 	case f.Entity.IsFieldMask:
-		want = climod.TypeFieldMask
+		want = sdkgo.JSONTypeFieldMask
 	}
 	if mf.Type != want {
 		return "", typeMismatch(f.Name, string(want), string(mf.Type))
@@ -704,7 +705,7 @@ func parseWellKnown(
 // the package pkg, to value.
 func assign(
 	holder string,
-	mf *climod.Field,
+	mf *sdkgo.Field,
 	pkg, value string,
 	imports *serviceImports,
 ) string {
@@ -728,21 +729,21 @@ func assign(
 
 // zeroValue returns the zero value of a scalar climod field as an expression of its
 // Go type, or "" for any other field.
-func zeroValue(f *climod.Field) string {
+func zeroValue(f *sdkgo.Field) string {
 	if f.Enum != "" {
 		return ""
 	}
 	switch f.Type {
-	case climod.TypeString:
+	case sdkgo.JSONTypeString:
 		return `""`
-	case climod.TypeBoolean:
+	case sdkgo.JSONTypeBoolean:
 		return "false"
-	case climod.TypeInteger:
+	case sdkgo.JSONTypeInteger:
 		if f.Int64 {
 			return "int64(0)"
 		}
 		return "0"
-	case climod.TypeNumber:
+	case sdkgo.JSONTypeNumber:
 		if f.Float32 {
 			return "float32(0)"
 		}

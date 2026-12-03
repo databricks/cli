@@ -160,7 +160,7 @@ func newCreate() *cobra.Command {
 			}
 
 			if cmd.Flags().Changed("json") {
-				diags := createJson.UnmarshalSDKGo(&createModularReq, &climodMapping, "clusterpolicies/v2.CreatePolicyRequest")
+				diags := sdkgo.UnmarshalJSONFlag(&createJson, &createModularReq, &climodMapping, "clusterpolicies/v2.CreatePolicyRequest")
 				if diags.HasError() {
 					return diags.Error()
 				}
@@ -281,7 +281,7 @@ func newDelete() *cobra.Command {
 			}
 
 			if cmd.Flags().Changed("json") {
-				diags := deleteJson.UnmarshalSDKGo(&deleteModularReq, &climodMapping, "clusterpolicies/v2.DeletePolicyRequest")
+				diags := sdkgo.UnmarshalJSONFlag(&deleteJson, &deleteModularReq, &climodMapping, "clusterpolicies/v2.DeletePolicyRequest")
 				if diags.HasError() {
 					return diags.Error()
 				}
@@ -468,7 +468,7 @@ func newEdit() *cobra.Command {
 			}
 
 			if cmd.Flags().Changed("json") {
-				diags := editJson.UnmarshalSDKGo(&editModularReq, &climodMapping, "clusterpolicies/v2.EditPolicyRequest")
+				diags := sdkgo.UnmarshalJSONFlag(&editJson, &editModularReq, &climodMapping, "clusterpolicies/v2.EditPolicyRequest")
 				if diags.HasError() {
 					return diags.Error()
 				}
