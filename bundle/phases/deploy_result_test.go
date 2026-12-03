@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,22 +13,14 @@ import (
 	"github.com/databricks/cli/bundle/env"
 	libsenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	coreapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-type hiddenStatusCause struct {
-	error
-	cause error
-}
-
-// HTTPStatusCause keeps the status cause out of standard error unwrapping.
-func (e hiddenStatusCause) HTTPStatusCause() error {
-	return e.cause
-}
 
 func TestErrorClass(t *testing.T) {
 	cases := []struct {
@@ -61,12 +54,14 @@ func TestErrorClass(t *testing.T) {
 			want: errorClassService,
 		},
 		{
-			name: "hidden migration plan status",
-			err: hiddenStatusCause{
-				error: errors.New("planning failed"),
-				cause: &apierr.APIError{StatusCode: 503},
-			},
+			name: "OAuth token sentinel for a server error",
+			err:  fmt.Errorf("refreshing token: %w", apierr.ErrTemporarilyUnavailable),
 			want: errorClassService,
+		},
+		{
+			name: "OAuth token sentinel for not implemented",
+			err:  fmt.Errorf("refreshing token: %w", apierr.ErrNotImplemented),
+			want: errorClassUser,
 		},
 		{
 			name: "OAuth server error",
@@ -167,6 +162,53 @@ func TestWriteDeployResultOnExitClassifiesAllLoggedErrors(t *testing.T) {
 			},
 			want: errorClassService,
 		},
+		{
+			name: "follow-on error after a service error",
+			causes: []error{
+				&apierr.APIError{StatusCode: 503},
+				logdiag.FollowOnError{Err: errors.New("planning failed")},
+			},
+			want: errorClassService,
+		},
+		{
+			name: "follow-on error after a user error",
+			causes: []error{
+				&apierr.APIError{StatusCode: 400},
+				logdiag.FollowOnError{Err: errors.New("planning failed")},
+			},
+			want: errorClassUser,
+		},
+		{
+			name: "only follow-on errors",
+			causes: []error{
+				logdiag.FollowOnError{Err: errors.New("planning failed")},
+			},
+			want: errorClassUser,
+		},
+		{
+			name: "causes carried by a migration plan check",
+			causes: []error{
+				fmt.Errorf("the migrated state failed its plan check: %w", logdiag.CausesError{
+					Err: errors.New("planning failed"),
+					Causes: []error{
+						&apierr.APIError{StatusCode: 503},
+						logdiag.FollowOnError{Err: errors.New("cannot plan resources.jobs.bar: dependency failed")},
+						&url.Error{Op: "Get", URL: "https://host.test", Err: errors.New("request timed out after 1m30s of inactivity")},
+					},
+				}),
+			},
+			want: errorClassService,
+		},
+		{
+			name: "carried user error",
+			causes: []error{
+				logdiag.CausesError{
+					Err:    errors.New("planning failed"),
+					Causes: []error{&apierr.APIError{StatusCode: 503}, &apierr.APIError{StatusCode: 400}},
+				},
+			},
+			want: errorClassUser,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -212,4 +254,32 @@ func TestWriteDeployResultOnExitClassifiesReturnedErrorWithoutLoggedDiagnostic(t
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"error_class": "SERVICE"}`, string(data))
+}
+
+func TestErrorClassOAuthTokenServerErrorFromCredentialProvider(t *testing.T) {
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oidc/.well-known/oauth-authorization-server":
+			fmt.Fprintf(w, `{"authorization_endpoint": %q, "token_endpoint": %q}`,
+				server.URL+"/oidc/v1/authorize", server.URL+"/oidc/v1/token")
+		case "/oidc/v1/token":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:         server.URL,
+		ClientID:     "client",
+		ClientSecret: "secret",
+		AuthType:     "oauth-m2m",
+	})
+	require.NoError(t, err)
+
+	_, err = w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+	require.Error(t, err)
+	assert.Equal(t, errorClassService, errorClass(err))
 }

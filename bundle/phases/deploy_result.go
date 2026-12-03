@@ -48,16 +48,9 @@ func WriteDeployResultOnExit(ctx context.Context, retErr *error) {
 	var result deployResult
 	switch {
 	case logdiag.HasError(ctx):
-		// USER wins so parallel service failures cannot mask an actionable error.
-		result.ErrorClass = errorClass(logdiag.GetFirstErrorCause(ctx))
-		for _, cause := range logdiag.GetErrorCauses(ctx) {
-			if errorClass(cause) == errorClassUser {
-				result.ErrorClass = errorClassUser
-				break
-			}
-		}
+		result.ErrorClass = deployErrorClass(logdiag.GetErrorCauses(ctx))
 	case *retErr != nil:
-		result.ErrorClass = errorClass(*retErr)
+		result.ErrorClass = deployErrorClass([]error{*retErr})
 	}
 	writeDeployResult(ctx, path, result)
 }
@@ -71,6 +64,39 @@ func writeDeployResult(ctx context.Context, path string, result deployResult) {
 		log.Warnf(ctx, "Failed to write the deploy result to %s", filepath.ToSlash(path))
 		log.Debugf(ctx, "Deploy result write error: %s", err)
 	}
+}
+
+// deployErrorClass classifies a failed deploy from its error causes. A follow-on error repeats a
+// failure that is reported separately, so it is skipped. USER wins among the rest, so a service
+// failure cannot mask an error the customer must fix. With no cause left, USER is the default.
+func deployErrorClass(causes []error) string {
+	found := false
+	for _, cause := range expandCauses(causes) {
+		if _, ok := errors.AsType[logdiag.FollowOnError](cause); ok {
+			continue
+		}
+		found = true
+		if errorClass(cause) == errorClassUser {
+			return errorClassUser
+		}
+	}
+	if !found {
+		return errorClassUser
+	}
+	return errorClassService
+}
+
+// expandCauses replaces each CausesError with the causes it carries.
+func expandCauses(causes []error) []error {
+	var expanded []error
+	for _, cause := range causes {
+		if multi, ok := errors.AsType[logdiag.CausesError](cause); ok {
+			expanded = append(expanded, expandCauses(multi.Causes)...)
+			continue
+		}
+		expanded = append(expanded, cause)
+	}
+	return expanded
 }
 
 // errorClass reports SERVICE for API 5xx, 429 or 408 errors, SDK inactivity timeouts, and HTTP/2
@@ -90,7 +116,7 @@ func errorClass(err error) string {
 	return errorClassUser
 }
 
-// apiStatus returns the HTTP status of an API or OAuth error, including a status hidden from diagnostics.
+// apiStatus returns the HTTP status of an API or OAuth error.
 func apiStatus(err error) (int, bool) {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return apiErr.StatusCode, true
@@ -101,11 +127,12 @@ func apiStatus(err error) (int, bool) {
 	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok {
 		return httpErr.HTTPStatusCode(), true
 	}
-	if causeErr, ok := errors.AsType[interface {
-		error
-		HTTPStatusCause() error
-	}](err); ok {
-		return apiStatus(causeErr.HTTPStatusCause())
+	// The SDK reports some OAuth token failures as these sentinels instead of an HTTP error.
+	serviceStatuses := []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
+	for _, status := range serviceStatuses {
+		if sentinel, ok := apierr.ByStatusCode(status); ok && errors.Is(err, sentinel) {
+			return status, true
+		}
 	}
 	return 0, false
 }

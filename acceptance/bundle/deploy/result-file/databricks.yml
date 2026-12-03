@@ -14,6 +14,11 @@ targets:
   default:
     default: true
   outage: {}
+  dependent:
+    resources:
+      jobs:
+        bar:
+          name: bar-${resources.jobs.foo.id}
   broken:
     resources:
       jobs:

@@ -206,22 +206,10 @@ func checkPlanOnTempState(ctx context.Context, b *bundle.Bundle, tempStatePath s
 	}
 
 	plan, err := planBundle.CalculatePlan(planCtx, b.WorkspaceClient(ctx), cfg)
-	if err != nil {
-		if cause := logdiag.GetFirstErrorCause(planCtx); cause != nil {
-			return nil, errorWithCause{error: err, cause: cause}
-		}
+	if err != nil && logdiag.HasError(planCtx) {
+		return nil, logdiag.CausesError{Err: err, Causes: logdiag.GetErrorCauses(planCtx)}
 	}
 	return plan, err
-}
-
-type errorWithCause struct {
-	error
-	cause error
-}
-
-// HTTPStatusCause lets result classification retain an API status without exposing it in diagnostics.
-func (e errorWithCause) HTTPStatusCause() error {
-	return e.cause
 }
 
 // recreatedResources returns the sorted keys of resources the plan would recreate

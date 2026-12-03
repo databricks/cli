@@ -26,6 +26,42 @@ Files: 1 uploaded, 0 deleted
 >>> jq -c . result.json
 {"error_class":"SERVICE"}
 
+=== A redeploy that fails reading the job because the service does is SERVICE
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/result-file/default/files...
+Error: cannot plan resources.jobs.foo: reading id="[FOO_ID]": Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[FOO_ID]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Error: planning failed
+
+Files: 0 uploaded, 0 deleted
+
+>>> jq -c . result.json
+{"error_class":"SERVICE"}
+
+=== A job skipped because its dependency failed is SERVICE
+
+>>> musterr [CLI] bundle deploy -t dependent
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/result-file/dependent/files...
+Error: cannot create resources.jobs.foo: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Error: cannot create resources.jobs.bar: dependency failed: resources.jobs.foo
+
+Files: 1 uploaded, 0 deleted
+
+>>> jq -c . result.json
+{"error_class":"SERVICE"}
+
 === A deploy that fails because of the bundle is USER
 
 >>> musterr [CLI] bundle deploy -t broken
@@ -68,7 +104,16 @@ Warn: Failed to write the deploy result to missing/result.json
 >>> musterr [CLI] bundle deploy -t volume
 Error: cannot read volume main.default.missing: Fault injected by test.
   at workspace.artifact_path
-  in databricks.yml:24:22
+  in databricks.yml:29:22
+
+
+>>> jq -c . result.json
+{"error_class":"SERVICE"}
+
+=== A deploy that fails creating the artifact directory because the service does is SERVICE
+
+>>> musterr [CLI] bundle deploy
+Error: unable to create directory for /Workspace/Users/[USERNAME]/.bundle/result-file/default/artifacts: Fault injected by test.
 
 
 >>> jq -c . result.json
