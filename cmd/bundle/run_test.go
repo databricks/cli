@@ -14,9 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Two jobs with the same name, or both without a name, get the same prompt title.
+// Two jobs with the same name get the same prompt title. Unnamed jobs collide
+// too: initialization names every one of them "Untitled".
 func TestPromptRunArgumentSameNameJobs(t *testing.T) {
-	for _, name := range []string{"same", ""} {
+	for _, name := range []string{"same", "Untitled"} {
 		t.Run("name="+name, func(t *testing.T) {
 			b := &bundle.Bundle{Config: config.Root{
 				Resources: config.Resources{Jobs: map[string]*resources.Job{
@@ -36,9 +37,8 @@ func TestPromptRunArgumentSameNameJobs(t *testing.T) {
 			assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 
 			// BUG: only one of job_a and job_b is listed, so the other can't be selected.
-			// The prompt should list both. TrimSpace: the screen drops the trailing
-			// space of an unnamed job's title.
-			assert.Equal(t, 1, strings.Count(screen, strings.TrimSpace("Job: "+name)), screen)
+			// The prompt should list both.
+			assert.Equal(t, 1, strings.Count(screen, "Job: "+name), screen)
 		})
 	}
 }
