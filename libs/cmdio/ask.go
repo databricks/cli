@@ -102,11 +102,10 @@ func AskCancelable(ctx context.Context, question, defaultVal string) (string, er
 // error without reading.
 //
 // It also returns how long after the question was printed the answer was
-// read, for typed-ahead input the flush cannot reach, such as keys still on
-// their way from a remote terminal. The time starts when the question's write
-// returns, not when the call starts, so a slow write does not count: a line
-// that was typed before the question was printed is read at once, however
-// long the write took.
+// read, for input that is not discarded, such as that of a stdin that is not
+// a terminal. The time starts when the question's write returns, not when the
+// call starts, so a slow write does not count: a line that was typed before
+// the question was printed is read at once, however long the write took.
 func AskCancelableAfterQuestion(ctx context.Context, question, defaultVal string) (string, time.Duration, error) {
 	return askCancelable(ctx, question, defaultVal, true)
 }
