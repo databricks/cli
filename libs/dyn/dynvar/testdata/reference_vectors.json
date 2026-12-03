@@ -221,11 +221,21 @@
     },
     {
       "id": "leading-digit-ascii",
+      "comment": "Only segments after the first may start with a digit",
       "input": "${0helloworld.world-world}",
-      "match": true,
-      "references": ["0helloworld.world-world"],
-      "pure": true,
-      "path": "0helloworld.world-world"
+      "match": false
+    },
+    {
+      "id": "leading-digit-first-segment-in-text",
+      "comment": "Literal text that is not a bundle reference stays a literal",
+      "input": "x ${2fa.token} ${1h} y",
+      "match": false
+    },
+    {
+      "id": "leading-digit-shell-default",
+      "comment": "Shell default-value expansion stays a literal",
+      "input": "echo \"${1-default}\"",
+      "match": false
     },
     {
       "id": "leading-digit-second-segment",
@@ -238,10 +248,7 @@
     {
       "id": "leading-digit-unicode",
       "input": "${0café.bar}",
-      "match": true,
-      "references": ["0café.bar"],
-      "pure": true,
-      "path": "0café.bar"
+      "match": false
     },
     {
       "id": "leading-digit-cjk",
@@ -380,6 +387,12 @@
       "references": ["a.²b"],
       "pure": true,
       "path": "a.²b"
+    },
+    {
+      "id": "non-decimal-number-leads-first-segment",
+      "comment": "The first segment must start with a letter, and superscript two is not one",
+      "input": "${²b.c}",
+      "match": false
     },
     {
       "id": "non-decimal-number-after-letter",

@@ -12,3 +12,12 @@ resources:
           group_name: users
     ref:
       name: "id=${resources.jobs.00_clear.id}"
+    # Only segments after the first may start with a digit, so these stay literal.
+    literal:
+      name: literal
+      description: "x ${2fa.token} ${1h} y"
+
+scripts:
+  # Shell syntax that starts with a digit is not a bundle reference.
+  shell_default:
+    content: echo "${1-default}"

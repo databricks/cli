@@ -2,8 +2,12 @@ trace $CLI bundle plan
 trace $CLI bundle deploy
 replace_ids.py
 
-title "jobs.ref is created with the id of jobs.00_clear in its name"
-trace print_requests.py --nostamp --keep //jobs/create
+title "jobs.ref is created with the id of jobs.00_clear in its name, jobs.literal keeps its description"
+# jobs.00_clear and jobs.literal are created in parallel.
+trace print_requests.py --nostamp --keep --sort //jobs/create
 
 title "jobs.00_clear.permissions are set on the id of jobs.00_clear"
 trace print_requests.py //permissions/jobs
+
+title "The script runs with its shell syntax as is"
+trace $CLI bundle run shell_default

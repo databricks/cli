@@ -352,10 +352,12 @@ _non_decimal_numbers = (
 )
 _number = r"[\d%s]" % _non_decimal_numbers  # Go's \p{N}
 _letter = r"[^\W\d_%s]" % _non_decimal_numbers  # Go's \p{L}
+# The first segment must start with a letter, the later ones may start with digits.
+_root_var_def = r"_*%s+([-_]*[^\W_]+)*" % _letter
 _base_var_def = r"_*(%s+[-_]+)*%s*%s+([-_]*[^\W_]+)*" % (_number, _number, _letter)
 _variable_regex = re.compile(
     r"(?<!\$)\$\{(%s(\.%s(\[[0-9]+\])*)*(\[[0-9]+\])*)\}"
-    % (_base_var_def, _base_var_def)
+    % (_root_var_def, _base_var_def)
 )
 
 
