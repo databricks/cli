@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/databricks/cli/bundle/config"
@@ -181,15 +180,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 		}
 
-		// A skipped resource keeps its state, but its edges can still change, e.g. when another resource
-		// starts to refer to it. Record the edges now, so a later destroy follows the current ones.
-		if action == deployplan.Skip {
-			if err := b.refreshSkippedDependsOn(ctx, resourceKey, entry.DependsOn); err != nil {
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-				return false
-			}
-		}
-
 		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
 		// only orders the nodes, so it does not need the remote state of this resource.
 		// TODO: references to local values are resolved already and need no remote state either.
@@ -222,16 +212,6 @@ func hasReferringDependents(g *dagrun.Graph, key string) bool {
 		}
 	}
 	return false
-}
-
-// refreshSkippedDependsOn records the planned depends_on of a skipped resource when it differs from the
-// recorded one. A resource that is not in state has no edges to refresh.
-func (b *DeploymentBundle) refreshSkippedDependsOn(ctx context.Context, key string, dependsOn []deployplan.DependsOnEntry) error {
-	recorded, ok := b.StateDB.GetResourceEntry(key)
-	if !ok || slices.Equal(recorded.DependsOn, dependsOn) {
-		return nil
-	}
-	return b.StateDB.UpdateDependsOn(ctx, key, dependsOn)
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {

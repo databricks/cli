@@ -428,6 +428,12 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				entry.StateOnly = true
 			}
 		}
+		if action == deployplan.Skip && !slices.Equal(dbentry.DependsOn, entry.DependsOn) {
+			// The edges changed without a change to the resource, e.g. another resource now refers to
+			// it. Applying a state-only update records them, so a later destroy follows the current edges.
+			action = deployplan.Update
+			entry.StateOnly = true
+		}
 
 		// Note, this unconditionally stores remoteState. However, it may updated post-deploy, so whether
 		// it can be used for variable resolution depends on several factors, see canReadRemoteCache in LookupReferencePreDeploy

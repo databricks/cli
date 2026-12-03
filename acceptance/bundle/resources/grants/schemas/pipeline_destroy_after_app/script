@@ -7,7 +7,8 @@ trace jq '.state | map_values(.depends_on)' "$STATE"
 title "Add an app that refers to the pipeline and is granted on the schema"
 cp with_app.yml databricks.yml
 trace $CLI bundle deploy
-# The pipeline is unchanged, so it is skipped. Its recorded depends_on is refreshed to the edges it has now.
+# The pipeline is unchanged, but its depends_on no longer matches the recorded one: the new edges are recorded
+# without a backend call.
 trace jq '.state | map_values(.depends_on)' "$STATE"
 
 title "Destroy"
