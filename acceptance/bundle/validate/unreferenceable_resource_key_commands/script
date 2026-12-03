@@ -1,0 +1,19 @@
+trace $CLI bundle deploy
+replace_ids.py
+
+title "Add permissions to both jobs; their keys cannot be referenced"
+for key in 123 456; do
+  update_file.py databricks.yml "      name: job $key" "      name: job $key
+      permissions:
+        - level: CAN_VIEW
+          group_name: users"
+done
+
+title "Commands that do not plan the permissions keep working"
+trace $CLI bundle summary
+trace $CLI bundle run 123
+trace $CLI bundle deployment unbind 456
+trace $CLI bundle destroy --auto-approve
+
+title "Deploy plans the permissions, so it stops at the check"
+musterr trace $CLI bundle deploy

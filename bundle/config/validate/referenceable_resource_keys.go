@@ -12,12 +12,12 @@ import (
 	"github.com/databricks/cli/libs/dyn/dynvar"
 )
 
-type referenceableResourceKeys struct{}
+type referenceableResourceKeys struct{ bundle.RO }
 
 // ReferenceableResourceKeys rejects a resource with permissions or grants whose key
 // cannot appear in a ${...} reference. The direct engine links permissions and grants
 // to their resource with such a reference, so planning them would fail.
-func ReferenceableResourceKeys() bundle.Mutator {
+func ReferenceableResourceKeys() bundle.ReadOnlyMutator {
 	return &referenceableResourceKeys{}
 }
 

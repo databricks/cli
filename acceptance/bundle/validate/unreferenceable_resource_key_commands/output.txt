@@ -1,0 +1,58 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.123
+Created jobs.456
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add permissions to both jobs; their keys cannot be referenced
+
+=== Commands that do not plan the permissions keep working
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    123:
+      Name: job 123
+      URL:  [DATABRICKS_URL]/jobs/[123_ID]?w=[WORKSPACE_ID]
+    456:
+      Name: job 456
+      URL:  [DATABRICKS_URL]/jobs/[456_ID]?w=[WORKSPACE_ID]
+
+>>> [CLI] bundle run 123
+Run URL: [DATABRICKS_URL]/jobs/[123_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "job 123" RUNNING
+[TIMESTAMP] "job 123" TERMINATED SUCCESS
+
+>>> [CLI] bundle deployment unbind 456
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.123
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+=== Deploy plans the permissions, so it stops at the check
+
+>>> [CLI] bundle deploy
+Error: resource key "123" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs.123
+  in databricks.yml:7:7
+
+Permissions and grants are linked to their resource with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
+
+Error: resource key "456" cannot be referenced, so its permissions cannot be deployed
+  at resources.jobs.456
+  in databricks.yml:12:7
+
+Permissions and grants are linked to their resource with a ${resources...} reference. Rename the key to use only letters, digits, hyphens and underscores, with at least one letter, ending with a letter or a digit.
+
