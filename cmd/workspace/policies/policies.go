@@ -110,6 +110,7 @@ func newCreatePolicy() *cobra.Command {
   VOLUME,
 ]`)
 	// TODO: complex arg: row_filter
+	// TODO: complex arg: service
 	cmd.Flags().StringVar(&createPolicyReq.PolicyInfo.WhenCondition, "when-condition", createPolicyReq.PolicyInfo.WhenCondition, `Optional condition when the policy should take effect.`)
 
 	cmd.Use = "create-policy TO_PRINCIPALS FOR_SECURABLE_TYPE POLICY_TYPE"
@@ -151,7 +152,7 @@ func newCreatePolicy() *cobra.Command {
         VOLUME,
       ]
     POLICY_TYPE: Type of the policy. Required on create.
-      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_DENY, POLICY_TYPE_GRANT, POLICY_TYPE_ROW_FILTER]`
+      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_DENY, POLICY_TYPE_GRANT, POLICY_TYPE_ROW_FILTER, POLICY_TYPE_SERVICE]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -494,6 +495,7 @@ func newUpdatePolicy() *cobra.Command {
   VOLUME,
 ]`)
 	// TODO: complex arg: row_filter
+	// TODO: complex arg: service
 	cmd.Flags().StringVar(&updatePolicyReq.PolicyInfo.WhenCondition, "when-condition", updatePolicyReq.PolicyInfo.WhenCondition, `Optional condition when the policy should take effect.`)
 
 	cmd.Use = "update-policy ON_SECURABLE_TYPE ON_SECURABLE_FULLNAME NAME TO_PRINCIPALS FOR_SECURABLE_TYPE POLICY_TYPE"
@@ -538,7 +540,7 @@ func newUpdatePolicy() *cobra.Command {
         VOLUME,
       ]
     POLICY_TYPE: Type of the policy. Required on create.
-      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_DENY, POLICY_TYPE_GRANT, POLICY_TYPE_ROW_FILTER]`
+      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_DENY, POLICY_TYPE_GRANT, POLICY_TYPE_ROW_FILTER, POLICY_TYPE_SERVICE]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

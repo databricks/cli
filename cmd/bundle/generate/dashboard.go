@@ -31,7 +31,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 type dashboard struct {
@@ -296,7 +296,8 @@ func (d *dashboard) updateDashboardForResource(ctx context.Context, b *bundle.Bu
 	dashboardID := resource.ID
 
 	// Overwrite the dashboard at the path referenced from the resource.
-	dashboardPath := resource.FilePath
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	dashboardPath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 

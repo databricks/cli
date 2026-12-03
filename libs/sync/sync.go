@@ -33,6 +33,12 @@ type SyncOptions struct {
 	Include      []string
 	Exclude      []string
 
+	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
+	// RemotePath, whose remote copies another writer owns (the bundle's
+	// deployment state and lock when they live under the synced directory).
+	// Sync never uploads or deletes them, or anything under them.
+	ProtectedPaths []string
+
 	RemotePath string
 
 	Full bool
@@ -115,6 +121,8 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		}
 	}
 
+	snapshot.protected = opts.ProtectedPaths
+
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
 		return nil, err
@@ -193,7 +201,7 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 	s.fileCounts = FileCounts{Uploaded: len(change.put), Deleted: len(change.delete)}
 
 	s.notifyStart(ctx, change)
-	if change.IsEmpty() {
+	if change.IsEmpty() && !change.resetMtimes {
 		s.notifyComplete(ctx, change)
 		return files, nil
 	}
@@ -222,7 +230,11 @@ func (s *Sync) FileCounts() FileCounts {
 
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
-	return s.fileList.Files(ctx)
+	files, err := s.fileList.Files(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return withoutProtected(files, s.ProtectedPaths), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {

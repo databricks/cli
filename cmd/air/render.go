@@ -17,7 +17,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/muesli/termenv"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Box titles, rendered into the top border of each box.
@@ -145,7 +145,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	sections = append(sections, renderBox(p, metadataBoxTitle, renderFields(p, colorOn, view)))
 	if data.TerminationReason != nil {
-		sections = append(sections, p.red.Render("Failure reason: ")+p.n12.Render(*data.TerminationReason))
+		sections = append(sections, terminationReasonLine(p, data.Status, *data.TerminationReason))
 	}
 
 	// A single write: a blank line before the first box and after the last, and
@@ -411,6 +411,16 @@ func isConfigKey(s string) bool {
 // renderBox draws a rounded-border box around body, with title rendered into the
 // top border in the border color. body lines are padded to the widest one (or
 // minBoxInnerWidth), with boxHPad columns and boxVPad rows of padding inside.
+// terminationReasonLine labels why a run ended. A cancel isn't a failure, so it
+// gets a muted "Cancel reason" rather than the red "Failure reason".
+func terminationReasonLine(p palette, status, reason string) string {
+	label := p.red.Render("Failure reason: ")
+	if status == "CANCELED" {
+		label = p.n8.Render("Cancel reason: ")
+	}
+	return label + p.n12.Render(reason)
+}
+
 func renderBox(p palette, title, body string) string {
 	border := lipgloss.RoundedBorder()
 	lines := strings.Split(body, "\n")

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 
 	"github.com/databricks/cli/integration/internal/acc"
 	"github.com/databricks/cli/internal/testutil"
@@ -16,14 +15,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/stretchr/testify/require"
 )
-
-func setupLocalFiler(t testutil.TestingT) (filer.Filer, string) {
-	tmp := t.TempDir()
-	f, err := filer.NewLocalClient(tmp)
-	require.NoError(t, err)
-
-	return f, path.Join(filepath.ToSlash(tmp))
-}
 
 func setupWsfsFiler(t testutil.TestingT) (filer.Filer, string) {
 	ctx, wt := acc.WorkspaceTest(t)

@@ -15,6 +15,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/direct"
@@ -23,6 +24,7 @@ import (
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/log"
@@ -34,7 +36,8 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 )
 
-const internalFolder = ".internal"
+// InternalDirName is the name of the directory InternalDir returns, under the target's cache directory.
+const InternalDirName = ".internal"
 
 // QuietLevel is how much of the informational output to suppress, controlled by
 // repeating -q. Warnings and errors are never suppressed.
@@ -59,17 +62,22 @@ func (b *Bundle) SuppressProgress() bool {
 }
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=direct
-const resourcesFilename = "resources.json"
+const ResourcesFilename = "resources.json"
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=terraform
-const terraformStateFilename = "terraform.tfstate"
+const TerraformStateFilename = "terraform.tfstate"
+
+// Filename the remote terraform state is moved to once the bundle uses DATABRICKS_BUNDLE_ENGINE=direct
+const TerraformStateBackupFilename = TerraformStateFilename + ".backup"
 
 // This struct is used as a communication channel to collect metrics
 // from all over the bundle codebase to finally be emitted as telemetry.
 type Metrics struct {
-	ConfigurationFileCount   int64
-	TargetCount              int64
-	DeploymentId             uuid.UUID
+	ConfigurationFileCount int64
+	TargetCount            int64
+	DeploymentId           uuid.UUID
+	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
+	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
 	BoolValues               []protos.BoolMapEntry
 	ExecutionTimes           []protos.IntMapEntry
 	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
@@ -106,10 +114,6 @@ func (m *Metrics) SetBoolValue(key string, value bool) {
 			return
 		}
 	}
-	m.BoolValues = append(m.BoolValues, protos.BoolMapEntry{Key: key, Value: value})
-}
-
-func (m *Metrics) AddBoolValue(key string, value bool) {
 	m.BoolValues = append(m.BoolValues, protos.BoolMapEntry{Key: key, Value: value})
 }
 
@@ -157,6 +161,19 @@ type Bundle struct {
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string
 
+	// ComputeIdWrittenIn lists where the deprecated bundle.compute_id was written
+	// before ComputeIdToClusterId renamed it to cluster_id: "" for the root
+	// configuration, otherwise the target's name. ClusterIdWrittenIn lists where
+	// cluster_id was written next to it. The bundle bitmap counts what the user
+	// wrote, not what the rename produced.
+	ComputeIdWrittenIn []string
+	ClusterIdWrittenIn []string
+
+	// TargetComputeIdWarnings holds the compute_id deprecation warning of each
+	// target that sets it. The rename runs for every target before one is
+	// selected; SelectTarget reports only the selected target's warning.
+	TargetComputeIdWarnings map[string]diag.Diagnostics
+
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
 
@@ -164,6 +181,16 @@ type Bundle struct {
 	// name and target. Recorded before variable resolution, so a path that only happens
 	// to end in those two segments does not count.
 	RootPathIsNameTargetScoped bool
+
+	// JobRunValueTriggers maps each job_run's resolved on_value_change values to the
+	// expressions that resolved to them, recorded around every variable resolution of
+	// resources. ResolveJobRunValueTriggers keys triggers_state by these expressions.
+	JobRunValueTriggers map[string]map[string][]string
+
+	// JobRunValueTriggerExpressions holds, from SnapshotJobRunValueTriggers until
+	// RecordJobRunValueTriggers, the unresolved on_value_change expressions per job_run
+	// and trigger index.
+	JobRunValueTriggerExpressions map[string]map[int]string
 
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
@@ -219,6 +246,7 @@ type Bundle struct {
 	// rename a pipeline root folder in the UI), and the updated paths may not exist
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
+	// An artifact file that matches nothing is reported as a warning and kept as written.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.
@@ -230,6 +258,17 @@ type Bundle struct {
 	Cache *cache.Cache
 
 	Metrics Metrics
+
+	// Telemetry holds the boolean deploy telemetry flags; they feed both the
+	// deploy event's bool_values and the bundle bitmap.
+	Telemetry Telemetry
+
+	// Bitmap holds the config bits of the bundle bitmap: what users configure,
+	// not what the CLI derives. Loading with a target creates it from the files
+	// with the target merged in, before flags or Initialize set any field; the
+	// Python mutator adds the resources Python defines, and the end of Initialize
+	// adds the values of fields set through ${var.*} references.
+	Bitmap *bitmap.Builder
 }
 
 func Load(ctx context.Context, path string) (*Bundle, error) {
@@ -388,7 +427,7 @@ func (b *Bundle) InternalDir(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	dir := filepath.Join(cacheDir, internalFolder)
+	dir := filepath.Join(cacheDir, InternalDirName)
 	err = os.MkdirAll(dir, 0o700)
 	if err != nil {
 		return dir, err
@@ -452,11 +491,11 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state
 func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string) {
-	return resourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), resourcesFilename))
+	return ResourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), ResourcesFilename))
 }
 
 func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
-	return terraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", terraformStateFilename))
+	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
 }
 
 // SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the

@@ -1,0 +1,8 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  # The state directory, and with it deploy.lock, is inside the synced files; sync must
+  # leave the files the CLI writes there alone, so a local state/deploy.lock neither
+  # replaces nor deletes the lock.
+  state_path: ${workspace.file_path}/state
