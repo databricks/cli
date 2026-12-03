@@ -9,7 +9,7 @@
 === With a warm cache outside the window and a server that never answers, the cached copy is served within the budget
 
 >>> python3 [TESTROOT]/cmd/skills/hung/timed.py 3 [CLI] skills list
-Skills come from cached copy (release 1.0.0, fetched [AGE]). The live release was not used: live source timed out after 300ms. The skills may be out of date.
+Skills come from cached copy (release 1.0.0, fetched 11m ago). The live release was not used: live source timed out after 300ms. The skills may be out of date.
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
@@ -22,5 +22,5 @@ finished within 3.0s: True
 === With no cache and a server that never answers, the command stops waiting within the budget and names the cause
 
 >>> python3 [TESTROOT]/cmd/skills/hung/timed.py 3 [CLI] skills list
-Error: cannot get the skills: skills source unreachable: Get "http://127.0.0.1:[PORT]/v1.0.0/manifest.json": timed out after 1.5s (there is no cached or bundled copy to use instead)
+Error: cannot get the skills: live source timed out after 1.5s: skills source unreachable: Get "http://127.0.0.1:[PORT]/v1.0.0/manifest.json": timed out after 1.5s (there is no cached or bundled copy to use instead)
 finished within 3.0s: True

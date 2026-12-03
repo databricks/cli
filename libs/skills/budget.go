@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
+	"net/http/httptrace"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
@@ -60,31 +60,6 @@ func planBudget(ctx context.Context, cached, bundled bool) (budgetPlan, error) {
 	return budgetPlan{liveBudgetNoStandIn, liveBudgetNoStandIn}, nil
 }
 
-// answerKey carries the function the HTTP transport calls when a response
-// arrives, so a call can tell a hung server from a slow one.
-type answerKey struct{}
-
-// noteAnswer tells the call in ctx, if any, that the server answered a request.
-func noteAnswer(ctx context.Context) {
-	if fn, ok := ctx.Value(answerKey{}).(func()); ok {
-		fn()
-	}
-}
-
-// answerTransport reports each response to the call whose context made the
-// request.
-type answerTransport struct {
-	base http.RoundTripper
-}
-
-func (t answerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	resp, err := t.base.RoundTrip(req)
-	if err == nil {
-		noteAnswer(req.Context())
-	}
-	return resp, err
-}
-
 // timeoutError reports that the live source used up its budget. It keeps the
 // underlying failure, so the error still reads as an unreachable source.
 type timeoutError struct {
@@ -92,7 +67,9 @@ type timeoutError struct {
 	err    error
 }
 
-func (e *timeoutError) Error() string { return e.err.Error() }
+func (e *timeoutError) Error() string {
+	return fmt.Sprintf("live source timed out after %s: %v", e.budget, e.err)
+}
 func (e *timeoutError) Unwrap() error { return e.err }
 
 // budgetExpired is the cancel cause of a call that ran out of time.
@@ -111,7 +88,11 @@ func withLiveBudget[T any](ctx context.Context, plan budgetPlan, call func(conte
 	defer total.Stop()
 	first := time.AfterFunc(plan.firstAnswer, func() { cancel(&budgetExpired{plan.firstAnswer}) })
 	defer first.Stop()
-	callCtx = context.WithValue(callCtx, answerKey{}, func() { first.Stop() })
+	// Context tracing also observes clients outside skills, such as the
+	// compatibility-manifest client, without replacing their transports.
+	callCtx = httptrace.WithClientTrace(callCtx, &httptrace.ClientTrace{
+		GotFirstResponseByte: func() { first.Stop() },
+	})
 	v, err := call(callCtx)
 	// Only a failure that is the cancel itself is a timeout: a 404 or an
 	// oversized manifest that arrives after the budget is not.

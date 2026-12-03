@@ -2,6 +2,8 @@ package skills
 
 import (
 	"context"
+	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +62,11 @@ func TestPlanBudgetRejectsAnInvalidOverride(t *testing.T) {
 	require.ErrorContains(t, err, liveTimeoutEnv)
 	assert.NotErrorIs(t, err, ErrSourceUnreachable, "a bad override is not a reason to fall back")
 	assert.Zero(t, live.calls)
+
+	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	_, err = c.Catalog(budgetCtx(t, "soon"))
+	require.ErrorContains(t, err, liveTimeoutEnv, "a fresh cache must not hide invalid configuration")
+	assert.Zero(t, live.calls)
 }
 
 // slowServer answers every request after delay.
@@ -93,6 +100,100 @@ func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
 	latest, ok := c.cache.Latest()
 	require.True(t, ok)
 	assert.Equal(t, "1.2.0", latest.Version, "the refresh is stored")
+}
+
+func TestChainOldCatalogRefreshesWithASlowFirstAnswer(t *testing.T) {
+	slowServer(t, 350*time.Millisecond, os.DirFS("testdata/release"))
+	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
+	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
+	*now = t0.Add(catalogLongWaitAfter)
+
+	cat, err := c.Catalog(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.0", cat.Version)
+	assert.False(t, cat.Stale)
+	cached, ok := c.cache.Latest()
+	require.True(t, ok)
+	assert.Equal(t, "1.2.0", cached.Version)
+}
+
+// An independent client represents the compatibility-manifest fetch. Receiving
+// headers stops only the first-answer timer; a stalled body still has a cap.
+func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		name := "http1"
+		if http2 {
+			name = "http2"
+		}
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+			}))
+			server.EnableHTTP2 = http2
+			if http2 {
+				server.StartTLS()
+			} else {
+				server.Start()
+			}
+			t.Cleanup(server.Close)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			plan := budgetPlan{firstAnswer: 500 * time.Millisecond, total: time.Second}
+			_, err := withLiveBudget(ctx, plan, func(ctx context.Context) ([]byte, error) {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+				if err != nil {
+					return nil, err
+				}
+				resp, err := server.Client().Do(req)
+				if err != nil {
+					return nil, err
+				}
+				defer resp.Body.Close()
+				return io.ReadAll(resp.Body)
+			})
+			timeout, ok := errors.AsType[*timeoutError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, plan.total, timeout.budget)
+			assert.ErrorContains(t, err, "live source timed out after 1s")
+		})
+	}
+}
+
+func TestChainFileWithoutABundledCopyKeepsTheLongBudget(t *testing.T) {
+	for _, missing := range []string{"skill", "file"} {
+		t.Run(missing, func(t *testing.T) {
+			bundled := &fakeSource{catalog: release("0.9.0")}
+			if missing == "skill" {
+				bundled.catalog.Skills = nil
+			} else {
+				bundled.catalog.Skills[0].Files = nil
+			}
+			live := &fakeSource{catalog: release("1.0.0")}
+			c, _ := newTestChain(t, live, bundled)
+			_, err := c.Catalog(t.Context())
+			require.NoError(t, err)
+			c.live = &delayedFileSource{delay: 1600 * time.Millisecond}
+			data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+			require.NoError(t, err)
+			assert.Equal(t, "live file", string(data))
+		})
+	}
+}
+
+type delayedFileSource struct {
+	fakeSource
+	delay time.Duration
+}
+
+func (s *delayedFileSource) ReadFile(ctx context.Context, _, _ string) ([]byte, error) {
+	select {
+	case <-time.After(s.delay):
+		return []byte("live file"), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // A catalog call that ran out of time with a cached release served still tries

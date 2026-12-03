@@ -57,7 +57,7 @@ var HTTPClient = sync.OnceValue(func() *http.Client {
 	t.MaxIdleConnsPerHost = FetchConcurrency * 2
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: answerTransport{base: t},
+		Transport: t,
 	}
 })
 

@@ -15,6 +15,10 @@ import (
 // catalogFreshFor is how long a cached catalog is served without asking the live source.
 const catalogFreshFor = 10 * time.Minute
 
+// catalogLongWaitAfter lets a slow but working connection eventually refresh
+// a catalog instead of serving the same stale release indefinitely.
+const catalogLongWaitAfter = 24 * time.Hour
+
 // cacheLabel says where a catalog served from the cache came from.
 const cacheLabel = "cached copy"
 
@@ -59,9 +63,9 @@ type releasePinner interface {
 // reads its latest, so with a fresh cached catalog an uncached file may come
 // from a newer release.
 //
-// Each live call is limited to a time budget: liveBudgetWithCache when a cached
-// catalog is on disk, liveBudgetNoCache otherwise, or the duration in
-// DATABRICKS_SKILLS_LIVE_TIMEOUT. A call that runs out of it falls back, and the
+// Each live call is limited by planBudget. A catalog older than
+// catalogLongWaitAfter gets the full liveBudget to receive its first answer.
+// A call that runs out of its budget falls back, and the
 // fallback is Stale with the reason "live source timed out after <budget>".
 //
 // Both fall back only for an error that wraps ErrSourceUnreachable, and not
@@ -123,15 +127,24 @@ func Served(src Source) *Catalog {
 // catalog returns the catalog to serve, given the newest cached catalog, which
 // is nil when nothing is cached.
 func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, error) {
-	// A negative age, from a clock that moved back, is not fresh.
+	age := time.Duration(-1)
 	if cached != nil {
-		if age := c.now().Sub(cached.FetchedAt); age >= 0 && age < catalogFreshFor {
-			return &catalogRead{cat: fromCache(cached, false)}, nil
-		}
+		age = c.now().Sub(cached.FetchedAt)
 	}
-	plan, err := planBudget(ctx, cached != nil, c.hasBundled(ctx))
+	recentCache := cached != nil && age >= 0 && age < catalogLongWaitAfter
+	standIn := cached != nil
+	if !standIn {
+		standIn = c.hasBundled(ctx)
+	}
+	plan, err := planBudget(ctx, recentCache, standIn)
 	if err != nil {
 		return nil, err
+	}
+	// A negative age, from a clock that moved back, is not fresh.
+	if cached != nil {
+		if age >= 0 && age < catalogFreshFor {
+			return &catalogRead{cat: fromCache(cached, false)}, nil
+		}
 	}
 	live, liveErr := withLiveBudget(ctx, plan, c.live.Catalog)
 	if liveErr == nil {
@@ -234,9 +247,11 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	if p, ok := live.(releasePinner); ok && env.Get(ctx, refEnv) == "" {
 		live = p.At(version)
 	}
-	// Only the bundled copy can stand in for a file, so a file read gets the
-	// budget of a catalog with no cache.
-	plan, err := planBudget(ctx, false, c.hasBundled(ctx))
+	// A newer catalog may list files absent from the bundled snapshot. Those
+	// reads keep the longer budget because no local copy can stand in.
+	bundled, bundledErr := c.bundled.Catalog(ctx)
+	canStandIn := bundledErr == nil && cacheableFile(bundled, skill, file)
+	plan, err := planBudget(ctx, false, canStandIn)
 	if err != nil {
 		return nil, err
 	}

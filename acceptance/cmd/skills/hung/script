@@ -16,12 +16,13 @@ HANG_PID=$!
 for _ in $(seq 100); do grep -q "port" hang.log && break; sleep 0.1; done
 
 title "With a warm cache inside the freshness window no request is made"
-trace python3 $TESTDIR/timed.py 1 $CLI skills list > /dev/null
+trace python3 $TESTDIR/timed.py 1 $CLI skills list > LOG.warm
+contains.py 'finished within 1.0s: True' < LOG.warm > LOG.checked-warm
 trace grep -c connection hang.log || true
 
 title "With a warm cache outside the window and a server that never answers, the cached copy is served within the budget"
 catalog=$(find "$DATABRICKS_CACHE_DIR" -name catalog.json)
-python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); d["FetchedAt"] = "2026-01-01T00:00:00Z"; json.dump(d, open(sys.argv[1], "w"))' "$catalog"
+python3 -c 'import datetime, json, sys; d = json.load(open(sys.argv[1])); d["FetchedAt"] = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=11)).isoformat(); json.dump(d, open(sys.argv[1], "w"))' "$catalog"
 trace python3 $TESTDIR/timed.py 3 $CLI skills list
 
 title "With no cache and a server that never answers, the command stops waiting within the budget and names the cause"
