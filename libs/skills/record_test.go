@@ -25,25 +25,21 @@ func TestRecordFolderSendsNoName(t *testing.T) {
 	assert.Equal(t, Record{Origin: OriginFolder, Version: "1.2.0"}, *rec)
 }
 
-// Only a listed skill of a published source is named, and a ref or base URL the user chose makes the names their own.
+// Only a listed skill of a published source is named.
 func TestRecordSkillName(t *testing.T) {
 	tests := []struct {
-		name, key, skill, file, want string
+		name, skill, file, want string
+		unpublished             bool
 	}{
 		{name: "listed skill", skill: "alpha", file: "SKILL.md", want: "alpha"},
 		{name: "unlisted skill", skill: "missing", file: "SKILL.md"},
 		{name: "unlisted file", skill: "alpha", file: "nope.md"},
-		{name: "ref set", key: "DATABRICKS_SKILLS_REF", skill: "alpha", file: "SKILL.md"},
-		{name: "base URL set", key: "DATABRICKS_SKILLS_BASE_URL", skill: "alpha", file: "SKILL.md"},
+		{name: "unpublished source", skill: "alpha", file: "SKILL.md", unpublished: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
-			if tc.key != "" {
-				ctx = env.Set(ctx, tc.key, "test-value")
-			}
-			ctx, rec := WithRecord(ctx)
-			src := record(ctx, NewFSSource(os.DirFS(recordFixture), "fixture"), OriginLive)
+			ctx, rec := WithRecord(t.Context())
+			src := record(ctx, NewFSSource(os.DirFS(recordFixture), "fixture"), OriginLive, !tc.unpublished)
 
 			_, _ = src.ReadFile(ctx, tc.skill, tc.file)
 			assert.Equal(t, tc.want, rec.SkillName)
@@ -53,8 +49,8 @@ func TestRecordSkillName(t *testing.T) {
 
 func TestRecordKeepsFileSizer(t *testing.T) {
 	ctx, _ := WithRecord(t.Context())
-	_, sized := record(ctx, NewFSSource(os.DirFS(recordFixture), "fixture"), OriginFolder).(FileSizer)
-	_, plain := record(ctx, catalogOnly{NewFSSource(os.DirFS(recordFixture), "fixture")}, OriginFolder).(FileSizer)
+	_, sized := record(ctx, NewFSSource(os.DirFS(recordFixture), "fixture"), OriginFolder, false).(FileSizer)
+	_, plain := record(ctx, catalogOnly{NewFSSource(os.DirFS(recordFixture), "fixture")}, OriginFolder, false).(FileSizer)
 	assert.True(t, sized)
 	assert.False(t, plain)
 }
@@ -85,7 +81,7 @@ func TestRecordReadFileCatalogCalls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, _ := WithRecord(t.Context())
 			src := &countingSource{Source: NewFSSource(os.DirFS(recordFixture), "fixture")}
-			_, _ = record(ctx, src, tc.origin).ReadFile(ctx, "alpha", tc.file)
+			_, _ = record(ctx, src, tc.origin, true).ReadFile(ctx, "alpha", tc.file)
 			assert.Equal(t, tc.want, src.catalogs)
 		})
 	}

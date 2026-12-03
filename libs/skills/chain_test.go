@@ -31,6 +31,9 @@ func (f *fakeSource) Catalog(context.Context) (*Catalog, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
+	if f.catalog == nil {
+		return nil, fmt.Errorf("%w: no catalog", ErrSourceUnreachable)
+	}
 	cat := *f.catalog
 	return &cat, nil
 }

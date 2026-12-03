@@ -49,6 +49,12 @@ type Cache struct {
 // pinned source stores nothing.
 const pinnedCacheEnv = "DATABRICKS_SKILLS_TEST_PINNED_CACHE"
 
+// releaseLayoutCache is the value of pinnedCacheEnv that gives a source pinned
+// only by a base URL release-version folders with files cached. The source-keyed
+// parent keeps test mirrors separate from published releases. A pinned ref
+// still caches only catalogs.
+const releaseLayoutCache = "release"
+
 // pinnedDir is the folder, beside the release folder, with one folder in it for
 // each pinned source.
 const pinnedDir = "skills-pinned"
@@ -60,8 +66,9 @@ const pinnedDir = "skills-pinned"
 // found. A local folder (DATABRICKS_SKILLS_DIR) always turns it off, since its
 // files are not a release. A pinned source (a pinned ref or a custom base URL)
 // stores nothing unless pinnedCacheEnv is set; then it stores catalogs in a
-// folder keyed by the source, never in the release folder, which is keyed by
-// release version only. The returned nil Cache stores nothing.
+// folder keyed by the source, never in the published release folder. The
+// returned nil Cache stores nothing. Tests that need file caching against a
+// fake server set pinnedCacheEnv to releaseLayoutCache without pinning a ref.
 func NewCache(ctx context.Context) *Cache {
 	if !Enabled(ctx) {
 		return nil
@@ -73,7 +80,9 @@ func NewCache(ctx context.Context) *Cache {
 		return nil
 	}
 	pinned := pinnedSource(ctx)
-	if pinned && !envTrue(ctx, pinnedCacheEnv) {
+	testValue := env.Get(ctx, pinnedCacheEnv)
+	releaseLayout := testValue == releaseLayoutCache && env.Get(ctx, refEnv) == ""
+	if pinned && !envTrue(ctx, pinnedCacheEnv) && testValue != releaseLayoutCache {
 		return nil
 	}
 	base, err := cache.BaseDir(ctx)
@@ -83,7 +92,7 @@ func NewCache(ctx context.Context) *Cache {
 	}
 	version := build.GetInfo().GetSanitizedVersion()
 	if pinned {
-		return &Cache{dir: filepath.Join(base, version, pinnedDir, sourceKey(ctx)), pinned: true}
+		return &Cache{dir: filepath.Join(base, version, pinnedDir, sourceKey(ctx)), pinned: !releaseLayout}
 	}
 	return &Cache{dir: filepath.Join(base, version, "skills")}
 }
