@@ -738,6 +738,11 @@ func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
 			want:   `"a\n\n\nb # c"`,
 		},
 		{
+			name:   "escaped quotes",
+			scalar: "\"say \\\"hi\\\"\n\n    there\"",
+			want:   `"say \"hi\"\nthere"`,
+		},
+		{
 			name:   "quote escapes and a block indicator",
 			scalar: "&d !!str 'it''s\n\n    x: | # y\n    z'",
 			want:   "&d !!str 'it''s\n\n    x: | # y z'",
