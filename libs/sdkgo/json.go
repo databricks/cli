@@ -28,7 +28,10 @@ func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) 
 	if err := f.Validate(); err != nil {
 		return diag.FromErr(err)
 	}
-	raw := f.Raw()
+	raw, err := f.Raw()
+	if err != nil {
+		return diag.FromErr(err)
+	}
 	if raw == nil {
 		return nil
 	}

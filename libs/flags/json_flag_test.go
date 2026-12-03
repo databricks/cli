@@ -156,7 +156,9 @@ func TestJsonFlagStdin(t *testing.T) {
 	diags := body.Unmarshal(&request)
 	assert.NoError(t, diags.Error())
 	assert.Equal(t, map[string]any{"foo": "bar"}, request)
-	assert.Equal(t, []byte(`{"foo": "bar"}`), body.Raw())
+	raw, err := body.Raw()
+	require.NoError(t, err)
+	assert.Equal(t, []byte(`{"foo": "bar"}`), raw)
 	assert.NoError(t, body.Validate())
 }
 
@@ -165,7 +167,9 @@ func TestJsonFlagStdinReplacedByLaterValue(t *testing.T) {
 	body.SetStdin(strings.NewReader(`{"from": "stdin"}`))
 	require.NoError(t, body.Set("@-"))
 	require.NoError(t, body.Set(`{"from": "inline"}`))
-	assert.Equal(t, []byte(`{"from": "inline"}`), body.Raw())
+	raw, err := body.Raw()
+	require.NoError(t, err)
+	assert.Equal(t, []byte(`{"from": "inline"}`), raw)
 }
 
 func TestJsonFlagStdinReadError(t *testing.T) {
@@ -173,9 +177,24 @@ func TestJsonFlagStdinReadError(t *testing.T) {
 	body.SetStdin(iotest.ErrReader(errors.New("boom")))
 	require.NoError(t, body.Set("@-"))
 	assert.EqualError(t, body.Validate(), "read stdin: boom")
-	assert.Nil(t, body.Raw())
 	var request any
 	assert.EqualError(t, body.Unmarshal(&request).Error(), "read stdin: boom")
+}
+
+func TestJsonFlagStdinReadErrorFromRaw(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, body.Set("@-"))
+	raw, err := body.Raw()
+	assert.EqualError(t, err, "read stdin: boom")
+	assert.Nil(t, raw)
+}
+
+func TestRejectWrappedJSONStdinReadError(t *testing.T) {
+	var body JsonFlag
+	body.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, body.Set("@-"))
+	assert.EqualError(t, body.RejectWrappedJSON("role", ""), "read stdin: boom")
 }
 
 func TestJsonUnmarshalForRequest(t *testing.T) {
