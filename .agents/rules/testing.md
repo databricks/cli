@@ -33,8 +33,8 @@ In unit tests, use `require` for preconditions that make the rest of the test me
 
 - Package-wide: call `hostenv.UnsetSDKEnv()` in `TestMain` before `m.Run()`. This is safe with `t.Parallel`. See `cmd/root/main_test.go`.
 - Stricter: `hostenv.Isolate()` also fails the package on non-loopback requests and writes to HOME; exit with `os.Exit(finish(m.Run()))`. See `cmd/aitools/main_test.go`.
-- A re-exec helper entrypoint (`runTestHelper()`) runs before either.
-- Per test: `testutil.CleanupEnvironment(t)` also works, but it changes the environment, so it cannot be used with `t.Parallel`. Where a package already uses it, no `TestMain` is needed.
+- If `TestMain` dispatches a re-exec helper, do that before isolation so it keeps the environment supplied by the parent test. See the local `runTestHelper` in `cmd/aitools/main_test.go`.
+- Per test: `testutil.CleanupEnvironment(t)` also works, but it changes the environment, so it cannot be used with `t.Parallel`. A package can rely on this instead of `TestMain` only if every test that builds an SDK config calls it.
 
 ## Acceptance tests
 
