@@ -159,7 +159,7 @@ func TestRegisterSendsRetryFailedStaging(t *testing.T) {
 	srv, fake := registerServer(t, stagingInProgress)
 
 	var buf bytes.Buffer
-	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "retry-failed-staging", "true"))
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true"))
 	bodies := fake.requests()
 	require.Len(t, bodies, 1)
 	assert.True(t, bodies[0].RetryFailedStaging)
@@ -278,9 +278,26 @@ func TestRegisterFlagValidation(t *testing.T) {
 		flagValues []string
 		wantErr    string
 	}{
-		{"zero timeout", []string{"timeout", "0s"}, "--timeout must be positive"},
-		{"bad key", []string{"idempotency-key", "a/b"}, "--idempotency-key must be 1 to 128 letters"},
-		{"empty key", []string{"idempotency-key", ""}, `--idempotency-key must be 1 to 128 letters, digits, '.', '_' or '-', got ""`},
+		{
+			name:       "zero timeout",
+			flagValues: []string{"timeout", "0s"},
+			wantErr:    "--timeout must be positive",
+		},
+		{
+			name:       "bad key",
+			flagValues: []string{"idempotency-key", "a/b"},
+			wantErr:    "--idempotency-key must be 1 to 128 letters",
+		},
+		{
+			name:       "empty key",
+			flagValues: []string{"idempotency-key", ""},
+			wantErr:    `--idempotency-key must be 1 to 128 letters, digits, '.', '_' or '-', got ""`,
+		},
+		{
+			name:       "retry without a key",
+			flagValues: []string{"retry-failed-staging", "true"},
+			wantErr:    "--retry-failed-staging needs --idempotency-key",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -303,11 +320,29 @@ func TestRegisterResumeCommand(t *testing.T) {
 	opts := registerOptions{file: "my register.yaml", overrides: []string{"engine.task=llm/v1/chat"}, ucModel: "main.models.other"}
 	assert.Equal(t,
 		"databricks air models register -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'engine.task=llm/v1/chat' --uc-model main.models.other --idempotency-key k-1 -p dev",
-		registerResumeCommand("dev", opts, "k-1"))
+		registerResumeCommand("dev", opts, "k-1", false))
 
 	assert.Equal(t,
 		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-2",
-		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c"}, "k-2"))
+		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", timeout: defaultRegisterTimeout}, "k-2", false))
+}
+
+func TestRegisterResumeCommandKeepsRetryTimeoutAndOutput(t *testing.T) {
+	opts := registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", retryFailedStaging: true, timeout: 3 * time.Hour}
+	assert.Equal(t,
+		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-3 --retry-failed-staging --timeout 3h0m0s -o json -p dev",
+		registerResumeCommand("dev", opts, "k-3", true))
+}
+
+func TestRegisterDryRunShowsTheKeyAndRetry(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, "", dedicatedRegisterConfig, "dry-run", "true", "idempotency-key", "key-1", "retry-failed-staging", "true"))
+	var got struct {
+		Data registerResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "key-1", got.Data.Plan.Request.IdempotencyKey)
+	assert.True(t, got.Data.Plan.Request.RetryFailedStaging)
 }
 
 func TestRegisterHelpDocumentsAField(t *testing.T) {

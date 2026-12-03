@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/cmd/root"
+	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -680,6 +682,39 @@ func configSchema() configField {
 // The leading "config." is optional; an empty path describes the whole schema.
 func resolveConfigField(path string) (configField, error) {
 	return resolveSchemaField(configSchema(), path)
+}
+
+// schemaHelp is the help of a command whose YAML schema documents a field given as
+// a positional argument to -h, as in `-h config.compute`. cobra passes -h's
+// positional args to the help func before Args/required-flag validation, so a
+// field is documented without needing -f. agentSkill adds the agent skill note to
+// `air run -h config`, and computeOptions, when set, loads the workspace's compute
+// options a field's help lists. The help ends with the skill hint, as a command's
+// own help does.
+func schemaHelp(schema func() configField, commandPath string, agentSkill bool, computeOptions func(c *cobra.Command, args []string, field configField) []computeOption) func(*cobra.Command, []string) {
+	return func(c *cobra.Command, args []string) {
+		fields := c.Flags().Args()
+		if len(fields) == 0 {
+			// Parent() is nil for a detached command (unit tests).
+			if parent := c.Parent(); parent != nil {
+				parent.HelpFunc()(c, args)
+				return
+			}
+			_ = c.Usage()
+			return
+		}
+		field, err := resolveSchemaField(schema(), fields[0])
+		if err != nil {
+			c.PrintErrln("Error:", err)
+			return
+		}
+		var options []computeOption
+		if computeOptions != nil {
+			options = computeOptions(c, args, field)
+		}
+		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
+		root.WriteSkillsHint(c)
+	}
 }
 
 // resolveSchemaField resolves a dotted YAML path against a config schema rooted

@@ -141,31 +141,6 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
 }
 
-// schemaHelp is the help of a model command whose YAML schema documents a field
-// given as a positional argument to -h, as in `-h config.compute`. cobra passes
-// -h's positional args to the help func before Args/required-flag validation, so
-// a field is documented without needing -f.
-func schemaHelp(schema func() configField, commandPath string) func(*cobra.Command, []string) {
-	return func(c *cobra.Command, args []string) {
-		fields := c.Flags().Args()
-		if len(fields) == 0 {
-			// Parent() is nil for a detached command (unit tests).
-			if parent := c.Parent(); parent != nil {
-				parent.HelpFunc()(c, args)
-				return
-			}
-			_ = c.Usage()
-			return
-		}
-		field, err := resolveSchemaField(schema(), fields[0])
-		if err != nil {
-			c.PrintErrln("Error:", err)
-			return
-		}
-		renderConfigField(c.OutOrStdout(), commandPath, field, nil, false)
-	}
-}
-
 // registeredModelRe matches <catalog>.<schema>.<model> with the characters the
 // server accepts in each part.
 var registeredModelRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("^[^\\s./`]+\\.[^\\s./`]+\\.[^\\s./`]+$") })

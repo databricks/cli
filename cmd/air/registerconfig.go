@@ -64,7 +64,7 @@ type registerEngineConfig struct {
 
 // registerEnvironmentConfig is the `engine.environment` block.
 type registerEnvironmentConfig struct {
-	Version      *stringOrInt `yaml:"version" required:"yes" help:"Serverless environment to serve on: 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment, as for air run. The model uses its Python version. Standard includes CUDA but not PyTorch; the Databricks AI environment adds PyTorch, Transformers and vLLM, and needs GPU compute. A command that doesn't install SGLang runs on the Databricks AI environment either way."`
+	Version      *stringOrInt `yaml:"version" required:"yes" help:"Serverless environment version, as for air run: 6, or databricks_ai_v6 for the Databricks AI environment. The Databricks AI environment adds PyTorch, Transformers and vLLM to the Standard environment, which includes CUDA, and needs GPU compute. With databricks_ai_v6 the command always runs on the Databricks AI environment. With 6 it also does, unless dependencies install SGLang: then it runs on the Standard environment."`
 	Dependencies []string     `yaml:"dependencies" help:"pip requirement lines to install, e.g. einops==0.8.0, at most 1,000."`
 }
 
@@ -148,9 +148,6 @@ func (e *registerEnvironmentConfig) validate() error {
 // runtimeVersion is engine.environment.version as a version number, and whether it names
 // the Databricks AI environment, as air run reads the same field.
 func (e *registerEnvironmentConfig) runtimeVersion() (int, bool, error) {
-	if e.Version == nil {
-		return 0, false, errors.New("engine.environment.version is required")
-	}
 	normalized, err := validateRuntimeVersion(e.Version.raw, "engine.environment.version")
 	if err != nil {
 		return 0, false, err

@@ -123,11 +123,31 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 		opts    registerOptions
 		wantErr string
 	}{
-		{"an empty model source", registerOptions{ucModel: "a.b.c", flagsSet: map[string]bool{modelSourceFlag: true}}, "--model-source cannot be empty"},
-		{"an empty model over a file", registerOptions{file: "unused.yaml", flagsSet: map[string]bool{ucModelFlag: true}}, "--uc-model cannot be empty"},
-		{"a bad model source", registerOptions{modelSource: "/dbfs/w", ucModel: "a.b.c"}, `--model-source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got "/dbfs/w"`},
-		{"a bad model", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "qwen"}, `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`},
-		{"a logged model", registerOptions{modelSource: "models:/m-1", ucModel: "a.b.c"}, "model_source can't be a logged model yet"},
+		{
+			name:    "an empty model source",
+			opts:    registerOptions{ucModel: "a.b.c", flagsSet: map[string]bool{modelSourceFlag: true}},
+			wantErr: "--model-source cannot be empty",
+		},
+		{
+			name:    "an empty model over a file",
+			opts:    registerOptions{file: "unused.yaml", flagsSet: map[string]bool{ucModelFlag: true}},
+			wantErr: "--uc-model cannot be empty",
+		},
+		{
+			name:    "a bad model source",
+			opts:    registerOptions{modelSource: "/dbfs/w", ucModel: "a.b.c"},
+			wantErr: `--model-source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got "/dbfs/w"`,
+		},
+		{
+			name:    "a bad model",
+			opts:    registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "qwen"},
+			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
+		},
+		{
+			name:    "a logged model",
+			opts:    registerOptions{modelSource: "models:/m-1", ucModel: "a.b.c"},
+			wantErr: "model_source can't be a logged model yet",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -156,26 +176,106 @@ func TestRegisterConfigValidation(t *testing.T) {
 		edit    func(string) string
 		wantErr string
 	}{
-		{"no model source", dropLine("model_source:"), `model_source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got ""`},
-		{"a logged model", replaceFirst("/Volumes/main/models/weights/qwen3_8b", "models:/m-0123456789abcdef0123456789abcdef"), `model_source can't be a logged model yet, got "models:/m-0123456789abcdef0123456789abcdef": register it with MLflow's register_model, then serve the version with databricks air serve`},
-		{"path outside volumes", replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/dbfs/weights"), "model_source must be a Unity Catalog volume directory"},
-		{"path too long", replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/"+strings.Repeat("a", 1100)), "of at most 1024 characters"},
-		{"path too long in characters", replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/"+strings.Repeat("é", 1020)), "model_source must be a Unity Catalog volume directory"},
-		{"no model name", dropLine("uc_model:"), `uc_model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got ""`},
-		{"bad model name", replaceFirst("uc_model: main.models.qwen", "uc_model: qwen"), "uc_model must be a Unity Catalog model name"},
-		{"backticked model name", replaceFirst("uc_model: main.models.qwen", "uc_model: main.models.`qwen`"), "uc_model must be a Unity Catalog model name"},
-		{"engine without a command", dropLine("  command:"), "engine.command is required"},
-		{"empty command", replaceFirst("command: python -m vllm.entrypoints.openai.api_server --model qwen3_8b --port 8080", `command: " "`), "engine.command cannot be empty"},
-		{"command too long", replaceFirst("command: python", "command: python "+strings.Repeat("x", maxServingCommandChars)), "engine.command must be at most 32768 characters"},
-		{"empty task", replaceFirst("task: llm/v1/chat", `task: " "`), "engine.task cannot be empty; leave it out to serve llm/v1/chat"},
-		{"engine without an environment", dropBlock("  environment:"), "engine.environment is required"},
-		{"environment without a version", dropLine("    version:"), "engine.environment.version is required"},
-		{"AI environment before version 5", replaceFirst("    version: 6\n", "    version: databricks_ai_v4\n"), "databricks_ai_v in engine.environment.version requires AI Runtime version 5 or higher"},
-		{"bad environment version", replaceFirst("    version: 6\n", "    version: six\n"), "unsupported client image version"},
-		{"zero environment version", replaceFirst("    version: 6\n", "    version: 0\n"), "engine.environment.version must be a serverless environment version such as 6 or databricks_ai_v6"},
-		{"empty dependency", replaceFirst("[einops==0.8.0]", `[""]`), "engine.environment.dependencies[0] cannot be empty"},
-		{"an unknown field", appendText("mlflow_experiment_path: /Shared/qwen\n"), `line 9: unknown field "mlflow_experiment_path"; run "databricks air models register -h config" for the list of fields`},
-		{"a serve field", appendText("endpoint_name: qwen-chat\n"), `line 9: unknown field "endpoint_name"; run "databricks air models register -h config" for the list of fields`},
+		{
+			name:    "no model source",
+			edit:    dropLine("model_source:"),
+			wantErr: `model_source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got ""`,
+		},
+		{
+			name:    "a logged model",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "models:/m-0123456789abcdef0123456789abcdef"),
+			wantErr: `model_source can't be a logged model yet, got "models:/m-0123456789abcdef0123456789abcdef": register it with MLflow's register_model, then serve the version with databricks air serve`,
+		},
+		{
+			name:    "path outside volumes",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/dbfs/weights"),
+			wantErr: "model_source must be a Unity Catalog volume directory",
+		},
+		{
+			name:    "path too long",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/"+strings.Repeat("a", 1100)),
+			wantErr: "of at most 1024 characters",
+		},
+		{
+			name:    "path too long in characters",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/"+strings.Repeat("é", 1020)),
+			wantErr: "model_source must be a Unity Catalog volume directory",
+		},
+		{
+			name:    "no model name",
+			edit:    dropLine("uc_model:"),
+			wantErr: `uc_model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got ""`,
+		},
+		{
+			name:    "bad model name",
+			edit:    replaceFirst("uc_model: main.models.qwen", "uc_model: qwen"),
+			wantErr: "uc_model must be a Unity Catalog model name",
+		},
+		{
+			name:    "backticked model name",
+			edit:    replaceFirst("uc_model: main.models.qwen", "uc_model: main.models.`qwen`"),
+			wantErr: "uc_model must be a Unity Catalog model name",
+		},
+		{
+			name:    "engine without a command",
+			edit:    dropLine("  command:"),
+			wantErr: "engine.command is required",
+		},
+		{
+			name:    "empty command",
+			edit:    replaceFirst("command: python -m vllm.entrypoints.openai.api_server --model qwen3_8b --port 8080", `command: " "`),
+			wantErr: "engine.command cannot be empty",
+		},
+		{
+			name:    "command too long",
+			edit:    replaceFirst("command: python", "command: python "+strings.Repeat("x", maxServingCommandChars)),
+			wantErr: "engine.command must be at most 32768 characters",
+		},
+		{
+			name:    "empty task",
+			edit:    replaceFirst("task: llm/v1/chat", `task: " "`),
+			wantErr: "engine.task cannot be empty; leave it out to serve llm/v1/chat",
+		},
+		{
+			name:    "engine without an environment",
+			edit:    dropBlock("  environment:"),
+			wantErr: "engine.environment is required",
+		},
+		{
+			name:    "environment without a version",
+			edit:    dropLine("    version:"),
+			wantErr: "engine.environment.version is required",
+		},
+		{
+			name:    "AI environment before version 5",
+			edit:    replaceFirst("    version: 6\n", "    version: databricks_ai_v4\n"),
+			wantErr: "databricks_ai_v in engine.environment.version requires AI Runtime version 5 or higher",
+		},
+		{
+			name:    "bad environment version",
+			edit:    replaceFirst("    version: 6\n", "    version: six\n"),
+			wantErr: "unsupported client image version",
+		},
+		{
+			name:    "zero environment version",
+			edit:    replaceFirst("    version: 6\n", "    version: 0\n"),
+			wantErr: "engine.environment.version must be a serverless environment version such as 6 or databricks_ai_v6",
+		},
+		{
+			name:    "empty dependency",
+			edit:    replaceFirst("[einops==0.8.0]", `[""]`),
+			wantErr: "engine.environment.dependencies[0] cannot be empty",
+		},
+		{
+			name:    "an unknown field",
+			edit:    appendText("mlflow_experiment_path: /Shared/qwen\n"),
+			wantErr: `line 9: unknown field "mlflow_experiment_path"; run "databricks air models register -h config" for the list of fields`,
+		},
+		{
+			name:    "a serve field",
+			edit:    appendText("endpoint_name: qwen-chat\n"),
+			wantErr: `line 9: unknown field "endpoint_name"; run "databricks air models register -h config" for the list of fields`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

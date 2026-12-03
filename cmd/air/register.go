@@ -36,7 +36,8 @@ type registerResult struct {
 }
 
 // registerPlan is the registration a dry run reports: what serves the checkpoint,
-// command or dedicated, and the request that would register it, without a key.
+// command or dedicated, and the request that would register it. It has a key only
+// when --idempotency-key gives one; otherwise a run generates it.
 type registerPlan struct {
 	Variant string                      `json:"variant"`
 	Request registerModelPackageRequest `json:"request"`
@@ -109,7 +110,7 @@ YAML field, pass its path to -h as a separate argument:
   # Continue a registration that was interrupted
   databricks air models register -f register.yaml --idempotency-key 3f6c0b52-4c7e-4d0b-9b8e-0f7ad6a4c2d1`,
 	}
-	cmd.SetHelpFunc(schemaHelp(registerSchema, registerCommandPath))
+	cmd.SetHelpFunc(schemaHelp(registerSchema, registerCommandPath, false, nil))
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -204,6 +205,11 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 			return withCode(codeInvalidArgs, false, err)
 		}
 	}
+	// Without the failed registration's key, the flag would register another
+	// version instead of copying the failed one's weights again.
+	if opts.retryFailedStaging && !opts.idempotencyKeySet {
+		return withCode(codeInvalidArgs, false, errors.New("--retry-failed-staging needs --idempotency-key: pass the key of the registration whose weights failed to copy, which air models register printed"))
+	}
 	cfg, err := loadRegisterConfig(ctx, opts)
 	if err != nil {
 		return withCode(codeInvalidArgs, false, err)
@@ -211,7 +217,7 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 
 	jsonOut := root.OutputType(cmd) == flags.OutputJSON
 	if opts.dryRun {
-		return renderRegisterDryRun(ctx, cfg, jsonOut)
+		return renderRegisterDryRun(ctx, cfg, opts, jsonOut)
 	}
 
 	w := cmdctx.WorkspaceClient(ctx)
@@ -249,8 +255,9 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 
 // renderRegisterDryRun reports the registration of a valid config, without
 // changing anything.
-func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, jsonOut bool) error {
-	plan := registerPlan{Variant: cfg.variant(), Request: cfg.registrationRequest("")}
+func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, opts registerOptions, jsonOut bool) error {
+	plan := registerPlan{Variant: cfg.variant(), Request: cfg.registrationRequest(opts.idempotencyKey)}
+	plan.Request.RetryFailedStaging = opts.retryFailedStaging
 	if jsonOut {
 		return renderEnvelope(ctx, registerResult{Status: "DRY_RUN_OK", DryRun: true, Plan: &plan})
 	}
@@ -288,9 +295,11 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	if err == nil {
 		return resp, nil
 	}
-	resume := registerResumeCommand(w.Config.Profile, opts, key)
+	resume := registerResumeCommand(w.Config.Profile, opts, key, !show)
 	if errors.Is(err, errStagingFailed) {
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("copying the weights in %s into version %s of %s failed. Check that you can read every file, then run:\n  %s --retry-failed-staging", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel, resume))
+		retry := opts
+		retry.retryFailedStaging = true
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("copying the weights in %s into version %s of %s failed. Check that you can read every file, then run:\n  %s", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel, registerResumeCommand(w.Config.Profile, retry, key, !show)))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		continuing := ""
@@ -328,10 +337,10 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 }
 
 // registerResumeCommand is the command that continues this registration: the same
-// config (by absolute path, so it runs from any directory), overrides, flags and
-// profile, with the registration's key. The inputs are part of the request the key
-// was first used with, so they must be repeated.
-func registerResumeCommand(profile string, opts registerOptions, key string) string {
+// config (by absolute path, so it runs from any directory), overrides, flags,
+// timeout, output format and profile, with the registration's key. The inputs are
+// part of the request the key was first used with, so they must be repeated.
+func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool) string {
 	args := []string{registerCommandPath}
 	if opts.file != "" {
 		file := opts.file
@@ -350,6 +359,15 @@ func registerResumeCommand(profile string, opts registerOptions, key string) str
 		args = append(args, "--uc-model", shellquote.BashArg(opts.ucModel))
 	}
 	args = append(args, "--idempotency-key", shellquote.BashArg(key))
+	if opts.retryFailedStaging {
+		args = append(args, "--retry-failed-staging")
+	}
+	if opts.timeout > 0 && opts.timeout != defaultRegisterTimeout {
+		args = append(args, "--timeout", opts.timeout.String())
+	}
+	if jsonOut {
+		args = append(args, "-o", "json")
+	}
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
