@@ -1,0 +1,39 @@
+
+=== deploy without tags
+
+>>> [CLI] bundle deploy -qq
+
+=== add a tag to the existing resource
+
+>>> [CLI] bundle plan
+update experiments.e
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy -qq
+
+>>> print_requests.py //mlflow
+{
+  "method": "POST",
+  "path": "/api/2.0/mlflow/experiments/set-experiment-tag",
+  "body": {
+    "experiment_id": "[E_ID]",
+    "key": "team",
+    "value": "ml"
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== remove all tags from the config
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy -qq
+
+>>> print_requests.py //mlflow
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
