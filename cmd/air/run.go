@@ -419,15 +419,21 @@ func loadComputeOptionsForHelp(cmd *cobra.Command, args []string) []computeOptio
 }
 
 func airLogsCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "logs", shellquote.BashArg(runID), "--follow"}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
-	}
-	return strings.Join(args, " ")
+	return airRunCommand(profile, "logs", shellquote.BashArg(runID), "--follow")
 }
 
 func airGetCommand(profile, runID string) string {
-	args := []string{"databricks", "air", "get", shellquote.BashArg(runID)}
+	return airRunCommand(profile, "get", shellquote.BashArg(runID))
+}
+
+func airCancelCommand(profile, runID string) string {
+	return airRunCommand(profile, "cancel", shellquote.BashArg(runID))
+}
+
+// airRunCommand is a `databricks air` command line for a hint, with the profile the run was
+// submitted with, so it reaches the same workspace.
+func airRunCommand(profile string, args ...string) string {
+	args = append([]string{"databricks", "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
@@ -441,20 +447,22 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context cancelled on the first interrupt (Ctrl-C),
-// which lets the log stream unwind and print resume guidance via
-// handleWatchResult; the CLI root installs no signal handler of its own. The
-// caller must defer the returned stop.
+// notifyInterrupt returns a context cancelled on the first interrupt (Ctrl-C), or
+// on the first of the extra signals, which lets the log stream unwind and print
+// resume guidance via handleWatchResult; the CLI root installs no signal handler
+// of its own. `air ssh` also passes SIGHUP and SIGTERM, as client.Run catches
+// them, so a closed terminal or a kill still deletes the session's scope and
+// cancels a run nobody connected to. The caller must defer the returned stop.
 //
 // signal.Notify disables the default SIGINT disposition process-wide for as long
 // as the channel stays registered, so a second Ctrl-C would merely be buffered
 // and dropped, leaving no way to abort a hung teardown. Calling signal.Stop
 // before cancel restores SIG_DFL first, so the cancellation is only observable
 // once a second signal is guaranteed to terminate the process.
-func notifyInterrupt(parent context.Context) (context.Context, context.CancelFunc) {
+func notifyInterrupt(parent context.Context, extra ...os.Signal) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt)
+	signal.Notify(sigCh, append([]os.Signal{os.Interrupt}, extra...)...)
 	go func() {
 		// Selecting on ctx.Done() too lets the goroutine exit on the normal (no
 		// signal) path rather than parking on sigCh for the life of the process.

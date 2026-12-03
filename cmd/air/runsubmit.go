@@ -458,7 +458,10 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// Submit returns as soon as the run is created; we don't wait for it to finish.
 	// Permissions are granted by the caller, after the submit result is shown, so
 	// the best-effort grant never delays the success line.
-	runID, err = submitRun(ctx, w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
+	// The submit request itself isn't interrupted: Jobs may create the run before a cancelled
+	// request returns, and then nobody would know its ID to cancel it. Callers without an
+	// interrupt handler are unaffected, since a Ctrl-C ends the process either way.
+	runID, err = submitRun(context.WithoutCancel(ctx), w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
 	if err != nil {
 		return 0, "", err
 	}
