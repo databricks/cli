@@ -1,0 +1,4 @@
+trace $CLI account usage-dashboards create --dashboard-type USAGE_DASHBOARD_TYPE_WORKSPACE --workspace-id 1234 --major-version USAGE_DASHBOARD_MAJOR_VERSION_2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

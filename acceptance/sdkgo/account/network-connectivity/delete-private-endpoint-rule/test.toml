@@ -1,0 +1,15 @@
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/network-connectivity-configs/ncc-1/private-endpoint-rules/rule-1"
+Response.Body = '''
+{
+  "rule_id": "rule-1",
+  "network_connectivity_config_id": "ncc-1",
+  "account_id": "abc-123",
+  "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa",
+  "group_id": "blob",
+  "connection_state": "PENDING",
+  "creation_time": 1600000000000,
+  "deactivated": true,
+  "deactivated_at": 1600000100000
+}
+'''

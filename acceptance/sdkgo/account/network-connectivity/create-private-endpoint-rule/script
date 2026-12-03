@@ -1,0 +1,4 @@
+MSYS_NO_PATHCONV=1 trace $CLI account network-connectivity create-private-endpoint-rule ncc-1 --resource-id /subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa --group-id blob
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/
