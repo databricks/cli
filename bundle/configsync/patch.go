@@ -785,11 +785,11 @@ func scalarStart(lines []string, line, col int) (int, int, error) {
 			case ' ', '\t', '\r', 0x85, 0x2028, 0x2029:
 				col++
 			case '&', '!':
-				for col < len(r) && !strings.ContainsRune(" \t\r\u0085  ", r[col]) {
+				for col < len(r) && !strings.ContainsRune(" \t\r\u0085\u2028\u2029", r[col]) {
 					col++
 				}
 			case '#':
-				for col < len(r) && !strings.ContainsRune("\r\u0085  ", r[col]) {
+				for col < len(r) && !strings.ContainsRune("\r\u0085\u2028\u2029", r[col]) {
 					col++
 				}
 			default:

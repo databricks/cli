@@ -309,8 +309,8 @@ next: value
 		},
 		{
 			name:     "properties and comments before lone line breaks",
-			input:    "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y   'one\n\n  two'\nd: |\n  one\n\n  two\n\ne: f\n",
-			expected: "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y   'one\n\n  two'\nd: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\ne: f\n",
+			input:    "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y\u2028  'one\n\n  two'\nd: |\n  one\n\n  two\n\ne: f\n",
+			expected: "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y\u2028  'one\n\n  two'\nd: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\ne: f\n",
 		},
 		{
 			name:     "quoted scalar right after a key on the first line after a byte order mark",
