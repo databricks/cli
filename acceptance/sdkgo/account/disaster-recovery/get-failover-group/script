@@ -1,0 +1,4 @@
+trace $CLI account disaster-recovery get-failover-group accounts/abc-123/failover-groups/fg-1
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

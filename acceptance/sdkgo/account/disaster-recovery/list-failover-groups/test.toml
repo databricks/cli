@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/disaster-recovery/v1/accounts/abc-123/failover-groups"
+Response.Body = '''
+{
+  "failover_groups": [
+    {"name": "accounts/abc-123/failover-groups/fg-1", "etag": "RENUAAABs+M/2w==", "state": "ACTIVE", "regions": ["us-east-1", "us-west-2"], "initial_primary_region": "us-east-1", "effective_primary_region": "us-east-1", "create_time": "1999-01-02T03:04:05.123Z", "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}]},
+    {"name": "accounts/abc-123/failover-groups/fg-2", "regions": [], "workspace_sets": []}
+  ]
+}
+'''

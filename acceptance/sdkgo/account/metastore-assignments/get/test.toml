@@ -1,0 +1,7 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/workspaces/1234/metastore"
+Response.Body = '''
+{
+  "metastore_assignment": {"workspace_id": 1234, "metastore_id": "metastore-1", "default_catalog_name": "main"}
+}
+'''
