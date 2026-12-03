@@ -201,8 +201,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
      about, not just a successful exit. For a test that pins a fix, read the
-     Regression test report comment on the PR first (`gh pr view --comments`):
-     it ran the changed acceptance tests against main and the latest release,
+     Regression test report comment on the PR first, and only that comment
+     (`gh pr view --comments` prints every review too):
+
+     ```bash
+     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.body | startswith("## Regression test report")) | .body'
+     ```
+
+     It ran the changed acceptance tests against main and the latest release,
      so a test under `regression=` or `unreleased=` fails without the fix,
      and one under `coverage=` passes without it unless the fix is already
      released. Revert the fix locally and run the test only when the report
