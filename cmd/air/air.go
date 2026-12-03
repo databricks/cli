@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
@@ -53,7 +54,8 @@ see your active runs with "databricks air list".`
 		&cobra.Group{ID: capacityGroupID, Title: "Provisioned capacity:"},
 	)
 
-	agentSkill := !skills.AgentFeaturesDisabled(ctx)
+	// Both switches turn off nudges that point an agent at skills or aitools install.
+	agentSkill := !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
