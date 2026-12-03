@@ -3,10 +3,19 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -173,4 +182,61 @@ func TestValidateExternalServer(t *testing.T) {
 			assert.ErrorContains(t, opts.Validate(), tt.wantErr)
 		})
 	}
+}
+
+func TestIsNotConnected(t *testing.T) {
+	waitFailed := notConnectedError{errors.New("the SSH server did not start within 1h0m0s")}
+
+	assert.True(t, IsNotConnected(waitFailed))
+	assert.True(t, IsNotConnected(fmt.Errorf("air ssh: %w", waitFailed)))
+	assert.False(t, IsNotConnected(errors.New("ssh exited with status 255")))
+	// The original error stays reachable and its message unchanged.
+	assert.EqualError(t, waitFailed, "the SSH server did not start within 1h0m0s")
+}
+
+func TestSpawnSSHClientDoesNotReportAStartWhenSSHNeverRuns(t *testing.T) {
+	// An empty PATH has no ssh, so the process fails to start and no session began.
+	t.Setenv("PATH", t.TempDir())
+	opts := ClientOptions{ConnectionName: "air-ssh-0123456789abcdef", AdditionalArgs: []string{"true"}}
+	started := false
+
+	err := spawnSSHClient(t.Context(), nil, "user", "key", "known_hosts", 7772, runComputeID, opts, func() { started = true })
+
+	require.Error(t, err)
+	assert.False(t, started)
+}
+
+func TestSpawnSSHClientReportsAStartWhenSSHExitsNonZero(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as a fake ssh")
+	}
+	// ssh also exits 255 when a session that ran drops. It started, so the session counts as
+	// started and Run doesn't mark the error as not connected: the run may hold the user's work.
+	// The fake reports a host key failure, whose hint needs no workspace call.
+	ctx := cmdio.MockDiscard(t.Context())
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\necho 'Host key verification failed.' >&2\nexit 255\n"), 0o755))
+	t.Setenv("PATH", dir)
+	opts := ClientOptions{ConnectionName: "air-ssh-0123456789abcdef", AdditionalArgs: []string{"true"}}
+	started := false
+
+	err := spawnSSHClient(ctx, nil, "user", "key", "known_hosts", 7772, runComputeID, opts, func() { started = true })
+
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr)
+	assert.Equal(t, 255, exitErr.ExitCode())
+	assert.True(t, started)
+}
+
+func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	// The first workspace call after the local checks, which an external server skips.
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(nil, errors.New("unavailable"))
+	opts := ClientOptions{ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour}
+
+	err := Run(ctx, m.WorkspaceClient, opts)
+
+	require.ErrorContains(t, err, "unavailable")
+	assert.True(t, IsNotConnected(err))
 }

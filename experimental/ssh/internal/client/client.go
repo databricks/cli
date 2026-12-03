@@ -448,7 +448,16 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// most worth measuring. Each failing step sets outcome.errorCategory; the returned error is
 	// picked up here via the named return.
 	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
+	// Whether a session started: the IDE launched or the ssh client ran. Later than
+	// outcome.isSuccess, which marks the tunnel for telemetry, since local setup can still fail
+	// in between with nobody connected.
+	sessionStarted := false
 	defer func() {
+		// The caller of an external server started it, so it needs to know whether a session
+		// was ever established, for example to stop a run nobody connected to.
+		if retErr != nil && !sessionStarted && opts.ExternalServerCheck != nil {
+			retErr = notConnectedError{retErr}
+		}
 		outcome.err = retErr
 		// A cancelled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
 		// child and reports *exec.ExitError, which does not wrap context.Canceled, so a step
@@ -468,49 +477,12 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		cmdio.LogString(ctx, fmt.Sprintf("Connecting to %s...", sessionID))
 	}
 
-	// Skipped when reconnecting with --metadata (the ProxyCommand child): the server is already
-	// running, so there is no compute left to spare, and every IDE reconnect would repeat the read.
-	if opts.IsServerlessMode() && opts.ServerMetadata == "" {
-		if err := checkPortForwardingToServerless(ctx, client); err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryPortForwardingDisabled
+	// The caller of an externally started server ran CheckExternalServerPreconditions, which
+	// runs the same checks, before it started the server, so they don't run again for it.
+	if opts.ExternalServerCheck == nil {
+		if category, err := checkLocalPreconditions(ctx, client, opts); err != nil {
+			outcome.errorCategory = category
 			return err
-		}
-	}
-
-	if opts.IDE != "" && !opts.ProxyMode {
-		if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
-			outcome.errorCategory = ideCommandErrorCategory(err)
-			return err
-		}
-		if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
-			outcome.errorCategory = sshExtensionErrorCategory(err)
-			return err
-		}
-	}
-
-	// Check and update IDE settings for serverless mode, where we must set up
-	// desired server ports (or socket connection mode) for the connection to go through
-	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
-	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
-	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck {
-		err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.ConnectionName, opts.AutoApprove)
-		if err != nil {
-			cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
-			cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
-			cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
-			if opts.AutoApprove {
-				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
-				return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
-			}
-			shouldProceed, promptErr := cmdio.AskYesOrNo(ctx, "Do you want to proceed with the connection?")
-			if promptErr != nil {
-				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
-				return fmt.Errorf("failed to prompt user: %w", promptErr)
-			}
-			if !shouldProceed {
-				outcome.errorCategory = protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined
-				return errors.New("aborted: IDE settings need to be updated manually, user declined to proceed")
-			}
 		}
 	}
 
@@ -568,14 +540,12 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	version := build.GetInfo().Version
 
 	if opts.ServerMetadata == "" {
-		cmdio.LogString(ctx, "Uploading binaries...")
-		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		sp.Update("Uploading binaries...")
-		err := UploadTunnelReleases(ctx, client, version, opts.ReleasesDir)
-		sp.Close()
-		if err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryBinaryUploadFailed
-			return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+		// An externally started server's binaries were uploaded before it was started.
+		if opts.ExternalServerCheck == nil {
+			if err := UploadTunnelReleasesWithProgress(ctx, client, version, opts.ReleasesDir); err != nil {
+				outcome.errorCategory = protos.SshTunnelErrorCategoryBinaryUploadFailed
+				return err
+			}
 		}
 		serverStartTime := time.Now()
 		userName, serverPort, clusterID, err = ensureSSHServerIsRunning(ctx, client, version, secretScopeName, opts)
@@ -648,10 +618,16 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		outcome.errorCategory = proxySessionEndCategory(proxyErr)
 		return proxyErr
 	} else if opts.IDE != "" {
+		// runIDE launches the IDE as its last step, so any error it returns means nobody
+		// connected, and sessionStarted stays false.
 		return runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
-		return spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
+		// The session starts when the ssh process does, so a failure before that (building the
+		// ProxyCommand, starting ssh, a Ctrl-C) means nobody connected. From then on ssh's exit
+		// status is the session's, including 255: ssh also exits 255 when a session that ran
+		// drops, and that run may hold work the user left running.
+		return spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts, func() { sessionStarted = true })
 	}
 }
 
@@ -1121,7 +1097,8 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 	return sshArgs
 }
 
-func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// spawnSSHClient runs ssh through the tunnel and calls onStart once the ssh process has started.
+func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions, onStart func()) error {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
 	optsWithMetadata.ServerMetadata = FormatMetadata(userName, serverPort, clusterID)
@@ -1157,7 +1134,11 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	stderrTail := &tailWriter{maxBytes: hostKeyStderrTailBytes}
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
-	err = sshCmd.Run()
+	if err := sshCmd.Start(); err != nil {
+		return err
+	}
+	onStart()
+	err = sshCmd.Wait()
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
@@ -1517,6 +1498,110 @@ func usagePolicyMatches(storedPolicy, requestedPolicy string) bool {
 // already running.
 func keepDetachedMatches(stored, requested bool) bool {
 	return !requested || stored
+}
+
+// checkIDESettings checks, and with consent updates, the IDE settings a serverless connection
+// needs: the remote ports most localhost ports are blocked from, the platform, and extensions.
+func checkIDESettings(ctx context.Context, opts ClientOptions) error {
+	err := vscode.CheckAndUpdateSettings(ctx, opts.IDE, opts.ConnectionName, opts.AutoApprove)
+	if err == nil {
+		return nil
+	}
+	cmdio.LogString(ctx, fmt.Sprintf("Failed to update IDE settings: %v", err))
+	cmdio.LogString(ctx, vscode.GetManualInstructions(opts.IDE, opts.ConnectionName))
+	cmdio.LogString(ctx, "Use --skip-settings-check to bypass IDE settings verification.")
+	if opts.AutoApprove {
+		return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
+	}
+	shouldProceed, promptErr := cmdio.AskYesOrNo(ctx, "Do you want to proceed with the connection?")
+	if promptErr != nil {
+		return fmt.Errorf("failed to prompt user: %w", promptErr)
+	}
+	if !shouldProceed {
+		return errors.New("aborted: IDE settings need to be updated manually, user declined to proceed")
+	}
+	return nil
+}
+
+// notConnectedError marks a failure of an external-server connection before a session started:
+// before the IDE launched or the ssh process started.
+type notConnectedError struct{ error }
+
+func (e notConnectedError) Unwrap() error { return e.error }
+
+// IsNotConnected reports whether err ended an external-server connection before a session
+// started: before the IDE launched or the ssh process started.
+func IsNotConnected(err error) bool {
+	_, ok := errors.AsType[notConnectedError](err)
+	return ok
+}
+
+// NotConnected marks err as ending an external-server connection before a session started, for
+// a failure the caller hits before it calls Run.
+func NotConnected(err error) error {
+	return notConnectedError{err}
+}
+
+// checkLocalPreconditions runs the checks a connection needs from the workspace and this
+// machine before any compute starts, and returns the telemetry category of the one that failed.
+func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (protos.SshTunnelErrorCategory, error) {
+	// Skipped when reconnecting with --metadata (the ProxyCommand child): the server is already
+	// running, so there is no compute left to spare, and every IDE reconnect would repeat the read.
+	if opts.IsServerlessMode() && opts.ServerMetadata == "" {
+		if err := checkPortForwardingToServerless(ctx, client); err != nil {
+			return protos.SshTunnelErrorCategoryPortForwardingDisabled, err
+		}
+	}
+
+	if opts.IDE != "" && !opts.ProxyMode {
+		if err := vscode.CheckIDECommand(ctx, opts.IDE); err != nil {
+			return ideCommandErrorCategory(err), err
+		}
+		if err := vscode.CheckIDESSHExtension(ctx, opts.IDE, opts.AutoApprove); err != nil {
+			return sshExtensionErrorCategory(err), err
+		}
+	}
+
+	// Check and update IDE settings for serverless mode, where we must set up
+	// desired server ports (or socket connection mode) for the connection to go through
+	// (as the majority of the localhost ports on the remote side are blocked by iptable rules).
+	// Plus the platform (always linux), and extensions (python and jupyter), to make the initial experience smoother.
+	if opts.IDE != "" && opts.IsServerlessMode() && !opts.ProxyMode && !opts.SkipSettingsCheck {
+		if err := checkIDESettings(ctx, opts); err != nil {
+			return protos.SshTunnelErrorCategoryIDESettingsUpdateDeclined, err
+		}
+	}
+	return "", nil
+}
+
+// CheckExternalServerPreconditions runs Run's local checks (serverless port forwarding, the IDE
+// with its extension and settings) and, for a terminal session, finds the ssh client on PATH. A
+// caller that starts the server itself runs them first, so it doesn't start a server it can't
+// reach; Run skips them when ExternalServerCheck is set, so a failure is reported to telemetry
+// here.
+//
+//deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
+func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
+	category, err := checkLocalPreconditions(ctx, client, opts)
+	if err == nil && opts.IDE == "" {
+		if _, lookErr := exec.LookPath("ssh"); lookErr != nil {
+			err = fmt.Errorf("the ssh client was not found on PATH: %w", lookErr)
+		}
+	}
+	if err != nil {
+		LogExternalServerFailure(ctx, opts, category, err)
+	}
+	return err
+}
+
+// LogExternalServerFailure records a failure to prepare an externally started server in the
+// telemetry Run sends for a connection, under the category Run would give the same step. Run
+// never runs these steps for an external server, so its event can't carry them. An empty
+// category is UNKNOWN, as for an unattributed failure in Run.
+//
+//deadcode:allow called through PrepareExternalServer by `air ssh`, which comes in the next PR
+func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category protos.SshTunnelErrorCategory, err error) {
+	logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 }
 
 // waitForExternalServer polls fetch until it returns the server's metadata, for a server this
