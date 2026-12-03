@@ -108,13 +108,30 @@ func favoriteGPUQuip(distinctTypes int) string {
 	if distinctTypes <= 1 {
 		return "One GPU, all year long. Loyalty like that is rare."
 	}
-	return fmt.Sprintf("Your pick out of the %d GPU types you tried this year.", distinctTypes)
+	return "Your pick out of all the GPU types you tried this year."
+}
+
+// runsQuip names the busiest month when the recap has one.
+func runsQuip(m *busiestMonth) string {
+	if m == nil {
+		return "Every one of them a step closer to the model you wanted."
+	}
+	return fmt.Sprintf("Busiest month: %s, with %s runs. You are building something huge!", time.Month(m.Month), formatCount(m.Runs))
+}
+
+// longestRunLabel names the run and, when known, its hardware.
+func longestRunLabel(name string, r *longestRun) string {
+	if r.GPUCount == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s on %d × %s", name, r.GPUCount, r.GPUType)
 }
 
 // buildWrapCards lays out the deck: a title card, one card per stat, and the
-// persona card last.
+// persona card last. A stat the recap has no data for gets no card, so no card
+// shows a made-up value.
 func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
-	return []wrapCard{
+	cards := []wrapCard{
 		{
 			kind:    cardTitle,
 			slug:    "title",
@@ -122,7 +139,7 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 			kicker:  "Hey " + s.UserDisplayName + ", here's your",
 			value:   strconv.Itoa(s.Year),
 			label:   "IN A WRAP",
-			subline: "Every run, every GPU hour, one recap. Let's go.",
+			subline: "Your AI Runtime highlights. Let's go.",
 		},
 		{
 			kind:    cardRuns,
@@ -130,50 +147,58 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 			header:  wrapCardHeader,
 			value:   formatCount(s.TotalRuns),
 			label:   "workloads launched",
-			subline: fmt.Sprintf("Busiest month: %s, with %s runs. Somebody had a deadline.", time.Month(s.BusiestMonth.Month), formatCount(s.BusiestMonth.Runs)),
+			subline: runsQuip(s.BusiestMonth),
 		},
-		{
+	}
+	if h := s.TotalGPUHours; h != nil {
+		cards = append(cards, wrapCard{
 			kind:    cardGPUHours,
 			slug:    "gpu-hours",
 			header:  wrapCardHeader,
-			value:   formatGPUHours(s.TotalGPUHours),
-			label:   "GPU hours",
-			subline: gpuTimeQuip(s.TotalGPUHours),
-		},
-		{
+			value:   formatGPUHours(*h),
+			label:   "estimated GPU hours",
+			subline: gpuTimeQuip(*h),
+		})
+	}
+	if g := s.FavoriteGPU; g != nil {
+		cards = append(cards, wrapCard{
 			kind:    cardFavoriteGPU,
 			slug:    "favorite-gpu",
 			header:  wrapCardHeader,
 			kicker:  "Your go-to GPU",
-			value:   s.FavoriteGPU.GPUType,
-			label:   fmt.Sprintf("%.0f%% of your GPU hours", s.FavoriteGPU.GPUHoursShare*100),
+			value:   g.GPUType,
+			label:   fmt.Sprintf("%.0f%% of your GPU hours", g.GPUHoursShare*100),
 			subline: favoriteGPUQuip(s.DistinctGPUTypes),
-		},
-		{
+		})
+	}
+	if r := s.LongestRun; r != nil {
+		cards = append(cards, wrapCard{
 			kind:    cardLongestRun,
 			slug:    "longest-run",
 			header:  wrapCardHeader,
 			kicker:  "Your longest run",
-			value:   formatRunLength(s.LongestRun.DurationSeconds),
-			label:   fmt.Sprintf("%s on %d × %s", truncate(s.LongestRun.Name, maxCardRunNameRunes), s.LongestRun.GPUCount, s.LongestRun.GPUType),
-			subline: "Patience is a hyperparameter, and you tuned it.",
-		},
-		{
+			value:   formatRunLength(r.DurationSeconds),
+			label:   longestRunLabel(truncate(r.Name, maxCardRunNameRunes), r),
+			subline: "Big ideas. Complex workloads. Powerful compute.",
+		})
+	}
+	if peak := s.PeakConcurrent; peak != nil {
+		cards = append(cards, wrapCard{
 			kind:    cardPeakGPUs,
 			slug:    "peak-gpus",
 			header:  wrapCardHeader,
-			value:   formatCount(int64(s.PeakConcurrent)),
+			value:   formatCount(*peak),
 			label:   "GPUs at once, at your peak",
-			subline: "A small data center, all yours. No ticket required.",
-		},
-		{
-			kind:    cardPersona,
-			slug:    "persona",
-			header:  wrapCardHeader,
-			kicker:  "You are " + p.Article,
-			value:   p.Title,
-			subline: p.Tagline,
-			persona: p.ID,
-		},
+			subline: "A small data center, all yours. Scaled on demand.",
+		})
 	}
+	return append(cards, wrapCard{
+		kind:    cardPersona,
+		slug:    "persona",
+		header:  wrapCardHeader,
+		kicker:  "You are " + p.Article,
+		value:   p.Title,
+		subline: p.Tagline,
+		persona: p.ID,
+	})
 }

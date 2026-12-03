@@ -24,7 +24,7 @@ const (
 var cardSafeArea = image.Rect(40, 40, cardSize-40, cardSize-40)
 
 func TestRenderWrapCards(t *testing.T) {
-	s := defaultWrapStatsFixture
+	s := defaultWrapStatsFixture()
 	images, err := renderWrapCards(buildWrapCards(&s, classifyPersona(&s)))
 	require.NoError(t, err)
 
@@ -60,7 +60,7 @@ func assertReadableCard(t *testing.T, c *canvas, label string) {
 func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
 	for _, p := range allPersonas() {
 		t.Run(p.ID, func(t *testing.T) {
-			s := defaultWrapStatsFixture
+			s := defaultWrapStatsFixture()
 			cards := buildWrapCards(&s, p)
 			for i, card := range cards {
 				c, err := renderWrapCard(card, i+1, len(cards))
@@ -68,6 +68,18 @@ func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
 				assertReadableCard(t, c, card.slug)
 			}
 		})
+	}
+}
+
+func TestWrapTitleCardIsNeutral(t *testing.T) {
+	s := defaultWrapStatsFixture()
+	cards := buildWrapCards(&s, classifyPersona(&s))
+	require.Equal(t, "Your AI Runtime highlights. Let's go.", cards[0].subline)
+	c, err := renderWrapCard(cards[0], 1, len(cards))
+	require.NoError(t, err)
+	assertReadableCard(t, c, cards[0].slug)
+	for _, run := range c.texts {
+		assert.NotContains(t, run.text, "60 days")
 	}
 }
 
@@ -81,13 +93,14 @@ func allPersonas() []wrapPersona {
 }
 
 func TestWrapCardsFitOversizedContent(t *testing.T) {
-	s := defaultWrapStatsFixture
+	s := defaultWrapStatsFixture()
 	s.UserDisplayName = strings.Repeat("Bartholomew ", 6)
 	s.TotalRuns = 9_876_543_210
-	s.TotalGPUHours = 98_765_432_109
-	s.PeakConcurrent = 1_234_567
+	s.TotalGPUHours = new(98_765_432_109.0)
+	peak := int64(1_234_567)
+	s.PeakConcurrent = &peak
 	s.FavoriteGPU.GPUType = "SUPERCALIFRAGILISTIC-ACCELERATOR-X9000"
-	s.LongestRun = longestRun{Name: strings.Repeat("very-long-run-name-", 6), DurationSeconds: 98765 * 3600, GPUType: "H100", GPUCount: 4096}
+	s.LongestRun = &longestRun{Name: strings.Repeat("very-long-run-name-", 6), DurationSeconds: 98765 * 3600, GPUType: "H100", GPUCount: 4096}
 	p := wrapPersona{
 		ID: "made-up", Article: "an extraordinarily", Title: "Supercalifragilistic Hyperparameter Grandmaster Extraordinaire",
 		Tagline: strings.Repeat("A tagline that keeps going. ", 8),

@@ -1,39 +1,40 @@
 
-=== recap cards are saved to a new folder in the workspace home
+=== recap cards are built from your MLflow runs and saved to a new folder in the workspace home
 
 >>> [CLI] air run --wrap-up-2026
-Your 2026 in a wrap, Ada Lovelace
+Your 2026 in a wrap, [USERNAME]
 
-  Workloads launched   1,284
-  GPU hours            18,433
-  Favorite GPU         H100 (62% of GPU hours)
-  GPU types tried      3
-  Longest run          37h 12m, llama-70b-sft-final on 64 × H100
-  Peak GPUs at once    256
-  Busiest month        March (212 runs)
+  Workloads launched   1
+  Longest run          14h, pretrain-7b
+  Busiest month        March (1 run)
 
-You are a real Big Data Sorcerer
-  You turned mountains of data into models while others were still loading it.
+GPU hours are estimated from run duration × GPU count for 0 of 2 task attempts. Durations come from MLflow run start and end times, so they include AI Runtime setup time. GPU types and counts are inferred from the run config saved at most 60 seconds before each run started. 1 run has no matching run config.
 
-Saved 7 cards to your workspace folder /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]
+You are a Marathon Trainer
+  You're in it for the long run. Building great models takes dedication.
+
+Saved 4 cards to your workspace folder /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]
   01-title.png
   02-runs.png
-  03-gpu-hours.png
-  04-favorite-gpu.png
-  05-longest-run.png
-  06-peak-gpus.png
-  07-persona.png
+  03-longest-run.png
+  04-persona.png
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
 Share text:
-  I'm a real Big Data Sorcerer on Databricks AI Runtime: 18,433 GPU hours in 2026 ✨ #DatabricksAIRuntime
+  I'm a Marathon Trainer on Databricks AI Runtime: 1 run in 2026 ✨ #DatabricksAIRuntime
 
 Share on X:
-  https://twitter.com/intent/tweet?text=I%27m%20a%20real%20Big%20Data%20Sorcerer%20on%20Databricks%20AI%20Runtime%3A%2018%2C433%20GPU%20hours%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
+  https://twitter.com/intent/tweet?text=I%27m%20a%20Marathon%20Trainer%20on%20Databricks%20AI%20Runtime%3A%201%20run%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
 Share on LinkedIn:
-  https://www.linkedin.com/feed/?shareActive=true&text=I%27m%20a%20real%20Big%20Data%20Sorcerer%20on%20Databricks%20AI%20Runtime%3A%2018%2C433%20GPU%20hours%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
+  https://www.linkedin.com/feed/?shareActive=true&text=I%27m%20a%20Marathon%20Trainer%20on%20Databricks%20AI%20Runtime%3A%201%20run%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
 
 The links prefill the post text only. Download a card from the folder and attach it before posting.
+
+=== the default mode searches MLflow and calls no Jobs or AI Training API
+
+>>> print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
+{"method": "POST", "path": "/api/2.0/mlflow/experiments/search", "body": {"filter": "tags.`mlflow.ownerId` = '[USERID]'", "max_results": 1000, "view_type": "ALL"}}
+{"method": "POST", "path": "/api/2.0/mlflow/runs/search", "body": {"experiment_ids": ["11"], "filter": "attributes.start_time >= [UNIX_TIME_MILLIS][0] AND attributes.start_time < [UNIX_TIME_MILLIS][1]", "max_results": 1000, "run_view_type": "ALL"}}
 
 === dev stats file, JSON output
 
@@ -76,6 +77,10 @@ The links prefill the post text only. Download a card from the folder and attach
   ],
   "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 2,875 GPU hours in 2026 ✨ #DatabricksAIRuntime"
 }
+
+=== a stats file reads no runs
+
+>>> print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
 
 === the folder holds the uploaded cards
 

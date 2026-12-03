@@ -1,8 +1,6 @@
 package aircmd
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,15 +9,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFixtureWrapStatsClient(t *testing.T) {
-	stats, err := fixtureWrapStatsClient{}.GetWrapStats(t.Context(), wrapYear)
-	require.NoError(t, err)
-	require.NoError(t, stats.validate())
-	assert.Equal(t, defaultWrapStatsFixture, *stats)
+// defaultWrapStatsFixture returns a fresh recap for a heavy user with every
+// optional stat set. It is a function because the optional stats are pointers
+// that tests mutate.
+func defaultWrapStatsFixture() wrapStats {
+	peak := int64(256)
+	return wrapStats{
+		Year:             wrapYear,
+		UserDisplayName:  "Ada Lovelace",
+		TotalRuns:        1284,
+		TotalGPUHours:    new(18432.5),
+		DistinctGPUTypes: 3,
+		FavoriteGPU:      &favoriteGPU{GPUType: "H100", GPUHoursShare: 0.62},
+		LongestRun: &longestRun{
+			Name:            "llama-70b-sft-final",
+			DurationSeconds: 37*3600 + 12*60,
+			GPUType:         "H100",
+			GPUCount:        64,
+		},
+		PeakConcurrent: &peak,
+		BusiestMonth:   &busiestMonth{Month: 3, Runs: 212},
+		Coverage:       wrapCoverage{TaskAttempts: 1290, MeasuredAttempts: 1280, InProgressAttempts: 3, RunsWithoutHardware: 1},
+	}
+}
 
-	// The client hands out a copy, so callers can't mutate the shared fixture.
-	stats.TotalRuns = 0
-	assert.NotZero(t, defaultWrapStatsFixture.TotalRuns)
+func TestWrapStatsClientForDefaultsToTheJobsHistory(t *testing.T) {
+	w := newTestWorkspaceClient(t, "https://ws.test")
+	assert.Equal(t, mlflowWrapStatsClient{w: w}, wrapStatsClientFor(w, ""))
+	assert.Equal(t, fileWrapStatsClient{path: "stats.json"}, wrapStatsClientFor(w, "stats.json"))
 }
 
 func TestFileWrapStatsClientPersonaFixtures(t *testing.T) {
@@ -52,39 +69,47 @@ func TestWrapStatsValidate(t *testing.T) {
 		mutate func(s *wrapStats)
 		errMsg string
 	}{
-		{"wrong year", func(s *wrapStats) { s.Year = 2025 }, "year: expected 2026, got 2025"},
-		{"month too low", func(s *wrapStats) { s.BusiestMonth.Month = 0 }, "busiest_month.month"},
-		{"month too high", func(s *wrapStats) { s.BusiestMonth.Month = 13 }, "busiest_month.month"},
-		{"share is a percent", func(s *wrapStats) { s.FavoriteGPU.GPUHoursShare = 62 }, "favorite_gpu.gpu_hours_share"},
+		{
+			name:   "wrong year",
+			mutate: func(s *wrapStats) { s.Year = 2025 },
+			errMsg: "year: expected 2026, got 2025",
+		},
+		{
+			name:   "negative runs",
+			mutate: func(s *wrapStats) { s.TotalRuns = -1 },
+			errMsg: "must not be negative",
+		},
+		{
+			name:   "negative GPU hours",
+			mutate: func(s *wrapStats) { s.TotalGPUHours = new(-1.0) },
+			errMsg: "must not be negative",
+		},
+		{
+			name:   "month too low",
+			mutate: func(s *wrapStats) { s.BusiestMonth.Month = 0 },
+			errMsg: "busiest_month.month",
+		},
+		{
+			name:   "month too high",
+			mutate: func(s *wrapStats) { s.BusiestMonth.Month = 13 },
+			errMsg: "busiest_month.month",
+		},
+		{
+			name:   "share is a percent",
+			mutate: func(s *wrapStats) { s.FavoriteGPU.GPUHoursShare = 62 },
+			errMsg: "favorite_gpu.gpu_hours_share",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := defaultWrapStatsFixture
+			s := defaultWrapStatsFixture()
 			tc.mutate(&s)
 			assert.ErrorContains(t, s.validate(), tc.errMsg)
 		})
 	}
 }
 
-func TestAiTrainingWrapStatsClient(t *testing.T) {
-	body, err := os.ReadFile(filepath.Join("testdata", "wrapup", "marathon-trainer.json"))
-	require.NoError(t, err)
-
-	var gotYear string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == aiTrainingWrapStatsPath {
-			gotYear = r.URL.Query().Get("year")
-			_, _ = w.Write(body)
-			return
-		}
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	t.Cleanup(srv.Close)
-
-	client := aiTrainingWrapStatsClient{w: newTestWorkspaceClient(t, srv.URL)}
-	stats, err := client.GetWrapStats(t.Context(), wrapYear)
-	require.NoError(t, err)
-	assert.Equal(t, "2026", gotYear)
-	assert.Equal(t, "Grace Hopper", stats.UserDisplayName)
-	assert.Equal(t, int64(260400), stats.LongestRun.DurationSeconds)
+func TestWrapStatsValidateAllowsMissingOptionalStats(t *testing.T) {
+	s := wrapStats{Year: wrapYear}
+	assert.NoError(t, s.validate())
 }

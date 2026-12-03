@@ -1,0 +1,34 @@
+
+=== no runs: text output fails before generating cards
+
+>>> [CLI] air run --wrap-up-2026
+Error: No available AI Runtime runs found for 2026 in this workspace. No images were generated.
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== no runs: JSON output prints only the error envelope
+
+>>> [CLI] air run --wrap-up-2026 -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "NOT_FOUND",
+    "kind": "NOT_FOUND",
+    "message": "No available AI Runtime runs found for 2026 in this workspace. No images were generated.",
+    "retryable": false
+  }
+}
+
+=== a stats file with no runs fails the same way
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty.json
+Error: No available AI Runtime runs found for 2026 in this workspace. No images were generated.
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
+
+=== nothing was written to the workspace
+
+>>> print_requests.py //api/2.0/workspace --oneline

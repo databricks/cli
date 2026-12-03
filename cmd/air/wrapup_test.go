@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
@@ -24,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,20 +36,43 @@ const fakeWorkspaceID = "900800700600"
 
 var generationIDPattern = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{8}$`)
 
-// wrapWorkspace starts a fake workspace. override registers handlers before the
-// defaults, since the first handler registered for a route wins.
+// defaultWrapMLflow is the test user's MLflow history and saved run configs:
+// a 13-hour run on two 8xH100 nodes, a 1-hour 1xA10 run overlapping it, a run
+// still going, a finished run with no matching config, an orphan duplicate
+// record, another user's run and a nested run, which don't count.
+func defaultWrapMLflow() *fakeWrapMLflow {
+	pretrain := airMLflowRun("1", "r1", "100", "1000", march2, march2+13*hourMillis, ml.RunInfoStatusFinished)
+	pretrain.Info.RunName = "pretrain-7b"
+	orphan := airMLflowRun("1", "r0", "100", "1000", march2, 0, ml.RunInfoStatusRunning)
+	otherUser := airMLflowRun("1", "r9", "900", "9000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	otherUser.Data.Tags[0].Value = "someone@example.com"
+	nested := airMLflowRun("1", "r8", "800", "8000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	nested.Data.Tags = append(nested.Data.Tags, ml.RunTag{Key: mlflowParentRunIDTag, Value: "r1"})
+	return &fakeWrapMLflow{
+		experimentPages: [][]ml.Experiment{{airExperiment("1", "pretrain"), airExperiment("2", "finetune")}},
+		runPages: [][]ml.Run{
+			{pretrain, orphan, airMLflowRun("2", "r2", "200", "2000", march2+hourMillis, march2+2*hourMillis, ml.RunInfoStatusFinished)},
+			{
+				airMLflowRun("1", "r3", "300", "3000", july1, 0, ml.RunInfoStatusRunning),
+				airMLflowRun("1", "r4", "400", "4000", july1+hourMillis, july1+2*hourMillis, ml.RunInfoStatusFinished),
+				otherUser, nested,
+			},
+		},
+		configs: []fakeRunConfig{
+			savedConfig("pretrain", "pretrain_1", "GPU_8xH100", 16, march2-2000),
+			savedConfig("finetune", "finetune_1", "GPU_1xA10", 1, march2+hourMillis-1000),
+			savedConfig("pretrain", "pretrain_2", "GPU_8xH100", 8, july1-1000),
+			savedConfig("pretrain", "pretrain_3", "GPU_8xH100", 8, july1+hourMillis-2*60_000),
+		},
+	}
+}
+
+// wrapWorkspace starts a fake workspace that serves defaultWrapMLflow.
+// override registers handlers before the defaults, since the first handler
+// registered for a route wins.
 func wrapWorkspace(t *testing.T, override func(*testserver.Server)) *databricks.WorkspaceClient {
 	t.Helper()
-	t.Setenv(userWorkspaceDirEnv, "")
-	server := testserver.New(t)
-	t.Cleanup(server.Close)
-	if override != nil {
-		override(server)
-	}
-	testserver.AddDefaultHandlers(server)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
-	require.NoError(t, err)
-	return w
+	return wrapWorkspaceWith(t, defaultWrapMLflow(), override)
 }
 
 // runWrapUpCmd runs `air run --wrap-up-2026` against w and returns stdout and
@@ -111,9 +137,9 @@ func listWorkspaceDir(t *testing.T, w *databricks.WorkspaceClient, dir string) [
 }
 
 func TestShareText(t *testing.T) {
-	s := defaultWrapStatsFixture
+	s := defaultWrapStatsFixture()
 	assert.Equal(t,
-		"I'm a real Big Data Sorcerer on Databricks AI Runtime: 18,433 GPU hours in 2026 ✨ #DatabricksAIRuntime",
+		"I'm a real Data + AI Sorcerer on Databricks AI Runtime: 18,433 GPU hours in 2026 ✨ #DatabricksAIRuntime",
 		shareText(&s, classifyPersona(&s)))
 }
 
@@ -175,9 +201,15 @@ func TestWrapUpTextOutput(t *testing.T) {
 	stdout, _, err := runWrapUpCmd(t, w, flags.OutputText, "")
 	require.NoError(t, err)
 
-	assert.Contains(t, stdout, "Your 2026 in a wrap, Ada Lovelace")
-	assert.Contains(t, stdout, "Workloads launched   1,284")
-	assert.Contains(t, stdout, "You are a real Big Data Sorcerer")
+	assert.Contains(t, stdout, "Your 2026 in a wrap, "+testserver.TestUser.UserName)
+	assert.Contains(t, stdout, "Workloads launched   4")
+	assert.Contains(t, stdout, "GPU hours (est.)     209")
+	assert.Contains(t, stdout, "GPU hours are estimated from run duration × GPU count for 2 of 4 task attempts.")
+	assert.Contains(t, stdout, "Durations come from MLflow run start and end times")
+	assert.Contains(t, stdout, "inferred from the run config saved at most 60 seconds before each run started.")
+	assert.Contains(t, stdout, "1 attempt still in progress is not counted yet. 1 run has no matching run config.")
+	assert.NotContains(t, stdout, "60 days")
+	assert.Contains(t, stdout, "You are a Marathon Trainer")
 	assert.Contains(t, stdout, "Saved 7 cards to your workspace folder "+wrapHome(t, w)+"/")
 	assert.Contains(t, stdout, "  07-persona.png")
 	assert.Contains(t, stdout, "Open the folder: "+w.Config.Host+"/browse/folders/")
@@ -185,6 +217,174 @@ func TestWrapUpTextOutput(t *testing.T) {
 	assert.Contains(t, stdout, "https://www.linkedin.com/feed/?shareActive=true&text=")
 	assert.Contains(t, stdout, "Download a card from the folder")
 	assert.NotContains(t, stdout, "Submitted workload", "wrap-up mode must not submit")
+}
+
+func TestWrapUpDefaultReadsTheMLflowHistory(t *testing.T) {
+	f := defaultWrapMLflow()
+	w := wrapWorkspaceWith(t, f, nil)
+	got := runWrapUpJSON(t, w, "")
+
+	assert.Len(t, f.runRequests, 2)
+	assert.Equal(t, &wrapStats{
+		Year:             wrapYear,
+		UserDisplayName:  testserver.TestUser.UserName,
+		TotalRuns:        4,
+		TotalGPUHours:    new(209.0),
+		DistinctGPUTypes: 2,
+		FavoriteGPU:      &favoriteGPU{GPUType: "H100", GPUHoursShare: 208.0 / 209.0},
+		LongestRun:       &longestRun{Name: "pretrain-7b", DurationSeconds: 13 * 3600, GPUType: "H100", GPUCount: 16},
+		PeakConcurrent:   new(int64(17)),
+		BusiestMonth:     &busiestMonth{Month: 3, Runs: 2},
+		Coverage: wrapCoverage{
+			DataSource:               wrapDataSourceMLflow,
+			TaskAttempts:             4,
+			MeasuredAttempts:         2,
+			InProgressAttempts:       1,
+			DuplicateRecords:         1,
+			RecordsWithoutRunIDs:     1,
+			RunsWithInferredHardware: 3,
+			RunsWithoutHardware:      1,
+			ConfigMatchWindowSeconds: 60,
+		},
+	}, got.Stats)
+	assert.Equal(t, "marathon-trainer", got.Persona.ID)
+	assert.Len(t, got.Cards, 7)
+}
+
+func TestWrapUpStatsFileSkipsTheMLflowHistory(t *testing.T) {
+	f := defaultWrapMLflow()
+	w := wrapWorkspaceWith(t, f, nil)
+	got := runWrapUpJSON(t, w, filepath.Join("testdata", "wrapup", "rising-trailblazer.json"))
+
+	assert.Empty(t, f.experimentRequests)
+	assert.Empty(t, f.runRequests)
+	assert.Equal(t, "Alan Turing", got.Stats.UserDisplayName)
+}
+
+const noRunsMessage = "No available AI Runtime runs found for 2026 in this workspace. No images were generated."
+
+func TestWrapUpWithNoRunsFailsBeforeTouchingTheWorkspace(t *testing.T) {
+	emptyStats := filepath.Join(t.TempDir(), "empty.json")
+	require.NoError(t, os.WriteFile(emptyStats, []byte(`{"year": 2026, "user_display_name": "Ada", "total_runs": 0}`), 0o600))
+	otherUser := airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	otherUser.Data.Tags[0].Value = "someone@example.com"
+	tests := []struct {
+		name      string
+		mlflow    *fakeWrapMLflow
+		statsFile string
+	}{
+		{
+			name:   "no AI Runtime experiments",
+			mlflow: &fakeWrapMLflow{},
+		},
+		{
+			name: "no run is the user's AI Runtime run from 2026",
+			mlflow: &fakeWrapMLflow{
+				experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
+				runPages: [][]ml.Run{{
+					otherUser,
+					airMLflowRun("1", "r2", "200", "2000", wrapYearEnd(), wrapYearEnd()+hourMillis, ml.RunInfoStatusFinished),
+					airMLflowRun("1", "r3", "", "", march2, march2+hourMillis, ml.RunInfoStatusFinished),
+				}},
+			},
+		},
+		{
+			name:      "stats file with no runs",
+			mlflow:    &fakeWrapMLflow{},
+			statsFile: emptyStats,
+		},
+	}
+	for _, tc := range tests {
+		for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+			t.Run(tc.name+"/"+string(out), func(t *testing.T) {
+				var mkdirs atomic.Int32
+				w := wrapWorkspaceWith(t, tc.mlflow, func(s *testserver.Server) {
+					s.Handle("POST", "/api/2.0/workspace/mkdirs", func(testserver.Request) any {
+						mkdirs.Add(1)
+						return testserver.Response{}
+					})
+				})
+				stdout, _, err := runWrapUpCmd(t, w, out, tc.statsFile)
+				require.Error(t, err)
+				assert.Zero(t, mkdirs.Load())
+				if out == flags.OutputText {
+					assert.EqualError(t, err, noRunsMessage)
+					assert.Empty(t, stdout)
+					return
+				}
+				// JSON mode prints the error envelope, and nothing else, on stdout.
+				assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
+				var env map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal([]byte(stdout), &env))
+				assert.NotContains(t, env, "data")
+				var e jsonError
+				require.NoError(t, json.Unmarshal(env["error"], &e))
+				assert.Equal(t, jsonError{Code: "NOT_FOUND", Kind: "NOT_FOUND", Message: noRunsMessage}, e)
+			})
+		}
+	}
+}
+
+func TestWrapUpWithRunsButNoHardwareOmitsTheGPUCards(t *testing.T) {
+	f := &fakeWrapMLflow{
+		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
+		runPages:        [][]ml.Run{{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)}},
+	}
+	w := wrapWorkspaceWith(t, f, nil)
+	got := runWrapUpJSON(t, w, "")
+
+	var names []string
+	for _, c := range got.Cards {
+		names = append(names, c.Name)
+	}
+	assert.Equal(t, []string{"01-title.png", "02-runs.png", "03-longest-run.png", "04-persona.png"}, names)
+	assert.Nil(t, got.Stats.TotalGPUHours)
+	assert.Equal(t, int64(1), got.Stats.Coverage.RunsWithoutHardware)
+	assert.Equal(t, "rising-trailblazer", got.Persona.ID)
+	assert.Equal(t, "I'm a Rising Trailblazer on Databricks AI Runtime: 1 run in 2026 ✨ #DatabricksAIRuntime", got.ShareText)
+}
+
+func TestWrapUpMLflowErrorUploadsNothing(t *testing.T) {
+	tests := []struct {
+		name     string
+		override func(s *testserver.Server)
+		wantErr  string
+	}{
+		{
+			name: "experiment search rejected",
+			override: func(s *testserver.Server) {
+				s.Handle("POST", mlflowSearchExperimentsPath, func(testserver.Request) any {
+					return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "no experiments for you"}}
+				})
+			},
+			wantErr: "failed to list your MLflow experiments",
+		},
+		{
+			name: "repeated runs page token",
+			override: (&fakeWrapMLflow{
+				experimentPages: [][]ml.Experiment{{airExperiment("1", "pretrain")}},
+				runPages:        [][]ml.Run{{}, {}, {}},
+				pageToken:       func(int) string { return "loop" },
+			}).register,
+			wantErr: "returned a page token it already returned",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var mkdirs atomic.Int32
+			w := wrapWorkspace(t, func(s *testserver.Server) {
+				tc.override(s)
+				s.Handle("POST", "/api/2.0/workspace/mkdirs", func(testserver.Request) any {
+					mkdirs.Add(1)
+					return testserver.Response{StatusCode: http.StatusInternalServerError}
+				})
+			})
+			stdout, _, err := runWrapUpCmd(t, w, flags.OutputJSON, "")
+			assert.ErrorContains(t, err, tc.wantErr)
+			assert.Empty(t, stdout)
+			assert.Zero(t, mkdirs.Load())
+		})
+	}
 }
 
 func TestWrapUpUsesANewFolderEveryRun(t *testing.T) {

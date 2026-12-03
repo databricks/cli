@@ -1,0 +1,555 @@
+package aircmd
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const hourMillis = int64(time.Hour / time.Millisecond)
+
+// march2 and july1 are 2026-03-02T00:00Z and 2026-07-01T00:00Z in epoch ms.
+var (
+	march2 = time.Date(2026, time.March, 2, 0, 0, 0, 0, time.UTC).UnixMilli()
+	july1  = time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+)
+
+func wrapYearStart() int64 {
+	return time.Date(wrapYear, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+}
+
+func wrapYearEnd() int64 {
+	return time.Date(wrapYear+1, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+}
+
+// fakeRunConfig is a saved run config the CLI would have written when
+// submitting: <cli_launch>/<experiment>/<runDir>/training_config.yaml.
+type fakeRunConfig struct {
+	experiment string
+	runDir     string
+	yaml       string
+	createdAt  int64
+	// modifiedAt is reported alongside createdAt; the wrap must ignore it.
+	modifiedAt int64
+}
+
+// fakeWrapMLflow serves MLflow experiments/search and runs/search, which the
+// testserver does not model, from fixed pages, and serves the saved run
+// configs under the test user's cli_launch directory. Page i's token is
+// pageToken(i) unless a test overrides it.
+type fakeWrapMLflow struct {
+	experimentPages [][]ml.Experiment
+	runPages        [][]ml.Run
+	configs         []fakeRunConfig
+	pageToken       func(i int) string
+
+	mu                 sync.Mutex
+	experimentRequests []map[string]any
+	runRequests        []map[string]any
+}
+
+func (f *fakeWrapMLflow) token(i int) string {
+	if f.pageToken != nil {
+		return f.pageToken(i)
+	}
+	return "page-" + strconv.Itoa(i)
+}
+
+func (f *fakeWrapMLflow) pageIndex(body map[string]any, pages int) int {
+	tok, _ := body["page_token"].(string)
+	for i := 1; i < pages; i++ {
+		if tok != "" && tok == f.token(i) {
+			return i
+		}
+	}
+	return 0
+}
+
+func (f *fakeWrapMLflow) register(s *testserver.Server) {
+	s.Handle("POST", mlflowSearchExperimentsPath, func(req testserver.Request) any {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		var body map[string]any
+		_ = json.Unmarshal(req.Body, &body)
+		f.experimentRequests = append(f.experimentRequests, body)
+		resp := ml.SearchExperimentsResponse{}
+		if len(f.experimentPages) > 0 {
+			i := f.pageIndex(body, len(f.experimentPages))
+			resp.Experiments = f.experimentPages[i]
+			if i+1 < len(f.experimentPages) {
+				resp.NextPageToken = f.token(i + 1)
+			}
+		}
+		return resp
+	})
+	s.Handle("POST", mlflowSearchRunsPath, func(req testserver.Request) any {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		var body map[string]any
+		_ = json.Unmarshal(req.Body, &body)
+		f.runRequests = append(f.runRequests, body)
+		resp := ml.SearchRunsResponse{}
+		if len(f.runPages) > 0 {
+			i := f.pageIndex(body, len(f.runPages))
+			resp.Runs = f.runPages[i]
+			if i+1 < len(f.runPages) {
+				resp.NextPageToken = f.token(i + 1)
+			}
+		}
+		return resp
+	})
+	// The saved configs live only in this fake: the testserver's workspace
+	// tree has no creation times. Every other path falls through to it.
+	s.Handle("GET", "/api/2.0/workspace/list", func(req testserver.Request) any {
+		p := normalizeWorkspacePath(req.URL.Query().Get("path"))
+		if !f.underRoot(p) {
+			return req.Workspace.WorkspaceList(req.URL.Query().Get("path"))
+		}
+		children := map[string]workspace.ObjectInfo{}
+		for _, c := range f.configs {
+			for _, o := range c.objects() {
+				if path.Dir(normalizeWorkspacePath(o.Path)) == p {
+					children[o.Path] = o
+				}
+			}
+		}
+		if len(children) == 0 {
+			return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Path (" + p + ") doesn't exist."}}
+		}
+		return workspace.ListResponse{Objects: slices.SortedFunc(maps.Values(children), func(a, b workspace.ObjectInfo) int { return strings.Compare(a.Path, b.Path) })}
+	})
+	s.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+		p := normalizeWorkspacePath(req.URL.Query().Get("path"))
+		if c, ok := f.config(p); ok {
+			return c.objects()[2]
+		}
+		return req.Workspace.WorkspaceGetStatus(req.URL.Query().Get("path"), req.URL.Query().Get("return_git_info") == "true")
+	})
+	s.Handle("GET", "/api/2.0/workspace/export", func(req testserver.Request) any {
+		q := req.URL.Query()
+		data := []byte(nil)
+		if c, ok := f.config(normalizeWorkspacePath(q.Get("path"))); ok {
+			data = []byte(c.yaml)
+		} else {
+			var errResp testserver.Response
+			if data, errResp = req.Workspace.WorkspaceExport(q.Get("path"), workspace.ExportFormat(q.Get("format"))); errResp.StatusCode != 0 {
+				return errResp
+			}
+		}
+		if data == nil {
+			return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{"message": "not found"}}
+		}
+		if q.Get("direct_download") == "true" {
+			return data
+		}
+		return workspace.ExportResponse{Content: base64.StdEncoding.EncodeToString(data)}
+	})
+}
+
+func (f *fakeWrapMLflow) underRoot(p string) bool {
+	root := normalizeWorkspacePath(fakeCLILaunchRoot)
+	return p == root || strings.HasPrefix(p, root+"/")
+}
+
+func (f *fakeWrapMLflow) config(p string) (fakeRunConfig, bool) {
+	for _, c := range f.configs {
+		if normalizeWorkspacePath(c.path()) == p {
+			return c, true
+		}
+	}
+	return fakeRunConfig{}, false
+}
+
+// objects are the config's experiment directory, run directory and file.
+func (c fakeRunConfig) objects() []workspace.ObjectInfo {
+	file := c.path()
+	return []workspace.ObjectInfo{
+		{Path: path.Dir(path.Dir(file)), ObjectType: workspace.ObjectTypeDirectory},
+		{Path: path.Dir(file), ObjectType: workspace.ObjectTypeDirectory},
+		{Path: file, ObjectType: workspace.ObjectTypeFile, CreatedAt: c.createdAt, ModifiedAt: c.modifiedAt, Size: int64(len(c.yaml))},
+	}
+}
+
+func (c fakeRunConfig) path() string {
+	return path.Join(fakeCLILaunchRoot, c.experiment, c.runDir, wrapRunConfigName)
+}
+
+// fakeCLILaunchRoot is the test user's cli_launch directory.
+var fakeCLILaunchRoot = path.Join("/Workspace/Users", testserver.TestUser.UserName, ".air", "cli_launch")
+
+// airExperiment is an AI Runtime experiment the test user owns.
+func airExperiment(id, name string) ml.Experiment {
+	return ml.Experiment{
+		ExperimentId: id,
+		Name:         path.Join("/Users", testserver.TestUser.UserName, name),
+		Tags: []ml.ExperimentTag{
+			{Key: mlflowOwnerIDTag, Value: testserver.UserID},
+			{Key: airShowLogsTag, Value: "true"},
+		},
+	}
+}
+
+// airMLflowRun is the test user's MLflow record of one AI Runtime task attempt.
+func airMLflowRun(experimentID, runID, job, task string, start, end int64, status ml.RunInfoStatus) ml.Run {
+	return ml.Run{
+		Info: &ml.RunInfo{RunId: runID, RunName: "run-" + job, ExperimentId: experimentID, StartTime: start, EndTime: end, Status: status},
+		Data: &ml.RunData{Tags: []ml.RunTag{
+			{Key: mlflowUserTag, Value: testserver.TestUser.UserName},
+			{Key: mlflowJobRunIDTag, Value: job},
+			{Key: mlflowTaskRunIDTag, Value: task},
+		}},
+	}
+}
+
+// savedConfig is a saved config for experiment name with the given hardware.
+func savedConfig(name, runDir, acceleratorType string, count int, createdAt int64) fakeRunConfig {
+	return fakeRunConfig{
+		experiment: name,
+		runDir:     runDir,
+		yaml:       "experiment_name: " + name + "\ncompute:\n  accelerator_type: " + acceleratorType + "\n  num_accelerators: " + strconv.Itoa(count) + "\ncommand: echo hi\n",
+		createdAt:  createdAt,
+	}
+}
+
+func wrapWorkspaceWith(t *testing.T, f *fakeWrapMLflow, override func(*testserver.Server)) *databricks.WorkspaceClient {
+	t.Helper()
+	t.Setenv(userWorkspaceDirEnv, "")
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	if override != nil {
+		override(server)
+	}
+	f.register(server)
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	return w
+}
+
+func getMLflowWrapStats(t *testing.T, f *fakeWrapMLflow) (*wrapStats, error) {
+	t.Helper()
+	w := wrapWorkspaceWith(t, f, nil)
+	return mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+}
+
+// oneRun is a fake with one finished 1-hour run in experiment "train" and the
+// given saved configs.
+func oneRun(configs ...fakeRunConfig) *fakeWrapMLflow {
+	return &fakeWrapMLflow{
+		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
+		runPages:        [][]ml.Run{{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)}},
+		configs:         configs,
+	}
+}
+
+func TestMLflowWrapStatsSearchesTheUsersExperimentsForTheYear(t *testing.T) {
+	f := oneRun()
+	_, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+
+	require.Len(t, f.experimentRequests, 1)
+	assert.Equal(t, "tags.`mlflow.ownerId` = '"+testserver.UserID+"'", f.experimentRequests[0]["filter"])
+	assert.Equal(t, "ALL", f.experimentRequests[0]["view_type"])
+	require.Len(t, f.runRequests, 1)
+	assert.Equal(t, []any{"1"}, f.runRequests[0]["experiment_ids"])
+	assert.Equal(t, "attributes.start_time >= "+strconv.FormatInt(wrapYearStart(), 10)+" AND attributes.start_time < "+strconv.FormatInt(wrapYearEnd(), 10), f.runRequests[0]["filter"])
+	assert.Equal(t, "ALL", f.runRequests[0]["run_view_type"])
+}
+
+func TestMLflowWrapStatsCallsNoJobsOrIndexAPI(t *testing.T) {
+	var calls atomic.Int32
+	count := func(testserver.Request) any {
+		calls.Add(1)
+		return testserver.Response{StatusCode: http.StatusInternalServerError}
+	}
+	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
+		s.Handle("GET", aiTrainingWorkflowsPath, count)
+		s.Handle("GET", "/api/2.2/jobs/runs/list", count)
+		s.Handle("GET", jobsRunsGetPath, count)
+	})
+	_, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	require.NoError(t, err)
+	assert.Zero(t, calls.Load())
+}
+
+func TestMLflowWrapStatsKeepsOnlyTheUsersAirRunsFromTheYear(t *testing.T) {
+	someoneElses := airExperiment("2", "shared")
+	someoneElses.Tags[0].Value = "999"
+	notAir := airExperiment("3", "notebook")
+	notAir.Tags = notAir.Tags[:1]
+	otherUser := airMLflowRun("1", "r2", "200", "2000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	otherUser.Data.Tags[0].Value = "someone@example.com"
+	nested := airMLflowRun("1", "r3", "300", "3000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	nested.Data.Tags = append(nested.Data.Tags, ml.RunTag{Key: mlflowParentRunIDTag, Value: "r1"})
+	noIDs := airMLflowRun("1", "r4", "", "", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	f := &fakeWrapMLflow{
+		experimentPages: [][]ml.Experiment{{airExperiment("1", "train"), someoneElses, notAir}},
+		runPages: [][]ml.Run{{
+			airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished),
+			otherUser, nested, noIDs,
+			airMLflowRun("1", "r5", "500", "5000", wrapYearEnd(), wrapYearEnd()+hourMillis, ml.RunInfoStatusFinished),
+			airMLflowRun("1", "r6", "600", "6000", wrapYearStart()-1, wrapYearStart(), ml.RunInfoStatusFinished),
+		}},
+	}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+
+	assert.Equal(t, []any{"1"}, f.runRequests[0]["experiment_ids"], "only the user's AI Runtime experiments are searched")
+	assert.Equal(t, int64(1), stats.TotalRuns)
+	assert.Equal(t, int64(2), stats.Coverage.RecordsWithoutRunIDs, "the nested run and the run without ids")
+	assert.Equal(t, wrapDataSourceMLflow, stats.Coverage.DataSource)
+}
+
+func TestMLflowWrapStatsReadsEveryPage(t *testing.T) {
+	f := &fakeWrapMLflow{
+		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}, {airExperiment("2", "eval")}},
+		runPages: [][]ml.Run{
+			{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)},
+			{airMLflowRun("2", "r2", "200", "2000", july1, july1+hourMillis, ml.RunInfoStatusFinished)},
+		},
+	}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+	assert.Len(t, f.experimentRequests, 2)
+	assert.Len(t, f.runRequests, 2)
+	assert.Equal(t, int64(2), stats.TotalRuns)
+}
+
+func TestMLflowWrapStatsFailsOnARepeatedPageToken(t *testing.T) {
+	tests := []struct {
+		name    string
+		f       *fakeWrapMLflow
+		wantErr string
+	}{
+		{
+			name: "experiments/search",
+			f: &fakeWrapMLflow{
+				experimentPages: [][]ml.Experiment{{airExperiment("1", "a")}, {airExperiment("2", "b")}, {airExperiment("3", "c")}},
+				pageToken:       func(int) string { return "loop" },
+			},
+			wantErr: "failed to list your MLflow experiments",
+		},
+		{
+			name: "runs/search",
+			f: &fakeWrapMLflow{
+				experimentPages: [][]ml.Experiment{{airExperiment("1", "a")}},
+				runPages: [][]ml.Run{
+					{airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)},
+					{airMLflowRun("1", "r2", "200", "2000", march2, march2+hourMillis, ml.RunInfoStatusFinished)},
+					{airMLflowRun("1", "r3", "300", "3000", march2, march2+hourMillis, ml.RunInfoStatusFinished)},
+				},
+				pageToken: func(int) string { return "loop" },
+			},
+			wantErr: "failed to list your 2026 MLflow runs",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := getMLflowWrapStats(t, tc.f)
+			assert.ErrorContains(t, err, tc.wantErr)
+			assert.ErrorContains(t, err, "returned a page token it already returned")
+		})
+	}
+}
+
+func TestMLflowWrapStatsReturnsSearchErrors(t *testing.T) {
+	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
+		s.Handle("POST", mlflowSearchRunsPath, func(testserver.Request) any {
+			return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "no runs for you"}}
+		})
+	})
+	_, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	assert.ErrorContains(t, err, "failed to list your 2026 MLflow runs")
+	assert.ErrorContains(t, err, "no runs for you")
+}
+
+func TestMLflowWrapStatsKeepsOneRecordPerTaskAttempt(t *testing.T) {
+	orphan := airMLflowRun("1", "r0", "100", "1000", march2, 0, ml.RunInfoStatusRunning)
+	finished := airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
+	retry := airMLflowRun("1", "r2", "100", "1001", march2+2*hourMillis, march2+3*hourMillis, ml.RunInfoStatusFailed)
+	f := &fakeWrapMLflow{
+		experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
+		runPages:        [][]ml.Run{{orphan, finished, retry}},
+		configs:         []fakeRunConfig{savedConfig("train", "a_1", "GPU_8xH100", 8, march2-1000)},
+	}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.TotalRuns, "a retry is the same run")
+	assert.Equal(t, int64(2), stats.Coverage.TaskAttempts)
+	assert.Equal(t, int64(1), stats.Coverage.DuplicateRecords)
+	assert.Equal(t, int64(0), stats.Coverage.InProgressAttempts, "the finished record wins over the orphan")
+	assert.InDelta(t, 16.0, *stats.TotalGPUHours, 1e-9, "both attempts held 8 GPUs for an hour")
+}
+
+func TestMLflowWrapStatsUsesTheDisplayName(t *testing.T) {
+	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
+		s.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+			return map[string]string{"id": testserver.UserID, "userName": testserver.TestUser.UserName, "displayName": "Grace Hopper"}
+		})
+	})
+	stats, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
+	require.NoError(t, err)
+	assert.Equal(t, "Grace Hopper", stats.UserDisplayName)
+}
+
+func TestMLflowWrapStatsConfigMatchWindow(t *testing.T) {
+	tests := []struct {
+		name      string
+		createdAt int64
+		matched   bool
+	}{
+		{
+			name:      "saved at the start",
+			createdAt: march2,
+			matched:   true,
+		},
+		{
+			name:      "saved 59.999s before",
+			createdAt: march2 - 59_999,
+			matched:   true,
+		},
+		{
+			name:      "saved exactly 60s before",
+			createdAt: march2 - 60_000,
+			matched:   true,
+		},
+		{
+			name:      "saved 60.001s before",
+			createdAt: march2 - 60_001,
+		},
+		{
+			name:      "saved after the start",
+			createdAt: march2 + 1,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stats, err := getMLflowWrapStats(t, oneRun(savedConfig("train", "a_1", "GPU_1xA10", 1, tc.createdAt)))
+			require.NoError(t, err)
+			if !tc.matched {
+				assert.Nil(t, stats.TotalGPUHours)
+				assert.Equal(t, int64(1), stats.Coverage.RunsWithoutHardware)
+				return
+			}
+			assert.InDelta(t, 1.0, *stats.TotalGPUHours, 1e-9)
+			assert.Equal(t, int64(1), stats.Coverage.RunsWithInferredHardware)
+			assert.Equal(t, 60, stats.Coverage.ConfigMatchWindowSeconds)
+		})
+	}
+}
+
+func TestMLflowWrapStatsUsesTheCreationTimeNotTheModifiedTime(t *testing.T) {
+	cfg := savedConfig("train", "a_1", "GPU_1xA10", 1, march2-10*60_000)
+	cfg.modifiedAt = march2 - 1000
+	stats, err := getMLflowWrapStats(t, oneRun(cfg))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.Coverage.RunsWithoutHardware)
+}
+
+func TestMLflowWrapStatsPicksTheLatestPrecedingConfig(t *testing.T) {
+	stats, err := getMLflowWrapStats(t, oneRun(
+		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-50_000),
+		savedConfig("train", "b_2", "GPU_8xH100", 16, march2-2000),
+	))
+	require.NoError(t, err)
+	assert.Equal(t, &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}, stats.FavoriteGPU)
+	assert.InDelta(t, 16.0, *stats.TotalGPUHours, 1e-9)
+}
+
+func TestMLflowWrapStatsTiedConfigsWithDifferentHardwareAreAmbiguous(t *testing.T) {
+	stats, err := getMLflowWrapStats(t, oneRun(
+		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-2000),
+		savedConfig("train", "b_2", "GPU_8xH100", 8, march2-2000),
+	))
+	require.NoError(t, err)
+	assert.Nil(t, stats.TotalGPUHours)
+	assert.Equal(t, int64(1), stats.Coverage.RunsWithAmbiguousHardware)
+}
+
+func TestMLflowWrapStatsTiedConfigsWithTheSameHardwareMatch(t *testing.T) {
+	stats, err := getMLflowWrapStats(t, oneRun(
+		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-2000),
+		savedConfig("train", "b_2", "GPU_1xA10", 1, march2-2000),
+	))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.Coverage.RunsWithInferredHardware)
+}
+
+func TestMLflowWrapStatsMatchesTheExactExperiment(t *testing.T) {
+	// A config of a same-named experiment in a custom MLflow directory is not
+	// this run's config, even though it is newer.
+	other := savedConfig("train", "b_2", "GPU_8xH100", 8, march2-1000)
+	other.yaml = "experiment_name: train\nmlflow_experiment_directory: /Workspace/Shared/team\ncompute:\n  accelerator_type: GPU_8xH100\n  num_accelerators: 8\n"
+	stats, err := getMLflowWrapStats(t, oneRun(savedConfig("train", "a_1", "GPU_1xA10", 1, march2-5000), other))
+	require.NoError(t, err)
+	assert.Equal(t, "A10", stats.FavoriteGPU.GPUType)
+}
+
+func TestMLflowWrapStatsMatchesACustomExperimentDirectory(t *testing.T) {
+	exp := airExperiment("1", "train")
+	exp.Name = "/Shared/team/train"
+	cfg := savedConfig("train", "a_1", "GPU_8xB300", 8, march2-1000)
+	cfg.yaml = "experiment_name: train\nmlflow_experiment_directory: /Workspace/Shared/team\ncompute:\n  accelerator_type: GPU_8xB300\n  num_accelerators: 8\n"
+	f := oneRun(cfg)
+	f.experimentPages = [][]ml.Experiment{{exp}}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, "B300", stats.FavoriteGPU.GPUType)
+}
+
+func TestMLflowWrapStatsInvalidHardware(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  fakeRunConfig
+	}{
+		{
+			name: "count is not a whole number of nodes",
+			cfg:  savedConfig("train", "a_1", "GPU_8xH100", 12, march2-1000),
+		},
+		{
+			name: "unrecognized accelerator type",
+			cfg:  savedConfig("train", "a_1", "TPU_V5", 8, march2-1000),
+		},
+		{
+			name: "missing count",
+			cfg:  fakeRunConfig{experiment: "train", runDir: "a_1", yaml: "experiment_name: train\ncompute:\n  accelerator_type: GPU_1xA10\n", createdAt: march2 - 1000},
+		},
+		{
+			name: "unparseable config",
+			cfg:  fakeRunConfig{experiment: "train", runDir: "a_1", yaml: "compute: [", createdAt: march2 - 1000},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stats, err := getMLflowWrapStats(t, oneRun(tc.cfg))
+			require.NoError(t, err)
+			assert.Nil(t, stats.TotalGPUHours)
+			assert.Equal(t, int64(1), stats.Coverage.RunsWithInvalidHardware)
+		})
+	}
+}
+
+func TestMLflowWrapStatsWithoutSavedConfigsStillCountsRuns(t *testing.T) {
+	stats, err := getMLflowWrapStats(t, oneRun())
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.TotalRuns)
+	assert.Nil(t, stats.TotalGPUHours)
+	assert.Zero(t, stats.DistinctGPUTypes)
+	assert.Equal(t, &longestRun{Name: "run-100", DurationSeconds: 3600}, stats.LongestRun, "the run's length is known without its hardware")
+}

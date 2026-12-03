@@ -3,75 +3,111 @@ package aircmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"net/http"
 	"os"
-	"strconv"
-
-	"github.com/databricks/cli/libs/auth"
-	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/client"
 )
 
-// wrapYear is the year that `air wrap-up-2026` recaps.
+// wrapYear is the year that `air run --wrap-up-2026` recaps.
 const wrapYear = 2026
 
-// aiTrainingWrapStatsPath is the hypothetical AiTrainingService endpoint that
-// will serve a caller's yearly usage recap, e.g. GET ...?year=2026. Like
-// aiTrainingWorkflowsPath it is called with a raw client.Do because the SDK does
-// not model the AiTrainingService.
-const aiTrainingWrapStatsPath = "/api/2.0/ai-training/wrap-stats"
-
-// wrapStats is the yearly usage recap for the calling user. Its JSON shape is the
-// proposed response of aiTrainingWrapStatsPath, so the --stats-file fixtures and
-// the endpoint decode through the same type.
+// wrapStats is the yearly usage recap the cards are drawn from. The optional
+// stats are nil when the recap has no data for them, and their cards are left
+// out rather than drawn from a made-up value. The --wrap-stats-file fixtures
+// decode straight into this type.
 type wrapStats struct {
 	Year            int    `json:"year"`
 	UserDisplayName string `json:"user_display_name"`
-	// TotalRuns counts the workloads the user submitted during the year.
+	// TotalRuns counts the AI Runtime runs started during the year, in any state.
 	TotalRuns int64 `json:"total_runs"`
-	// TotalGPUHours is the sum of GPU count x wall-clock hours across all runs.
-	TotalGPUHours float64 `json:"total_gpu_hours"`
-	// DistinctGPUTypes is how many accelerator types the user ran on.
-	DistinctGPUTypes int          `json:"distinct_gpu_types"`
-	FavoriteGPU      favoriteGPU  `json:"favorite_gpu"`
-	LongestRun       longestRun   `json:"longest_run"`
-	PeakConcurrent   int          `json:"peak_concurrent_gpus"`
-	BusiestMonth     busiestMonth `json:"busiest_month"`
+	// TotalGPUHours estimates GPU time from run duration and the GPU count, for
+	// the runs both are known for; it is not a billing figure. It is nil when no
+	// run could be measured, which is not the same as zero GPU hours.
+	TotalGPUHours    *float64      `json:"total_gpu_hours,omitempty"`
+	DistinctGPUTypes int           `json:"distinct_gpu_types"`
+	FavoriteGPU      *favoriteGPU  `json:"favorite_gpu,omitempty"`
+	LongestRun       *longestRun   `json:"longest_run,omitempty"`
+	PeakConcurrent   *int64        `json:"peak_concurrent_gpus,omitempty"`
+	BusiestMonth     *busiestMonth `json:"busiest_month,omitempty"`
+	Coverage         wrapCoverage  `json:"coverage"`
 }
 
-// favoriteGPU is the accelerator type with the most GPU hours.
+// favoriteGPU is the GPU type with the most GPU hours.
 type favoriteGPU struct {
 	GPUType string `json:"gpu_type"`
 	// GPUHoursShare is this type's fraction of TotalGPUHours, in [0, 1].
 	GPUHoursShare float64 `json:"gpu_hours_share"`
 }
 
-// longestRun is the single workload with the longest wall-clock duration.
+// longestRun is the run with the longest total duration. Its GPU type and count
+// are empty when its hardware is unknown.
 type longestRun struct {
 	Name            string `json:"name"`
 	DurationSeconds int64  `json:"duration_seconds"`
-	GPUType         string `json:"gpu_type"`
-	GPUCount        int    `json:"gpu_count"`
+	GPUType         string `json:"gpu_type,omitempty"`
+	GPUCount        int64  `json:"gpu_count,omitempty"`
 }
 
-// busiestMonth is the calendar month (1-12) with the most submitted runs.
+// busiestMonth is the calendar month (1-12) with the most runs started.
 type busiestMonth struct {
 	Month int   `json:"month"`
 	Runs  int64 `json:"runs"`
 }
 
+// wrapCoverage says which data the figures rest on. Runs are job runs; a run
+// has one task attempt per try, retries included.
+type wrapCoverage struct {
+	// DataSource names where the stats came from, "mlflow" for the default
+	// source; it is empty for a --wrap-stats-file fixture.
+	DataSource string `json:"data_source,omitempty"`
+	// TaskAttempts counts the task attempts of TotalRuns, one per MLflow run
+	// after duplicates are dropped.
+	TaskAttempts int64 `json:"task_attempts"`
+	// MeasuredAttempts counts the attempts in the GPU figures: both their
+	// duration and their run's hardware are known.
+	MeasuredAttempts int64 `json:"measured_attempts"`
+	// InProgressAttempts have not finished, so they have no duration yet.
+	InProgressAttempts int64 `json:"in_progress_attempts"`
+	// AttemptsWithoutDuration finished but have no usable end time.
+	AttemptsWithoutDuration int64 `json:"attempts_without_duration"`
+	// DuplicateRecords counts MLflow runs dropped because another MLflow run
+	// records the same task attempt.
+	DuplicateRecords int64 `json:"duplicate_records"`
+	// RecordsWithoutRunIDs counts the user's MLflow runs in AI Runtime
+	// experiments that carry no job and task run ids, such as runs the
+	// training code started itself. They are not AI Runtime runs here.
+	RecordsWithoutRunIDs int64 `json:"records_without_run_ids"`
+	// RunsWithInferredHardware got their GPU type and count from the run
+	// config saved just before they started; see ConfigMatchWindowSeconds.
+	RunsWithInferredHardware int64 `json:"runs_with_inferred_hardware"`
+	// RunsWithoutHardware have no saved run config in the match window.
+	RunsWithoutHardware int64 `json:"runs_without_hardware"`
+	// RunsWithAmbiguousHardware have more than one latest matching config,
+	// with different hardware.
+	RunsWithAmbiguousHardware int64 `json:"runs_with_ambiguous_hardware"`
+	// RunsWithInvalidHardware have a matching config whose GPU type or count
+	// is missing or unrecognized.
+	RunsWithInvalidHardware int64 `json:"runs_with_invalid_hardware"`
+	// ConfigMatchWindowSeconds is how long before a run's first attempt its
+	// config may have been saved and still count as that run's config.
+	ConfigMatchWindowSeconds int `json:"config_match_window_seconds,omitempty"`
+}
+
 // validate rejects stats the cards can't be drawn from, so a typo in a
-// --stats-file fails with a pointer to the bad field instead of a garbled card.
+// --wrap-stats-file or a malformed response fails with a pointer to the bad
+// field instead of a garbled card.
 func (s *wrapStats) validate() error {
 	if s.Year != wrapYear {
 		return fmt.Errorf("year: expected %d, got %d", wrapYear, s.Year)
 	}
-	if s.BusiestMonth.Month < 1 || s.BusiestMonth.Month > 12 {
-		return fmt.Errorf("busiest_month.month: expected 1-12, got %d", s.BusiestMonth.Month)
+	if s.TotalRuns < 0 || (s.TotalGPUHours != nil && *s.TotalGPUHours < 0) || s.DistinctGPUTypes < 0 {
+		return errors.New("total_runs, total_gpu_hours and distinct_gpu_types must not be negative")
 	}
-	if s.FavoriteGPU.GPUHoursShare < 0 || s.FavoriteGPU.GPUHoursShare > 1 {
-		return fmt.Errorf("favorite_gpu.gpu_hours_share: expected a fraction in [0, 1], got %v", s.FavoriteGPU.GPUHoursShare)
+	if m := s.BusiestMonth; m != nil && (m.Month < 1 || m.Month > 12) {
+		return fmt.Errorf("busiest_month.month: expected 1-12, got %d", m.Month)
+	}
+	if g := s.FavoriteGPU; g != nil && (g.GPUHoursShare < 0 || g.GPUHoursShare > 1) {
+		return fmt.Errorf("favorite_gpu.gpu_hours_share: expected a fraction in [0, 1], got %v", g.GPUHoursShare)
 	}
 	return nil
 }
@@ -81,41 +117,9 @@ type wrapStatsClient interface {
 	GetWrapStats(ctx context.Context, year int) (*wrapStats, error)
 }
 
-// fixtureWrapStatsClient serves a hardcoded recap.
-//
-// TODO: replace with aiTrainingWrapStatsClient as the default once the
-// AiTrainingService ships aiTrainingWrapStatsPath, in wrapStatsClientFor. Wrap-up
-// mode already authenticates, so the client only needs the workspace client.
-type fixtureWrapStatsClient struct{}
-
-func (fixtureWrapStatsClient) GetWrapStats(_ context.Context, year int) (*wrapStats, error) {
-	stats := defaultWrapStatsFixture
-	stats.Year = year
-	return &stats, nil
-}
-
-// defaultWrapStatsFixture is the recap fixtureWrapStatsClient serves, shaped
-// like a real response for a heavy user.
-var defaultWrapStatsFixture = wrapStats{
-	Year:             wrapYear,
-	UserDisplayName:  "Ada Lovelace",
-	TotalRuns:        1284,
-	TotalGPUHours:    18432.5,
-	DistinctGPUTypes: 3,
-	FavoriteGPU:      favoriteGPU{GPUType: "H100", GPUHoursShare: 0.62},
-	LongestRun: longestRun{
-		Name:            "llama-70b-sft-final",
-		DurationSeconds: 37*3600 + 12*60,
-		GPUType:         "H100",
-		GPUCount:        64,
-	},
-	PeakConcurrent: 256,
-	BusiestMonth:   busiestMonth{Month: 3, Runs: 212},
-}
-
-// fileWrapStatsClient loads a recap from a JSON file shaped like the endpoint
-// response. It backs the hidden --stats-file dev flag, which lets demos switch
-// personas without code changes.
+// fileWrapStatsClient loads a recap from a JSON file shaped like wrapStats. It
+// backs the hidden --wrap-stats-file dev flag, which lets demos switch personas
+// without a workspace full of runs.
 type fileWrapStatsClient struct {
 	path string
 }
@@ -128,27 +132,6 @@ func (c fileWrapStatsClient) GetWrapStats(context.Context, int) (*wrapStats, err
 	var stats wrapStats
 	if err := json.Unmarshal(data, &stats); err != nil {
 		return nil, fmt.Errorf("failed to parse stats file %s: %w", c.path, err)
-	}
-	return &stats, nil
-}
-
-// aiTrainingWrapStatsClient calls aiTrainingWrapStatsPath. It is not wired in
-// yet: the endpoint does not exist, so the request and response contract here
-// is a proposal.
-type aiTrainingWrapStatsClient struct {
-	w *databricks.WorkspaceClient
-}
-
-func (c aiTrainingWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wrapStats, error) {
-	apiClient, err := client.New(c.w.Config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create API client: %w", err)
-	}
-	query := map[string]any{"year": strconv.Itoa(year)}
-	var stats wrapStats
-	err = apiClient.Do(ctx, http.MethodGet, aiTrainingWrapStatsPath, auth.WorkspaceIDHeaders(c.w.Config), nil, query, &stats)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get %d wrap stats: %w", year, err)
 	}
 	return &stats, nil
 }

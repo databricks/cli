@@ -1,9 +1,15 @@
-title "recap cards are saved to a new folder in the workspace home"
+title "recap cards are built from your MLflow runs and saved to a new folder in the workspace home"
 trace $CLI air run --wrap-up-2026
+
+title "the default mode searches MLflow and calls no Jobs or AI Training API"
+trace print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
 
 title "dev stats file, JSON output"
 trace $CLI air run --wrap-up-2026 --wrap-stats-file explorer.json -o json > LOG.json
 jq '.data | {persona: .persona.id, workspace_folder, cards, share_text}' LOG.json
+
+title "a stats file reads no runs"
+trace print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
 
 title "the folder holds the uploaded cards"
 folder=$(jq -r .data.workspace_folder.path LOG.json)

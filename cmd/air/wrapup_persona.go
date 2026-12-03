@@ -21,10 +21,10 @@ type personaRule struct {
 // Persona thresholds. Product can tune these without touching the rules.
 const (
 	sorcererMinGPUHours     = 10_000
-	marathonMinRunSeconds   = 48 * 3600
+	marathonMinRunSeconds   = 12 * 3600
 	titanMinShare           = 0.75
-	explorerMinDistinctGPUs = 4
-	enthusiastMinRuns       = 500
+	explorerMinDistinctGPUs = 3
+	enthusiastMinRuns       = 300
 )
 
 // titanGPUTypes are the top-tier accelerators the Tensor Titan persona rewards.
@@ -35,25 +35,18 @@ var titanGPUTypes = []string{"H100", "H200", "B200", "B300"}
 var personaRules = []personaRule{
 	{
 		persona: wrapPersona{
-			ID: "big-data-sorcerer", Article: "a real", Title: "Big Data Sorcerer",
+			ID: "big-data-sorcerer", Article: "a real", Title: "Data + AI Sorcerer",
 			Tagline: "You turned mountains of data into models while others were still loading it.",
 		},
-		matches: func(s *wrapStats) bool { return s.TotalGPUHours >= sorcererMinGPUHours },
+		matches: func(s *wrapStats) bool { return s.TotalGPUHours != nil && *s.TotalGPUHours >= sorcererMinGPUHours },
 	},
 	{
 		persona: wrapPersona{
 			ID: "marathon-trainer", Article: "a", Title: "Marathon Trainer",
-			Tagline: "Your longest run outlasted most weekends. Checkpoints are your love language.",
-		},
-		matches: func(s *wrapStats) bool { return s.LongestRun.DurationSeconds >= marathonMinRunSeconds },
-	},
-	{
-		persona: wrapPersona{
-			ID: "tensor-titan", Article: "a", Title: "Tensor Titan",
-			Tagline: "Only the mightiest GPUs could keep up with you.",
+			Tagline: "You're in it for the long run. Building great models takes dedication.",
 		},
 		matches: func(s *wrapStats) bool {
-			return slices.Contains(titanGPUTypes, s.FavoriteGPU.GPUType) && s.FavoriteGPU.GPUHoursShare >= titanMinShare
+			return s.LongestRun != nil && s.LongestRun.DurationSeconds >= marathonMinRunSeconds
 		},
 	},
 	{
@@ -66,9 +59,19 @@ var personaRules = []personaRule{
 	{
 		persona: wrapPersona{
 			ID: "experiment-enthusiast", Article: "an", Title: "Experiment Enthusiast",
-			Tagline: "Ship, measure, repeat. Your experiment tracker needs a vacation.",
+			Tagline: "Ship, measure, repeat. Your experiment factory runs non stop.",
 		},
 		matches: func(s *wrapStats) bool { return s.TotalRuns >= enthusiastMinRuns },
+	},
+	{
+		persona: wrapPersona{
+			ID: "tensor-titan", Article: "a", Title: "Tensor Titan",
+			Tagline: "Only the mightiest GPUs could keep up with you.",
+		},
+		matches: func(s *wrapStats) bool {
+			g := s.FavoriteGPU
+			return g != nil && slices.Contains(titanGPUTypes, g.GPUType) && g.GPUHoursShare >= titanMinShare
+		},
 	},
 }
 

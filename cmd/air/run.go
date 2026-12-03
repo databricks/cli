@@ -270,7 +270,8 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		ctx := cmd.Context()
 
 		if wrapUp {
-			return runWrapUp(ctx, cmd, cmdctx.WorkspaceClient(ctx), wrapStatsClientFor(wrapStatsFile), time.Now())
+			w := cmdctx.WorkspaceClient(ctx)
+			return runWrapUp(ctx, cmd, w, wrapStatsClientFor(w, wrapStatsFile), time.Now())
 		}
 
 		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)

@@ -10,7 +10,7 @@ import (
 )
 
 func TestBuildWrapCards(t *testing.T) {
-	s := defaultWrapStatsFixture
+	s := defaultWrapStatsFixture()
 	p := classifyPersona(&s)
 	cards := buildWrapCards(&s, p)
 
@@ -28,11 +28,13 @@ func TestBuildWrapCards(t *testing.T) {
 	assert.Equal(t, "IN A WRAP", cards[0].label)
 	assert.Equal(t, "1,284", cards[1].value)
 	assert.Equal(t, "18,433", cards[2].value)
+	assert.Equal(t, "estimated GPU hours", cards[2].label)
 	assert.Equal(t, "62% of your GPU hours", cards[3].label)
 	assert.Equal(t, "37h 12m", cards[4].value)
 	assert.Equal(t, "llama-70b-sft-final on 64 × H100", cards[4].label)
+	assert.Equal(t, "Big ideas. Complex workloads. Powerful compute.", cards[4].subline)
 	assert.Equal(t, "You are a real", cards[6].kicker)
-	assert.Equal(t, "Big Data Sorcerer", cards[6].value)
+	assert.Equal(t, "Data + AI Sorcerer", cards[6].value)
 	assert.Equal(t, "big-data-sorcerer", cards[6].persona)
 }
 
@@ -44,8 +46,23 @@ func TestCardStylesCoverEveryKind(t *testing.T) {
 	}
 }
 
+func TestBuildWrapCardsLeavesOutMissingStats(t *testing.T) {
+	s := wrapStats{Year: wrapYear, UserDisplayName: "Ada"}
+	var slugs []string
+	for _, c := range buildWrapCards(&s, fallbackPersona) {
+		slugs = append(slugs, c.slug)
+	}
+	assert.Equal(t, []string{"title", "runs", "persona"}, slugs, "unknown GPU hours get no card")
+}
+
+func TestBuildWrapCardsRunsQuipWithoutBusiestMonth(t *testing.T) {
+	s := defaultWrapStatsFixture()
+	s.BusiestMonth = nil
+	assert.Equal(t, "Every one of them a step closer to the model you wanted.", buildWrapCards(&s, fallbackPersona)[1].subline)
+}
+
 func TestBuildWrapCardsTruncatesLongRunName(t *testing.T) {
-	s := defaultWrapStatsFixture
+	s := defaultWrapStatsFixture()
 	s.LongestRun.Name = strings.Repeat("x", 100)
 	label := buildWrapCards(&s, fallbackPersona)[4].label
 	assert.True(t, strings.HasPrefix(label, strings.Repeat("x", maxCardRunNameRunes-1)+"… on "), label)
@@ -59,6 +76,6 @@ func TestWrapFormatting(t *testing.T) {
 	assert.Equal(t, "That's 2.1 years of GPU time, packed into one.", gpuTimeQuip(18432.5))
 	assert.Equal(t, "That's 2 days of nonstop GPU time. Your GPUs say hi.", gpuTimeQuip(38.5))
 	assert.Equal(t, "One GPU, all year long. Loyalty like that is rare.", favoriteGPUQuip(1))
-	assert.Equal(t, "Your pick out of the 3 GPU types you tried this year.", favoriteGPUQuip(3))
+	assert.Equal(t, "Your pick out of all the GPU types you tried this year.", favoriteGPUQuip(3))
 	assert.Equal(t, "That's 1 day of nonstop GPU time. Your GPUs say hi.", gpuTimeQuip(0.5))
 }

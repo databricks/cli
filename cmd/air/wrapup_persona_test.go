@@ -12,11 +12,11 @@ func quietStats() *wrapStats {
 	return &wrapStats{
 		Year:             wrapYear,
 		TotalRuns:        10,
-		TotalGPUHours:    100,
+		TotalGPUHours:    new(100.0),
 		DistinctGPUTypes: 1,
-		FavoriteGPU:      favoriteGPU{GPUType: "A10", GPUHoursShare: 1},
-		LongestRun:       longestRun{DurationSeconds: 3600},
-		BusiestMonth:     busiestMonth{Month: 1},
+		FavoriteGPU:      &favoriteGPU{GPUType: "A10", GPUHoursShare: 1},
+		LongestRun:       &longestRun{DurationSeconds: 3600},
+		BusiestMonth:     &busiestMonth{Month: 1},
 	}
 }
 
@@ -26,22 +26,119 @@ func TestClassifyPersona(t *testing.T) {
 		mutate func(s *wrapStats)
 		want   string
 	}{
-		{"sorcerer", func(s *wrapStats) { s.TotalGPUHours = sorcererMinGPUHours }, "big-data-sorcerer"},
-		{"marathon", func(s *wrapStats) { s.LongestRun.DurationSeconds = marathonMinRunSeconds }, "marathon-trainer"},
-		{"tensor titan", func(s *wrapStats) { s.FavoriteGPU = favoriteGPU{GPUType: "B300", GPUHoursShare: titanMinShare} }, "tensor-titan"},
-		{"tensor titan needs a top-tier GPU", func(s *wrapStats) { s.FavoriteGPU = favoriteGPU{GPUType: "A10", GPUHoursShare: 1} }, "rising-trailblazer"},
-		{"tensor titan needs a majority share", func(s *wrapStats) { s.FavoriteGPU = favoriteGPU{GPUType: "H100", GPUHoursShare: 0.5} }, "rising-trailblazer"},
-		{"explorer", func(s *wrapStats) { s.DistinctGPUTypes = explorerMinDistinctGPUs }, "ai-frontier-explorer"},
-		{"experiment enthusiast", func(s *wrapStats) { s.TotalRuns = enthusiastMinRuns }, "experiment-enthusiast"},
-		{"fallback", func(s *wrapStats) {}, "rising-trailblazer"},
-		{"sorcerer outranks marathon", func(s *wrapStats) {
-			s.TotalGPUHours = sorcererMinGPUHours
-			s.LongestRun.DurationSeconds = marathonMinRunSeconds
-		}, "big-data-sorcerer"},
-		{"explorer outranks experiment enthusiast", func(s *wrapStats) {
-			s.DistinctGPUTypes = explorerMinDistinctGPUs
-			s.TotalRuns = enthusiastMinRuns
-		}, "ai-frontier-explorer"},
+		{
+			name:   "sorcerer",
+			mutate: func(s *wrapStats) { s.TotalGPUHours = new(float64(sorcererMinGPUHours)) },
+			want:   "big-data-sorcerer",
+		},
+		{
+			name:   "marathon",
+			mutate: func(s *wrapStats) { s.LongestRun.DurationSeconds = marathonMinRunSeconds },
+			want:   "marathon-trainer",
+		},
+		{
+			name:   "tensor titan",
+			mutate: func(s *wrapStats) { s.FavoriteGPU = &favoriteGPU{GPUType: "B300", GPUHoursShare: titanMinShare} },
+			want:   "tensor-titan",
+		},
+		{
+			name:   "tensor titan needs a top-tier GPU",
+			mutate: func(s *wrapStats) { s.FavoriteGPU = &favoriteGPU{GPUType: "A10", GPUHoursShare: 1} },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "tensor titan needs a majority share",
+			mutate: func(s *wrapStats) { s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: 0.5} },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "explorer",
+			mutate: func(s *wrapStats) { s.DistinctGPUTypes = explorerMinDistinctGPUs },
+			want:   "ai-frontier-explorer",
+		},
+		{
+			name:   "experiment enthusiast",
+			mutate: func(s *wrapStats) { s.TotalRuns = enthusiastMinRuns },
+			want:   "experiment-enthusiast",
+		},
+		{
+			name:   "just under the sorcerer threshold",
+			mutate: func(s *wrapStats) { s.TotalGPUHours = new(sorcererMinGPUHours - 0.5) },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "just under the marathon threshold",
+			mutate: func(s *wrapStats) { s.LongestRun.DurationSeconds = marathonMinRunSeconds - 1 },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "just under the tensor titan share",
+			mutate: func(s *wrapStats) { s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: titanMinShare - 0.01} },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "just under the explorer threshold",
+			mutate: func(s *wrapStats) { s.DistinctGPUTypes = explorerMinDistinctGPUs - 1 },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "just under the experiment enthusiast threshold",
+			mutate: func(s *wrapStats) { s.TotalRuns = enthusiastMinRuns - 1 },
+			want:   "rising-trailblazer",
+		},
+		{
+			name:   "fallback",
+			mutate: func(s *wrapStats) {},
+			want:   "rising-trailblazer",
+		},
+		{
+			name: "no runs falls back without optional stats",
+			mutate: func(s *wrapStats) {
+				*s = wrapStats{Year: wrapYear}
+			},
+			want: "rising-trailblazer",
+		},
+		{
+			name: "sorcerer outranks marathon",
+			mutate: func(s *wrapStats) {
+				s.TotalGPUHours = new(float64(sorcererMinGPUHours))
+				s.LongestRun.DurationSeconds = marathonMinRunSeconds
+			},
+			want: "big-data-sorcerer",
+		},
+		{
+			name: "explorer outranks experiment enthusiast",
+			mutate: func(s *wrapStats) {
+				s.DistinctGPUTypes = explorerMinDistinctGPUs
+				s.TotalRuns = enthusiastMinRuns
+			},
+			want: "ai-frontier-explorer",
+		},
+		{
+			name: "explorer outranks tensor titan",
+			mutate: func(s *wrapStats) {
+				s.DistinctGPUTypes = explorerMinDistinctGPUs
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: titanMinShare}
+			},
+			want: "ai-frontier-explorer",
+		},
+		{
+			name: "experiment enthusiast outranks tensor titan",
+			mutate: func(s *wrapStats) {
+				s.TotalRuns = enthusiastMinRuns
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: titanMinShare}
+			},
+			want: "experiment-enthusiast",
+		},
+		{
+			name: "explorer outranks both experiment enthusiast and tensor titan",
+			mutate: func(s *wrapStats) {
+				s.DistinctGPUTypes = explorerMinDistinctGPUs
+				s.TotalRuns = enthusiastMinRuns
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: titanMinShare}
+			},
+			want: "ai-frontier-explorer",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,6 +147,14 @@ func TestClassifyPersona(t *testing.T) {
 			assert.Equal(t, tc.want, classifyPersona(s).ID)
 		})
 	}
+}
+
+func TestPersonaThresholds(t *testing.T) {
+	assert.InDelta(t, 10_000.0, sorcererMinGPUHours, 1e-9)
+	assert.Equal(t, int64(12*3600), int64(marathonMinRunSeconds))
+	assert.InDelta(t, 0.75, titanMinShare, 1e-9)
+	assert.Equal(t, 3, explorerMinDistinctGPUs)
+	assert.Equal(t, int64(300), int64(enthusiastMinRuns))
 }
 
 func TestPersonasAreComplete(t *testing.T) {
@@ -68,6 +173,6 @@ func TestPersonasAreComplete(t *testing.T) {
 }
 
 func TestDefaultFixtureIsBigDataSorcerer(t *testing.T) {
-	s := defaultWrapStatsFixture
+	s := defaultWrapStatsFixture()
 	assert.Equal(t, "big-data-sorcerer", classifyPersona(&s).ID)
 }

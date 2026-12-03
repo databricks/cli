@@ -1,0 +1,11 @@
+title "no runs: text output fails before generating cards"
+musterr trace $CLI air run --wrap-up-2026
+
+title "no runs: JSON output prints only the error envelope"
+musterr trace $CLI air run --wrap-up-2026 -o json
+
+title "a stats file with no runs fails the same way"
+musterr trace $CLI air run --wrap-up-2026 --wrap-stats-file empty.json
+
+title "nothing was written to the workspace"
+trace print_requests.py //api/2.0/workspace --oneline

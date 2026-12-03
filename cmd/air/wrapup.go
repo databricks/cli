@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -80,12 +81,12 @@ func rejectWrapOnlyFlags(cmd *cobra.Command) error {
 }
 
 // wrapStatsClientFor returns the stats source: the --wrap-stats-file fixture
-// when set, otherwise the default client.
-func wrapStatsClientFor(statsFile string) wrapStatsClient {
+// when set, otherwise the signed-in user's MLflow runs.
+func wrapStatsClientFor(w *databricks.WorkspaceClient, statsFile string) wrapStatsClient {
 	if statsFile != "" {
 		return fileWrapStatsClient{path: statsFile}
 	}
-	return fixtureWrapStatsClient{}
+	return mlflowWrapStatsClient{w: w}
 }
 
 // runWrapUp renders the recap cards in memory, saves them to a new folder in
@@ -99,6 +100,9 @@ func runWrapUp(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceC
 		result, err = buildWrapResult(ctx, w, client, wrapGenerationID(now))
 		return err
 	})
+	if _, ok := errors.AsType[noWrapRunsError](err); ok {
+		return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -118,6 +122,11 @@ func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, client 
 	}
 	if err := stats.validate(); err != nil {
 		return nil, fmt.Errorf("invalid wrap stats: %w", err)
+	}
+	// A recap of nothing isn't worth sharing, so stop before any card is drawn
+	// or the workspace is touched. In-progress or unmeasured runs still count.
+	if stats.TotalRuns == 0 {
+		return nil, noWrapRunsError{year: stats.Year}
 	}
 
 	persona := classifyPersona(stats)
@@ -141,10 +150,26 @@ func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, client 
 	}, nil
 }
 
-// shareText is the prefilled post: the persona plus the headline stat.
+// noWrapRunsError reports that the stats source returned no runs for the year.
+// It speaks only to the runs available now: the source sees the caller's runs
+// in this workspace still in Jobs history, not every run ever made.
+type noWrapRunsError struct {
+	year int
+}
+
+func (e noWrapRunsError) Error() string {
+	return fmt.Sprintf("No available AI Runtime runs found for %d in this workspace. No images were generated.", e.year)
+}
+
+// shareText is the prefilled post: the persona plus the headline stat, GPU
+// hours when known and the run count otherwise.
 func shareText(s *wrapStats, p wrapPersona) string {
-	return fmt.Sprintf("I'm %s %s on Databricks AI Runtime: %s GPU hours in %d ✨ %s",
-		p.Article, p.Title, formatGPUHours(s.TotalGPUHours), s.Year, wrapHashtag)
+	headline := fmt.Sprintf("%s %s", formatCount(s.TotalRuns), plural(s.TotalRuns, "run", "runs"))
+	if h := s.TotalGPUHours; h != nil {
+		headline = formatGPUHours(*h) + " GPU hours"
+	}
+	return fmt.Sprintf("I'm %s %s on Databricks AI Runtime: %s in %d ✨ %s",
+		p.Article, p.Title, headline, s.Year, wrapHashtag)
 }
 
 // encodeShareQuery form-encodes v with spaces as %20 rather than "+", which
@@ -166,6 +191,44 @@ func linkedInShareLink(text string) string {
 	return linkedInShareURL + "?" + encodeShareQuery(url.Values{"shareActive": {"true"}, "text": {text}})
 }
 
+// coverageNote explains what the GPU figures cover, so a run left out for
+// being in progress or having unknown hardware is never silently dropped.
+func coverageNote(c wrapCoverage) string {
+	if c.DataSource == "" && c.TaskAttempts == 0 {
+		return "These stats come from a stats file."
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "GPU hours are estimated from run duration × GPU count for %s of %s task %s.",
+		formatCount(c.MeasuredAttempts), formatCount(c.TaskAttempts), plural(c.TaskAttempts, "attempt", "attempts"))
+	if c.DataSource == wrapDataSourceMLflow {
+		fmt.Fprintf(&b, " Durations come from MLflow run start and end times, so they include AI Runtime setup time."+
+			" GPU types and counts are inferred from the run config saved at most %d seconds before each run started.", c.ConfigMatchWindowSeconds)
+	}
+	notes := []struct {
+		n         int64
+		one, many string
+	}{
+		{c.InProgressAttempts, "attempt still in progress is not counted yet.", "attempts still in progress are not counted yet."},
+		{c.AttemptsWithoutDuration, "finished attempt has no end time.", "finished attempts have no end time."},
+		{c.RunsWithoutHardware, "run has no matching run config.", "runs have no matching run config."},
+		{c.RunsWithAmbiguousHardware, "run has conflicting run configs.", "runs have conflicting run configs."},
+		{c.RunsWithInvalidHardware, "run has an unrecognized GPU type or count.", "runs have an unrecognized GPU type or count."},
+	}
+	for _, n := range notes {
+		if n.n > 0 {
+			fmt.Fprintf(&b, " %s %s", formatCount(n.n), plural(n.n, n.one, n.many))
+		}
+	}
+	return b.String()
+}
+
+func plural(n int64, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
 // printWrapSummary writes the text-mode recap: stats, persona, card paths, and
 // share links.
 func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
@@ -175,18 +238,28 @@ func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 
 	fmt.Fprintln(out, p.border.Bold(true).Render(fmt.Sprintf("Your %d in a wrap, %s", s.Year, s.UserDisplayName)))
 	fmt.Fprintln(out)
-	rows := [][2]string{
-		{"Workloads launched", formatCount(s.TotalRuns)},
-		{"GPU hours", formatGPUHours(s.TotalGPUHours)},
-		{"Favorite GPU", fmt.Sprintf("%s (%.0f%% of GPU hours)", s.FavoriteGPU.GPUType, s.FavoriteGPU.GPUHoursShare*100)},
-		{"GPU types tried", strconv.Itoa(s.DistinctGPUTypes)},
-		{"Longest run", fmt.Sprintf("%s, %s on %d × %s", formatRunLength(s.LongestRun.DurationSeconds), s.LongestRun.Name, s.LongestRun.GPUCount, s.LongestRun.GPUType)},
-		{"Peak GPUs at once", formatCount(int64(s.PeakConcurrent))},
-		{"Busiest month", fmt.Sprintf("%s (%s runs)", time.Month(s.BusiestMonth.Month), formatCount(s.BusiestMonth.Runs))},
+	rows := [][2]string{{"Workloads launched", formatCount(s.TotalRuns)}}
+	if h := s.TotalGPUHours; h != nil {
+		rows = append(rows, [2]string{"GPU hours (est.)", formatGPUHours(*h)}, [2]string{"GPU types tried", strconv.Itoa(s.DistinctGPUTypes)})
+	}
+	if g := s.FavoriteGPU; g != nil {
+		rows = append(rows, [2]string{"Favorite GPU", fmt.Sprintf("%s (%.0f%% of GPU hours)", g.GPUType, g.GPUHoursShare*100)})
+	}
+	if l := s.LongestRun; l != nil {
+		rows = append(rows, [2]string{"Longest run", formatRunLength(l.DurationSeconds) + ", " + longestRunLabel(l.Name, l)})
+	}
+	if peak := s.PeakConcurrent; peak != nil {
+		rows = append(rows, [2]string{"Peak GPUs at once", formatCount(*peak)})
+	}
+	if m := s.BusiestMonth; m != nil {
+		rows = append(rows, [2]string{"Busiest month", fmt.Sprintf("%s (%s %s)", time.Month(m.Month), formatCount(m.Runs), plural(m.Runs, "run", "runs"))})
 	}
 	for _, row := range rows {
 		fmt.Fprintf(out, "  %s %s\n", p.n8.Render(cmdio.PadRight(row[0], 20)), p.n12.Render(row[1]))
 	}
+
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, p.n8.Render(coverageNote(s.Coverage)))
 
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, p.green.Bold(true).Render(fmt.Sprintf("You are %s %s", r.Persona.Article, r.Persona.Title)))
