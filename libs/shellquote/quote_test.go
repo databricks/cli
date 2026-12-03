@@ -2,6 +2,7 @@ package shellquote
 
 import (
 	"os/exec"
+	"runtime"
 	"strconv"
 	"testing"
 
@@ -152,6 +153,11 @@ func TestArg(t *testing.T) {
 // BashArg's result is one argument with the original value when a POSIX shell
 // runs it, control characters included.
 func TestBashArgRoundTripsThroughShell(t *testing.T) {
+	// Git Bash on Windows rebuilds argv from the Windows command line, which
+	// would test that conversion rather than BashArg.
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a native POSIX shell")
+	}
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no POSIX shell on PATH")
