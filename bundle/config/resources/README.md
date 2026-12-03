@@ -6,8 +6,8 @@ This document defines where logic about a resource type lives, so that shared co
 ## Rules
 
 1. Static facts about a type (permissions, grants, URL pattern, approval messages, ...) are declared in the type's own file in this directory.
-2. Behaviour on a type's own typed config is a method on the type, reached through a small optional interface.
-3. Behaviour that needs the whole bundle (mutators, validators, runners, generators, engine adapters, fake-server APIs) lives in one file per type (or per API) in the package that owns that behaviour, and registers itself from that file.
+2. Behavior on a type's own typed config is a method on the type, reached through a small optional interface.
+3. Behavior that needs the whole bundle (mutators, validators, runners, generators, engine adapters, fake-server APIs) lives in one file per type (or per API) in the package that owns that behavior, and registers itself from that file.
 4. Data lives in one file per type in a directory that is loaded by glob.
 5. `config.Resources` (`bundle/config/resources.go`) is the only hand-written list of resource types. Everything else is derived from it.
 
