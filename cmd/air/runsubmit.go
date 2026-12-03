@@ -142,10 +142,8 @@ type submittedContainer struct {
 }
 
 func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer) (int64, error) {
-	// None of these fields are modeled by the SDK's AiRuntimeTask, so a run that
-	// sets any of them has to go through the raw /api/2.2 body. priority_class only
-	// ever appears alongside a pool (validation enforces it), but route on
-	// all of them so none can be silently dropped.
+	// Pool selection and other fields need the raw /api/2.2 body. Route on
+	// priority_class too so it is not silently dropped.
 	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 {
 		wait, err := w.Jobs.Submit(ctx, payload)
 		if err != nil {
@@ -225,10 +223,10 @@ func injectContainers(body map[string]any, containers []submittedContainer) erro
 	return nil
 }
 
-// injectPoolFields sets the pool-only fields the SDK does not model onto the
-// decoded submit body: priority_class rides directly on the ai_runtime_task,
-// while accelerator_pool_id rides on the deployment's compute spec.
-// Each is set only when non-empty.
+// injectPoolFields sets pool-only fields on the decoded submit body:
+// priority_class rides directly on the ai_runtime_task, while
+// accelerator_pool_id rides on the deployment's compute spec. Each is set only
+// when non-empty.
 func injectPoolFields(body map[string]any, poolID, priorityClass string) error {
 	aiRuntimeTask, err := aiRuntimeTaskFromSubmitBody(body)
 	if err != nil {

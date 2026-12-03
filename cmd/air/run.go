@@ -253,6 +253,9 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 
+		if msg := cfg.Compute.priorityClassWarning(); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
 		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}

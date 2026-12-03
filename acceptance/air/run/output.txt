@@ -273,10 +273,48 @@ Tip: use the --debug flag to see more details and a trace of this error:
 === unsupported priority is rejected
 
 >>> [CLI] air run -f invalid-priority.yaml --dry-run
-Error: compute.priority_class: invalid priority_class "HIGH": valid values are: NORMAL
+Error: compute.priority_class: invalid priority_class "URGENT": valid values are: NORMAL, HIGH, PREEMPTABLE
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
+
+=== current priorities are accepted
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=HIGH
+Override: changing compute.priority_class from URGENT to HIGH
+Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=PREEMPTABLE
+Override: changing compute.priority_class from URGENT to PREEMPTABLE
+Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
+
+=== deprecated priorities are mapped with warnings
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=CRITICAL -o json
+Override: changing compute.priority_class from URGENT to CRITICAL
+Warning: compute.priority_class CRITICAL is deprecated; use HIGH instead.
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "note": "configuration for \"smoke-test\" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run."
+  }
+}
+
+>>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=BEST_EFFORT -o json
+Override: changing compute.priority_class from URGENT to BEST_EFFORT
+Warning: compute.priority_class BEST_EFFORT is deprecated; use PREEMPTABLE instead.
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "status": "DRY_RUN_OK",
+    "dry_run": true,
+    "note": "configuration for \"smoke-test\" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run."
+  }
+}
 
 === priority without a pool is rejected
 

@@ -67,28 +67,96 @@ func TestGPUsPerNode(t *testing.T) {
 }
 
 func TestParsePriorityClass(t *testing.T) {
-	// Case-insensitive: mixed/lower case and surrounding whitespace normalize to
-	// the enum's contract value.
-	for _, in := range []string{"NORMAL", "normal", "Normal", "  normal  "} {
-		got, err := parsePriorityClass(in)
-		require.NoError(t, err)
-		assert.Equal(t, priorityClassNormal, got)
-	}
-
-	for _, in := range []string{"urgent", "", "HIGH", "high", "CRITICAL"} {
-		_, err := parsePriorityClass(in)
-		require.Error(t, err)
-		assert.ErrorContains(t, err, "valid values are: NORMAL")
-		assert.NotContains(t, err.Error(), "BEST_EFFORT")
+	for _, tc := range []struct {
+		input   string
+		want    priorityClass
+		wantErr bool
+	}{
+		{
+			input: "NORMAL",
+			want:  priorityClassNormal,
+		},
+		{
+			input: "  normal  ",
+			want:  priorityClassNormal,
+		},
+		{
+			input: "HIGH",
+			want:  priorityClassHigh,
+		},
+		{
+			input: " high ",
+			want:  priorityClassHigh,
+		},
+		{
+			input: "PREEMPTABLE",
+			want:  priorityClassPreemptable,
+		},
+		{
+			input: "preemptable",
+			want:  priorityClassPreemptable,
+		},
+		{
+			input: "critical",
+			want:  priorityClassHigh,
+		},
+		{
+			input: " best_effort ",
+			want:  priorityClassPreemptable,
+		},
+		{
+			input:   "urgent",
+			wantErr: true,
+		},
+		{
+			input:   "",
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			got, err := parsePriorityClass(tc.input)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "valid values are: NORMAL, HIGH, PREEMPTABLE")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }
 
 func TestComputeConfigValidateNormalizesPriorityClass(t *testing.T) {
-	// A lower-case value is upper-cased in place so the submitted payload carries
-	// the enum's contract value.
-	cfg := computeConfig{NumAccelerators: 1, AcceleratorType: "GPU_1xH100", AcceleratorPoolID: new("cap"), PriorityClass: new("best_effort")}
-	require.NoError(t, cfg.validate())
-	assert.Equal(t, "BEST_EFFORT", *cfg.PriorityClass)
+	for _, tc := range []struct {
+		input   string
+		want    string
+		warning string
+	}{
+		{
+			input: "high",
+			want:  "HIGH",
+		},
+		{
+			input: "preemptable",
+			want:  "PREEMPTABLE",
+		},
+		{
+			input:   "critical",
+			want:    "HIGH",
+			warning: "Warning: compute.priority_class CRITICAL is deprecated; use HIGH instead.",
+		},
+		{
+			input:   "best_effort",
+			want:    "PREEMPTABLE",
+			warning: "Warning: compute.priority_class BEST_EFFORT is deprecated; use PREEMPTABLE instead.",
+		},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			cfg := computeConfig{NumAccelerators: 1, AcceleratorType: "GPU_1xH100", AcceleratorPoolID: new("cap"), PriorityClass: new(tc.input)}
+			require.NoError(t, cfg.validate())
+			assert.Equal(t, tc.want, *cfg.PriorityClass)
+			assert.Equal(t, tc.warning, cfg.priorityClassWarning())
+		})
+	}
 }
 
 func TestComputeConfigValidate(t *testing.T) {
