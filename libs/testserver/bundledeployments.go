@@ -415,7 +415,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	d.Deployment.GitInfo = version.GitInfo
 
 	// Each staged operation starts pending at sequence 0, and the CLI fills in its outcome
-	// with UpdateOperation as the resource is applied.
+	// with BatchUpdateOperations as the resource is applied.
 	for _, staged := range staged.Operations {
 		opName := "deployments/" + deploymentID + "/versions/" + versionID + "/operations/" + staged.ResourceKey
 		d.Operations[opName] = &bundledeployments.Operation{

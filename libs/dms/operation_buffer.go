@@ -4,18 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
-// bufferedOperations caps how far ahead of the service a deploy may get; DMS is what the next
-// plan reads.
+// bufferedOperations caps queued resource keys in authoritative mode. The writer can also
+// hold a batch of up to maxBatchOperations updates and one carried update.
 const bufferedOperations = 10
 
 const historyDrainTimeoutPerOperation = 5 * time.Second
+
+// maxBatchOperations and maxBatchBytes cap one BatchUpdateOperations request: the service takes
+// 1-20 updates and asks callers to stay under 1 MiB in all.
+const (
+	maxBatchOperations = 20
+	maxBatchBytes      = 1 << 20
+)
 
 type recordingState uint8
 
@@ -40,8 +50,9 @@ type BufferOptions struct {
 
 // OperationBufferStats describes one deployment version's history uploads.
 type OperationBufferStats struct {
-	StagedOperationCount         int
-	PeakPendingUpdateCount       int
+	StagedOperationCount   int
+	PeakPendingUpdateCount int
+	// Updates still queued when the drain timed out, not counting the batch being sent.
 	QueuedUpdateCountAtTimeout   int
 	RecordingAttemptFailureCount int
 	// Successful history uploads. Intermediate and repeated updates count separately.
@@ -78,11 +89,11 @@ type OperationBuffer struct {
 	drainTimeout time.Duration
 
 	// sequenceIDs holds the token the last update for a resource returned. A missing key reads as
-	// 0, which is what staging leaves. Unguarded: run is the only goroutine that writes, one update at a time.
+	// 0, which is what staging leaves. Unguarded: only run accesses it, and batches are sent serially.
 	//
 	// TODO: revisit and possibly deprecate. Sequence ids guard against an earlier update
-	// overwriting a later one, which cannot happen here - updates for a resource are sent one at a
-	// time from a single goroutine. UpdateOperation requires them today, so the client cannot
+	// overwriting a later one, which cannot happen here - updates for a resource are sent in order
+	// from a single goroutine. The service requires them today, so the client cannot
 	// simply stop sending them.
 	sequenceIDs map[string]int64
 
@@ -205,70 +216,210 @@ func (b *OperationBuffer) take(resourceKey string) (*bufferedUpdate, bool) {
 	return entry, ok
 }
 
+// queuedWrite is an update the writer took off the queue.
+type queuedWrite struct {
+	key   string
+	entry *bufferedUpdate
+}
+
+// batchEntry is a queued write with its request entry, built once at the sequence id its
+// resource is at. size is the entry's encoded length, which the batch size cap counts.
+type batchEntry struct {
+	queuedWrite
+	request bundledeployments.UpdateOperationRequest
+	size    int
+}
+
+// batchRequestOverhead is the size of a request with no entries.
+const batchRequestOverhead = len(`{"requests":[]}`)
+
+// run sends the queued updates in batches, each holding what was already waiting when it was
+// built. One batch is in flight at a time.
 func (b *OperationBuffer) run(ctx context.Context) {
 	defer close(b.done)
 	defer b.cancel()
 
+	// carried was taken off the queue but could not join the previous batch.
+	var carried *queuedWrite
+	for {
+		if carried == nil {
+			w, ok := b.next(ctx, true)
+			if !ok {
+				return
+			}
+			carried = &w
+		}
+		var batch []batchEntry
+		batch, carried = b.collect(ctx, *carried)
+
+		// Keep going after a failure, so one bad write does not drop everything behind it.
+		if err := b.write(ctx, batch); err != nil {
+			b.setErr(err)
+		}
+	}
+}
+
+// next takes the next queued update. With wait it blocks for one; without, it reports false when
+// none is queued. It also reports false once the queue is closed and drained, and, for best-effort
+// history, once ctx is done.
+func (b *OperationBuffer) next(ctx context.Context, wait bool) (queuedWrite, bool) {
 	for {
 		var resourceKey string
 		var ok bool
-		if b.bestEffort {
+		switch {
+		case !wait:
+			select {
+			case resourceKey, ok = <-b.queue:
+			default:
+				return queuedWrite{}, false
+			}
+		case b.bestEffort:
 			select {
 			case resourceKey, ok = <-b.queue:
 			case <-ctx.Done():
 				// Drain calls cancel on timeout. Parent cancellation can also stop history.
 				b.setErr(ctx.Err())
-				return
+				return queuedWrite{}, false
 			}
-		} else {
+		default:
 			resourceKey, ok = <-b.queue
 		}
 		if !ok {
-			return
+			return queuedWrite{}, false
 		}
-		entry, ok := b.take(resourceKey)
-		if !ok {
-			// Unreachable: a key is queued only when nothing was waiting for it. Guard so
-			// a stray key could never write a zero-valued update.
-			continue
+		if entry, ok := b.take(resourceKey); ok {
+			return queuedWrite{key: resourceKey, entry: entry}, true
 		}
+		// Unreachable: a key is queued only when nothing was waiting for it. Guard so
+		// a stray key could never write a zero-valued update.
+	}
+}
 
-		// Keep going after a failure, so one bad write does not drop everything behind it.
-		if err := b.write(ctx, resourceKey, entry); err != nil {
-			b.setErr(fmt.Errorf("recording operation for %s: %w", resourceKey, err))
+// collect builds a batch from first and the updates already queued behind it, up to what one
+// request may carry. It returns the update that ended the batch early: one past the size cap, or
+// a resource written again after the batch took it, whose write needs the sequence id this batch
+// earns.
+func (b *OperationBuffer) collect(ctx context.Context, first queuedWrite) ([]batchEntry, *queuedWrite) {
+	var batch []batchEntry
+	size := batchRequestOverhead
+	w := first
+	for {
+		if slices.ContainsFunc(batch, func(e batchEntry) bool { return e.key == w.key }) {
+			return batch, &w
+		}
+		e, err := b.entry(w)
+		switch {
+		case err != nil:
+			b.finish([]batchEntry{e}, err)
+			b.setErr(fmt.Errorf("recording operation for %s: %w", w.key, err))
+		case len(batch) > 0 && size+e.size+1 > maxBatchBytes:
+			return batch, &w
+		default:
+			batch = append(batch, e)
+			size += e.size + 1
+		}
+		if len(batch) == maxBatchOperations {
+			return batch, nil
+		}
+		var ok bool
+		if w, ok = b.next(ctx, false); !ok {
+			return batch, nil
 		}
 	}
 }
 
-// write sends one update, at the sequence id the resource is at.
-func (b *OperationBuffer) write(ctx context.Context, key string, entry *bufferedUpdate) error {
+// entry builds w's request entry, at the sequence id its resource is at, and measures it.
+func (b *OperationBuffer) entry(w queuedWrite) (batchEntry, error) {
+	name := OperationName(b.deploymentID, b.versionNum, w.key)
+	request := bundledeployments.UpdateOperationRequest{
+		Name:       name,
+		Operation:  w.entry.update.operation(name, b.sequenceIDs[w.key]),
+		UpdateMask: w.entry.update.Fields.Mask(),
+	}
+	body, err := json.Marshal(request)
+	return batchEntry{queuedWrite: w, request: request, size: len(body)}, err
+}
+
+// write sends one batch and returns the first update that could not be recorded. The service
+// applies a batch all or none, so a rejected batch is resent one update per request: one bad
+// update, or a service without the batch endpoint, then costs only its own resource.
+func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
+	if len(batch) == 0 {
+		return nil
+	}
 	// Renewed when the write starts, not when it succeeds, so a heartbeat only overlaps a write
 	// that has been in flight for a full interval. Both update the version row.
 	b.heartbeat.renew()
 
+	result, err := b.send(ctx, batch)
+	if err == nil && len(result.Operations) != len(batch) {
+		err = fmt.Errorf("the service returned %d operations for %d updates", len(result.Operations), len(batch))
+	}
+	if err != nil {
+		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(batch), err)
+		return b.writeEach(ctx, batch)
+	}
+	b.finish(batch, nil)
+
+	// The next write for each resource echoes the sequence id this one earned. Results come back
+	// in request order.
+	for i, e := range batch {
+		b.sequenceIDs[e.key] = result.Operations[i].SequenceId
+	}
+	return nil
+}
+
+// writeEach sends each update of a rejected batch in its own UpdateOperation request.
+func (b *OperationBuffer) writeEach(ctx context.Context, batch []batchEntry) error {
 	w := cmdctx.WorkspaceClient(ctx)
-	result, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
-		Name:       OperationName(b.deploymentID, b.versionNum, key),
-		Operation:  entry.update.operation(b.sequenceIDs[key]),
-		UpdateMask: entry.update.Fields.Mask(),
-	})
+	var firstErr error
+	for _, e := range batch {
+		result, err := w.BundleDeployments.UpdateOperation(ctx, e.request)
+		b.finish([]batchEntry{e}, err)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("recording operation for %s: %w", e.key, err)
+			}
+			continue
+		}
+		b.sequenceIDs[e.key] = result.SequenceId
+	}
+	return firstErr
+}
+
+// send posts batch as one BatchUpdateOperations request.
+func (b *OperationBuffer) send(ctx context.Context, batch []batchEntry) (*bundledeployments.BatchUpdateOperationsResponse, error) {
+	request := bundledeployments.BatchUpdateOperationsRequest{
+		Parent:   VersionName(b.deploymentID, b.versionNum),
+		Requests: make([]bundledeployments.UpdateOperationRequest, len(batch)),
+	}
+	for i, e := range batch {
+		request.Requests[i] = e.request
+	}
+	return cmdctx.WorkspaceClient(ctx).BundleDeployments.BatchUpdateOperations(ctx, request)
+}
+
+// finish records the outcome of the batch's upload for each update in it.
+func (b *OperationBuffer) finish(batch []batchEntry, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	state := recordingSucceeded
-	if err != nil {
-		b.stats.RecordingAttemptFailureCount++
-		state = recordingFailed
-	} else {
-		b.stats.RecordingAttemptSuccessCount++
+	for _, e := range batch {
+		if err != nil {
+			b.stats.RecordingAttemptFailureCount++
+			e.entry.state = recordingFailed
+		} else {
+			b.stats.RecordingAttemptSuccessCount++
+			e.entry.state = recordingSucceeded
+		}
 	}
-	entry.state = state
-	if err != nil {
-		return err
-	}
+}
 
-	// The next write for this resource echoes the sequence id this one earned.
-	b.sequenceIDs[key] = result.SequenceId
-	return nil
+func batchKeys(batch []batchEntry) string {
+	keys := make([]string, len(batch))
+	for i, e := range batch {
+		keys[i] = e.key
+	}
+	return strings.Join(keys, ", ")
 }
 
 // Drain waits for buffered uploads before version completion.
