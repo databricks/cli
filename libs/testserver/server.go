@@ -20,6 +20,7 @@ import (
 	"syscall"
 
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 )
 
@@ -69,10 +70,9 @@ type Server struct {
 	fakeOidc       *FakeOidc
 	mu             sync.Mutex
 
-	// presignKeys name a token's workspace in the fake's part URLs, which carry
-	// no credentials, as presigned URLs don't (see files_multipart.go).
-	presignKeys   map[string]string
-	presignTokens map[string]string
+	// presignKeys name a token's workspace in the fake's part and download
+	// URLs (see filesapi).
+	presignKeys filesapi.PresignKeys
 
 	kills  *killRules
 	faults *FaultRules
@@ -373,7 +373,7 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
 	token := getToken(r)
 	if token == "" {
-		token = s.presignedToken(r.URL.Path)
+		token = s.presignKeys.Token(r.URL.Path)
 	}
 
 	// Each test uses unique DATABRICKS_TOKEN, we simulate each token having

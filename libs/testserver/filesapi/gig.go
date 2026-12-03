@@ -1,7 +1,17 @@
-package testserver
+package filesapi
 
-func Register(server *Server) {
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
+import (
+	"net/http"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/databricks/databricks-sdk-go/service/files"
+)
+
+// Register registers the Files API routes the workspace host serves.
+func Register(server Router) {
+	server.HandleFiles("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) Response {
 		dirPath := req.Vars["path"]
 
 		if req.Workspace.FileExists(dirPath) {
@@ -13,19 +23,19 @@ func Register(server *Server) {
 		return Response{StatusCode: 404}
 	})
 
-	server.Handle("GET", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		return req.Workspace.FsListDirectory(req.Vars["path"])
+	server.HandleFiles("GET", "/api/2.0/fs/directories/{path...}", func(req Request) Response {
+		return fsListDirectory(req.Workspace, req.Vars["path"])
 	})
 
-	server.Handle("DELETE", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		return req.Workspace.FsDeleteDirectory(req.Vars["path"])
+	server.HandleFiles("DELETE", "/api/2.0/fs/directories/{path...}", func(req Request) Response {
+		return fsDeleteDirectory(req.Workspace, req.Vars["path"])
 	})
 
-	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		return req.Workspace.FilesHead(req.Vars["path"])
+	server.HandleFiles("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) Response {
+		return filesHead(req.Workspace, req.Vars["path"])
 	})
 
-	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
+	server.HandleFiles("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) Response {
 		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
@@ -33,7 +43,7 @@ func Register(server *Server) {
 		// The API rejects creating a directory where a file already exists, at the
 		// path or above it; it is idempotent only over directories. Mirror that so
 		// callers observe the 409.
-		if req.Workspace.fileAtOrAbove(dirPath) {
+		if fileAtOrAbove(req.Workspace, dirPath) {
 			return Response{
 				StatusCode: 409,
 				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
@@ -42,70 +52,66 @@ func Register(server *Server) {
 
 		// Create directory and all parent directories.
 		for dir := dirPath; dir != "/" && dir != ""; dir = path.Dir(dir) {
-			if _, exists := req.Workspace.directories[dir]; !exists {
-				req.Workspace.directories[dir] = workspace.ObjectInfo{
-					ObjectType: "DIRECTORY",
-					Path:       dir,
-					ObjectId:   nextTreenodeID(),
-				}
+			if !req.Workspace.IsDirectory(dir) {
+				req.Workspace.AddDirectory(dir)
 			}
 		}
 		return Response{}
 	})
 
-	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req Request) any {
+	server.HandleFiles("PUT", "/api/2.0/fs/files/{path...}", func(req Request) Response {
 		path := req.Vars["path"]
 		overwrite := req.URL.Query().Get("overwrite") == "true"
-		return req.Workspace.FilesUpload(path, req.Body, overwrite)
+		return filesUpload(req.Workspace, path, req.Body, overwrite)
 	})
 
-	server.Handle("POST", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		return req.Workspace.FilesUploadAction(req.Vars["path"], req.URL.Query(), req.Body)
+	server.HandleFiles("POST", "/api/2.0/fs/files/{path...}", func(req Request) Response {
+		return filesUploadAction(req.Workspace, req.Vars["path"], req.URL.Query(), req.Body)
 	})
 
-	server.Handle("GET", "/api/2.0/fs/endpoints", func(req Request) any {
-		return req.Workspace.FilesEndpoints()
+	server.HandleFiles("GET", "/api/2.0/fs/endpoints", func(req Request) Response {
+		return filesEndpoints(req.Workspace)
 	})
 
-	server.Handle("POST", "/api/2.0/fs/create-upload-part-urls", func(req Request) any {
-		return req.Workspace.FilesCreateUploadPartURLs(server.presignKey(req.Token), req.Body)
+	server.HandleFiles("POST", "/api/2.0/fs/create-upload-part-urls", func(req Request) Response {
+		return filesCreateUploadPartURLs(req.Workspace, server.PresignKeys().Key(req.Token), req.Body)
 	})
 
-	server.Handle("PUT", presignedUploadPath+"/{key}/{token}/{part}", func(req Request) any {
+	server.HandleFiles("PUT", presignedUploadPath+"/{key}/{token}/{part}", func(req Request) Response {
 		if req.Workspace == nil {
 			return Response{StatusCode: http.StatusForbidden, Body: "unknown part URL"}
 		}
-		return req.Workspace.PresignedUploadPart(req.Vars["token"], req.Vars["part"], req.Body)
+		return presignedUploadPart(req.Workspace, req.Vars["token"], req.Vars["part"], req.Body)
 	})
 
-	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		return req.Workspace.FsDeleteFile(req.Vars["path"])
+	server.HandleFiles("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) Response {
+		return fsDeleteFile(req.Workspace, req.Vars["path"])
 	})
 
-	server.Handle("GET", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		return req.Workspace.FilesDownload(req.Vars["path"], req.Headers, false)
+	server.HandleFiles("GET", "/api/2.0/fs/files/{path...}", func(req Request) Response {
+		return filesDownload(req.Workspace, req.Vars["path"], req.Headers, false)
 	})
 
-	server.Handle("POST", "/api/2.0/fs/create-download-url", func(req Request) any {
-		return req.Workspace.FilesCreateDownloadURL(server.presignKey(req.Token), req.URL.Query())
+	server.HandleFiles("POST", "/api/2.0/fs/create-download-url", func(req Request) Response {
+		return filesCreateDownloadURL(req.Workspace, server.PresignKeys().Key(req.Token), req.URL.Query())
 	})
 
-	server.Handle("GET", presignedDownloadPath+"/{key}/{path...}", func(req Request) any {
+	server.HandleFiles("GET", presignedDownloadPath+"/{key}/{path...}", func(req Request) Response {
 		if req.Workspace == nil {
 			return Response{StatusCode: http.StatusForbidden, Body: "unknown download URL"}
 		}
-		return req.Workspace.FilesDownload(req.Vars["path"], req.Headers, true)
+		return filesDownload(req.Workspace, req.Vars["path"], req.Headers, true)
 	})
 }
 
-// FsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is
+// fsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is
 // not a directory, including one pointing at a file, is a 404, as it is for HEAD.
-func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
+func fsListDirectory(s Store, dirPath string) Response {
 	dirPath = cleanFilesPath(dirPath)
 
 	defer s.LockUnlock()()
 
-	if _, isDir := s.directories[dirPath]; !isDir {
+	if !s.IsDirectory(dirPath) {
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": "directory does not exist"},
@@ -114,17 +120,17 @@ func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
 
 	var contents []files.DirectoryEntry
 
-	for filePath, entry := range s.files {
+	for filePath, entry := range s.Files() {
 		if path.Dir(filePath) == dirPath {
 			contents = append(contents, files.DirectoryEntry{
 				Name:         path.Base(filePath),
 				Path:         filePath,
 				FileSize:     int64(len(entry.Data)),
-				LastModified: entry.Info.ModifiedAt,
+				LastModified: entry.ModifiedAt,
 			})
 		}
 	}
-	for childPath := range s.directories {
+	for childPath := range s.Directories() {
 		if childPath != dirPath && path.Dir(childPath) == dirPath {
 			contents = append(contents, files.DirectoryEntry{
 				Name:        path.Base(childPath),
@@ -143,39 +149,39 @@ func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
 	}
 }
 
-// FsDeleteFile implements DELETE /api/2.0/fs/files/{path}.
-func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
+// fsDeleteFile implements DELETE /api/2.0/fs/files/{path}.
+func fsDeleteFile(s Store, filePath string) Response {
 	filePath = cleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 
-	if _, exists := s.files[filePath]; !exists {
+	if _, exists := s.File(filePath); !exists {
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": "file does not exist"},
 		}
 	}
 
-	delete(s.files, filePath)
+	s.DeleteFile(filePath)
 	return Response{}
 }
 
-// FsDeleteDirectory implements DELETE /api/2.0/fs/directories/{path}. Like the
+// fsDeleteDirectory implements DELETE /api/2.0/fs/directories/{path}. Like the
 // real API it deletes only empty directories: a non-empty one gets 400 with the
 // FILES_API_DIRECTORY_IS_NOT_EMPTY reason, and a missing one gets 404.
-func (s *FakeWorkspace) FsDeleteDirectory(dirPath string) Response {
+func fsDeleteDirectory(s Store, dirPath string) Response {
 	dirPath = cleanFilesPath(dirPath)
 
 	defer s.LockUnlock()()
 
-	if _, isDir := s.directories[dirPath]; !isDir {
+	if !s.IsDirectory(dirPath) {
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"error_code": "NOT_FOUND", "message": "directory does not exist"},
 		}
 	}
 
-	if s.hasChildren(dirPath) {
+	if s.HasChildren(dirPath) {
 		return Response{
 			StatusCode: 400,
 			Body: map[string]any{
@@ -189,15 +195,15 @@ func (s *FakeWorkspace) FsDeleteDirectory(dirPath string) Response {
 		}
 	}
 
-	delete(s.directories, dirPath)
+	s.DeleteDirectory(dirPath)
 	return Response{}
 }
 
 // fileAtOrAbove reports whether a file or notebook is stored at dirPath or at one of
 // its ancestors. The caller must hold the lock.
-func (s *FakeWorkspace) fileAtOrAbove(dirPath string) bool {
+func fileAtOrAbove(s Store, dirPath string) bool {
 	for dir := dirPath; dir != "/" && dir != "."; dir = path.Dir(dir) {
-		if _, isFile := s.files[dir]; isFile {
+		if _, isFile := s.File(dir); isFile {
 			return true
 		}
 	}

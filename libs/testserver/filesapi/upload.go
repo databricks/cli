@@ -1,4 +1,4 @@
-package testserver
+package filesapi
 
 // The Files API multipart upload, as the files/v2 upload engine drives it:
 //
@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -38,16 +39,16 @@ type fakeUploadPart struct {
 	etag string
 }
 
-// FilesUploadAction dispatches POST /api/2.0/fs/files/{path} on its action.
-func (s *FakeWorkspace) FilesUploadAction(filePath string, query url.Values, body []byte) Response {
+// filesUploadAction dispatches POST /api/2.0/fs/files/{path} on its action.
+func filesUploadAction(s Store, filePath string, query url.Values, body []byte) Response {
 	filePath = cleanFilesPath(filePath)
 	switch action := query.Get("action"); action {
 	case "initiate-upload":
-		return s.initiateUpload(filePath, query.Get("overwrite") == "true")
+		return initiateUpload(s, filePath, query.Get("overwrite") == "true")
 	case "complete-upload":
-		return s.completeUpload(filePath, query.Get("session_token"), body)
+		return completeUpload(s, filePath, query.Get("session_token"), body)
 	case "abort-upload":
-		return s.abortUpload(filePath, query.Get("session_token"))
+		return abortUpload(s, filePath, query.Get("session_token"))
 	default:
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("unsupported action %q", action))
 	}
@@ -55,21 +56,22 @@ func (s *FakeWorkspace) FilesUploadAction(filePath string, query url.Values, bod
 
 // initiateUpload opens a session. Like the Files API, it does not check whether
 // the file exists: that is reported when the upload completes.
-func (s *FakeWorkspace) initiateUpload(filePath string, overwrite bool) Response {
+func initiateUpload(s Store, filePath string, overwrite bool) Response {
 	defer s.LockUnlock()()
-	if s.multipartUploads == nil {
-		s.multipartUploads = map[string]*fakeMultipartUpload{}
+	uploads := s.FilesAPIState()
+	if uploads.sessions == nil {
+		uploads.sessions = map[string]*fakeMultipartUpload{}
 	}
-	s.nextMultipartUpload++
-	token := "session-" + strconv.Itoa(s.nextMultipartUpload)
-	s.multipartUploads[token] = &fakeMultipartUpload{path: filePath, overwrite: overwrite, parts: map[int]fakeUploadPart{}}
+	uploads.next++
+	token := "session-" + strconv.Itoa(uploads.next)
+	uploads.sessions[token] = &fakeMultipartUpload{path: filePath, overwrite: overwrite, parts: map[int]fakeUploadPart{}}
 	return Response{Body: map[string]any{"multipart_upload": map[string]string{"session_token": token}}}
 }
 
 // session returns the open session named token for filePath. The caller must
 // hold the lock.
-func (s *FakeWorkspace) session(filePath, token string) (*fakeMultipartUpload, Response, bool) {
-	upload, ok := s.multipartUploads[token]
+func session(s Store, filePath, token string) (*fakeMultipartUpload, Response, bool) {
+	upload, ok := s.FilesAPIState().sessions[token]
 	if !ok || upload.path != filePath {
 		return nil, filesAPIError(http.StatusNotFound, "NOT_FOUND", "upload session not found"), false
 	}
@@ -83,12 +85,12 @@ type createPartURLsRequest struct {
 	Count           int    `json:"count"`
 }
 
-// FilesCreateUploadPartURLs implements POST /api/2.0/fs/create-upload-part-urls.
+// filesCreateUploadPartURLs implements POST /api/2.0/fs/create-upload-part-urls.
 // The URLs point back at this server and, as on AWS, come without headers. Real
 // ones authenticate with a signature in their query; the fake's name the
-// workspace by key in their path instead (see presignKey). Kill rules, which
+// workspace by key in their path instead (see PresignKeys). Kill rules, which
 // match requests before routing, don't see a part's token.
-func (s *FakeWorkspace) FilesCreateUploadPartURLs(key string, body []byte) Response {
+func filesCreateUploadPartURLs(s Store, key string, body []byte) Response {
 	var req createPartURLsRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return filesAPIError(http.StatusBadRequest, "MALFORMED_REQUEST", err.Error())
@@ -99,29 +101,29 @@ func (s *FakeWorkspace) FilesCreateUploadPartURLs(key string, body []byte) Respo
 	req.Path = cleanFilesPath(req.Path)
 
 	defer s.LockUnlock()()
-	if _, resp, ok := s.session(req.Path, req.SessionToken); !ok {
+	if _, resp, ok := session(s, req.Path, req.SessionToken); !ok {
 		return resp
 	}
 	urls := make([]map[string]any, 0, req.Count)
 	for n := req.StartPartNumber; n < req.StartPartNumber+req.Count; n++ {
 		urls = append(urls, map[string]any{
-			"url":         fmt.Sprintf("%s%s/%s/%s/%d", s.url, presignedUploadPath, key, url.PathEscape(req.SessionToken), n),
+			"url":         fmt.Sprintf("%s%s/%s/%s/%d", s.URL(), presignedUploadPath, key, url.PathEscape(req.SessionToken), n),
 			"part_number": n,
 		})
 	}
 	return Response{Body: map[string]any{"upload_part_urls": urls}}
 }
 
-// PresignedUploadPart stores one part sent to a part URL and answers with its
+// presignedUploadPart stores one part sent to a part URL and answers with its
 // ETag, as cloud storage does.
-func (s *FakeWorkspace) PresignedUploadPart(token, part string, body []byte) Response {
+func presignedUploadPart(s Store, token, part string, body []byte) Response {
 	n, err := strconv.Atoi(part)
 	if err != nil || n < 1 || n > maxPartNumber {
 		return Response{StatusCode: http.StatusBadRequest, Body: "invalid part number"}
 	}
 
 	defer s.LockUnlock()()
-	upload, ok := s.multipartUploads[token]
+	upload, ok := s.FilesAPIState().sessions[token]
 	if !ok {
 		return Response{StatusCode: http.StatusNotFound, Body: "no such upload"}
 	}
@@ -147,14 +149,14 @@ type completeUploadRequest struct {
 // existing file the way a single-shot PUT does, and then leaves the session open
 // to be aborted. It holds the lock throughout, so a concurrent complete or abort
 // of the session sees it either open or gone.
-func (s *FakeWorkspace) completeUpload(filePath, token string, body []byte) Response {
+func completeUpload(s Store, filePath, token string, body []byte) Response {
 	var req completeUploadRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return filesAPIError(http.StatusBadRequest, "MALFORMED_REQUEST", err.Error())
 	}
 
 	defer s.LockUnlock()()
-	upload, resp, ok := s.session(filePath, token)
+	upload, resp, ok := session(s, filePath, token)
 	if !ok {
 		return resp
 	}
@@ -162,12 +164,12 @@ func (s *FakeWorkspace) completeUpload(filePath, token string, body []byte) Resp
 	if !ok {
 		return resp
 	}
-	// As PUT /api/2.0/fs/files does (see FilesUpload).
-	s.createVolumeParents(filePath)
-	if resp := s.importFileLocked(filePath, data, upload.overwrite, nil, filesAPIConflicts); resp.StatusCode != 0 && resp.StatusCode != http.StatusOK {
+	// As PUT /api/2.0/fs/files does (see filesUpload).
+	createVolumeParents(s, filePath)
+	if resp := s.ImportFile(filePath, data, upload.overwrite); resp.StatusCode != 0 && resp.StatusCode != http.StatusOK {
 		return resp
 	}
-	delete(s.multipartUploads, token)
+	delete(s.FilesAPIState().sessions, token)
 	return Response{Body: map[string]any{}}
 }
 
@@ -202,58 +204,54 @@ func (u *fakeMultipartUpload) join(req completeUploadRequest) ([]byte, Response,
 	return data, Response{}, true
 }
 
-func (s *FakeWorkspace) abortUpload(filePath, token string) Response {
+func abortUpload(s Store, filePath, token string) Response {
 	defer s.LockUnlock()()
-	if _, resp, ok := s.session(filePath, token); !ok {
+	if _, resp, ok := session(s, filePath, token); !ok {
 		return resp
 	}
-	delete(s.multipartUploads, token)
+	delete(s.FilesAPIState().sessions, token)
 	return Response{Body: map[string]any{}}
 }
 
-// FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
+// filesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
 // In a UC Volume the upload creates missing parent directories, which FilesClient.Write
 // relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
 // before, on the missing parent.
-func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
+func filesUpload(s Store, filePath string, body []byte, overwrite bool) Response {
 	filePath = cleanFilesPath(filePath)
 	defer s.LockUnlock()()
-	s.createVolumeParents(filePath)
-	return s.importFileLocked(filePath, body, overwrite, nil, filesAPIConflicts)
+	createVolumeParents(s, filePath)
+	return s.ImportFile(filePath, body, overwrite)
 }
 
 // createVolumeParents creates the missing directories between filePath (absolute and
 // clean) and the root of its UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does
 // nothing outside a volume, when the volume isn't registered in UC (never created, or
 // deleted), or when a file is in the way. The caller must hold the lock.
-func (s *FakeWorkspace) createVolumeParents(filePath string) {
+func createVolumeParents(s Store, filePath string) {
 	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
 	if len(parts) < 5 || parts[0] != "Volumes" {
 		return
 	}
-	if _, ok := s.Volumes[volumeKey(strings.Join(parts[1:4], "."))]; !ok {
+	if !s.VolumeExists(strings.Join(parts[1:4], ".")) {
 		return
 	}
 	volumeRoot := "/" + path.Join(parts[:4]...)
-	if _, ok := s.directories[volumeRoot]; !ok {
+	if !s.IsDirectory(volumeRoot) {
 		return
 	}
 	var missing []string
 	for dir := path.Dir(filePath); dir != volumeRoot; dir = path.Dir(dir) {
-		if _, isFile := s.files[dir]; isFile {
+		if _, isFile := s.File(dir); isFile {
 			return
 		}
-		if _, isDir := s.directories[dir]; isDir {
+		if s.IsDirectory(dir) {
 			break
 		}
 		missing = append(missing, dir)
 	}
 	for _, dir := range missing {
-		s.directories[dir] = workspace.ObjectInfo{
-			ObjectType: "DIRECTORY",
-			Path:       dir,
-			ObjectId:   nextTreenodeID(),
-		}
+		s.AddDirectory(dir)
 	}
 }

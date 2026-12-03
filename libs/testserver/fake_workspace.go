@@ -29,9 +29,9 @@ import (
 
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -240,10 +240,8 @@ type FakeWorkspace struct {
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
 
-	// multipartUploads are the open Files API multipart uploads, by session
-	// token (see files_multipart.go).
-	multipartUploads    map[string]*fakeMultipartUpload
-	nextMultipartUpload int
+	// filesAPI is the Files API state other than files (see filesapi).
+	filesAPI filesapi.State
 
 	// filesWritten counts the imported files and notebooks, for their
 	// Last-Modified.
@@ -1239,7 +1237,7 @@ var filesAPIConflicts = importConflicts{
 	nameTaken:      importFileNameTaken,
 	notebookTaken:  importFileNotebookTaken,
 	notebookExists: importFileNotebookExists,
-	fileExists:     filesAPIFileExists,
+	fileExists:     func(filePath string) Response { return Response(filesapi.FileAlreadyExists(filePath)) },
 }
 
 // importFileNotebookExists is what the legacy endpoint returns for a notebook
