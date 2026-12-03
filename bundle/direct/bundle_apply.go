@@ -138,8 +138,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		if action == deployplan.Skip {
 			// A skipped node changes nothing and planning dropped its NewState. Its dependents read the remote
-			// state planning made: a reference planning delayed (one in a plan saved by an earlier CLI, or to a
-			// field the remote state lacks) resolves from it without another request.
+			// state planning made, without another request: a reference planning delayed resolves from it (one
+			// in a plan saved by an earlier CLI), or fails if the remote state lacks the field.
 			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
 			return true
 		}
