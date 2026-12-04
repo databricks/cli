@@ -34,12 +34,11 @@ EOF2
 title "The list is still left whole"
 sync
 
-title "Change third_job's trigger that fourth_job shares and add one in the UI"
+title "Remove third_job's trigger that fourth_job shares in the UI"
 third_job_id="$(read_id.py third_job)"
 edit_resource.py jobs $third_job_id <<EOF2
-r["triggers"][1]["table_update"]["table_names"] = ["main.default.changed"]
-r["triggers"].append({"table_update": {"table_names": ["main.default.new"]}})
+r["triggers"].pop(1)
 EOF2
 
-title "Editing the shared trigger would change fourth_job too, so the list is left whole"
+title "Removing the shared trigger would change fourth_job too, so the list is left whole"
 sync

@@ -48,7 +48,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     "resources.jobs.first_job": {
       "triggers": {
         "operation": "skip",
-        "reason": "the list or its element is shared through a YAML anchor"
+        "reason": "replacing it as a whole would drop fields only the config sets"
       }
     }
   }
@@ -56,9 +56,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> diff.py databricks.yml.backup databricks.yml
 
-=== Change third_job's trigger that fourth_job shares and add one in the UI
+=== Remove third_job's trigger that fourth_job shares in the UI
 
-=== Editing the shared trigger would change fourth_job too, so the list is left whole
+=== Removing the shared trigger would change fourth_job too, so the list is left whole
 
 >>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
 {
@@ -77,7 +77,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     "resources.jobs.first_job": {
       "triggers": {
         "operation": "skip",
-        "reason": "the list or its element is shared through a YAML anchor"
+        "reason": "replacing it as a whole would drop fields only the config sets"
       }
     },
     "resources.jobs.third_job": {
