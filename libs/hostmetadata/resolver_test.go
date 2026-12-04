@@ -4,16 +4,22 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/hostmetadata"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/log/handler"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -154,10 +160,10 @@ func TestNewResolver_Timeout_LogsAtDebugAndCachesNegative(t *testing.T) {
 	assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
 	assert.NotContains(t, buf.String(), "Warn:")
 
-	first := hits.Load()
+	assert.Equal(t, int32(1), hits.Load(), "a timeout must not be retried")
 	_, err = r(ctx, server.URL)
 	require.NoError(t, err)
-	assert.Equal(t, first, hits.Load(), "a timeout must be negatively cached")
+	assert.Equal(t, int32(1), hits.Load(), "a timeout must be negatively cached")
 }
 
 func TestNewResolver_TransientStatus_LogsAtDebugAndCachesNegative(t *testing.T) {
@@ -235,8 +241,19 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 		w.Header().Set("Content-Length", "100")
 		_, _ = w.Write([]byte(`{"workspace_id":`))
 	}
+	closedBeforeResponse := func(w http.ResponseWriter) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}
 	internalError := func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusInternalServerError)
+	}
+	// Without a body naming the rate limit, the SDK client does not retry the
+	// 429 itself, so the test sees only the resolver's own decision.
+	rateLimited := func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusTooManyRequests)
 	}
 	notFound := func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusNotFound)
@@ -246,10 +263,17 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 		failures  []func(http.ResponseWriter)
 		wantHits  int32
 		wantFound bool
+		wantWarn  bool
 	}{
 		{
 			name:      "truncated body",
 			failures:  []func(http.ResponseWriter){truncated},
+			wantHits:  2,
+			wantFound: true,
+		},
+		{
+			name:      "connection closed before response",
+			failures:  []func(http.ResponseWriter){closedBeforeResponse},
 			wantHits:  2,
 			wantFound: true,
 		},
@@ -260,14 +284,21 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 			wantFound: true,
 		},
 		{
-			name:     "truncated body twice",
+			name:     "truncated body twice warns once",
 			failures: []func(http.ResponseWriter){truncated, truncated},
 			wantHits: 2,
+			wantWarn: true,
+		},
+		{
+			name:     "429 is not retried",
+			failures: []func(http.ResponseWriter){rateLimited},
+			wantHits: 1,
 		},
 		{
 			name:     "404 is not retried",
 			failures: []func(http.ResponseWriter){notFound},
 			wantHits: 1,
+			wantWarn: true,
 		},
 	}
 	for _, tc := range tests {
@@ -287,15 +318,77 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 
 			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
 
-			m, err := r(t.Context(), server.URL)
+			ctx, buf := captureLog(t)
+			m, err := r(ctx, server.URL)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantHits, hits.Load())
 			if tc.wantFound {
 				require.NotNil(t, m)
 				assert.Equal(t, "123", m.WorkspaceID)
+				assert.NotContains(t, buf.String(), "failed to fetch host metadata")
 			} else {
 				assert.Nil(t, m)
+				assert.Equal(t, 1, strings.Count(buf.String(), "failed to fetch host metadata for"))
 			}
+			assert.Equal(t, tc.wantWarn, strings.Contains(buf.String(), "Warn:"))
+
+			// A second command within the TTL is served from the cache it wrote.
+			_, err = r(ctx, server.URL)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantHits, hits.Load())
+			if !tc.wantFound {
+				assert.Equal(t, 1, strings.Count(buf.String(), "failed to fetch host metadata for"))
+			}
+		})
+	}
+}
+
+func TestNewResolver_RetriesFetchErrorOnlyWhenFast(t *testing.T) {
+	// This is how the SDK client returns a connection reset while it reads
+	// the body (common.NewResponseWrapper); it does not retry that itself.
+	bodyReset := fmt.Errorf("response body: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET})
+	tests := []struct {
+		name         string
+		err          error
+		retryWithin  time.Duration
+		wantAttempts int32
+	}{
+		{
+			name:         "reset while reading the body",
+			err:          bodyReset,
+			retryWithin:  time.Hour,
+			wantAttempts: 2,
+		},
+		{
+			name:         "500",
+			err:          apierr.ErrInternalError,
+			retryWithin:  time.Hour,
+			wantAttempts: 2,
+		},
+		{
+			// A failure slower than the SDK's first backoff may already have
+			// been retried by the SDK for its whole RetryTimeout.
+			name:         "slow 500",
+			err:          apierr.ErrInternalError,
+			wantAttempts: 1,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+			hostmetadata.SetRetryFetchWithin(t, tc.retryWithin)
+
+			var attempts atomic.Int32
+			fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+				attempts.Add(1)
+				return nil, tc.err
+			}
+			r := hostmetadata.NewResolver(fetch)
+
+			m, err := r(t.Context(), "https://example.test")
+			require.NoError(t, err)
+			assert.Nil(t, m)
+			assert.Equal(t, tc.wantAttempts, attempts.Load())
 		})
 	}
 }

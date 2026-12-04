@@ -1,0 +1,13 @@
+package hostmetadata
+
+import (
+	"testing"
+	"time"
+)
+
+// SetRetryFetchWithin overrides retryFetchWithin for the duration of the test.
+func SetRetryFetchWithin(t *testing.T, d time.Duration) {
+	old := retryFetchWithin
+	retryFetchWithin = d
+	t.Cleanup(func() { retryFetchWithin = old })
+}

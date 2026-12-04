@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -107,24 +108,47 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 	}
 }
 
-// fetchWithRetry calls fetch and, if it fails with a transient error, calls it
-// once more. Without host metadata the CLI loses the workspace_id it gets from
-// the host, which changes the profile it picks, so a single bad response
-// should not cost the metadata for negativeCacheTTL. A timeout is not retried,
-// since the retry would make the user wait as long again.
+// retryFetchWithin bounds how long a failed fetch may have taken and still be
+// retried. The SDK client sleeps at least a second before each of its own
+// retries, so a slower failure is one it already retried until its
+// RetryTimeout (15 minutes for bundles), or a timeout, and a retry here would
+// make the user wait as long again.
+var retryFetchWithin = time.Second
+
+// fetchWithRetry calls fetch and, if it fails fast with a transient error,
+// calls it once more. Without host metadata the CLI loses the workspace_id and
+// the other settings it gets from the host, so a single bad response should
+// not cost the metadata for negativeCacheTTL.
 func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host string) (*config.HostMetadata, error) {
+	start := time.Now()
 	meta, err := fetch(ctx, host)
-	if err == nil || !isTransientHTTPError(err) && !isTruncatedResponse(err) {
+	if err == nil || time.Since(start) >= retryFetchWithin || !shouldRetryFetch(err) {
 		return meta, err
 	}
 	log.Debugf(ctx, "[hostmetadata] retrying fetch for %s after: %v", host, err)
 	return fetch(ctx, host)
 }
 
-// isTruncatedResponse reports whether the connection closed before the whole
-// response body arrived.
-func isTruncatedResponse(err error) bool {
-	return errors.Is(err, io.ErrUnexpectedEOF)
+func shouldRetryFetch(err error) bool {
+	if isClosedConnection(err) {
+		return true
+	}
+	// A 429 asks the client to back off, so an immediate retry would not help.
+	if errors.Is(err, apierr.ErrTooManyRequests) {
+		return false
+	}
+	return isTransientHTTPError(err)
+}
+
+// isClosedConnection reports whether the connection closed or was reset
+// before the whole response arrived. The SDK client retries a reset only
+// before the response starts, and returns a failed body read as is.
+func isClosedConnection(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "read"
 }
 
 // sdkInactivityTimeoutPrefix starts the error the SDK puts in a url.Error when
