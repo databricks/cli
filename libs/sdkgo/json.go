@@ -23,12 +23,10 @@ type Message interface {
 // diagnostics, and decodes it with v's UnmarshalJSON. Like Unmarshal, it keeps the
 // fields of v that the input doesn't set.
 func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) diag.Diagnostics {
-	// Validate returns the error that Unmarshal gives for a failed read of "@-" or
-	// malformed JSON.
-	if err := f.Validate(); err != nil {
+	raw, err := f.Raw()
+	if err != nil {
 		return diag.FromErr(err)
 	}
-	raw := f.Raw()
 	if raw == nil {
 		return nil
 	}
