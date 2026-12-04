@@ -1,2 +1,2 @@
 # A timestamp nested inside a complex variable default.
-trace musterr $CLI bundle validate
+trace $CLI bundle validate
