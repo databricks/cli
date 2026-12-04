@@ -12,4 +12,4 @@ Litebox = false
 Pattern = "POST /api/2.0/bundle/deployments/{deployment_id}/versions"
 # A rejection rather than a 5xx, which the CLI would retry.
 Response.StatusCode = 400
-Response.Body = '''{"error_code": "INVALID_PARAMETER_VALUE", "message": "Internal error"}'''
+Response.Body = '''{"error_code": "INVALID_PARAMETER_VALUE", "message": "Version rejected by test."}'''
