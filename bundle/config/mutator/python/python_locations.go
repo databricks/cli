@@ -111,7 +111,7 @@ func parsePythonLocations(bundleRoot string, input io.Reader) (*pythonLocations,
 		}
 
 		// Python writes paths unquoted, like resource keys ("resources.jobs.my job").
-		path, err := structpath.ParsePathOrKey(entry.Path)
+		path, err := structpath.ParseKey(entry.Path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse python location: %w", err)
 		}
