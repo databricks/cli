@@ -5,7 +5,10 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
+	"net/url"
 	"os/exec"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,7 +30,7 @@ import (
 // run are sorted by a hash of the seed, the test name and the pair, and fault=k gets the k-th. So
 // the faults of a test are distinct, they don't depend on the order the test made its requests in,
 // and fault=k is the same fault whatever the count. Requests with the same key are told apart only
-// by their occurrence, so with concurrent requests to one path (several jobs/create at once), #n
+// by their occurrence, so with concurrent requests to one key (several jobs/create at once), #n
 // can be a different one of them on each run.
 
 // FaultCountFlag is the -faultcount flag: the number of fault runs per test, or "all" for every
@@ -156,11 +159,39 @@ var (
 	embeddedNumber = regexp.MustCompile(`\d{10,}`)
 )
 
-// RequestKey names a request: its method and its path with replace (the test's output
-// replacements) applied and remaining ids generalized, so the same request has the same key in
-// every run.
-func RequestKey(replace func(string) string, method, path string) string {
-	segments := strings.Split(replace(path), "/")
+// RequestKey names a request: its method, its path and the query values that name the object
+// (queryNamesObject), with replace (the test's output replacements) applied and remaining ids
+// generalized, so the same request has the same key in every run. Without the query values,
+// concurrent reads such as GET /api/2.0/workspace/export of several files would differ only by
+// their occurrence, which changes from run to run.
+func RequestKey(replace func(string) string, method, path string, query url.Values) string {
+	key := method + " " + generalizeIDs(replace(path))
+	var params []string
+	for _, name := range slices.Sorted(maps.Keys(query)) {
+		if !queryNamesObject(name) {
+			continue
+		}
+		for _, value := range query[name] {
+			params = append(params, name+"="+generalizeIDs(replace(value)))
+		}
+	}
+	if len(params) > 0 {
+		key += "?" + strings.Join(params, "&")
+	}
+	return key
+}
+
+// queryNamesObject reports whether a query parameter names the object of a request, such as path
+// in GET /api/2.0/workspace/export?path=... or job_id in GET /api/2.2/jobs/get?job_id=...
+// Others, such as page tokens or update masks, can change from run to run or say nothing about
+// which request it is.
+func queryNamesObject(name string) bool {
+	return name == "path" || name == "name" || name == "id" || strings.HasSuffix(name, "_id") || strings.HasSuffix(name, "_name")
+}
+
+// generalizeIDs replaces the ids in the segments of a path (see longNumber and the others).
+func generalizeIDs(path string) string {
+	segments := strings.Split(path, "/")
 	for i, segment := range segments {
 		switch {
 		case longNumber.MatchString(segment):
@@ -177,7 +208,7 @@ func RequestKey(replace func(string) string, method, path string) string {
 			segments[i] = embeddedNumber.ReplaceAllString(segment, "[NUMID]")
 		}
 	}
-	return method + " " + strings.Join(segments, "/")
+	return strings.Join(segments, "/")
 }
 
 // FaultRun carries fault mode through a run of a test: the fault to inject, if any, and the
@@ -204,8 +235,8 @@ func (r *FaultRun) attach(t *testing.T, faults *testserver.RequestFaults) bool {
 // replacements are complete and before the test makes requests.
 func (r *FaultRun) Arm(replace func(string) string) {
 	if r != nil && r.faults != nil {
-		r.faults.SetKey(func(method, path string) string {
-			return RequestKey(replace, method, path)
+		r.faults.SetKey(func(method, path string, query url.Values) string {
+			return RequestKey(replace, method, path, query)
 		})
 	}
 }
@@ -253,8 +284,8 @@ func DrawFaults(t *testing.T, config TestConfig, clean *FaultRun, count int) ([]
 }
 
 // drawFaults returns the first count faults (all with -1) of the pairs of requests and kinds, in
-// the order of their hash with seed and test. Requests whose key matches a skip pattern are left
-// out.
+// the order of their hash with seed and test. Pairs that match a skip entry (see skipsFault) are
+// left out.
 func drawFaults(seed, test string, requests, skip []string, count int) []testserver.RequestFault {
 	type candidate struct {
 		fault testserver.RequestFault
@@ -264,10 +295,10 @@ func drawFaults(seed, test string, requests, skip []string, count int) []testser
 	occurrences := map[string]int{}
 	for _, key := range requests {
 		occurrences[key]++
-		if slices.ContainsFunc(skip, func(pattern string) bool { return testserver.MatchesRequestPattern(pattern, key) }) {
-			continue
-		}
 		for _, kind := range testserver.RequestFaultKinds {
+			if slices.ContainsFunc(skip, func(entry string) bool { return skipsFault(entry, key, kind) }) {
+				continue
+			}
 			fault := testserver.RequestFault{Request: key, Occurrence: occurrences[key], Kind: kind}
 			hash := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%s\x00%d\x00%s", seed, test, key, fault.Occurrence, kind))
 			candidates = append(candidates, candidate{fault: fault, hash: hash})
@@ -282,4 +313,27 @@ func drawFaults(seed, test string, requests, skip []string, count int) []testser
 		faults[i] = c.fault
 	}
 	return faults
+}
+
+// skipsFault reports whether a FaultSkip entry covers the fault of kind on the request with key.
+// The entry is a request pattern, optionally followed by a kind or a pattern of kinds, as in
+// "POST /api/2.2/jobs/runs/submit *-after": a write the CLI must not repeat blindly can still get
+// the faults it should survive.
+func skipsFault(entry, key, kind string) bool {
+	pattern := entry
+	if i := strings.LastIndex(entry, " "); i >= 0 && isKindPattern(entry[i+1:]) {
+		pattern = entry[:i]
+		if matched, _ := path.Match(entry[i+1:], kind); !matched {
+			return false
+		}
+	}
+	return testserver.MatchesRequestPattern(pattern, key)
+}
+
+// isKindPattern reports whether s is a fault kind or a pattern that matches one.
+func isKindPattern(s string) bool {
+	return slices.ContainsFunc(testserver.RequestFaultKinds, func(kind string) bool {
+		matched, _ := path.Match(s, kind)
+		return matched
+	})
 }
