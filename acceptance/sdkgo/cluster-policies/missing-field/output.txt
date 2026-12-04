@@ -1,0 +1,10 @@
+
+=== get of a policy without a definition prints nothing
+
+>>> [CLI] cluster-policies get no-definition
+
+=== list of a policy without a name prints its ID alone
+
+>>> [CLI] cluster-policies list
+no-name  
+named    named

@@ -1,3 +1,4 @@
 Cloud = false
 GOOS.windows = false
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
 EnvMatrix.DMS = ["", "true"]
