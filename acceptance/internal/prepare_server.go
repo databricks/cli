@@ -446,7 +446,11 @@ func startLocalServer(t *testing.T,
 ) string {
 	s := testserver.New(t)
 
-	planned := faultRun.attach(t, s.RequestFaults(""))
+	// Outside fault mode, the server keeps no request faults, so it doesn't name every request.
+	planned := false
+	if faultRun != nil {
+		planned = faultRun.attach(t, s.RequestFaults(""))
+	}
 
 	var responseCallbacks []func(request *testserver.Request, response *testserver.EncodedResponse)
 
