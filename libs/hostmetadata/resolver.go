@@ -110,15 +110,20 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 
 // retryFetchWithin bounds how long a failed fetch may have taken and still be
 // retried. The SDK client sleeps at least a second before each of its own
-// retries, so a slower failure is one it already retried until its
-// RetryTimeout (15 minutes for bundles), or a timeout, and a retry here would
-// make the user wait as long again.
+// retries, so a slower failure may have been retried already, up to its
+// RetryTimeout (15 minutes for bundles), or may be a slow proxy 504 or a
+// timeout. Retrying it here could make the user wait as long again.
 var retryFetchWithin = time.Second
 
 // fetchWithRetry calls fetch and, if it fails fast with a transient error,
 // calls it once more. Without host metadata the CLI loses the workspace_id and
 // the other settings it gets from the host, so a single bad response should
 // not cost the metadata for negativeCacheTTL.
+//
+// It doesn't use libs/retry: the fetch runs at the start of every command, so
+// that package's 15s pause and its retry warning would cost more than losing
+// the metadata, and its checks expect API errors, not the errors of the
+// fetch's own client.
 func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host string) (*config.HostMetadata, error) {
 	start := time.Now()
 	meta, err := fetch(ctx, host)
