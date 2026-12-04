@@ -38,7 +38,8 @@ type SyncOptions struct {
 	// deployment's state and lock under the synced directory). Sync never
 	// uploads or deletes them, or anything under them. New cleans them and
 	// rejects entries that name no path under the root: empty, ".", absolute,
-	// or leaving it through "..".
+	// or leaving it through "..". On Windows it also rejects entries with a
+	// backslash or a drive letter.
 	ProtectedPaths []string
 
 	RemotePath string
