@@ -94,6 +94,10 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		return "", nil, createErr
 	}
 
+	name, err := a.recoveryName(newState)
+	if err != nil {
+		return "", nil, err
+	}
 	lastErr := createErr
 	for attempt := 1; ; attempt++ {
 		found, err := a.lookUpCreated(ctx, newState)
@@ -105,7 +109,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			return "", nil, ctx.Err()
 		}
 		if err == nil {
-			if err := checkCreatedByUs(ctx, id, found.creation, start, createErr); err != nil {
+			if err := checkCreatedByUs(ctx, nameOr(name, id), found.creation, start, createErr); err != nil {
 				return "", nil, err
 			}
 			remote, err = a.UseFound(ctx, id, newState, remote)
@@ -113,11 +117,11 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 				return "", nil, &recoveryError{msg: err.Error(), err: createErr, cause: err}
 			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
-			log.Infof(ctx, "using %s, created despite the failed create request: %s", id, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
+			log.Infof(ctx, "using %s, created despite the failed create request: %s", nameOr(name, id), strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
 			return id, remote, nil
 		}
 		if !apierr.IsMissing(err) {
-			log.Warnf(ctx, "checking whether %s was created: %s", nameOr(id, "the resource"), err)
+			log.Warnf(ctx, "checking whether %s was created: %s", nameOr(name, "the resource"), err)
 			return "", nil, createErr
 		}
 		if attempt > retry.MaxRetries {
@@ -160,6 +164,18 @@ func (a *Adapter) foundID(id string, remote any) string {
 	return stored
 }
 
+// recoveryName is how recovery messages name the resource a create of newState makes: its
+// RecoveryName, or the ID its state gives it; "" to name it by the ID the lookup finds.
+func (a *Adapter) recoveryName(newState any) (string, error) {
+	if a.recoveryNameCall != nil {
+		return a.RecoveryName(newState)
+	}
+	if a.idFromState != nil {
+		return a.IDFromState(newState)
+	}
+	return "", nil
+}
+
 // errNoCreatedID is returned by lookUpCreated when the state does not name the resource, e.g. a
 // Lakebase id left to the backend, so there is nothing to look up.
 var errNoCreatedID = errors.New("the state does not name the resource")
@@ -183,10 +199,6 @@ func (a *Adapter) lookUpCreated(ctx context.Context, newState any) (foundResourc
 		})
 		if err == nil && found.id == "" {
 			return found, errNoCreatedID
-		}
-		if err != nil && a.idFromState != nil {
-			// Name the resource in the warning about the failed lookup.
-			found.id, _ = a.IDFromState(newState)
 		}
 		return found, err
 	}
