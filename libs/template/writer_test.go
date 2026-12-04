@@ -2,6 +2,7 @@ package template
 
 import (
 	"io/fs"
+	"net/http"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/client"
 	workspaceConfig "github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
@@ -113,6 +115,16 @@ func TestMaterializeWritesLocalBundleMarker(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	apiClient, err := client.New(w.Config)
+	require.NoError(t, err)
+	err = apiClient.Do(t.Context(), http.MethodPost, "/__testserver/fault", nil, nil, map[string]any{
+		"pattern":     "POST /api/2.0/workspace-files/import-file/Workspace/Users/me/denied/my_project/.databricks/.local_bundle",
+		"status_code": http.StatusForbidden,
+		"body":        `{"error_code": "PERMISSION_DENIED", "message": "denied"}`,
+		"times":       1,
+	}, nil)
+	require.NoError(t, err)
+
 	templateDir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(templateDir, "databricks_template_schema.json"), `{"properties": {}}`)
 	testutil.WriteFile(t, filepath.Join(templateDir, "template", "my_project", "databricks.yml"), "bundle:\n  name: my_project\n")
@@ -142,6 +154,16 @@ func TestMaterializeWritesLocalBundleMarker(t *testing.T) {
 			name:      "Git folder on DBR",
 			dbr:       true,
 			outputDir: "/Workspace/Users/me/gitfolder/out",
+		},
+		{
+			name:      "marker write fails on DBR",
+			dbr:       true,
+			outputDir: "/Workspace/Users/me/denied",
+		},
+		{
+			name:      "local path on DBR",
+			dbr:       true,
+			outputDir: t.TempDir(),
 		},
 		{
 			name:      "local",

@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/jsonschema"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
@@ -194,10 +195,7 @@ func (tmpl *defaultWriter) Materialize(ctx context.Context, reader Reader) error
 	}
 
 	if writesToWorkspace(ctx, tmpl.outputDir) {
-		err = tmpl.writeLocalBundleMarkers(ctx)
-		if err != nil {
-			return err
-		}
+		tmpl.writeLocalBundleMarkers(ctx)
 	}
 
 	return tmpl.printSuccessMessage(ctx)
@@ -207,17 +205,22 @@ func (tmpl *defaultWriter) Materialize(ctx context.Context, reader Reader) error
 // bundle the user authors from a deployed copy of its databricks.yml.
 const localBundleMarker = ".databricks/.local_bundle"
 
-// The marker is not a template file, so it is not listed in the InitResult outputs.
-func (tmpl *defaultWriter) writeLocalBundleMarkers(ctx context.Context) error {
+// The marker is not a template file, so it is not listed in the InitResult
+// outputs. It is only a hint for the workspace, so failing to write it does not
+// fail the init.
+func (tmpl *defaultWriter) writeLocalBundleMarkers(ctx context.Context) {
 	for _, relPath := range tmpl.renderer.persistedPaths {
 		if path.Base(relPath) != "databricks.yml" {
 			continue
 		}
 
+		// Only the workspace's own Git folders count, not a .git checkout in a
+		// plain folder, so this skips the .git fallback of FetchRepositoryInfo.
 		bundleRoot := path.Dir(relPath)
-		info, err := git.FetchRepositoryInfo(ctx, path.Join(tmpl.outputDir, bundleRoot), cmdctx.WorkspaceClient(ctx))
+		info, err := git.FetchRepositoryInfoAPI(ctx, path.Join(tmpl.outputDir, bundleRoot), cmdctx.WorkspaceClient(ctx))
 		if err != nil {
-			return err
+			log.Warnf(ctx, "failed to check whether %s is in a Git folder: %s", bundleRoot, err)
+			continue
 		}
 		if info.WorktreeRoot != "" {
 			continue
@@ -226,10 +229,9 @@ func (tmpl *defaultWriter) writeLocalBundleMarkers(ctx context.Context) error {
 		markerPath := path.Join(bundleRoot, localBundleMarker)
 		err = tmpl.outputFiler.Write(ctx, markerPath, strings.NewReader(""), filer.OverwriteIfExists, filer.CreateParentDirectories)
 		if err != nil {
-			return fmt.Errorf("failed to write %s: %w", markerPath, err)
+			log.Warnf(ctx, "failed to write %s: %s", markerPath, err)
 		}
 	}
-	return nil
 }
 
 func (tmpl *defaultWriter) InitResult() *InitResult {
