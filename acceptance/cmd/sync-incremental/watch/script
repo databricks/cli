@@ -15,10 +15,10 @@ stop_watch() {
 }
 trap stop_watch EXIT
 
-# retry (script.prepare) polls every 0.5s. Cloud runs get minutes per wait: the shared
-# workspace may throttle uploads, and the SDK retries 429s for up to 5 minutes. Local
-# waits stay well inside the harness timeout, so a stuck watcher fails the script while
-# its traps can still stop it and clean up.
+# retry (script.prepare) and wait_for_sync poll every 0.5s. Cloud runs get minutes per
+# wait: the shared workspace may throttle uploads, and the SDK retries 429s for up to 5
+# minutes. Local waits stay well inside the harness timeout, so a stuck watcher fails
+# the script while its traps can still stop it and clean up.
 if [ -n "${CLOUD_ENV:-}" ]; then
     export RETRY_MAX_ATTEMPTS=720
 else
@@ -28,9 +28,28 @@ fi
 # Waits for the watch loop to report the given iteration as complete and prints the
 # files that iteration uploaded and deleted. Iterations without changes report nothing,
 # so the n-th reported iteration is the n-th change. fromjson? skips a line the
-# watcher is still writing.
+# watcher is still writing. A watcher that exited reports nothing more, so the wait
+# fails at once with its stderr.
 wait_for_sync() {
-    retry --until '"put"' jq -cR --argjson seq "$1" 'fromjson? | select(.type == "complete" and .seq == $seq) | {put, delete}' LOG.watch | tr -d '\r'
+    local attempt alive result
+    for ((attempt = 0; attempt < RETRY_MAX_ATTEMPTS; attempt++)); do
+        # Checked before the read, so the read sees everything an exited watcher wrote.
+        alive=true
+        kill -0 "$watch_pid" 2> /dev/null || alive=false
+        result=$(jq -cR --argjson seq "$1" 'fromjson? | select(.type == "complete" and .seq == $seq) | {put, delete}' LOG.watch | tr -d '\r')
+        if [ -n "$result" ]; then
+            echo "$result"
+            return 0
+        fi
+        if [ "$alive" = false ]; then
+            echo "sync --watch exited before iteration $1 completed; LOG.watch.stderr:" >&2
+            cat LOG.watch.stderr >&2
+            return 1
+        fi
+        sleep 0.5
+    done
+    echo "iteration $1 did not complete after $RETRY_MAX_ATTEMPTS attempts" >&2
+    return 1
 }
 
 # Each version of src/foo.txt gets a later mtime than the one before it: the watcher
@@ -39,7 +58,7 @@ wait_for_sync() {
 # it half-written.
 write_foo() {
     printf '%s' "$2" > foo.txt.next
-    env -u MSYS_NO_PATHCONV setmtime.py "$1" foo.txt.next
+    set_mtime "$1" foo.txt.next
     retry mv foo.txt.next src/foo.txt
 }
 

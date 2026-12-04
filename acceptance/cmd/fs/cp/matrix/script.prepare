@@ -50,3 +50,9 @@ $CLI fs cp -r target $DST_DIR >>LOG.setup
 # path. Error messages print remote paths without the dbfs: scheme; test.toml handles those.
 add_repl "$SRC_DIR" SRC
 add_repl "$DST_DIR" DST
+
+# Checks a copied file byte for byte: the output comparison normalizes line endings.
+# The src/ files end without a newline, so a copy that adds or drops one fails here.
+same_bytes() {
+  $CLI fs cat "$1" | cmp - "$2"
+}

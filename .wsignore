@@ -28,6 +28,9 @@ acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.r
 acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.scala
 acceptance/cmd/workspace/import-dir-notebooks/testdata/*/*Nb.sql
 
+# fs cp copies are compared byte for byte with these sources, which end without a newline.
+acceptance/cmd/fs/cp/matrix/*/src/**/*.*
+
 # bundle commands leave empty lines at the end; too many to list individually:
 acceptance/**/out*.txt
 
