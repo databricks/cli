@@ -103,3 +103,16 @@ func TestRetryReadsHTTPTimeout(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryReadsGivesUpBeforeContextDeadline(t *testing.T) {
+	// The 300ms pause fits before the 1s deadline, but the 400ms retry after it would not.
+	ctx, cancel := context.WithTimeout(env.Set(t.Context(), retry.IntervalMsVariable, "300"), time.Second)
+	defer cancel()
+	c, received := newSDKClient(t, 3, 400*time.Millisecond, 0)
+
+	err := get(ctx, c)
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	require.True(t, ok, "want an API error, got %v", err)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
+	assert.Equal(t, int32(1), received.Load())
+}
