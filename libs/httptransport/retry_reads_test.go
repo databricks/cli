@@ -376,6 +376,71 @@ func TestRetryReadsKeepsTheErrorOfACutOffErrorBody(t *testing.T) {
 	assert.Len(t, *received, 3)
 }
 
+func TestRetryReadsRetriesACutOffErrorBodyTheSDKWouldRetry(t *testing.T) {
+	// A complete 504 with "deadline exceeded" is the SDK's to retry, but a cut-off one would fail
+	// in the SDK on reading the body, so it is retried here.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cut := scriptedResponse{
+		status: 504,
+		// The message comes first, so the half that arrives before the cut still holds it.
+		body:        `{"message": "deadline exceeded", "error_code": "DEADLINE_EXCEEDED", "details": [{"reason": "padding to put the cut after the message"}]}`,
+		contentType: "application/json",
+		cut:         true,
+	}
+	base, received := scriptedTransport(t, cut, scriptedResponse{status: 200})
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 200, status)
+	assert.Len(t, *received, 2)
+}
+
+func TestRetryReadsReadsAheadJSONResponsesWithoutAccept(t *testing.T) {
+	// Without an Accept header, a JSON response is still buffered by the SDK, so a cut-off one is
+	// retried; a response of another type streams through.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	for _, tc := range []struct {
+		name        string
+		contentType string
+		requests    int
+		wantErr     error
+	}{
+		{
+			name:        "JSON",
+			contentType: "application/json; charset=utf-8",
+			requests:    2,
+		},
+		{
+			name:        "other type",
+			contentType: "text/plain",
+			requests:    1,
+			wantErr:     io.ErrUnexpectedEOF,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cut := scriptedResponse{status: 200, body: `{"a": 1}`, contentType: tc.contentType, cut: true}
+			base, received := scriptedTransport(t, cut, scriptedResponse{status: 200, body: `{"a": 1}`, contentType: tc.contentType})
+			cfg := &config.Config{HTTPTransport: base}
+			RetryReads(cfg)
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/api/2.0/x", nil)
+			require.NoError(t, err)
+			resp, err := cfg.HTTPTransport.RoundTrip(req)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			_, err = io.ReadAll(resp.Body)
+			if tc.wantErr != nil {
+				assert.ErrorIs(t, err, tc.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Len(t, *received, tc.requests)
+		})
+	}
+}
+
 func TestRetryReadsStreamsBodiesTheSDKStreams(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	base, received := scriptedTransport(t, scriptedResponse{status: 200, body: "file contents", cut: true})
