@@ -3,7 +3,7 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Remove the first trigger and change the last one's table in the UI
+=== Remove the first trigger in the UI
 
 === Sync removes the first trigger and keeps the others' conditions as the file writes them
 
@@ -21,7 +21,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -18,12 +18,8 @@
+@@ -18,8 +18,4 @@
          - table_update:
              table_names:
 -              - main.default.first
@@ -30,11 +30,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 -            table_names:
                - main.default.second
              condition: ALL_UPDATED
-         - table_update:
-             table_names:
--              - main.default.third
-+              - main.default.renamed
-             condition: ${var.condition}
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
@@ -58,7 +53,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 --- databricks.yml.backup
 +++ databricks.yml
 @@ -24,2 +24,5 @@
-               - main.default.renamed
+               - main.default.third
              condition: ${var.condition}
 +        - table_update:
 +            table_names:
@@ -72,6 +67,28 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Remove a trigger and change another one's table in the UI
+
+=== A trigger has no name, so which one was removed cannot be told and the list is left whole
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": "skip"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

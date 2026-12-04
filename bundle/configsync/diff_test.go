@@ -416,7 +416,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 		{
 			// Shifting every trigger up one would take fewer edits, and move each condition to
 			// another trigger.
-			name:        "triggers removed, edited and added in the UI while the config sets input-only conditions",
+			name:        "first trigger removed in the UI while the config sets input-only conditions",
 			resourceKey: "resources.jobs.my_job",
 			path:        "triggers",
 			cd: &deployplan.ChangeDesc{
@@ -424,29 +424,40 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				New: []any{
 					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
 					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}, "condition": "ANY_UPDATED"}},
-					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "d"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c"}, "condition": "ALL_UPDATED"}},
 				},
 				Remote: []any{
 					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
-					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "e"}}},
-					map[string]any{"table_update": map[string]any{"table_names": []any{"f"}, "condition": "ANY_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c"}}},
 				},
 			},
 			want: &ConfigChangeDesc{
 				Operation: OperationReplace,
 				Value: []any{
 					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
-					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "e"}}},
-					map[string]any{"table_update": map[string]any{"table_names": []any{"f"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c"}}},
 				},
-				elements: []elementChange{
-					{path: "triggers[2].table_update.table_names[1]", change: &ConfigChangeDesc{Operation: OperationReplace, Value: "e"}},
-					{path: "triggers[0]", change: &ConfigChangeDesc{Operation: OperationRemove}},
-					{path: "triggers[3]", change: &ConfigChangeDesc{
-						Operation: OperationAdd,
-						Value:     map[string]any{"table_update": map[string]any{"table_names": []any{"f"}}},
-					}},
+				elements: []elementChange{{path: "triggers[0]", change: &ConfigChangeDesc{Operation: OperationRemove}}},
+			},
+		},
+		{
+			// A trigger has no name, so which one the UI removed and which one it changed cannot
+			// be told: keeping a's condition for the changed trigger may be wrong.
+			name:        "one trigger removed and another changed in the UI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}, "condition": "ANY_UPDATED"}},
 				},
+				Remote: []any{map[string]any{"table_update": map[string]any{"table_names": []any{"renamed"}}}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"table_update": map[string]any{"table_names": []any{"renamed"}}}},
+				dropsConfigOnlyFields: true,
 			},
 		},
 		{

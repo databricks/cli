@@ -425,7 +425,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
-			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, b.Config.GetLocationOf(resourcePath).File, destinations) {
+			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
@@ -543,9 +543,15 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 }
 
 // sharedAlong reports whether a destination's path, in the file it is written to, goes through
-// a node shared through a YAML anchor.
-func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, resourceFile string, destinations []routeDestination) bool {
+// a node shared through a YAML anchor. A new element only goes through its sequence.
+func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, operation OperationType, resourceFile string, destinations []routeDestination) bool {
 	for _, destination := range destinations {
+		path := destination.path
+		if operation == OperationAdd && path.Parent() != nil {
+			if _, isKey := path.StringKey(); !isKey {
+				path = path.Parent()
+			}
+		}
 		file := resolved.leaf.Location().File
 		if destination.block != nil {
 			file = destination.block.file
@@ -553,7 +559,7 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 		if file == "" {
 			file = resourceFile
 		}
-		writePath, altWritePath := writeAddress(blocks, destination.block, target, destination.path)
+		writePath, altWritePath := writeAddress(blocks, destination.block, target, path)
 		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
 			return true
 		}

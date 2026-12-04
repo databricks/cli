@@ -34,7 +34,7 @@ type elementEdits struct {
 // does for a list of the same length, when that takes fewer edits than removing it and adding
 // the new one and it keeps its name, and the rest are removed, or added before the config
 // element they precede. It reports false when the value is not a list, an element moved, or
-// the remote cannot tell which element was removed.
+// the remote cannot tell which element was removed, added or changed.
 func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) ([]elementChange, bool, error) {
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
@@ -123,11 +123,15 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 	var fields, removed, added []elementChange
 	var removedIndices, addedIndices []int
 	kept := map[int]int{}
+	edited := 0
 	for i, j := 0, 0; i < len(config) || j < len(remote); {
 		elementPath := structpath.NewIndex(listPath, i).String()
 		switch move[i][j] {
 		case movePair:
 			fields = append(fields, edits[i][j].changes...)
+			if len(edits[i][j].changes) > 0 {
+				edited++
+			}
 			kept[j] = i
 			i, j = i+1, j+1
 		case moveRemove:
@@ -144,6 +148,19 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 				added = append(added, elementChange{path: elementPath, change: change})
 			}
 			j++
+		}
+	}
+	// An element without a name has no identity: when the UI removed, added or changed more than
+	// one kind of them, which config element a remote one is cannot be told.
+	if !named(config) || !named(remote) {
+		kinds := 0
+		for _, count := range []int{len(removedIndices), len(addedIndices), edited} {
+			if count > 0 {
+				kinds++
+			}
+		}
+		if kinds > 1 {
+			return nil, false, nil
 		}
 	}
 	// An element moved in the UI, one that is the same or has the same name, would be removed
@@ -176,6 +193,16 @@ func sameElement(config, remote any, edits elementEdits) bool {
 	configMap, _ := config.(map[string]any)
 	remoteMap, _ := remote.(map[string]any)
 	return configMap["name"] != nil && reflect.DeepEqual(configMap["name"], remoteMap["name"])
+}
+
+// named reports whether every element of list, a normalized list, has a name.
+func named(list []any) bool {
+	for _, element := range list {
+		if m, _ := element.(map[string]any); m["name"] == nil {
+			return false
+		}
+	}
+	return true
 }
 
 // countValues returns how many values value, a normalized value, holds, and at least one.

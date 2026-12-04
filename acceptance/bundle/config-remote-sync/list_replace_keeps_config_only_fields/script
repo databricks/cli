@@ -17,10 +17,9 @@ sync() {
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 
-title "Remove the first trigger and change the last one's table in the UI"
+title "Remove the first trigger in the UI"
 edit_resource.py jobs $job_id <<EOF2
 r["triggers"].pop(0)
-r["triggers"][-1]["table_update"]["table_names"] = ["main.default.renamed"]
 EOF2
 
 title "Sync removes the first trigger and keeps the others' conditions as the file writes them"
@@ -39,3 +38,12 @@ sync
 title "Deploy and plan again"
 $CLI bundle deploy
 trace $CLI bundle plan
+
+title "Remove a trigger and change another one's table in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].pop(0)
+r["triggers"][-1]["table_update"]["table_names"] = ["main.default.renamed"]
+EOF2
+
+title "A trigger has no name, so which one was removed cannot be told and the list is left whole"
+sync
