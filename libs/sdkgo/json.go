@@ -23,12 +23,10 @@ type Message interface {
 // diagnostics, and decodes it with v's UnmarshalJSON. Like Unmarshal, it keeps the
 // fields of v that the input doesn't set.
 func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) diag.Diagnostics {
-	// Validate returns the error that Unmarshal gives for a failed read of "@-" or
-	// malformed JSON.
-	if err := f.Validate(); err != nil {
+	raw, err := f.Raw()
+	if err != nil {
 		return diag.FromErr(err)
 	}
-	raw := f.Raw()
 	if raw == nil {
 		return nil
 	}
@@ -123,9 +121,16 @@ func mergeField(m *Mapping, f *Field, dst, src any) any {
 			return src
 		}
 		for i := range s {
-			if i < len(d) {
-				s[i] = mergeObject(m, f.Ref, d[i], s[i])
+			if i >= len(d) {
+				break
 			}
+			// encoding/json decodes a null into the existing element, which leaves a
+			// message as it is and sets a Struct, which is a Go map, to nil.
+			if s[i] == nil && f.Ref != "" {
+				s[i] = d[i]
+				continue
+			}
+			s[i] = mergeObject(m, f.Ref, d[i], s[i])
 		}
 		return s
 	default:

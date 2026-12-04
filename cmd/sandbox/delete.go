@@ -75,7 +75,7 @@ Examples:
 					return err
 				}
 				if !confirmed {
-					cmdio.LogString(ctx, "Cancelled.")
+					cmdio.LogString(ctx, "Canceled.")
 					return nil
 				}
 			}

@@ -142,7 +142,7 @@ func createTestWebsocketConnection(url string) (*websocket.Conn, error) {
 	return conn, err
 }
 
-// neverTick is a tick channel that never fires, for tests that don't exercise a periodic behaviour.
+// neverTick is a tick channel that never fires, for tests that don't exercise a periodic behavior.
 func neverTick() <-chan time.Time {
 	return time.After(time.Hour)
 }
@@ -450,7 +450,7 @@ func TestCancellationCloseWriteFailure(t *testing.T) {
 	})
 }
 
-// A failed acknowledgement write on a resumable connection must be treated exactly like a failed
+// A failed acknowledgment write on a resumable connection must be treated exactly like a failed
 // binary write: close the connection and report errSendFailedResumable, so the receiving loop's
 // next read fails and drives the reattach. When traffic is one-way from the server the receiving
 // side never writes a binary frame, so a poisoned connection surfaces only as a failed ack; left
@@ -493,10 +493,10 @@ func TestFailedAckWriteClosesResumableConnectionToDriveReattach(t *testing.T) {
 
 // A read that fails during teardown must not be mistaken for a drop. start's context watcher
 // closes the websocket to unblock this read, so on every clean exit the read fails with the
-// context already cancelled - and reattaching there told the user their connection had dropped on
-// every single session, having no chance of succeeding on a cancelled context either.
+// context already canceled - and reattaching there told the user their connection had dropped on
+// every single session, having no chance of succeeding on a canceled context either.
 func TestTeardownIsNotTreatedAsADrop(t *testing.T) {
-	// Signalled from inside the client's ReadMessage: gorilla dispatches control frames from
+	// Signaled from inside the client's ReadMessage: gorilla dispatches control frames from
 	// there and keeps reading, so this proves the read is in flight and cannot return until the
 	// connection is closed. Without it the loop could be between iterations instead, where the
 	// check at the top of the loop handles the cancellation and the test passes vacuously.
@@ -561,5 +561,5 @@ func TestTeardownIsNotTreatedAsADrop(t *testing.T) {
 
 	// No dial means no reattach was started, and the warning that prompted this test lives inside
 	// the reattach, so it cannot have been printed either.
-	require.Zero(t, dials.Load(), "the reattach must not be attempted once the context is cancelled")
+	require.Zero(t, dials.Load(), "the reattach must not be attempted once the context is canceled")
 }

@@ -78,6 +78,8 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 // workspaceImport serves POST /api/2.0/workspace/import for both its JSON and
 // multipart request bodies.
 func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
+	// Dispatch, validate and store under the same clean spelling.
+	form.Path = cleanWorkspacePath(form.Path)
 	var resp Response
 	switch form.Format {
 	case string(workspace.ImportFormatRaw):
@@ -279,7 +281,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
-		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo)
+		returnExportInfo := req.URL.Query().Get("return_export_info") == "true"
+		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo, returnExportInfo)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/list", func(req Request) any {
@@ -415,9 +418,6 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
 		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
 
 		if req.Workspace.FileExists(dirPath) {
 			return Response{StatusCode: 404}
@@ -445,16 +445,14 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
+		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
 
-		// The API rejects creating a directory where a file already exists; it is
-		// idempotent only over directories. Mirror that so callers observe the 409.
-		if _, isFile := req.Workspace.files[dirPath]; isFile {
+		// The API rejects creating a directory where a file already exists, at the
+		// path or above it; it is idempotent only over directories. Mirror that so
+		// callers observe the 409.
+		if req.Workspace.fileAtOrAbove(dirPath) {
 			return Response{
 				StatusCode: 409,
 				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
@@ -622,6 +620,10 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req Request) any {
 		return dmsCheckEnrollments(req.URL.Query()["features"])
+	})
+
+	server.Handle("PUT", "/api/2.0/git-webhooks", func(req Request) any {
+		return req.Workspace.GitWebhooksUpsert(req)
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/delete", func(req Request) any {

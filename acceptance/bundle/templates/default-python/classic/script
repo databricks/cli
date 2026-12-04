@@ -37,7 +37,7 @@ read_id.py -t prod sample_job > /dev/null
 trace $CLI bundle plan -t prod  # check if there is drift
 trace $CLI bundle plan -t prod -o json | nostamp > ../../out.plan_after_deploy_prod.json
 
-# Do not affect this repository's git behaviour #2318
+# Do not affect this repository's git behavior #2318
 mv .gitignore out.gitignore
 rm -r .databricks dist
 

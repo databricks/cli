@@ -165,17 +165,13 @@ func TestInprocessMode(t *testing.T) {
 		t.Skip("Already tested by TestAccept")
 	}
 	if os.Getenv("CLOUD_ENV") != "" {
-		t.Skip("No need to run this as integration test.")
+		t.Skip("No need to run this as a cloud test.")
 	}
 	if os.Getenv(selection.EnvVar) != "" {
 		// The two selftests below only run if this branch changed them, so the
 		// assertions on the returned count do not hold under test selection.
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
-
-	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
-	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
-	// Run the "deco env flip workspace" command to configure a workspace.
 
 	// Keep this to a single cheap test: it only needs to catch in-process mode
 	// rotting, and every testAccept call redoes the whole setup. This used to run
@@ -543,7 +539,6 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""})
 	}
 
-	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
 	t.Setenv("DEFAULT_SPARK_VERSION", "13.3.x-snapshot-scala2.12")
 
 	nodeTypeID := getNodeTypeID(cloudEnv)

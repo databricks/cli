@@ -546,7 +546,7 @@ func TestApplyBackwardCompatibilityFixes_unchanged(t *testing.T) {
 }
 
 func TestLoadDiagnosticsFile_nonExistent(t *testing.T) {
-	// this is an important behaviour, see loadDiagnosticsFile docstring
+	// this is an important behavior, see loadDiagnosticsFile docstring
 	_, err := loadDiagnosticsFile("non_existent_file.json")
 
 	assert.Error(t, err)

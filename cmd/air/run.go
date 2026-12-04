@@ -441,7 +441,7 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context cancelled on the first interrupt (Ctrl-C),
+// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C),
 // which lets the log stream unwind and print resume guidance via
 // handleWatchResult; the CLI root installs no signal handler of its own. The
 // caller must defer the returned stop.

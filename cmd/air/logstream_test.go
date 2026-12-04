@@ -1013,7 +1013,7 @@ func TestSleepOrCancel(t *testing.T) {
 	// Returns nil once the duration elapses.
 	require.NoError(t, sleepOrCancel(t.Context(), time.Millisecond))
 
-	// Returns the context error promptly when cancelled.
+	// Returns the context error promptly when canceled.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.ErrorIs(t, sleepOrCancel(ctx, time.Hour), context.Canceled)

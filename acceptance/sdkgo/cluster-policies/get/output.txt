@@ -1,0 +1,45 @@
+
+=== get renders the definition
+
+>>> [CLI] cluster-policies get [UUID]
+{
+  "spark_version": {
+    "type": "fixed",
+    "value": "13.3.x-scala2.12"
+  }
+}
+=== get -o json
+
+>>> [CLI] cluster-policies get [UUID] -o json
+{
+  "definition": "{\"spark_version\": {\"type\": \"fixed\", \"value\": \"13.3.x-scala2.12\"}}",
+  "description": "a policy",
+  "libraries": [
+    {
+      "maven": {
+        "coordinates": "a:b:1"
+      }
+    }
+  ],
+  "max_clusters_per_user": 4,
+  "name": "get",
+  "policy_id": "[UUID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/clusters/get
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get",
+  "q": {
+    "policy_id": "[UUID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get",
+  "q": {
+    "policy_id": "[UUID]"
+  }
+}

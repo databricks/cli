@@ -1173,6 +1173,9 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 		"DATABRICKS_SKILLS_REF", "test-ref",
 		"DATABRICKS_SKILLS_BASE_URL", url,
 		"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0",
+		// The tests that run the root command get their cmdio from this
+		// environment, and color follows TERM; without one the card is plain.
+		"TERM", "xterm-256color",
 	}
 	kv = append(kv, env...)
 	// Windows sockets need SystemRoot.

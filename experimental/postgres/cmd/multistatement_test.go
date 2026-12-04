@@ -68,10 +68,10 @@ func TestCheckSingleStatement(t *testing.T) {
 		{name: "dollar-tag with underscore", input: "SELECT $body_v2$a;b$body_v2$", wantErr: false},
 		{name: "dollar-tag mixed letters digits", input: "SELECT $tag1$a;b$tag1$", wantErr: false},
 
-		// E-string escape syntax: scanner doesn't honour \' escape, so a
+		// E-string escape syntax: scanner doesn't honor \' escape, so a
 		// backslash-escaped apostrophe terminates the literal early. We
 		// document the over-rejection rather than fix it (acceptable v1
-		// stance per the plan); pin the behaviour here so the next person
+		// stance per the plan); pin the behavior here so the next person
 		// touching the scanner has to update the test.
 		{name: "E-string with backslash-escape over-rejects", input: `SELECT E'foo\';bar'`, wantErr: true},
 	}

@@ -2,7 +2,6 @@ package root
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/skills"
@@ -42,6 +41,6 @@ func WriteSkillsHint(c *cobra.Command) {
 		fmt.Fprintf(w, "\n%s\n", rootSkillsHint)
 		return
 	}
-	group := strings.TrimPrefix(c.CommandPath(), c.Root().CommandPath()+" ")
+	group := skills.GroupPath(c.CommandPath(), c.Root().CommandPath())
 	skills.WriteGroupHint(ctx, w, group)
 }

@@ -72,7 +72,7 @@ func TestIsDevelopmentVersion(t *testing.T) {
 // violated this: it sorted below every release, including bare "0.0.0".
 //
 // The list is in strictly ascending order; the test asserts every pair, so it
-// covers both the neighbouring steps and the transitive relationships.
+// covers both the neighboring steps and the transitive relationships.
 func TestVersionOrdering(t *testing.T) {
 	ascending := []string{
 		"0.0.0-dev",

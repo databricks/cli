@@ -21,17 +21,11 @@ var moduleToGitHub = map[string]string{
 	"dario.cat/mergo":            "darccio/mergo",
 }
 
-// Modules excluded from NOTICE requirements (Databricks-owned).
-var noticeExclude = map[string]bool{
-	"github.com/databricks/databricks-sdk-go": true,
-	"github.com/databricks/sdk-go/core":       true,
-	"github.com/databricks/sdk-go/auth":       true,
-	"github.com/databricks/sdk-go/files":      true,
-	"github.com/databricks/sdk-go/options":    true,
-
-	// sdk-go modules that only tests import.
-	"github.com/databricks/sdk-go/clusterpolicies": true,
-	"github.com/databricks/sdk-go/postgres":        true,
+// isNoticeExcluded reports whether a module is Databricks-owned and needs no NOTICE entry.
+// The sdk-go modules match by prefix because that SDK ships one module per service.
+func isNoticeExcluded(modPath string) bool {
+	return modPath == "github.com/databricks/databricks-sdk-go" ||
+		strings.HasPrefix(modPath, "github.com/databricks/sdk-go/")
 }
 
 // Expected order of license sections in the NOTICE file.
@@ -136,7 +130,7 @@ func TestNoticeFileCompleteness(t *testing.T) {
 	// Build expected: license → sorted list of slugs.
 	expected := map[string][]string{}
 	for _, r := range modFile.Require {
-		if r.Indirect || noticeExclude[r.Mod.Path] {
+		if r.Indirect || isNoticeExcluded(r.Mod.Path) {
 			continue
 		}
 		slug := githubSlugFromModule(r.Mod.Path)
@@ -171,5 +165,40 @@ func TestNoticeFileCompleteness(t *testing.T) {
 	// Check entries per section.
 	for _, license := range expectedSectionOrder {
 		assert.Equal(t, expected[license], actual[license], "NOTICE %s section", license)
+	}
+}
+
+func TestIsNoticeExcluded(t *testing.T) {
+	tests := []struct {
+		modPath string
+		want    bool
+	}{
+		{
+			modPath: "github.com/databricks/databricks-sdk-go",
+			want:    true,
+		},
+		{
+			modPath: "github.com/databricks/sdk-go/core",
+			want:    true,
+		},
+		{
+			// Not in go.mod: a module the SDK adds later needs no entry.
+			modPath: "github.com/databricks/sdk-go/jobs",
+			want:    true,
+		},
+		{
+			// The prefix ends at a path separator, so a sibling repository still needs one.
+			modPath: "github.com/databricks/sdk-go-extra",
+			want:    false,
+		},
+		{
+			modPath: "github.com/stretchr/testify",
+			want:    false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.modPath, func(t *testing.T) {
+			assert.Equal(t, tt.want, isNoticeExcluded(tt.modPath))
+		})
 	}
 }

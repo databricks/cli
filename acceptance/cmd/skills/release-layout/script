@@ -1,6 +1,12 @@
 mkdir -p srv/main/metaplugin
 cp -r $TESTDIR/../release srv/v1.0.0
+# A release can ship an empty file, such as __init__.py.
+: > srv/v1.0.0/skills/guide-skill/references/empty.md
+update_file.py srv/v1.0.0/manifest.json '"-notes.md"]' '"-notes.md", "references/empty.md"]'
 echo '{"current_version": "v1.0.0"}' > srv/main/metaplugin/version.meta.json
+# The server's redirect opens the log in the background, so create it first: the
+# readiness loop below must not read it before it exists.
+: > server.log
 python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
 SERVER_PID=$!
 trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
@@ -38,7 +44,12 @@ before=$(manifests)
 trace $CLI skills read-file guide-skill references/guide.md > /dev/null
 echo "manifest requests: $(($(manifests) - before))"
 
+title "An empty file is stored like any other"
+trace $CLI skills read-file guide-skill references/empty.md
+echo "cached files: $(cached '*/1.0.0/files/guide-skill/references/empty.md')"
+
 title "With the server down, the stored file is read from the cache"
 kill $SERVER_PID
 wait $SERVER_PID 2>/dev/null || true
 trace $CLI skills read guide-skill > /dev/null
+trace $CLI skills read-file guide-skill references/empty.md
