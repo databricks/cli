@@ -38,15 +38,11 @@ const (
 	priorityClassPreemptable priorityClass = "PREEMPTABLE"
 )
 
-// parsePriorityClass trims and normalizes case, including deprecated aliases.
+// parsePriorityClass trims and normalizes case.
 func parsePriorityClass(value string) (priorityClass, error) {
 	switch p := priorityClass(strings.ToUpper(strings.TrimSpace(value))); p {
 	case priorityClassNormal, priorityClassHigh, priorityClassPreemptable:
 		return p, nil
-	case "CRITICAL":
-		return priorityClassHigh, nil
-	case "BEST_EFFORT":
-		return priorityClassPreemptable, nil
 	}
 	return "", fmt.Errorf("invalid priority_class %q: valid values are: NORMAL, HIGH, PREEMPTABLE", value)
 }
@@ -72,16 +68,7 @@ type computeConfig struct {
 	NumAccelerators   int     `yaml:"num_accelerators" help:"Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count." required:"yes" docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types"`
 	AcceleratorType   string  `yaml:"accelerator_type" help:"Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively." required:"yes" docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types"`
 	AcceleratorPoolID *string `yaml:"accelerator_pool_id" help:"GPU Pool to run on, by ID. Must be 1-255 characters. List available pools with 'databricks air pools list'." group:"GPU Pools (optional)"`
-	PriorityClass     *string `yaml:"priority_class" help:"Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id. CRITICAL and BEST_EFFORT are deprecated aliases for HIGH and PREEMPTABLE." group:"GPU Pools (optional)"`
-
-	deprecatedPriorityClass string
-}
-
-func (c *computeConfig) priorityClassWarning() string {
-	if c.deprecatedPriorityClass == "" {
-		return ""
-	}
-	return fmt.Sprintf("Warning: compute.priority_class %s is deprecated; use %s instead.", c.deprecatedPriorityClass, *c.PriorityClass)
+	PriorityClass     *string `yaml:"priority_class" help:"Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id." group:"GPU Pools (optional)"`
 }
 
 // validate checks the compute block against the backend's constraints.
@@ -123,10 +110,6 @@ func (c *computeConfig) validate() error {
 		// one.
 		if c.AcceleratorPoolID == nil {
 			return errors.New("compute.priority_class requires compute.accelerator_pool_id — priority applies only within a GPU Pool")
-		}
-		original := strings.ToUpper(strings.TrimSpace(*c.PriorityClass))
-		if original != string(p) {
-			c.deprecatedPriorityClass = original
 		}
 		*c.PriorityClass = string(p)
 	}
