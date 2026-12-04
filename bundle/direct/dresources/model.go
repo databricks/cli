@@ -94,18 +94,14 @@ func (*ResourceMlflowModel) OverrideChangeDesc(ctx context.Context, path *struct
 	return nil
 }
 
-func modelTagKeyValue(tag ml.ModelTag) (string, string) {
-	return tag.Key, tag.Value
-}
-
 func (r *ResourceMlflowModel) DoUpdate(ctx context.Context, id string, config *ml.CreateModelRequest, entry *PlanEntry) (*MlflowModelRemote, error) {
 	// Tags go first, so the UpdateModel response below already carries them.
 	if hasTagChange(entry.Changes) {
-		err := setChangedTags(config.Tags, entry.RemoteState.(*MlflowModelRemote).Tags, modelTagKeyValue, func(key, value string) error {
-			return r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: id, Key: key, Value: value})
-		})
-		if err != nil {
-			return nil, err
+		for _, tag := range changedTags(config.Tags, entry.RemoteState.(*MlflowModelRemote).Tags) {
+			err := r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: id, Key: tag.Key, Value: tag.Value})
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !hasNonTagChange(entry.Changes) {
