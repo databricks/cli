@@ -56,6 +56,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return
 	}
 
+	// Collected before apply starts, so workers never read another entry. A dependency
+	// downgraded during apply still counts: that only skips a downgrade.
+	newObjects := newObjectKeys(plan)
+
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
@@ -162,7 +166,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value); downgraded != action {
+			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, newObjects); downgraded != action {
 				log.Infof(ctx, "%s: downgrading %s to %s after resolving references", resourceKey, action, downgraded)
 				action = downgraded
 				entry.Action = action
@@ -270,20 +274,28 @@ func jsonDump(obj any) string {
 }
 
 // downgradeAction returns the action left once delayed references are resolved. A field
-// that references a remote-only field of a resource being updated or recreated is unknown
-// at plan time, so the planner diffs the literal "${...}" placeholder against the saved
+// that references a remote-only field of a resource being updated is unknown at plan time, so the planner diffs the literal "${...}" placeholder against the saved
 // value and plans a change. Such a change is a phantom when the resolved value equals the
 // saved one and the remote has not drifted from it: the planner, had it known the value,
 // would not have reported the field. The action is recomputed without the phantoms.
+//
+// Nothing is lowered when a dependency is created or recreated: the reference may resolve to
+// the same value, but it names a new object, and the dependent may have to follow it (a
+// catalog registering a database that a project recreate deleted).
 //
 // Only an action that the changes alone explain is lowered: an UpdateWithID for a resource
 // found at a new ID, or a state-only update recording a missing internal ID, stays. Child
 // resources (permissions, grants) are left alone: their diff re-applies when DoRead echoes
 // a stale object_id or full_name, which this value test would misread.
-func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any) deployplan.ActionType {
+func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, newObjects map[string]bool) deployplan.ActionType {
 	action := entry.Action
 	if action == deployplan.Create || entry.StateOnly || deployplan.IsChildResourceKey(resourceKey) || getMaxAction(entry.Changes) != action {
 		return action
+	}
+	for _, dep := range entry.DependsOn {
+		if newObjects[dep.Node] {
+			return action
+		}
 	}
 
 	cfg := adapter.ResourceConfig()
@@ -305,4 +317,15 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
+}
+
+// newObjectKeys returns the resources the plan creates or recreates.
+func newObjectKeys(plan *deployplan.Plan) map[string]bool {
+	keys := make(map[string]bool)
+	for key, entry := range plan.Plan {
+		if entry.Action == deployplan.Create || entry.Action == deployplan.Recreate {
+			keys[key] = true
+		}
+	}
+	return keys
 }
