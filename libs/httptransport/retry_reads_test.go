@@ -153,7 +153,8 @@ func TestRetryReadsGivesUpBeforeDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(env.Set(t.Context(), retry.IntervalMsVariable, "3600000"), time.Minute)
 	defer cancel()
 	base, received := scriptedTransport(t, 500)
-	cfg := &config.Config{HTTPTransport: base}
+	// An HTTP timeout longer than the pause, so that only the deadline stops the retry.
+	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 7200}
 	RetryReads(cfg)
 
 	status, _, err := roundTrip(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
@@ -172,4 +173,19 @@ func TestWithoutReadRetries(t *testing.T) {
 	assert.Equal(t, 500, status)
 	assert.Equal(t, []string{"GET"}, *received)
 	assert.Same(t, HealthChecked(false), WithoutReadRetries(HealthChecked(false)))
+}
+
+func TestRetryReadsLeavesWellKnownReadsAlone(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	base, received := scriptedTransport(t, 500)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/.well-known/databricks-config", nil)
+	require.NoError(t, err)
+	resp, err := cfg.HTTPTransport.RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, 500, resp.StatusCode)
+	assert.Equal(t, []string{"GET"}, *received)
 }
