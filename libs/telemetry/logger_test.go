@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -458,10 +459,11 @@ func TestTelemetryUploadSkipsWhileEarlierUploadRuns(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	fetching := make(chan struct{})
+	startFetching := sync.OnceFunc(func() { close(fetching) })
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	ts := auth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
-		close(fetching)
+		startFetching()
 		<-release
 		return nil, errors.New("token endpoint unavailable")
 	})
@@ -474,9 +476,9 @@ func TestTelemetryUploadSkipsWhileEarlierUploadRuns(t *testing.T) {
 		Credentials: config.NewTokenSourceStrategy("blocking", ts),
 	})
 
-	// The first upload is canceled once it fetches a token rather than left to
-	// time out: on a stalled runner its timeout can fire before the fetch starts,
-	// and then no goroutine is left running.
+	// The first upload is canceled once it starts fetching a token rather than
+	// left to time out: on a stalled runner its timeout can fire before the fetch
+	// starts, and then no goroutine is left running.
 	firstCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errc := make(chan error, 1)
@@ -487,7 +489,12 @@ func TestTelemetryUploadSkipsWhileEarlierUploadRuns(t *testing.T) {
 		t.Fatalf("Upload returned before fetching a token: %v", err)
 	}
 	cancel()
-	assert.ErrorIs(t, <-errc, context.Canceled)
+	select {
+	case err := <-errc:
+		assert.ErrorIs(t, err, context.Canceled)
+	case <-time.After(uploadWatchdog):
+		t.Fatal("Upload did not return after it was canceled")
+	}
 
 	err := Upload(ctx, protos.ExecutionContext{})
 	assert.ErrorContains(t, err, "a previous telemetry upload is still running")
@@ -679,7 +686,11 @@ func TestTimeoutReportedBeforeContextIsDone(t *testing.T) {
 		return ResponseBody{NumProtoSuccess: 1}
 	})
 	cfg := &config.Config{Host: server.URL, Token: "token"}
-	ctx := pastDeadlineContext{t.Context(), time.Now().Add(-time.Minute)}
+	// Done still closes after uploadWatchdog, so that a regression fails the
+	// test instead of hanging it.
+	parent, cancel := context.WithTimeout(t.Context(), uploadWatchdog)
+	defer cancel()
+	ctx := pastDeadlineContext{parent, time.Now().Add(-time.Minute)}
 
 	err := Send(ctx, cfg, testFeedbackLog())
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
