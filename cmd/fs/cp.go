@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -102,7 +103,9 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return c.cpFileToFile(ctx, sourcePath, targetPath)
+			// The walk already created the target directory, so skip the filer's
+			// per-file parent-directory check.
+			return c.cpFileToFile(ctx, sourcePath, targetPath, filer.CreateParentDirectories)
 		})
 		return nil
 	})
@@ -121,13 +124,16 @@ func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string) er
 	return c.cpFileToFile(ctx, sourcePath, targetPath)
 }
 
-func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) error {
+// cpFileToFile copies one file. extraModes are passed to Write, in addition to
+// OverwriteIfExists when --overwrite is set.
+func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string, extraModes ...filer.WriteMode) error {
+	modes := slices.Clone(extraModes)
+	if c.overwrite {
+		modes = append(modes, filer.OverwriteIfExists)
+	}
+
 	if d, localPath, ok := c.localDownloader(ctx, targetPath); ok {
-		var mode []filer.WriteMode
-		if c.overwrite {
-			mode = append(mode, filer.OverwriteIfExists)
-		}
-		return c.copied(ctx, sourcePath, targetPath, d.DownloadTo(ctx, sourcePath, localPath, mode...))
+		return c.copied(ctx, sourcePath, targetPath, d.DownloadTo(ctx, sourcePath, localPath, modes...))
 	}
 
 	// Get reader for file at source path
@@ -148,12 +154,7 @@ func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) 
 		closeProgress = stop
 	}
 
-	var writeErr error
-	if c.overwrite {
-		writeErr = c.targetFiler.Write(ctx, targetPath, r, filer.OverwriteIfExists)
-	} else {
-		writeErr = c.targetFiler.Write(ctx, targetPath, r)
-	}
+	writeErr := c.targetFiler.Write(ctx, targetPath, r, modes...)
 	closeProgress()
 	return c.copied(ctx, sourcePath, targetPath, writeErr)
 }
