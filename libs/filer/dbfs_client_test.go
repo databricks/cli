@@ -30,6 +30,13 @@ type dbfsServer struct {
 	failGetStatus bool
 	// failDelete makes every delete fail with a 500.
 	failDelete bool
+	// failGetStatusTimes makes the first get-status calls fail with a 500.
+	failGetStatusTimes int
+	// failCreateFrom makes the create calls from this one on (1-based) fail with a 500.
+	failCreateFrom int
+	// loseAddBlock makes the first add-block calls answer OK without appending, so the file is
+	// too short.
+	loseAddBlock int
 }
 
 // dropHandle closes the request's stream on the fake and then runs handler, which
@@ -42,11 +49,14 @@ func dropHandle(req testserver.Request, handler func(testserver.Request) testser
 
 func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 	t.Helper()
+	// Don't wait between the size check's attempts.
+	t.Setenv("DATABRICKS_BUNDLE_RETRY_INTERVAL_MS", "1")
 	server := testserver.New(t)
 	server.Handle("GET", "/api/2.0/dbfs/get-status", func(req testserver.Request) any {
 		d.mu.Lock()
 		d.getStatuses++
-		fail := d.failGetStatus
+		fail := d.failGetStatus || d.failGetStatusTimes > 0
+		d.failGetStatusTimes--
 		d.mu.Unlock()
 		if fail {
 			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
@@ -71,7 +81,11 @@ func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 	server.Handle("POST", "/api/2.0/dbfs/create", func(req testserver.Request) any {
 		d.mu.Lock()
 		d.creates = append(d.creates, string(req.Body))
+		fail := d.failCreateFrom > 0 && len(d.creates) >= d.failCreateFrom
 		d.mu.Unlock()
+		if fail {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
+		}
 		return req.Workspace.DbfsCreate(req)
 	})
 	server.Handle("POST", "/api/2.0/dbfs/add-block", func(req testserver.Request) any {
@@ -80,7 +94,12 @@ func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 		d.dropAddBlock--
 		dup := d.dupAddBlock > 0
 		d.dupAddBlock--
+		lose := d.loseAddBlock > 0
+		d.loseAddBlock--
 		d.mu.Unlock()
+		if lose {
+			return map[string]any{}
+		}
 		if drop {
 			return dropHandle(req, req.Workspace.DbfsAddBlock)
 		}
@@ -252,6 +271,38 @@ func TestDbfsClientReportsAFileOfTheWrongSizeItCouldNotRemove(t *testing.T) {
 	info, err := f.Stat(t.Context(), "hello")
 	require.NoError(t, err)
 	assert.EqualValues(t, 6, info.Size())
+}
+
+func TestDbfsClientRemovesTheTooLongFileWhenTheRestartFails(t *testing.T) {
+	d := &dbfsServer{dupAddBlock: 1, failCreateFrom: 2}
+	f := newDbfsClientWithServer(t, d)
+
+	err := f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes; restarting the upload failed: ")
+	assert.Contains(t, err.Error(), "; removed the file")
+	_, err = f.Stat(t.Context(), "hello")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestDbfsClientRetriesTheSizeCheck(t *testing.T) {
+	d := &dbfsServer{failGetStatusTimes: 1}
+	f := newDbfsClientWithServer(t, d)
+
+	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories))
+	assert.Equal(t, 2, d.getStatuses)
+	assert.Equal(t, "abc", readDbfsFile(t, f, "hello"))
+}
+
+func TestDbfsClientReportsATooShortFileWithoutRemovingIt(t *testing.T) {
+	d := &dbfsServer{loseAddBlock: 1}
+	f := newDbfsClientWithServer(t, d)
+
+	err := f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories)
+	assert.EqualError(t, err, "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 0 bytes")
+	assert.Len(t, d.creates, 1)
+	_, err = f.Stat(t.Context(), "hello")
+	assert.NoError(t, err)
 }
 
 func TestDbfsClientReportsFailedSizeCheck(t *testing.T) {

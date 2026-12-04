@@ -14,7 +14,10 @@ $CLI fs mkdir ${DBFS}
 
 title "The second add-block is applied but answered with a 503; the upload restarts"
 fault.py --after-handler "POST /api/2.0/dbfs/add-block" 503 1 1
+rm -f out.requests.txt
 trace $CLI fs cp big.bin ${DBFS}/big.bin
+# The size check after close, and the restart it triggers, with an overwrite.
+trace print_requests.py //api/2.0/dbfs --get --oneline | jq -c '{method, path, overwrite: .body.overwrite}'
 $CLI fs cp ${DBFS}/big.bin big.back > /dev/null
 trace cmp big.bin big.back && echo "contents match"
 trace $CLI fs ls -l ${DBFS}

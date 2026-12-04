@@ -4,6 +4,22 @@
 >>> [CLI] fs cp big.bin dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]/big.bin
 big.bin -> dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]/big.bin
 
+>>> print_requests.py //api/2.0/dbfs --get --oneline
+{"method":"POST","path":"/api/2.0/dbfs/mkdirs","overwrite":null}
+{"method":"GET","path":"/api/2.0/dbfs/get-status","overwrite":null}
+{"method":"GET","path":"/api/2.0/dbfs/get-status","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/create","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/add-block","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/add-block","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/add-block","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/close","overwrite":null}
+{"method":"GET","path":"/api/2.0/dbfs/get-status","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/create","overwrite":true}
+{"method":"POST","path":"/api/2.0/dbfs/add-block","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/add-block","overwrite":null}
+{"method":"POST","path":"/api/2.0/dbfs/close","overwrite":null}
+{"method":"GET","path":"/api/2.0/dbfs/get-status","overwrite":null}
+
 >>> cmp big.bin big.back
 contents match
 

@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -119,6 +121,9 @@ func (w *DbfsClient) Write(ctx context.Context, name string, reader io.Reader, m
 
 	src := newDbfsUploadSource(reader)
 	err = w.upload(ctx, absPath, fileMode, src)
+	// The first attempt's mismatch, kept if the restart fails for another reason: the file at the
+	// path is then still the too-long one.
+	firstMismatch, _ := errors.AsType[dbfsSizeMismatchError](err)
 	if isDbfsUploadRestartable(err) && src.rewind() {
 		// The backend forgot the stream handle mid-upload, or a retried add-block
 		// appended its block twice, so the file is wrong. Restart the whole
@@ -130,9 +135,19 @@ func (w *DbfsClient) Write(ctx context.Context, name string, reader io.Reader, m
 		err = w.upload(ctx, absPath, fileMode|files.FileModeOverwrite, src)
 	}
 
-	// Remove a file of the wrong size, so that a rerun without overwrite does
-	// not skip it as already existing.
-	if _, ok := errors.AsType[dbfsSizeMismatchError](err); ok {
+	if err == nil {
+		return nil
+	}
+	mismatch, isMismatch := errors.AsType[dbfsSizeMismatchError](err)
+	if !isMismatch && firstMismatch.tooLong() {
+		// The restart failed before it could replace the too-long file.
+		err = fmt.Errorf("%w; restarting the upload failed: %w", firstMismatch, err)
+		mismatch = firstMismatch
+	}
+	// Remove a file that is too long, so that a rerun without overwrite does not skip it as
+	// already existing. A file that is too short isn't the doubled block this guards against,
+	// so it is reported but left alone.
+	if mismatch.tooLong() {
 		if derr := w.workspaceClient.Dbfs.Delete(ctx, files.Delete{Path: absPath}); derr != nil {
 			return fmt.Errorf("%w; removing the file failed: %w", err, derr)
 		}
@@ -144,8 +159,8 @@ func (w *DbfsClient) Write(ctx context.Context, name string, reader io.Reader, m
 // isDbfsUploadRestartable reports whether a failed upload left a file that a
 // restart from the beginning of the source can fix.
 func isDbfsUploadRestartable(err error) bool {
-	_, sizeMismatch := errors.AsType[dbfsSizeMismatchError](err)
-	return sizeMismatch || isDbfsStreamLost(err)
+	mismatch, _ := errors.AsType[dbfsSizeMismatchError](err)
+	return mismatch.tooLong() || isDbfsStreamLost(err)
 }
 
 // upload writes the content of src to absPath with one DBFS stream (create, add-block, close).
@@ -184,7 +199,7 @@ func (w *DbfsClient) upload(ctx context.Context, absPath string, fileMode files.
 	// add-block appends to the stream and has no offset, so when the SDK retries
 	// one that the backend already applied (after a connection reset, a timeout
 	// or a 503), the block is written twice. Compare the size to catch that.
-	info, err := w.workspaceClient.Dbfs.GetStatusByPath(ctx, absPath)
+	info, err := w.statUploaded(ctx, absPath)
 	if err != nil {
 		return fmt.Errorf("dbfs upload to %s finished, but checking its size failed: %w", absPath, err)
 	}
@@ -200,6 +215,43 @@ type dbfsSizeMismatchError struct {
 	path     string
 	expected int64
 	actual   int64
+}
+
+// tooLong reports whether the file is longer than what was written, as when an add-block was
+// applied twice.
+func (e dbfsSizeMismatchError) tooLong() bool {
+	return e.actual > e.expected
+}
+
+// dbfsStatRetries is how many times statUploaded repeats a get-status answered with 500 or 504,
+// which the SDK does not retry. The filer can't use libs/retry, which imports it.
+const dbfsStatRetries = 2
+
+// statUploaded returns the status of the file an upload just wrote. A failed size check fails a
+// copy whose file may well be right, so it is retried like the other DBFS reads behind fs.
+func (w *DbfsClient) statUploaded(ctx context.Context, absPath string) (*files.FileInfo, error) {
+	for attempt := 0; ; attempt++ {
+		info, err := w.workspaceClient.Dbfs.GetStatusByPath(ctx, absPath)
+		aerr, ok := errors.AsType[*apierr.APIError](err)
+		if err == nil || attempt >= dbfsStatRetries || !ok || (aerr.StatusCode != http.StatusInternalServerError && aerr.StatusCode != http.StatusGatewayTimeout) {
+			return info, err
+		}
+		log.Debugf(ctx, "dbfs get-status of %s failed, retrying: %s", absPath, err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(dbfsStatPause(ctx)):
+		}
+	}
+}
+
+// dbfsStatPause is the pause between statUploaded's attempts: 1s, or the override that
+// libs/retry reads too, so that tests don't wait.
+func dbfsStatPause(ctx context.Context) time.Duration {
+	if ms, err := strconv.Atoi(env.Get(ctx, "DATABRICKS_BUNDLE_RETRY_INTERVAL_MS")); err == nil {
+		return time.Duration(ms) * time.Millisecond
+	}
+	return time.Second
 }
 
 func (e dbfsSizeMismatchError) Error() string {
