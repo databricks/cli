@@ -34,6 +34,9 @@ type branchCreateScript struct {
 	// onGet runs when a get request arrives, before its response is sent.
 	onGet func()
 
+	// operationError, if set, answers every poll of the create operation.
+	operationError any
+
 	createCount int
 	getCount    int
 	operation   *postgres.Operation
@@ -56,6 +59,9 @@ func (s *branchCreateScript) client() *databricks.WorkspaceClient {
 	// The SDK polls the operation even when the create response says it is done.
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/operations/{operation_id}", func(req testserver.Request) any {
 		require.NotNil(s.t, s.operation, "unexpected operation request")
+		if s.operationError != nil {
+			return s.operationError
+		}
 		return s.operation
 	})
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}", func(req testserver.Request) any {
@@ -261,5 +267,22 @@ func TestPostgresBranchCreateDoesNotRecoverFromNonTransientError(t *testing.T) {
 	require.ErrorContains(t, err, "bad spec")
 	_, ok := errors.AsType[*RetrySafeError](err)
 	assert.False(t, ok)
+	assert.Equal(t, 0, s.getCount)
+}
+
+// The create request succeeded, so a timeout while waiting for its operation says nothing about
+// whether the branch was created: it is returned as is, without looking the branch up or creating
+// it again.
+func TestPostgresBranchCreateReturnsOperationWaitErrorWithoutRecovery(t *testing.T) {
+	s := &branchCreateScript{
+		t:              t,
+		creates:        []any{testBranch(postgres.BranchStatusStateReady, time.Now())},
+		operationError: branchTimeout,
+	}
+
+	_, _, err := createTestBranch(t, s, t.Context(), false)
+
+	require.ErrorContains(t, err, testBranchTimeoutMessage)
+	assert.Equal(t, 1, s.createCount)
 	assert.Equal(t, 0, s.getCount)
 }

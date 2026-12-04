@@ -75,7 +75,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 	}
 	response, err = r.setIsolationMode(ctx, response.Name, config.IsolationMode)
 	if err != nil {
-		return "", nil, err
+		return "", nil, afterCreate(err)
 	}
 	return response.Name, response, nil
 }
