@@ -173,10 +173,6 @@ func TestInprocessMode(t *testing.T) {
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
 
-	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
-	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
-	// Run the "deco env flip workspace" command to configure a workspace.
-
 	// Keep this to a single cheap test: it only needs to catch in-process mode
 	// rotting, and every testAccept call redoes the whole setup. This used to run
 	// selftest/server too, which meant a second setup after StartDefaultServer had

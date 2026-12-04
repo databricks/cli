@@ -134,7 +134,7 @@ func TestPublicSandboxCreateFailureIncludesGeneratedID(t *testing.T) {
 	assert.Equal(t, 1, calls, "a collision must remain an actionable error without creating another sandbox")
 }
 
-func TestPublicSandboxCancelledCreateIncludesRequestedID(t *testing.T) {
+func TestPublicSandboxCanceledCreateIncludesRequestedID(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	release := make(chan struct{})

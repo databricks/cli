@@ -53,6 +53,9 @@ hello.txt
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/bye.txt","is_directory":false,"size":3}
 {"name":"dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/x","is_directory":true,"size":0}
 
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME] -o json
+{"name":"bye.txt","modified_after_1970":true}
+
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt -o json
 Error: not a directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a/hello.txt
 
@@ -106,6 +109,16 @@ Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/a
 
 >>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]
 x
+
+=== rm --recursive of parents that an upload created implicitly
+
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep/x/y
+file.txt
+
+>>> [CLI] fs rm dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep --recursive
+
+>>> [CLI] fs ls dbfs:/Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
+Error: no such directory: /Volumes/main/default/fs-basic-[UNIQUE_NAME]/deep
 
 === cleanup
 

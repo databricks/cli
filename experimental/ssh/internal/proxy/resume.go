@@ -81,7 +81,7 @@ func (b *sendBuffer) append(payload []byte) error {
 }
 
 // ack discards everything the peer has confirmed delivering. A stale or duplicated
-// acknowledgement is ignored rather than treated as an error: acks are sent periodically and
+// acknowledgment is ignored rather than treated as an error: acks are sent periodically and
 // may arrive out of order relative to a resume.
 func (b *sendBuffer) ack(delivered int64) {
 	b.mu.Lock()
@@ -114,7 +114,7 @@ func (b *sendBuffer) replayFrom(delivered int64) ([]byte, error) {
 }
 
 // controlMessage is exchanged as a websocket text frame; payload always stays binary. It carries
-// the sender's delivered count, both as the periodic acknowledgement and as the first frame of a
+// the sender's delivered count, both as the periodic acknowledgment and as the first frame of a
 // resumed connection, where it tells the peer where to replay from.
 //
 // Text frames are only ever sent once resume has been negotiated: a server from an older CLI

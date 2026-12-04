@@ -25,6 +25,13 @@ title "import-dir creates a notebook for each source and Jupyter file"
 trace $CLI workspace import-dir ./testdata/v1 "$DIR"
 show_all
 
+title "get-status with return_export_info reports the format a notebook was imported in"
+# The extension-aware workspace filer (bundle sync roots and bundle init on DBR) tells
+# name.py from name.ipynb only by this field.
+for name in $SOURCE_NOTEBOOKS $JUPYTER_NOTEBOOKS; do
+    trace $CLI api get "/api/2.0/workspace/get-status?path=$DIR/$name&return_export_info=true" | export_info_fields
+done
+
 title "import-dir without --overwrite skips every existing notebook"
 trace $CLI workspace import-dir ./testdata/v2 "$DIR"
 show_all
@@ -41,6 +48,16 @@ for f in $(ls "$TEST_TMP_DIR/export" | sort); do
     echo "--- $f"
     jq -Rs . < "$TEST_TMP_DIR/export/$f"
 done
+
+title "list of a file returns the file, with its modification time"
+# The workspace filer tells a file from a directory by this, and reports modified_at as ModTime.
+$CLI workspace import "$DIR/plain.txt" --file plain.txt --format AUTO > LOG.import-plain 2>&1
+trace $CLI workspace list "$DIR/plain.txt" -o json | list_self_fields "$DIR/plain.txt"
+
+title "delete of a missing path fails"
+# The extension-aware workspace filer deletes a notebook (name.ext) only after the
+# plain delete of name.ext reports that nothing is there.
+musterr trace $CLI workspace delete "$DIR/missing"
 
 title "delete removes the test directory"
 trace $CLI workspace delete --recursive "$DIR"

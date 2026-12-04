@@ -1,0 +1,35 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-plan-failed/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle config-remote-sync -o json
+Error: cannot plan resources.jobs.foo: reading id="[FOO_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[FOO_ID]
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+{
+  "status": "failed",
+  "error": "failed to detect changes: cannot plan resources.jobs.foo: reading id=\"[FOO_ID]\": Fault injected by test. (403 PERMISSION_DENIED)",
+  "errorCode": "DETECT_CHANGES_FAILED",
+  "files": null,
+  "changes": {}
+}
+
+>>> print_telemetry_events .bundle_config_remote_sync_event | select(. != null) | {error_message, error_category}
+{"error_message":"failed to detect changes: cannot plan resources.jobs.foo: reading id=\"[FOO_ID]\": Fault injected by test. (403 PERMISSION_DENIED)","error_category":"DETECT_CHANGES_FAILED"}
+
+>>> musterr [CLI] bundle config-remote-sync
+Error: cannot plan resources.jobs.foo: reading id="[FOO_ID]": Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[FOO_ID]
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Error: failed to detect changes: cannot plan resources.jobs.foo: reading id="[FOO_ID]": Fault injected by test. (403 PERMISSION_DENIED)

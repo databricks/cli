@@ -7,7 +7,7 @@ watch_pid=$!
 # Runs before script.prepare's trap deletes the remote directory, so the watcher cannot
 # upload into it after the delete.
 stop_watch() {
-    # Empty once the process was reaped below, so a reused PID is never signalled.
+    # Empty once the process was reaped below, so a reused PID is never signaled.
     if [ -n "$watch_pid" ]; then
         kill "$watch_pid" 2> /dev/null || true
         wait "$watch_pid" 2> /dev/null || true

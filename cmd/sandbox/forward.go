@@ -169,20 +169,27 @@ func newForwardTransport(cfg *config.Config) (http.RoundTripper, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure forward transport: %w", err)
 	}
-	transport := clientCfg.Transport
+	base := clientCfg.Transport
 	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
 	// (httptransport.RetriedDelete); the app's own responses must pass through unchanged.
-	if wrapper, ok := transport.(interface{ Unwrap() http.RoundTripper }); ok {
-		transport = wrapper.Unwrap()
+	if wrapper, ok := base.(interface{ Unwrap() http.RoundTripper }); ok {
+		base = wrapper.Unwrap()
 	}
-	if transport != nil {
-		return transport, nil
+	if base != nil {
+		return base, nil
 	}
-	defaultTransport := http.DefaultTransport.(*http.Transport).Clone()
-	if clientCfg.InsecureSkipVerify {
-		defaultTransport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	}
-	return defaultTransport, nil
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// Use HTTP/1.1 only: over HTTP/2, concurrent forwarded requests share one
+	// TCP connection and its throughput. A non-nil empty TLSNextProto stops the
+	// transport from speaking HTTP/2, and a fresh TLS config stops it from
+	// offering h2 over ALPN; the cloned config still does, so an HTTP/2
+	// workspace would pick it and every request would fail with EOF.
+	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: clientCfg.InsecureSkipVerify}
+	// Every request goes to the one workspace host. Go's default of 2 idle
+	// connections per host would redial all but two after each parallel burst.
+	transport.MaxIdleConnsPerHost = transport.MaxIdleConns
+	return transport, nil
 }
 
 // serveForwards listens on every forward's local port before serving any,

@@ -90,14 +90,14 @@ func (info wsfsFileInfo) WorkspaceObjectInfo() workspace.ObjectInfo {
 	return info.ObjectInfo
 }
 
-// UnmarshalJSON is a custom unmarshaller for the wsfsFileInfo struct.
+// UnmarshalJSON is a custom unmarshaler for the wsfsFileInfo struct.
 // It must be defined for this type because otherwise the implementation
 // of the embedded ObjectInfo type will be used.
 func (info *wsfsFileInfo) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, info)
 }
 
-// MarshalJSON is a custom marshaller for the wsfsFileInfo struct.
+// MarshalJSON is a custom marshaler for the wsfsFileInfo struct.
 // It must be defined for this type because otherwise the implementation
 // of the embedded ObjectInfo type will be used.
 func (info *wsfsFileInfo) MarshalJSON() ([]byte, error) {
