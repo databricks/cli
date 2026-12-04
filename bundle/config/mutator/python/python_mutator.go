@@ -541,21 +541,18 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return nil, diag.FromErr(fmt.Errorf("failed to get absolute path: %w", err))
 	}
 
-	raw, err := io.ReadAll(outputFile)
+	node, err := structvar.ParseYAML(outputFile)
 	if err != nil {
-		return nil, diag.FromErr(fmt.Errorf("failed to read output file: %w", err))
+		return nil, diag.FromErr(fmt.Errorf("failed to parse output file: %w", err))
 	}
 
 	// Python code can produce a duplicate key: json.dump writes the keys 1 and "1"
 	// of one dict as the same string.
-	var dupDiags diag.Diagnostics
-	if node, err := structvar.ParseYAML(bytes.NewReader(raw)); err == nil {
-		dupDiags = pythonDuplicateKeyWarnings(structvar.DuplicateKeyWarnings(virtualPath, node), locations)
-	}
+	dupDiags := pythonDuplicateKeyWarnings(structvar.DuplicateKeyWarnings(virtualPath, node), locations)
 
 	// The output has locations as if it comes from the generated YAML file; earlier we
 	// loaded locations.json with source locations in Python code.
-	root, diags, err := config.LoadFromReader(virtualPath, bytes.NewReader(raw), mergePythonLocations(locations))
+	root, diags, err := config.LoadFromNode(virtualPath, node, mergePythonLocations(locations))
 	if err != nil {
 		return nil, dupDiags.Extend(diag.FromErr(fmt.Errorf("failed to parse output file: %w", err)))
 	}
