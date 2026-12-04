@@ -142,8 +142,8 @@ type submittedContainer struct {
 }
 
 func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer) (int64, error) {
-	// Pool selection and other fields need the raw /api/2.2 body. Route on
-	// priority_class too so it is not silently dropped.
+	// Pool selection and other fields need the raw /api/2.2 body. Priority is
+	// also injected there instead of being set on the typed task.
 	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 {
 		wait, err := w.Jobs.Submit(ctx, payload)
 		if err != nil {
