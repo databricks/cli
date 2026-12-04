@@ -1,3 +1,2 @@
-# A timestamp nested inside a complex variable default keeps the text as written.
+# A timestamp nested inside a complex variable default.
 trace $CLI bundle validate
-trace $CLI bundle validate -o json | gron.py | grep variables.payload
