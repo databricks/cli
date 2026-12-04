@@ -1,5 +1,5 @@
-// Package walk holds the node type of the generated typed walkers over the bundle
-// configuration and the walkers that are not specific to one mutator.
+// Package walk holds the walks over the typed bundle configuration (required and enum
+// fields, strings) and the node type they and the generated defaults walker share.
 package walk
 
 import (
@@ -12,7 +12,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// Node is a position in the configuration visited by a generated walker. Nodes live
+// Node is a position in the configuration visited by a walk. Nodes live
 // on the stack and link to their parent; the path is only built when needed (e.g. for
 // a diagnostic). A node also follows the locations tree and the tree of pure
 // references, so neither needs a path lookup.
@@ -160,14 +160,14 @@ func newRefTree(root *config.Root, under *structpath.PathNode) *refNode {
 	return out
 }
 
-// Forced reports whether name is listed in the ForceSendFields fsf. Generated walkers
-// use it to decide whether a zero value is set.
+// Forced reports whether name is listed in the ForceSendFields fsf, to decide whether a
+// zero value is set.
 func Forced(fsf []string, name string) bool {
 	return slices.Contains(fsf, name)
 }
 
-// IsZeroStruct reports whether the struct *v is the zero value. Generated walkers only
-// need it for the few struct fields that are not pointers.
+// IsZeroStruct reports whether the struct *v is the zero value. The generated defaults
+// walker only needs it for the few struct fields that are not pointers.
 func IsZeroStruct[T any](v *T) bool {
 	return reflect.ValueOf(v).Elem().IsZero()
 }
