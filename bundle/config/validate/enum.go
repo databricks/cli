@@ -18,8 +18,7 @@ func (f *enum) Name() string {
 	return "validate:enum"
 }
 
-// Apply reports enum fields with invalid values. The walker is generated
-// (enum_walk.go) by bundle/internal/validation.
+// Apply reports enum fields with invalid values, found by walk.Enums.
 func (f *enum) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	w := &walker{}
 	walk.Enums(&b.Config, w.enumValue)

@@ -25,7 +25,7 @@ func (f *required) Name() string {
 }
 
 // Warn for missing fields, based on annotations in the Go SDK / OpenAPI spec.
-// The walker is generated (required_walk.go) by bundle/internal/validation.
+// The fields are found by walk.Required.
 func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	w := &walker{}
 	walk.Required(&b.Config, w.missing)
