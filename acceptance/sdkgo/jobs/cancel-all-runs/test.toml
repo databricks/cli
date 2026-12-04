@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "POST /api/2.2/jobs/runs/cancel-all"
+Response.Body = '{}'

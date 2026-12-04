@@ -1,0 +1,64 @@
+
+=== cancel the runs of a job, with flags
+
+>>> [CLI] jobs cancel-all-runs --job-id 123 --all-queued-runs
+
+=== cancel the queued runs of every job
+
+>>> [CLI] jobs cancel-all-runs --all-queued-runs
+
+=== --json with a quoted integer
+
+>>> [CLI] jobs cancel-all-runs --json {"job_id": "456"}
+
+=== --json sets its keys over the flags, a zero value included
+
+>>> [CLI] jobs cancel-all-runs --job-id 7 --all-queued-runs --json {"all_queued_runs": false}
+
+=== an unknown field in --json warns
+
+>>> [CLI] jobs cancel-all-runs --json {"job_id": 8, "not_a_field": true}
+Warning: unknown field: not_a_field
+  in (inline):1:16
+
+
+=== Recorded requests
+
+>>> print_requests.py //jobs/runs/cancel-all
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "all_queued_runs": true,
+    "job_id": 123
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "all_queued_runs": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "job_id": 456
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "all_queued_runs": false,
+    "job_id": 7
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "job_id": 8
+  }
+}

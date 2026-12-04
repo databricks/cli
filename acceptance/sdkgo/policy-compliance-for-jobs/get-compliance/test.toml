@@ -1,0 +1,11 @@
+[[Server]]
+Pattern = "GET /api/2.0/policies/jobs/get-compliance"
+Response.Body = '''
+{
+  "is_compliant": false,
+  "violations": {
+    "job_clusters.main.spark_version": "Value 13.3.x-scala2.12 is not allowed",
+    "job_clusters.main.num_workers": "Value 8 is greater than the maximum of 4"
+  }
+}
+'''
