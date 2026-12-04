@@ -24,7 +24,6 @@ Files: 0 uploaded, 0 deleted
 GET /api/2.0/preview/scim/v2/Me
 POST /api/2.0/vector-search/endpoints
 GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
-GET /api/2.0/preview/scim/v2/Me
 
 === The endpoint is not in the bundle's state, and is still there
 

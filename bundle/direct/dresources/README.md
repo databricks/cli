@@ -48,7 +48,7 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do neither, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 
-The create time alone does not tell a resource our request created from one that someone else created under the same name in the same minute. If the read response names the creator, or an owner that starts out as the creator, set `createdByCaller` so that only a resource the deploying principal created is used. `TestCreateRecoveryRejectsResourceOfAnotherPrincipal` creates each resource as another principal first; a resource that cannot check the creator is listed in `createRecoveryNoCreatorCheck` with the reason.
+The create time alone does not tell a resource our request created from one that someone else created under the same name in the same minute. If the read response names the creator, or an owner that starts out as the creator, set `createdByCaller` so that only a resource the deploying principal created is used. `TestCreateRecoveryRejectsResourceOfAnotherPrincipal` creates each resource as another principal first; a resource that cannot check the creator is listed in `createRecoveryNoCreatorCheck` with the reason. A resource that another principal cannot create from the test's state is listed in `createRecoveryGuestCannotCreate`.
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 

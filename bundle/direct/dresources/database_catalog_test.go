@@ -42,6 +42,7 @@ func createTestDatabaseCatalog(t *testing.T, ucCreatedAt int64) (string, int, er
 	require.NoError(t, err)
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 	id, _, err := (&ResourceDatabaseCatalog{}).New(client).DoCreate(ctx, &dbCatalog)
 	return id, creates, err
 }

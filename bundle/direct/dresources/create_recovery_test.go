@@ -86,6 +86,7 @@ func testFeature(created time.Time) ml.Feature {
 func createTestFeature(t *testing.T, s *featureCreateScript, ctx context.Context) (string, *ml.Feature, error) {
 	t.Helper()
 	ctx = env.Set(ctx, retry.IntervalMsVariable, "1")
+	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 	r := (&ResourceFeature{}).New(s.client())
 	return r.DoCreate(ctx, &ml.Feature{FullName: testFeatureName, Description: "d"})
 }

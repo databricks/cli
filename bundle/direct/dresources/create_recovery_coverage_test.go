@@ -79,6 +79,14 @@ var createRecoveryNoCreatorCheck = map[string]string{
 	"postgres_synced_tables": "the read response does not name the creator; the Unity Catalog table it registers would have to be read for it",
 }
 
+// createRecoveryGuestCannotCreate lists the resources that another principal cannot create from the
+// test's state, so there is no resource of theirs for DoCreate to take.
+// TestCreateRecoveryRejectsResourceOfAnotherPrincipal fails for a listed resource that the other
+// principal can create.
+var createRecoveryGuestCannotCreate = map[string]string{
+	"jobs.permissions": "the state names the job's owner, and only a workspace admin can change it",
+}
+
 // mutatingRequest is the method and path of a request that is not a read.
 type mutatingRequest struct {
 	method string
@@ -282,6 +290,7 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 		}
 		t.Run(resourceType, func(t *testing.T) {
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 			client, transport := newFaultClient(t)
 			adapter, err := NewAdapter(resource, resourceType, client)
 			require.NoError(t, err)
@@ -291,6 +300,10 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 			guestAdapter, err := NewAdapter(resource, resourceType, newGuestClient(t, client))
 			require.NoError(t, err)
 			_, _, err = guestAdapter.DoCreate(ctx, state)
+			if reason, ok := createRecoveryGuestCannotCreate[resourceType]; ok {
+				require.Error(t, err, "another principal creates %s; remove it from createRecoveryGuestCannotCreate (%s)", resourceType, reason)
+				return
+			}
 			require.NoError(t, err)
 
 			transport.arm(0, false)
