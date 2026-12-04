@@ -360,7 +360,7 @@ func TestInstallFunnelAbortedScopePromptKeepsNamedAgents(t *testing.T) {
 
 // Confirming the picker with nothing checked is the user opting out, so it
 // finishes CANCELLED, though the command still errors.
-func TestInstallFunnelEmptyPickerSelectionIsCancelled(t *testing.T) {
+func TestInstallFunnelEmptyPickerSelectionIsCanceled(t *testing.T) {
 	isolateAgents(t)
 	setupTestAgents(t)
 	setupScopeMock(t, installer.ScopeGlobal)
@@ -709,7 +709,7 @@ func isolateCommandEnv(t *testing.T, agentEnv ...string) {
 	t.Chdir(t.TempDir())
 }
 
-func TestUninstallDeclinedIsCancelled(t *testing.T) {
+func TestUninstallDeclinedIsCanceled(t *testing.T) {
 	isolateCommandEnv(t)
 	globalDir, err := installer.GlobalSkillsDir(t.Context())
 	require.NoError(t, err)

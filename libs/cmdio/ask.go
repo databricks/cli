@@ -84,17 +84,17 @@ func ask(ctx context.Context, question, defaultVal string, discardTypedAhead boo
 	return ans, after, nil
 }
 
-// AskCancellable is like Ask, but stops waiting for the answer when ctx is
+// AskCancelable is like Ask, but stops waiting for the answer when ctx is
 // done and returns ctx.Err(). Reading the input cannot be interrupted, so the
 // read keeps running in the background and its result is discarded. The
-// caller must not read the input again after a cancelled call, because the
+// caller must not read the input again after a canceled call, because the
 // abandoned read would consume the next line.
-func AskCancellable(ctx context.Context, question, defaultVal string) (string, error) {
-	ans, _, err := askCancellable(ctx, question, defaultVal, false)
+func AskCancelable(ctx context.Context, question, defaultVal string) (string, error) {
+	ans, _, err := askCancelable(ctx, question, defaultVal, false)
 	return ans, err
 }
 
-// AskCancellableAfterQuestion is like AskCancellable, but reads only what is
+// AskCancelableAfterQuestion is like AskCancelable, but reads only what is
 // typed after the question was printed: it discards what was typed at the
 // stdin terminal before (see DiscardInput) right before it reads, also a line
 // not ended by Enter yet, so a key pressed while the CLI was busy cannot
@@ -107,13 +107,13 @@ func AskCancellable(ctx context.Context, question, defaultVal string) (string, e
 // when the call starts, so a slow write does not count: a line that was typed
 // before the question was printed is read at once, however long the write
 // took.
-func AskCancellableAfterQuestion(ctx context.Context, question, defaultVal string) (string, time.Duration, error) {
-	return askCancellable(ctx, question, defaultVal, true)
+func AskCancelableAfterQuestion(ctx context.Context, question, defaultVal string) (string, time.Duration, error) {
+	return askCancelable(ctx, question, defaultVal, true)
 }
 
-// askCancellable is AskCancellableAfterQuestion; discardTypedAhead is that of
+// askCancelable is AskCancelableAfterQuestion; discardTypedAhead is that of
 // ask.
-func askCancellable(ctx context.Context, question, defaultVal string, discardTypedAhead bool) (string, time.Duration, error) {
+func askCancelable(ctx context.Context, question, defaultVal string, discardTypedAhead bool) (string, time.Duration, error) {
 	type answer struct {
 		ans   string
 		after time.Duration

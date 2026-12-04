@@ -2,9 +2,11 @@ package sdkgo
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -361,4 +363,22 @@ func TestUnmarshalJSONFlagUnknownSchema(t *testing.T) {
 	require.NoError(t, flag.Set(`{}`))
 	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), "clusterpolicies/v2.Missing")
 	assert.EqualError(t, diags.Error(), `climod mapping has no schema "clusterpolicies/v2.Missing"`)
+}
+
+func TestUnmarshalJSONFlagStdinReadError(t *testing.T) {
+	var flag flags.JsonFlag
+	flag.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, flag.Set("@-"))
+	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), createPolicy.schema)
+	assert.EqualError(t, diags.Error(), "read stdin: boom")
+}
+
+// Malformed input fails with the same positioned error as JsonFlag.Validate.
+func TestUnmarshalJSONFlagMalformed(t *testing.T) {
+	var flag flags.JsonFlag
+	require.NoError(t, flag.Set(`{"name": `))
+	want := flag.Validate()
+	require.Error(t, want)
+	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), createPolicy.schema)
+	assert.EqualError(t, diags.Error(), want.Error())
 }

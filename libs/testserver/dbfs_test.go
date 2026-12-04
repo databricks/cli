@@ -65,3 +65,15 @@ func TestDbfsRecursiveDeleteOfRootKeepsRoot(t *testing.T) {
 	// Used to loop forever once the root itself had been deleted.
 	require.NoError(t, w.Dbfs.MkdirsByPath(ctx, "/c"))
 }
+
+// The real API answers a non-recursive delete of a non-empty directory with
+// BAD_REQUEST; it used to send IO_ERROR.
+func TestDbfsDeleteNonEmptyDirectory(t *testing.T) {
+	ctx := t.Context()
+	w := newDbfsTestClient(t)
+
+	require.NoError(t, w.Dbfs.MkdirsByPath(ctx, "/a/b"))
+	err := w.Dbfs.Delete(ctx, files.Delete{Path: "/a"})
+	assert.Equal(t, "BAD_REQUEST", dbfsErrorCode(err))
+	assert.ErrorContains(t, err, "Directory is not empty. Use recursive delete or remove contents first.")
+}

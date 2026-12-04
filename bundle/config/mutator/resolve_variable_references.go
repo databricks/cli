@@ -305,8 +305,8 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 
 		// Normalize the result because variable resolution may have been applied to non-string fields.
 		// For example, a variable reference may have been resolved to a integer.
-		root, normaliseDiags := convert.Normalize(b.Config, root)
-		diags = diags.Extend(normaliseDiags)
+		root, normalizeDiags := convert.Normalize(b.Config, root)
+		diags = diags.Extend(normalizeDiags)
 		return root, nil
 	})
 	if err != nil {
