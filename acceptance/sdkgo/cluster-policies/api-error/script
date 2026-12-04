@@ -1,0 +1,6 @@
+# KD-1: the text of an API error.
+title "404"
+trace musterr $CLI cluster-policies get missing &> out.error-404.$DATABRICKS_CLI_GO_SDK.txt
+
+title "400 with details"
+trace musterr $CLI cluster-policies edit a-policy --name x --definition '{}' &> out.error-400.$DATABRICKS_CLI_GO_SDK.txt
