@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"strings"
 	"text/tabwriter"
 	"text/template"
@@ -374,6 +375,21 @@ var staticTemplateFuncs = template.FuncMap{
 		}
 		return string(out), nil
 	},
+	"value": templateValue,
+}
+
+// templateValue returns v, or the value that v points to. A nil pointer reads as the zero
+// value of the type it points to, such as "", 0 or false for an optional field that a
+// response left out, which is what the classic SDK holds for it.
+func templateValue(v any) any {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer {
+		return v
+	}
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type().Elem()).Interface()
+	}
+	return rv.Elem().Interface()
 }
 
 // renderFuncMap returns the template helpers used by cmdio's rendering
