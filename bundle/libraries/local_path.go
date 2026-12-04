@@ -96,11 +96,6 @@ func looksLikePath(dep string) bool {
 		return true
 	}
 
-	// Outside a path, a colon only appears in a coordinate such as group:artifact:version.
-	if strings.Contains(dep, ":") {
-		return false
-	}
-
 	name, _ := patchwheel.SplitWheelExtras(dep)
 	name = strings.ToLower(name)
 	for _, ext := range libraryFileExtensions {
