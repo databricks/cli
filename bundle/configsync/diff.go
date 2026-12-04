@@ -43,6 +43,10 @@ type ConfigChangeDesc struct {
 	// dropsConfigOnlyFields marks a change that would drop fields only the config sets,
 	// which ResolveChanges leaves unapplied.
 	dropsConfigOnlyFields bool
+
+	// elements writes a list replace as changes to its elements, which ResolveChanges applies
+	// all together or not at all.
+	elements []elementChange
 }
 
 type ResourceChanges map[string]*ConfigChangeDesc
@@ -182,9 +186,18 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		return nil, nil
 	}
 	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
+	var elements []elementChange
 	dropsConfigOnlyFields := errors.Is(err, errConfigOnlyFields)
 	if dropsConfigOnlyFields {
-		synced, err = changeDesc, nil
+		var aligned bool
+		elements, aligned, err = alignElements(resourceKey, path, changeDesc, owner, namePrefix, gitSource)
+		if err != nil {
+			return nil, fmt.Errorf("failed to align list elements: %w", err)
+		}
+		if aligned && len(elements) == 0 {
+			return nil, nil
+		}
+		synced, dropsConfigOnlyFields = changeDesc, !aligned
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
@@ -208,6 +221,7 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
 	change.dropsConfigOnlyFields = dropsConfigOnlyFields
+	change.elements = elements
 	return change, nil
 }
 

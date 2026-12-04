@@ -37,6 +37,15 @@ type FieldChange struct {
 	originalPath string
 }
 
+// pendingChange is a change ResolveChanges is about to locate. For a change to an element of
+// list, listPath is where list is.
+type pendingChange struct {
+	fieldPath string
+	change    *ConfigChangeDesc
+	list      *ConfigChangeDesc
+	listPath  string
+}
+
 // resolvedChange locates a change in the source YAML.
 type resolvedChange struct {
 	// path is relative to the block, with merged indices still in place.
@@ -85,7 +94,7 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				element, _ = dyn.GetByPath(currentValue, dyn.Path{dyn.Index(idx)})
 				currentValue = element
 			}
-			steps = append(steps, sequenceStep{
+			step := sequenceStep{
 				component:    component,
 				sequencePath: sequencePath,
 				element:      element,
@@ -93,7 +102,14 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				// which is how an add to a positionally-diffed list arrives. There is
 				// no element to route by, so it is placed like any other new element.
 				newElement: !element.IsValid(),
-			})
+				positional: true,
+			}
+			// An add at a position inserts a new element before the one there.
+			if operation == OperationAdd && component == len(nodes)-1 {
+				step.before, step.element, step.newElement = element, dyn.Value{}, true
+				currentValue = dyn.Value{}
+			}
+			steps = append(steps, step)
 			continue
 		}
 
@@ -263,8 +279,43 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 		indices := newIndexTracker()
 
+		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
-			configChange := resourceChanges[fieldPath]
+			change := resourceChanges[fieldPath]
+			if change.elements == nil {
+				pending = append(pending, pendingChange{fieldPath: fieldPath, change: change})
+				continue
+			}
+			for _, element := range change.elements {
+				pending = append(pending, pendingChange{fieldPath: element.path, change: element.change, list: change, listPath: fieldPath})
+			}
+		}
+
+		// A list written as changes to its elements is applied whole or not at all, so the
+		// file never holds only part of the remote's edits to it.
+		var list pendingChange
+		var listStart, listSkipped int
+		finishList := func() {
+			if list.list == nil {
+				return
+			}
+			for _, element := range list.list.elements {
+				if element.change.Operation == OperationSkip {
+					result = result[:listStart]
+					skipped = listSkipped + 1
+					leaveUnapplied(ctx, list.list, resourcePath.String()+"."+list.listPath, element.change.Reason)
+					break
+				}
+			}
+			list = pendingChange{}
+		}
+
+		for _, p := range pending {
+			if p.list != list.list {
+				finishList()
+				list, listStart, listSkipped = p, len(result), skipped
+			}
+			fieldPath, configChange := p.fieldPath, p.change
 			fullPath := resourcePath.String() + "." + fieldPath
 
 			if configChange.dropsConfigOnlyFields {
@@ -463,6 +514,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				})
 			}
 		}
+		finishList()
 
 		// The add half of a rename is written through its remove half, so it is left
 		// unapplied with it.

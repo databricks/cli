@@ -326,9 +326,66 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				Remote: []any{map[string]any{"name": "B"}},
 			},
 			want: &ConfigChangeDesc{
-				Operation:             OperationReplace,
-				Value:                 []any{map[string]any{"name": "B"}},
-				dropsConfigOnlyFields: true,
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "B"}},
+				elements:  []elementChange{{path: "config.env[0]", change: &ConfigChangeDesc{Operation: OperationRemove}}},
+			},
+		},
+		{
+			name:        "app env var added in the UI while the config sets input-only values",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
+				elements: []elementChange{{
+					path:   "config.env[1]",
+					change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "C"}},
+				}},
+			},
+		},
+		{
+			// Shifting every trigger up one would take fewer edits, and move each condition to
+			// another trigger.
+			name:        "triggers removed, edited and added in the UI while the config sets input-only conditions",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}, "condition": "ANY_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "d"}, "condition": "ALL_UPDATED"}},
+				},
+				Remote: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "e"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"f"}, "condition": "ANY_UPDATED"}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "e"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"f"}, "condition": "ANY_UPDATED"}},
+				},
+				elements: []elementChange{
+					{path: "triggers[2].table_update.table_names[1]", change: &ConfigChangeDesc{Operation: OperationReplace, Value: "e"}},
+					{path: "triggers[0]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "triggers[3]", change: &ConfigChangeDesc{
+						Operation: OperationAdd,
+						Value:     map[string]any{"table_update": map[string]any{"table_names": []any{"f"}}},
+					}},
+				},
 			},
 		},
 		{
@@ -351,7 +408,10 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
 					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 				},
-				dropsConfigOnlyFields: true,
+				elements: []elementChange{
+					{path: "config.served_entities[0].workload_size", change: &ConfigChangeDesc{Operation: OperationReplace, Value: "Medium"}},
+					{path: "config.served_entities[0]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"}}},
+				},
 			},
 		},
 		{
@@ -1035,14 +1095,12 @@ func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.apps.my_app": {
 			Changes: deployplan.Changes{
-				// Replacing the list would drop A and B's value, which only the config sets.
-				"config.env": {
+				// Replacing the whole config would drop A's value, which only the config sets, and
+				// only a list is written element by element.
+				"config": {
 					Action: deployplan.Update,
-					New: []any{
-						map[string]any{"name": "A", "value": "x"},
-						map[string]any{"name": "B", "value_from": "secret"},
-					},
-					Remote: []any{map[string]any{"name": "B"}},
+					New:    map[string]any{"env": []any{map[string]any{"name": "A", "value": "x"}}},
+					Remote: map[string]any{"env": []any{map[string]any{"name": "A"}}, "command": []any{"run"}},
 				},
 				"description": {Action: deployplan.Update, Old: "a", New: "a", Remote: "b"},
 			},
@@ -1057,9 +1115,9 @@ func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
 	changes, skipped, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
 	require.NoError(t, err)
 	assert.Equal(t, ResourceChanges{
-		"config.env": {
+		"config": {
 			Operation:             OperationReplace,
-			Value:                 []any{map[string]any{"name": "B"}},
+			Value:                 map[string]any{"env": []any{map[string]any{"name": "A"}}, "command": []any{"run"}},
 			LocalEdit:             true,
 			dropsConfigOnlyFields: true,
 		},

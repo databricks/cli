@@ -1,0 +1,76 @@
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created apps.my_app
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove OLD_FLAG in the UI
+
+=== Sync removes it and keeps the other env vars' value and value_from as the file writes them
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.apps.my_app": {
+      "config.env": "replace"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -26,6 +26,4 @@
+           - name: GREETING
+             value: ${var.greeting}
+-          - name: OLD_FLAG
+-            value: "on"
+           - name: API_TOKEN
+             value_from: my-secret
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated apps.my_app
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== Add NEW_VAR in the UI
+
+=== Sync adds it with its name only, since the Apps API does not return the value
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.apps.my_app": {
+      "config.env": "replace"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -28,4 +28,5 @@
+           - name: API_TOKEN
+             value_from: my-secret
++          - name: NEW_VAR
+       lifecycle:
+         started: true
+
+=== Deploy and plan again
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated apps.my_app
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.my_app
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

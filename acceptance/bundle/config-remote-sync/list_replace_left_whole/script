@@ -1,0 +1,25 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py first_job)"
+
+title "Remove the first trigger of first_job and add two in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].pop(0)
+r["triggers"].append({"table_update": {"table_names": ["main.default.third"]}})
+r["triggers"].append({"table_update": {"table_names": ["main.default.fourth"]}})
+EOF2
+
+title "The new triggers cannot go into the list second_job shares, so the removal is left too"
+$CLI bundle config-remote-sync -o json > tmp.json
+trace jq '{status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))}' tmp.json
+
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save > /dev/null
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup tmp.json

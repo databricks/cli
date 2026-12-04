@@ -3,59 +3,75 @@ Created jobs.my_job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Remove the first trigger in the UI, so the others move up
+=== Remove the first trigger and change the last one's table in the UI
 
-=== The change is left unapplied
+=== Sync removes the first trigger and keeps the others' conditions as the file writes them
 
->>> jq {status, skippedChanges, changes} tmp.json
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
 {
-  "status": "partial",
-  "skippedChanges": [
-    {
-      "resourceKey": "resources.jobs.my_job",
-      "reason": "config_only_fields"
-    }
-  ],
+  "status": "success",
+  "skippedChanges": null,
   "changes": {
     "resources.jobs.my_job": {
-      "triggers": {
-        "operation": "skip",
-        "value": [
-          {
-            "table_update": {
-              "condition": "ALL_UPDATED",
-              "table_names": [
-                "main.default.second"
-              ]
-            }
-          },
-          {
-            "table_update": {
-              "condition": "ALL_UPDATED",
-              "table_names": [
-                "main.default.third"
-              ]
-            }
-          }
-        ],
-        "reason": "replacing it as a whole would drop fields only the config sets"
-      }
+      "triggers": "replace"
     }
   }
 }
 
-=== Sync leaves the triggers as the file writes them
-Sync is incomplete: some remote changes were skipped.
-Left some changes to resources.jobs.my_job unapplied: replacing them as a whole would drop fields only the config sets.
-No changes could be synced.
-Detected changes in 1 resource(s):
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -18,12 +18,8 @@
+         - table_update:
+             table_names:
+-              - main.default.first
+-            condition: ${var.condition}
+-        - table_update:
+-            table_names:
+               - main.default.second
+             condition: ALL_UPDATED
+         - table_update:
+             table_names:
+-              - main.default.third
++              - main.default.renamed
+             condition: ${var.condition}
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
-Resource: resources.jobs.my_job
-  triggers: skip (replacing it as a whole would drop fields only the config sets)
+=== Add a trigger in the UI
 
+=== Sync adds it without the condition the Jobs API does not return
 
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": "replace"
+    }
+  }
+}
 
 >>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -24,2 +24,5 @@
+               - main.default.renamed
+             condition: ${var.condition}
++        - table_update:
++            table_names:
++              - main.default.fourth
+
+=== Deploy and plan again
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
