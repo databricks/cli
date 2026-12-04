@@ -25,7 +25,7 @@ resources:
   model_services:
     my_service:
       model_service_id: my-service
-      parent: catalogs/main
+      parent: schemas/main.myschema
       grants:
         - principal: users
           privileges: [USE_SCHEMA]
