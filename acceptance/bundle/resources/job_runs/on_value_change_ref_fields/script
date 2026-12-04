@@ -16,6 +16,7 @@ trace $CLI bundle deploy
 read_id.py my_job > /dev/null
 read_id.py other > /dev/null
 read_id.py my_run > /dev/null
+read_id.py chained > /dev/null
 trace print_requests.py //jobs/run-now
 
 title "state records the config field and the remote field"
@@ -32,6 +33,7 @@ update_file.py databricks.yml "description: first" "description: second"
 trace changes
 trace $CLI bundle deploy
 read_id.py my_run > /dev/null
+read_id.py chained > /dev/null
 trace print_requests.py //jobs/run-now
 
 title "changing the watched config field re-fires"
@@ -39,5 +41,6 @@ update_file.py databricks.yml "name: other-job" "name: other-job-renamed"
 trace changes
 trace $CLI bundle deploy
 read_id.py my_run > /dev/null
+read_id.py chained > /dev/null
 trace print_requests.py //jobs/run-now
 trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state.on_value_change'

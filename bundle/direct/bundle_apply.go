@@ -51,10 +51,6 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return
 	}
 
-	// Collected before apply starts, so workers never read another entry. A dependency
-	// downgraded during apply still counts: that only skips a downgrade.
-	newObjects := newObjectKeys(plan)
-
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
 	// goroutine, off the apply path, and are drained below once every worker has finished recording.
@@ -161,33 +157,45 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 
-			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, newObjects); downgraded != action {
+			newState := sv.Value
+			if downgraded := downgradeAction(ctx, adapter, resourceKey, entry, sv.Value, plan); downgraded != action {
 				log.Infof(ctx, "%s: downgrading %s to %s after resolving references", resourceKey, action, downgraded)
+				if downgraded == deployplan.Skip {
+					// Nothing changes in the backend. The saved state is written again with the
+					// current dependencies, which also completes the operation staged for the
+					// plan's action.
+					newState, err = d.loadPersistedState(&b.StateDB)
+					if err != nil {
+						logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+						return false
+					}
+					downgraded = deployplan.Update
+					entry.StateOnly = true
+				}
 				action = downgraded
 				entry.Action = action
+				errorPrefix = fmt.Sprintf("cannot %s %s", action, resourceKey)
 			}
 
-			if action != deployplan.Skip {
-				// Success is recorded by the state writes inside Deploy, so a recreate reports
-				// each of its steps.
-				start := time.Now()
-				err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
-				if err != nil {
-					// Empty for a create that never got an ID, and for a recreate whose delete
-					// step already dropped it.
-					failedID := b.StateDB.GetResourceID(resourceKey)
-					b.StateDB.RecordFailure(resourceKey, failedID, err)
-					logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-					return false
-				}
-				b.DeployDurations.Store(resourceKey, time.Since(start))
+			// Success is recorded by the state writes inside Deploy, so a recreate reports
+			// each of its steps.
+			start := time.Now()
+			err = d.Deploy(ctx, &b.StateDB, newState, action, entry)
+			if err != nil {
+				// Empty for a create that never got an ID, and for a recreate whose delete
+				// step already dropped it.
+				failedID := b.StateDB.GetResourceID(resourceKey)
+				b.StateDB.RecordFailure(resourceKey, failedID, err)
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+			b.DeployDurations.Store(resourceKey, time.Since(start))
 
-				// Reported before the remote-state refresh below: the resource is already
-				// deployed at this point, so the line is accurate even if the refresh fails.
-				// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-				if reportApplied && !entry.StateOnly {
-					cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
-				}
+			// Reported before the remote-state refresh below: the resource is already
+			// deployed at this point, so the line is accurate even if the refresh fails.
+			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
+			if reportApplied && !entry.StateOnly {
+				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
 		}
 
@@ -265,33 +273,45 @@ func jsonDump(obj any) string {
 	return string(bytes)
 }
 
-// downgradeAction returns the action left once delayed references are resolved. A field
-// that references a remote-only field of a resource being updated is unknown at plan time, so the planner diffs the literal "${...}" placeholder against the saved
-// value and plans a change. Such a change is a phantom when the resolved value equals the
-// saved one and the remote has not drifted from it: the planner, had it known the value,
-// would not have reported the field. The action is recomputed without the phantoms.
+// downgradeAction marks the planned changes that delayed references made up, and returns the
+// action left without them. A reference to a field of a resource being updated that only the
+// backend sets is unknown at plan time, so the planner diffs the literal "${...}" placeholder
+// against the saved value and plans a change. That change is made up when the resolved value
+// equals the saved one and the remote has not drifted from it: had the planner known the
+// value, it would not have reported the field. Such changes become Skip, so adapters that
+// check entry.Changes don't act on them either.
 //
 // Nothing is lowered when a dependency is created or recreated: the reference may resolve to
 // the same value, but it names a new object, and the dependent may have to follow it (a
-// catalog registering a database that a project recreate deleted).
-//
-// Only an action that the changes alone explain is lowered: an UpdateWithID for a resource
-// found at a new ID, or a state-only update recording a missing internal ID, stays. Child
-// resources (permissions, grants) are left alone: their diff re-applies when DoRead echoes
-// a stale object_id or full_name, which this value test would misread.
-func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, newObjects map[string]bool) deployplan.ActionType {
+// catalog registering a database that a project recreate deleted). Only an action that the
+// changes alone explain is lowered: a resource found at a new ID (entry.ID) or a state-only
+// update stays.
+func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceKey string, entry *deployplan.PlanEntry, value any, plan *deployplan.Plan) deployplan.ActionType {
 	action := entry.Action
-	if action == deployplan.Create || entry.StateOnly || deployplan.IsChildResourceKey(resourceKey) || getMaxAction(entry.Changes) != action {
+	if action == deployplan.Create || entry.StateOnly || entry.ID != "" || getMaxAction(entry.Changes) != action {
 		return action
 	}
 	for _, dep := range entry.DependsOn {
-		if newObjects[dep.Node] {
+		// The dependency has been applied: its action is final, including a downgrade. Only
+		// an action that keeps the object lets the dependent be lowered.
+		depEntry, err := plan.ReadLockEntry(dep.Node)
+		if err != nil {
+			log.Debugf(ctx, "%s: reading dependency %s: %s", resourceKey, dep.Node, err)
+			return action
+		}
+		depAction := deployplan.Undefined
+		if depEntry != nil {
+			depAction = depEntry.Action
+		}
+		plan.ReadUnlockEntry(dep.Node)
+		if depAction != deployplan.Skip && depAction != deployplan.Update && depAction != deployplan.UpdateWithID && depAction != deployplan.Resize {
 			return action
 		}
 	}
 
 	cfg := adapter.ResourceConfig()
 	generatedCfg := adapter.GeneratedResourceConfig()
+	var madeUp []*deployplan.ChangeDesc
 	remaining := make(deployplan.Changes, len(entry.Changes))
 	for pathStr, ch := range entry.Changes {
 		path, err := structpath.ParsePath(pathStr)
@@ -301,23 +321,17 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 		}
 		resolved, err := structaccess.Get(value, path)
 		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
-		if err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+		if ch.Action != deployplan.Skip && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+			madeUp = append(madeUp, ch)
 			continue
 		}
 		remaining[pathStr] = ch
 	}
 
+	for _, ch := range madeUp {
+		ch.Action = deployplan.Skip
+		ch.Reason = deployplan.ReasonResolvedUnchanged
+	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
-}
-
-// newObjectKeys returns the resources the plan creates or recreates.
-func newObjectKeys(plan *deployplan.Plan) map[string]bool {
-	keys := make(map[string]bool)
-	for key, entry := range plan.Plan {
-		if entry.Action == deployplan.Create || entry.Action == deployplan.Recreate {
-			keys[key] = true
-		}
-	}
-	return keys
 }
