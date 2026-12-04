@@ -9,5 +9,3 @@ Error: cannot merge map with string
 Name: test-bundle
 
 Found 1 error and 1 warning
-
-Exit code: 1
