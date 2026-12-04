@@ -10,6 +10,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
@@ -123,7 +124,11 @@ func TestChainSlowServerStillRefreshesTheCache(t *testing.T) {
 	assert.Equal(t, "1.2.0", latest.Version, "the refresh is stored")
 }
 
+// A catalog older than catalogLongWaitAfter waits the whole liveBudget for the
+// first answer, not liveFirstAnswerWait. The budget is widened so that the two
+// slow requests fit in it with seconds to spare on a loaded CI runner.
 func TestChainOldCatalogRefreshesWithASlowFirstAnswer(t *testing.T) {
+	setLiveBudget(t, 100*time.Millisecond, 5*time.Second)
 	slowServer(t, 350*time.Millisecond, 350*time.Millisecond, os.DirFS("testdata/release"))
 	c, now := newTestChain(t, NewReleaseSource(), &fakeSource{catalog: release("0.9.0")})
 	require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
@@ -140,6 +145,8 @@ func TestChainOldCatalogRefreshesWithASlowFirstAnswer(t *testing.T) {
 
 // An independent client represents the compatibility-manifest fetch. Receiving
 // headers stops only the first-answer timer; a stalled body still has a cap.
+// The first-answer wait leaves a loaded CI runner over a second to connect
+// (with TLS for http2) and receive the headers.
 func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 	for _, http2 := range []bool{false, true} {
 		name := "http1"
@@ -147,6 +154,9 @@ func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 			name = "http2"
 		}
 		t.Run(name, func(t *testing.T) {
+			// The plan is explicit, not the package variables, so the
+			// subtests can wait out their budgets side by side.
+			t.Parallel()
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 				w.(http.Flusher).Flush()
@@ -161,7 +171,7 @@ func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 			t.Cleanup(server.Close)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			plan := budgetPlan{firstAnswer: 500 * time.Millisecond, total: time.Second}
+			plan := budgetPlan{firstAnswer: 1500 * time.Millisecond, total: 2 * time.Second}
 			_, err := withLiveBudget(ctx, plan, func(ctx context.Context) ([]byte, error) {
 				req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
 				if err != nil {
@@ -177,7 +187,7 @@ func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 			timeout, ok := errors.AsType[*timeoutError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, plan.total, timeout.budget)
-			assert.ErrorContains(t, err, "live source timed out after 1s")
+			assert.ErrorContains(t, err, "live source timed out after 2s")
 		})
 	}
 }
@@ -185,20 +195,24 @@ func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 func TestChainFileWithoutABundledCopyKeepsTheLongBudget(t *testing.T) {
 	for _, missing := range []string{"skill", "file"} {
 		t.Run(missing, func(t *testing.T) {
-			bundled := &fakeSource{catalog: release("0.9.0")}
-			if missing == "skill" {
-				bundled.catalog.Skills = nil
-			} else {
-				bundled.catalog.Skills[0].Files = nil
-			}
-			live := &fakeSource{catalog: release("1.0.0")}
-			c, _ := newTestChain(t, live, bundled)
-			_, err := c.Catalog(t.Context())
-			require.NoError(t, err)
-			c.live = &delayedFileSource{delay: 1600 * time.Millisecond}
-			data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
-			require.NoError(t, err)
-			assert.Equal(t, "live file", string(data))
+			// In fake time, the 1.6s read and the 5s budget it must fit in
+			// don't depend on how loaded the CI runner is.
+			synctest.Test(t, func(t *testing.T) {
+				bundled := &fakeSource{catalog: release("0.9.0")}
+				if missing == "skill" {
+					bundled.catalog.Skills = nil
+				} else {
+					bundled.catalog.Skills[0].Files = nil
+				}
+				live := &fakeSource{catalog: release("1.0.0")}
+				c, _ := newTestChain(t, live, bundled)
+				_, err := c.Catalog(t.Context())
+				require.NoError(t, err)
+				c.live = &delayedFileSource{delay: 1600 * time.Millisecond}
+				data, err := c.ReadFile(t.Context(), "alpha", "SKILL.md")
+				require.NoError(t, err)
+				assert.Equal(t, "live file", string(data))
+			})
 		})
 	}
 }
@@ -250,70 +264,81 @@ func (s *catalogHangSource) ReadFile(_ context.Context, skill, file string) ([]b
 	return []byte(s.files[skill+"/"+file]), nil
 }
 
+// This test and the next three run in a synctest bubble: their live source
+// hangs until the budget's timer fires, and the fake clock moves straight to
+// it, so the call takes exactly its budget however loaded the CI runner is.
 func TestChainWarmCacheTimeoutServesCachedCopyWithReason(t *testing.T) {
-	live := &fakeSource{catalog: release("1.0.0")}
-	c, now := newTestChain(t, live, &fakeSource{catalog: release("0.9.0")})
-	_, err := c.Catalog(t.Context())
-	require.NoError(t, err)
+	synctest.Test(t, func(t *testing.T) {
+		live := &fakeSource{catalog: release("1.0.0")}
+		c, now := newTestChain(t, live, &fakeSource{catalog: release("0.9.0")})
+		_, err := c.Catalog(t.Context())
+		require.NoError(t, err)
 
-	c.live = &hangSource{}
-	*now = now.Add(catalogFreshFor + time.Minute)
-	start := time.Now()
-	cat, err := c.Catalog(budgetCtx(t, "50ms"))
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 50*time.Millisecond+200*time.Millisecond)
-	assert.Equal(t, "1.0.0", cat.Version)
-	assert.Equal(t, cacheLabel, cat.Label)
-	assert.True(t, cat.Stale)
-	assert.Equal(t, "live source timed out after 50ms", cat.Reason)
+		c.live = &hangSource{}
+		*now = now.Add(catalogFreshFor + time.Minute)
+		start := time.Now()
+		cat, err := c.Catalog(budgetCtx(t, "50ms"))
+		require.NoError(t, err)
+		assert.Equal(t, 50*time.Millisecond, time.Since(start), "the call returns at its budget")
+		assert.Equal(t, "1.0.0", cat.Version)
+		assert.Equal(t, cacheLabel, cat.Label)
+		assert.True(t, cat.Stale)
+		assert.Equal(t, "live source timed out after 50ms", cat.Reason)
+	})
 }
 
 func TestChainColdTimeoutServesBundledCopyWithReason(t *testing.T) {
-	c, _ := newTestChain(t, &hangSource{}, &fakeSource{catalog: release("0.9.0")})
+	synctest.Test(t, func(t *testing.T) {
+		c, _ := newTestChain(t, &hangSource{}, &fakeSource{catalog: release("0.9.0")})
 
-	start := time.Now()
-	cat, err := c.Catalog(budgetCtx(t, "50ms"))
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 50*time.Millisecond+200*time.Millisecond)
-	assert.Equal(t, "0.9.0", cat.Version)
-	assert.True(t, cat.Stale)
-	assert.Equal(t, "live source timed out after 50ms", cat.Reason)
-	assert.Contains(t, ProvenanceLine(cat, t0), "The live release was not used: live source timed out after 50ms.")
+		start := time.Now()
+		cat, err := c.Catalog(budgetCtx(t, "50ms"))
+		require.NoError(t, err)
+		assert.Equal(t, 50*time.Millisecond, time.Since(start), "the call returns at its budget")
+		assert.Equal(t, "0.9.0", cat.Version)
+		assert.True(t, cat.Stale)
+		assert.Equal(t, "live source timed out after 50ms", cat.Reason)
+		assert.Contains(t, ProvenanceLine(cat, t0), "The live release was not used: live source timed out after 50ms.")
+	})
 }
 
 func TestChainReadFileTimeoutFallsBackToBundledCopyWithReason(t *testing.T) {
-	bundled := &fakeSource{catalog: release("1.0.0"), files: map[string]string{"alpha/SKILL.md": "bundled body"}}
-	c, now := newTestChain(t, &fakeSource{catalog: release("1.0.0")}, bundled)
-	_, err := c.Catalog(t.Context())
-	require.NoError(t, err)
-	// The catalog is fresh, so only the file read goes live, and it hangs.
-	c.live = &hangSource{}
-	*now = now.Add(time.Minute)
+	synctest.Test(t, func(t *testing.T) {
+		bundled := &fakeSource{catalog: release("1.0.0"), files: map[string]string{"alpha/SKILL.md": "bundled body"}}
+		c, now := newTestChain(t, &fakeSource{catalog: release("1.0.0")}, bundled)
+		_, err := c.Catalog(t.Context())
+		require.NoError(t, err)
+		// The catalog is fresh, so only the file read goes live, and it hangs.
+		c.live = &hangSource{}
+		*now = now.Add(time.Minute)
 
-	ctx := budgetCtx(t, "50ms")
-	_, err = c.Catalog(ctx)
-	require.NoError(t, err)
-	start := time.Now()
-	data, err := c.ReadFile(ctx, "alpha", "SKILL.md")
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 50*time.Millisecond+200*time.Millisecond)
-	assert.Equal(t, "bundled body", string(data))
-	served := Served(c)
-	assert.True(t, served.Stale)
-	assert.Equal(t, "live source timed out after 50ms", served.Reason)
+		ctx := budgetCtx(t, "50ms")
+		_, err = c.Catalog(ctx)
+		require.NoError(t, err)
+		start := time.Now()
+		data, err := c.ReadFile(ctx, "alpha", "SKILL.md")
+		require.NoError(t, err)
+		assert.Equal(t, 50*time.Millisecond, time.Since(start), "the call returns at its budget")
+		assert.Equal(t, "bundled body", string(data))
+		served := Served(c)
+		assert.True(t, served.Stale)
+		assert.Equal(t, "live source timed out after 50ms", served.Reason)
+	})
 }
 
 func TestChainColdReadFileTimeoutMakesOneLiveCall(t *testing.T) {
-	hang := &hangSource{}
-	bundled := &fakeSource{catalog: release("0.9.0"), files: map[string]string{"alpha/SKILL.md": "bundled body"}}
-	c, _ := newTestChain(t, hang, bundled)
+	synctest.Test(t, func(t *testing.T) {
+		hang := &hangSource{}
+		bundled := &fakeSource{catalog: release("0.9.0"), files: map[string]string{"alpha/SKILL.md": "bundled body"}}
+		c, _ := newTestChain(t, hang, bundled)
 
-	start := time.Now()
-	data, err := c.ReadFile(budgetCtx(t, "50ms"), "alpha", "SKILL.md")
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 50*time.Millisecond+200*time.Millisecond)
-	assert.Equal(t, "bundled body", string(data))
-	assert.Equal(t, 1, hang.calls, "the catalog timed out, so the file is not asked for")
+		start := time.Now()
+		data, err := c.ReadFile(budgetCtx(t, "50ms"), "alpha", "SKILL.md")
+		require.NoError(t, err)
+		assert.Equal(t, 50*time.Millisecond, time.Since(start), "the call returns at its budget")
+		assert.Equal(t, "bundled body", string(data))
+		assert.Equal(t, 1, hang.calls, "the catalog timed out, so the file is not asked for")
+	})
 }
 
 func TestChainCallerDeadlineIsNotTheBudget(t *testing.T) {
