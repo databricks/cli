@@ -1,27 +1,80 @@
 package main
 
 import (
+	"go/ast"
+	"go/parser"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"text/template"
 
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+func serviceTemplate() *template.Template {
+	return parseTemplate("service", "templates/service.go.tmpl")
+}
+
 func TestServiceImportsNameEachPackage(t *testing.T) {
-	imports := newServiceImports(&ServiceJSON{Package: &PackageRef{Name: "compute"}})
+	s := &ServiceJSON{Name: "Settings", Package: &PackageRef{Name: "compute"}}
+	s.Subservices = []*ServiceJSON{{Name: "Widgets", ParentService: s}}
+	imports, err := newServiceImports(serviceTemplate(), s)
+	require.NoError(t, err)
 	assert.Equal(t, "clusterpolicies.Policy", imports.qualify("clusterpolicies/v2.Policy"))
 	assert.Equal(t, "clusterpolicies.ListPoliciesRequest",
 		imports.qualify("clusterpolicies/v2.ListPoliciesRequest"))
-	// The classic package and the template's imports keep their names.
+	// The classic package, the template's imports and the subservices keep their names.
 	assert.Equal(t, "computev1", imports.alias("compute/v1"))
 	assert.Equal(t, "flagsv3", imports.alias("flags/v3"))
+	assert.Equal(t, "sdktimev1", imports.alias("sdktime/v1"))
+	assert.Equal(t, "widgetsv1", imports.alias("widgets/v1"))
 	assert.Equal(t, []ModularImport{
 		{Alias: "clusterpolicies", Path: "github.com/databricks/sdk-go/clusterpolicies/v2"},
 		{Alias: "computev1", Path: "github.com/databricks/sdk-go/compute/v1"},
 		{Alias: "flagsv3", Path: "github.com/databricks/sdk-go/flags/v3"},
+		{Alias: "sdktimev1", Path: "github.com/databricks/sdk-go/sdktime/v1"},
+		{Alias: "widgetsv1", Path: "github.com/databricks/sdk-go/widgets/v1"},
 	}, imports.list())
+}
+
+// TestFieldLiteralWritesEveryField checks that fieldLiteral writes each field of
+// sdkgo.Field, so that climod.go holds all of climod's mapping of a field.
+func TestFieldLiteralWritesEveryField(t *testing.T) {
+	var f sdkgo.Field
+	want := map[string]string{}
+	v := reflect.ValueOf(&f).Elem()
+	for i := range v.NumField() {
+		name := v.Type().Field(i).Name
+		switch fv := v.Field(i); fv.Kind() {
+		case reflect.String:
+			fv.SetString(name + "Value")
+			want[name] = name + "Value"
+		case reflect.Bool:
+			fv.SetBool(true)
+			want[name] = "true"
+		default:
+			t.Fatalf("sdkgo.Field.%s is a %s, which this test can't set", name, fv.Kind())
+		}
+	}
+
+	expr, err := parser.ParseExpr("sdkgo.Field{" + fieldLiteral(&f) + "}")
+	require.NoError(t, err)
+	got := map[string]string{}
+	for _, elt := range expr.(*ast.CompositeLit).Elts {
+		kv := elt.(*ast.KeyValueExpr)
+		switch lit := kv.Value.(type) {
+		case *ast.BasicLit:
+			s, err := strconv.Unquote(lit.Value)
+			require.NoError(t, err)
+			got[kv.Key.(*ast.Ident).Name] = s
+		case *ast.Ident:
+			got[kv.Key.(*ast.Ident).Name] = lit.Name
+		}
+	}
+	assert.Equal(t, want, got)
 }
 
 func TestStringPointer(t *testing.T) {
@@ -31,12 +84,11 @@ func TestStringPointer(t *testing.T) {
 }
 
 func TestPlanModularGroups(t *testing.T) {
-	modularGroups["widgets"] = true
-	t.Cleanup(func() { delete(modularGroups, "widgets") })
 	create, list, get := createWidgetWithoutTimestamp(), listWidgets(), getWidget()
 	s := testService(create, list, get)
 
-	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, testPlanner())
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		testPlanner(), map[string]bool{"widgets": true}, serviceTemplate())
 	require.NoError(t, err)
 
 	assert.Equal(t, []ModularImport{
@@ -46,7 +98,6 @@ func TestPlanModularGroups(t *testing.T) {
 	mod := create.Modular
 	require.NotNil(t, mod)
 	assert.Equal(t, "widgets.CreateWidgetRequest", create.ModularRequest)
-	assert.Equal(t, "w", mod.Client)
 	assert.Equal(t, "widgets.NewClient", mod.New)
 	assert.Equal(t, "createReq", mod.Req)
 	assert.Equal(t, "&createReq", mod.JSONTarget)
@@ -94,7 +145,8 @@ func TestPlanModularGroups(t *testing.T) {
 func TestPlanModularGroupsSkipsOtherGroups(t *testing.T) {
 	create := createWidgetWithoutTimestamp()
 	s := testService(create)
-	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, testPlanner())
+	files, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		testPlanner(), map[string]bool{"clusters": true}, serviceTemplate())
 	require.NoError(t, err)
 	assert.Empty(t, files)
 	assert.Nil(t, create.Modular)
@@ -102,18 +154,25 @@ func TestPlanModularGroupsSkipsOtherGroups(t *testing.T) {
 	assert.Empty(t, s.ModularImports)
 }
 
-// renderWidgets plans the widgets service for the groups in modularGroups and returns
-// its rendered command file.
-func renderWidgets(t *testing.T) string {
-	s := testService(createWidgetWithoutTimestamp(), listWidgets(), getWidget())
-	_, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, testPlanner())
+// renderService plans service s with p for groups and returns its rendered command file.
+func renderService(
+	t *testing.T, s *ServiceJSON, p *modularPlanner, groups map[string]bool,
+) string {
+	tmpl := serviceTemplate()
+	_, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}}, p, groups, tmpl)
 	require.NoError(t, err)
 	var sb strings.Builder
-	tmpl := parseTemplate("service", "templates/service.go.tmpl")
 	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s))
 	src, err := formatSource([]byte(stripTrailingWhitespace(sb.String())))
 	require.NoError(t, err)
 	return string(src)
+}
+
+// renderWidgets renders the create, list and get commands of the widgets service for
+// groups.
+func renderWidgets(t *testing.T, groups map[string]bool) string {
+	s := testService(createWidgetWithoutTimestamp(), listWidgets(), getWidget())
+	return renderService(t, s, testPlanner(), groups)
 }
 
 // funcSource returns the declaration of the top-level function that starts with decl.
@@ -126,9 +185,7 @@ func funcSource(t *testing.T, src, decl string) string {
 }
 
 func TestServiceTemplateRendersModularConstructors(t *testing.T) {
-	modularGroups["widgets"] = true
-	t.Cleanup(func() { delete(modularGroups, "widgets") })
-	src := renderWidgets(t)
+	src := renderWidgets(t, map[string]bool{"widgets": true})
 
 	assert.Contains(t, src, `widgets "github.com/databricks/sdk-go/widgets/v1"`)
 	assert.Contains(t, src, "cmd.AddCommand(newCreate(ctx))\n")
@@ -184,15 +241,12 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		"\t*cobra.Command,\n\t*widgets.GetWidgetRequest,\n)\n")
 }
 
-// TestServiceTemplateKeepsTheLegacyConstructor checks that a command of a group in
-// modularGroups has the legacy constructor that it has outside of them.
+// TestServiceTemplateKeepsTheLegacyConstructor checks that a command of a modular group
+// has the legacy constructor that it has in a group that isn't modular.
 func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
-	classic := renderWidgets(t)
+	classic := renderWidgets(t, nil)
 	assert.NotContains(t, classic, "Modular")
-
-	modularGroups["widgets"] = true
-	t.Cleanup(func() { delete(modularGroups, "widgets") })
-	modular := renderWidgets(t)
+	modular := renderWidgets(t, map[string]bool{"widgets": true})
 
 	for _, name := range []string{"Create", "List"} {
 		want := funcSource(t, classic, "func new"+name+"() *cobra.Command")
@@ -202,4 +256,50 @@ func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
 	assert.Equal(t,
 		funcSource(t, classic, "func newGet() *cobra.Command"),
 		funcSource(t, modular, "func newGet() *cobra.Command"))
+}
+
+// TestServiceTemplateHidesThePaginationFlags checks that the modular constructor of a
+// list command hides its pagination flags, with the help of its legacy constructor.
+func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
+	render := func(groups map[string]bool) string {
+		pageToken := &FieldJSON{Name: "page_token", Entity: &EntityJSON{IsString: true}}
+		pageSize := &FieldJSON{Name: "page_size", Entity: &EntityJSON{IsInt: true}}
+		list := listWidgets()
+		list.AllFields = []*FieldJSON{pageToken, pageSize}
+		list.Pagination = &PaginationJSON{Token: &TokenJSON{PollField: pageToken}, Limit: pageSize}
+		p := testPlanner()
+		p.climod.Schemas["widgets/v1.ListWidgetsRequest"].Fields = map[string]*sdkgo.Field{
+			"page_token": str("PageToken"),
+			"page_size":  {Go: "PageSize", Pointer: true, Type: sdkgo.JSONTypeInteger},
+		}
+		p.climod.Methods["widgets/v1.ListWidgets"].Pagination = &climodPagination{
+			Iterator: "ListWidgetsIter",
+			Item:     "widgets/v1.Widget",
+		}
+		return renderService(t, testService(list), p, groups)
+	}
+
+	legacy := funcSource(t, render(nil), "func newList() *cobra.Command")
+	for _, line := range []string{
+		`cmd.Flags().StringVar(&listReq.PageToken, "page-token", listReq.PageToken, ` +
+			"`Pagination token.`)",
+		`cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, ` +
+			"`Number of results per API page.`)",
+	} {
+		assert.Contains(t, legacy, "\t"+line+"\n")
+	}
+
+	modular := funcSource(t, render(map[string]bool{"widgets": true}),
+		"func newListModular() *cobra.Command")
+	for _, line := range []string{
+		`cmd.Flags().IntVar(&listLimit, "limit", 0, ` + "`Maximum number of results to return.`)",
+		`flags.PtrVar(cmd.Flags(), &listReq.PageToken, "page-token", ` + "`Pagination token.`)",
+		`cmd.Flags().Lookup("page-token").Hidden = true`,
+		`flags.PtrVar(cmd.Flags(), &listReq.PageSize, "page-size", ` +
+			"`Number of results per API page.`)",
+		`cmd.Flags().Lookup("page-size").Hidden = true`,
+		"items := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)",
+	} {
+		assert.Contains(t, modular, "\t"+line+"\n")
+	}
 }
