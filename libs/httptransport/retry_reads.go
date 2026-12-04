@@ -82,7 +82,8 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		pause := retry.Interval(ctx, readRetryPauses[attempt])
 		// The next attempt likely takes as long as this one.
-		if pauseOutlastsDeadline(ctx, pause) || time.Since(start)+pause+time.Since(attemptStart) >= t.httpTimeout() {
+		next := pause + time.Since(attemptStart)
+		if outlastsDeadline(ctx, next) || time.Since(start)+next >= t.httpTimeout() {
 			return resp, nil
 		}
 		// Read the rest of the body so the connection can be reused.
@@ -109,11 +110,11 @@ func (t *readRetrier) httpTimeout() time.Duration {
 // defaultHTTPTimeout mirrors the SDK's default inactivity timeout, which it does not export.
 const defaultHTTPTimeout = 60 * time.Second
 
-// pauseOutlastsDeadline reports whether ctx would expire during the pause, in which case the
-// caller is better served by the 500 now than by a deadline error later.
-func pauseOutlastsDeadline(ctx context.Context, pause time.Duration) bool {
+// outlastsDeadline reports whether ctx would expire within d, in which case the caller is better
+// served by the 500 now than by a deadline error later.
+func outlastsDeadline(ctx context.Context, d time.Duration) bool {
 	deadline, ok := ctx.Deadline()
-	return ok && time.Until(deadline) <= pause
+	return ok && time.Until(deadline) <= d
 }
 
 // isRetriableRead reports whether r can be sent again as is: a GET or HEAD without a body, since a
