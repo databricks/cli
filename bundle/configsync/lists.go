@@ -33,7 +33,8 @@ type elementEdits struct {
 // takes the fewest edits: an element changed in the UI is changed field by field, as the plan
 // does for a list of the same length, when that takes fewer edits than removing it and adding
 // the new one and it keeps its name, and the rest are removed, or added before the config
-// element they precede. It reports false when the value is not a list, or an element moved.
+// element they precede. It reports false when the value is not a list, an element moved, or
+// the remote cannot tell which element was removed.
 func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) ([]elementChange, bool, error) {
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
@@ -121,11 +122,13 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 	// then additions in the remote's order.
 	var fields, removed, added []elementChange
 	var removedIndices, addedIndices []int
+	kept := map[int]int{}
 	for i, j := 0, 0; i < len(config) || j < len(remote); {
 		elementPath := structpath.NewIndex(listPath, i).String()
 		switch move[i][j] {
 		case movePair:
 			fields = append(fields, edits[i][j].changes...)
+			kept[j] = i
 			i, j = i+1, j+1
 		case moveRemove:
 			removed = append(removed, elementChange{path: elementPath, change: &ConfigChangeDesc{Operation: OperationRemove}})
@@ -148,6 +151,15 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 	for _, i := range removedIndices {
 		for _, j := range addedIndices {
 			if sameElement(config[i], remote[j], edits[i][j]) {
+				return nil, false, nil
+			}
+		}
+	}
+	// A removed element the remote cannot tell from a kept one, such as a trigger that differs
+	// from it only in its condition, may be the one the UI kept.
+	for _, i := range removedIndices {
+		for j, keptIndex := range kept {
+			if len(edits[i][j].changes) == 0 && !edits[i][j].dropsConfigOnlyFields && !reflect.DeepEqual(config[i], config[keptIndex]) {
 				return nil, false, nil
 			}
 		}

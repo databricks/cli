@@ -355,6 +355,25 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// The Jobs API does not return conditions, so the remote cannot tell which was removed.
+			name:        "one of two triggers that differ only in their condition removed in the UI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ANY_UPDATED"}},
+				},
+				Remote: []any{map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
 			// Moving B would remove it and add it again without its value_from.
 			name:        "app env var moved in the UI while another is added",
 			resourceKey: "resources.apps.my_app",
