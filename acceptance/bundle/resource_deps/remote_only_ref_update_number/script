@@ -12,7 +12,7 @@ title "Updating other leaves created_time the same"
 update_file.py databricks.yml "description: first" "description: second"
 $CLI bundle plan -o json > plan.json
 trace jq -c '.plan["resources.jobs.number_ref"] | {action, timeout_seconds: .changes.timeout_seconds}' plan.json
-# Known gap: the saved plan reads the stored number back as a JSON number, so the made-up
-# change is not recognized and number_ref is updated to the value it already has.
-trace $CLI bundle deploy --plan plan.json
+# Not traced: readplanarg varies the command line between the READPLAN variants, which must
+# produce the same output.
+$CLI bundle deploy $(readplanarg plan.json)
 trace print_requests.py --sort //jobs/reset | jq -c '.body.new_settings | {name, timeout_seconds}'

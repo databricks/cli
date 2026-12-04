@@ -1,10 +1,12 @@
 package direct
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/databricks/cli/bundle/config"
@@ -320,8 +322,8 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 			return action
 		}
 		resolved, err := structaccess.Get(value, path)
-		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
-		if ch.Action != deployplan.Skip && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
+		remoteUnchanged := sameValue(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
+		if ch.Action != deployplan.Skip && err == nil && !sameValue(ch.New, ch.Old) && sameValue(resolved, ch.Old) && remoteUnchanged {
 			madeUp = append(madeUp, ch)
 			continue
 		}
@@ -334,4 +336,36 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
+}
+
+// sameValue reports whether a and b hold the same value. A plan read from a file (bundle
+// deploy --plan) holds its change values as decoded JSON (float64 numbers, maps for objects),
+// while the resolved value is typed, so values that differ only in that are compared through
+// JSON. Numbers decode as json.Number: a saved number above 2^53 already lost digits in the
+// plan file, so it compares unequal and keeps its action.
+func sameValue(a, b any) bool {
+	if structdiff.IsEqual(a, b) {
+		return true
+	}
+	na, err := decodedJSON(a)
+	if err != nil {
+		return false
+	}
+	nb, err := decodedJSON(b)
+	if err != nil {
+		return false
+	}
+	return reflect.DeepEqual(na, nb)
+}
+
+func decodedJSON(v any) (any, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var out any
+	err = decoder.Decode(&out)
+	return out, err
 }

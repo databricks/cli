@@ -104,3 +104,14 @@ func TestDowngradeActionMarksMadeUpChanges(t *testing.T) {
 	assert.Equal(t, deployplan.ReasonResolvedUnchanged, entry.Changes["description"].Reason)
 	assert.Equal(t, deployplan.Update, entry.Changes["name"].Action)
 }
+
+func TestSameValue(t *testing.T) {
+	// Values as a plan file decodes them, against the typed resolved values.
+	assert.True(t, sameValue(int64(1796395850123), float64(1796395850123)))
+	assert.True(t, sameValue(&jobs.JobEmailNotifications{OnStart: []string{"a"}}, map[string]any{"on_start": []any{"a"}}))
+	assert.False(t, sameValue(int64(1), float64(2)))
+	// A number above 2^53 lost digits in the plan file: not the same, so the action stays.
+	assert.False(t, sameValue(int64(879639683118757261), float64(879639683118757261)))
+	assert.True(t, sameValue(nil, nil))
+	assert.False(t, sameValue("", nil))
+}
