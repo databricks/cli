@@ -1,4 +1,6 @@
 RecordRequests = true
 
-# Fault mode: each attempt sets a fresh upload time, so a retried upload is recorded and printed twice.
-FaultSkip = ["POST /telemetry-ext"]
+# Fault mode: skills telemetry waits at most 500ms for auth, host metadata included, and a retried
+# upload is recorded twice (each attempt has a fresh upload time). So any retried fault drops or
+# repeats an event in the output.
+FaultInjection = false
