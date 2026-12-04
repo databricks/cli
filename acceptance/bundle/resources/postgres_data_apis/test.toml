@@ -8,6 +8,9 @@ CloudEnvs.azure = false
 # Data API is created. See dmsResourceTypes in libs/testserver/bundledeployments.go, which mirrors Universe.
 EnvMatrixExclude.no_data_api_dms = ["DMS=true"]
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 Ignore = [
     "databricks.yml",
     ".databricks",

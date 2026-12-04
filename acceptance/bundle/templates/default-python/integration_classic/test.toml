@@ -15,6 +15,9 @@ EnvMatrix.UV_PYTHON = [
 
 EnvRepl.UV_PYTHON = true
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 # The patched wheel version carries a build timestamp.
 Old = '0\.0\.1\+\d+'

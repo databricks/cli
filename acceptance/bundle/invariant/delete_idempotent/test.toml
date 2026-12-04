@@ -7,3 +7,6 @@ EnvMatrix.READPLAN = ["", "1"]
 # Snapshot of pre-delete state used to re-run the delete on state that still
 # references the (now-gone) resources; may linger if the test fails mid-run.
 Ignore = [".databricks.backup"]
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

@@ -1,5 +1,10 @@
 feature_spec_setup
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record the plain run.
+if [ "$OUTPUT_MODE" = plain ]; then
+    export DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false
+fi
+
 title "Create the feature spec outside the bundle"
 trace $CLI feature-engineering create-feature-spec --json "{
   \"name\": \"$SCHEMA_FULL_NAME.boundspec\",

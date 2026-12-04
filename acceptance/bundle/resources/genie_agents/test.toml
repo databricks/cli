@@ -5,3 +5,6 @@ Cloud = true
 # deployment history warns on every deploy. See dmsResourceTypes in
 # libs/testserver/bundledeployments.go, which mirrors the service's allowlist.
 EnvMatrixExclude.no_genie_agent_dms = ["DMS=true"]
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"

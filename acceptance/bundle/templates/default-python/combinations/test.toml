@@ -14,6 +14,9 @@ EnvMatrix.DLT = ["yes", "no"]
 # INCLUDE_PYTHON
 EnvMatrix.PY = ["yes", "no"]
 
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 Old = '202\d{5}.\d{5,}'
 New = '[VERSION_TIMESTAMP]'
