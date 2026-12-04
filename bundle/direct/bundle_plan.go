@@ -285,18 +285,19 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		if state == nil {
 			continue
 		}
-		if err := checkUnchangedRefs(adapter, resourceKey, entry.DependsOn, state); err != nil {
-			failed[resourceKey] = true
-			errs = append(errs, err)
-			continue
-		}
 		holds, err := holdsSensitiveRef(adapter, state)
 		if err != nil {
 			failed[resourceKey] = true
 			errs = append(errs, fmt.Errorf("resource %s: %w", resourceKey, err))
 			continue
 		}
+		// A state without a sensitive reference is not resolved, so its references are neither sent nor checked.
 		if holds {
+			if err := checkUnchangedRefs(adapter, resourceKey, entry.DependsOn, state); err != nil {
+				failed[resourceKey] = true
+				errs = append(errs, err)
+				continue
+			}
 			states[resourceKey] = state
 			resolve[resourceKey] = true
 		}
