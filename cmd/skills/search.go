@@ -207,7 +207,7 @@ func (f searchField) score(word, wordStem string) float64 {
 
 // queryTerms returns the distinct words of the query (forms of one word, such as
 // "job" and "jobs", count once), split like skill text, without stop words. A
-// query made only of stop words keeps them. Two neighbouring words also give
+// query made only of stop words keeps them. Two neighboring words also give
 // their join, so "set up" reaches "setup" and "ai/bi" reaches "aibi".
 func queryTerms(words []string) []string {
 	var all, kept, seen, joins []string

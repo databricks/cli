@@ -239,7 +239,7 @@ func TestMatchSkillsReachesCompoundNames(t *testing.T) {
 		{Name: "avenue-guide", Description: "A guide to avenues."},
 		{Name: "unrelated", Description: "Nothing."},
 	}
-	// Neighbouring words join ("set" and "up" give "setup"), and a short word
+	// Neighboring words join ("set" and "up" give "setup"), and a short word
 	// starts a longer one ("ml" in "mlflow"), but "uv" does not match "avenues".
 	assert.Equal(t, "databricks-setup-local", skillNames(matchSkills(catalog, []string{"set", "up", "databricks"}))[0])
 	assert.Equal(t, "databricks-aibi-dashboards", skillNames(matchSkills(catalog, []string{"ai/bi"}))[0])
