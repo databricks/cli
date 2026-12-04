@@ -242,6 +242,16 @@ func TestMergeOutput_wholeFloatAsInt_int64Bounds(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestMergeOutput_wholeFloatAsInt_inSequence(t *testing.T) {
+	input := mapOf("not_resource", dyn.V([]dyn.Value{dyn.V(1.0), dyn.V(2.0)}))
+	output := mapOf("not_resource", dyn.V([]dyn.Value{dyn.V(1), dyn.V(2)}))
+
+	merged, _, err := applyPythonOutput(input, output)
+
+	require.NoError(t, err)
+	assert.Equal(t, input.Get("not_resource"), merged.Get("not_resource"))
+}
+
 func TestMergeOutput_wholeFloatAsInt_otherFieldUpdated(t *testing.T) {
 	job := func(timeout, retries dyn.Value) dyn.Value {
 		return mapOf("resources", mapOf("jobs", mapOf("job_1", mapOf2("timeout_seconds", timeout, "max_retries", retries))))
