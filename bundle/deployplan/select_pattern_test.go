@@ -176,6 +176,21 @@ func TestMatchSelectorPattern(t *testing.T) {
 			pattern:   "jobs.*.x",
 			qualified: "jobs.a",
 		},
+		// A literal "*" in a key is matched like any other character.
+		{
+			pattern:   "*",
+			qualified: "jobs.*",
+			want:      true,
+		},
+		{
+			pattern:   "my*job",
+			qualified: "jobs.my*job",
+			want:      true,
+		},
+		{
+			pattern:   "a*",
+			qualified: "jobs.*a",
+		},
 		// Without "*" it is an exact match.
 		{
 			pattern:   "jobs.a",

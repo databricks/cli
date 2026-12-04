@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -316,130 +317,76 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 }
 
 // ResolveSelectors maps each --select selector to its plan keys ("resources.type.name")
-// against configKeys (resources in the config) and stateKeys (resources in the
-// deployment state), both of that same form. A selector is a qualified "type.name", an
+// against resourceKeys of that same form. A selector is a qualified "type.name", an
 // unqualified "name", or a pattern containing "*" (see matchSelectorPattern); it errors
-// on no match or, when an unqualified name, more than one. Each plan key is returned
-// once, in the order of the first selector that matches it.
-//
-// A selector that names a resource in the config exactly is that resource, not a
-// pattern, so "*" selects a resource keyed "*". While a key in the config contains "*",
-// patterns are refused: "*" would then be literal in some selectors ("jobs.*" naming a
-// job keyed "*") and a wildcard in others ("jobs.f*"), and a reader could not tell which
-// from the selector alone. Keys only in the state (resources removed from the config)
-// never make "*" literal and are matched like any other key, so a selector keeps its
-// meaning when the next deploy deletes them.
-//
-// A key in both configKeys and stateKeys counts once, so an unqualified selector is
-// never falsely ambiguous against itself.
-func ResolveSelectors(configKeys, stateKeys iter.Seq[string], selectors []string) ([]string, error) {
-	index := selectorIndex{byName: map[string][]string{}, inConfig: map[string]bool{}}
-	for key := range configKeys {
-		index.add(key, true)
-	}
-	for key := range stateKeys {
-		index.add(key, false)
+// on no match or, when an unqualified name, more than one. A selector containing "*" is
+// always a pattern, whatever keys exist: "*" matches a literal "*" in a key like any
+// other character, so "jobs.*" selects every job, one keyed "*" included. Each plan key
+// is returned once, in the order of the first selector that selects it.
+// Duplicate resourceKeys (a resource present in both config and state) collapse, so an
+// unqualified selector is never falsely ambiguous against itself.
+func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]string, error) {
+	// Index top-level resource keys by name and as qualified "type.name". Keys look like
+	// "resources.<type>.<name>" (names have no dots, see Action.IsChildResource), so
+	// sub-nodes (4 parts: grants/permissions) are skipped as not --select-addressable.
+	byName := map[string][]string{}
+	known := map[string]struct{}{}
+	for key := range resourceKeys {
+		parts := strings.Split(key, ".")
+		if len(parts) != 3 || parts[0] != "resources" {
+			continue
+		}
+		typeName, name := parts[1], parts[2]
+		// Internal resource types (e.g. internal_immutable_snapshots) are not user-
+		// addressable; skip them so they neither resolve a selector nor make an
+		// unqualified one ambiguous (nor leak an internal type into the error).
+		if strings.HasPrefix(typeName, "internal_") {
+			continue
+		}
+		qualified := typeName + "." + name
+		if _, alreadySeen := known[qualified]; !alreadySeen {
+			known[qualified] = struct{}{}
+			byName[name] = append(byName[name], qualified)
+		}
 	}
 
 	resolved := make([]string, 0, len(selectors))
 	seen := map[string]bool{}
 	for _, s := range selectors {
-		keys, err := index.resolve(s)
-		if err != nil {
-			return nil, err
+		var matches []string
+		if strings.Contains(s, "*") {
+			for qualified := range known {
+				if matchSelectorPattern(s, qualified) {
+					matches = append(matches, qualified)
+				}
+			}
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("no resources match %s", s)
+			}
+			slices.Sort(matches)
+		} else if strings.Contains(s, ".") {
+			if _, ok := known[s]; !ok {
+				return nil, fmt.Errorf("no such resource: %s", s)
+			}
+			matches = []string{s}
+		} else {
+			matches = byName[s]
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("no such resource: %s", s)
+			}
+			if len(matches) > 1 {
+				slices.Sort(matches)
+				return nil, fmt.Errorf("ambiguous resource: %s (can resolve to %s); use a qualified name to disambiguate", s, strings.Join(matches, ", "))
+			}
 		}
-		for _, key := range keys {
-			if !seen[key] {
-				seen[key] = true
-				resolved = append(resolved, key)
+		for _, qualified := range matches {
+			if !seen[qualified] {
+				seen[qualified] = true
+				resolved = append(resolved, "resources."+qualified)
 			}
 		}
 	}
 	return resolved, nil
-}
-
-// selectorIndex holds the --select-addressable resources for ResolveSelectors.
-type selectorIndex struct {
-	// byName maps a resource name to its qualified "type.name" keys.
-	byName map[string][]string
-	// inConfig maps each qualified key to whether the resource is in the config.
-	inConfig map[string]bool
-	// starKeys are the qualified keys in the config whose name contains "*".
-	starKeys []string
-}
-
-func (x *selectorIndex) add(key string, fromConfig bool) {
-	// Index top-level resource keys by name and as qualified "type.name". Keys look like
-	// "resources.<type>.<name>" (names have no dots, see Action.IsChildResource), so
-	// sub-nodes (4 parts: grants/permissions) are skipped as not --select-addressable.
-	parts := strings.Split(key, ".")
-	if len(parts) != 3 || parts[0] != "resources" {
-		return
-	}
-	typeName, name := parts[1], parts[2]
-	// Internal resource types (e.g. internal_immutable_snapshots) are not user-
-	// addressable; skip them so they neither resolve a selector nor make an
-	// unqualified one ambiguous (nor leak an internal type into the error).
-	if strings.HasPrefix(typeName, "internal_") {
-		return
-	}
-	qualified := typeName + "." + name
-	wasInConfig, alreadySeen := x.inConfig[qualified]
-	if !alreadySeen {
-		x.byName[name] = append(x.byName[name], qualified)
-	}
-	if fromConfig && !wasInConfig && strings.Contains(name, "*") {
-		x.starKeys = append(x.starKeys, qualified)
-	}
-	x.inConfig[qualified] = wasInConfig || fromConfig
-}
-
-// namesConfigResource reports whether selector s is the qualified or unqualified name
-// of a resource in the config.
-func (x *selectorIndex) namesConfigResource(s string) bool {
-	if strings.Contains(s, ".") {
-		return x.inConfig[s]
-	}
-	return slices.ContainsFunc(x.byName[s], func(qualified string) bool { return x.inConfig[qualified] })
-}
-
-// resolve returns the plan keys that selector s selects.
-func (x *selectorIndex) resolve(s string) ([]string, error) {
-	if strings.Contains(s, "*") && !x.namesConfigResource(s) {
-		if len(x.starKeys) > 0 {
-			slices.Sort(x.starKeys)
-			return nil, fmt.Errorf("cannot use pattern %s: resource key %s contains \"*\"; rename it to use patterns (renaming a resource key recreates the resource)", s, x.starKeys[0])
-		}
-		var matches []string
-		for qualified := range x.inConfig {
-			if matchSelectorPattern(s, qualified) {
-				matches = append(matches, "resources."+qualified)
-			}
-		}
-		if len(matches) == 0 {
-			return nil, fmt.Errorf("no resources match %s", s)
-		}
-		slices.Sort(matches)
-		return matches, nil
-	}
-	var qualified string
-	if strings.Contains(s, ".") {
-		if _, ok := x.inConfig[s]; !ok {
-			return nil, fmt.Errorf("no such resource: %s", s)
-		}
-		qualified = s
-	} else {
-		switch matches := x.byName[s]; len(matches) {
-		case 0:
-			return nil, fmt.Errorf("no such resource: %s", s)
-		case 1:
-			qualified = matches[0]
-		default:
-			slices.Sort(matches)
-			return nil, fmt.Errorf("ambiguous resource: %s (can resolve to %s); use a qualified name to disambiguate", s, strings.Join(matches, ", "))
-		}
-	}
-	return []string{"resources." + qualified}, nil
 }
 
 // matchSelectorPattern reports whether a --select pattern matches a qualified
@@ -479,17 +426,6 @@ func matchStar(pattern, s string) bool {
 	return true
 }
 
-// keysByDelete returns the plan keys whose action is Delete (isDelete) or not (!isDelete).
-func (p *Plan) keysByDelete(isDelete bool) iter.Seq[string] {
-	return func(yield func(string) bool) {
-		for key, entry := range p.Plan {
-			if (entry.Action == Delete) == isDelete && !yield(key) {
-				return
-			}
-		}
-	}
-}
-
 // FilterToSelected reduces the plan to the resources named in selected (resolved via
 // ResolveSelectors) plus the others that must change with them. The closure follows
 // edges by action, like the apply graph (makeGraph): a deployed resource pulls in its
@@ -499,8 +435,7 @@ func (p *Plan) keysByDelete(isDelete bool) iter.Seq[string] {
 func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	before := len(p.Plan)
 
-	// The planner plans Delete only for a resource in the state that is not in the config.
-	resolved, err := ResolveSelectors(p.keysByDelete(false), p.keysByDelete(true), selected)
+	resolved, err := ResolveSelectors(maps.Keys(p.Plan), selected)
 	if err != nil {
 		return err
 	}
