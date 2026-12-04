@@ -15,4 +15,4 @@ trace jq -c '.plan["resources.jobs.number_ref"] | {action, timeout_seconds: .cha
 # Known gap: the saved plan reads the stored number back as a JSON number, so the made-up
 # change is not recognized and number_ref is updated to the value it already has.
 trace $CLI bundle deploy --plan plan.json
-trace print_requests.py --sort //jobs/reset | jq -c '.body.new_settings.name'
+trace print_requests.py --sort //jobs/reset | jq -c '.body.new_settings | {name, timeout_seconds}'
