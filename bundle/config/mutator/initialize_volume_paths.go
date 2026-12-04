@@ -69,7 +69,7 @@ func (m *initializeVolumePaths) Apply(_ context.Context, b *bundle.Bundle) diag.
 // Values that are not such a reference, or cannot be resolved, are returned unchanged (still
 // containing "${"), so the caller embeds the reference verbatim to be resolved later.
 func resolveResourceReference(root structvar.View, s string) string {
-	p, ok := structvar.PureReferenceToPath(s)
+	p, ok := structpath.PureReferenceToPath(s)
 	if !ok || p.KeyAt(0) != "resources" {
 		return s
 	}
