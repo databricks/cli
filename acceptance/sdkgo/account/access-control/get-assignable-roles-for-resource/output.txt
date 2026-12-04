@@ -1,0 +1,23 @@
+
+>>> [CLI] account access-control get-assignable-roles-for-resource accounts/abc-123/servicePrincipals/1234
+{
+  "roles": [
+    {
+      "name": "roles/servicePrincipal.manager"
+    },
+    {
+      "name": "roles/servicePrincipal.user"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/accounts/abc-123/access-control/assignable-roles",
+  "q": {
+    "resource": "accounts/abc-123/servicePrincipals/1234"
+  }
+}

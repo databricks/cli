@@ -1,0 +1,10 @@
+
+>>> [CLI] account groups-v2 delete 1234
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups/1234"
+}

@@ -1,0 +1,28 @@
+
+>>> [CLI] account custom-app-integration create --name app --confidential --json {"redirect_urls": ["https://example.test/callback"], "scopes": ["all-apis"], "token_access_policy": {"access_token_ttl_in_minutes": "60"}}
+{
+  "client_id": "client-1",
+  "client_secret": "secret-1",
+  "integration_id": "integration-1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "body": {
+    "confidential": true,
+    "name": "app",
+    "redirect_urls": [
+      "https://example.test/callback"
+    ],
+    "scopes": [
+      "all-apis"
+    ],
+    "token_access_policy": {
+      "access_token_ttl_in_minutes": 60
+    }
+  }
+}

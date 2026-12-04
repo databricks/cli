@@ -1,0 +1,7 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/ip-access-lists"
+Response.Body = '''
+{
+  "ip_access_list": {"list_id": "list-1", "label": "office", "list_type": "ALLOW", "ip_addresses": ["192.0.2.0/24"], "address_count": 256, "enabled": true, "created_at": 1600000000000, "created_by": 1234}
+}
+'''

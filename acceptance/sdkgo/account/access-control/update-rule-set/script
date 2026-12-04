@@ -1,0 +1,4 @@
+trace $CLI account access-control update-rule-set --json '{"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "rule_set": {"name": "accounts/abc-123/servicePrincipals/1234/ruleSets/default", "etag": "RENUAAABs+M/2w==", "grant_rules": [{"role": "roles/servicePrincipal.manager", "principals": ["users/someone@example.com"]}]}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

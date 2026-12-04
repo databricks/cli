@@ -1,0 +1,5 @@
+trace $CLI account ip-access-lists create office ALLOW
+trace $CLI account ip-access-lists create --json '{"label": "office", "list_type": "BLOCK", "ip_addresses": ["192.0.2.0/24", "198.51.100.7"]}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

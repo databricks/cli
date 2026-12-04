@@ -1,0 +1,16 @@
+
+>>> [CLI] account metastore-assignments update 1234 metastore-1 --json {"metastore_assignment": {"default_catalog_name": "main"}}
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/metastores/metastore-1",
+  "body": {
+    "metastore_assignment": {
+      "default_catalog_name": "main"
+    }
+  }
+}
