@@ -1,1 +1,1 @@
-* After a yes to installing Databricks AI tools at `databricks auth login`, show one progress line while the install runs and then one line per coding agent on what it got, instead of the installer's full output.
+* After a yes to installing Databricks AI tools at `databricks auth login`, show one progress line while the install runs and then one line per coding agent on what it got, instead of the installer's full output. ([#8447](https://github.com/databricks/cli/pull/8447))
