@@ -1,0 +1,10 @@
+bundle:
+  name: fable-scratch
+
+include:
+  - resources/*.yml
+
+resources:
+  jobs:
+    myspace:
+      name: a job

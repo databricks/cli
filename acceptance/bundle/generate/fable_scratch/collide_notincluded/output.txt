@@ -1,0 +1,5 @@
+
+>>> errcode [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key myspace --bind
+script: line 58: errcode: command not found
+
+Exit code: 127

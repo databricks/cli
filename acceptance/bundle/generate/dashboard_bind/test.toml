@@ -1,5 +1,3 @@
-Badness = "--bind prints 'Successfully bound' twice, and when the bind fails it prints a second, meaningless 'Error: AlreadyPrinted' after the real error. 'generate job --bind' prints each once."
-
 Env.MSYS_NO_PATHCONV = "1"
 
 [[Repls]]

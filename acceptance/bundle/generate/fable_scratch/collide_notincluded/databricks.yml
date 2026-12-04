@@ -1,0 +1,10 @@
+bundle:
+  name: fable-scratch
+
+resources:
+  volumes:
+    myspace:
+      catalog_name: main
+      schema_name: default
+      name: vol
+  

@@ -7,7 +7,6 @@
 Writing dashboard to src/my_dashboard.lvdash.json
 Writing configuration to resources/my_dashboard.dashboard.yml
 Successfully bound dashboard with an id '[DASHBOARD_ID]'
-Successfully bound dashboard with an id '[DASHBOARD_ID]'
 
 === Bind again: the bundle already manages it
 
@@ -17,8 +16,6 @@ Writing configuration to resources/my_dashboard.dashboard.yml
 Error: Resource already managed
 
 The bundle is already managing resource for resources.dashboards.my_dashboard and it is bound to the requested ID [DASHBOARD_ID].
-
-Error: AlreadyPrinted
 
 
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

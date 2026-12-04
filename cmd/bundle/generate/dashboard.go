@@ -353,12 +353,11 @@ func (d *dashboard) generateForExisting(ctx context.Context, b *bundle.Bundle, d
 	}
 
 	if d.bind {
+		// BindResource prints its own success message and returns ErrAlreadyPrinted for errors it already printed.
 		err = deployment.BindResource(d.cmd, key, dashboardID, true, false, true)
-		if err != nil {
+		if err != nil && !errors.Is(err, root.ErrAlreadyPrinted) {
 			logdiag.LogError(ctx, err)
-			return
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Successfully bound dashboard with an id '%s'", dashboardID))
 	}
 }
 

@@ -1,0 +1,6 @@
+create_space() { # title
+  $CLI genie create-space --json "{\"title\": \"$1\", \"description\": \"d\", \"warehouse_id\": \"wh\", \"serialized_space\": \"{\\\"tables\\\":[],\\\"questions\\\":[]}\"}" | jq -r .space_id
+}
+id=$(create_space 'test genie space')
+trace errcode $CLI bundle generate genie-space --existing-id $id --key myspace --bind
+

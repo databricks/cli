@@ -1,0 +1,41 @@
+
+>>> [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key myspace --bind
+Writing genie space to src/myspace.geniespace.json
+Writing configuration to resources/myspace.genie_space.yml
+Successfully bound genie_space with an id '[GENIE_SPACE_ID]'
+
+>>> cat resources/myspace.genie_space.yml
+resources:
+  genie_spaces:
+    myspace:
+      title: "test genie space"
+      warehouse_id: wh
+      file_path: ../src/myspace.geniespace.json
+      description: d
+      parent_path: /Workspace/Users/[USERNAME]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle summary -o json
+{
+  "genie_spaces": {
+    "myspace": {
+      "description": "d",
+      "file_path": "src/myspace.geniespace.json",
+      "id": "[GENIE_SPACE_ID]",
+      "parent_path": "/Workspace/Users/[USERNAME]",
+      "serialized_space": "{\n  \"questions\": [],\n  \"tables\": []\n}\n",
+      "title": "test genie space",
+      "url": "[DATABRICKS_URL]/genie/rooms/[GENIE_SPACE_ID]?w=[WORKSPACE_ID]",
+      "warehouse_id": "wh"
+    }
+  }
+}
+
+=== second run with --force --bind
+
+>>> errcode [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key myspace --bind --force
+script: line 58: errcode: command not found
+
+Exit code: 127

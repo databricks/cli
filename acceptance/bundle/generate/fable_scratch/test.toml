@@ -1,0 +1,7 @@
+Env.MSYS_NO_PATHCONV = "1"
+EnvMatrix.DMS = [""]
+Ignore = [".databricks", "resources", "src", "databricks.yml"]
+
+[[Repls]]
+Old = "[0-9a-f]{32}"
+New = "[GENIE_SPACE_ID]"
