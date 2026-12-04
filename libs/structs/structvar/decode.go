@@ -96,10 +96,14 @@ func DecodeYAMLNode(file string, node *yaml.Node, dst any, mapLocations Location
 // dropped slice element or map entry is removed, like [DecodeYAML] does. src must not be
 // a view into sv.Value at or below path: the destination is cleared before src is read.
 func (sv *StructVar) Assign(path *structpath.PathNode, src View) (diag.Diagnostics, error) {
+	cs, path, err := canonical(path)
+	if err != nil {
+		return nil, err
+	}
 	var d decoder
 	var n *dnode
 	dropped := false
-	err := update(reflect.ValueOf(sv.Value), components(path), func(dst reflect.Value) (bool, error) {
+	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
 		var ok bool
 		var err error
 		n, ok, err = d.decode(dst, viewSource{src.Written()}, path)
