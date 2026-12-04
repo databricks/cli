@@ -1,6 +1,8 @@
 package cmdio_test
 
 import (
+	"bytes"
+	"io"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
@@ -35,7 +37,8 @@ func TestLogStringNotAffectedByQuiet(t *testing.T) {
 }
 
 func TestLogRawStringWritesAsIs(t *testing.T) {
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{StderrTTY: true}))
 
 	cmdio.LogRawString(ctx, "progress 1/2\rprogress 2/2\x1b[K")
 
