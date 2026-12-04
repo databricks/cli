@@ -1,8 +1,8 @@
 
 >>> [CLI] instance-pools create flags r5d.large --min-idle-instances 1 --max-capacity 4 --idle-instance-autotermination-minutes 30 --enable-elastic-disk
-[
-  "instance_pool_id"
-]
+{
+  "instance_pool_id": "[UUID]"
+}
 
 === Recorded requests
 

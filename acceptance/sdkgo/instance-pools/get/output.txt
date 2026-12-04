@@ -3,7 +3,8 @@
 {
   "instance_pool_id": "[UUID]",
   "instance_pool_name": "setup",
-  "node_type_id": "r5d.large"
+  "node_type_id": "r5d.large",
+  "state": "ACTIVE"
 }
 
 === Recorded requests

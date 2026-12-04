@@ -1,22 +1,19 @@
 
 >>> [CLI] warehouses start [UUID]
 {
+  "cluster_size": "2X-Small",
+  "creator_name": "[USERNAME]",
+  "id": "[UUID]",
+  "max_num_clusters": 1,
+  "min_num_clusters": 1,
   "name": "setup",
-  "state": "RUNNING"
+  "state": "RUNNING",
+  "warehouse_type": "CLASSIC"
 }
 
 === Recorded requests
 
->>> print_requests.py --get //sql/warehouses
-{
-  "method": "POST",
-  "path": "/api/2.0/sql/warehouses",
-  "body": {
-    "cluster_size": "2X-Small",
-    "max_num_clusters": 1,
-    "name": "setup"
-  }
-}
+>>> print_requests.py --get //sql/warehouses/
 {
   "method": "POST",
   "path": "/api/2.0/sql/warehouses/[UUID]/stop",

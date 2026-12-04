@@ -3,7 +3,9 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
@@ -59,6 +61,25 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 	}
 }
 
+func (s *FakeWorkspace) SqlWarehousesGet(req Request, warehouseId string) Response {
+	defer s.LockUnlock()()
+
+	warehouse, ok := s.SqlWarehouses[warehouseId]
+	if !ok {
+		return Response{StatusCode: 404}
+	}
+
+	// A started warehouse reports STARTING once, as the API does while it starts, so a
+	// command that waits for RUNNING polls again.
+	if warehouse.State == sql.StateStarting {
+		running := warehouse
+		running.State = sql.StateRunning
+		s.SqlWarehouses[warehouseId] = running
+	}
+
+	return Response{Body: warehouse}
+}
+
 func (s *FakeWorkspace) SqlWarehousesStart(req Request, warehouseId string) Response {
 	defer s.LockUnlock()()
 
@@ -67,7 +88,7 @@ func (s *FakeWorkspace) SqlWarehousesStart(req Request, warehouseId string) Resp
 		return Response{StatusCode: 404}
 	}
 
-	warehouse.State = sql.StateRunning
+	warehouse.State = sql.StateStarting
 	s.SqlWarehouses[warehouseId] = warehouse
 
 	return Response{}
@@ -88,12 +109,20 @@ func (s *FakeWorkspace) SqlWarehousesStop(req Request, warehouseId string) Respo
 }
 
 func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
-	var warehouses []sql.EndpointInfo
-	for _, warehouse := range s.SqlWarehouses {
-		warehouses = append(warehouses, sql.EndpointInfo{
-			Id:   warehouse.Id,
-			Name: warehouse.Name,
-		})
+	defer s.LockUnlock()()
+
+	// The API lists each warehouse with the fields that get returns, so each one goes
+	// through its JSON, in the order of its ID.
+	warehouses := make([]sql.EndpointInfo, 0, len(s.SqlWarehouses))
+	for _, id := range slices.Sorted(maps.Keys(s.SqlWarehouses)) {
+		var info sql.EndpointInfo
+		if err := convertJSON(s.SqlWarehouses[id], &info); err != nil {
+			return Response{
+				Body:       fmt.Sprintf("internal error: %s", err),
+				StatusCode: http.StatusInternalServerError,
+			}
+		}
+		warehouses = append(warehouses, info)
 	}
 	return Response{
 		StatusCode: 200,
@@ -116,4 +145,14 @@ func (s *FakeWorkspace) SqlDataSourcesList(req Request) Response {
 		StatusCode: 200,
 		Body:       dataSources,
 	}
+}
+
+// convertJSON sets dst to src's JSON, for two SDK types that share their JSON fields,
+// such as a resource's get and list types.
+func convertJSON(src, dst any) error {
+	b, err := json.Marshal(src)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, dst)
 }
