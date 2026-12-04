@@ -22,8 +22,6 @@ import (
 // newSDKClient returns an SDK client for a server whose handler fails the first failures requests
 // with 500, each after delay, and records how many requests it received.
 func newSDKClient(t *testing.T, failures int, delay time.Duration, httpTimeoutSeconds int) (*client.DatabricksClient, *atomic.Int32) {
-	// A profile or other auth settings in the environment would add requests the tests count.
-	testutil.CleanupEnvironment(t)
 	var received atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := received.Add(1)
@@ -36,6 +34,9 @@ func newSDKClient(t *testing.T, failures int, delay time.Duration, httpTimeoutSe
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	t.Cleanup(srv.Close)
+	// A profile or other auth settings in the environment would add requests the tests count.
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
 	cfg := &config.Config{
 		Host:               srv.URL,
 		Token:              "token",
