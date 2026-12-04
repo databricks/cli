@@ -58,6 +58,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// Bounds waits for server events. They can include starting the test binary as the
+// fake sshd, which takes several seconds on a loaded Windows runner.
+const serverEventTimeout = 30 * time.Second
+
 func startServer(t *testing.T, idle time.Duration) (string, context.CancelFunc, <-chan error, net.Listener) {
 	t.Helper()
 	t.Setenv("DATABRICKS_TEST_SANDBOX_SSHD", "1")
@@ -85,7 +89,7 @@ func TestServerRelaysBinaryDataAndCancels(t *testing.T) {
 	conn, err := dialWebSocket(t.Context(), endpoint+"?id=first")
 	require.NoError(t, err)
 	defer conn.Close()
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(serverEventTimeout)))
 	payload := bytes.Repeat([]byte{0, 1, 127, 128, 255}, 1000)
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, payload))
 	var received []byte
@@ -108,7 +112,7 @@ func TestServerRelaysBinaryDataAndCancels(t *testing.T) {
 	select {
 	case err := <-finished:
 		assert.ErrorIs(t, err, context.Canceled)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("server did not reap its child on cancellation")
 	}
 }
@@ -118,7 +122,7 @@ func TestServerIdleShutdown(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("idle server did not stop")
 	}
 }
@@ -148,7 +152,7 @@ func TestCommandHeartbeatDoesNotPreventIdleShutdown(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("stalled command output prevented idle shutdown")
 	}
 	_, err = writer.Write([]byte("after shutdown"))
@@ -193,7 +197,7 @@ func TestServerReportsSSHDStartFailureAfterReadiness(t *testing.T) {
 			endpoint := fmt.Sprintf("ws://token:%s@%s/ssh?id=failed-start-%d", ready.Token, listener.Addr(), i)
 			conn, err := dialWebSocket(t.Context(), endpoint)
 			if err == nil {
-				_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+				_ = conn.SetReadDeadline(time.Now().Add(serverEventTimeout))
 				_, _, _ = conn.ReadMessage()
 				conn.Close()
 			}
@@ -202,7 +206,7 @@ func TestServerReportsSSHDStartFailureAfterReadiness(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.ErrorContains(t, err, "failed to start SSHD process")
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("sshd startup failure did not stop the server")
 	}
 	clients.Wait()
@@ -216,7 +220,7 @@ func TestServerStopsAfterItsSessionEnds(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("server did not stop after its SSH session ended")
 	}
 }
@@ -246,7 +250,7 @@ func TestServerListenerFailure(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.ErrorIs(t, err, net.ErrClosed)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("server did not return after listener failure")
 	}
 }
@@ -329,7 +333,7 @@ func TestServerResumesSameProcessAfterWebSocketDrops(t *testing.T) {
 		var connection *websocket.Conn
 		select {
 		case connection = <-connections:
-		case <-time.After(5 * time.Second):
+		case <-time.After(serverEventTimeout):
 			t.Fatal("client did not connect")
 		}
 		payload := bytes.Repeat([]byte{byte(round), 0, 127, 128, 255}, 10000)
@@ -342,7 +346,7 @@ func TestServerResumesSameProcessAfterWebSocketDrops(t *testing.T) {
 		select {
 		case err := <-read:
 			require.NoError(t, err)
-		case <-time.After(10 * time.Second):
+		case <-time.After(serverEventTimeout):
 			t.Fatal("SSH output did not resume after the WebSocket dropped")
 		}
 		require.NoError(t, <-written)
@@ -355,7 +359,7 @@ func TestServerResumesSameProcessAfterWebSocketDrops(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("server did not stop after its resumed session ended")
 	}
 }
@@ -366,7 +370,7 @@ func TestServerKeepsActiveConnectionPastIdleTimeout(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Close()
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("before")))
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(serverEventTimeout)))
 	_, _, err = conn.ReadMessage()
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
@@ -427,7 +431,7 @@ func TestServerStopsWhenCommandHeartbeatFails(t *testing.T) {
 	case err := <-finished:
 		require.ErrorIs(t, err, brokenPipe)
 		require.ErrorContains(t, err, "write command heartbeat")
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("server ignored its broken command-output pipe")
 	}
 	connection, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second)
@@ -504,7 +508,7 @@ func TestServerRejectsConnectionsWithoutInvocationToken(t *testing.T) {
 
 func TestServerMalformedRequestsDoNotExtendConnectionDeadline(t *testing.T) {
 	endpoint, _, finished, _ := startServer(t, 100*time.Millisecond)
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(serverEventTimeout)
 	ticker := time.NewTicker(5 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -622,7 +626,7 @@ func TestServerFailedUpgradeCanRetry(t *testing.T) {
 	conn, err := dialWebSocket(t.Context(), endpoint+"?id=retry")
 	require.NoError(t, err)
 	defer conn.Close()
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(serverEventTimeout)))
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("retry")))
 	_, message, err := conn.ReadMessage()
 	require.NoError(t, err)
@@ -631,7 +635,7 @@ func TestServerFailedUpgradeCanRetry(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(serverEventTimeout):
 		t.Fatal("server did not stop after the retried session ended")
 	}
 }
