@@ -77,7 +77,9 @@ func redactChanges(adapter *dresources.Adapter, changes deployplan.Changes) erro
 }
 
 // redactPlanEntry redacts sensitive fields from remote_state and changes of a plan
-// entry. new_state is already redacted before serialization in makePlan.
+// entry, and from the new_state of a skipped entry. makePlan redacts new_state before
+// serialization, but resolving a reference re-serializes it from the unredacted copy;
+// only a skipped entry's new_state is redacted again, since apply deploys the others.
 func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) error {
 	if len(adapter.GetSensitiveFields()) == 0 {
 		return nil
@@ -89,8 +91,8 @@ func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) e
 		}
 	}
 
-	// A skipped entry's new_state is never deployed (it is kept only for references, see
-	// resolveSkippedReferences), but resolving a reference re-serialized it from the unredacted copy.
+	// A skipped entry's new_state is never deployed: it is kept only for references (see
+	// resolveSkippedReferences).
 	if entry.Action == deployplan.Skip && entry.NewState != nil && len(entry.NewState.Value) > 0 {
 		sv, err := entry.NewState.ToStructVar(adapter.StateType())
 		if err != nil {
