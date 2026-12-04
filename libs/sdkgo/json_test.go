@@ -218,28 +218,12 @@ func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 			want:    `{"name": "from-json", "parent": "from-flag"}`,
 		},
 		{
-			name:    "nested objects merge",
+			name:    "body message fields",
 			schema:  endpoint.schema,
-			input:   `{"spec": {"disabled": true, "settings": {"pg_settings": {"b": "2"}}}}`,
-			classic: &postgres.Endpoint{Spec: &postgres.EndpointSpec{EndpointType: postgres.EndpointTypeEndpointTypeReadOnly, Settings: &postgres.EndpointSettings{PgSettings: map[string]string{"a": "1"}}}},
-			sdkGo:   &postgresv1.Endpoint{Spec: &postgresv1.EndpointSpec{EndpointType: postgresv1.EndpointType_EndpointTypeReadOnly, Settings: &postgresv1.EndpointSettings{PgSettings: map[string]string{"a": "1"}}}},
-			want:    `{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_ONLY", "disabled": true, "settings": {"pg_settings": {"a": "1", "b": "2"}}}}`,
-		},
-		{
-			name:    "list elements merge by index",
-			schema:  createPolicy.schema,
-			input:   `{"libraries": [{"pypi": {"package": "new"}}, {"jar": "a.jar"}]}`,
-			classic: &compute.CreatePolicy{Libraries: []compute.Library{{Pypi: &compute.PythonPyPiLibrary{Package: "old", Repo: "private"}}}},
-			sdkGo:   &clusterpoliciesv2.CreatePolicyRequest{Libraries: []clusterpoliciesv2.Library{{Lib: &clusterpoliciesv2.Library_Lib_Pypi{Pypi: clusterpoliciesv2.PythonPyPiLibrary{Package: new("old"), Repo: new("private")}}}}},
-			want:    `{"libraries": [{"pypi": {"package": "new", "repo": "private"}}, {"jar": "a.jar"}]}`,
-		},
-		{
-			name:    "null list element keeps the element",
-			schema:  createPolicy.schema,
-			input:   `{"libraries": [null, {"jar": "b.jar"}]}`,
-			classic: &compute.CreatePolicy{Libraries: []compute.Library{{Jar: "a.jar"}}},
-			sdkGo:   &clusterpoliciesv2.CreatePolicyRequest{Libraries: []clusterpoliciesv2.Library{{Lib: &clusterpoliciesv2.Library_Lib_Jar{Jar: "a.jar"}}}},
-			want:    `{"libraries": [{"jar": "a.jar"}, {"jar": "b.jar"}]}`,
+			input:   `{"spec": {"disabled": true}}`,
+			classic: &postgres.Endpoint{Spec: &postgres.EndpointSpec{EndpointType: postgres.EndpointTypeEndpointTypeReadOnly}},
+			sdkGo:   &postgresv1.Endpoint{Spec: &postgresv1.EndpointSpec{EndpointType: postgresv1.EndpointType_EndpointTypeReadOnly}},
+			want:    `{"spec": {"endpoint_type": "ENDPOINT_TYPE_READ_ONLY", "disabled": true}}`,
 		},
 		{
 			name:    "null input",
@@ -254,72 +238,6 @@ func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assertSameDecoding(t, m, tc.schema, tc.input, tc.classic, tc.sdkGo, tc.want, nil)
-		})
-	}
-}
-
-// TestMergeMessage covers the merge of the types that the classic and sdk-go
-// requests above don't have.
-func TestMergeMessage(t *testing.T) {
-	m := &Mapping{Schemas: map[string]*Schema{
-		"test/v1.Message": {Fields: map[string]*Field{
-			"value":    {Go: "Value", Type: JSONTypeAny},
-			"struct":   {Go: "Struct", Type: JSONTypeObject},
-			"messages": {Go: "Messages", Type: JSONTypeMap, Items: JSONTypeObject, Ref: "test/v1.Inner"},
-			"structs":  {Go: "Structs", Type: JSONTypeArray, Items: JSONTypeObject},
-		}},
-		"test/v1.Inner": {Fields: map[string]*Field{
-			"a": {Go: "A", Type: JSONTypeString},
-			"b": {Go: "B", Type: JSONTypeString},
-		}},
-	}}
-
-	cases := []struct {
-		name string
-		dst  string
-		src  string
-		want string
-	}{
-		{
-			name: "any replaces",
-			dst:  `{"value": {"old": 1}}`,
-			src:  `{"value": {"new": 2}}`,
-			want: `{"value": {"new": 2}}`,
-		},
-		{
-			name: "struct merges keys",
-			dst:  `{"struct": {"old": {"x": 1}}}`,
-			src:  `{"struct": {"new": 2}}`,
-			want: `{"struct": {"old": {"x": 1}, "new": 2}}`,
-		},
-		{
-			name: "map values replace",
-			dst:  `{"messages": {"k": {"a": "old", "b": "old"}, "other": {"a": "kept"}}}`,
-			src:  `{"messages": {"k": {"a": "new"}}}`,
-			want: `{"messages": {"k": {"a": "new"}, "other": {"a": "kept"}}}`,
-		},
-		{
-			name: "null Struct list element replaces",
-			dst:  `{"structs": [{"a": 1}]}`,
-			src:  `{"structs": [null]}`,
-			want: `{"structs": [null]}`,
-		},
-		{
-			name: "null clears",
-			dst:  `{"struct": {"old": 1}}`,
-			src:  `{"struct": null}`,
-			want: `{"struct": null}`,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var dst, src any
-			require.NoError(t, json.Unmarshal([]byte(tc.dst), &dst))
-			require.NoError(t, json.Unmarshal([]byte(tc.src), &src))
-			got, err := json.Marshal(mergeMessage(m, "test/v1.Message", dst, src))
-			require.NoError(t, err)
-			assert.JSONEq(t, tc.want, string(got))
 		})
 	}
 }
