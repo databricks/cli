@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -194,4 +195,56 @@ func TestLogPreemptionTransitions(t *testing.T) {
 	assert.Contains(t, stdout.String(), `"type":"PREEMPTED"`)
 	assert.Contains(t, stdout.String(), "Attempt 0 was preempted and requeued as attempt 1.")
 	assert.NotContains(t, stdout.String(), `"type":"RETRY"`)
+
+	// The closing event of `air run --watch -o json` reports a run that ended on a preemption as PREEMPTED.
+	ended := &jobs.Run{RunId: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError, ResultState: jobs.RunResultStateFailed}, Tasks: []jobs.RunTask{logAttempt(0, jobs.RunLifeCycleStateInternalError, jobs.RunResultStateFailed, jobs.TerminationCodeCodeInternalError)}}
+	assert.Equal(t, "PREEMPTED", tracker.project(ctx, ended).displayState())
+	assert.Equal(t, int32(2), hits.Load())
+}
+
+// TestWaitingPreemptionRecheckIsThrottled covers the reads of an attempt that
+// is still waiting to retry: no-marker polls are spaced by waitingRecheckInterval,
+// a terminal attempt is checked at once, and a failed check is cached as unchecked.
+func TestWaitingPreemptionRecheckIsThrottled(t *testing.T) {
+	now := time.Now()
+	t.Run("no marker is re-read once per interval", func(t *testing.T) {
+		w, hits := runsGetWorkspace(t, always(`{}`))
+		tracker := newLogPreemptionTracker(w)
+		tracker.now = func() time.Time { return now }
+		run := &jobs.Run{RunId: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{logAttempt(0, jobs.RunLifeCycleStateWaitingForRetry, "", jobs.TerminationCodeCodeInternalError)}}
+		for range 5 {
+			tracker.project(t.Context(), run)
+		}
+		assert.Equal(t, int32(1), hits.Load())
+		now = now.Add(waitingRecheckInterval)
+		tracker.project(t.Context(), run)
+		assert.Equal(t, int32(2), hits.Load())
+
+		// Terminal without a marker is cached as unchecked immediately, whatever the interval.
+		run.Tasks[0] = logAttempt(0, jobs.RunLifeCycleStateInternalError, jobs.RunResultStateFailed, jobs.TerminationCodeCodeInternalError)
+		tracker.project(t.Context(), run)
+		assert.Equal(t, int32(3), hits.Load())
+	})
+	t.Run("failed check releases the retry announcement", func(t *testing.T) {
+		w, hits := runsGetWorkspace(t, func(int32, *http.Request) (int, string) {
+			return http.StatusBadRequest, `{"message":"unavailable"}`
+		})
+		now := time.Now()
+		tracker := newLogPreemptionTracker(w)
+		tracker.now = func() time.Time { return now }
+		var stdout, stderr bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+		maxRetries := 3
+		req := logRequest{attempt: -1, retryTracker: newRetryTracker(logRunStatus{}), maxRetries: &maxRetries}
+		run := &jobs.Run{RunId: 1, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: []jobs.RunTask{
+			logAttempt(0, jobs.RunLifeCycleStateWaitingForRetry, "", jobs.TerminationCodeCodeInternalError),
+			logAttempt(1, jobs.RunLifeCycleStateRunning, "", ""),
+		}}
+		status := tracker.project(ctx, run)
+		req.reportRetry(ctx, &stdout, status, nil)
+		assert.Contains(t, stderr.String(), "Retrying (1 of 3)")
+		now = now.Add(2 * waitingRecheckInterval)
+		tracker.project(ctx, run)
+		assert.Equal(t, int32(1), hits.Load())
+	})
 }

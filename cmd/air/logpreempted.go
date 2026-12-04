@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"context"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -13,13 +14,25 @@ type logAttemptKey struct {
 	attempt int
 }
 
+// waitingRecheckInterval spaces out marker reads for an attempt still waiting to
+// retry: each read pages every task of the run, and a polling follow would
+// otherwise repeat it every second.
+const waitingRecheckInterval = 30 * time.Second
+
 type logPreemptionTracker struct {
-	checker *preemptionChecker
-	checked map[logAttemptKey]bool
+	checker   *preemptionChecker
+	checked   map[logAttemptKey]bool
+	nextCheck map[logAttemptKey]time.Time
+	now       func() time.Time
 }
 
 func newLogPreemptionTracker(w *databricks.WorkspaceClient) *logPreemptionTracker {
-	return &logPreemptionTracker{checker: newPreemptionChecker(w), checked: make(map[logAttemptKey]bool)}
+	return &logPreemptionTracker{
+		checker:   newPreemptionChecker(w),
+		checked:   make(map[logAttemptKey]bool),
+		nextCheck: make(map[logAttemptKey]time.Time),
+		now:       time.Now,
+	}
 }
 
 func logTaskKey(task *jobs.RunTask) logAttemptKey {
@@ -46,6 +59,9 @@ func (p *logPreemptionTracker) inspect(ctx context.Context, run *jobs.Run) {
 			continue
 		}
 		waiting := task.State.LifeCycleState == jobs.RunLifeCycleStateWaitingForRetry
+		if waiting && p.now().Before(p.nextCheck[key]) {
+			continue
+		}
 		if waiting || isTerminalState(task.State) {
 			pending = append(pending, pendingAttempt{key: key, waiting: waiting})
 		}
@@ -64,6 +80,8 @@ func (p *logPreemptionTracker) inspect(ctx context.Context, run *jobs.Run) {
 			}
 			if preempted || err != nil || !candidate.waiting {
 				p.checked[candidate.key] = preempted
+			} else {
+				p.nextCheck[candidate.key] = p.now().Add(waitingRecheckInterval)
 			}
 		}
 	}
