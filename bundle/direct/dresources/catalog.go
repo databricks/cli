@@ -75,7 +75,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 	}
 	response, err = r.setIsolationMode(ctx, response.Name, config.IsolationMode)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return response.Name, response, nil
 }
@@ -86,8 +86,8 @@ func (*ResourceCatalog) IDFromState(config *CatalogState) string {
 }
 
 // Creation reads the create time and creator from the catalog.
-func (*ResourceCatalog) Creation(_ context.Context, _ string, remote *catalog.CatalogInfo) (Creation, error) {
-	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}, nil
+func (*ResourceCatalog) Creation(remote *catalog.CatalogInfo) Creation {
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}
 }
 
 // UseFound sets isolation_mode on a catalog found after a failed create request, as DoCreate does

@@ -42,18 +42,23 @@ func (*ResourceDatabaseCatalog) IDFromState(config *database.DatabaseCatalog) st
 	return config.Name
 }
 
-// Creation reads the create time of the Unity Catalog catalog the database catalog registers: the
-// database catalog's own read response has none. Without that catalog, the database catalog is
-// not known to be ours.
-func (r *ResourceDatabaseCatalog) Creation(ctx context.Context, id string, _ *database.DatabaseCatalog) (Creation, error) {
-	ucCatalog, err := r.client.Catalogs.GetByName(ctx, id)
+// FindCreated reads the database catalog a create of config makes, and the create time of the
+// Unity Catalog catalog it registers: the database catalog's own read response has none. Both reads
+// are repeated together on transient errors. Without the Unity Catalog catalog, the database
+// catalog is not known to be ours, and recovery reports that rather than repeating the create.
+func (r *ResourceDatabaseCatalog) FindCreated(ctx context.Context, config *database.DatabaseCatalog) (string, *database.DatabaseCatalog, Creation, error) {
+	dbCatalog, err := r.client.Database.GetDatabaseCatalogByName(ctx, config.Name)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	ucCatalog, err := r.client.Catalogs.GetByName(ctx, config.Name)
 	if apierr.IsMissing(err) {
-		return unknownCreation, nil
+		return dbCatalog.Name, dbCatalog, unknownCreation, nil
 	}
 	if err != nil {
-		return unknownCreation, err
+		return "", nil, unknownCreation, err
 	}
-	return Creation{Time: unixMilliTime(ucCatalog.CreatedAt), HasCreator: false, By: ""}, nil
+	return dbCatalog.Name, dbCatalog, Creation{Time: unixMilliTime(ucCatalog.CreatedAt), HasCreator: false, By: ""}, nil
 }
 
 func (r *ResourceDatabaseCatalog) DoDelete(ctx context.Context, id string, _ *database.DatabaseCatalog) error {

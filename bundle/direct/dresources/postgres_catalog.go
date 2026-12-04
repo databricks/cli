@@ -113,7 +113,7 @@ func (r *ResourcePostgresCatalog) DoCreate(ctx context.Context, config *Postgres
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -128,7 +128,7 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 }
 
 // IDFromState returns the resource name, which the bundle chooses (CatalogId under its parent) and
-// the API keeps unique. Without a CatalogId, the backend picks the name.
+// the API keeps unique. Without a CatalogId the state does not name the resource, so recovery cannot look it up.
 func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string {
 	if config.CatalogId == "" {
 		return ""
@@ -137,8 +137,8 @@ func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string
 }
 
 // Creation reads the create time from the remote state.
-func (*ResourcePostgresCatalog) Creation(_ context.Context, _ string, remote *PostgresCatalogRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
+func (*ResourcePostgresCatalog) Creation(remote *PostgresCatalogRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
 }
 
 func (r *ResourcePostgresCatalog) DoDelete(ctx context.Context, id string, _ *PostgresCatalogState) error {

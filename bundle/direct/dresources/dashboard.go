@@ -277,7 +277,7 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	if err != nil && apierr.IsMissing(err) {
 		err = r.client.Workspace.MkdirsByPath(ctx, config.ParentPath)
 		if err != nil {
-			return "", nil, fmt.Errorf("failed to create parent directory: %w", err)
+			return "", nil, knownOutcome(fmt.Errorf("failed to create parent directory: %w", err))
 		}
 		createResp, err = create(ctx)
 	}
@@ -290,37 +290,46 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 
 	publishResp, err := r.publishNew(ctx, createResp.DashboardId, config)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return createResp.DashboardId, responseToState(createResp, publishResp, dashboard.SerializedDashboard, config.Published), nil
 }
 
-// FindID looks up the dashboard a create of config makes. A dashboard is stored as the workspace
-// file <parent_path>/<display_name>.lvdash.json, so the API rejects a second dashboard with the
-// same display name in the same folder, and the file names the dashboard to look up.
-func (r *ResourceDashboard) FindID(ctx context.Context, config *DashboardState) (string, error) {
+// FindCreated looks up the dashboard a create of config makes. A dashboard is stored as the
+// workspace file <parent_path>/<display_name>.lvdash.json, so the API rejects a second dashboard
+// with the same display name in the same folder, and the file names the dashboard to look up. The
+// path is resolved again on every attempt. Only the draft is read: UseFound publishes it.
+func (r *ResourceDashboard) FindCreated(ctx context.Context, config *DashboardState) (string, *DashboardState, Creation, error) {
 	if config.ParentPath == "" {
-		return "", nil
+		return "", nil, unknownCreation, nil
+	}
+	dashboard, err := prepareDashboardRequest(config)
+	if err != nil {
+		return "", nil, unknownCreation, err
 	}
 	filePath := path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
 	info, err := r.client.Workspace.GetStatusByPath(ctx, filePath)
 	if err != nil {
-		return "", err
+		return "", nil, unknownCreation, err
 	}
 	if info.ObjectType != workspace.ObjectTypeDashboard || info.ResourceId == "" {
-		return "", fmt.Errorf("%s is a %s, not a dashboard", filePath, info.ObjectType)
+		return "", nil, unknownCreation, fmt.Errorf("%s is a %s, not a dashboard", filePath, info.ObjectType)
 	}
-	return info.ResourceId, nil
-}
-
-// Creation reads the create time from the dashboard.
-func (*ResourceDashboard) Creation(_ context.Context, _ string, remote *DashboardState) (Creation, error) {
-	created, err := time.Parse(time.RFC3339, remote.CreateTime)
+	found, err := r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: info.ResourceId})
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	// A trashed dashboard is considered deleted, as DoRead does.
+	if found.LifecycleState == dashboards.LifecycleStateTrashed {
+		return "", nil, unknownCreation, apierr.ErrNotFound
+	}
+	created, err := time.Parse(time.RFC3339, found.CreateTime)
 	if err != nil {
 		// An unparseable create time is no create time, so the dashboard is not known to be ours.
 		created = time.Time{}
 	}
-	return Creation{Time: created, HasCreator: false, By: ""}, nil
+	remote := responseToState(found, nil, dashboard.SerializedDashboard, false)
+	return found.DashboardId, remote, Creation{Time: created, HasCreator: false, By: ""}, nil
 }
 
 // UseFound records the etag of a dashboard found after a failed create request and publishes it,

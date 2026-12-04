@@ -160,15 +160,17 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 	}
 	waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
 	if err != nil {
-		if req.ReplaceExisting {
-			// A resource found after a replace may predate it, and repeating a replace is safe.
+		// A resource found after a replace may predate it, and repeating a replace is safe, but only
+		// with an endpoint_id: without one the backend picks a new ID each time, so a repeat could
+		// create a second resource.
+		if req.ReplaceExisting && req.EndpointId != "" {
 			return "", nil, retrySafe(err)
 		}
 		return "", nil, err
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -184,7 +186,7 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postg
 }
 
 // IDFromState returns the resource name, which the bundle chooses (EndpointId under its parent) and
-// the API keeps unique. Without a EndpointId, the backend picks the name.
+// the API keeps unique. Without an EndpointId the state does not name the resource, so recovery cannot look it up.
 func (*ResourcePostgresEndpoint) IDFromState(config *PostgresEndpointState) string {
 	if config.EndpointId == "" {
 		return ""
@@ -193,8 +195,8 @@ func (*ResourcePostgresEndpoint) IDFromState(config *PostgresEndpointState) stri
 }
 
 // Creation reads the create time from the remote state.
-func (*ResourcePostgresEndpoint) Creation(_ context.Context, _ string, remote *PostgresEndpointRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
+func (*ResourcePostgresEndpoint) Creation(remote *PostgresEndpointRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
 }
 
 // UseFound waits for an endpoint found after a failed create request to reconcile, as DoCreate does

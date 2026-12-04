@@ -111,13 +111,18 @@ func (*ResourceModelProviderService) IDFromState(config *resources.ModelProvider
 	return strings.TrimPrefix(config.Parent, "schemas/") + "." + config.ModelProviderServiceId
 }
 
-// Creation reads the model provider service again for its create time, which the remote state leaves out.
-func (r *ResourceModelProviderService) Creation(ctx context.Context, id string, _ *resources.ModelProviderServiceConfig) (Creation, error) {
-	found, err := r.client.AiGateway.GetModelProviderService(ctx, catalog.GetModelProviderServiceRequest{Name: modelProviderServiceNamePrefix + id})
+// FindCreated reads the model provider service a create of config makes. Its remote state leaves out the
+// create time, so the lookup converts the read response itself and takes the create time from it.
+func (r *ResourceModelProviderService) FindCreated(ctx context.Context, config *resources.ModelProviderServiceConfig) (string, *resources.ModelProviderServiceConfig, Creation, error) {
+	found, err := r.client.AiGateway.GetModelProviderService(ctx, catalog.GetModelProviderServiceRequest{Name: modelProviderServiceNamePrefix + r.IDFromState(config)})
 	if err != nil {
-		return unknownCreation, err
+		return "", nil, unknownCreation, err
 	}
-	return Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: ""}, nil
+	state, err := responseToModelProviderServiceConfig(found)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	return strings.TrimPrefix(found.Name, modelProviderServiceNamePrefix), state, Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: ""}, nil
 }
 
 // DoUpdate sends update_mask "*" on every update. name, parent and

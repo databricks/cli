@@ -111,13 +111,18 @@ func (*ResourceMcpService) IDFromState(config *resources.McpServiceConfig) strin
 	return strings.TrimPrefix(config.Parent, "schemas/") + "." + config.McpServiceId
 }
 
-// Creation reads the MCP service again for its create time, which the remote state leaves out.
-func (r *ResourceMcpService) Creation(ctx context.Context, id string, _ *resources.McpServiceConfig) (Creation, error) {
-	found, err := r.client.AiGateway.GetMcpService(ctx, catalog.GetMcpServiceRequest{Name: mcpServiceNamePrefix + id})
+// FindCreated reads the MCP service a create of config makes. Its remote state leaves out the
+// create time, so the lookup converts the read response itself and takes the create time from it.
+func (r *ResourceMcpService) FindCreated(ctx context.Context, config *resources.McpServiceConfig) (string, *resources.McpServiceConfig, Creation, error) {
+	found, err := r.client.AiGateway.GetMcpService(ctx, catalog.GetMcpServiceRequest{Name: mcpServiceNamePrefix + r.IDFromState(config)})
 	if err != nil {
-		return unknownCreation, err
+		return "", nil, unknownCreation, err
 	}
-	return Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: ""}, nil
+	state, err := responseToMcpServiceConfig(found)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	return strings.TrimPrefix(found.Name, mcpServiceNamePrefix), state, Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: ""}, nil
 }
 
 // DoUpdate sends update_mask "*" on every update. name, parent and
