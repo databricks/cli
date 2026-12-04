@@ -1,6 +1,6 @@
-for target in int leading_zero float_whole exponent float_fraction above_2_53 complex huge; do
+for target in int leading_zero float_whole exponent float_fraction above_2_53 complex above_2_64 huge; do
   title "$target"
-  # Only a whole float beyond int64 still fails.
+  # Only a whole float from 2^63 to 2^64 still fails.
   case $target in
     huge) musterr trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp.json ;;
     *) trace uv run $UV_ARGS -q $CLI bundle validate -t $target --output json > tmp.json ;;

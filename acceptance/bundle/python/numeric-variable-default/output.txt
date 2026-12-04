@@ -34,6 +34,11 @@
 >>> uv run [UV_ARGS] -q [CLI] bundle validate -t complex --output json
 {"default":{"nested":1},"value":{"nested":1}}
 
+=== above_2_64
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -t above_2_64 --output json
+{"default":20000000000000000000,"value":20000000000000000000}
+
 === huge
 
 >>> uv run [UV_ARGS] -q [CLI] bundle validate -t huge --output json
