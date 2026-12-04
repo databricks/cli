@@ -1,7 +1,0 @@
-ID=$($CLI cluster-policies create --json '{"name": "no-definition"}' | jq -r .policy_id)
-
-title "get of a policy without a definition prints nothing"
-trace $CLI cluster-policies get $ID
-
-title "get -o json: the response has no definition"
-trace $CLI cluster-policies get $ID -o json

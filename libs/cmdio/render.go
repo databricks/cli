@@ -405,11 +405,6 @@ func renderFuncMap(ctx context.Context) template.FuncMap {
 		return Red(ctx, "NO")
 	}
 	fm["pretty_json"] = func(in string) (string, error) {
-		// An empty string, such as an unset field read through value, prints as nothing
-		// instead of failing to parse.
-		if in == "" {
-			return "", nil
-		}
 		var tmp any
 		err := json.Unmarshal([]byte(in), &tmp)
 		if err != nil {
