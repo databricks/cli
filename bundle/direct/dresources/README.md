@@ -45,6 +45,7 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
  - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
  - If the bundle chooses the name and the API keeps it unique, implement `IDFromState` (or `FindID`, if the backend assigns the ID but the name is still unique, as a dashboard's path is) and `Creation`, which reads the create time, and for Unity Catalog the creator (`HasCreator`), from the remote state. The framework reads the resource, uses it if it was created after the first request (and, with `HasCreator`, by the deploying user), and repeats the request while the resource is missing. Without a create time, a found resource could predate the deploy, so such a resource cannot recover this way.
+ - If DoCreate does more after its create request succeeded (waits for the create operation, publishes, sets what the request cannot carry), wrap the errors of those steps with `afterCreate(err)`: the create request's outcome is then known, so the framework returns them as is and does not start recovery.
  - If DoCreate does more after its create request (a setting the API only accepts on update, a publish, a wait for readiness that DoCreate gets from the create operation), implement `UseFound` to do it for a resource the framework found.
 
 With `IDFromState`, the framework records the resource under `IDFromState(newState)` whichever way it was created.

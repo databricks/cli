@@ -38,3 +38,22 @@ func UnwrapRetrySafe(err error) error {
 	}
 	return err
 }
+
+// afterCreateError wraps an error from a step DoCreate takes after its create request succeeded,
+// such as waiting for the create operation or publishing a new dashboard.
+type afterCreateError struct {
+	err error
+}
+
+func (e *afterCreateError) Error() string { return e.err.Error() }
+func (e *afterCreateError) Unwrap() error { return e.err }
+
+// afterCreate wraps err, from a step DoCreate takes after its create request succeeded, so that
+// the framework returns it as is: the create request's outcome is known, so even a timeout here
+// does not start recovery (see Adapter.recoverCreate).
+func afterCreate(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &afterCreateError{err: err}
+}
