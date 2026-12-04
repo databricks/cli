@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -115,6 +116,11 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 // timeout. Retrying it here could make the user wait as long again.
 var retryFetchWithin = time.Second
 
+// retryFetchTimeout bounds the retry. It is a full SDK call with its own
+// RetryTimeout, so a fast 500 followed by 429s that the SDK retries could
+// otherwise keep the command waiting for that whole budget.
+var retryFetchTimeout = 5 * time.Second
+
 // fetchWithRetry calls fetch and, if it fails fast with a transient error,
 // calls it once more. Without host metadata the CLI loses the workspace_id and
 // the other settings it gets from the host, so a single bad response should
@@ -131,7 +137,16 @@ func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host
 		return meta, err
 	}
 	log.Debugf(ctx, "[hostmetadata] retrying fetch for %s after: %v", host, err)
-	return fetch(ctx, host)
+	retryCtx, cancel := context.WithTimeout(ctx, retryFetchTimeout)
+	defer cancel()
+	meta, retryErr := fetch(retryCtx, host)
+	if retryErr != nil && retryCtx.Err() != nil && ctx.Err() == nil {
+		// Return the first failure so that it is logged and cached as one;
+		// the retry's own deadline says nothing about the caller's context.
+		log.Debugf(ctx, "[hostmetadata] retry for %s did not finish within %s: %v", host, retryFetchTimeout, retryErr)
+		return nil, err
+	}
+	return meta, retryErr
 }
 
 func shouldRetryFetch(err error) bool {
@@ -145,11 +160,12 @@ func shouldRetryFetch(err error) bool {
 	return isTransientHTTPError(err)
 }
 
-// isClosedConnection reports whether the connection closed or was reset
-// before the whole response arrived. The SDK client retries a reset only
-// before the response starts, and returns a failed body read as is.
+// isClosedConnection reports whether the connection closed or was reset, or
+// its HTTP/2 stream was reset, before the whole response arrived. The SDK
+// client retries a reset only before the response starts, and returns a failed
+// body read as is.
 func isClosedConnection(err error) bool {
-	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || httptransport.IsStreamError(err) {
 		return true
 	}
 	opErr, ok := errors.AsType[*net.OpError](err)

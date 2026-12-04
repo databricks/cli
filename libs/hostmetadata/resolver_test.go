@@ -118,19 +118,33 @@ func TestFactory_EndToEnd_CacheHitSkipsSDKFetch(t *testing.T) {
 	assert.Equal(t, int32(1), hits.Load(), "second EnsureResolved must not hit the server")
 }
 
-// sdkFetch returns the SDK's real well-known fetch for host, using the SDK
-// HTTP client with a short timeout.
-func sdkFetch(t *testing.T, host string) config.HostMetadataResolver {
+// sdkFetch returns the SDK's real well-known fetch, using the SDK HTTP client
+// with a short timeout, and the host to resolve. The host is a fixed .test name
+// whose connections go to server, so the random port stays out of the errors:
+// the SDK's refresh client retries any error whose text contains "429".
+func sdkFetch(t *testing.T, server *httptest.Server) (config.HostMetadataResolver, string) {
+	transport := server.Client().Transport.(*http.Transport).Clone()
+	addr := server.Listener.Addr().String()
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	host := "http://hostmetadata.test"
+	if server.TLS != nil {
+		host = "https://hostmetadata.test"
+		// The httptest certificate is issued for example.com.
+		transport.TLSClientConfig.ServerName = "example.com"
+	}
 	cfg := &config.Config{
 		Host:                 host,
 		Token:                "x",
 		Credentials:          config.PatCredentials{},
 		HTTPTimeoutSeconds:   1,
 		RetryTimeoutSeconds:  1,
+		HTTPTransport:        transport,
 		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) { return nil, nil },
 	}
 	require.NoError(t, cfg.EnsureResolved())
-	return cfg.DefaultHostMetadataResolver()
+	return cfg.DefaultHostMetadataResolver(), host
 }
 
 func captureLog(t *testing.T) (context.Context, *bytes.Buffer) {
@@ -151,17 +165,18 @@ func TestNewResolver_Timeout_LogsAtDebugAndCachesNegative(t *testing.T) {
 	t.Cleanup(server.Close)
 	t.Cleanup(func() { close(release) })
 
-	r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+	fetch, host := sdkFetch(t, server)
+	r := hostmetadata.NewResolver(fetch)
 
 	ctx, buf := captureLog(t)
-	m, err := r(ctx, server.URL)
+	m, err := r(ctx, host)
 	require.NoError(t, err)
 	assert.Nil(t, m)
-	assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
+	assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+host)
 	assert.NotContains(t, buf.String(), "Warn:")
 
 	assert.Equal(t, int32(1), hits.Load(), "a timeout must not be retried")
-	_, err = r(ctx, server.URL)
+	_, err = r(ctx, host)
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), hits.Load(), "a timeout must be negatively cached")
 }
@@ -185,17 +200,18 @@ func TestNewResolver_TransientStatus_LogsAtDebugAndCachesNegative(t *testing.T) 
 			}))
 			t.Cleanup(server.Close)
 
-			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+			fetch, host := sdkFetch(t, server)
+			r := hostmetadata.NewResolver(fetch)
 
 			ctx, buf := captureLog(t)
-			m, err := r(ctx, server.URL)
+			m, err := r(ctx, host)
 			require.NoError(t, err)
 			assert.Nil(t, m)
-			assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
+			assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+host)
 			assert.NotContains(t, buf.String(), "Warn:")
 
 			first := hits.Load()
-			_, err = r(ctx, server.URL)
+			_, err = r(ctx, host)
 			require.NoError(t, err)
 			assert.Equal(t, first, hits.Load(), "a transient status must be negatively cached")
 		})
@@ -212,12 +228,13 @@ func TestNewResolver_NonTransientStatus_LogsWarn(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+			fetch, host := sdkFetch(t, server)
+			r := hostmetadata.NewResolver(fetch)
 
 			ctx, buf := captureLog(t)
-			_, err := r(ctx, server.URL)
+			_, err := r(ctx, host)
 			require.NoError(t, err)
-			assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for "+server.URL)
+			assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for "+host)
 		})
 	}
 }
@@ -258,8 +275,20 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 	notFound := func(w http.ResponseWriter) {
 		w.WriteHeader(http.StatusNotFound)
 	}
+	// Over HTTP/2 this resets the stream with INTERNAL_ERROR, as a proxy that
+	// aborts the response does.
+	streamResetBeforeResponse := func(w http.ResponseWriter) {
+		panic(http.ErrAbortHandler)
+	}
+	streamResetMidBody := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte(`{"workspace_id":`))
+		http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
+	}
 	tests := []struct {
 		name      string
+		http2     bool
 		failures  []func(http.ResponseWriter)
 		wantHits  int32
 		wantFound bool
@@ -280,6 +309,20 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 		{
 			name:      "500",
 			failures:  []func(http.ResponseWriter){internalError},
+			wantHits:  2,
+			wantFound: true,
+		},
+		{
+			name:      "HTTP/2 stream reset before response",
+			http2:     true,
+			failures:  []func(http.ResponseWriter){streamResetBeforeResponse},
+			wantHits:  2,
+			wantFound: true,
+		},
+		{
+			name:      "HTTP/2 stream reset mid-body",
+			http2:     true,
+			failures:  []func(http.ResponseWriter){streamResetMidBody},
 			wantHits:  2,
 			wantFound: true,
 		},
@@ -306,7 +349,7 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
 
 			var hits atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				n := int(hits.Add(1))
 				if n <= len(tc.failures) {
 					tc.failures[n-1](w)
@@ -314,12 +357,19 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(`{"workspace_id":"123"}`))
 			}))
+			if tc.http2 {
+				server.EnableHTTP2 = true
+				server.StartTLS()
+			} else {
+				server.Start()
+			}
 			t.Cleanup(server.Close)
 
-			r := hostmetadata.NewResolver(sdkFetch(t, server.URL))
+			fetch, host := sdkFetch(t, server)
+			r := hostmetadata.NewResolver(fetch)
 
 			ctx, buf := captureLog(t)
-			m, err := r(ctx, server.URL)
+			m, err := r(ctx, host)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantHits, hits.Load())
 			if tc.wantFound {
@@ -333,7 +383,7 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 			assert.Equal(t, tc.wantWarn, strings.Contains(buf.String(), "Warn:"))
 
 			// A second command within the TTL is served from the cache it wrote.
-			_, err = r(ctx, server.URL)
+			_, err = r(ctx, host)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantHits, hits.Load())
 			if !tc.wantFound {
@@ -341,6 +391,43 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNewResolver_RetryIsBounded(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+	hostmetadata.SetRetryFetchTimeout(t, 50*time.Millisecond)
+
+	// The SDK client retries a 429 whose body names the rate limit, after a
+	// backoff of at least a second, until its RetryTimeout.
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error_code":"TOO_MANY_REQUESTS","message":"rate limit exceeded"}`))
+	}))
+	t.Cleanup(server.Close)
+
+	fetch, host := sdkFetch(t, server)
+	r := hostmetadata.NewResolver(fetch)
+
+	ctx, buf := captureLog(t)
+	start := time.Now()
+	m, err := r(ctx, host)
+	require.NoError(t, err)
+	assert.Nil(t, m)
+	assert.Less(t, time.Since(start), 500*time.Millisecond, "the retry must stop at retryFetchTimeout, not at the SDK's RetryTimeout")
+	assert.Equal(t, int32(2), hits.Load())
+	assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+host)
+	assert.NotContains(t, buf.String(), "Warn:")
+
+	// The retry's deadline is not the caller's cancellation, so the failure
+	// is cached.
+	_, err = r(ctx, host)
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), hits.Load())
 }
 
 func TestNewResolver_RetriesFetchErrorOnlyWhenFast(t *testing.T) {
