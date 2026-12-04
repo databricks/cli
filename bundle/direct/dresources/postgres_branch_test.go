@@ -286,3 +286,20 @@ func TestPostgresBranchCreateReturnsOperationWaitErrorWithoutRecovery(t *testing
 	assert.Equal(t, 1, s.createCount)
 	assert.Equal(t, 0, s.getCount)
 }
+
+// The same holds for the create that recovery repeats while the branch is missing: a timeout while
+// waiting for its operation ends recovery, without another lookup or create.
+func TestPostgresBranchCreateReturnsOperationWaitErrorOfRepeatedCreate(t *testing.T) {
+	s := &branchCreateScript{
+		t:              t,
+		creates:        []any{branchTimeout, testBranch(postgres.BranchStatusStateReady, time.Now())},
+		gets:           []any{branchNotFound},
+		operationError: branchTimeout,
+	}
+
+	_, _, err := createTestBranch(t, s, t.Context(), false)
+
+	require.ErrorContains(t, err, testBranchTimeoutMessage)
+	assert.Equal(t, 2, s.createCount)
+	assert.Equal(t, 1, s.getCount)
+}

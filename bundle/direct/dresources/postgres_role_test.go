@@ -179,3 +179,31 @@ func TestPostgresRoleCreateDoesNotRecoverFromNonTransientError(t *testing.T) {
 	assert.Equal(t, 1, s.createCount)
 	assert.Equal(t, 0, s.getCount)
 }
+
+// createTestRoleWithoutID creates a role with no role_id, as the deploy does: the backend picks one.
+func createTestRoleWithoutID(t *testing.T, s *roleCreateScript, replaceExisting bool) (string, *PostgresRoleRemote, error) {
+	t.Helper()
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	return createLikeDeploy[PostgresRoleRemote](t, ctx, "postgres_roles", s.client(), &PostgresRoleState{Parent: testRoleParent, ReplaceExisting: &replaceExisting})
+}
+
+func TestPostgresRoleCreateWithoutRoleIdRecordsTheNameTheBackendPicks(t *testing.T) {
+	s := &roleCreateScript{t: t, creates: []any{testRole(time.Now())}}
+
+	id, _, err := createTestRoleWithoutID(t, s, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, testRoleName, id)
+}
+
+// Without a role_id the backend picks a new one for each request, so a replace that failed is not
+// repeated: the repeat could create a second role.
+func TestPostgresRoleCreateWithoutRoleIdDoesNotRepeatReplace(t *testing.T) {
+	s := &roleCreateScript{t: t, creates: []any{roleInternalError}}
+
+	_, _, err := createTestRoleWithoutID(t, s, true)
+
+	requireStatus(t, err, 500)
+	assert.Equal(t, 1, s.createCount)
+	assert.Equal(t, 0, s.getCount)
+}

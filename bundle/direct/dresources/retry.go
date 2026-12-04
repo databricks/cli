@@ -39,21 +39,22 @@ func UnwrapRetrySafe(err error) error {
 	return err
 }
 
-// afterCreateError wraps an error from a step DoCreate takes after its create request succeeded,
-// such as waiting for the create operation or publishing a new dashboard.
-type afterCreateError struct {
+// knownOutcomeError wraps an error from DoCreate that leaves no doubt about the create request's
+// outcome; see knownOutcome.
+type knownOutcomeError struct {
 	err error
 }
 
-func (e *afterCreateError) Error() string { return e.err.Error() }
-func (e *afterCreateError) Unwrap() error { return e.err }
+func (e *knownOutcomeError) Error() string { return e.err.Error() }
+func (e *knownOutcomeError) Unwrap() error { return e.err }
 
-// afterCreate wraps err, from a step DoCreate takes after its create request succeeded, so that
-// the framework returns it as is: the create request's outcome is known, so even a timeout here
-// does not start recovery (see Adapter.recoverCreate).
-func afterCreate(err error) error {
+// knownOutcome wraps err, from a step of DoCreate other than an uncertain create request, so that the
+// framework returns it as is instead of starting recovery (see Adapter.recoverCreate), even for a
+// timeout: a step after the create request succeeded (waiting for its operation, publishing a new
+// dashboard), or one before it was sent (creating a dashboard's folder).
+func knownOutcome(err error) error {
 	if err == nil {
 		return nil
 	}
-	return &afterCreateError{err: err}
+	return &knownOutcomeError{err: err}
 }

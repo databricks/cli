@@ -183,11 +183,11 @@ func (*ResourceModelServingEndpoint) IDFromState(config *serving.CreateServingEn
 
 // Creation reads the create time from the endpoint. WaitAfterCreate waits for an endpoint found
 // after a failed create request as it does for one the request created.
-func (*ResourceModelServingEndpoint) Creation(_ context.Context, _ string, remote *ModelServingEndpointRemote) (Creation, error) {
+func (*ResourceModelServingEndpoint) Creation(remote *ModelServingEndpointRemote) Creation {
 	if remote.EndpointDetails == nil {
-		return unknownCreation, nil
+		return unknownCreation
 	}
-	return Creation{Time: unixMilliTime(remote.EndpointDetails.CreationTimestamp), HasCreator: false, By: ""}, nil
+	return Creation{Time: unixMilliTime(remote.EndpointDetails.CreationTimestamp), HasCreator: false, By: ""}
 }
 
 // waitForEndpointReady waits for the serving endpoint to be ready (not updating)

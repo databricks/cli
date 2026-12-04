@@ -6,7 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +75,39 @@ func TestDashboardSerializedDashboardStateRules(t *testing.T) {
 
 	assert.True(t, slices.Contains(cfg.HashedFields, "serialized_dashboard"), "serialized_dashboard must be declared hashed_fields")
 	assert.True(t, ignoresRemote, "serialized_dashboard must be ignore_remote_changes (server normalizes the content)")
+}
+
+// A dashboard create answered with 404 needs its folder: when creating the folder times out, the
+// second create was never sent, so the deploy fails without looking the dashboard up.
+func TestDashboardCreateReturnsFolderErrorWithoutRecovery(t *testing.T) {
+	server := testserver.New(t)
+	creates, mkdirs, lookups := 0, 0, 0
+	server.Handle("POST", "/api/2.0/lakeview/dashboards", func(req testserver.Request) any {
+		creates++
+		return testserver.Response{StatusCode: 404, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "parent folder does not exist"}}
+	})
+	server.Handle("POST", "/api/2.0/workspace/mkdirs", func(req testserver.Request) any {
+		mkdirs++
+		return testserver.Response{StatusCode: 504, Body: map[string]string{"error_code": "DEADLINE_EXCEEDED", "message": ""}}
+	})
+	server.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+		lookups++
+		return testserver.Response{StatusCode: 404, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "not found"}}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	_, _, err = createLikeDeploy[DashboardState](t, ctx, "dashboards", client, &DashboardState{
+		DisplayName:         "d",
+		WarehouseId:         "w",
+		ParentPath:          "/Workspace/Users/someone/folder",
+		SerializedDashboard: "{}",
+		Published:           true,
+	})
+
+	require.ErrorContains(t, err, "failed to create parent directory")
+	assert.Equal(t, 1, creates)
+	assert.Equal(t, 0, lookups)
 }
