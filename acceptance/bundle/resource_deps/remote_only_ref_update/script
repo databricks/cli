@@ -12,7 +12,8 @@ actions() {
 # variants, which must produce the same output.
 deploy() {
     $CLI bundle plan -o json > plan.json
-    $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+    # Resources deploy in parallel, so the lines come in any order.
+    $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | sort_lines.py
 }
 
 # The write requests the last deploy sent, by resource.
@@ -23,6 +24,7 @@ writes() {
 title "Initial deployment"
 deploy
 read_id.py params_ref > /dev/null
+read_id.py my_job > /dev/null
 rm -f "$OUT_REQUESTS"
 
 title "Updating other leaves creator_user_name the same; the pipeline's name changes for real"

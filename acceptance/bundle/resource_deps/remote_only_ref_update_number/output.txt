@@ -1,10 +1,10 @@
 
 === Initial deployment
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
 Created jobs.number_ref
 Created jobs.other
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
 
 === Updating other leaves created_time the same
 
@@ -12,11 +12,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {"action":"update","timeout_seconds":{"action":"update","old":[UNIX_TIME_MILLIS],"remote":[UNIX_TIME_MILLIS]}}
 
 >>> [CLI] bundle deploy --plan plan.json
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
-Updated jobs.number_ref
-Updated jobs.other
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+Updated jobs.number_ref
+Updated jobs.other
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
 
 >>> print_requests.py --sort //jobs/reset
 "other-job"
