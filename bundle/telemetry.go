@@ -2,7 +2,9 @@ package bundle
 
 import (
 	"reflect"
+	"slices"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -160,6 +162,11 @@ type Telemetry struct {
 	HasClassicJobCompute             *bool `metric:"has_classic_job_compute"`
 	HasClassicInteractiveCompute     *bool `metric:"has_classic_interactive_compute"`
 
+	// Whether a configuration file, or the output of Python code, has a key
+	// repeated in a mapping. It is a warning for now; this measures how many
+	// deploys an error would break.
+	YAMLDuplicateKeys bool
+
 	// Which API served the current user on this deploy, recorded on every read of the
 	// current user. Both are set, so false means identity/me served it.
 	//   - current_user_from_scim_fallback: the user came from SCIM /Me, because identity/me is
@@ -229,4 +236,12 @@ func (s BoolSet) Values() []bool {
 		values = append(values, false)
 	}
 	return values
+}
+
+// MarkYAMLDuplicateKeys records whether loading a YAML document reported a
+// duplicate key.
+func (t *Telemetry) MarkYAMLDuplicateKeys(diags diag.Diagnostics) {
+	if slices.ContainsFunc(diags, func(d diag.Diagnostic) bool { return d.ID == diag.YAMLDuplicateKey }) {
+		t.YAMLDuplicateKeys = true
+	}
 }

@@ -66,7 +66,7 @@ func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 
-	assert.Nil(t, GroupSkills(ctx, "jobs"))
+	assert.Nil(t, CommandSkills(ctx, "jobs"))
 	var buf bytes.Buffer
 	WriteGroupHint(ctx, &buf, "jobs")
 	assert.Empty(t, buf.String())
@@ -83,4 +83,103 @@ func TestHintsShowForBundledCopyWithPreviewOn(t *testing.T) {
 	var buf bytes.Buffer
 	WriteGroupHint(ctx, &buf, "jobs")
 	assert.Contains(t, buf.String(), "databricks skills read alpha")
+}
+
+func TestCommandSkillsResolvesTheClosestMappedPath(t *testing.T) {
+	dir := t.TempDir()
+	const manifest = `{"version": "1.0.0", "skills": {
+		"dabs": {"version": "1.0.0", "description": "Bundles.", "files": ["SKILL.md"], "commands": ["bundle"]},
+		"dabs-deploy": {"version": "1.0.0", "description": "Deployments.", "files": ["SKILL.md"], "commands": ["bundle deployment"]},
+		"jobs-a": {"version": "1.0.0", "description": "Jobs.", "files": ["SKILL.md"], "commands": ["jobs"]},
+		"jobs-b": {"version": "1.0.0", "description": "More jobs.", "files": ["SKILL.md"], "commands": ["jobs", "bundle run"]}
+	}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+
+	cases := []struct {
+		name  string
+		hints string
+		path  string
+		want  []string
+	}{
+		{
+			name:  "mapped group",
+			hints: "1",
+			path:  "bundle",
+			want:  []string{"dabs"},
+		},
+		{
+			name:  "leaf inherits its group",
+			hints: "1",
+			path:  "bundle validate",
+			want:  []string{"dabs"},
+		},
+		{
+			name:  "deeper leaf inherits the nearest mapped ancestor",
+			hints: "1",
+			path:  "bundle generate app",
+			want:  []string{"dabs"},
+		},
+		{
+			name:  "more specific group wins over its parent",
+			hints: "1",
+			path:  "bundle deployment",
+			want:  []string{"dabs-deploy"},
+		},
+		{
+			name:  "leaf under a more specific group",
+			hints: "1",
+			path:  "bundle deployment bind",
+			want:  []string{"dabs-deploy"},
+		},
+		{
+			name:  "a more specific mapping does not leak to a sibling",
+			hints: "1",
+			path:  "bundle run",
+			want:  []string{"jobs-b"},
+		},
+		{
+			name:  "every skill mapped to the path",
+			hints: "1",
+			path:  "jobs list",
+			want:  []string{"jobs-a", "jobs-b"},
+		},
+		{
+			name:  "unmapped group",
+			hints: "1",
+			path:  "auth",
+		},
+		{
+			name:  "unmapped leaf of an unmapped group",
+			hints: "1",
+			path:  "auth profiles",
+		},
+		{
+			name:  "a path is not matched by a shared prefix of words",
+			hints: "1",
+			path:  "bundles validate",
+		},
+		{
+			name:  "hints off",
+			hints: "0",
+			path:  "bundle validate",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", dir)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", c.hints)
+			assert.ElementsMatch(t, c.want, CommandSkills(ctx, c.path))
+		})
+	}
+}
+
+func TestCommandSkillsWithoutPreviewOrSource(t *testing.T) {
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "testdata/release")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	assert.Nil(t, CommandSkills(ctx, "jobs list"), "preview unset")
+
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
+	assert.Nil(t, CommandSkills(ctx, "jobs list"), "no source")
 }

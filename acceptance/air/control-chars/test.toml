@@ -1,5 +1,5 @@
 # Server-supplied names carrying terminal control characters: an OSC
-# set-window-title sequence, a CSI clear-screen sequence, an SGR colour code and
+# set-window-title sequence, a CSI clear-screen sequence, an SGR color code and
 # a carriage return. The text views must drop them; JSON output keeps the strings
 # as the server sent them (encoded as \u001b etc. by the JSON encoder).
 Env.DATABRICKS_CACHE_ENABLED = "false"

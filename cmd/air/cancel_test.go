@@ -113,7 +113,7 @@ func TestCancelByIDSuccess(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "Successfully requested cancellation for run 123")
 	assert.Contains(t, out, "Successfully requested cancellation for run 456")
-	// More than one run cancelled prints the count summary.
+	// More than one run canceled prints the count summary.
 	assert.Contains(t, out, "Successfully requested cancellation for 2 run(s).")
 }
 
@@ -157,7 +157,7 @@ func TestCancelPartialFailureJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, []string{"123"}, got.Data.Cancelled)
+	assert.Equal(t, []string{"123"}, got.Data.Canceled)
 	require.Len(t, got.Data.Failed, 1)
 	assert.Equal(t, "5", got.Data.Failed[0].RunID)
 	assert.False(t, got.Data.All)
@@ -174,7 +174,7 @@ func TestCancelByIDSuccessJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, []string{"123"}, got.Data.Cancelled)
+	assert.Equal(t, []string{"123"}, got.Data.Canceled)
 	assert.Empty(t, got.Data.Failed)
 }
 
@@ -192,7 +192,7 @@ func TestCancelByIDGenericFailure(t *testing.T) {
 func TestCancelByIDRejectsNonAirRun(t *testing.T) {
 	// A non-AIR run (e.g. a notebook job) is rejected without calling CancelRun;
 	// the mock fails the test on any unexpected CancelRun call. Other IDs in
-	// the same invocation are still cancelled.
+	// the same invocation are still canceled.
 	m := mocks.NewMockWorkspaceClient(t)
 	notebookRun := &jobs.Run{RunId: 9, Tasks: []jobs.RunTask{{NotebookTask: &jobs.NotebookTask{NotebookPath: "/x"}}}}
 	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 9}).Return(notebookRun, nil)
@@ -220,7 +220,7 @@ func TestCancelByIDRejectsNonAirRunJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Empty(t, got.Data.Cancelled)
+	assert.Empty(t, got.Data.Canceled)
 	require.Len(t, got.Data.Failed, 1)
 	assert.Equal(t, "9", got.Data.Failed[0].RunID)
 	assert.Contains(t, got.Data.Failed[0].Error, "not an AI Runtime run")
@@ -242,7 +242,7 @@ func TestCancelAllNoActiveRunsJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Empty(t, got.Data.Cancelled)
+	assert.Empty(t, got.Data.Canceled)
 	assert.True(t, got.Data.All)
 	assert.Equal(t, srv.URL, got.Data.Workspace)
 }
@@ -371,7 +371,7 @@ func TestCancelAllCancelsAMultiTaskRunOnce(t *testing.T) {
 	}
 	single := airBaseRun(222, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-c")
 	list := runsListBody(t, "", multi, single)
-	var cancelled []int64
+	var canceled []int64
 	srv := httptest.NewServer(withAirIdentityMe(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/2.2/jobs/runs/list":
@@ -379,7 +379,7 @@ func TestCancelAllCancelsAMultiTaskRunOnce(t *testing.T) {
 		case "/api/2.2/jobs/runs/cancel":
 			var req jobs.CancelRun
 			assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
-			cancelled = append(cancelled, req.RunId)
+			canceled = append(canceled, req.RunId)
 			_, _ = w.Write([]byte(`{}`))
 		default:
 			_, _ = w.Write([]byte(`{}`))
@@ -393,5 +393,5 @@ func TestCancelAllCancelsAMultiTaskRunOnce(t *testing.T) {
 	assert.Contains(t, out, "Found 2 active run(s) to cancel:")
 	assert.Contains(t, out, "train, eval")
 	assert.Contains(t, out, "Cancel 2 run(s)")
-	assert.ElementsMatch(t, []int64{111, 222}, cancelled, "each run is cancelled exactly once")
+	assert.ElementsMatch(t, []int64{111, 222}, canceled, "each run is canceled exactly once")
 }

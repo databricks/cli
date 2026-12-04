@@ -1542,8 +1542,8 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}()
 
 	// Start install in the background so it runs while the user answers prompts.
-	// This is a Node.js-only optimisation — non-Node templates skip this.
-	// Honour --skip-install by not kicking off the background install at all.
+	// This is a Node.js-only optimization — non-Node templates skip this.
+	// Honor --skip-install by not kicking off the background install at all.
 	if isNode && !opts.skipInstall {
 		projectStarted = true
 		installCh = startBackgroundInstall(installCtx, srcProjectDir, destDir, opts.name, selectedManager)
@@ -1661,7 +1661,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}
 
 	// Warn when --features adds plugins that the pre-rendered template
-	// cannot inject (its server.ts and app.yaml are already finalised).
+	// cannot inject (its server.ts and app.yaml are already finalized).
 	if skipPluginSelection && opts.pluginsChanged {
 		mandatoryNames := m.GetMandatoryPluginNames()
 		mandatory := make(map[string]bool, len(mandatoryNames))

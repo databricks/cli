@@ -73,3 +73,7 @@
 2843 resources.materialization_sets.*.materialized_features[*].table_trigger.wait_after_last_change
 2844 resources.materialization_sets.*.materialized_features[*].tags
 2845 resources.materialization_sets.*.materialized_features[*].tags.*
+5434 resources.materialization_sets.*.materialized_features[*].online_store_config.serving_optimizations
+5435 resources.materialization_sets.*.materialized_features[*].online_store_config.serving_optimizations.secondary_key_index
+5436 resources.materialization_sets.*.materialized_features[*].online_store_config.serving_optimizations.secondary_key_index=true
+5437 resources.materialization_sets.*.materialized_features[*].online_store_config.serving_optimizations.secondary_key_index=false

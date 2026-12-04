@@ -419,7 +419,7 @@ type CurrentUserAndGroups struct {
 // groups read is a single attempt bounded by groupsReadTimeout, since the groups are advisory.
 //
 // Only identity/me decides the result. Its error, including ErrGroupPrincipal, is returned,
-// and the groups read is cancelled and waited for before returning, so no request outlives
+// and the groups read is canceled and waited for before returning, so no request outlives
 // the call. A groups failure is reported in GroupsErr and never as the returned error.
 //
 // When identity/me is not enabled, the user and the groups come from one SCIM /Me call. When

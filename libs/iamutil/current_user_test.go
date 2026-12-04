@@ -566,7 +566,7 @@ func TestListCurrentUserParentGroupsRejectsRepeatedPageToken(t *testing.T) {
 	assert.Equal(t, int32(2), calls.Load())
 }
 
-// awaitRequest reports whether the request signalled on ch arrived within a few seconds.
+// awaitRequest reports whether the request signaled on ch arrived within a few seconds.
 // The concurrency tests wait on each other's arrival, so a serial implementation fails here.
 func awaitRequest(ch <-chan struct{}) bool {
 	select {
@@ -594,15 +594,15 @@ func getWithin[T any](t *testing.T, get func() (T, error)) (T, error) {
 	case r := <-done:
 		return r.v, r.err
 	case <-time.After(10 * time.Second):
-		t.Fatal("the call did not return; a read it started was not cancelled")
+		t.Fatal("the call did not return; a read it started was not canceled")
 		var zero T
 		return zero, nil
 	}
 }
 
-// blockUntilCancelled holds a request open until the client cancels it, as a slow
+// blockUntilCanceled holds a request open until the client cancels it, as a slow
 // groups read would, so a test can see whether the caller cancels it.
-func blockUntilCancelled(req testserver.Request) {
+func blockUntilCanceled(req testserver.Request) {
 	select {
 	case <-req.Context.Done():
 	case <-time.After(20 * time.Second):
@@ -649,7 +649,7 @@ func TestGetUserPrincipalAndGroupsRunsBothReadsConcurrently(t *testing.T) {
 	}, res.Groups)
 }
 
-// identity/me not enabled wins over the groups read, which is cancelled and waited for rather
+// identity/me not enabled wins over the groups read, which is canceled and waited for rather
 // than left running. The user and groups then come from one SCIM /Me call.
 func TestGetUserPrincipalAndGroupsFallbackCancelsGroupsRead(t *testing.T) {
 	IsolateNotEnabledMemo(t)
@@ -665,7 +665,7 @@ func TestGetUserPrincipalAndGroupsFallbackCancelsGroupsRead(t *testing.T) {
 	})
 	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(req testserver.Request) any {
 		close(groupsSeen)
-		blockUntilCancelled(req)
+		blockUntilCanceled(req)
 		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "groups denied"}}
 	})
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
@@ -770,7 +770,7 @@ func TestGetUserPrincipalAndGroupsReportsGroupsErrorSeparately(t *testing.T) {
 }
 
 // An assumed group is rejected even when the groups read fails, and the groups read is
-// cancelled rather than left running.
+// canceled rather than left running.
 func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing.T) {
 	IsolateNotEnabledMemo(t)
 	groupsSeen := make(chan struct{})
@@ -784,7 +784,7 @@ func TestGetUserPrincipalAndGroupsRejectsAssumedGroupAndCancelsGroups(t *testing
 	})
 	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(req testserver.Request) any {
 		close(groupsSeen)
-		blockUntilCancelled(req)
+		blockUntilCanceled(req)
 		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "groups denied"}}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})

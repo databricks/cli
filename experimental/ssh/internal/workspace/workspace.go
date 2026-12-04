@@ -24,7 +24,7 @@ type WorkspaceMetadata struct {
 	UsagePolicyID string `json:"usage_policy_id,omitempty"`
 	// KeepDetachedProcesses records whether the server's bootstrap notebook will hold the job
 	// run open for detached processes after the server exits (--keep-detached-processes), so a
-	// reconnect can tell whether a running server honours the requested mode. False, and so
+	// reconnect can tell whether a running server honors the requested mode. False, and so
 	// absent, when the session did not ask for it.
 	KeepDetachedProcesses bool `json:"keep_detached_processes,omitempty"`
 }

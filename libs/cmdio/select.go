@@ -188,7 +188,7 @@ type selectModel struct {
 	viewportTop int
 
 	submitted bool
-	cancelled bool
+	canceled  bool
 }
 
 func newSelectModel(opts SelectOptions, color bool) (*selectModel, error) {
@@ -254,7 +254,7 @@ func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch key.Type {
 	case tea.KeyCtrlC:
-		m.cancelled = true
+		m.canceled = true
 		return m, tea.Quit
 
 	case tea.KeyEnter, tea.KeyCtrlJ:
@@ -539,7 +539,7 @@ func (c *cmdIO) runSelectModel(m *selectModel) (int, error) {
 		return 0, err
 	}
 	sm := final.(*selectModel)
-	if sm.cancelled {
+	if sm.canceled {
 		return 0, ErrCtrlC
 	}
 	return sm.originalIndex(), nil

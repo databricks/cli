@@ -63,7 +63,7 @@ func TestRunDryRunAssumedGroupCallerIsPermissionDenied(t *testing.T) {
 func TestRunSubmitAssumedGroupCallerIsPermissionDenied(t *testing.T) {
 	srv := assumedGroupServer(t, runsListBodyForAssumedGroup(t))
 	cfgPath := writeConfigFile(t, "run.yaml", minimalConfig)
-	cmd := withOutput(newRunCommandWithValidationTimeout(dryRunValidationTimeout), flags.OutputJSON)
+	cmd := withOutput(newRunCommandWithValidationTimeout(dryRunValidationTimeout, true), flags.OutputJSON)
 	require.NoError(t, cmd.ParseFlags([]string{"--file", cfgPath}))
 
 	var stdout, stderr bytes.Buffer

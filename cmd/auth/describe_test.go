@@ -79,7 +79,7 @@ func TestResolveProfileFromHostFlag(t *testing.T) {
 		cmd := newHostProfileCmd(t)
 		require.NoError(t, cmd.Flags().Set("host", "https://dev.cloud.databricks.com"))
 		require.NoError(t, resolveProfileFromHostFlag(cmd, profiler))
-		// We don't overwrite --profile when the user signalled an explicit
+		// We don't overwrite --profile when the user signaled an explicit
 		// choice via the env var.
 		assert.Empty(t, cmd.Flag("profile").Value.String())
 	})

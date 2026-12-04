@@ -22,9 +22,9 @@ import (
 
 // cancelData is the JSON payload printed by `air cancel`. `all` is set only for
 // --all, `workspace` only when --all finds no active runs, and `failed` only
-// when a run could not be cancelled.
+// when a run could not be canceled.
 type cancelData struct {
-	Cancelled []string        `json:"cancelled"`
+	Canceled  []string        `json:"cancelled"` //nolint:misspell // released JSON output key; renaming it would break callers
 	All       bool            `json:"all,omitempty"`
 	Workspace string          `json:"workspace,omitempty"`
 	Failed    []cancelFailure `json:"failed,omitempty"`
@@ -47,7 +47,7 @@ func newCancelCommand() *cobra.Command {
 		Long: `Cancel one or more runs by job run ID, or use --all to cancel
 all active runs submitted by the current user.
 
-Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
+Canceling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
 --all matches every active run of the user, including runs started from other
@@ -87,7 +87,7 @@ their IDs.`,
 		jsonOut := root.OutputType(cmd) == flags.OutputJSON
 
 		runIDs := args
-		data := cancelData{Cancelled: []string{}}
+		data := cancelData{Canceled: []string{}}
 
 		if all {
 			data.All = true
@@ -116,7 +116,7 @@ their IDs.`,
 			}
 
 			// A job with several AI runtime tasks lists one row per task; the
-			// run is cancelled (and previewed) once, naming all its tasks.
+			// run is canceled (and previewed) once, naming all its tasks.
 			rows, taskKeys := cancelPreviewRows(runs)
 			runIDs = make([]string, 0, len(rows))
 			for i := range rows {
@@ -135,7 +135,7 @@ their IDs.`,
 			}
 
 			// List the matched runs even with --yes, so a script or agent can see
-			// which runs it cancelled, including ones it did not start. The list
+			// which runs it canceled, including ones it did not start. The list
 			// goes to stderr, so it also precedes the prompt under -o json.
 			if !jsonOut || !yes {
 				displayCancelPreview(ctx, rows, taskKeys, host)
@@ -166,7 +166,7 @@ their IDs.`,
 				}
 				continue
 			}
-			data.Cancelled = append(data.Cancelled, rid)
+			data.Canceled = append(data.Canceled, rid)
 			if !jsonOut {
 				cmdio.LogString(ctx, "Successfully requested cancellation for run "+rid)
 			}
@@ -187,8 +187,8 @@ their IDs.`,
 			cmdio.LogString(ctx, fmt.Sprintf("%d run(s) failed to cancel.", len(data.Failed)))
 			return root.ErrAlreadyPrinted
 		}
-		if all || len(data.Cancelled) > 1 {
-			cmdio.LogString(ctx, fmt.Sprintf("Successfully requested cancellation for %d run(s).", len(data.Cancelled)))
+		if all || len(data.Canceled) > 1 {
+			cmdio.LogString(ctx, fmt.Sprintf("Successfully requested cancellation for %d run(s).", len(data.Canceled)))
 		}
 		return nil
 	}

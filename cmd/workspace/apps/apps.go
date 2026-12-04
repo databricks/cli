@@ -385,7 +385,9 @@ func newCreateUpdate() *cobra.Command {
     UPDATE_MASK: Comma-separated names of the app fields to update, such as description
       or resources. A field named in the mask but absent from app is
       cleared, except compute_size, which resets to MEDIUM. Sent in the
-      request body together with app.
+      request body together with app. A * mask does not include
+      custom_domains; name it to set or clear them. Apps in a space can only
+      update description and resources.
 
       The field mask must be a single string, with multiple fields separated by
       commas (no spaces). The field path is relative to the resource object,
@@ -552,7 +554,8 @@ func newDeleteAppThumbnail() *cobra.Command {
 	cmd.Short = `Delete an app thumbnail.`
 	cmd.Long = `Delete an app thumbnail.
 
-  Deletes the thumbnail for an app.
+  Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the
+  app.
 
   Arguments:
     NAME: The name of the app.`
@@ -2042,7 +2045,9 @@ func newUpdateAppThumbnail() *cobra.Command {
 	cmd.Short = `Update an app thumbnail.`
 	cmd.Long = `Update an app thumbnail.
 
-  Updates the thumbnail for an app.
+  Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission
+  on the app. The response is an empty object and does not include the stored
+  image.
 
   Arguments:
     NAME: The name of the app.`

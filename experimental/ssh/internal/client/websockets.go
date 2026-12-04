@@ -60,7 +60,7 @@ func getProxyURL(ctx context.Context, client *databricks.WorkspaceClient, dial p
 // buildProxyWebsocketURL builds the driver-proxy websocket URL for an SSH tunnel.
 //
 // The scheme follows the host (http -> ws, else wss) instead of being hardcoded to
-// wss, so the tunnel is also diallable against the plaintext local test server.
+// wss, so the tunnel is also dialable against the plaintext local test server.
 func buildProxyWebsocketURL(host, workspaceID, clusterID string, serverPort int, dial proxy.DialRequest) (string, error) {
 	u, err := url.Parse(host)
 	if err != nil {

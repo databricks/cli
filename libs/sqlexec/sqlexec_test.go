@@ -206,12 +206,12 @@ func TestPollGetErrorAfterCancellationReturnsContextErr(t *testing.T) {
 	c := New(api, "wh-1", WithPollInterval(time.Millisecond, time.Millisecond))
 
 	ctx, cancel := context.WithCancel(t.Context())
-	// Simulate the context being cancelled while the GET is in flight: the call
+	// Simulate the context being canceled while the GET is in flight: the call
 	// fails, but Poll must surface the context error, not the transport error.
 	api.EXPECT().GetStatementByStatementId(mock.Anything, "stmt-1").
 		RunAndReturn(func(context.Context, string) (*sql.StatementResponse, error) {
 			cancel()
-			return nil, errors.New("cancelled mid-flight")
+			return nil, errors.New("canceled mid-flight")
 		}).Once()
 
 	_, err := c.Poll(ctx, newStatement(statusResp(sql.StatementStatePending)))

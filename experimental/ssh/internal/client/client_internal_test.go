@@ -622,7 +622,7 @@ func TestConnectOutcomeCategory(t *testing.T) {
 		},
 		{
 			// A step that shells out reports a killed child as *exec.ExitError, which does not
-			// wrap context.Canceled, so the cancelled context is the only evidence left. Without
+			// wrap context.Canceled, so the canceled context is the only evidence left. Without
 			// this branch a Ctrl-C during the extension install counts as a rejected install and
 			// pollutes the bucket that is supposed to mean "the marketplace or a policy blocked
 			// it" -- one of only two reachable under --auto-approve.
@@ -758,7 +758,7 @@ func TestProxySessionEndCategory(t *testing.T) {
 			want: protos.SshTunnelErrorCategoryWebsocketDropped,
 		},
 		{
-			name: "an unrecognised error is left unattributed",
+			name: "an unrecognized error is left unattributed",
 			err:  errors.New("something else"),
 			want: "",
 		},

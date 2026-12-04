@@ -1,0 +1,131 @@
+Building my_wheel...
+Uploading dist/my_pkg-0.1-py3-none-any.whl...
+Uploading lib/helper.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 5 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit the job remotely
+
+=== Sync when the artifact build fails
+Building my_wheel...
+Warning: build failed my_wheel, error: exit status 1, output: build tool is not installed
+
+
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  environments[environment_key='default'].spec.dependencies: skip (the bundle build failed, so library paths in it were not resolved)
+  environments[environment_key='default'].spec.dependencies[0]: skip (the bundle build failed, so library paths in it were not resolved)
+  max_concurrent_runs: replace
+  tasks[task_key='main'].libraries[0].whl: skip (the bundle build failed, so library paths in it were not resolved)
+
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -14,5 +14,5 @@
+   jobs:
+     my_job:
+-      max_concurrent_runs: 1
++      max_concurrent_runs: 5
+       tasks:
+         - task_key: main
+
+=== Rename the task remotely, add a field to it, update the task that depends on it and edit the job
+
+=== Sync when a library glob matches no files and a prebuilt file is missing
+Warning: lib/helper.whl: no matching files
+  at artifacts.helper.files[0].source
+  in databricks.yml:11:17
+
+Building my_wheel...
+Warning: no files match pattern: dist/my_pkg-*.whl
+  at resources.jobs.my_job.tasks[1].libraries[0].whl
+  in databricks.yml:26:15
+
+Warning: file doesn't exist ./lib/helper.whl
+  at resources.jobs.my_job.environments[0].spec.dependencies[0]
+  in databricks.yml:41:17
+
+{
+  "status": "success",
+  "changes": {
+    "resources.jobs.my_job": {
+      "environments[environment_key='default'].spec.dependencies": {
+        "operation": "skip",
+        "value": [
+          "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/helper.whl",
+          "requests==2.32.0"
+        ],
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "environments[environment_key='default'].spec.dependencies[0]": {
+        "operation": "skip",
+        "value": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/helper.whl",
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "max_concurrent_runs": {
+        "operation": "skip",
+        "value": 3,
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "tasks[task_key='after'].depends_on[task_key='main']": {
+        "operation": "skip",
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "tasks[task_key='after'].depends_on[task_key='renamed']": {
+        "operation": "skip",
+        "value": {
+          "task_key": "renamed"
+        },
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "tasks[task_key='main']": {
+        "operation": "skip",
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "tasks[task_key='main'].libraries[0].whl": {
+        "operation": "skip",
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      },
+      "tasks[task_key='renamed']": {
+        "operation": "skip",
+        "value": {
+          "libraries": [
+            {
+              "whl": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal/my_pkg-0.1-py3-none-any.whl"
+            }
+          ],
+          "new_cluster": {
+            "node_type_id": "[NODE_TYPE_ID]",
+            "num_workers": 1,
+            "spark_version": "13.3.x-snapshot-scala2.12"
+          },
+          "notebook_task": {
+            "notebook_path": "/Users/{{workspace_user_name}}/notebook"
+          },
+          "task_key": "renamed",
+          "timeout_seconds": 600
+        },
+        "reason": "the bundle build failed and an element with library paths in this resource may have been renamed"
+      }
+    }
+  }
+}
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

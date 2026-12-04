@@ -61,7 +61,7 @@ func runSubmitCmd(t *testing.T, out flags.Output, buf *bytes.Buffer, srvURL stri
 func runSubmitCmdWithProfile(t *testing.T, out flags.Output, buf *bytes.Buffer, srvURL, profile string) error {
 	t.Helper()
 	cfgPath := writeConfigFile(t, "run.yaml", minimalConfig)
-	cmd := withOutput(newRunCommand(), out)
+	cmd := withOutput(newRunCommand(true), out)
 	require.NoError(t, cmd.Flags().Set("file", cfgPath))
 
 	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, buf, buf, "", ""))
@@ -170,7 +170,7 @@ type dryRunResult struct {
 func runDryRunCmd(t *testing.T, timeout time.Duration, output flags.Output, srvURL, config string, flagArgs ...string) dryRunResult {
 	t.Helper()
 	cfgPath := writeConfigFile(t, "run.yaml", config)
-	cmd := withOutput(newRunCommandWithValidationTimeout(timeout), output)
+	cmd := withOutput(newRunCommandWithValidationTimeout(timeout, true), output)
 	args := append([]string{"--file", cfgPath}, flagArgs...)
 	require.NoError(t, cmd.ParseFlags(args))
 
