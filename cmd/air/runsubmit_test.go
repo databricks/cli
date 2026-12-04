@@ -165,18 +165,6 @@ func TestSubmitRun(t *testing.T) {
 			wantPriorityClass: "PREEMPTABLE",
 		},
 		{
-			name:              "pool-critical-alias",
-			poolID:            "capacity-1",
-			priorityClass:     "critical",
-			wantPriorityClass: "HIGH",
-		},
-		{
-			name:              "pool-best-effort-alias",
-			poolID:            "capacity-1",
-			priorityClass:     "best_effort",
-			wantPriorityClass: "PREEMPTABLE",
-		},
-		{
 			name:                  "image",
 			unityCatalogImagePath: "main.air.training:prod",
 		},

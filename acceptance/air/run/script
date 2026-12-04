@@ -113,9 +113,5 @@ title "current priorities are accepted"
 trace $CLI air run -f invalid-priority.yaml --dry-run --override compute.priority_class=HIGH
 trace $CLI air run -f invalid-priority.yaml --dry-run --override compute.priority_class=PREEMPTABLE
 
-title "deprecated priorities are mapped with warnings"
-trace $CLI air run -f invalid-priority.yaml --dry-run --override compute.priority_class=CRITICAL -o json
-trace $CLI air run -f invalid-priority.yaml --dry-run --override compute.priority_class=BEST_EFFORT -o json
-
 title "priority without a pool is rejected"
 musterr trace $CLI air run -f priority-without-pool.yaml --dry-run

@@ -141,7 +141,7 @@ config.compute.accelerator_pool_id
 
 >>> [CLI] air run -h config.compute.priority_class
 config.compute.priority_class
-  Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id. CRITICAL and BEST_EFFORT are deprecated aliases for HIGH and PREEMPTABLE.
+  Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id.
 
   Type:     string
   Required: no

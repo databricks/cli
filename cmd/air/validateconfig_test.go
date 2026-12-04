@@ -451,44 +451,20 @@ func TestValidateConfigRequestShape(t *testing.T) {
 }
 
 func TestValidateConfigRequestCarriesPriorityClass(t *testing.T) {
-	for _, tc := range []struct {
-		input string
-		want  string
-	}{
-		{
-			input: "NORMAL",
-			want:  "NORMAL",
-		},
-		{
-			input: "HIGH",
-			want:  "HIGH",
-		},
-		{
-			input: "PREEMPTABLE",
-			want:  "PREEMPTABLE",
-		},
-		{
-			input: "CRITICAL",
-			want:  "HIGH",
-		},
-		{
-			input: "BEST_EFFORT",
-			want:  "PREEMPTABLE",
-		},
-	} {
-		t.Run(tc.input, func(t *testing.T) {
+	for _, priorityClass := range []string{"NORMAL", "HIGH", "PREEMPTABLE"} {
+		t.Run(priorityClass, func(t *testing.T) {
 			var gotReq map[string]any
 			srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
 
 			cfg := baseRunConfig()
 			cfg.Compute.AcceleratorPoolID = new("cap-8xh100-res")
-			cfg.Compute.PriorityClass = new(tc.input)
+			cfg.Compute.PriorityClass = new(priorityClass)
 			require.NoError(t, cfg.Compute.validate())
 			_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/Users/me/cmd.sh", nil, "token")
 			require.NoError(t, err)
 
 			task := gotReq["task"].(map[string]any)
-			assert.Equal(t, tc.want, task["priority_class"])
+			assert.Equal(t, priorityClass, task["priority_class"])
 			compute := task["deployments"].([]any)[0].(map[string]any)["compute"].(map[string]any)
 			assert.Equal(t, "cap-8xh100-res", compute["accelerator_pool_id"])
 		})

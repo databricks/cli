@@ -317,11 +317,10 @@ environment:
 
 func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 	for _, tc := range []struct {
-		name              string
-		poolID            string
-		priorityClass     string
-		wantPriorityClass string
-		imagePath         string
+		name          string
+		poolID        string
+		priorityClass string
+		imagePath     string
 	}{
 		{name: "unset"},
 		{
@@ -329,34 +328,19 @@ func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 			poolID: "capacity-1",
 		},
 		{
-			name:              "pool-priority",
-			poolID:            "capacity-1",
-			priorityClass:     "NORMAL",
-			wantPriorityClass: "NORMAL",
+			name:          "pool-priority",
+			poolID:        "capacity-1",
+			priorityClass: "NORMAL",
 		},
 		{
-			name:              "pool-high",
-			poolID:            "capacity-1",
-			priorityClass:     "HIGH",
-			wantPriorityClass: "HIGH",
+			name:          "pool-high",
+			poolID:        "capacity-1",
+			priorityClass: "HIGH",
 		},
 		{
-			name:              "pool-preemptable",
-			poolID:            "capacity-1",
-			priorityClass:     "PREEMPTABLE",
-			wantPriorityClass: "PREEMPTABLE",
-		},
-		{
-			name:              "pool-critical",
-			poolID:            "capacity-1",
-			priorityClass:     "CRITICAL",
-			wantPriorityClass: "HIGH",
-		},
-		{
-			name:              "pool-best-effort",
-			poolID:            "capacity-1",
-			priorityClass:     "BEST_EFFORT",
-			wantPriorityClass: "PREEMPTABLE",
+			name:          "pool-preemptable",
+			poolID:        "capacity-1",
+			priorityClass: "PREEMPTABLE",
 		},
 		{
 			name:      "image",
@@ -368,11 +352,10 @@ func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 			imagePath: "main.air.training:prod",
 		},
 		{
-			name:              "pool-priority-image",
-			poolID:            "capacity-1",
-			priorityClass:     "NORMAL",
-			wantPriorityClass: "NORMAL",
-			imagePath:         "main.air.training:prod",
+			name:          "pool-priority-image",
+			poolID:        "capacity-1",
+			priorityClass: "NORMAL",
+			imagePath:     "main.air.training:prod",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -405,7 +388,7 @@ func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 			if tc.priorityClass == "" {
 				assert.False(t, has(root, aiRuntimeTask+".priority_class"))
 			} else {
-				assert.Equal(t, tc.wantPriorityClass, get(t, root, aiRuntimeTask+".priority_class").MustString())
+				assert.Equal(t, tc.priorityClass, get(t, root, aiRuntimeTask+".priority_class").MustString())
 			}
 			if tc.imagePath == "" {
 				assert.False(t, has(root, aiRuntimeTask+".unity_catalog_image_path"))

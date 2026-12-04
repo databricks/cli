@@ -97,14 +97,6 @@ func TestParsePriorityClass(t *testing.T) {
 			want:  priorityClassPreemptable,
 		},
 		{
-			input: "critical",
-			want:  priorityClassHigh,
-		},
-		{
-			input: " best_effort ",
-			want:  priorityClassPreemptable,
-		},
-		{
 			input:   "urgent",
 			wantErr: true,
 		},
@@ -127,9 +119,8 @@ func TestParsePriorityClass(t *testing.T) {
 
 func TestComputeConfigValidateNormalizesPriorityClass(t *testing.T) {
 	for _, tc := range []struct {
-		input   string
-		want    string
-		warning string
+		input string
+		want  string
 	}{
 		{
 			input: "high",
@@ -139,22 +130,11 @@ func TestComputeConfigValidateNormalizesPriorityClass(t *testing.T) {
 			input: "preemptable",
 			want:  "PREEMPTABLE",
 		},
-		{
-			input:   "critical",
-			want:    "HIGH",
-			warning: "Warning: compute.priority_class CRITICAL is deprecated; use HIGH instead.",
-		},
-		{
-			input:   "best_effort",
-			want:    "PREEMPTABLE",
-			warning: "Warning: compute.priority_class BEST_EFFORT is deprecated; use PREEMPTABLE instead.",
-		},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			cfg := computeConfig{NumAccelerators: 1, AcceleratorType: "GPU_1xH100", AcceleratorPoolID: new("cap"), PriorityClass: new(tc.input)}
 			require.NoError(t, cfg.validate())
 			assert.Equal(t, tc.want, *cfg.PriorityClass)
-			assert.Equal(t, tc.warning, cfg.priorityClassWarning())
 		})
 	}
 }

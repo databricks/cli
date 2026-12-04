@@ -91,9 +91,6 @@ does not contact the workspace.`,
 		if err != nil {
 			return err
 		}
-		if msg := cfg.Compute.priorityClassWarning(); msg != "" {
-			cmdio.LogString(ctx, msg)
-		}
 
 		// Default the bundle to the input YAML's directory. The bundle's sync root
 		// must contain the code_source so the `tgz` artifact can package it, and

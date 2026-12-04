@@ -288,34 +288,6 @@ Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) p
 Override: changing compute.priority_class from URGENT to PREEMPTABLE
 Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
-=== deprecated priorities are mapped with warnings
-
->>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=CRITICAL -o json
-Override: changing compute.priority_class from URGENT to CRITICAL
-Warning: compute.priority_class CRITICAL is deprecated; use HIGH instead.
-{
-  "v": 1,
-  "ts": "[TIMESTAMP]",
-  "data": {
-    "status": "DRY_RUN_OK",
-    "dry_run": true,
-    "note": "configuration for \"smoke-test\" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run."
-  }
-}
-
->>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=BEST_EFFORT -o json
-Override: changing compute.priority_class from URGENT to BEST_EFFORT
-Warning: compute.priority_class BEST_EFFORT is deprecated; use PREEMPTABLE instead.
-{
-  "v": 1,
-  "ts": "[TIMESTAMP]",
-  "data": {
-    "status": "DRY_RUN_OK",
-    "dry_run": true,
-    "note": "configuration for \"smoke-test\" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run."
-  }
-}
-
 === priority without a pool is rejected
 
 >>> [CLI] air run -f priority-without-pool.yaml --dry-run
