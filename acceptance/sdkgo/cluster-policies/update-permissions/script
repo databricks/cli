@@ -1,0 +1,7 @@
+ID=$($CLI cluster-policies create --name permissions --definition '{}' | jq -r .policy_id)
+
+title "update-permissions"
+trace $CLI cluster-policies update-permissions $ID --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions/cluster-policies
