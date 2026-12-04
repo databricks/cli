@@ -378,9 +378,9 @@ var staticTemplateFuncs = template.FuncMap{
 	"value": templateValue,
 }
 
-// templateValue returns v, or the value that v points to. A nil pointer to a string,
-// number or bool, such as an optional field that a response left out, reads as "", 0 or
-// false, as the classic SDK's value field does.
+// templateValue returns v, or the value that v points to. A nil pointer reads as the zero
+// value of the type it points to, such as "", 0 or false for an optional field that a
+// response left out, which is what the classic SDK holds for it.
 func templateValue(v any) any {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer {
