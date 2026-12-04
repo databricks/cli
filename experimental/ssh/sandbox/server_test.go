@@ -58,9 +58,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Bounds waits that include starting the test binary as the fake sshd, which can
-// take several seconds on a loaded Windows runner.
-const sshdStartTimeout = 30 * time.Second
+// Bounds waits that include starting or killing the test binary as the fake sshd,
+// which can take several seconds on a Windows CI runner.
+const sshdProcessTimeout = 30 * time.Second
 
 func startServer(t *testing.T, idle time.Duration) (string, context.CancelFunc, <-chan error, net.Listener) {
 	t.Helper()
@@ -89,7 +89,7 @@ func TestServerRelaysBinaryDataAndCancels(t *testing.T) {
 	conn, err := dialWebSocket(t.Context(), endpoint+"?id=first")
 	require.NoError(t, err)
 	defer conn.Close()
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(sshdStartTimeout)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(sshdProcessTimeout)))
 	payload := bytes.Repeat([]byte{0, 1, 127, 128, 255}, 1000)
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, payload))
 	var received []byte
@@ -112,7 +112,7 @@ func TestServerRelaysBinaryDataAndCancels(t *testing.T) {
 	select {
 	case err := <-finished:
 		assert.ErrorIs(t, err, context.Canceled)
-	case <-time.After(5 * time.Second):
+	case <-time.After(sshdProcessTimeout):
 		t.Fatal("server did not reap its child on cancellation")
 	}
 }
@@ -220,7 +220,7 @@ func TestServerStopsAfterItsSessionEnds(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(sshdStartTimeout):
+	case <-time.After(sshdProcessTimeout):
 		t.Fatal("server did not stop after its SSH session ended")
 	}
 }
@@ -359,7 +359,7 @@ func TestServerResumesSameProcessAfterWebSocketDrops(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(sshdProcessTimeout):
 		t.Fatal("server did not stop after its resumed session ended")
 	}
 }
@@ -370,7 +370,7 @@ func TestServerKeepsActiveConnectionPastIdleTimeout(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Close()
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("before")))
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(sshdStartTimeout)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(sshdProcessTimeout)))
 	_, _, err = conn.ReadMessage()
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
@@ -431,7 +431,7 @@ func TestServerStopsWhenCommandHeartbeatFails(t *testing.T) {
 	case err := <-finished:
 		require.ErrorIs(t, err, brokenPipe)
 		require.ErrorContains(t, err, "write command heartbeat")
-	case <-time.After(sshdStartTimeout):
+	case <-time.After(sshdProcessTimeout):
 		t.Fatal("server ignored its broken command-output pipe")
 	}
 	connection, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second)
@@ -602,7 +602,7 @@ func TestServerHandoverSurvivesWebSocketLifetimeLimit(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(sshdProcessTimeout):
 		t.Fatal("server did not stop after its handed-over session ended")
 	}
 }
@@ -626,7 +626,7 @@ func TestServerFailedUpgradeCanRetry(t *testing.T) {
 	conn, err := dialWebSocket(t.Context(), endpoint+"?id=retry")
 	require.NoError(t, err)
 	defer conn.Close()
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(sshdStartTimeout)))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(sshdProcessTimeout)))
 	require.NoError(t, conn.WriteMessage(websocket.BinaryMessage, []byte("retry")))
 	_, message, err := conn.ReadMessage()
 	require.NoError(t, err)
@@ -635,7 +635,7 @@ func TestServerFailedUpgradeCanRetry(t *testing.T) {
 	select {
 	case err := <-finished:
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
+	case <-time.After(sshdProcessTimeout):
 		t.Fatal("server did not stop after the retried session ended")
 	}
 }
