@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // BaseVarDef matches a single dot-separated path segment in ${...} references.
@@ -150,19 +148,4 @@ func ContainsVariableReference(s string) bool {
 		}
 	}
 	return false
-}
-
-// PureReferenceToPath returns the path s refers to if s is a pure variable reference.
-func PureReferenceToPath(s string) (*structpath.PathNode, bool) {
-	ref, ok := NewRef(s)
-	if !ok || !ref.IsPure() {
-		return nil, false
-	}
-
-	p, err := structpath.ParsePath(ref.References()[0])
-	if err != nil {
-		return nil, false
-	}
-
-	return p, true
 }
