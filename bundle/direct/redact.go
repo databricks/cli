@@ -89,6 +89,21 @@ func redactPlanEntry(adapter *dresources.Adapter, entry *deployplan.PlanEntry) e
 		}
 	}
 
+	// A skipped entry's new_state is never deployed (it is kept only for references, see
+	// resolveSkippedReferences), but resolving a reference re-serialized it from the unredacted copy.
+	if entry.Action == deployplan.Skip && entry.NewState != nil && len(entry.NewState.Value) > 0 {
+		sv, err := entry.NewState.ToStructVar(adapter.StateType())
+		if err != nil {
+			return fmt.Errorf("redacting new_state: %w", err)
+		}
+		if err := redactStruct(adapter, sv.Value); err != nil {
+			return fmt.Errorf("redacting new_state: %w", err)
+		}
+		if err := sv.SyncToJSON(entry.NewState); err != nil {
+			return fmt.Errorf("redacting new_state: %w", err)
+		}
+	}
+
 	if entry.Changes != nil {
 		if err := redactChanges(adapter, entry.Changes); err != nil {
 			return fmt.Errorf("redacting changes: %w", err)
