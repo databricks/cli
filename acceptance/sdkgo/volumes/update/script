@@ -1,0 +1,9 @@
+$CLI catalogs create mycatalog > LOG.catalog
+$CLI schemas create myschema mycatalog > LOG.schema
+$CLI volumes create mycatalog myschema myvolume MANAGED > LOG.volume
+
+trace $CLI volumes update mycatalog.myschema.myvolume --comment "updated" --owner someone@example.com
+trace $CLI volumes update mycatalog.myschema.myvolume --json '{"comment": "from json"}' --new-name renamed
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/volumes

@@ -1,0 +1,7 @@
+$CLI catalogs create mycatalog > LOG.catalog
+$CLI schemas create myschema mycatalog > LOG.schema
+
+trace $CLI schemas delete mycatalog.myschema --force
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/schemas

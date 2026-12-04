@@ -1,0 +1,11 @@
+# The second schema leaves out the fields that the text template prints.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/schemas"
+Response.Body = '''
+{
+  "schemas": [
+    {"name": "default", "catalog_name": "main", "full_name": "main.default", "owner": "someone@example.com", "comment": "Default schema"},
+    {"name": "bare", "catalog_name": "main"}
+  ]
+}
+'''

@@ -1,0 +1,36 @@
+
+>>> [CLI] volumes read mycatalog.myschema.myvolume --include-browse
+{
+  "catalog_name": "mycatalog",
+  "created_at": [UNIX_TIME_MILLIS],
+  "created_by": "[USERNAME]",
+  "full_name": "mycatalog.myschema.myvolume",
+  "name": "myvolume",
+  "owner": "[USERNAME]",
+  "schema_name": "myschema",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][0]/volumes/[UUID][1]",
+  "updated_at": [UNIX_TIME_MILLIS],
+  "volume_id": "[UUID][1]",
+  "volume_type": "MANAGED"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/volumes
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "body": {
+    "catalog_name": "mycatalog",
+    "name": "myvolume",
+    "schema_name": "myschema",
+    "volume_type": "MANAGED"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.myvolume",
+  "q": {
+    "include_browse": "true"
+  }
+}

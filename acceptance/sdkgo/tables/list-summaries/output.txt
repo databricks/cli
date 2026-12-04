@@ -1,0 +1,25 @@
+
+>>> [CLI] tables list-summaries main --schema-name-pattern def% --table-name-pattern tr% --max-results 10
+[
+  {
+    "full_name": "main.default.trips",
+    "table_type": "MANAGED"
+  },
+  {
+    "full_name": "main.default.bare"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/table-summaries
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/table-summaries",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "10",
+    "schema_name_pattern": "def%",
+    "table_name_pattern": "tr%"
+  }
+}

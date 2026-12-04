@@ -1,0 +1,20 @@
+
+>>> [CLI] volumes delete mycatalog.myschema.myvolume
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/volumes
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "body": {
+    "catalog_name": "mycatalog",
+    "name": "myvolume",
+    "schema_name": "myschema",
+    "volume_type": "MANAGED"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/mycatalog.myschema.myvolume"
+}
