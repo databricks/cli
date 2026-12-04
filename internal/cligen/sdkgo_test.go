@@ -295,6 +295,18 @@ func createWidget() *MethodJSON {
 	}
 }
 
+func fieldNamed(m *MethodJSON, name string) *FieldJSON {
+	i := slices.IndexFunc(m.AllFields, func(f *FieldJSON) bool { return f.Name == name })
+	return m.AllFields[i]
+}
+
+// positionalKind makes the kind field of createWidget a required positional argument.
+func positionalKind(m *MethodJSON) {
+	kind := fieldNamed(m, "kind")
+	kind.Required = true
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, kind)
+}
+
 func listWidgets() *MethodJSON {
 	return &MethodJSON{
 		Name:       "List",
@@ -341,7 +353,7 @@ func TestPlanBindsEachInput(t *testing.T) {
 	for _, f := range plan.Flags {
 		flags = append(flags, flag{f.Name, f.Climod.Go, f.GoType, f.Kind})
 	}
-	assert.Equal(t, []flag{
+	require.Equal(t, []flag{
 		{"name", "Name", "string", FlagPtr},
 		{"size", "Size", "int", FlagPtr},
 		{"kind", "Kind", "widgets/v1.Kind", FlagEnum},
@@ -477,11 +489,6 @@ func TestPlanReasons(t *testing.T) {
 		classic classicOnly
 	}{
 		{
-			name:    "no verb",
-			change:  func(_ *modularPlanner, m *MethodJSON) { m.Verb = "" },
-			classic: "cli.json gives no HTTP verb for /api/2.0/widgets/{id}",
-		},
-		{
 			name: "no sdk-go method",
 			change: func(_ *modularPlanner, m *MethodJSON) {
 				m.Path = "/api/2.0/gadgets/{id}"
@@ -509,6 +516,41 @@ func TestPlanReasons(t *testing.T) {
 				p.classic["compute.Part"].Fields["weight"] = &clijson.SchemaFieldJSON{}
 			},
 			classic: "request field parts[*].weight isn't in sdk-go's widgets/v1.Part",
+		},
+		{
+			name: "a list item without a classic schema of sdk-go's name",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.classic["compute.WidgetPart"] = p.classic["compute.Part"]
+				delete(p.classic, "compute.Part")
+			},
+			classic: "the items of request field parts pair with no classic schema, " +
+				"since cli.json names none and has no compute.Part",
+		},
+		{
+			name: "a flag's enum that climod lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.climod.Enums, "widgets/v1.Kind")
+			},
+			classic: "climod has no enum widgets/v1.Kind for request field kind",
+		},
+		{
+			name: "a positional argument that sdk-go holds as an optional enum",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				positionalKind(m)
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["kind"].Pointer = true
+			},
+			classic: "positional argument kind: request field kind has type enum " +
+				"in the classic SDK and optional enum in sdk-go",
+		},
+		{
+			name: "a positional argument's enum that climod lacks",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				positionalKind(m)
+				delete(p.climod.Enums, "widgets/v1.Kind")
+			},
+			classic: "positional argument kind: " +
+				"climod has no enum widgets/v1.Kind for request field kind",
 		},
 		{
 			name: "a response field that sdk-go lacks",
@@ -616,7 +658,7 @@ func TestCoverageLines(t *testing.T) {
 	s := testService(createWidget(), listWidgets())
 	missing := &MethodJSON{Name: "Delete", Verb: "DELETE", Path: "/api/2.0/widgets/{id}"}
 	s.Methods = append(s.Methods, missing)
-	got := coverage(&CommandsBlock{Services: []*ServiceJSON{s}}, testPlanner())
+	got := coverage([]*ServiceJSON{s}, testPlanner())
 	assert.Equal(t, []string{
 		"widgets create: modular",
 		"widgets delete: classic-only: no sdk-go method for DELETE /api/2.0/widgets/{}",

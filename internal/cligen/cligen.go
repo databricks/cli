@@ -102,6 +102,7 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 
 	// Per-service files.
 	serviceTmpl := parseTemplate("service", "templates/service.go.tmpl")
+	var rendered []*ServiceJSON
 	for _, svc := range batch.Services {
 		out := serviceFilename(svc)
 		err := renderToFile(svc, serviceTmpl, "service.go.tmpl", filepath.Join(targetDir, out))
@@ -112,13 +113,14 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 			return nil, fmt.Errorf("render %s: %w", out, err)
 		}
 		filenames = append(filenames, out)
+		rendered = append(rendered, svc)
 	}
 
 	hooks, err := findOverrideHooks(targetDir, batch.Services)
 	if err != nil {
 		return nil, err
 	}
-	lines := coverage(batch, newModularPlanner(climodDoc, doc.Schemas, hooks))
+	lines := coverage(rendered, newModularPlanner(climodDoc, doc.Schemas, hooks))
 	if err := writeCoverage(targetDir, lines); err != nil {
 		return nil, err
 	}
