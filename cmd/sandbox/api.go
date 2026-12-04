@@ -103,7 +103,7 @@ func (a *sandboxAPI) headers() map[string]string {
 	return map[string]string{orgIDHeader: wsID}
 }
 
-// create omits storage for nil persistenceEnabled and sends explicit false unchanged.
+// Only send persistence when the flag is provided, including when its value is false.
 func (a *sandboxAPI) create(ctx context.Context, name string, persistenceEnabled *bool) (*sdk.Sandbox, error) {
 	spec := &sdk.SandboxSpec{Compute: &sdk.ComputeSpec{InactivityTimeout: duration.New(defaultAutoStopSecs * time.Second)}}
 	if persistenceEnabled != nil {
