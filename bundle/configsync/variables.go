@@ -198,7 +198,7 @@ func collectResourceIDRefs(preResolved structvar.View) []*structpath.PathNode {
 			return nil
 		}
 		seen[s] = true
-		p, ok := structvar.PureReferenceToPath(s)
+		p, ok := structpath.PureReferenceToPath(s)
 		if !ok || p.Len() != 4 || p.KeyAt(0) != "resources" || p.KeyAt(3) != "id" {
 			return nil
 		}
@@ -227,7 +227,7 @@ func injectResourceIDs(ctx context.Context, resolved resolvedConfig, paths []*st
 // same ${var.X} → variables.X.value shorthand rewriting as the variable
 // resolution mutator.
 func resolveReferencePath(refStr string) (*structpath.PathNode, bool) {
-	p, ok := structvar.PureReferenceToPath(refStr)
+	p, ok := structpath.PureReferenceToPath(refStr)
 	if !ok {
 		return nil, false
 	}
@@ -362,7 +362,7 @@ func isPureVarRef(preResolved structvar.View) bool {
 	if !ok || !structvar.IsPureVariableReference(s) {
 		return false
 	}
-	p, ok := structvar.PureReferenceToPath(s)
+	p, ok := structpath.PureReferenceToPath(s)
 	return ok && p.HasPrefix(varPrefix)
 }
 

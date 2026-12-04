@@ -190,6 +190,6 @@ func (b *Builder) mark(v structvar.View, pattern string, coerce bool) {
 // isVariableReference reports whether s is exactly one variable reference,
 // ${var.*} or ${variables.*}.
 func isVariableReference(s string) bool {
-	p, ok := structvar.PureReferenceToPath(s)
+	p, ok := structpath.PureReferenceToPath(s)
 	return ok && (p.HasPrefix(varPrefix) || p.HasPrefix(variablesPrefix))
 }
