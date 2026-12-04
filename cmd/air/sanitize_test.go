@@ -129,3 +129,8 @@ func TestServeEscapesControlCharactersInVersionStatus(t *testing.T) {
 	require.Error(t, err)
 	assertControlEscaped(t, err.Error())
 }
+
+// stripControl stays for air commands still in review: they get escaping too.
+func TestStripControlEscapes(t *testing.T) {
+	assert.Equal(t, controlEscaped, stripControl(controlPayload))
+}
