@@ -1,8 +1,8 @@
 package cmd
 
 import (
-	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -31,11 +31,11 @@ type flagSurface struct {
 }
 
 // buildCommands builds every command with sdk as DATABRICKS_CLI_GO_SDK, and returns
-// each command's surface and the Go types of its flag values, keyed by its path.
-func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[string]string) {
+// each command's surface and the code pointer of its RunE, keyed by its path.
+func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[string]uintptr) {
 	ctx := env.Set(t.Context(), sdkgo.EnvVar, sdk)
 	surfaces := map[string]commandSurface{}
-	valueTypes := map[string]string{}
+	runE := map[string]uintptr{}
 	var walk func(cmd *cobra.Command)
 	walk = func(cmd *cobra.Command) {
 		s := commandSurface{
@@ -47,7 +47,6 @@ func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[str
 			HasArgs:     cmd.Args != nil,
 			Usage:       cmd.UsageString(),
 		}
-		var types []string
 		cmd.Flags().VisitAll(func(f *pflag.Flag) {
 			s.Flags = append(s.Flags, flagSurface{
 				Name:        f.Name,
@@ -59,10 +58,10 @@ func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[str
 				Deprecated:  f.Deprecated,
 				Hidden:      f.Hidden,
 			})
-			types = append(types, fmt.Sprintf("%s=%T", f.Name, f.Value))
 		})
 		surfaces[cmd.CommandPath()] = s
-		valueTypes[cmd.CommandPath()] = fmt.Sprint(types)
+		// Each constructor's RunE is its own function literal.
+		runE[cmd.CommandPath()] = reflect.ValueOf(cmd.RunE).Pointer()
 		for _, sub := range cmd.Commands() {
 			walk(sub)
 		}
@@ -70,23 +69,29 @@ func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[str
 	for _, spec := range topLevelSpecs() {
 		walk(root.NewCommand(ctx, spec))
 	}
-	return surfaces, valueTypes
+	return surfaces, runE
 }
 
 // TestModularCommandsMatchLegacy checks that the constructor of each command on the
-// modular Go SDK gives it the flags and help of its legacy constructor.
+// modular Go SDK gives it the flags and help of its legacy constructor, and that these
+// commands are the only ones that DATABRICKS_CLI_GO_SDK=modular builds differently.
 func TestModularCommandsMatchLegacy(t *testing.T) {
-	legacy, legacyTypes := buildCommands(t, "legacy")
-	modular, modularTypes := buildCommands(t, "modular")
+	legacy, legacyRunE := buildCommands(t, "legacy")
+	modular, modularRunE := buildCommands(t, "modular")
 	require.ElementsMatch(t, slices.Collect(maps.Keys(legacy)), slices.Collect(maps.Keys(modular)))
 
-	built := 0
+	var built []string
 	for path, surface := range legacy {
 		assert.Equal(t, surface, modular[path], path)
-		if legacyTypes[path] != modularTypes[path] {
-			built++
+		if legacyRunE[path] != modularRunE[path] {
+			built = append(built, path)
 		}
 	}
-	// The flags of a modular constructor set sdk-go's fields through other values.
-	assert.NotZero(t, built, "no command was built with its modular constructor")
+	assert.ElementsMatch(t, []string{
+		"cluster-policies create",
+		"cluster-policies delete",
+		"cluster-policies edit",
+		"cluster-policies get",
+		"cluster-policies list",
+	}, built)
 }
