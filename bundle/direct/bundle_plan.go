@@ -341,6 +341,15 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 	}
 
+	// A resolved state must not take the path of a library of an unchanged resource: see checkUploadedRefs.
+	for _, resourceKey := range slices.Sorted(maps.Keys(resolve)) {
+		if err := checkUploadedRefs(root, plan, resourceKey, states[resourceKey]); err != nil {
+			failed[resourceKey] = true
+			delete(resolve, resourceKey)
+			errs = append(errs, err)
+		}
+	}
+
 	// A state that refers to a resource whose restore failed is not resolved: that resource's error is reported,
 	// and the reference would otherwise be reported again as a resource that is not in the config.
 	for resourceKey := range resolve {
@@ -349,6 +358,54 @@ func restoreSavedPlanStates(root *config.Root, plan *deployplan.Plan, adapterFor
 		}
 	}
 	return states, resolve, errs
+}
+
+// checkUploadedRefs returns an error for the first reference of a resolved state to a library path of an unchanged
+// resource. The build replaces that path with the uploaded one, and deploy --plan does not run the build, so the
+// local path would be sent. A planned resource holds the built value in its new state, so it is not refused.
+func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey string, sv *structvar.StructVar) error {
+	for _, path := range slices.Sorted(maps.Keys(sv.Refs)) {
+		refs, ok := dynvar.NewRef(dyn.V(sv.Refs[path]))
+		if !ok {
+			continue
+		}
+		for _, target := range refs.References() {
+			structPath, err := structpath.ParsePath(target)
+			if err != nil {
+				// resolveStateRefs reports the reference.
+				continue
+			}
+			targetKey, _ := splitResourcePath(structPath)
+			entry, ok := plan.Plan[targetKey]
+			if !ok || entry.Action != deployplan.Skip || hasNewState(entry) {
+				continue
+			}
+			dynPath, err := dyn.NewPathFromString(target)
+			if err != nil {
+				continue
+			}
+			if isUploadedPath(root.Value(), dynPath) {
+				return fmt.Errorf("resource %s: field %s references %s, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan", resourceKey, path, target)
+			}
+		}
+	}
+	return nil
+}
+
+// isUploadedPath reports whether the config path p of v is a local library that the build replaces with its
+// uploaded location.
+func isUploadedPath(v dyn.Value, p dyn.Path) bool {
+	for _, pattern := range config.LibraryUploadPatterns {
+		found := false
+		_, err := dyn.MapByPattern(v, pattern, func(q dyn.Path, x dyn.Value) (dyn.Value, error) {
+			found = found || q.Equal(p)
+			return x, nil
+		})
+		if err == nil && found {
+			return true
+		}
+	}
+	return false
 }
 
 // hasNewState reports whether a plan entry carries a new state. An unchanged resource has none.
