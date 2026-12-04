@@ -50,6 +50,29 @@ resources:
 	}, refs)
 }
 
+// A plan key is written by KeyString without quoting, so a resource whose name is also
+// valid path syntax (foo['bar']) must still be read back as one key.
+func TestExtractReferences_ResourceNameWithBrackets(t *testing.T) {
+	adapters, err := dresources.InitAll(nil)
+	require.NoError(t, err)
+
+	const yml = `
+resources:
+  volumes:
+    "v['x']":
+      catalog_name: main
+      schema_name: myschema
+      name: myvol
+      comment: "${resources.schemas.kept.name}"
+`
+	root, diags := config.LoadFromBytes("test", []byte(yml))
+	require.NoError(t, diags.Error())
+
+	refs, err := extractReferences(root, "resources.volumes.v['x']", adapters["volumes"].StateType())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"comment": "${resources.schemas.kept.name}"}, refs)
+}
+
 func TestShouldSkipBackendDefault_ManagedPropertiesOnly(t *testing.T) {
 	// Rules mirror the schemas backend_defaults in schemas.yml, but the test is
 	// deliberately self-contained so that edits to schemas.yml don't break it.
