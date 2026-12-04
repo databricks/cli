@@ -32,7 +32,8 @@ import (
 // is the only place to add this. Errors the SDK retries pass through to it. Remove this once the
 // SDK retries such reads.
 //
-// To see a cut-off body, it reads ahead response bodies up to maxBufferedBody inside RoundTrip.
+// To see a cut-off body, it reads ahead inside RoundTrip the JSON bodies that the SDK reads into
+// memory anyway, up to maxBufferedBody and for at most half the SDK's inactivity timeout.
 //
 // Call it before cfg is resolved, so the SDK's own clients for cfg use it too. A config without a
 // transport gets the health-checked one, picked per request so that skip_verify from the resolved
@@ -94,12 +95,16 @@ var retriedStatuses = []int{
 }
 
 // maxBufferedBody caps the response body RetryReads reads ahead, so that it can repeat a read
-// whose connection was cut mid-body. Larger bodies, such as file downloads, stream through as
-// they come and a cut there still fails the read.
+// whose connection was cut mid-body. Larger bodies stream through as they come and a cut there
+// still fails the read.
 const maxBufferedBody = 4 << 20
 
 // maxErrorBody caps the body of a failed attempt that RetryReads reads to describe the error.
 const maxErrorBody = 1 << 20
+
+// sdkTransientErrors mirrors the TransientErrors the SDK sets in config/api_client.go: it retries
+// an error whose message contains one of them, on any status.
+var sdkTransientErrors = []string{"REQUEST_LIMIT_EXCEEDED"}
 
 func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	base := t.Unwrap()
@@ -108,13 +113,16 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		return base.RoundTrip(r)
 	}
 	start := time.Now()
+	// The SDK extends its inactivity timeout only on reads of the body that RoundTrip returns,
+	// so reading ahead stops well before the timeout and hands the rest of the body over.
+	readAheadUntil := start.Add(t.httpTimeout() / 2)
 	for attempt := 0; ; attempt++ {
 		attemptStart := time.Now()
 		resp, err := base.RoundTrip(r)
 		if err != nil {
 			return resp, err
 		}
-		failure := checkRead(r, resp)
+		failure := checkRead(r, resp, readAheadUntil)
 		if failure == nil {
 			return resp, nil
 		}
@@ -137,34 +145,59 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // checkRead returns why the read r that resp answers is worth repeating, or nil if it is not. It
 // reads ahead the body of resp and replaces it with one that gives the same bytes and error.
-func checkRead(r *http.Request, resp *http.Response) error {
+func checkRead(r *http.Request, resp *http.Response, readAheadUntil time.Time) error {
 	if slices.Contains(retriedStatuses, resp.StatusCode) {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		resp.Body.Close()
-		resp.Body = io.NopCloser(bytes.NewReader(body))
+		original := resp.Body
+		body, err := io.ReadAll(io.LimitReader(original, maxErrorBody))
+		resp.Body = rest(body, err, original)
 		if sdkRetries(r, resp, body) {
 			return nil
 		}
 		return fmt.Errorf("%d %s from %s %s", resp.StatusCode, http.StatusText(resp.StatusCode), r.Method, r.URL.Path)
 	}
-	if !hasBody(r, resp) || resp.ContentLength > maxBufferedBody {
+	if !sdkBuffersBody(r, resp) || resp.ContentLength > maxBufferedBody {
 		return nil
 	}
 	original := resp.Body
-	body, err := io.ReadAll(io.LimitReader(original, maxBufferedBody+1))
-	switch {
-	case err != nil:
-		original.Close()
-		resp.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), errReader{err}))
+	body, complete, err := readAhead(original, readAheadUntil)
+	resp.Body = rest(body, err, original)
+	// A read cut short by the caller's own cancellation is not worth repeating.
+	if err != nil && r.Context().Err() == nil {
 		return fmt.Errorf("reading the response body of %s %s: %w", r.Method, r.URL.Path, err)
-	case len(body) > maxBufferedBody:
-		// A body of unknown length above the cap: stream the rest.
-		resp.Body = readCloser{io.MultiReader(bytes.NewReader(body), original), original}
-	default:
+	}
+	if complete {
 		original.Close()
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	return nil
+}
+
+// readAhead reads body until it ends, more than maxBufferedBody bytes are read or until passes,
+// and reports whether it read the whole body.
+func readAhead(body io.Reader, until time.Time) ([]byte, bool, error) {
+	var buf bytes.Buffer
+	chunk := make([]byte, 32<<10)
+	for buf.Len() <= maxBufferedBody && time.Now().Before(until) {
+		n, err := body.Read(chunk)
+		buf.Write(chunk[:n])
+		if err == io.EOF {
+			return buf.Bytes(), true, nil
+		}
+		if err != nil {
+			return buf.Bytes(), false, err
+		}
+	}
+	return buf.Bytes(), false, nil
+}
+
+// rest returns a body that gives the bytes read from original, then err if reading failed, or
+// else the rest of original.
+func rest(read []byte, err error, original io.ReadCloser) io.ReadCloser {
+	if err != nil {
+		original.Close()
+		return io.NopCloser(io.MultiReader(bytes.NewReader(read), errReader{err}))
+	}
+	return readCloser{io.MultiReader(bytes.NewReader(read), original), original}
 }
 
 // sdkRetries reports whether the Go SDK retries the API error in resp itself (for example a 504
@@ -178,12 +211,25 @@ func sdkRetries(r *http.Request, resp *http.Response, body []byte) bool {
 		return false
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](apierr.GetAPIError(r.Context(), wrapper))
-	return ok && apiErr.IsRetriable(r.Context())
+	if !ok {
+		return false
+	}
+	for _, s := range sdkTransientErrors {
+		if strings.Contains(apiErr.Message, s) {
+			return true
+		}
+	}
+	return apiErr.IsRetriable(r.Context())
 }
 
-// hasBody reports whether a client reads a body from resp.
-func hasBody(r *http.Request, resp *http.Response) bool {
-	return r.Method != http.MethodHead && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotModified && resp.ContentLength != 0
+// sdkBuffersBody reports whether the SDK reads all of resp into memory before handing it on
+// (common.NewResponseWrapper), so that reading it ahead here changes nothing for the caller.
+// Other bodies, such as file downloads, reach their caller as a stream.
+func sdkBuffersBody(r *http.Request, resp *http.Response) bool {
+	if r.Method == http.MethodHead || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified || resp.ContentLength == 0 {
+		return false
+	}
+	return r.Header.Get("Accept") == "application/json" || strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
 }
 
 type readCloser struct {

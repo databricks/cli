@@ -80,6 +80,8 @@ func roundTrip(t *testing.T, ctx context.Context, rt http.RoundTripper, method s
 func sendRead(t *testing.T, ctx context.Context, rt http.RoundTripper, method string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, "https://example.test/api/2.0/x", body)
 	require.NoError(t, err)
+	// What the SDK sends for API calls whose response it decodes as JSON.
+	req.Header.Set("Accept", "application/json")
 	return rt.RoundTrip(req)
 }
 
@@ -139,6 +141,19 @@ func TestRetryReads(t *testing.T) {
 				},
 			},
 			want:     504,
+			requests: []string{"GET"},
+		},
+		{
+			name:   "GET 500 the SDK retries as transient passed through",
+			method: http.MethodGet,
+			responses: []scriptedResponse{
+				{
+					status:      500,
+					body:        `{"error_code": "INTERNAL_ERROR", "message": "REQUEST_LIMIT_EXCEEDED: too many requests"}`,
+					contentType: "application/json",
+				},
+			},
+			want:     500,
 			requests: []string{"GET"},
 		},
 		{
@@ -343,4 +358,104 @@ func TestRetryReadsStreamsLargeBodies(t *testing.T) {
 			assert.Equal(t, 1, calls)
 		})
 	}
+}
+
+func TestRetryReadsKeepsTheErrorOfACutOffErrorBody(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cut := scriptedResponse{status: 502, body: `{"error_code": "BAD_GATEWAY"}`, cut: true}
+	base, received := scriptedTransport(t, cut, cut, cut)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	resp, err := sendRead(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, 502, resp.StatusCode)
+	_, err = io.ReadAll(resp.Body)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Len(t, *received, 3)
+}
+
+func TestRetryReadsStreamsBodiesTheSDKStreams(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	base, received := scriptedTransport(t, scriptedResponse{status: 200, body: "file contents", cut: true})
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.test/api/2.0/fs/files/x", nil)
+	require.NoError(t, err)
+	req.Header.Set("Accept", "application/octet-stream")
+	resp, err := cfg.HTTPTransport.RoundTrip(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	_, err = io.ReadAll(resp.Body)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+	assert.Len(t, *received, 1)
+}
+
+// trickleReader gives one byte per read, every interval, up to size bytes.
+type trickleReader struct {
+	interval time.Duration
+	size     int
+	read     int
+}
+
+func (r *trickleReader) Read(p []byte) (int, error) {
+	if r.read >= r.size {
+		return 0, io.EOF
+	}
+	time.Sleep(r.interval)
+	p[0] = 'x'
+	r.read++
+	return 1, nil
+}
+
+func TestRetryReadsHandsOverASlowBody(t *testing.T) {
+	// The body takes 2s in all, longer than the 1s inactivity timeout, though every read is quick.
+	// RoundTrip must return it well before the timeout so the SDK's reads extend it.
+	body := &trickleReader{interval: 100 * time.Millisecond, size: 20}
+	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode:    http.StatusOK,
+			Body:          io.NopCloser(body),
+			ContentLength: -1,
+			Request:       r,
+		}, nil
+	})
+	cfg := &config.Config{HTTPTransport: base, HTTPTimeoutSeconds: 1}
+	RetryReads(cfg)
+
+	resp, err := sendRead(t, t.Context(), cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Less(t, body.read, body.size)
+	got, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("x", body.size), string(got))
+}
+
+func TestRetryReadsStopsWhenTheContextIsCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls := 0
+	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		cancel()
+		return &http.Response{
+			StatusCode:    http.StatusOK,
+			Header:        http.Header{"Content-Type": {"application/json"}},
+			Body:          io.NopCloser(errReader{context.Canceled}),
+			ContentLength: -1,
+			Request:       r,
+		}, nil
+	})
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	resp, err := sendRead(t, ctx, cfg.HTTPTransport, http.MethodGet, nil)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	_, err = io.ReadAll(resp.Body)
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, calls)
 }
