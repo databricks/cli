@@ -73,8 +73,9 @@ func (r *jobRunner) logFailedTasks(ctx context.Context, runId int64) {
 				continue
 			}
 			cmdio.Log(ctx, progress.NewTaskErrorEvent(task.TaskKey, taskInfo.Error, taskInfo.ErrorTrace))
-			log.Errorf(ctx, "Task %s failed!\nError:\n%s\nTrace:\n%s",
-				cmdio.Red(ctx, task.TaskKey), taskInfo.Error, taskInfo.ErrorTrace)
+			// The event above already shows the error and trace; errors are printed by default.
+			log.Debugf(ctx, "Task %s failed!\nError:\n%s\nTrace:\n%s",
+				task.TaskKey, taskInfo.Error, taskInfo.ErrorTrace)
 		} else {
 			log.Infof(ctx, "task %s is in state %s",
 				cmdio.Yellow(ctx, task.TaskKey), task.State.LifeCycleState)

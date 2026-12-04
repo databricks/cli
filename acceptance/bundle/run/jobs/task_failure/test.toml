@@ -1,5 +1,3 @@
-Badness = "bundle run prints a failed task's error and trace twice: as 'Task failing_task FAILED:' and again as 'Error: Task failing_task failed!' with the same error and trace. It should print them once."
-
 # DMS records deployment history; it doesn't change what bundle run prints.
 EnvMatrix.DMS = [""]
 
