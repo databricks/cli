@@ -1,0 +1,24 @@
+
+>>> [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME]
+
+=== Generate and bind
+
+>>> [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key my_space --bind
+Writing genie space to src/my_space.geniespace.json
+Writing configuration to resources/my_space.genie_space.yml
+Successfully bound genie_space with an id '[GENIE_SPACE_ID]'
+Successfully bound genie space with an id '[GENIE_SPACE_ID]'
+
+=== Bind again: the bundle already manages it
+
+>>> [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key my_space --force --bind
+Writing genie space to src/my_space.geniespace.json
+Writing configuration to resources/my_space.genie_space.yml
+Error: Resource already managed
+
+The bundle is already managing resource for resources.genie_spaces.my_space and it is bound to the requested ID [GENIE_SPACE_ID].
+
+Error: AlreadyPrinted
+
+
+>>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

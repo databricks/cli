@@ -1,0 +1,13 @@
+trace $CLI workspace mkdirs /Workspace/Users/$CURRENT_USER_NAME/test-$UNIQUE_NAME
+
+envsubst < genie_space.json.tmpl > genie_space.json
+genie_space_id=$($CLI genie create-space --json @genie_space.json | jq -r '.space_id')
+rm genie_space.json
+
+title "Generate and bind"
+trace $CLI bundle generate genie-space --existing-id $genie_space_id --key my_space --bind
+
+title "Bind again: the bundle already manages it"
+musterr trace $CLI bundle generate genie-space --existing-id $genie_space_id --key my_space --force --bind
+
+rm -rf resources src

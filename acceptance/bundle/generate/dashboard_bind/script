@@ -1,0 +1,13 @@
+trace $CLI workspace mkdirs /Workspace/Users/$CURRENT_USER_NAME/test-$UNIQUE_NAME
+
+envsubst < dashboard.json.tmpl > dashboard.json
+dashboard_id=$($CLI lakeview create --json @dashboard.json | jq -r '.dashboard_id')
+rm dashboard.json
+
+title "Generate and bind"
+trace $CLI bundle generate dashboard --existing-id $dashboard_id --key my_dashboard --bind
+
+title "Bind again: the bundle already manages it"
+musterr trace $CLI bundle generate dashboard --existing-id $dashboard_id --key my_dashboard --force --bind
+
+rm -rf resources src
