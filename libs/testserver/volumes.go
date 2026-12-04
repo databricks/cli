@@ -83,35 +83,25 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 // external volume keeps its data in cloud storage, which the fake doesn't model: registering the
 // location again starts empty here. The caller must hold the lock.
 func (s *FakeWorkspace) removeVolume(key string) {
-	root := volumeRootPath(s.Volumes[key])
+	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
 	delete(s.Volumes, key)
-	for p := range s.files {
-		if p == root || strings.HasPrefix(p, root+"/") {
-			delete(s.files, p)
-		}
-	}
-	for p := range s.directories {
-		if p == root || strings.HasPrefix(p, root+"/") {
-			delete(s.directories, p)
-		}
-	}
 }
 
 // moveVolumePaths moves the paths below a renamed volume's root (renamed itself, or through its
 // schema or catalog) to its new root. The caller must hold the lock.
 func (s *FakeWorkspace) moveVolumePaths(oldRoot, newRoot string) {
 	for p, entry := range s.files {
-		if rest, ok := strings.CutPrefix(p, oldRoot); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		if isAtOrUnder(p, oldRoot) {
 			delete(s.files, p)
-			entry.Info.Path = newRoot + rest
-			s.files[newRoot+rest] = entry
+			entry.Info.Path = newRoot + strings.TrimPrefix(p, oldRoot)
+			s.files[entry.Info.Path] = entry
 		}
 	}
 	for p, info := range s.directories {
-		if rest, ok := strings.CutPrefix(p, oldRoot); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		if isAtOrUnder(p, oldRoot) {
 			delete(s.directories, p)
-			info.Path = newRoot + rest
-			s.directories[newRoot+rest] = info
+			info.Path = newRoot + strings.TrimPrefix(p, oldRoot)
+			s.directories[info.Path] = info
 		}
 	}
 }

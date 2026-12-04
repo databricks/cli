@@ -1029,9 +1029,18 @@ func TestFilesUploadUnderDeletedVolumeFails(t *testing.T) {
 		method string
 		path   string
 	}{
-		{method: http.MethodPut, path: "/api/2.0/fs/files" + volume + "/root.txt"},
-		{method: http.MethodPut, path: "/api/2.0/fs/files" + volume + "/a/b/other.txt"},
-		{method: http.MethodPut, path: "/api/2.0/fs/directories" + volume + "/a/c"},
+		{
+			method: http.MethodPut,
+			path:   "/api/2.0/fs/files" + volume + "/root.txt",
+		},
+		{
+			method: http.MethodPut,
+			path:   "/api/2.0/fs/files" + volume + "/a/b/other.txt",
+		},
+		{
+			method: http.MethodPut,
+			path:   "/api/2.0/fs/directories" + volume + "/a/c",
+		},
 	} {
 		code, body := doRequest(t, request.method, server.URL+request.path, "content")
 		assert.Equal(t, 404, code, request.path)
@@ -1124,12 +1133,24 @@ func TestFilesFollowRenamedVolume(t *testing.T) {
 // createCatalogSchemaVolume creates managed volume cat.sch.vol, with its catalog and schema.
 func createCatalogSchemaVolume(t *testing.T, baseURL string) {
 	t.Helper()
-	for _, create := range [][2]string{
-		{"/api/2.1/unity-catalog/catalogs", `{"name":"cat"}`},
-		{"/api/2.1/unity-catalog/schemas", `{"catalog_name":"cat","name":"sch"}`},
-		{"/api/2.1/unity-catalog/volumes", `{"catalog_name":"cat","schema_name":"sch","name":"vol","volume_type":"MANAGED"}`},
+	for _, create := range []struct {
+		path string
+		body string
+	}{
+		{
+			path: "/api/2.1/unity-catalog/catalogs",
+			body: `{"name":"cat"}`,
+		},
+		{
+			path: "/api/2.1/unity-catalog/schemas",
+			body: `{"catalog_name":"cat","name":"sch"}`,
+		},
+		{
+			path: "/api/2.1/unity-catalog/volumes",
+			body: `{"catalog_name":"cat","schema_name":"sch","name":"vol","volume_type":"MANAGED"}`,
+		},
 	} {
-		code, body := doRequest(t, http.MethodPost, baseURL+create[0], create[1])
+		code, body := doRequest(t, http.MethodPost, baseURL+create.path, create.body)
 		require.Equal(t, 200, code, body)
 	}
 }

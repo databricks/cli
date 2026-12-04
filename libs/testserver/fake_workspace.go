@@ -1115,24 +1115,36 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	} else {
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
-		for key := range s.files {
-			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
-				delete(s.files, key)
-			}
-		}
-		for key := range s.directories {
-			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
-				delete(s.directories, key)
-			}
-		}
+		s.removePathsUnder(cleaned)
 		for repoPath, repoId := range s.repoIdByPath {
-			if repoPath == cleaned || strings.HasPrefix(repoPath, cleaned+"/") {
+			if isAtOrUnder(repoPath, cleaned) {
 				delete(s.repoIdByPath, repoPath)
 				delete(s.Repos, strconv.FormatInt(repoId, 10))
 			}
 		}
 	}
 	return Response{}
+}
+
+// isAtOrUnder reports whether p is root or a path below it. A sibling that only shares
+// root's name as a prefix ("dir2" next to "dir") is neither.
+func isAtOrUnder(p, root string) bool {
+	return p == root || strings.HasPrefix(p, root+"/")
+}
+
+// removePathsUnder deletes the files and directories at root and below it. The caller
+// must hold the lock.
+func (s *FakeWorkspace) removePathsUnder(root string) {
+	for p := range s.files {
+		if isAtOrUnder(p, root) {
+			delete(s.files, p)
+		}
+	}
+	for p := range s.directories {
+		if isAtOrUnder(p, root) {
+			delete(s.directories, p)
+		}
+	}
 }
 
 // hasChildren reports whether any file, directory or Git folder lives under dirPath. Callers
