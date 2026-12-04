@@ -332,6 +332,10 @@ func (c *SandboxClient) stat(ctx context.Context, absPath string) (fs.FileInfo, 
 	if err != nil {
 		return nil, sandboxPathError(err, absPath)
 	}
+	// The SDK models file as optional, so a malformed response decodes to nil.
+	if resp.File == nil {
+		return nil, fmt.Errorf("sandbox returned no file metadata for %s", absPath)
+	}
 
 	return sandboxFileInfo{*resp.File}, nil
 }

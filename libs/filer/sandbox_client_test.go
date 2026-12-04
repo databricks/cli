@@ -118,3 +118,18 @@ func TestSandboxClientPermissionDenied(t *testing.T) {
 	_, err = f.Stat(t.Context(), "/root/x")
 	assert.ErrorIs(t, err, fs.ErrPermission)
 }
+
+func TestSandboxClientStatWithoutFileInResponse(t *testing.T) {
+	// A successful describe response without a file must not panic.
+	server := testserver.New(t)
+	server.Handle("GET", "/api/2.0/sandbox-files/sandboxes/{sandbox_id}/paths:describe", func(req testserver.Request) any {
+		return map[string]any{}
+	})
+	f, err := filer.NewSandboxClient(newSandboxTestClient(t, server), testserver.TestDefaultSandboxId, "/")
+	require.NoError(t, err)
+
+	_, err = f.Stat(t.Context(), "/tmp/x")
+	assert.ErrorContains(t, err, "no file metadata for /tmp/x")
+	// Write checks the parent and target with stat, so the error must not read as absent.
+	assert.NotErrorIs(t, err, fs.ErrNotExist)
+}
