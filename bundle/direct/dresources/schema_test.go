@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -161,11 +162,14 @@ func TestSchemaCreateRecoveryLooksAgainAfterSchemaAlreadyExists(t *testing.T) {
 // Without the deploying user, a found schema cannot be told apart from another user's, so the
 // deploy fails with the create error instead of taking the schema over.
 func TestSchemaCreateRecoveryRequiresCurrentUser(t *testing.T) {
+	// An empty created_by would match an empty user name if the missing user were not rejected.
 	s := &schemaCreateScript{
 		creates: []any{featureTimeout},
-		gets:    []any{testSchema(testserver.TestUser.UserName)},
+		gets:    []any{testSchema("")},
 	}
 	_, err := s.createSchema(t)
 	requireStatus(t, err, 504)
+	_, isRecoveryErr := errors.AsType[*recoveryError](err)
+	assert.False(t, isRecoveryErr, "want the create error itself, got %v", err)
 	assert.Equal(t, 1, s.createCount)
 }

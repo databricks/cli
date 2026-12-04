@@ -214,7 +214,9 @@ func isAlreadyExists(err error) bool {
 
 // createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
 // the principal that created them, as Unity Catalog's created_by does: a user name, or the
-// application id of a service principal.
+// application id of a service principal. It compares createdBy with the user name attached by
+// [WithCurrentUser]; without one it returns an error, so recoverCreate returns the create error
+// instead of taking the resource over.
 func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
 	me := currentUser(ctx)
 	if me == "" {
