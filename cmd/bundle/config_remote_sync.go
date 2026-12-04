@@ -196,6 +196,7 @@ Examples:
 				files = applied
 				changes = detected
 				skippedChanges = append(policySkipped, extractSkipped...)
+				skippedChanges = append(skippedChanges, configsync.ListsLeftWhole(detected)...)
 				return nil
 			},
 		})

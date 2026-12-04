@@ -332,6 +332,48 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// Renaming A to C would give C the value only the config sets for A.
+			name:        "app env vars replaced in the UI by one with another name",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "C"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "C"}},
+				elements: []elementChange{
+					{path: "config.env[0]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "config.env[1]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "config.env[2]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "C"}}},
+				},
+			},
+		},
+		{
+			// Moving B would remove it and add it again without its value_from.
+			name:        "app env var moved in the UI while another is added",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "B"}, map[string]any{"name": "A"}, map[string]any{"name": "C"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "B"}, map[string]any{"name": "A"}, map[string]any{"name": "C"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
 			name:        "app env var added in the UI while the config sets input-only values",
 			resourceKey: "resources.apps.my_app",
 			path:        "config.env",
@@ -430,6 +472,25 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
 				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 			}},
+		},
+		{
+			// The backend names a served entity the config leaves unnamed, which is not a rename.
+			name:        "served entity removed in the UI next to one the backend named",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"entity_name": "m", "workload_size": "Small"},
+					map[string]any{"entity_name": "n", "workload_size": "Small", "burst_scaling_enabled": false},
+				},
+				Remote: []any{map[string]any{"name": "n-1", "entity_name": "n", "workload_size": "Small"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value:     []any{map[string]any{"name": "n-1", "entity_name": "n", "workload_size": "Small"}},
+				elements:  []elementChange{{path: "config.served_entities[0]", change: &ConfigChangeDesc{Operation: OperationRemove}}},
+			},
 		},
 		{
 			name:        "volume storage_location the config does not set",

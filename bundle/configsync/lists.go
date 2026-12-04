@@ -21,6 +21,10 @@ type elementEdits struct {
 	changes []elementChange
 	// dropsConfigOnlyFields marks edits that would drop fields only the config sets.
 	dropsConfigOnlyFields bool
+	// renamed marks edits that change the element's name: an element with another name is
+	// another element, such as another env var, so it keeps none of the fields only the config
+	// sets.
+	renamed bool
 }
 
 // alignElements writes a list the config and the remote both hold, which the plan reports as
@@ -28,8 +32,8 @@ type elementEdits struct {
 // keeps as many elements as it can as the file writes them, those both sides hold, and then
 // takes the fewest edits: an element changed in the UI is changed field by field, as the plan
 // does for a list of the same length, when that takes fewer edits than removing it and adding
-// the new one, and the rest are removed, or added before the config element they precede. It
-// reports false when the value is not a list.
+// the new one and it keeps its name, and the rest are removed, or added before the config
+// element they precede. It reports false when the value is not a list, or an element moved.
 func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) ([]elementChange, bool, error) {
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
@@ -100,7 +104,7 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			if i < len(config) && cost[i+1][j]+perElement+removeCost[i] <= best {
 				best, move[i][j] = cost[i+1][j]+perElement+removeCost[i], moveRemove
 			}
-			if i < len(config) && j < len(remote) && !edits[i][j].dropsConfigOnlyFields {
+			if i < len(config) && j < len(remote) && !edits[i][j].dropsConfigOnlyFields && !edits[i][j].renamed {
 				pair := 0
 				if len(edits[i][j].changes) > 0 {
 					pair = 2*perElement + len(edits[i][j].changes)
@@ -116,6 +120,7 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 	// Edits inside elements come first, while the config indices still hold, then removals,
 	// then additions in the remote's order.
 	var fields, removed, added []elementChange
+	var removedIndices, addedIndices []int
 	for i, j := 0, 0; i < len(config) || j < len(remote); {
 		elementPath := structpath.NewIndex(listPath, i).String()
 		switch move[i][j] {
@@ -124,8 +129,10 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			i, j = i+1, j+1
 		case moveRemove:
 			removed = append(removed, elementChange{path: elementPath, change: &ConfigChangeDesc{Operation: OperationRemove}})
+			removedIndices = append(removedIndices, i)
 			i++
 		default:
+			addedIndices = append(addedIndices, j)
 			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, gitSource)
 			if err != nil {
 				return nil, false, err
@@ -134,6 +141,15 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 				added = append(added, elementChange{path: elementPath, change: change})
 			}
 			j++
+		}
+	}
+	// An element moved in the UI would be removed and added again without the fields only the
+	// config sets.
+	for _, i := range removedIndices {
+		for _, j := range addedIndices {
+			if !edits[i][j].dropsConfigOnlyFields && len(edits[i][j].changes) == 0 {
+				return nil, false, nil
+			}
 		}
 	}
 	return slices.Concat(fields, removed, added), true, nil
@@ -159,8 +175,12 @@ func countValues(value any) int {
 // with the lifecycle rules applied to each, as the plan would report them.
 func editElement(resourceKey string, path *structpath.PathNode, config, remote any, owner, namePrefix string, gitSource bool) (elementEdits, error) {
 	var edits elementEdits
+	namePath := structpath.NewStringKey(path, "name").String()
 	err := diffNormalized(path, config, remote, func(path *structpath.PathNode, config, remote any) error {
 		change, err := convertPlanChange(resourceKey, path.String(), &deployplan.ChangeDesc{Action: deployplan.Update, Old: config, New: config, Remote: remote}, owner, namePrefix, gitSource)
+		if change != nil && change.Operation == OperationReplace && path.String() == namePath {
+			edits.renamed = true
+		}
 		switch {
 		case err != nil:
 			return err

@@ -4,19 +4,49 @@ Created jobs.second_job
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Remove the first trigger of first_job and add two in the UI
+=== Remove the first trigger of first_job in the UI
 
-=== The new triggers cannot go into the list second_job shares, so the removal is left too
+=== Removing it from the list second_job shares would change second_job too, so the sync is partial
 
 >>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
 {
-  "status": "success",
-  "skippedChanges": null,
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.first_job",
+      "reason": "config_only_fields"
+    }
+  ],
   "changes": {
     "resources.jobs.first_job": {
       "triggers": {
         "operation": "skip",
-        "reason": "the list it would be added to is shared through a YAML anchor"
+        "reason": "the list is shared through a YAML anchor"
+      }
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Also add two triggers in the UI
+
+=== The list is still left whole
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.first_job",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.jobs.first_job": {
+      "triggers": {
+        "operation": "skip",
+        "reason": "the list is shared through a YAML anchor"
       }
     }
   }

@@ -425,6 +425,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason == "" && p.list != nil && listShared(docs, blocks, targetName, resolved, p.list, resourcePath, b.Config.GetLocationOf(resourcePath).File, destinations) {
+				// Editing it element by element would edit every resource that uses it.
+				skipReason = "the list is shared through a YAML anchor"
+			}
 			if skipReason != "" {
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
@@ -536,6 +540,45 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skipped, nil
+}
+
+// listShared reports whether the list an element change of list is in is shared through a
+// YAML anchor in a file a destination writes.
+func listShared(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, list *listGroup, resourcePath *structpath.PathNode, resourceFile string, destinations []routeDestination) bool {
+	listPath, err := structpath.ParsePath(resourcePath.String() + "." + list.path)
+	if err != nil {
+		return false
+	}
+	for _, destination := range destinations {
+		file := resolved.leaf.Location().File
+		if destination.block != nil {
+			file = destination.block.file
+		}
+		if file == "" {
+			file = resourceFile
+		}
+		writePath, altWritePath := writeAddress(blocks, destination.block, target, destination.path.Prefix(listPath.Len()))
+		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
+			return true
+		}
+	}
+	return false
+}
+
+// ListsLeftWhole returns the resources with a list ResolveChanges left whole because one of its
+// element changes could not be written, so the caller reports the sync as partial: replacing
+// such a list as a whole would drop fields only the config sets.
+func ListsLeftWhole(changes Changes) []SkippedChange {
+	var skipped []SkippedChange
+	for _, resourceKey := range slices.Sorted(maps.Keys(changes)) {
+		for _, change := range changes[resourceKey] {
+			if change.elements != nil && change.Operation == OperationSkip {
+				skipped = append(skipped, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonConfigOnlyFields})
+				break
+			}
+		}
+	}
+	return skipped
 }
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
