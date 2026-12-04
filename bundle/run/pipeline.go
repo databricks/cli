@@ -172,8 +172,8 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 		}
 
 		if state == pipelines.UpdateInfoStateCanceled {
-			log.Infof(ctx, "Update was cancelled!")
-			return nil, errors.New("update cancelled")
+			log.Infof(ctx, "Update was canceled!")
+			return nil, errors.New("update canceled")
 		}
 		if state == pipelines.UpdateInfoStateFailed {
 			log.Infof(ctx, "Update has failed!")
@@ -222,7 +222,7 @@ func (r *pipelineRunner) Restart(ctx context.Context, opts *Options) (output.Run
 	}
 
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Cancelling the active pipeline update")
+	sp.Update("Canceling the active pipeline update")
 	err := r.Cancel(ctx)
 	sp.Close()
 	if err != nil {

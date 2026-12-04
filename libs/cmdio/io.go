@@ -129,7 +129,6 @@ func HasTerminal(ctx context.Context) bool {
 }
 
 // SupportsColor returns true if the given writer supports colored output.
-// This checks both TTY status and environment variables (NO_COLOR, TERM=dumb).
 func SupportsColor(ctx context.Context, w io.Writer) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsColor(w)

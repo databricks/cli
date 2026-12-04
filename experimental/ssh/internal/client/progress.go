@@ -8,7 +8,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 )
 
-// runStep shows a cmdio spinner labelled desc while fn runs, giving fn a writer
+// runStep shows a cmdio spinner labeled desc while fn runs, giving fn a writer
 // that captures the step's subprocess output. On success it leaves a checkmark
 // line; on failure it prints the captured output (stdout+stderr, in order) before
 // returning fn's error. The shared spinner shows elapsed time and degrades to no

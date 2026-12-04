@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -283,6 +284,51 @@ next: value
 			expected: "a: |\n\n  line1\nb: |2\n      \n  line1\n",
 		},
 		{
+			name:     "blank lines inside quoted and plain scalars",
+			input:    "a: \"one\n\n  two\"\n\nb: 'one\n  \n  two'\n\nc: one\n\n  two\n\nd: \"x\\n\\\n\n  y\"\n",
+			expected: "a: \"one\n\n  two\"\n# __YAMLPATCH_BLANK_LINE__\nb: 'one\n\n  two'\n# __YAMLPATCH_BLANK_LINE__\nc: one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: \"x\\n\\\n\n  y\"\n",
+		},
+		{
+			name:     "quoted scalar in a file go-yaml parses only after the block scalars are normalized",
+			input:    "a: |\n    \n  line1\nb: \"one\n\n  two\"\n",
+			expected: "a: |\n\n  line1\nb: \"one\n\n  two\"\n",
+		},
+		{
+			name:     "line breaks only go-yaml counts",
+			input:    "a: \"x\u2028y\rz\"\nb: \"one\n\n  two\"\nc: |\n  one\n\n  two\n\nd: e\n",
+			expected: "a: \"x\u2028y\rz\"\nb: \"one\n\n  two\"\nc: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\nd: e\n",
+		},
+		{
+			name:     "plain scalars with blank lines between lone line breaks",
+			input:    "a: first\r\r  last\nb: one\u0085\u0085  two\nc: x\u2028\n\n  y\nd: |\n  one\n\n  two\n\n  three\ne: f\n",
+			expected: "a: first\r\r  last\nb: one\u0085\u0085  two\nc: x\u2028\n\n  y\nd: |\n  one\n\n  two\n\n  three\ne: f\n",
+		},
+		{
+			name:     "lone line breaks between entries",
+			input:    "a: 1\rb: 2\u0085c: \"one\n\n  two\"\nd: |\n  one\n\n  two\n\ne: f\n",
+			expected: "a: 1\rb: 2\u0085c: \"one\n\n  two\"\nd: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\ne: f\n",
+		},
+		{
+			name:     "properties and comments before lone line breaks",
+			input:    "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y\u2028  'one\n\n  two'\nd: |\n  one\n\n  two\n\ne: f\n",
+			expected: "a: &x # c\r  \"one\n\n  two\"\nb: !!str # c\u0085  one\n\n  two\nc: &y\u2028  'one\n\n  two'\nd: |\n  one\n\n  two\n# __YAMLPATCH_BLANK_LINE__\ne: f\n",
+		},
+		{
+			name:     "quoted scalar right after a key on the first line after a byte order mark",
+			input:    "\xef\xbb\xbf{\"a\":\"one\n\n  two\"}\n",
+			expected: "\xef\xbb\xbf{\"a\":\"one\n\n  two\"}\n",
+		},
+		{
+			name:     "blank lines after a line separator and after properties",
+			input:    "a: x\u2028\n\nb: \"one\n\n  two\"\nc: &d # e\n\n  'first\n\n  last'\n",
+			expected: "a: x\u2028\n# __YAMLPATCH_BLANK_LINE__\nb: \"one\n\n  two\"\nc: &d # e\n# __YAMLPATCH_BLANK_LINE__\n  'first\n\n  last'\n",
+		},
+		{
+			name:     "plain scalar with CRLF line endings before a block scalar",
+			input:    "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
+			expected: "a: first\r\n\r\n  last\r\nb: |\n  one\n\n  two\n\n  three\nc: d\n",
+		},
+		{
 			name:     "tab line before the first content line",
 			input:    "key: |\n  \t\n  line1\nnext: value\n",
 			expected: "key: |\n\n  line1\nnext: value\n",
@@ -496,6 +542,31 @@ resources:
 	assert.Equal(t, input, string(restoreBlankLines(preserveBlankLines([]byte(input)))))
 }
 
+func TestKeepMarkersSearchesTheTailOfARejectedGroup(t *testing.T) {
+	// A scalar with 1000 blank lines inside it and one after it, then another blank line.
+	scalar := make([]int, 1001)
+	for i := range scalar {
+		scalar[i] = i
+	}
+	calls := 0
+	kept := keepMarkers(nil, [][]int{scalar, {2000}}, func(at []int) bool {
+		calls++
+		return !slices.ContainsFunc(at, func(i int) bool { return i < 1000 })
+	})
+	assert.Equal(t, []int{1000, 2000}, kept)
+	assert.Less(t, calls, 30)
+}
+
+func TestKeepMarkersKeepsTheHeadOfARejectedGroup(t *testing.T) {
+	calls := 0
+	kept := keepMarkers(nil, [][]int{{0, 1, 2, 3}}, func(at []int) bool {
+		calls++
+		return !slices.ContainsFunc(at, func(i int) bool { return i == 1 || i == 2 })
+	})
+	assert.Equal(t, []int{3, 0}, kept)
+	assert.Less(t, calls, 8)
+}
+
 func TestApplyChangeScalarParents(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -676,6 +747,94 @@ func TestApplyChangeKeepsSpaceOnlyLinesOfUntouchedBlockScalars(t *testing.T) {
 		assert.Equal(t, script+"tags:\n  key: value\n", out)
 		assert.Equal(t, out, syncField(t, out, "tags.key", "value"))
 	}
+}
+
+func TestApplyChangeKeepsUntouchedMultilineFlowScalars(t *testing.T) {
+	rename := FieldChange{
+		WritePath: "job.name",
+		Change:    &ConfigChangeDesc{Operation: OperationReplace, Value: "new"},
+	}
+	for _, tc := range []struct {
+		name   string
+		scalar string
+		want   string
+	}{
+		{
+			name:   "double-quoted",
+			scalar: "\"first\n\n    last\"",
+			want:   `"first\nlast"`,
+		},
+		{
+			name:   "single-quoted",
+			scalar: "'first\n\n    last'",
+			want:   "'first\n\n    last'",
+		},
+		{
+			name:   "plain",
+			scalar: "first\n\n    last",
+			want:   "|-\n    first\n    last",
+		},
+		{
+			name:   "escapes and whitespace-only lines",
+			scalar: "\"a\\n\\\n    \n\n    b # c\"",
+			want:   `"a\n\n\nb # c"`,
+		},
+		{
+			name:   "escaped quotes",
+			scalar: "\"say \\\"hi\\\"\n\n    there\"",
+			want:   `"say \"hi\"\nthere"`,
+		},
+		{
+			name:   "quote escapes and a block indicator",
+			scalar: "&d !!str 'it''s\n\n    x: | # y\n    z'",
+			want:   "&d !!str 'it''s\n\n    x: | # y z'",
+		},
+		{
+			name:   "in a flow sequence",
+			scalar: "[p\n\n    q, \"r\n\n    s\"]",
+			want:   `["p\nq", "r\ns"]`,
+		},
+		{
+			name:   "after properties and a comment with quotes",
+			scalar: "&d # it's \"shared\"\n\n    'first\n\n    last'",
+			want:   "&d 'first\n\n    last' # it's \"shared\"",
+		},
+		{
+			name:   "plain after properties on an earlier line",
+			scalar: "!!str\n\n    first\n\n    last",
+			want:   "!!str |-\n    first\n    last",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := "job:\n  name: old\n  description: " + tc.scalar + "\n\n  timeout_seconds: 10\n"
+			out, err := syncChanges(t, content, rename)
+			require.NoError(t, err)
+			assert.Equal(t, "job:\n  name: new\n  description: "+tc.want+"\n\n  timeout_seconds: 10\n", out)
+
+			var before, after map[string]map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(content), &before))
+			require.NoError(t, yaml.Unmarshal([]byte(out), &after))
+			assert.Equal(t, before["job"]["description"], after["job"]["description"])
+
+			again, err := syncChanges(t, out, rename)
+			require.NoError(t, err)
+			assert.Equal(t, out, again)
+		})
+	}
+}
+
+func TestApplyChangeKeepsMultilineFlowScalarsAfterOtherLineBreaks(t *testing.T) {
+	// A lone CR and LS are line breaks to go-yaml too.
+	content := "job:\n  name: old\n  note: \"x\u2028y\rz\"\n  description: \"first\n\n    last\"\n"
+	out, err := syncChanges(t, content, FieldChange{
+		WritePath: "job.name",
+		Change:    &ConfigChangeDesc{Operation: OperationReplace, Value: "new"},
+	})
+	require.NoError(t, err)
+
+	var doc map[string]map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(out), &doc))
+	assert.Equal(t, "first\nlast", doc["job"]["description"])
 }
 
 func TestApplyChangeKeepsBlankLinesAfterIndicatorsInComments(t *testing.T) {
