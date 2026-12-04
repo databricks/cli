@@ -78,7 +78,7 @@ var personaRules = []personaRule{
 // fallbackPersona applies when no rule in personaRules matches.
 var fallbackPersona = wrapPersona{
 	ID: "rising-trailblazer", Article: "a", Title: "Rising Trailblazer",
-	Tagline: "Run databricks air --help to explore what you can build next with AI Runtime.",
+	Tagline: "Every frontier model started with a first run. Explore what you can build next with databricks air.",
 }
 
 // classifyPersona returns the first persona whose rule matches s.
