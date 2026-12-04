@@ -862,7 +862,7 @@ dev = ["databricks-connect~=16.0"]
 `,
 	}
 	// A comment on a surviving element (or the opening line) must be preserved; the
-	// removal only drops the databricks-connect element, not the neighbouring comment.
+	// removal only drops the databricks-connect element, not the neighboring comment.
 	wantComment := map[string]string{
 		"trailing comment on previous element": "# test runner",
 		"comment on the opening bracket line":  "# runtime deps",
@@ -874,7 +874,7 @@ dev = ["databricks-connect~=16.0"]
 		assert.NotContains(t, s, "databricks-connect==15.1.*", name)
 		assert.Contains(t, s, `"pytest",`, name)
 		assert.Contains(t, s, `"databricks-connect~=17.2.0"`, name)
-		assert.Contains(t, s, wantComment[name], name+": neighbouring comment must be preserved")
+		assert.Contains(t, s, wantComment[name], name+": neighboring comment must be preserved")
 		requireValidTOML(t, out)
 	}
 }

@@ -21,12 +21,14 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 func newRootCommand(ctx context.Context) *cobra.Command {
@@ -70,6 +72,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		setJsonFlagStdin(cmd)
 
 		// Configure default logger.
 		ctx, err = logFlags.initializeContext(ctx, cmd)
@@ -132,6 +135,16 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 	cmd.SetVersionTemplate("Databricks CLI v{{.Version}}\n")
 	setHelpFunc(cmd)
 	return cmd
+}
+
+// setJsonFlagStdin makes "--json @-" read the command's input stream, the
+// one cmdio reads too, rather than the process's stdin.
+func setJsonFlagStdin(cmd *cobra.Command) {
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if jsonFlag, ok := f.Value.(*flags.JsonFlag); ok {
+			jsonFlag.SetStdin(cmd.InOrStdin())
+		}
+	})
 }
 
 // caughtSignalKey is the context key of the *os.Signal that execute puts in
@@ -289,6 +302,7 @@ func TelemetryExecutionContext(cmd *cobra.Command, start time.Time, exitCode int
 	return protos.ExecutionContext{
 		CmdExecID:        cmdctx.ExecId(ctx),
 		StateLineageHash: telemetry.StateLineageHash(ctx),
+		CallingAgent:     telemetry.CallingAgent(ctx),
 		Version:          build.GetInfo().Version,
 		Command:          commandString(cmd),
 		OperatingSystem:  runtime.GOOS,

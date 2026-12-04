@@ -29,7 +29,7 @@ func DeriveHostFromIssuer(issuer string) (string, error) {
 		return "", fmt.Errorf("parsing issuer URL %q: %w", issuer, err)
 	}
 	// Allow http for localhost (consistent with validateHost in workspace_oauth_argument.go).
-	local := u.Scheme == "http" && u.Hostname() == "127.0.0.1"
+	local := u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1")
 	if u.Scheme != "https" && !local {
 		return "", fmt.Errorf("issuer must use https scheme: %q", issuer)
 	}
@@ -51,7 +51,7 @@ func DeriveTokenEndpoint(issuer string) string {
 
 // discoveryTargetAccount is the value of the `target` query parameter that
 // tells login.databricks.com to land the user on the account selector instead
-// of the workspace selector. Used when the caller has signalled (e.g. via
+// of the workspace selector. Used when the caller has signaled (e.g. via
 // WithDiscoveryAccountTarget) that they only want account-level access.
 const discoveryTargetAccount = "ACCOUNT"
 

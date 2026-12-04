@@ -8,7 +8,7 @@
 >>> jq -r select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category [OUTPUT_DIR]/out.requests.txt
 DRIVER_PROXY_FORBIDDEN
 
-=== Each release archive is uploaded once, and the submitted run is cancelled
+=== Each release archive is uploaded once, and the submitted run is canceled
 
 >>> print_requests.py --del-field raw_body //api/2.0/workspace-files/import-file //api/2.2/jobs/runs/cancel
 {

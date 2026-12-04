@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/sql"
 )
@@ -50,7 +52,7 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 		warehouse.Name = warehouseId
 	}
 	warehouse.State = sql.StateRunning
-	sqlWarehouseFixUps(&warehouse, s.CurrentUser().UserName)
+	sqlWarehouseFixUps(&warehouse, userForToken(req.Token).UserName)
 	s.SqlWarehouses[warehouseId] = warehouse
 
 	return Response{
@@ -87,14 +89,58 @@ func (s *FakeWorkspace) SqlWarehousesStop(req Request, warehouseId string) Respo
 	return Response{}
 }
 
+// warehouseUseLevels are the warehouse permission levels that let a principal
+// run queries; CAN_VIEW only lets it see the warehouse.
+var warehouseUseLevels = []string{"CAN_USE", "CAN_MONITOR", "CAN_MANAGE", "IS_OWNER"}
+
+// guestWarehouseLevels returns the permission levels the guest principal holds
+// on a warehouse through direct ACL entries. Call with s.mu held.
+func (s *FakeWorkspace) guestWarehouseLevels(warehouseId, principal string) []string {
+	var levels []string
+	for _, acl := range s.Permissions["/sql/warehouses/"+warehouseId].AccessControlList {
+		if acl.UserName != principal && acl.ServicePrincipalName != principal {
+			continue
+		}
+		for _, p := range acl.AllPermissions {
+			levels = append(levels, string(p.PermissionLevel))
+		}
+	}
+	return levels
+}
+
+// SqlWarehousesList lists warehouses the caller can see. The primary identity
+// is an admin and sees every warehouse. The as-test-sp guest sees the
+// warehouses it created (it owns them) and those its ACL grants: with only
+// CAN_VIEW a warehouse is listed but not usable, and skip_cannot_use=true
+// leaves such warehouses out, as on cloud.
 func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	skipCannotUse := req.URL.Query().Get("skip_cannot_use") == "true"
+	guest := isGuestToken(req.Token)
+	principal := userForToken(req.Token).UserName
+
 	var warehouses []sql.EndpointInfo
 	for _, warehouse := range s.SqlWarehouses {
+		if guest {
+			levels := s.guestWarehouseLevels(warehouse.Id, principal)
+			canUse := warehouse.CreatorName == principal || slices.ContainsFunc(levels, func(l string) bool { return slices.Contains(warehouseUseLevels, l) })
+			canView := slices.Contains(levels, "CAN_VIEW")
+			if !canUse && (skipCannotUse || !canView) {
+				continue
+			}
+		}
 		warehouses = append(warehouses, sql.EndpointInfo{
-			Id:   warehouse.Id,
-			Name: warehouse.Name,
+			Id:                      warehouse.Id,
+			Name:                    warehouse.Name,
+			State:                   warehouse.State,
+			WarehouseType:           sql.EndpointInfoWarehouseType(warehouse.WarehouseType),
+			EnableServerlessCompute: warehouse.EnableServerlessCompute,
 		})
 	}
+	slices.SortFunc(warehouses, func(a, b sql.EndpointInfo) int {
+		return strings.Compare(a.Id, b.Id)
+	})
 	return Response{
 		StatusCode: 200,
 		Body: sql.ListWarehousesResponse{

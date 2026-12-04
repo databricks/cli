@@ -497,14 +497,14 @@ func TestInstallSkillsOnlySkipsAgentWithPlugin(t *testing.T) {
 	}
 }
 
-// Codex has no manifest reader, so only the CLI's record says it has the
-// plugin. With its CLI missing, the printed step goes through the CLI's
-// uninstall, which clears the record, and following it lets --skills-only
-// install skill files.
+// Codex has no manifest reader, so its own config says it has the plugin. With
+// its CLI missing, the printed step goes through the CLI's uninstall, which
+// runs the agent's own removal and clears the CLI's record, and following it
+// lets --skills-only install skill files.
 func TestInstallSkillsOnlyRecoveryForAgentWithoutManifestReader(t *testing.T) {
 	isolateAgents(t)
 	home := setupTestAgents(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	writeAgentCLIPlugin(t, home, agents.NameCodex)
 	rec := installer.PluginRecord{Marketplace: "databricks-agent-skills", Plugin: "databricks", Version: "0.2.9"}
 	require.NoError(t, installer.RecordPluginInstalls(t.Context(), installer.ScopeGlobal, map[string]installer.PluginRecord{agents.NameCodex: rec}, ""))
 	calls := setupInstallMock(t)
@@ -520,7 +520,13 @@ func TestInstallSkillsOnlyRecoveryForAgentWithoutManifestReader(t *testing.T) {
 	// Follow the step: put the CLI on PATH and run the uninstall.
 	fakeBinsOnPath(t, "codex")
 	stubCtx, stub := process.WithStub(cmdio.MockDiscard(t.Context()))
-	stub.WithCallback(func(*exec.Cmd) error { return nil })
+	// `codex plugin remove` deletes the plugin from Codex's config and cache.
+	stub.WithCallback(func(*exec.Cmd) error {
+		return errors.Join(
+			os.RemoveAll(filepath.Join(home, ".codex", "plugins")),
+			os.Remove(filepath.Join(home, ".codex", "config.toml")),
+		)
+	})
 	cmd := NewUninstallCmd()
 	cmd.SetContext(stubCtx)
 	cmd.SetArgs([]string{"--scope=global", "--agents=codex"})
@@ -538,6 +544,106 @@ func TestInstallSkillsOnlyRecoveryForAgentWithoutManifestReader(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, *calls, 1)
 	assert.Equal(t, []string{agents.NameCodex}, (*calls)[0].agents)
+}
+
+// The CLI's install state is machine-wide, so a record without the plugin in
+// the agent's own home (a fresh or isolated CODEX_HOME / COPILOT_HOME) does not
+// make --skills-only skip the agent.
+func TestPluginAlreadyInstalledIgnoresRecordWithoutAgentPlugin(t *testing.T) {
+	record := map[string]installer.PluginRecord{
+		agents.NameCodex:   {Marketplace: "databricks-agent-skills", Plugin: "databricks", Version: "0.2.9"},
+		agents.NameCopilot: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Version: "0.2.9"},
+	}
+	for _, name := range []string{agents.NameCodex, agents.NameCopilot} {
+		t.Run(name, func(t *testing.T) {
+			isolateAgents(t)
+			home := setupTestAgents(t)
+			require.NoError(t, installer.RecordPluginInstalls(t.Context(), installer.ScopeGlobal, record, ""))
+			a := agents.ByName(name)
+
+			assert.False(t, pluginAlreadyInstalled(t.Context(), a, installer.ScopeGlobal), "record only")
+			item := planItemFor(t.Context(), a, installer.ScopeGlobal, true, true)
+			assert.Equal(t, deliverySkills, item.delivery, "--skills-only installs skill files into a home without the plugin")
+
+			writeAgentCLIPlugin(t, home, name)
+			assert.True(t, pluginAlreadyInstalled(t.Context(), a, installer.ScopeGlobal), "plugin in the agent's own home")
+		})
+	}
+}
+
+// A record without the plugin in the agent's home is stale for that home, so
+// skill files installed there drop it, and update and list treat the agent as
+// a skills agent from then on.
+func TestInstallSkillsOnlyInHomeWithoutPluginForgetsTheRecord(t *testing.T) {
+	isolateAgents(t)
+	home := setupTestAgents(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	require.NoError(t, installer.RecordPluginInstalls(t.Context(), installer.ScopeGlobal, map[string]installer.PluginRecord{
+		agents.NameCodex: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Version: "0.2.9"},
+	}, ""))
+	calls := setupInstallMock(t)
+
+	_, err := runInstall(t, cmdio.MockDiscard(t.Context()), "--skills-only", "--scope", "global", "--agents", "codex")
+	require.NoError(t, err)
+	require.Len(t, *calls, 1)
+	assert.Equal(t, []string{agents.NameCodex}, (*calls)[0].agents)
+	assert.False(t, installer.PluginRecorded(t.Context(), installer.ScopeGlobal, agents.NameCodex))
+}
+
+// Skill files go to the home whose plugin config decides, so an isolated
+// CODEX_HOME or COPILOT_HOME without the plugin gets them, not the default home
+// that has it.
+func TestSkillsGoToTheHomeWhosePluginConfigIsRead(t *testing.T) {
+	for _, tc := range []struct {
+		agent   string
+		homeEnv string
+		dir     string
+	}{
+		{agent: agents.NameCodex, homeEnv: "CODEX_HOME", dir: ".codex"},
+		{agent: agents.NameCopilot, homeEnv: "COPILOT_HOME", dir: ".copilot"},
+	} {
+		t.Run(tc.agent, func(t *testing.T) {
+			isolateAgents(t)
+			home := setupTestAgents(t)
+			writeAgentCLIPlugin(t, home, tc.agent)
+			isolated := t.TempDir()
+			t.Setenv(tc.homeEnv, isolated)
+			a := agents.ByName(tc.agent)
+
+			assert.False(t, pluginAlreadyInstalled(t.Context(), a, installer.ScopeGlobal), "the isolated home has no plugin")
+			item := planItemFor(t.Context(), a, installer.ScopeGlobal, true, true)
+			assert.Equal(t, deliverySkills, item.delivery)
+			skillsDir, err := a.SkillsDir(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(isolated, "skills"), skillsDir)
+			assert.NotEqual(t, filepath.Join(home, tc.dir, "skills"), skillsDir)
+		})
+	}
+}
+
+// A config the CLI cannot read leaves the answer unknown, so the record decides
+// rather than risk a second copy of every skill.
+func TestPluginAlreadyInstalledUsesRecordWhenAgentConfigUnreadable(t *testing.T) {
+	for _, tc := range []struct {
+		agent string
+		file  string
+		body  string
+	}{
+		{agent: agents.NameCodex, file: filepath.Join(".codex", "config.toml"), body: "[plugins\n"},
+		{agent: agents.NameCopilot, file: filepath.Join(".copilot", "config.json"), body: "{not json"},
+	} {
+		t.Run(tc.agent, func(t *testing.T) {
+			isolateAgents(t)
+			home := setupTestAgents(t)
+			require.NoError(t, installer.RecordPluginInstalls(t.Context(), installer.ScopeGlobal, map[string]installer.PluginRecord{
+				tc.agent: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Version: "0.2.9"},
+			}, ""))
+			require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(home, tc.file)), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(home, tc.file), []byte(tc.body), 0o600))
+
+			assert.True(t, pluginAlreadyInstalled(t.Context(), agents.ByName(tc.agent), installer.ScopeGlobal))
+		})
+	}
 }
 
 // writeAgentCLIPlugin writes the records `codex plugin add` and `copilot plugin
@@ -706,7 +812,7 @@ func TestExecutePlanSkillsOnlyKeptPlugin(t *testing.T) {
 		pluginRemoval: "remove the plugin first with 'databricks aitools uninstall --scope=global --agents=claude-code'",
 	}
 
-	outcomes, err := executePlan(ctx, nil, []agentPlanItem{item}, opts, inv, false)
+	outcomes, err := executePlan(ctx, nil, []agentPlanItem{item}, opts, inv, false, nil)
 	require.NoError(t, err)
 	require.Len(t, outcomes, 1)
 	assert.Equal(t, outcomeKept, outcomes[0].status)
@@ -714,7 +820,7 @@ func TestExecutePlanSkillsOnlyKeptPlugin(t *testing.T) {
 	assert.True(t, onlyKeptPlugins(outcomes))
 
 	item.explicit = true
-	outcomes, err = executePlan(ctx, nil, []agentPlanItem{item}, opts, inv, false)
+	outcomes, err = executePlan(ctx, nil, []agentPlanItem{item}, opts, inv, false, nil)
 	require.ErrorContains(t, err, "Claude Code: already has the databricks plugin")
 	require.Len(t, outcomes, 1)
 	assert.Equal(t, outcomeSkipped, outcomes[0].status)
@@ -763,7 +869,7 @@ func TestExecutePlanSkipBlockedPluginExit0(t *testing.T) {
 	// Non-explicit blocked install is a warning, not an error, as long as another
 	// agent was set up; the agent's failure is still recorded in its outcome.
 	plan := buildPlan(t.Context(), []*agents.Agent{claude, codex}, installer.ScopeGlobal, false, false)
-	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 	require.NoError(t, err)
 	require.Len(t, outcomes, 2)
 	assert.Equal(t, outcomeFailed, outcomes[0].status)
@@ -773,7 +879,7 @@ func TestExecutePlanSkipBlockedPluginExit0(t *testing.T) {
 	// Explicit (--agents) blocked install is an error, even when another named
 	// agent was set up.
 	planExplicit := buildPlan(t.Context(), []*agents.Agent{claude, codex}, installer.ScopeGlobal, false, true)
-	_, err = executePlan(ctx, nil, planExplicit, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	_, err = executePlan(ctx, nil, planExplicit, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, errNoAgentSetUp)
 }
@@ -803,7 +909,7 @@ func TestExecutePlanFailedPluginForgetsSkillsOnlyChoice(t *testing.T) {
 
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	plan := buildPlan(t.Context(), []*agents.Agent{claude}, installer.ScopeGlobal, false, false)
-	_, err = executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, true)
+	_, err = executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, true, nil)
 	require.ErrorIs(t, err, errNoAgentSetUp)
 
 	st, err := installer.LoadState(dir)
@@ -827,7 +933,7 @@ func TestExecutePlanNothingInstalledIsAnError(t *testing.T) {
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	plan := buildPlan(t.Context(), []*agents.Agent{claude}, installer.ScopeGlobal, false, false)
-	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 
 	require.ErrorIs(t, err, errNoAgentSetUp)
 	// The failure is reported per agent, so it must not also be a top-level one.
@@ -924,7 +1030,7 @@ func TestExecutePlanReportsSkillsAgentThatGotNoSkills(t *testing.T) {
 			rerun := installInvocation{scope: installer.ScopeGlobal, skillsOnly: true}
 			plan := buildPlan(t.Context(), tc.targets, installer.ScopeGlobal, true, tc.explicit)
 
-			outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, rerun, false)
+			outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, rerun, false, nil)
 
 			var got []string
 			for _, o := range outcomes {
@@ -965,7 +1071,7 @@ func TestExecutePlanSkillsFailureOfAFallbackAgentSuggestsSkillsOnly(t *testing.T
 
 	plan := buildPlan(t.Context(), []*agents.Agent{agents.ByName(agents.NameClaudeCode)}, installer.ScopeGlobal, false, false)
 	require.True(t, plan[0].cliMissing)
-	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 
 	require.ErrorIs(t, err, errNoAgentSetUp)
 	require.Len(t, outcomes, 2)
@@ -977,6 +1083,7 @@ func TestExecutePlanSkillsFailureOfAFallbackAgentSuggestsSkillsOnly(t *testing.T
 }
 
 func TestExecutePlanPluginWithUnresolvedSkillsRelease(t *testing.T) {
+	useRealSkillsReleaseLookup(t)
 	tmp := t.TempDir()
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	t.Setenv("DATABRICKS_FORCE_EMBEDDED_COMPAT", "false")
@@ -989,7 +1096,7 @@ func TestExecutePlanPluginWithUnresolvedSkillsRelease(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", srv.URL)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
 
 	installRef, recordRef := "unset", "unset"
 	orig := installPluginForAgentFn
@@ -1012,7 +1119,7 @@ func TestExecutePlanPluginWithUnresolvedSkillsRelease(t *testing.T) {
 
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	plan := buildPlan(t.Context(), []*agents.Agent{claude}, installer.ScopeGlobal, false, true)
-	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 	require.NoError(t, err)
 	require.Len(t, outcomes, 1)
 	assert.Equal(t, outcomeInstalled, outcomes[0].status)
@@ -1040,7 +1147,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 	// Only a skills agent: the run sets up nothing and fails, like an empty
 	// --path dump.
 	plan := buildPlan(t.Context(), []*agents.Agent{cursor}, installer.ScopeGlobal, true, false)
-	_, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false)
+	_, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, installer.ErrNoSkillsResolved)
 	assert.Error(t, topLevelFailure(err))
 
@@ -1048,7 +1155,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 	// the step.
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	plan = buildPlan(t.Context(), []*agents.Agent{cursor, claude}, installer.ScopeGlobal, false, false)
-	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false)
+	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.NoError(t, err)
 	require.Len(t, *plugins, 1)
 	require.Len(t, outcomes, 2)
@@ -1069,7 +1176,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 	desktopClaude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude-desktop")
 	desktopClaude.ConfigDir = func(context.Context) (string, error) { return filepath.Join(home, ".claude"), nil }
 	plan = buildPlan(t.Context(), []*agents.Agent{cursor, desktopClaude}, installer.ScopeGlobal, false, false)
-	outcomes, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false)
+	outcomes, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.NoError(t, err)
 	assert.Empty(t, *plugins)
 	require.Len(t, outcomes, 2)
@@ -1078,7 +1185,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 
 	// Named via --agents, the skipped skills agent is an error even so.
 	plan = buildPlan(t.Context(), []*agents.Agent{cursor, claude}, installer.ScopeGlobal, false, true)
-	_, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false)
+	_, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, installer.ErrNoSkillsResolved)
 	assert.NoError(t, topLevelFailure(err))
 }
@@ -1104,7 +1211,7 @@ func TestExecutePlanNoSkillsToInstallWithPluginFailures(t *testing.T) {
 	installPluginForAgentFn = func(_ context.Context, a *agents.Agent, _, _ string) (installer.PluginRecord, error) {
 		return installer.PluginRecord{}, &installer.BlockedError{Agent: a.Name, Reason: installer.ReasonInstallFailed}
 	}
-	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false)
+	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, errNoAgentSetUp)
 	assert.NotErrorIs(t, err, installer.ErrNoSkillsResolved)
 	assert.Equal(t, protos.AitoolsErrorCategoryPluginInstallFailed, firstFailureCategory(outcomes))
@@ -1119,7 +1226,7 @@ func TestExecutePlanNoSkillsToInstallWithPluginFailures(t *testing.T) {
 	cleanupLegacyFn = func(context.Context, *agents.Agent, string) error { return nil }
 	stateErr := &installer.StateError{Path: ".state.json", Err: fs.ErrPermission}
 	recordPluginInstallsFn = func(context.Context, string, map[string]installer.PluginRecord, string) error { return stateErr }
-	_, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false)
+	_, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, stateErr)
 	assert.NotErrorIs(t, err, installer.ErrNoSkillsResolved)
 }
@@ -1208,7 +1315,7 @@ func TestExecutePlanWhenTheCLIIsMissing(t *testing.T) {
 			// planItemFor reads the project plugin from Claude Code's manifest
 			// (see TestPluginAlreadyInstalledRespectsTheScope); set it here.
 			plan[1].projectPlugin = tc.projectPlugin
-			outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+			outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 
 			require.NoError(t, err)
 			assert.Empty(t, *plugins, "no plugin install without the CLI")
@@ -1252,7 +1359,7 @@ func TestExecutePlanSkillsFailureWithAFallbackAgentSuggestsSkillsOnly(t *testing
 	require.True(t, plan[1].cliMissing)
 
 	picked := installInvocation{scope: installer.ScopeGlobal, agents: "cursor,claude-code"}
-	_, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, picked, true)
+	_, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, picked, true, nil)
 	require.ErrorIs(t, err, fetchErr)
 	err = withRecovery(t.Context(), picked, err)
 	// The value's quoting depends on the shell, so check its parts.
@@ -1261,7 +1368,7 @@ func TestExecutePlanSkillsFailureWithAFallbackAgentSuggestsSkillsOnly(t *testing
 
 	// Without a picker selection the re-run detects the same agents, which
 	// fall back again, so it stays as it is.
-	_, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, true)
+	_, err = executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, true, nil)
 	err = withRecovery(t.Context(), installInvocation{scope: installer.ScopeGlobal}, err)
 	assert.NotContains(t, err.Error(), "--skills-only")
 }
@@ -1291,7 +1398,7 @@ func TestExecutePlanNoSkillsWithAFallbackAgentSuggestsSkillsOnly(t *testing.T) {
 	require.True(t, plan[0].cliMissing)
 
 	picked := installInvocation{scope: installer.ScopeGlobal, agents: "claude-code,codex"}
-	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, picked, true)
+	outcomes, err := executePlan(cmdio.MockDiscard(t.Context()), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, picked, true, nil)
 	require.NoError(t, err)
 	require.Len(t, *plugins, 1)
 	var skipped *agentOutcome
@@ -1380,7 +1487,7 @@ func TestExecutePlanSkillsFailureStillInstallsPlugins(t *testing.T) {
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	cursor := &agents.Agent{Name: agents.NameCursor, DisplayName: "Cursor"}
 	plan := buildPlan(t.Context(), []*agents.Agent{cursor, claude}, installer.ScopeGlobal, false, false)
-	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 
 	// The skills failure is still the command's error, but it no longer stops
 	// Claude Code's plugin install.
@@ -1423,7 +1530,7 @@ func TestExecutePlanSkillsFailureKeepsUntrackedSkillsVisible(t *testing.T) {
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	cursor := &agents.Agent{Name: agents.NameCursor, DisplayName: "Cursor"}
 	plan := buildPlan(t.Context(), []*agents.Agent{cursor, claude}, installer.ScopeGlobal, false, false)
-	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	outcomes, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 
 	require.ErrorIs(t, err, fetchErr)
 	require.Len(t, *plugins, 1)
@@ -1460,7 +1567,7 @@ func TestExecutePlanSkillsAndStateWriteFailuresAreJoined(t *testing.T) {
 	cursor := &agents.Agent{Name: agents.NameCursor, DisplayName: "Cursor"}
 	ctx := cmdio.MockDiscard(t.Context())
 	plan := buildPlan(t.Context(), []*agents.Agent{cursor, claude}, installer.ScopeGlobal, false, false)
-	_, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false)
+	_, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, false, nil)
 
 	// Both failures reach the user, the skills one first.
 	require.ErrorIs(t, err, skillsErr)
@@ -2275,7 +2382,7 @@ func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
 	setupInstallMock(t)
 	ctx := cmdio.MockDiscard(t.Context())
 	plan := buildPlan(t.Context(), []*agents.Agent{claude}, installer.ScopeGlobal, false, false)
-	_, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, true)
+	_, err := executePlan(ctx, nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, installInvocation{scope: installer.ScopeGlobal}, true, nil)
 	require.NoError(t, err)
 
 	dir, err := installer.GlobalSkillsDir(ctx)
@@ -2338,21 +2445,23 @@ func TestPluginAlreadyInstalledReadsCodexConfig(t *testing.T) {
 }
 
 func TestPluginAlreadyInstalledReadsTheScopeState(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("HOME", tmp)
-	t.Setenv("USERPROFILE", tmp)
-	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
-	claude.ConfigDir = func(context.Context) (string, error) { return filepath.Join(tmp, ".claude"), nil }
+	// Codex has no manifest reader and no plugin in its config: the global
+	// record does not count, but the project install state is all there is for a
+	// project install.
+	isolateAgents(t)
+	setupTestAgents(t)
+	t.Chdir(t.TempDir())
 	ctx := t.Context()
-	assert.False(t, pluginAlreadyInstalled(ctx, claude, installer.ScopeGlobal))
+	codex := agents.ByName(agents.NameCodex)
+	rec := map[string]installer.PluginRecord{agents.NameCodex: {Marketplace: "databricks-agent-skills", Plugin: "databricks"}}
+	assert.False(t, pluginAlreadyInstalled(ctx, codex, installer.ScopeProject))
 
-	dir, err := installer.GlobalSkillsDir(ctx)
-	require.NoError(t, err)
-	require.NoError(t, installer.RecordPluginInstalls(ctx, installer.ScopeGlobal, map[string]installer.PluginRecord{
-		agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks"},
-	}, "v0.2.6"))
-	require.FileExists(t, filepath.Join(dir, ".state.json"))
-	assert.True(t, pluginAlreadyInstalled(ctx, claude, installer.ScopeGlobal))
+	require.NoError(t, installer.RecordPluginInstalls(ctx, installer.ScopeProject, rec, "v0.2.6"))
+	assert.True(t, pluginAlreadyInstalled(ctx, codex, installer.ScopeProject))
+	assert.False(t, pluginAlreadyInstalled(ctx, codex, installer.ScopeGlobal), "the project state is not the global one")
+
+	require.NoError(t, installer.RecordPluginInstalls(ctx, installer.ScopeGlobal, rec, "v0.2.6"))
+	assert.False(t, pluginAlreadyInstalled(ctx, codex, installer.ScopeGlobal), "a record without the plugin in the agent's config")
 }
 
 func TestInstallPathFailureHasRecoveryForThePathRun(t *testing.T) {
@@ -2442,10 +2551,10 @@ func TestAgentPickerEscCancelsLikeCtrlC(t *testing.T) {
 	assert.Contains(t, p.View(), agentPickerHelp)
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled)
+	assert.True(t, p.canceled)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
-	assert.Empty(t, p.View(), "a cancelled picker leaves nothing on screen")
-	assert.ErrorIs(t, pickerError(p.cancelled, nil), huh.ErrUserAborted)
+	assert.Empty(t, p.View(), "a canceled picker leaves nothing on screen")
+	assert.ErrorIs(t, pickerError(p.canceled, nil), huh.ErrUserAborted)
 
 	field = agentPickerField(installer.ScopeGlobal, options, &selected)
 	p = newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
@@ -2456,7 +2565,7 @@ func TestAgentPickerEscCancelsLikeCtrlC(t *testing.T) {
 }
 
 // While the agent picker searches, the first Esc only leaves the search.
-func TestAgentPickerEscLeavesSearchBeforeCancelling(t *testing.T) {
+func TestAgentPickerEscLeavesSearchBeforeCanceling(t *testing.T) {
 	options := []huh.Option[string]{huh.NewOption("Cursor", "cursor"), huh.NewOption("Claude Code", "claude")}
 
 	var selected []string
@@ -2468,20 +2577,20 @@ func TestAgentPickerEscLeavesSearchBeforeCancelling(t *testing.T) {
 	require.True(t, field.GetFiltering())
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.False(t, p.cancelled, "the first Esc leaves the search")
+	assert.False(t, p.canceled, "the first Esc leaves the search")
 	assert.False(t, field.GetFiltering())
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	assert.True(t, p.cancelled, "Esc outside the search cancels the picker")
+	assert.True(t, p.canceled, "Esc outside the search cancels the picker")
 }
 
 func TestPickerError(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []struct {
-		name      string
-		cancelled bool
-		err       error
-		want      error
+		name     string
+		canceled bool
+		err      error
+		want     error
 	}{
 		{"completed", false, nil, nil},
 		{"esc", true, nil, huh.ErrUserAborted},
@@ -2490,7 +2599,7 @@ func TestPickerError(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, pickerError(tc.cancelled, tc.err))
+			assert.Equal(t, tc.want, pickerError(tc.canceled, tc.err))
 		})
 	}
 }

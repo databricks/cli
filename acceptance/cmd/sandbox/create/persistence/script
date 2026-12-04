@@ -1,6 +1,6 @@
 for persistence in "" --persistence-enabled --persistence-enabled=true --persistence-enabled=false; do
-  $CLI sandbox create --name my-project $persistence $JSON_FLAGS > LOG.created 2>&1
-  print_requests.py //api/2.0/lakebox/sandboxes --method POST --del-field headers
+  $CLI sandbox create --name my-project $persistence --json > LOG.created 2>&1
+  print_requests.py //api/2.0/sandboxes --method POST --del-field headers
 done
 
 musterr $CLI sandbox create --persistence-enabled=invalid > LOG.invalid 2>&1

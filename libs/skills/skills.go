@@ -2,14 +2,18 @@
 // a skills release: a published release, a bundled snapshot or a local folder.
 //
 // The catalog and source code is source-neutral. The release lookup in ref.go
-// and the fetch helpers in fetch.go are the only code here that talks to GitHub
-// or reads DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL. They sit in
+// and the fetch helpers in fetch.go are the only code here that talks to GitHub.
+// DATABRICKS_SKILLS_REF and DATABRICKS_SKILLS_BASE_URL are named once, by refEnv
+// and baseURLEnv in ref.go. resolve.go reads them to recognize a pinned source
+// (no bundled fallback, and no cache unless a test asks for one); cache.go
+// hashes them into the folder of a pinned source that a test caches. They sit in
 // this package for now, next to the installer code that already uses them.
 package skills
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -39,7 +43,9 @@ type Skill struct {
 
 	// Commands lists the CLI command groups the skill covers. Each entry is a
 	// group's path below the root command, such as "fs" or "bundle deployment".
-	// The match is exact: a skill for "bundle" is not shown on "bundle deployment".
+	// Help on a command shows the skills of its closest mapped path (see
+	// CommandSkills): a skill for "bundle" is shown on "bundle deployment" unless
+	// a skill lists "bundle deployment" itself.
 	Commands []string
 
 	Experimental bool
@@ -55,29 +61,41 @@ type FileSizer interface {
 
 // Catalog is the set of skills a source serves.
 type Catalog struct {
-	// Skills are sorted by name. Install also skips non-portable names and
-	// paths, which the catalog does not check yet.
+	// Skills are sorted by name. A skill whose name SkillNameProblem rejects is
+	// left out: the installer rejects the same names, so the list shows only
+	// names it can install. It also means every name here is safe to print in a
+	// command. A Source must meet this. Install also skips non-portable paths;
+	// the catalog does not check them yet.
 	Skills []Skill
 
 	// Version is the release version: the release tag without its leading "v"
 	// for the published release (a pinned DATABRICKS_SKILLS_REF that is a
-	// branch or commit is reported as given). A local folder and the
-	// bundled copy have no release tag and report the manifest's version field.
+	// branch or commit is reported as given). The bundled copy reports the tag
+	// its snapshot was built from, when the snapshot records one. A local
+	// folder has no release tag and reports the manifest's version field, which
+	// the cache never stores because a local folder bypasses it.
 	Version string
 
-	// Label says where the catalog came from.
-	Label string
+	// Label says where the catalog came from. It is not stored, so a cached
+	// catalog never keeps it: the cache sets it again on every read.
+	Label string `json:"-"`
 
 	// FetchedAt is when the source produced the catalog. A source that serves
 	// a cached copy sets it to the time the copy was fetched. Zero means the
 	// time is unknown, as for the bundled copy.
 	FetchedAt time.Time
 
-	// Stale reports that the catalog is not the current release. The source
-	// served a cached copy it could not refresh, or it is the bundled copy,
-	// which may be older than the release. Sources that always read the
-	// release themselves leave it false.
-	Stale bool
+	// Stale reports that the catalog may not be the current release. The
+	// source served a cached copy it could not refresh, it is the bundled copy,
+	// which may be older than the release, or the release source could not
+	// look the latest release up and read the fallback release. A source that
+	// reads the release it resolved leaves it false. It is not stored, so a
+	// cached catalog never reads back as stale.
+	Stale bool `json:"-"`
+
+	// Reason says in a few words why the live source was not used, for a stale
+	// catalog. Empty otherwise. It is not stored.
+	Reason string `json:"-"`
 
 	// Rules is text shown above the catalog, empty when the release has none.
 	Rules string
@@ -85,7 +103,23 @@ type Catalog struct {
 
 // Source serves skills. Callers list skills and their files from the catalog,
 // and read file contents with ReadFile.
+//
+// A source that cannot reach its release returns an error that wraps
+// ErrSourceUnreachable. That is the only error the chain falls back on; any
+// other error is returned to the caller as it is.
 type Source interface {
 	Catalog(ctx context.Context) (*Catalog, error)
 	ReadFile(ctx context.Context, skill, path string) ([]byte, error)
+}
+
+// UnknownSkillError is the error for a skill name the catalog does not list.
+// For a name SkillNameProblem rejects it says why the catalog leaves the name
+// out, since "skills list" never shows it. Either way it points at "skills list",
+// because a mistyped name is the common cause.
+func UnknownSkillError(name string) error {
+	const hint = `run "databricks skills list" to see the available skills`
+	if problem := SkillNameProblem(name); problem != "" {
+		return fmt.Errorf("%w %q: %s, so the catalog leaves it out; %s", ErrUnknownSkill, name, problem, hint)
+	}
+	return fmt.Errorf("%w %q: %s", ErrUnknownSkill, name, hint)
 }

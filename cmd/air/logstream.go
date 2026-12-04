@@ -107,6 +107,8 @@ type logRequest struct {
 	// tailLines caps a completed run's output to the last N lines. Negative means
 	// --tail was unset (use the default cap); 0 prints no log lines.
 	tailLines int
+	// profile is the CLI profile in use, for commands printed in messages.
+	profile string
 	// downloadTo, when set, writes logs to that directory instead of stdout.
 	downloadTo string
 	// staticView renders snapshots and immutable past retries without following an active run.
@@ -138,6 +140,8 @@ type logRunStatus struct {
 	latestAttempt int
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
+	// attemptOutcomes maps each finished attempt_number to its task's result.
+	attemptOutcomes map[int]attemptOutcome
 }
 
 // retryTracker reports each retry once across either Jobs transition:
@@ -265,6 +269,12 @@ func resolveRunStatus(ctx context.Context, w *databricks.WorkspaceClient, runID 
 
 // projectRunStatus extracts logRunStatus from a run. Split out so it can be
 // tested without an API client.
+// attemptOutcome is how one finished attempt of a run ended.
+type attemptOutcome struct {
+	resultState string
+	message     string
+}
+
 func projectRunStatus(run *jobs.Run) logRunStatus {
 	s := logRunStatus{
 		startTimeMs: run.StartTime,
@@ -283,6 +293,16 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 			}
 			s.attemptEndTimeMs[task.AttemptNumber] = max(s.attemptEndTimeMs[task.AttemptNumber], task.EndTime)
 		}
+		// The last task with an attempt number decides its outcome, matching the
+		// task resolveLogAttempt reads logs from.
+		if outcome, ok := taskOutcome(task); ok {
+			if s.attemptOutcomes == nil {
+				s.attemptOutcomes = map[int]attemptOutcome{}
+			}
+			s.attemptOutcomes[task.AttemptNumber] = outcome
+		} else {
+			delete(s.attemptOutcomes, task.AttemptNumber)
+		}
 		if i > 0 && task.AttemptNumber <= s.latestAttempt {
 			continue
 		}
@@ -293,6 +313,19 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		}
 	}
 	return s
+}
+
+// taskOutcome returns how a finished task ended, preferring the termination
+// message, which carries the failure reason, over the state message.
+func taskOutcome(task *jobs.RunTask) (attemptOutcome, bool) {
+	if task.State == nil || task.State.ResultState == "" {
+		return attemptOutcome{}, false
+	}
+	outcome := attemptOutcome{resultState: string(task.State.ResultState), message: task.State.StateMessage}
+	if task.Status != nil && task.Status.TerminationDetails != nil && task.Status.TerminationDetails.Message != "" {
+		outcome.message = task.Status.TerminationDetails.Message
+	}
+	return outcome, true
 }
 
 // classifyLogError maps a Bricklens failure to one of:
@@ -501,7 +534,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 				if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 					return false, err
 				}
-				// A cancelled context (Ctrl-C) is not a transient blip: stop
+				// A canceled context (Ctrl-C) is not a transient blip: stop
 				// promptly instead of retrying forever.
 				if st.ctx.Err() != nil {
 					return false, st.ctx.Err()
@@ -596,7 +629,7 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 }
 
 // sleepOrCancel waits for d, or returns early with the context error if the
-// context is cancelled (e.g. Ctrl-C) so the poll loop exits promptly.
+// context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()

@@ -10,7 +10,9 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/log"
@@ -78,7 +80,8 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 
 // applyChange applies a single field change to the parsed file. Each write path is tried
 // in turn; an add that none of them takes is written through the first null ancestor,
-// then the first missing one.
+// then the first missing one. sourceDocs.addSkipReason follows the same order to tell
+// at resolve time where an add lands, so keep the two in step.
 func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) error {
 	if len(doc.Content) != 1 {
 		return errors.New("the file holds no YAML document")
@@ -147,8 +150,7 @@ func applyChange(ctx context.Context, doc *yaml.Node, fieldChange FieldChange) e
 }
 
 // quoteWhitespaceOnlyLines double-quotes multi-line strings with whitespace-only lines or lines that
-// end in a space. yaml.v4 writes them as block scalars, where preserveBlankLines empties such lines
-// the next time the file is synced and editors strip trailing spaces.
+// end in a space. yaml.v4 writes them as block scalars, where editors strip trailing spaces.
 func quoteWhitespaceOnlyLines(node *yaml.Node) {
 	if node.Kind == yaml.ScalarNode && node.ShortTag() == "!!str" && hasWhitespaceOnlyLine(node.Value) {
 		node.Style = yaml.DoubleQuotedStyle
@@ -316,11 +318,8 @@ func yamlChild(current *yaml.Node, part *structpath.PathNode) (child, keyNode *y
 // hold keys inherited through a merge key ('<<: *anchor'): an edit cannot reach those.
 type sourceDocs map[string]*yaml.Node
 
-// written reports whether the key is written at either path, and the path whose mapping
-// can take the key instead: writePath, unless only altWritePath has such a mapping or
-// a key at writePath would not take effect (shadowed), which also discounts one written
-// there. An unreadable file counts as written, leaving the outcome to the edit.
-func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool) (key bool, addPath string) {
+// doc returns the parsed file, or nil when it cannot be read.
+func (d sourceDocs) doc(file string) *yaml.Node {
 	doc, ok := d[file]
 	if !ok {
 		doc = &yaml.Node{}
@@ -330,6 +329,15 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 		}
 		d[file] = doc
 	}
+	return doc
+}
+
+// written reports whether the key is written at either path, and the path whose mapping
+// can take the key instead: writePath, unless only altWritePath has such a mapping or
+// a key at writePath would not take effect (shadowed), which also discounts one written
+// there. An unreadable file counts as written, leaving the outcome to the edit.
+func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool) (key bool, addPath string) {
+	doc := d.doc(file)
 	if doc == nil {
 		return true, ""
 	}
@@ -348,6 +356,117 @@ func (d sourceDocs) written(file, writePath, altWritePath string, shadowed bool)
 		addPath = writePath
 	}
 	return key || altKey, addPath
+}
+
+const sharedAddReason = "the mapping it would be added to is shared or inherited through a YAML anchor"
+
+// addSkipReason says why adding a key the file does not write, at writePath or
+// altWritePath, cannot change only that key, or returns "" when it can. The add lands
+// where applyChange puts it: in an existing mapping, else through a null, else in
+// ancestors it creates. A mapping an alias refers to would change everywhere the alias is
+// used, and an ancestor created next to a merge key ('<<: *anchor') that supplies it
+// would hide every key inherited under it. An add no path can take, such as one under a
+// shared null or a scalar, would fail the edit. An unreadable file gets "", leaving the
+// outcome to the edit.
+func (d sourceDocs) addSkipReason(file, writePath, altWritePath string) string {
+	doc := d.doc(file)
+	if doc == nil {
+		return ""
+	}
+	var landing yamlWalk
+	var landingPath *structpath.PatternNode
+	tier := 3
+	noLanding := sharedAddReason
+	for _, candidate := range []string{writePath, altWritePath} {
+		path, err := structpath.ParsePattern(candidate)
+		if candidate == "" || err != nil {
+			continue
+		}
+		w := walkYAMLPath(doc.Content[0], path)
+		var t int
+		switch {
+		case w.stop == yamlFound && !hasAnchor(w.node), w.stop == yamlMissing && w.depth == path.Len()-1 && w.node.Kind == yaml.MappingNode:
+			t = 0
+		case w.stop == yamlNull && !w.shared:
+			t = 1
+		case w.stop == yamlMissing:
+			t = 2
+		case w.stop == yamlScalar:
+			noLanding = "the file sets a parent of it to a scalar"
+			continue
+		default:
+			continue
+		}
+		if t < tier {
+			landing, landingPath, tier = w, path, t
+		}
+	}
+	if landingPath == nil {
+		return noLanding
+	}
+	container := landing.depth
+	if landing.stop == yamlFound {
+		container--
+	}
+	if aliasedAlong(doc.Content[0], landingPath, container) || tier == 2 && mergeSupplies(landing.node, (*structpath.PathNode)(landingPath.AsSlice()[landing.depth])) {
+		return sharedAddReason
+	}
+	return ""
+}
+
+// aliased reports whether an alias in the file refers to the node at writePath or to one
+// on its path. An unreadable file gets false, leaving the outcome to the edit.
+func (d sourceDocs) aliased(file, writePath string) bool {
+	doc := d.doc(file)
+	path, err := structpath.ParsePattern(writePath)
+	if doc == nil || err != nil {
+		return false
+	}
+	return aliasedAlong(doc.Content[0], path, path.Len())
+}
+
+// aliasedAlong reports whether an alias in root refers to a node that the first depth
+// parts of path lead through, so an add under it shows up wherever the alias is used.
+// An anchor that nothing refers to shares nothing.
+func aliasedAlong(root *yaml.Node, path *structpath.PatternNode, depth int) bool {
+	targets := map[*yaml.Node]bool{}
+	walkYAML(root, func(n *yaml.Node) {
+		if n.Kind == yaml.AliasNode {
+			targets[n.Alias] = true
+		}
+	})
+	for _, prefix := range path.AsSlice()[:depth] {
+		if node := walkYAMLPath(root, prefix).node; node.Kind == yaml.AliasNode || targets[node] {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeSupplies reports whether a merge key of mapping, or of a mapping it merges,
+// supplies part.
+func mergeSupplies(mapping *yaml.Node, part *structpath.PathNode) bool {
+	if mapping.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].ShortTag() != "!!merge" {
+			continue
+		}
+		sources := []*yaml.Node{mapping.Content[i+1]}
+		if sources[0].Kind == yaml.SequenceNode {
+			sources = sources[0].Content
+		}
+		for _, source := range sources {
+			if source.Kind == yaml.AliasNode {
+				source = source.Alias
+			}
+			if child, _ := yamlChild(source, part); child != nil || mergeSupplies(source, part) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // keyWrittenAt follows aliases like an edit does, but a parent reached through one, or
@@ -427,20 +546,58 @@ func clearFlowStyleNodes(node *yaml.Node) {
 
 const blankLineMarker = "# __YAMLPATCH_BLANK_LINE__"
 
+// nodeProperties matches the anchor and tag a block scalar can have before its indicator.
+const nodeProperties = `(?:[&!]\S*\s+)*`
+
 // blockScalarRe matches YAML lines that start a block scalar (| or >).
+// (.*?) — what comes before the indicator, which must not start a comment
 // [-:]  — colon (mapping value) or dash (sequence item)
 // [|>]  — literal or folded block scalar indicator
 // [-+0-9]* — optional chomp (+/-) and indent indicators
 // (?:#.*)? — optional comment
-var blockScalarRe = regexp.MustCompile(`[-:]\s+([|>])([-+0-9]*)\s*(?:#.*)?$`)
+var blockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^(.*?)[-:]\s+` + nodeProperties + `([|>])([-+0-9]*)\s*(?:#.*)?$`)
+})
 
-// preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
+// itemBlockScalarRe matches a sequence item's content that is a block scalar.
+var itemBlockScalarRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^` + nodeProperties + `[|>]`)
+})
+
+// hasComment reports whether a comment starts in s: a # at its start or after a space or tab, outside
+// quoted strings.
+func hasComment(s string) bool {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == '"' && c == '\\', quote == '\'' && c == '\'' && i+1 < len(s) && s[i+1] == '\'':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '#' && (i == 0 || s[i-1] == ' ' || s[i-1] == '\t'):
+			return true
+		case (c == '"' || c == '\'') && (i == 0 || strings.IndexByte(" \t[{,", s[i-1]) >= 0):
+			quote = c
+		}
+	}
+	return false
+}
+
+// preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips, where
+// a marker leaves every parsed value as it is, and empties the other blank lines.
 func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
 	result := make([]string, 0, len(lines))
+	// markers are the indexes in result of the blank lines that can get a marker.
+	var markers []int
 
 	inBlockScalar := false
 	blockScalarIndent := 0
+	// contentIndent is the block scalar's content indentation, -1 until known.
+	contentIndent := -1
 	literalBlock := false
 	keepsTabLines := false
 	keepsTrailingLines := false
@@ -460,54 +617,139 @@ func preserveBlankLines(content []byte) []byte {
 		// Exit block scalar when indentation decreases.
 		if inBlockScalar && indent <= blockScalarIndent {
 			inBlockScalar = false
-			// Trailing lines up to the last tab line still belong to the scalar,
-			// and keep chomping (+) keeps all of them.
+			// Trailing lines up to the last tab line or space-only line indented past the
+			// content still belong to the scalar, and keep chomping (+) keeps all of them.
 			n := 0
 			for j, blank := range pendingBlanks {
-				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") {
+				if keepsTrailingLines || keepsTabLines && strings.HasSuffix(blank, "\t") ||
+					contentIndent >= 0 && len(blank) > contentIndent && !strings.Contains(blank, "\t") {
 					n = j + 1
 				}
 			}
-			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines)
+			result = appendBlockScalarBlanks(result, pendingBlanks[:n], keepsTabLines, contentIndent >= 0)
 			pendingBlanks = pendingBlanks[n:]
 		}
 
 		// Flush buffered blank lines: keep them inside block scalars,
 		// replace with markers otherwise.
 		if inBlockScalar {
-			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines)
+			// A space-only line before the first content line could set the indentation,
+			// so those are emptied unless an indicator sets it.
+			result = appendBlockScalarBlanks(result, pendingBlanks, keepsTabLines, contentIndent >= 0)
 			// Folding would change tab lines of folded scalars, and go-yaml rejects
 			// a tab before the first content line, so those are emptied.
 			keepsTabLines = literalBlock
+			if contentIndent < 0 {
+				contentIndent = indent
+			}
 		} else {
 			for range pendingBlanks {
-				result = append(result, blankLineMarker)
+				markers = append(markers, len(result))
+				result = append(result, "")
 			}
 		}
 		pendingBlanks = nil
 
 		if !inBlockScalar {
-			if m := blockScalarRe.FindStringSubmatch(trimmed); m != nil {
+			if m := blockScalarRe().FindStringSubmatch(trimmed); m != nil && !hasComment(m[1]) {
 				inBlockScalar = true
 				blockScalarIndent = blockScalarParentIndent(line)
-				literalBlock = m[1] == "|"
+				literalBlock = m[2] == "|"
 				keepsTabLines = false
-				keepsTrailingLines = strings.Contains(m[2], "+")
+				keepsTrailingLines = strings.Contains(m[3], "+")
+				contentIndent = -1
+				if d := strings.IndexAny(m[3], "123456789"); d >= 0 {
+					contentIndent = blockScalarIndent + int(m[3][d]-'0')
+				}
 			}
 		}
 
 		result = append(result, line)
 	}
 
-	return []byte(strings.Join(result, "\n"))
+	withMarkers := func(at []int) []byte {
+		marked := slices.Clone(result)
+		for _, i := range at {
+			marked[i] = blankLineMarker
+		}
+		return []byte(strings.Join(marked, "\n"))
+	}
+	// A marker inside a multi-line quoted or plain scalar would end up in its value or end it. A file
+	// that doesn't parse gets no markers, and the caller's parse reports the error.
+	var want yaml.Node
+	if len(markers) == 0 || yaml.Unmarshal(withMarkers(nil), &want) != nil {
+		return withMarkers(nil)
+	}
+	return withMarkers(keepMarkers(nil, markerGroups(&want, markers), func(at []int) bool {
+		var got yaml.Node
+		return yaml.Unmarshal(withMarkers(at), &got) == nil && sameValues(&want, &got)
+	}))
 }
 
-// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Only lines ending in a
-// tab are kept as is.
-// TODO: go-yaml v4 keeps space-only lines of block scalars too, so those could be kept as well.
-func appendBlockScalarBlanks(result, blanks []string, keepTabLines bool) []string {
+// markerGroups splits markers, indexes of lines, into runs that follow the same node of doc, so the
+// markers inside a multi-line scalar are usually in one run with only those after it or after its
+// properties.
+func markerGroups(doc *yaml.Node, markers []int) [][]int {
+	var starts []int
+	walkYAML(doc, func(n *yaml.Node) { starts = append(starts, n.Line) })
+	slices.Sort(starts)
+	var groups [][]int
+	last := -1
+	for _, m := range markers {
+		// Node lines count from 1, so this is the number of nodes that start before line m.
+		nodes, _ := slices.BinarySearch(starts, m+1)
+		if nodes != last {
+			groups = append(groups, nil)
+			last = nodes
+		}
+		groups[len(groups)-1] = append(groups[len(groups)-1], m)
+	}
+	return groups
+}
+
+// keepMarkers adds to kept the groups of markers that ok accepts, halving rejected groups of
+// groups. Of a rejected group it keeps the longest tail and then the longest head that ok accepts,
+// since the markers that change a value are usually together. The result is kept itself or a set ok
+// accepted.
+func keepMarkers(kept []int, groups [][]int, ok func([]int) bool) []int {
+	if len(groups) == 0 {
+		return kept
+	}
+	if all := slices.Concat(kept, slices.Concat(groups...)); ok(all) {
+		return all
+	}
+	if len(groups) > 1 {
+		half := len(groups) / 2
+		return keepMarkers(keepMarkers(kept, groups[:half], ok), groups[half:], ok)
+	}
+	g := groups[0]
+	// Each Search returns an index ok accepted, or one that keeps nothing more.
+	i := sort.Search(len(g)-1, func(i int) bool { return ok(slices.Concat(kept, g[i+1:])) })
+	kept, head := slices.Concat(kept, g[i+1:]), g[:i]
+	j := sort.Search(len(head), func(j int) bool { return !ok(slices.Concat(kept, head[:j+1])) })
+	return slices.Concat(kept, head[:j])
+}
+
+// sameValues reports whether two parsed files hold the same nodes with the same values, whatever
+// their comments.
+func sameValues(a, b *yaml.Node) bool {
+	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
+		return false
+	}
+	for i := range a.Content {
+		if !sameValues(a.Content[i], b.Content[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab
+// are kept as is when keepTabLines is set, and space-only lines when keepSpaceLines is.
+func appendBlockScalarBlanks(result, blanks []string, keepTabLines, keepSpaceLines bool) []string {
 	for _, blank := range blanks {
-		if !keepTabLines || !strings.HasSuffix(blank, "\t") {
+		tabs := strings.Contains(blank, "\t")
+		if tabs && (!keepTabLines || !strings.HasSuffix(blank, "\t")) || !tabs && !keepSpaceLines {
 			blank = ""
 		}
 		result = append(result, blank)
@@ -522,7 +764,7 @@ func blockScalarParentIndent(line string) int {
 	rest := line[indent:]
 	for strings.HasPrefix(rest, "- ") {
 		item := strings.TrimLeft(rest[1:], " ")
-		if strings.HasPrefix(item, "|") || strings.HasPrefix(item, ">") {
+		if itemBlockScalarRe().MatchString(item) {
 			break
 		}
 		indent += len(rest) - len(item)

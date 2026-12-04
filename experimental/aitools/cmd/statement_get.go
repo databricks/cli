@@ -55,7 +55,7 @@ invoked the synchronous path.)`,
 // getStatementResult polls a statement until terminal, then assembles a
 // statementInfo with rows on success or an error object on failure.
 //
-// Context cancellation propagates from the poll WITHOUT cancelling the
+// Context cancellation propagates from the poll WITHOUT canceling the
 // server-side statement (intentional: 'get' is a poll-only operation; use
 // 'cancel' to terminate explicitly).
 //

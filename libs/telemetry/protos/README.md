@@ -33,14 +33,14 @@ User-Agent carries the agent (`agent/<name>`), its Databricks tooling (`aitools-
 `cmd-exec-id` that every event of the run shares. It uploads at exit only when the command resolved
 auth. `list` and `version` upload only if auth has already resolved when they finish; they never
 wait for it. Neither does a run of `install`, `update` or `uninstall` that ends before its plan or
-confirmation step (a flag error, a cancelled prompt, no agent detected, a `--path` dump), nor an
+confirmation step (a flag error, a canceled prompt, no agent detected, a `--path` dump), nor an
 `update` or `uninstall` that finds nothing installed. A run that does not wait still uploads,
 within the upload timeout, when auth has already resolved.
 
 On the first run of a new CLI version, the CLI can install Databricks AI tools for the coding agents
 on the machine (see `databricks aitools auto-install --help`). It logs an `aitools_auto_install_event`
 with the outcome (`INSTALLED`, `UP_TO_DATE`, `KEPT`, `SKIPPED_CI`, `SKIPPED_OPTOUT`,
-`SKIPPED_HOLDOUT`, `SKIPPED_NO_AGENTS`, `SKIPPED_PLATFORM`, `FAILED`, `RETRIES_EXHAUSTED`), the
+`SKIPPED_HOLDOUT`, `SKIPPED_NO_AGENTS`, `FAILED`, `RETRIES_EXHAUSTED`), the
 machine's holdout arm and, for a failure, its error category: once per version and machine, plus
 once per retry of a failed attempt. `DECLINED` and `UNANSWERED` are no longer sent: auto-install
 no longer asks. Nothing is logged for a version whose outcome is settled, on Databricks Runtime, or

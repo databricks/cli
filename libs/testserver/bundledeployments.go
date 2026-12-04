@@ -132,7 +132,7 @@ func (s *FakeWorkspace) CreateDeployment(req Request) Response {
 		if _, ok := s.DmsDeployments[strconv.FormatInt(objectID, 10)]; ok {
 			return Response{
 				StatusCode: 409,
-				Body:       map[string]string{"error_code": "ALREADY_EXISTS", "message": "deployment " + strconv.FormatInt(objectID, 10) + " already exists"},
+				Body:       map[string]string{"error_code": "ALREADY_EXISTS", "message": "a deployment already exists under " + dep.InitialParentPath},
 			}
 		}
 	} else {
@@ -375,7 +375,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 		return dmsAborted("previous_version_id is outdated; the deployment's most recent version is " + d.Deployment.LastVersionId)
 	}
 
-	// Note: deployment lock not modelled. Tests kill the CLI mid-apply, leaving
+	// Note: deployment lock not modeled. Tests kill the CLI mid-apply, leaving
 	// the version in-progress forever, whereas the real service lets the lease expire.
 
 	// A version records its whole operation set up front; there is no API to add one later.

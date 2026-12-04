@@ -1,39 +1,69 @@
 {
   "method": "POST",
-  "path": "/api/2.0/lakebox/sandboxes",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
   "body": {
-    "sandbox": {
-      "name": "my-project"
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
     }
   }
 }
 {
   "method": "POST",
-  "path": "/api/2.0/lakebox/sandboxes",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
   "body": {
-    "sandbox": {
-      "name": "my-project",
-      "persistence_enabled": true
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      },
+      "storage": {
+        "persistence_enabled": true
+      }
     }
   }
 }
 {
   "method": "POST",
-  "path": "/api/2.0/lakebox/sandboxes",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
   "body": {
-    "sandbox": {
-      "name": "my-project",
-      "persistence_enabled": true
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      },
+      "storage": {
+        "persistence_enabled": true
+      }
     }
   }
 }
 {
   "method": "POST",
-  "path": "/api/2.0/lakebox/sandboxes",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
   "body": {
-    "sandbox": {
-      "name": "my-project",
-      "persistence_enabled": false
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      },
+      "storage": {
+        "persistence_enabled": false
+      }
     }
   }
 }

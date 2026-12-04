@@ -48,7 +48,9 @@ func runWithKeys(t *testing.T, noColor bool, label, keys string, fn func(c *cmdI
 	in, w := io.Pipe()
 	out := &syncBuffer{}
 	c := NewTestIO(in, io.Discard, out)
-	c.capabilities.noColor = noColor
+	if noColor {
+		c.capabilities = withEnv(c.capabilities, "TERM=xterm-256color", "NO_COLOR=1")
+	}
 
 	go func() {
 		assert.Eventually(t, func() bool { return strings.Contains(out.String(), label) }, 5*time.Second, 10*time.Millisecond)

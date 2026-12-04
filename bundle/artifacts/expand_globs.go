@@ -79,6 +79,13 @@ func (e expandGlobs) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 			//  2. if you have wheels in other artifact type, maybe you still want the filter logic? impossible to say.
 			matches = patchwheel.FilterLatestWheels(ctx, matches)
 
+			if len(matches) == 0 && b.SkipLocalFileValidation {
+				d := createGlobError(v, p, "no matching files")
+				d.Severity = diag.Warning
+				diags = diags.Append(d)
+				matches = []string{source}
+			}
+
 			if len(matches) == 1 && matches[0] == source {
 				// No glob expansion was performed.
 				// Keep node unchanged. We need to ensure that "patched" field remains and not wiped out by code below.

@@ -1,1 +1,2 @@
-Badness = 'The timestamp shorthand is dropped with "expected map, found time" instead of being used as the default.'
+# The environments case leaves .databricks in its subdirectory.
+Ignore = [".databricks"]

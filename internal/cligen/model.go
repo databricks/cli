@@ -135,6 +135,7 @@ type MethodJSON struct {
 	// Service/Field, Method.Summary() reads a separate field, not the first
 	// sentence of the description).
 	Summary string `json:"summary,omitempty"`
+	Verb    string `json:"verb,omitempty"`
 	Path    string `json:"path,omitempty"`
 
 	IsLegacyEmptyRequest           bool `json:"is_legacy_empty_request,omitempty"`

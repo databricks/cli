@@ -5,7 +5,7 @@ from typing import Optional
 
 # Resources with a field type the generator can't model yet are parked here and
 # excluded from generation until support for that type is added. Empty now, but
-# kept as the escape hatch for future resources that hit an unmodellable type.
+# kept as the escape hatch for future resources that hit an unmodelable type.
 RESOURCE_DENYLIST: set[str] = set()
 
 # Only GA and public-preview resources are generated; later stages may still change.
@@ -59,7 +59,7 @@ RESOURCE_NAMESPACE = _load_resource_namespace()
 RESOURCE_TYPES = list(RESOURCE_NAMESPACE.keys())
 
 RENAMES = {
-    # interface{} carries no schema, so it is modelled as Any: JSON/YAML values
+    # interface{} carries no schema, so it is modeled as Any: JSON/YAML values
     # pass through untyped. The Go config mutators validate the value.
     "interface": "Any",
     # time.Time is a scalar serialized as an RFC3339 string; the Go side models
