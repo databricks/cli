@@ -336,6 +336,30 @@ func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
 	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
 	err = MustAccountClient(cmd, []string{})
 	require.NoError(t, err)
+	a := cmdctx.AccountClient(cmd.Context())
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), a.Config.HTTPTransport)
+}
+
+// The account picker builds the picked profile's config itself, so it must install the transport
+// that turns a 404 on a retried DELETE into a success, like the caller's config gets.
+func TestAccountClientPickedProfileGetsRetriedDeleteTransport(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	configFile := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[only-account]\nhost = https://accounts.cloud.databricks.test/\naccount_id = 1111\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+
+	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	t.Cleanup(tt.Done)
+
+	// A workspace host is the wrong type for an account client, so the picker runs.
+	a, _ := accountClientOrPrompt(ctx, &config.Config{Host: "https://workspace.test", Token: "x"}, true)
+	require.NotNil(t, a)
+	assert.Equal(t, "only-account", a.Config.Profile)
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), a.Config.HTTPTransport)
 }
 
 func TestMustAccountClientWorksWithNoDatabricksCfgButEnvironmentVariables(t *testing.T) {

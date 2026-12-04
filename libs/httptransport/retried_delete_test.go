@@ -18,6 +18,8 @@ import (
 const (
 	statusReset   = 0
 	statusRefused = -1
+	// statusProxyRefused is a refused connection to the HTTPS_PROXY.
+	statusProxyRefused = -3
 )
 
 // A 404 whose message the SDK treats as transient and retries.
@@ -36,6 +38,8 @@ func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, errors.New("connection reset by peer")
 	case statusRefused:
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	case statusProxyRefused:
+		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	}
 	body := `{"error_code":"RESOURCE_DOES_NOT_EXIST"}`
 	if status == statusTransientNotFound {
@@ -109,6 +113,12 @@ func TestRetriedDelete(t *testing.T) {
 			name:     "404 after refused connection",
 			method:   http.MethodDelete,
 			statuses: []int{statusRefused, 404},
+			want:     []int{0, 404},
+		},
+		{
+			name:     "404 after refused proxy connection",
+			method:   http.MethodDelete,
+			statuses: []int{statusProxyRefused, 404},
 			want:     []int{0, 404},
 		},
 		{

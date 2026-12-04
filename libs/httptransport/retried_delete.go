@@ -53,13 +53,13 @@ func (t *retriedDeleteTransport) Unwrap() http.RoundTripper {
 }
 
 // notApplied reports whether a DELETE attempt certainly did not reach the backend: it failed to
-// connect, or was throttled. Such an attempt neither marks the URL nor clears an earlier attempt's
+// connect, directly or to the HTTPS_PROXY, or was throttled. Such an attempt neither marks the URL nor clears an earlier attempt's
 // mark. A 503 is not among them: the gateway also answers 503 when the backend dropped the
 // connection after it got the request.
 func notApplied(resp *http.Response, err error) bool {
 	if err != nil {
 		opErr, ok := errors.AsType[*net.OpError](err)
-		return ok && opErr.Op == "dial"
+		return ok && (opErr.Op == "dial" || opErr.Op == "proxyconnect")
 	}
 	return resp.StatusCode == http.StatusTooManyRequests
 }
