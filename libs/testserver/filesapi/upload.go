@@ -23,46 +23,6 @@ import (
 	"strings"
 )
 
-// presignedUploadPath is where the fake's part URLs point. Real part URLs go to
-// cloud storage; this server stands in for it.
-const presignedUploadPath = "/testserver/presigned-upload"
-
-// presignKey returns the key that names token's workspace in part URLs. Like
-// presigned URLs, part URLs carry no credentials, so the key in their path tells
-// serve which workspace, faults included, a part belongs to. Keys are numbered in
-// order of first use, so they are stable in a test's recorded requests.
-func (s *Server) presignKey(token string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if key, ok := s.presignKeys[token]; ok {
-		return key
-	}
-	if s.presignKeys == nil {
-		s.presignKeys = map[string]string{}
-		s.presignTokens = map[string]string{}
-	}
-	key := "w" + strconv.Itoa(len(s.presignKeys)+1)
-	s.presignKeys[token] = key
-	s.presignTokens[key] = token
-	return key
-}
-
-// presignedToken returns the token of the workspace a part or download URL
-// path names, or "".
-func (s *Server) presignedToken(urlPath string) string {
-	rest, ok := strings.CutPrefix(urlPath, presignedUploadPath+"/")
-	if !ok {
-		rest, ok = strings.CutPrefix(urlPath, presignedDownloadPath+"/")
-	}
-	if !ok {
-		return ""
-	}
-	key, _, _ := strings.Cut(rest, "/")
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.presignTokens[key]
-}
-
 // maxPartNumber is the highest part number, as in S3 multipart uploads.
 const maxPartNumber = 10000
 
@@ -76,30 +36,6 @@ type fakeMultipartUpload struct {
 type fakeUploadPart struct {
 	data []byte
 	etag string
-}
-
-func filesAPIError(status int, code, message string) Response {
-	return Response{
-		StatusCode: status,
-		Body:       map[string]string{"error_code": code, "message": message},
-	}
-}
-
-// FilesEndpoints implements GET /api/2.0/fs/endpoints: presigned URLs that take
-// multipart uploads, then the Files API, both on the workspace host. A workspace
-// also lists Files API 3.0 on another host between them, which the fake leaves
-// out: the engine uses 3.0 only over https, and this server is plain http.
-func (s *FakeWorkspace) FilesEndpoints() Response {
-	u, err := url.Parse(s.url)
-	if err != nil {
-		return filesAPIError(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
-	}
-	return Response{Body: map[string]any{
-		"endpoints": []map[string]any{
-			{"api": "IO_OFFLOAD", "scheme": u.Scheme, "hostname": u.Host, "multipart_upload_supported": true},
-			{"api": "FILES_API", "api_version": "2.0", "scheme": u.Scheme, "hostname": u.Host, "multipart_upload_supported": false},
-		},
-	}}
 }
 
 // FilesUploadAction dispatches POST /api/2.0/fs/files/{path} on its action.
@@ -273,4 +209,51 @@ func (s *FakeWorkspace) abortUpload(filePath, token string) Response {
 	}
 	delete(s.multipartUploads, token)
 	return Response{Body: map[string]any{}}
+}
+
+// FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
+// uploaded, without turning notebooks into notebook objects or extracting zips.
+// In a UC Volume the upload creates missing parent directories, which FilesClient.Write
+// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
+// before, on the missing parent.
+func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
+	filePath = cleanFilesPath(filePath)
+	defer s.LockUnlock()()
+	s.createVolumeParents(filePath)
+	return s.importFileLocked(filePath, body, overwrite, nil, filesAPIConflicts)
+}
+
+// createVolumeParents creates the missing directories between filePath (absolute and
+// clean) and the root of its UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does
+// nothing outside a volume, when the volume isn't registered in UC (never created, or
+// deleted), or when a file is in the way. The caller must hold the lock.
+func (s *FakeWorkspace) createVolumeParents(filePath string) {
+	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
+	if len(parts) < 5 || parts[0] != "Volumes" {
+		return
+	}
+	if _, ok := s.Volumes[volumeKey(strings.Join(parts[1:4], "."))]; !ok {
+		return
+	}
+	volumeRoot := "/" + path.Join(parts[:4]...)
+	if _, ok := s.directories[volumeRoot]; !ok {
+		return
+	}
+	var missing []string
+	for dir := path.Dir(filePath); dir != volumeRoot; dir = path.Dir(dir) {
+		if _, isFile := s.files[dir]; isFile {
+			return
+		}
+		if _, isDir := s.directories[dir]; isDir {
+			break
+		}
+		missing = append(missing, dir)
+	}
+	for _, dir := range missing {
+		s.directories[dir] = workspace.ObjectInfo{
+			ObjectType: "DIRECTORY",
+			Path:       dir,
+			ObjectId:   nextTreenodeID(),
+		}
+	}
 }

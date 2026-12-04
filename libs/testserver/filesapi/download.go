@@ -22,39 +22,6 @@ import (
 	"time"
 )
 
-// presignedDownloadPath is where the fake's download URLs point. Real ones go
-// to cloud storage; this server stands in for it.
-const presignedDownloadPath = "/testserver/presigned-download"
-
-// fakeModifiedEpoch is the first modification time the fake gives a file.
-var fakeModifiedEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-
-// nextModifiedLocked returns the modification time of a file written now. The
-// fake's clock starts at fakeModifiedEpoch and moves one second per write, so
-// that every write changes Last-Modified, whose resolution is a second: a real
-// file rewritten within the same second keeps it.
-func (s *FakeWorkspace) nextModifiedLocked() time.Time {
-	s.filesWritten++
-	return fakeModifiedEpoch.Add(time.Duration(s.filesWritten) * time.Second)
-}
-
-// filesAPIErrorInfo is a Files API error with the ErrorInfo detail a
-// workspace adds to it.
-func filesAPIErrorInfo(status int, code, message, reason string) Response {
-	return Response{
-		StatusCode: status,
-		Body: map[string]any{
-			"error_code": code,
-			"message":    message,
-			"details": []map[string]string{{
-				"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
-				"domain": "filesystem.databricks.com",
-				"reason": reason,
-			}},
-		},
-	}
-}
-
 // FilesCreateDownloadURL implements POST /api/2.0/fs/create-download-url. Like
 // the Files API, it does not check that the file exists: a GET of the URL
 // reports a missing file.

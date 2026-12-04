@@ -193,6 +193,18 @@ type FileEntry struct {
 	Modified time.Time
 }
 
+// fakeModifiedEpoch is the first modification time the fake gives a file.
+var fakeModifiedEpoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// nextModifiedLocked returns the modification time of a file written now. The
+// fake's clock starts at fakeModifiedEpoch and moves one second per write, so
+// that every write changes Last-Modified, whose resolution is a second: a real
+// file rewritten within the same second keeps it.
+func (s *FakeWorkspace) nextModifiedLocked() time.Time {
+	s.filesWritten++
+	return fakeModifiedEpoch.Add(time.Duration(s.filesWritten) * time.Second)
+}
+
 type fakeDashboard struct {
 	dashboards.Dashboard
 
@@ -898,101 +910,6 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	}
 }
 
-// FsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is
-// not a directory, including one pointing at a file, is a 404, as it is for HEAD.
-func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
-	dirPath = cleanFilesPath(dirPath)
-
-	defer s.LockUnlock()()
-
-	if _, isDir := s.directories[dirPath]; !isDir {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": "directory does not exist"},
-		}
-	}
-
-	var contents []files.DirectoryEntry
-
-	for filePath, entry := range s.files {
-		if path.Dir(filePath) == dirPath {
-			contents = append(contents, files.DirectoryEntry{
-				Name:         path.Base(filePath),
-				Path:         filePath,
-				FileSize:     int64(len(entry.Data)),
-				LastModified: entry.Info.ModifiedAt,
-			})
-		}
-	}
-	for childPath := range s.directories {
-		if childPath != dirPath && path.Dir(childPath) == dirPath {
-			contents = append(contents, files.DirectoryEntry{
-				Name:        path.Base(childPath),
-				Path:        childPath,
-				IsDirectory: true,
-			})
-		}
-	}
-
-	slices.SortFunc(contents, func(a, b files.DirectoryEntry) int {
-		return strings.Compare(a.Path, b.Path)
-	})
-
-	return Response{
-		Body: files.ListDirectoryResponse{Contents: contents},
-	}
-}
-
-// FsDeleteFile implements DELETE /api/2.0/fs/files/{path}.
-func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
-	filePath = cleanFilesPath(filePath)
-
-	defer s.LockUnlock()()
-
-	if _, exists := s.files[filePath]; !exists {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": "file does not exist"},
-		}
-	}
-
-	delete(s.files, filePath)
-	return Response{}
-}
-
-// FsDeleteDirectory implements DELETE /api/2.0/fs/directories/{path}. Like the
-// real API it deletes only empty directories: a non-empty one gets 400 with the
-// FILES_API_DIRECTORY_IS_NOT_EMPTY reason, and a missing one gets 404.
-func (s *FakeWorkspace) FsDeleteDirectory(dirPath string) Response {
-	dirPath = cleanFilesPath(dirPath)
-
-	defer s.LockUnlock()()
-
-	if _, isDir := s.directories[dirPath]; !isDir {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"error_code": "NOT_FOUND", "message": "directory does not exist"},
-		}
-	}
-
-	if s.hasChildren(dirPath) {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]any{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "directory is not empty",
-				"details": []map[string]any{{
-					"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
-					"reason": "FILES_API_DIRECTORY_IS_NOT_EMPTY",
-				}},
-			},
-		}
-	}
-
-	delete(s.directories, dirPath)
-	return Response{}
-}
-
 // RecordSnapshot stores a create-request record for the snapshot at contentPath.
 func (s *FakeWorkspace) RecordSnapshot(contentPath, relPath string, acl, canManage []map[string]any) {
 	defer s.LockUnlock()()
@@ -1269,24 +1186,6 @@ func importFileExists(filePath string) Response {
 	}
 }
 
-// filesAPIFileExists is what the Files API returns for an upload onto an existing
-// file without overwrite, on PUT /api/2.0/fs/files, PUT /api/3.0/fs/files and a
-// multipart complete-upload alike (checked against a workspace).
-func filesAPIFileExists(string) Response {
-	return Response{
-		StatusCode: http.StatusConflict,
-		Body: map[string]any{
-			"error_code": "ALREADY_EXISTS",
-			"message":    "The file being created already exists.",
-			"details": []map[string]string{{
-				"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
-				"domain": "filesystem.databricks.com",
-				"reason": "FILES_API_FILE_ALREADY_EXISTS",
-			}},
-		},
-	}
-}
-
 var workspaceImportConflicts = importConflicts{
 	nameTaken:      workspaceImportNameTaken,
 	notebookTaken:  workspaceImportNotebookTaken,
@@ -1371,64 +1270,6 @@ func importFileNotebookTaken(filePath string) Response {
 		Body: map[string]string{
 			"message": fmt.Sprintf("Creating file failed. An item with path %s already exists", filePath),
 		},
-	}
-}
-
-// FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
-// uploaded, without turning notebooks into notebook objects or extracting zips.
-// In a UC Volume the upload creates missing parent directories, which FilesClient.Write
-// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
-// before, on the missing parent.
-func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
-	filePath = cleanFilesPath(filePath)
-	defer s.LockUnlock()()
-	s.createVolumeParents(filePath)
-	return s.importFileLocked(filePath, body, overwrite, nil, filesAPIConflicts)
-}
-
-// fileAtOrAbove reports whether a file or notebook is stored at dirPath or at one of
-// its ancestors. The caller must hold the lock.
-func (s *FakeWorkspace) fileAtOrAbove(dirPath string) bool {
-	for dir := dirPath; dir != "/" && dir != "."; dir = path.Dir(dir) {
-		if _, isFile := s.files[dir]; isFile {
-			return true
-		}
-	}
-	return false
-}
-
-// createVolumeParents creates the missing directories between filePath (absolute and
-// clean) and the root of its UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does
-// nothing outside a volume, when the volume isn't registered in UC (never created, or
-// deleted), or when a file is in the way. The caller must hold the lock.
-func (s *FakeWorkspace) createVolumeParents(filePath string) {
-	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
-	if len(parts) < 5 || parts[0] != "Volumes" {
-		return
-	}
-	if _, ok := s.Volumes[volumeKey(strings.Join(parts[1:4], "."))]; !ok {
-		return
-	}
-	volumeRoot := "/" + path.Join(parts[:4]...)
-	if _, ok := s.directories[volumeRoot]; !ok {
-		return
-	}
-	var missing []string
-	for dir := path.Dir(filePath); dir != volumeRoot; dir = path.Dir(dir) {
-		if _, isFile := s.files[dir]; isFile {
-			return
-		}
-		if _, isDir := s.directories[dir]; isDir {
-			break
-		}
-		missing = append(missing, dir)
-	}
-	for _, dir := range missing {
-		s.directories[dir] = workspace.ObjectInfo{
-			ObjectType: "DIRECTORY",
-			Path:       dir,
-			ObjectId:   nextTreenodeID(),
-		}
 	}
 }
 
