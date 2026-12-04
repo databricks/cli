@@ -85,10 +85,12 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 	//   adapter's StateType to recover the correct typed struct so that type
 	//   assertions in resource adapters (e.g. entry.RemoteState.(*GrantsState))
 	//   work identically whether the plan came from a file or from memory.
+	// - Change values are decoded JSON too (json.Number, maps); convert each to its field's
+	//   type, so apply compares them with resolved values as it does for a plan in memory.
 	for resourceKey, entry := range plan.Plan {
 		hasNewState := entry.NewState != nil && len(entry.NewState.Value) > 0
 		hasRemoteState := entry.RemoteState != nil
-		if !hasNewState && !hasRemoteState {
+		if !hasNewState && !hasRemoteState && len(entry.Changes) == 0 {
 			continue
 		}
 
@@ -118,9 +120,43 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 			}
 			entry.RemoteState = typed
 		}
+
+		for pathString, ch := range entry.Changes {
+			if err := retypeChange(adapter.StateType(), pathString, ch); err != nil {
+				return fmt.Errorf("loading change %s of %s: %w", pathString, resourceKey, err)
+			}
+		}
 	}
 
 	b.Plan = plan
+	return nil
+}
+
+// retypeChange converts the values of a change read from a plan file to the type of the field at
+// path in stateType. Planning diffs values of stateType, so every change path is a path in it.
+func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.ChangeDesc) error {
+	path, err := structpath.ParsePath(pathString)
+	if err != nil {
+		return err
+	}
+	fieldType, err := structaccess.TypeAt(stateType, path)
+	if err != nil {
+		return err
+	}
+	for _, v := range []*any{&ch.Old, &ch.New, &ch.Remote} {
+		if *v == nil {
+			continue
+		}
+		data, err := json.Marshal(*v)
+		if err != nil {
+			return err
+		}
+		typed := reflect.New(fieldType)
+		if err := json.Unmarshal(data, typed.Interface()); err != nil {
+			return err
+		}
+		*v = typed.Elem().Interface()
+	}
 	return nil
 }
 

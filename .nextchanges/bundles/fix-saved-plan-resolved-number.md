@@ -1,1 +1,0 @@
-* Direct engine: `bundle deploy --plan` no longer updates a resource whose number or object field references an updated resource's field that resolves to the value already deployed; a fresh plan already skipped it. ([#8439](https://github.com/databricks/cli/pull/8439))

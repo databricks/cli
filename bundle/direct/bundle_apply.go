@@ -1,14 +1,10 @@
 package direct
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"reflect"
-	"slices"
 	"time"
 
 	"github.com/databricks/cli/bundle/config"
@@ -324,8 +320,8 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 			return action
 		}
 		resolved, err := structaccess.Get(value, path)
-		remoteUnchanged := sameValue(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
-		if ch.Action != deployplan.Skip && err == nil && !sameValue(ch.New, ch.Old) && sameValue(resolved, ch.Old) && remoteUnchanged {
+		remoteUnchanged := structdiff.IsEqual(ch.Remote, ch.Old) || isFieldMissingInRemote(adapter, path) || ignoreRemoteChanges(cfg, generatedCfg, path)
+		if ch.Action != deployplan.Skip && err == nil && !structdiff.IsEqual(ch.New, ch.Old) && structdiff.IsEqual(resolved, ch.Old) && remoteUnchanged {
 			madeUp = append(madeUp, ch)
 			continue
 		}
@@ -338,62 +334,4 @@ func downgradeAction(ctx context.Context, adapter *dresources.Adapter, resourceK
 	}
 	// remaining is a subset of the changes that explain action, so this never raises it.
 	return getMaxAction(remaining)
-}
-
-// sameValue reports whether a and b hold the same value. A plan read from a file (bundle
-// deploy --plan) holds its change values as decoded JSON (float64 numbers, maps for objects),
-// while the resolved value is typed, so values of different types are compared through JSON.
-// A decoded number beyond 2^53 has lost digits and could match a different value, so such a
-// pair is not the same and keeps its action.
-func sameValue(a, b any) bool {
-	if structdiff.IsEqual(a, b) {
-		return true
-	}
-	if reflect.TypeOf(a) == reflect.TypeOf(b) || hasImpreciseNumber(a) || hasImpreciseNumber(b) {
-		return false
-	}
-	na, err := decodedJSON(a)
-	if err != nil {
-		return false
-	}
-	nb, err := decodedJSON(b)
-	if err != nil {
-		return false
-	}
-	return reflect.DeepEqual(na, nb)
-}
-
-// maxExactFloat is the largest magnitude below which every integer is exact in a float64.
-const maxExactFloat = 1 << 53
-
-// hasImpreciseNumber reports whether v, a value decoded from JSON, holds a number too large
-// for a float64 to keep exactly.
-func hasImpreciseNumber(v any) bool {
-	switch v := v.(type) {
-	case float64:
-		return math.Abs(v) >= maxExactFloat
-	case map[string]any:
-		for _, item := range v {
-			if hasImpreciseNumber(item) {
-				return true
-			}
-		}
-	case []any:
-		if slices.ContainsFunc(v, hasImpreciseNumber) {
-			return true
-		}
-	}
-	return false
-}
-
-func decodedJSON(v any) (any, error) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var out any
-	err = decoder.Decode(&out)
-	return out, err
 }
