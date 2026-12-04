@@ -1,0 +1,20 @@
+
+=== The second add-block is applied but answered with a 503; the upload restarts
+
+>>> [CLI] fs cp big.bin dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]/big.bin
+big.bin -> dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]/big.bin
+
+>>> cmp big.bin big.back
+contents match
+
+>>> [CLI] fs ls -l dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]
+FILE      1536000 [TIMESTAMP] big.bin
+
+=== A DBFS source over 8 MiB cannot be replayed; the write fails and removes the file it wrote
+
+>>> [CLI] fs cp dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]/huge.bin dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]/copy.bin
+Error: dbfs upload to /tmp/fs-add-block-retry-[UNIQUE_NAME]/copy.bin wrote 9437184 bytes, but the file has 10485760 bytes; removed the file
+
+>>> [CLI] fs ls -l dbfs:/tmp/fs-add-block-retry-[UNIQUE_NAME]
+FILE      1536000 [TIMESTAMP] big.bin
+FILE      9437184 [TIMESTAMP] huge.bin

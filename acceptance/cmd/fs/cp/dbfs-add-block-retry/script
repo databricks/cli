@@ -1,0 +1,27 @@
+# add-block appends without an offset, so an add-block that the backend applied but answered with
+# a 503 is applied twice when the SDK retries it. fs cp must not leave a file that is too long.
+DBFS="dbfs:/tmp/fs-add-block-retry-${UNIQUE_NAME}"
+
+cleanup() {
+  $CLI fs rm -r ${DBFS} 2>/dev/null || true
+  rm -f big.bin big.back huge.bin
+}
+trap cleanup EXIT
+
+# Two blocks of the 1 MB DBFS block size.
+python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(256)) * 6000)' > big.bin
+$CLI fs mkdir ${DBFS}
+
+title "The second add-block is applied but answered with a 503; the upload restarts"
+fault.py --after-handler "POST /api/2.0/dbfs/add-block" 503 1 1
+trace $CLI fs cp big.bin ${DBFS}/big.bin
+$CLI fs cp ${DBFS}/big.bin big.back > /dev/null
+trace cmp big.bin big.back && echo "contents match"
+trace $CLI fs ls -l ${DBFS}
+
+title "A DBFS source over 8 MiB cannot be replayed; the write fails and removes the file it wrote"
+python3 -c 'import sys; sys.stdout.buffer.write(bytes(range(256)) * 36864)' > huge.bin
+$CLI fs cp huge.bin ${DBFS}/huge.bin > /dev/null
+fault.py --after-handler "POST /api/2.0/dbfs/add-block" 503 0 1
+musterr trace $CLI fs cp ${DBFS}/huge.bin ${DBFS}/copy.bin
+trace $CLI fs ls -l ${DBFS}

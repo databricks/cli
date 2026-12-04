@@ -3,6 +3,7 @@ package filer
 import (
 	"bytes"
 	"io"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +25,9 @@ type dbfsServer struct {
 	dropClose    int
 	dupAddBlock  int
 	creates      []string
+	getStatuses  int
+	// failGetStatus makes every get-status fail with a 500.
+	failGetStatus bool
 }
 
 // dropHandle closes the request's stream on the fake and then runs handler, which
@@ -38,7 +42,17 @@ func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 	t.Helper()
 	server := testserver.New(t)
 	server.Handle("GET", "/api/2.0/dbfs/get-status", func(req testserver.Request) any {
+		d.mu.Lock()
+		d.getStatuses++
+		fail := d.failGetStatus
+		d.mu.Unlock()
+		if fail {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
+		}
 		return req.Workspace.DbfsGetStatus(req)
+	})
+	server.Handle("POST", "/api/2.0/dbfs/delete", func(req testserver.Request) any {
+		return req.Workspace.DbfsDelete(req)
 	})
 	server.Handle("POST", "/api/2.0/dbfs/mkdirs", func(req testserver.Request) any {
 		return req.Workspace.DbfsMkdirs(req)
@@ -200,8 +214,40 @@ func TestDbfsClientFailsWhenAddBlockIsAppliedTwiceAfterRestart(t *testing.T) {
 	f := newDbfsClientWithServer(t, d)
 
 	err := f.Write(t.Context(), "hello", onlyReader{strings.NewReader("abc")}, CreateParentDirectories)
-	assert.EqualError(t, err, "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes")
+	assert.EqualError(t, err, "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes; removed the file")
 	assert.Len(t, d.creates, 2)
+	_, err = f.Stat(t.Context(), "hello")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestDbfsClientRemovesLargeNonSeekableUploadWithBlockAppliedTwice(t *testing.T) {
+	d := &dbfsServer{dupAddBlock: 1}
+	f := newDbfsClientWithServer(t, d)
+	setDbfsReplayBufferSize(t, 2)
+
+	err := f.Write(t.Context(), "hello", onlyReader{strings.NewReader("abc")}, CreateParentDirectories)
+	assert.EqualError(t, err, "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes; removed the file")
+	assert.Len(t, d.creates, 1)
+	_, err = f.Stat(t.Context(), "hello")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestDbfsClientReportsFailedSizeCheck(t *testing.T) {
+	d := &dbfsServer{failGetStatus: true}
+	f := newDbfsClientWithServer(t, d)
+
+	err := f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories)
+	assert.EqualError(t, err, "dbfs upload to /tmp/root/hello finished, but checking its size failed: injected")
+	assert.Len(t, d.creates, 1)
+}
+
+func TestDbfsClientDoesNotCheckSizeOfEmptyUpload(t *testing.T) {
+	d := &dbfsServer{}
+	f := newDbfsClientWithServer(t, d)
+
+	require.NoError(t, f.Write(t.Context(), "empty", strings.NewReader(""), CreateParentDirectories))
+	assert.Equal(t, 0, d.getStatuses)
+	assert.Empty(t, readDbfsFile(t, f, "empty"))
 }
 
 func TestDbfsClientDoesNotRestartOnOtherErrors(t *testing.T) {

@@ -119,22 +119,33 @@ func (w *DbfsClient) Write(ctx context.Context, name string, reader io.Reader, m
 
 	src := newDbfsUploadSource(reader)
 	err = w.upload(ctx, absPath, fileMode, src)
-	_, sizeMismatch := errors.AsType[dbfsSizeMismatchError](err)
-	if !isDbfsStreamLost(err) && !sizeMismatch {
-		return err
+	if isDbfsUploadRestartable(err) && src.rewind() {
+		// The backend forgot the stream handle mid-upload, or a retried add-block
+		// appended its block twice, so the file is wrong. Restart the whole
+		// create/add-block/close sequence once. The first create succeeded, so
+		// whatever is at the path now is this upload's own file; overwrite it even
+		// if the caller did not ask to overwrite an existing file. A file another
+		// writer created at the same path in between is replaced too.
+		log.Debugf(ctx, "dbfs write to %s failed, restarting the upload: %s", absPath, err)
+		err = w.upload(ctx, absPath, fileMode|files.FileModeOverwrite, src)
 	}
 
-	// The backend forgot the stream handle mid-upload, or a retried add-block
-	// appended its block twice, so the file is wrong. Restart the whole
-	// create/add-block/close sequence once. The first create succeeded, so
-	// whatever is at the path now is this upload's own file; overwrite it even
-	// if the caller did not ask to overwrite an existing file. A file another
-	// writer created at the same path in between is replaced too.
-	if !src.rewind() {
-		return err
+	// Remove a file of the wrong size, so that a rerun without overwrite does
+	// not skip it as already existing.
+	if _, ok := errors.AsType[dbfsSizeMismatchError](err); ok {
+		if derr := w.workspaceClient.Dbfs.Delete(ctx, files.Delete{Path: absPath}); derr != nil {
+			return fmt.Errorf("%w; removing the file failed: %w", err, derr)
+		}
+		return fmt.Errorf("%w; removed the file", err)
 	}
-	log.Debugf(ctx, "dbfs write to %s failed, restarting the upload: %s", absPath, err)
-	return w.upload(ctx, absPath, fileMode|files.FileModeOverwrite, src)
+	return err
+}
+
+// isDbfsUploadRestartable reports whether a failed upload left a file that a
+// restart from the beginning of the source can fix.
+func isDbfsUploadRestartable(err error) bool {
+	_, sizeMismatch := errors.AsType[dbfsSizeMismatchError](err)
+	return sizeMismatch || isDbfsStreamLost(err)
 }
 
 // upload writes the content of src to absPath with one DBFS stream (create, add-block, close).
@@ -165,12 +176,17 @@ func (w *DbfsClient) upload(ctx context.Context, absPath string, fileMode files.
 		return err
 	}
 
+	// An empty upload sends no add-block, so there is nothing to check.
+	if n == 0 {
+		return nil
+	}
+
 	// add-block appends to the stream and has no offset, so when the SDK retries
-	// one that the backend already applied (after a connection reset or a 504),
-	// the block is written twice. Compare the size to catch that.
+	// one that the backend already applied (after a connection reset, a timeout
+	// or a 503), the block is written twice. Compare the size to catch that.
 	info, err := w.workspaceClient.Dbfs.GetStatusByPath(ctx, absPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("dbfs upload to %s finished, but checking its size failed: %w", absPath, err)
 	}
 	if info.FileSize != n {
 		return dbfsSizeMismatchError{path: absPath, expected: n, actual: info.FileSize}
