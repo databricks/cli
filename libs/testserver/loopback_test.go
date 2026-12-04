@@ -47,3 +47,30 @@ func TestServerClosesConnectionFirst(t *testing.T) {
 	_, err = reader.ReadByte()
 	assert.ErrorIs(t, err, io.EOF)
 }
+
+// A response with no body keeps the server's own framing, and keep-alive being off still makes
+// the server close the connection after it.
+func TestServerClosesConnectionAfterHeadResponse(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle(http.MethodHead, "/ok", func(testserver.Request) any {
+		return "ok"
+	})
+
+	conn, err := net.Dial("tcp", server.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.Close() })
+	require.NoError(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
+
+	_, err = io.WriteString(conn, "HEAD /ok HTTP/1.1\r\nHost: test\r\n\r\n")
+	require.NoError(t, err)
+
+	reader := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(reader, &http.Request{Method: http.MethodHead})
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, int64(2), resp.ContentLength)
+	assert.True(t, resp.Close)
+
+	_, err = reader.ReadByte()
+	assert.ErrorIs(t, err, io.EOF)
+}

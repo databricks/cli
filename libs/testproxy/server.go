@@ -209,7 +209,7 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	testserver.SetCloseDelimited(w.Header(), encodedResponse.Body)
+	testserver.SetCloseDelimited(r, w.Header(), encodedResponse.StatusCode, encodedResponse.Body)
 	w.WriteHeader(encodedResponse.StatusCode)
 
 	_, err = w.Write(encodedResponse.Body)

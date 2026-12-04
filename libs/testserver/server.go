@@ -519,7 +519,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	}
 
 	maps.Copy(w.Header(), resp.Headers)
-	SetCloseDelimited(w.Header(), resp.Body)
+	SetCloseDelimited(r, w.Header(), resp.StatusCode, resp.Body)
 
 	body := resp.Body
 	if fault != nil && fault.Truncate {
