@@ -13,25 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newSandboxTestClient(t *testing.T, server *testserver.Server) *databricks.WorkspaceClient {
-	t.Helper()
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{
-		Host:  server.URL,
-		Token: "testtoken",
-		// The SDK's default rate limit would throttle the concurrent writes below.
-		RateLimitPerSecond: 10000,
-	})
-	require.NoError(t, err)
-	return w
-}
-
 // newSandboxTestFiler returns a sandbox filer rooted at "/tmp", backed by the testserver
 // fake of the sandbox file APIs, which reproduces the server semantics the filer works around.
 func newSandboxTestFiler(t *testing.T) filer.Filer {
 	t.Helper()
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
-	f, err := filer.NewSandboxClient(newSandboxTestClient(t, server), testserver.TestDefaultSandboxId, "/tmp")
+	f, err := filer.NewSandboxClient(newTestserverClient(t, server), testserver.TestDefaultSandboxId, "/tmp")
 	require.NoError(t, err)
 	return f
 }
@@ -112,7 +100,7 @@ func TestSandboxClientPermissionDenied(t *testing.T) {
 			"error_code": "PERMISSION_DENIED", "message": "Access to the requested operation is denied.",
 		}}
 	})
-	f, err := filer.NewSandboxClient(newSandboxTestClient(t, server), testserver.TestDefaultSandboxId, "/")
+	f, err := filer.NewSandboxClient(newTestserverClient(t, server), testserver.TestDefaultSandboxId, "/")
 	require.NoError(t, err)
 
 	_, err = f.Stat(t.Context(), "/root/x")

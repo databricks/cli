@@ -5,8 +5,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The leading backtick is kept from the original integration test: the marker
-# does not have to start the content for the workspace to detect a notebook.
+# The leading backtick shows that the marker does not have to start the content
+# for the workspace to detect a notebook.
 NB_CONTENT='`# Databricks notebook source
 print(1)'
 
