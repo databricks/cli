@@ -250,23 +250,40 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			Operations:        staged,
 		},
 	}
+	// A transient server or transport error (a 504, a response cut short) leaves open whether
+	// that attempt was applied.
+	mayHaveApplied := false
 	version, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Version, error) {
-		return w.BundleDeployments.CreateVersion(ctx, req)
+		version, err := w.BundleDeployments.CreateVersion(ctx, req)
+		mayHaveApplied = mayHaveApplied || retry.IsTransientRead(ctx, err)
+		return version, err
 	})
 	if err != nil {
-		if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, err); version != nil {
-			return version, nil
+		// Without the deploy lock (development mode, lock disabled, --force-lock), a concurrent run
+		// may have claimed versionID with the same fields; a plain rejection is then the race the
+		// version claim exists to report, so only a lost response is worth looking up.
+		if holdsDeployLock(b) || mayHaveApplied {
+			if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, err); version != nil {
+				return version, nil
+			}
 		}
 		return nil, fmt.Errorf("failed to create deployment version: %w", err)
 	}
 	return version, nil
 }
 
+// holdsDeployLock reports whether this run holds the deploy lock without having forced it, so no
+// other run of the bundle can be creating versions under the deployment.
+func holdsDeployLock(b *bundle.Bundle) bool {
+	return b.Locker != nil && b.Locker.Active && !config.IsExplicitlyEnabled(b.Config.Bundle.Deployment.Lock.Force)
+}
+
 // recoverCreatedVersion returns the version a failed CreateVersion may still have made, or nil.
 // As with CreateDeployment, the server can apply the create and lose the response; the retry is
-// then rejected because versionID is taken. The deploy lock keeps other runs from claiming it, so
-// an in-progress version at versionID that continues the same chain is the one this run sent.
-// The lookup runs after any error, since the SDK retries a reset connection without saying so.
+// then rejected because versionID is taken. The deploy lock, or an attempt of this run that may
+// have been applied, makes an in-progress version at versionID that continues the same chain the
+// one this run sent. Under the lock the lookup runs after any error, since the SDK retries a reset
+// connection without saying so.
 func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, createErr error) *bundledeployments.Version {
 	version, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Version, error) {
 		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: dms.VersionName(deploymentID, versionID)})
