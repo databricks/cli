@@ -33,12 +33,19 @@ trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400
 trace $CLI bundle deploy
 trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
 
+# A forced lock doesn't rule out another deploy either: it may still hold the lock.
+title "With a forced lock, a rejected version create is reported even though a matching version exists"
+trace update_file.py databricks.yml "name: baz" "name: forced"
+trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
+trace $CLI bundle deploy --force-lock
+trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
+
 # Without the deploy lock a concurrent deploy can claim the same version number with the same
 # fields. An after-handler 400 is what this run sees then: the version exists, and the create was
 # plainly rejected. The deploy must report it, not record into that version as if it were its own.
 title "Without the lock, a rejected version create is reported even though a matching version exists"
 trace update_file.py databricks.yml "enabled: true" "enabled: false"
-trace update_file.py databricks.yml "name: baz" "name: qux"
+trace update_file.py databricks.yml "name: forced" "name: qux"
 trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
 trace $CLI bundle deploy
 trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
