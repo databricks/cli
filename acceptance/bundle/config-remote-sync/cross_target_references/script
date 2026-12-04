@@ -18,18 +18,19 @@ edit_resource.py jobs $job_id <<EOF2
 # may keep the reference to the dev-only helper job.
 r["parameters"].append({"name": "helper_copy", "default": "$helper_id"})
 
-# Both blocks define tasks, so new tasks are written to the top level, which
-# every target reads.
+# Both blocks define tasks, so the new task is written to the top level, which
+# every target reads. Each parameter matches one sibling reference:
+#   bucket:  the main task's \${var.cfg.bucket}, which every target's value has: restored
+#   region:  the dev task's \${var.region}, which every target assigns: restored
+#   scratch: the dev task's \${var.cfg.dev_bucket}, which prod's value lacks: hardcoded
 main = next(t for t in r["tasks"] if t["task_key"] == "main")
-def copy_of_main(task_key, bucket):
-    task = {"task_key": task_key, "notebook_task": dict(main["notebook_task"]), "new_cluster": main["new_cluster"]}
-    task["notebook_task"]["base_parameters"] = {"bucket": bucket}
-    return task
-# Matches the top-level sibling's \${var.cfg.bucket}: restored.
-r["tasks"].append(copy_of_main("shared_copy", "shared-bucket"))
-# Matches only the dev task's \${var.cfg.dev_bucket}, which prod's value lacks:
-# stays hardcoded.
-r["tasks"].append(copy_of_main("dev_copy", "dev-bucket"))
+task = {"task_key": "copy", "notebook_task": dict(main["notebook_task"]), "new_cluster": main["new_cluster"]}
+task["notebook_task"]["base_parameters"] = {
+    "bucket": "shared-bucket",
+    "region": "us-west-1",
+    "scratch": "dev-bucket",
+}
+r["tasks"].append(task)
 EOF2
 
 title "Detect and save changes"
@@ -41,4 +42,4 @@ trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
 
 title "prod still loads"
-trace $CLI bundle validate -t prod -o json | jq '[.resources.jobs.my_job.tasks[] | {task_key, bucket: .notebook_task.base_parameters.bucket}]'
+trace $CLI bundle validate -t prod -o json | jq '.resources.jobs.my_job.tasks[] | select(.task_key == "copy") | .notebook_task.base_parameters'

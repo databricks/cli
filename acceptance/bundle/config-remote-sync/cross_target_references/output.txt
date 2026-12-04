@@ -11,8 +11,7 @@ Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
   parameters[name='helper_copy']: add
-  tasks[task_key='dev_copy']: add
-  tasks[task_key='shared_copy']: add
+  tasks[task_key='copy']: add
 
 
 
@@ -21,7 +20,7 @@ Resource: resources.jobs.my_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -22,4 +22,22 @@
+@@ -24,4 +24,15 @@
              node_type_id: [NODE_TYPE_ID]
              num_workers: 1
 +        - new_cluster:
@@ -30,21 +29,14 @@ Resource: resources.jobs.my_job
 +            spark_version: [DEFAULT_SPARK_VERSION]
 +          notebook_task:
 +            base_parameters:
-+              bucket: dev-bucket
-+            notebook_path: /Users/{{workspace_user_name}}/notebook
-+          task_key: dev_copy
-+        - new_cluster:
-+            node_type_id: [NODE_TYPE_ID]
-+            num_workers: 1
-+            spark_version: [DEFAULT_SPARK_VERSION]
-+          notebook_task:
-+            base_parameters:
 +              bucket: ${var.cfg.bucket}
++              region: ${var.region}
++              scratch: dev-bucket
 +            notebook_path: /Users/{{workspace_user_name}}/notebook
-+          task_key: shared_copy
++          task_key: copy
 
  targets:
-@@ -40,4 +58,6 @@
+@@ -41,4 +52,6 @@
              - name: helper
                default: ${resources.jobs.helper.id}
 +            - default: ${resources.jobs.helper.id}
@@ -55,20 +47,11 @@ Resource: resources.jobs.my_job
 === prod still loads
 
 >>> [CLI] bundle validate -t prod -o json
-[
-  {
-    "task_key": "dev_copy",
-    "bucket": "dev-bucket"
-  },
-  {
-    "task_key": "main",
-    "bucket": "prod-bucket"
-  },
-  {
-    "task_key": "shared_copy",
-    "bucket": "prod-bucket"
-  }
-]
+{
+  "bucket": "prod-bucket",
+  "region": "eu-west-1",
+  "scratch": "dev-bucket"
+}
 
 >>> [CLI] bundle destroy --auto-approve -t dev
 The following resources will be deleted:

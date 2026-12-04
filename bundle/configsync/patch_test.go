@@ -52,7 +52,8 @@ resources:
 		},
 	}
 
-	fieldChanges, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
 	require.NoError(t, err)
 	require.Empty(t, skipped)
 

@@ -113,3 +113,62 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 		})
 	}
 }
+
+func TestExistsInEveryTarget(t *testing.T) {
+	m := func(kv ...any) dyn.Value {
+		out := map[string]dyn.Value{}
+		for i := 0; i < len(kv); i += 2 {
+			v, ok := kv[i+1].(dyn.Value)
+			if !ok {
+				v = dyn.V(kv[i+1])
+			}
+			out[kv[i].(string)] = v
+		}
+		return dyn.V(out)
+	}
+	job := m("name", "job")
+	unselected := m(
+		"variables", m(
+			"region", m("default", "us-west-1"),
+			"cfg", m("default", m("bucket", "shared")),
+		),
+		"resources", m("jobs", m("shared", job)),
+		"targets", m(
+			"dev", m(
+				"variables", m("cfg", m("default", m("bucket", "dev", "dev_bucket", "dev-only"))),
+				"resources", m("jobs", m("dev_only", job, "everywhere", job)),
+			),
+			"prod", m(
+				"variables", m("cfg", m("default", m("bucket", "prod"))),
+				"resources", m("jobs", m("everywhere", job)),
+			),
+			"staging", m("resources", m("jobs", m("everywhere", job))),
+		),
+	)
+
+	tests := []struct {
+		reference string
+		want      bool
+	}{
+		{"var.region", true},
+		{"var.cfg.bucket", true},
+		{"var.cfg.dev_bucket", false},
+		{"resources.jobs.shared.id", true},
+		{"resources.jobs.everywhere.id", true},
+		{"resources.jobs.dev_only.id", false},
+		{"bundle.target", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.reference, func(t *testing.T) {
+			assert.Equal(t, tt.want, existsInEveryTarget(tt.reference, unselected))
+		})
+	}
+}
+
+func TestWritesToOverride(t *testing.T) {
+	assert.True(t, writesToOverride(FieldChange{WritePath: "targets.dev.resources.jobs.foo.tasks[1]"}))
+	assert.True(t, writesToOverride(FieldChange{WritePath: "targets['dev.eu'].resources.jobs.foo.tasks[1]"}))
+	assert.False(t, writesToOverride(FieldChange{WritePath: "resources.jobs.foo.tasks[1]"}))
+	// The block was guessed: the change may land at the top level.
+	assert.False(t, writesToOverride(FieldChange{WritePath: "targets.dev.resources.jobs.foo.tasks[1]", AltWritePath: "resources.jobs.foo.tasks[1]"}))
+}
