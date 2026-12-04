@@ -74,3 +74,29 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
     }
   }
 }
+
+=== Rename the experiment: it is updated, which does not send tags, so the reader still gets the tag the experiment holds
+
+>>> [CLI] bundle plan
+update experiments.e
+update jobs.reader
+
+Plan: 0 to add, 2 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/files...
+Updated experiments.e
+Updated jobs.reader
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 2 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is initial
+
+>>> [CLI] experiments get-experiment [E_ID]
+[{"key":"owner","value":"initial"},{"key":"mlflow.ownerId","value":"[USERID]"},{"key":"mlflow.experiment.sourceName","value":"/Users/[USERNAME]/skipped-tag-reference-renamed"},{"key":"mlflow.ownerId","value":"[USERID]"},{"key":"mlflow.ownerEmail","value":"[USERNAME]"},{"key":"mlflow.experimentType","value":"MLFLOW_EXPERIMENT"}]
+
+=== Deploy again: nothing changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

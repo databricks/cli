@@ -453,7 +453,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	for _, entry := range plan.Plan {
-		if entry.Action == deployplan.Skip {
+		// A skipped entry keeps new_state only while it holds an unresolved reference: apply resolves it
+		// for a dependent whose field its remote state lacks (see resolveSkippedReferences).
+		if entry.Action == deployplan.Skip && len(entry.NewState.Refs) == 0 {
 			entry.NewState = nil
 		}
 	}
@@ -1407,7 +1409,9 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	}
 
 	_, isUnresolved := sv.Refs[fieldPathS]
-	if targetAction == deployplan.Skip && (isUnresolved || ignoresLocalChanges(adapter, fieldPath)) {
+	isIgnored := ignoresLocalChanges(adapter, fieldPath)
+	switch {
+	case targetAction == deployplan.Skip && (isUnresolved || isIgnored):
 		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
 		// still a reference, or one whose local changes the resource ignores (its configured value may be
 		// a reference that now resolves, or point at another skipped resource, and never reaches it).
@@ -1422,14 +1426,19 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 			}
 		}
 		if isUnresolved {
-			// The remote state lacks the field (e.g. a model with no tags, a tag added only in the config, or
-			// an omitted optional field). Delaying it keeps planning working: a skipped dependent never needs
-			// the value, and a deployed one fails at apply.
+			// The remote state lacks the field (e.g. a model with no tags, or a tag added only in the
+			// config), so the configured value applies, as for a resolved one below; it is known only once
+			// the reference resolves at apply (see resolveSkippedReferences).
 			return nil, errDelayed
 		}
-		// A resolved reference falls back to the configured value below, as before.
-	} else if isUnresolved {
+		// The configured value applies below.
+	case isUnresolved:
 		// The value that is requested is itself a reference; this means it will be resolved after apply
+		return nil, errDelayed
+	case isIgnored && targetAction.KeepsID():
+		// The target is updated in place, and an update may leave an ignored field as it is (experiment
+		// and model tags are not sent) or change it (a job's deployment version_id), so only the read after
+		// the update knows the value, as for a skipped target.
 		return nil, errDelayed
 	}
 

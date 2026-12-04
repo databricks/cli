@@ -11,6 +11,8 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -137,10 +139,10 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 
 		if action == deployplan.Skip {
-			// A skipped node changes nothing and planning dropped its NewState. Its dependents read the remote
-			// state planning made, without another request: a reference planning delayed resolves from it (one
-			// in a plan saved by an earlier CLI), or fails if the remote state lacks the field.
+			// A skipped node changes nothing. Its dependents read the remote state planning made, without
+			// another request; for a field it lacks, they read the configured value (see resolveSkippedReferences).
 			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
+			b.resolveSkippedReferences(ctx, resourceKey)
 			return true
 		}
 
@@ -246,17 +248,64 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 		return nil, fmt.Errorf("internal error: %s: missing remote state", targetResourceKey)
 	}
 
-	// A plan made in this process has every resource's configuration, so list elements are matched by
-	// key; a saved plan has none for a skipped resource, which keeps the index.
-	if sv, ok := b.StateCache.Load(targetResourceKey); ok {
-		remotePath, ok := remoteListPath(sv, fieldPath)
-		if !ok {
-			return nil, fmt.Errorf("%s: the key of a list element in %s is still a reference", targetResourceKey, fieldPathS)
-		}
-		fieldPath = remotePath
+	sv, ok := b.StateCache.Load(targetResourceKey)
+	if !ok {
+		// A saved plan has no configuration for a skipped resource without unresolved references (only a
+		// plan saved by an earlier CLI delays a reference to one), so list elements keep their index.
+		return structaccess.Get(remoteState, fieldPath)
 	}
 
-	return structaccess.Get(remoteState, fieldPath)
+	adapter, err := b.getAdapterForKey(targetResourceKey)
+	if err != nil {
+		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+	keepsConfigured := targetAction == deployplan.Skip || ignoresLocalChanges(adapter, fieldPath)
+
+	remotePath, matched := remoteListPath(sv, fieldPath)
+	if matched {
+		value, err := structaccess.Get(remoteState, remotePath)
+		if (err == nil && value != nil) || !keepsConfigured {
+			return value, err
+		}
+	} else if !keepsConfigured {
+		return nil, fmt.Errorf("%s: the key of a list element in %s is still a reference", targetResourceKey, fieldPathS)
+	}
+
+	// The remote state lacks the field of a resource that does not send it (a skipped one, or a field whose
+	// local changes it ignores, such as a tag added only in the config): the configured value applies, as at
+	// plan time.
+	if _, isUnresolved := sv.Refs[fieldPathS]; isUnresolved {
+		return nil, fmt.Errorf("%s: %s is not in the remote state and its configured value is still a reference", targetResourceKey, fieldPathS)
+	}
+	return structaccess.Get(sv.Value, fieldPath)
+}
+
+// resolveSkippedReferences resolves the references a skipped node still holds, now that the resources they
+// point at are deployed, so a dependent reading a field the node's remote state lacks gets the configured
+// value (see LookupReferencePostDeploy), as it does at plan time once the reference resolves. A reference
+// that cannot be resolved is left: the node is not deployed, and a dependent that needs it reports it.
+func (b *DeploymentBundle) resolveSkippedReferences(ctx context.Context, resourceKey string) {
+	sv, ok := b.StateCache.Load(resourceKey)
+	if !ok {
+		return
+	}
+	for _, refString := range sv.Refs {
+		refs, ok := dynvar.NewRef(dyn.V(refString))
+		if !ok {
+			continue
+		}
+		for _, pathString := range refs.References() {
+			targetPath, err := structpath.ParsePath(pathString)
+			if err != nil {
+				continue
+			}
+			value, err := b.LookupReferencePostDeploy(ctx, targetPath)
+			if err != nil {
+				continue
+			}
+			_ = sv.ResolveRef("${"+pathString+"}", value)
+		}
+	}
 }
 
 func jsonDump(obj any) string {
