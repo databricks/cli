@@ -1,8 +1,14 @@
 package dresources
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,4 +69,40 @@ func TestResourceCatalog_DoUpdate_IsolationMode(t *testing.T) {
 	remote, err = adapter.DoUpdate(ctx, id, config, &PlanEntry{})
 	require.NoError(t, err)
 	assert.Equal(t, catalog.CatalogIsolationModeOpen, remote.IsolationMode)
+}
+
+// A catalog found after a create request that timed out gets the configured isolation_mode, which
+// DoCreate would have set after its create request.
+func TestCatalogCreateRecoverySetsIsolationMode(t *testing.T) {
+	server := testserver.New(t)
+	creates, updates := 0, 0
+	var updated catalog.UpdateCatalog
+	server.Handle("POST", "/api/2.1/unity-catalog/catalogs", func(req testserver.Request) any {
+		creates++
+		return featureTimeout
+	})
+	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		return catalog.CatalogInfo{Name: "c", CreatedAt: time.Now().UnixMilli(), CreatedBy: testserver.TestUser.UserName, IsolationMode: catalog.CatalogIsolationModeOpen}
+	})
+	server.Handle("PATCH", "/api/2.1/unity-catalog/catalogs/{name}", func(req testserver.Request) any {
+		updates++
+		require.NoError(t, json.Unmarshal(req.Body, &updated))
+		return catalog.CatalogInfo{Name: "c", IsolationMode: updated.IsolationMode}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	ctx := WithCurrentUser(env.Set(t.Context(), retry.IntervalMsVariable, "1"), testserver.TestUser.UserName)
+	id, remote, err := createLikeDeploy[catalog.CatalogInfo](t, ctx, "catalogs", client, &CatalogState{
+		Name:          "c",
+		IsolationMode: catalog.CatalogIsolationModeIsolated,
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "c", id)
+	assert.Equal(t, 1, creates)
+	assert.Equal(t, 1, updates)
+	assert.Equal(t, catalog.CatalogIsolationModeIsolated, updated.IsolationMode)
+	assert.Equal(t, catalog.CatalogIsolationModeIsolated, remote.IsolationMode)
 }
