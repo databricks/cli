@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,7 +79,32 @@ func TestDrawFaults(t *testing.T) {
 		assert.True(t, strings.HasPrefix(name, "POST /b #1 "), name)
 	}
 
+	// An entry with a kind skips only the faults of that kind, or of the kinds a pattern matches.
+	afterKinds := 0
+	for _, kind := range testserver.RequestFaultKinds {
+		if strings.HasSuffix(kind, "-after") {
+			afterKinds++
+		}
+	}
+	names = faultNames(drawFaults("seed", "TestAccept/x", requests, []string{"POST /b *-after", "GET /c 504"}, -1))
+	assert.Len(t, names, 4*len(testserver.RequestFaultKinds)-afterKinds-1)
+	assert.Contains(t, names, "POST /b #1 "+testserver.FaultGatewayTimeout)
+	assert.NotContains(t, names, "POST /b #1 "+testserver.FaultGatewayTimeoutLate)
+	assert.NotContains(t, names, "POST /b #1 "+testserver.FaultTruncatedLate)
+	assert.NotContains(t, names, "GET /c #1 "+testserver.FaultGatewayTimeout)
+	assert.Contains(t, names, "GET /c #1 "+testserver.FaultGatewayTimeoutLate)
+
 	assert.Empty(t, drawFaults("seed", "TestAccept/x", nil, nil, 1))
+}
+
+func TestSkipsFault(t *testing.T) {
+	assert.True(t, skipsFault("POST /telemetry-ext", "POST /telemetry-ext", testserver.FaultInternalError))
+	assert.True(t, skipsFault("POST /telemetry-ext *-after", "POST /telemetry-ext", testserver.FaultResetLate))
+	assert.False(t, skipsFault("POST /telemetry-ext *-after", "POST /telemetry-ext", testserver.FaultReset))
+	assert.True(t, skipsFault("POST /telemetry-ext 503", "POST /telemetry-ext", testserver.FaultUnavailable))
+	assert.False(t, skipsFault("POST /telemetry-ext 503", "POST /other", testserver.FaultUnavailable))
+	// A last word that is no kind is part of the path, which can contain spaces.
+	assert.True(t, skipsFault("GET /api/2.0/workspace/get-status/My Files", "GET /api/2.0/workspace/get-status/My Files", testserver.FaultReset))
 }
 
 func TestDrawFaultsOptOut(t *testing.T) {
@@ -167,14 +193,32 @@ func TestRequestKey(t *testing.T) {
 	replace := strings.NewReplacer("tester@databricks.com", "[USERNAME]").Replace
 	assert.Equal(t,
 		"POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/x/deploy.lock",
-		RequestKey(replace, "POST", "/api/2.0/workspace-files/import-file/Workspace/Users/tester@databricks.com/.bundle/x/deploy.lock"))
+		RequestKey(replace, "POST", "/api/2.0/workspace-files/import-file/Workspace/Users/tester@databricks.com/.bundle/x/deploy.lock", nil))
 	assert.Equal(t,
 		"PATCH /api/2.0/bundle/deployments/[NUMID]/versions/2/operations/[HEXID]",
-		RequestKey(replace, "PATCH", "/api/2.0/bundle/deployments/4000000000000061/versions/2/operations/0123456789abcdef0123"))
+		RequestKey(replace, "PATCH", "/api/2.0/bundle/deployments/4000000000000061/versions/2/operations/0123456789abcdef0123", nil))
 	assert.Equal(t,
 		"GET /api/2.0/apps/myapp/deployments/deploy-[NUMID]",
-		RequestKey(replace, "GET", "/api/2.0/apps/myapp/deployments/deploy-8795960485732011403"))
+		RequestKey(replace, "GET", "/api/2.0/apps/myapp/deployments/deploy-8795960485732011403", nil))
 	assert.Equal(t,
 		"POST /api/2.0/workspace-files/import-file/x/[HEXID].json",
-		RequestKey(replace, "POST", "/api/2.0/workspace-files/import-file/x/c5d206a3eaedf7db77f1a914ee1234567890f0201fd34a7f.json"))
+		RequestKey(replace, "POST", "/api/2.0/workspace-files/import-file/x/c5d206a3eaedf7db77f1a914ee1234567890f0201fd34a7f.json", nil))
+
+	// Query values that name the object are part of the key, sorted by name; others are not.
+	assert.Equal(t,
+		"GET /api/2.0/workspace/export?path=/Workspace/Users/[USERNAME]/.bundle/x/state/resources.json",
+		RequestKey(replace, "GET", "/api/2.0/workspace/export", url.Values{
+			"path":       {"/Workspace/Users/tester@databricks.com/.bundle/x/state/resources.json"},
+			"page_token": {"abc"},
+		}))
+	assert.Equal(t,
+		"GET /api/2.2/jobs/get?job_id=[NUMID]",
+		RequestKey(replace, "GET", "/api/2.2/jobs/get", url.Values{"job_id": {"1234567890123"}}))
+	assert.Equal(t,
+		"GET /api/2.0/workspace/export?path=/Workspace/a&workspace_id=[NUMID]",
+		RequestKey(replace, "GET", "/api/2.0/workspace/export", url.Values{
+			"workspace_id": {"900800700600"},
+			"path":         {"/Workspace/a"},
+			"format":       {"SOURCE"},
+		}))
 }

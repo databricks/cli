@@ -1,1 +1,4 @@
 RecordRequests = true
+
+# Fault mode: each attempt sets a fresh upload time, so a retried upload is recorded and printed twice.
+FaultSkip = ["POST /telemetry-ext"]

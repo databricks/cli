@@ -496,7 +496,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	request.Vars = vars
 	// A presigned URL carries no bearer token; its path names the token instead.
 	request.Token = token
-	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL.Path, r.Header)
+	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL, r.Header)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)

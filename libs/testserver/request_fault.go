@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -95,7 +96,7 @@ type FiredRequestFault struct {
 // Server.RequestFaults.
 type RequestFaults struct {
 	mu      sync.Mutex
-	key     func(method, path string) string
+	key     func(method, path string, query url.Values) string
 	keys    []string
 	planned *RequestFault
 	pattern *regexp.Regexp
@@ -157,12 +158,13 @@ func requestFaultScope(token string) string {
 var selfFaultEndpoints = []string{"/__testserver/kill", "/__testserver/fault", "/__testserver/hook"}
 
 // next records a request and returns the fault kind to inject into it, or "" for none.
-func (f *RequestFaults) next(method, path string, headers http.Header) string {
+func (f *RequestFaults) next(method string, u *url.URL, headers http.Header) string {
 	if f == nil {
 		return ""
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	path := u.Path
 	// Scripts set up kill and fault rules through these; they are not CLI traffic.
 	if strings.HasPrefix(path, "/__testserver/") {
 		if slices.Contains(selfFaultEndpoints, path) {
@@ -175,7 +177,7 @@ func (f *RequestFaults) next(method, path string, headers http.Header) string {
 	}
 	key := method + " " + path
 	if f.key != nil {
-		key = f.key(method, path)
+		key = f.key(method, path, u.Query())
 	}
 	f.keys = append(f.keys, key)
 	if f.planned == nil || f.fired != nil || !f.pattern.MatchString(key) {
@@ -190,9 +192,9 @@ func (f *RequestFaults) next(method, path string, headers http.Header) string {
 }
 
 // SetKey sets how requests are named in Keys and matched against RequestFault.Request. The
-// default is "METHOD /path"; tests replace the ids in the path that differ from run to run, so a
-// key names the same request in every run.
-func (f *RequestFaults) SetKey(key func(method, path string) string) {
+// default is "METHOD /path"; tests replace the ids in the path that differ from run to run, and
+// add the query values that name the object, so a key names the same request in every run.
+func (f *RequestFaults) SetKey(key func(method, path string, query url.Values) string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.key = key
