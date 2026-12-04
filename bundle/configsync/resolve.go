@@ -484,15 +484,23 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		for _, change := range resourceChanges {
-			if change.Operation == OperationSkip && !change.dropsConfigOnlyFields && !change.remoteUnchanged {
-				skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
-				break
-			}
+		if leavesRemoteEditUnapplied(resourceChanges) {
+			skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
 		}
 	}
 
 	return result, skippedResources, skipped, nil
+}
+
+// leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that ExtractChanges does not
+// already report as config-only fields.
+func leavesRemoteEditUnapplied(changes ResourceChanges) bool {
+	for _, change := range changes {
+		if change.Operation == OperationSkip && !change.dropsConfigOnlyFields && !change.remoteUnchanged {
+			return true
+		}
+	}
+	return false
 }
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
