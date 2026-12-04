@@ -227,5 +227,7 @@ func isWholeFloatAsInt(left, right dyn.Value) bool {
 		return false
 	}
 	f, i := left.MustFloat(), right.MustInt()
-	return (float64(i) == f && int64(f) == i) || strconv.FormatFloat(f, 'f', -1, 64) == strconv.FormatInt(i, 10)
+	// Converting a float outside the int64 range is platform-dependent in Go, so check the range first.
+	exact := f >= -(1<<63) && f < 1<<63 && float64(i) == f && int64(f) == i
+	return exact || strconv.FormatFloat(f, 'f', -1, 64) == strconv.FormatInt(i, 10)
 }
