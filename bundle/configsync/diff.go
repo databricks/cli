@@ -140,8 +140,7 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
 				if change != nil {
-					// Old is the deployed state here; the permission changes added below
-					// can lack it, so they are never marked.
+					// Old is the deployed state here.
 					change.remoteUnchanged = structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
 					resourceChanges[path] = change
 					configOnlyFields = configOnlyFields || change.dropsConfigOnlyFields
