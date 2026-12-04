@@ -8,7 +8,7 @@
 >>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin
 big.bin -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin
 
->>> print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
 {"method": "POST", "path": "/api/2.0/fs/create-upload-part-urls", "body": {"path": "/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "session_token": "session-1", "start_part_number": 1, "count": 2, "expire_time": "[TIMESTAMP]"}}
 {"method": "POST", "path": "/api/2.0/fs/create-upload-part-urls", "body": {"path": "/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin", "session_token": "session-1", "start_part_number": 3, "count": 2, "expire_time": "[TIMESTAMP]"}}
@@ -24,7 +24,7 @@ big.bin -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin
 >>> [CLI] fs cp small.txt dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
 small.txt -> dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt
 
->>> print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
 {"method": "PUT", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt", "q": {"overwrite": "false"}, "raw_body": "small file\n"}
 
@@ -36,7 +36,7 @@ small file
 >>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin local/big.bin
 dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin -> local/big.bin
 
->>> print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+>>> print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
 {"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}
 {"method": "GET", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/small.txt"}
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin"}

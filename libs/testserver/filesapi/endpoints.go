@@ -19,19 +19,24 @@ const (
 
 	// EndpointFilesAPI2 is Files API 2.0 at the workspace host.
 	EndpointFilesAPI2 = "FILES_API_2.0"
+
+	// EndpointFilesAPI3 is Files API 3.0 at a host of its own (see v3.go).
+	EndpointFilesAPI3 = "FILES_API_3.0"
 )
 
 // endpointEntries are the entries GET /api/2.0/fs/endpoints lists for each
-// endpoint, without their scheme and hostname: the workspace's.
+// endpoint, without their scheme and hostname: the Files API 3.0 host's for
+// FILES_API_3.0, the workspace's for the others.
 var endpointEntries = map[string]map[string]any{
 	EndpointIOOffload: {"api": "IO_OFFLOAD", "multipart_upload_supported": true},
+	EndpointFilesAPI3: {"api": "FILES_API", "api_version": "3.0", "multipart_upload_supported": true},
 	EndpointFilesAPI2: {"api": "FILES_API", "api_version": "2.0", "multipart_upload_supported": false},
 }
 
-// defaultEndpoints are the endpoints a workspace lists, in its order. A
-// workspace also lists Files API 3.0 on another host between them, which the
-// fake leaves out: the engine uses 3.0 only over https, and this server is
-// plain http.
+// defaultEndpoints are the endpoints the fake lists unless a test sets them. A
+// workspace also lists Files API 3.0 between the two. The fake lists it only
+// when a test asks, so that the recorded requests of existing tests don't
+// change: tests opt into it with POST /__testserver/files/endpoints.
 var defaultEndpoints = []string{EndpointIOOffload, EndpointFilesAPI2}
 
 // setEndpoints implements POST /__testserver/files/endpoints
@@ -62,9 +67,14 @@ func setEndpoints(s Store, body []byte) Response {
 	return Response{}
 }
 
-// filesEndpoints implements GET /api/2.0/fs/endpoints.
-func filesEndpoints(s Store) Response {
+// filesEndpoints implements GET /api/2.0/fs/endpoints, with the Files API 3.0
+// host at files3URL.
+func filesEndpoints(s Store, files3URL string) Response {
 	u, err := url.Parse(s.URL())
+	if err != nil {
+		return filesAPIError(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+	}
+	files3, err := url.Parse(files3URL)
 	if err != nil {
 		return filesAPIError(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 	}
@@ -77,6 +87,9 @@ func filesEndpoints(s Store) Response {
 	endpoints := make([]map[string]any, 0, len(names))
 	for _, name := range names {
 		entry := map[string]any{"scheme": u.Scheme, "hostname": u.Host}
+		if name == EndpointFilesAPI3 {
+			entry = map[string]any{"scheme": files3.Scheme, "hostname": files3.Host}
+		}
 		maps.Copy(entry, endpointEntries[name])
 		endpoints = append(endpoints, entry)
 	}

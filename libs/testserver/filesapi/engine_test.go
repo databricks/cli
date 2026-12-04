@@ -194,6 +194,10 @@ func TestEngineDownloadFromEachEndpoint(t *testing.T) {
 			path:     "/testserver/presigned-download/",
 		},
 		{
+			endpoint: "FILES_API_3.0",
+			path:     "/api/3.0/fs/files/",
+		},
+		{
 			endpoint: "FILES_API_2.0",
 			path:     "/api/2.0/fs/files/",
 		},
@@ -239,6 +243,90 @@ func TestEngineDownloadWalksOnFromFailedEndpoint(t *testing.T) {
 	assert.Positive(t, count(requests, "GET", "/testserver/presigned-download/", status(http.StatusServiceUnavailable)), "%v", requests)
 	assert.Equal(t, 1, count(requests, "GET", "/api/2.0/fs/files/", status(http.StatusOK)), "%v", requests)
 	assertCredentials(t, requests)
+}
+
+// In production's order, a download walks on from presigned URLs to Files API
+// 3.0 when presigned URLs fail before sending any bytes.
+func TestEngineDownloadWalksOnFromPresignedToFiles3(t *testing.T) {
+	f := newEngineFixture(t)
+	f.endpoints("IO_OFFLOAD", "FILES_API_3.0", "FILES_API_2.0")
+	f.put("f", []byte("hello"))
+	f.fault(filesapi.StorageHost, "GET /testserver/presigned-download/**", http.StatusServiceUnavailable, 100)
+
+	got, err := f.download("f")
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(got))
+	requests := f.take()
+	assert.Positive(t, count(requests, "GET", "/testserver/presigned-download/", status(http.StatusServiceUnavailable)), "%v", requests)
+	assert.Equal(t, 1, count(requests, "GET", "/api/3.0/fs/files/", status(http.StatusOK)), "%v", requests)
+	assert.Zero(t, count(requests, "GET", "/api/2.0/fs/files/", nil), "%v", requests)
+	assertCredentials(t, requests)
+}
+
+// A download walks the whole list, Files API 3.0 then presigned URLs then
+// Files API 2.0, while each endpoint fails before sending any bytes.
+func TestEngineDownloadWalksOnFromFiles3ThroughPresignedTo2(t *testing.T) {
+	f := newEngineFixture(t)
+	f.endpoints("FILES_API_3.0", "IO_OFFLOAD", "FILES_API_2.0")
+	f.put("f", []byte("hello"))
+	f.fault(filesapi.Files3Host, "GET /api/3.0/fs/files/**", http.StatusServiceUnavailable, 100)
+	f.fault(filesapi.StorageHost, "GET /testserver/presigned-download/**", http.StatusServiceUnavailable, 100)
+
+	got, err := f.download("f")
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(got))
+	requests := f.take()
+	assert.Positive(t, count(requests, "GET", "/api/3.0/fs/files/", status(http.StatusServiceUnavailable)), "%v", requests)
+	assert.Positive(t, count(requests, "GET", "/testserver/presigned-download/", status(http.StatusServiceUnavailable)), "%v", requests)
+	assert.Equal(t, 1, count(requests, "GET", "/api/2.0/fs/files/", status(http.StatusOK)), "%v", requests)
+	assertCredentials(t, requests)
+}
+
+// Files API 3.0 takes an upload in one request and in parts, with the
+// workspace's credentials: its parts go to the file's own path under an
+// upload_id, not to presigned URLs.
+func TestEngineUploadToFiles3(t *testing.T) {
+	f := newEngineFixture(t)
+	f.endpoints("FILES_API_3.0")
+
+	_, err := f.fc.Upload(t.Context(), downloadDir+"/small", bytes.NewReader([]byte("hello")))
+	require.NoError(t, err)
+	requests := f.take()
+	assert.Equal(t, 1, count(requests, "PUT", "/api/3.0/fs/files/", status(http.StatusOK)), "%v", requests)
+	assertCredentials(t, requests)
+
+	data := distinctLargeFile(3)
+	_, err = f.fc.Upload(t.Context(), downloadDir+"/big", bytes.NewReader(data))
+	require.NoError(t, err)
+	requests = f.take()
+	assert.Equal(t, 2, count(requests, "POST", "/api/3.0/fs/files/", status(http.StatusOK)), "initiate-upload and complete-upload: %v", requests)
+	assert.Positive(t, count(requests, "PUT", "/api/3.0/fs/files/", status(http.StatusOK)), "%v", requests)
+	assert.Zero(t, count(requests, "PUT", "/testserver/presigned-upload/", nil), "%v", requests)
+	assertCredentials(t, requests)
+
+	got, err := f.download("big")
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(data, got))
+}
+
+// An upload walks on from Files API 3.0 when it can't start there.
+func TestEngineUploadWalksOnFromFiles3(t *testing.T) {
+	f := newEngineFixture(t)
+	f.endpoints("FILES_API_3.0", "IO_OFFLOAD", "FILES_API_2.0")
+	f.fault(filesapi.Files3Host, "POST /api/3.0/fs/files/**", http.StatusForbidden, 1)
+	data := distinctLargeFile(3)
+
+	_, err := f.fc.Upload(t.Context(), downloadDir+"/big", bytes.NewReader(data))
+	require.NoError(t, err)
+	requests := f.take()
+	assert.Equal(t, 1, count(requests, "POST", "/api/3.0/fs/files/", status(http.StatusForbidden)), "%v", requests)
+	assert.Zero(t, count(requests, "PUT", "/api/3.0/fs/files/", nil), "no part went to 3.0: %v", requests)
+	assert.Positive(t, count(requests, "PUT", "/testserver/presigned-upload/", status(http.StatusOK)), "the upload moved on to presigned URLs: %v", requests)
+	assertCredentials(t, requests)
+
+	got, err := f.download("big")
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(data, got))
 }
 
 // Without the endpoints API, the engine uses its own list: presigned URLs,

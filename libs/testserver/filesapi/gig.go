@@ -8,10 +8,11 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/files"
 )
 
-// Register registers the Files API routes: the workspace host's, and the
-// storage host's, which it adds.
+// Register registers the Files API routes: the workspace host's, and those of
+// the storage and Files API 3.0 hosts, which it adds.
 func Register(server Router) {
 	storageURL := registerStorage(server)
+	files3URL := registerFiles3(server)
 
 	server.HandleFiles("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) Response {
 		dirPath := CleanFilesPath(req.Vars["path"])
@@ -74,11 +75,11 @@ func Register(server Router) {
 	})
 
 	server.HandleFiles("POST", "/api/2.0/fs/files/{path...}", func(req Request) Response {
-		return filesUploadAction(req.Workspace, req.Vars["path"], req.URL.Query(), req.Body)
+		return filesUploadAction(req.Workspace, req.Vars["path"], req.URL.Query(), req.Body, files2Sessions)
 	})
 
 	server.HandleFiles("GET", "/api/2.0/fs/endpoints", func(req Request) Response {
-		return filesEndpoints(req.Workspace)
+		return filesEndpoints(req.Workspace, files3URL)
 	})
 
 	server.HandleFiles("POST", "/api/2.0/fs/create-upload-part-urls", func(req Request) Response {
