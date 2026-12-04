@@ -85,7 +85,7 @@ func (r *ResourceSecret) DoCreate(ctx context.Context, state *catalog.Secret) (s
 // Creation reads the create time and creator from the secret; its full name is unique in the
 // metastore.
 func (*ResourceSecret) Creation(_ context.Context, _ string, remote *catalog.Secret) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), By: remote.CreatedBy}, nil
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: true, By: remote.CreatedBy}, nil
 }
 
 // comment is force-sent on update so that clearing it in config clears it on the secret. The

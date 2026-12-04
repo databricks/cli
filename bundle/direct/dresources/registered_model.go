@@ -83,7 +83,7 @@ func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.
 // Creation reads the create time and creator from the model; its full name is unique in the
 // metastore.
 func (*ResourceRegisteredModel) Creation(_ context.Context, _ string, remote *catalog.RegisteredModelInfo) (Creation, error) {
-	return Creation{Time: unixMilliTime(remote.CreatedAt), By: remote.CreatedBy}, nil
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}, nil
 }
 
 // WaitAfterCreate sets the configured aliases through the alias API. It is not a wait, but unlike
