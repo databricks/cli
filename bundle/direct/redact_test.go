@@ -490,6 +490,23 @@ func TestCheckSensitivePlanValuesRefusesUnplannedUnchangedReference(t *testing.T
 	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
 }
 
+// TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields checks that a reference a secret gains
+// in a non-sensitive field after planning is not refused: an unchanged secret whose sensitive fields hold no
+// reference is not resolved, so the reference is never sent.
+func TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields(t *testing.T) {
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Secrets: map[string]*resources.Secret{
+			"c": {Secret: catalog.Secret{Name: "c", Value: "literal"}},
+			"u": {Secret: catalog.Secret{Name: "u", Value: "literal", Comment: "${resources.secrets.c.value}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.secrets.c"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.u"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+
+	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+}
+
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
 // apply, and a resource the restore has no state for is reported as not in the config.
 func TestRestoredTarget(t *testing.T) {
