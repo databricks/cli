@@ -433,7 +433,7 @@ func TestServerStopsWhenCommandHeartbeatFails(t *testing.T) {
 	case err := <-finished:
 		require.ErrorIs(t, err, brokenPipe)
 		require.ErrorContains(t, err, "write command heartbeat")
-	case <-time.After(5 * time.Second):
+	case <-time.After(processWait):
 		t.Fatal("server ignored its broken command-output pipe")
 	}
 	connection, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second)
