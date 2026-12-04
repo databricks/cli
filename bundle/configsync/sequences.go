@@ -644,7 +644,7 @@ func (r *blockResolver) pathWithinBlock(block sourceBlock, change resolvedChange
 	nodes := change.path.AsSlice()
 	indices := make([]int, len(change.steps))
 	for i, step := range change.steps {
-		if step.newElement && step.positional {
+		if _, positional := nodes[step.component].Index(); step.newElement && positional {
 			index, err := r.insertIndexWithinBlock(block, change, step)
 			if err != nil {
 				return nil, err
@@ -724,10 +724,9 @@ type sequenceStep struct {
 	element      dyn.Value
 	// newElement marks an Add whose key is not in the merged sequence yet.
 	newElement bool
-	// positional marks a step that addresses the element by its index. A new element
-	// there goes before the element before, or at the end when before is invalid.
-	positional bool
-	before     dyn.Value
+	// before is the element a new element addressed by index goes before; invalid for one
+	// that goes at the end.
+	before dyn.Value
 }
 
 // scopedParent keys index bookkeeping by the sequence a path addresses, per block.

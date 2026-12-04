@@ -2,6 +2,7 @@ package configsync
 
 import (
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 
@@ -50,81 +51,81 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 
 	edits := make([][]elementEdits, len(config))
 	for i := range config {
+		element := structpath.NewIndex(listPath, i)
 		edits[i] = make([]elementEdits, len(remote))
 		for j := range remote {
-			edits[i][j], err = editElement(resourceKey, structpath.NewIndex(listPath, i), config[i], remote[j], owner, namePrefix, gitSource)
+			edits[i][j], err = editElement(resourceKey, element, config[i], remote[j], owner, namePrefix, gitSource)
 			if err != nil {
 				return nil, false, err
 			}
 		}
 	}
 
-	// cost[i][j] is the cheapest way to turn config[i:] into remote[j:]. Every element that is
-	// not left as it is costs perElement, more than all edits together, so the cheapest way
-	// keeps the most elements. Then a field change costs one, and a removed or added element
-	// its number of values.
+	// cost[i][j] is the cheapest way to turn config[i:] into remote[j:], and move[i][j] its first
+	// step. Every element that is not left as it is costs perElement, more than all edits
+	// together, so the cheapest way keeps the most elements. Then a field change costs one, and a
+	// removed or added element its number of values.
+	removeCost := make([]int, len(config))
+	addCost := make([]int, len(remote))
 	perElement := 1
-	for _, value := range slices.Concat(config, remote) {
-		perElement += countValues(value)
+	for i, value := range config {
+		removeCost[i] = countValues(value)
+		perElement += removeCost[i]
 	}
-	removeCost := func(i int) int { return perElement + countValues(config[i]) }
-	addCost := func(j int) int { return perElement + countValues(remote[j]) }
-	pairCost := func(i, j int) (int, bool) {
-		switch {
-		case edits[i][j].dropsConfigOnlyFields:
-			return 0, false
-		case len(edits[i][j].changes) == 0:
-			return 0, true
-		default:
-			return 2*perElement + len(edits[i][j].changes), true
-		}
+	for j, value := range remote {
+		addCost[j] = countValues(value)
+		perElement += addCost[j]
 	}
+	const (
+		moveAdd = iota
+		moveRemove
+		movePair
+	)
 	cost := make([][]int, len(config)+1)
+	move := make([][]int, len(config)+1)
 	for i := range cost {
 		cost[i] = make([]int, len(remote)+1)
+		move[i] = make([]int, len(remote)+1)
 	}
 	for i := len(config); i >= 0; i-- {
 		for j := len(remote); j >= 0; j-- {
-			switch {
-			case i == len(config) && j == len(remote):
-			case i == len(config):
-				cost[i][j] = cost[i][j+1] + addCost(j)
-			case j == len(remote):
-				cost[i][j] = cost[i+1][j] + removeCost(i)
-			default:
-				cost[i][j] = min(cost[i+1][j]+removeCost(i), cost[i][j+1]+addCost(j))
-				if pair, ok := pairCost(i, j); ok {
-					cost[i][j] = min(cost[i][j], cost[i+1][j+1]+pair)
+			if i == len(config) && j == len(remote) {
+				continue
+			}
+			// A tie goes to a pair, then to a removal.
+			best := math.MaxInt
+			if j < len(remote) {
+				best, move[i][j] = cost[i][j+1]+perElement+addCost[j], moveAdd
+			}
+			if i < len(config) && cost[i+1][j]+perElement+removeCost[i] <= best {
+				best, move[i][j] = cost[i+1][j]+perElement+removeCost[i], moveRemove
+			}
+			if i < len(config) && j < len(remote) && !edits[i][j].dropsConfigOnlyFields {
+				pair := 0
+				if len(edits[i][j].changes) > 0 {
+					pair = 2*perElement + len(edits[i][j].changes)
+				}
+				if cost[i+1][j+1]+pair <= best {
+					best, move[i][j] = cost[i+1][j+1]+pair, movePair
 				}
 			}
+			cost[i][j] = best
 		}
-	}
-	paired := func(i, j int) bool {
-		if i == len(config) || j == len(remote) {
-			return false
-		}
-		pair, ok := pairCost(i, j)
-		return ok && cost[i][j] == cost[i+1][j+1]+pair
 	}
 
 	// Edits inside elements come first, while the config indices still hold, then removals,
 	// then additions in the remote's order.
 	var fields, removed, added []elementChange
-	i, j := 0, 0
-	for i < len(config) || j < len(remote) {
-		switch {
-		case paired(i, j):
+	for i, j := 0, 0; i < len(config) || j < len(remote); {
+		elementPath := structpath.NewIndex(listPath, i).String()
+		switch move[i][j] {
+		case movePair:
 			fields = append(fields, edits[i][j].changes...)
-			i++
-			j++
-		case i < len(config) && cost[i][j] == cost[i+1][j]+removeCost(i):
-			removed = append(removed, elementChange{
-				path:   structpath.NewIndex(listPath, i).String(),
-				change: &ConfigChangeDesc{Operation: OperationRemove},
-			})
+			i, j = i+1, j+1
+		case moveRemove:
+			removed = append(removed, elementChange{path: elementPath, change: &ConfigChangeDesc{Operation: OperationRemove}})
 			i++
 		default:
-			elementPath := structpath.NewIndex(listPath, i).String()
 			change, err := convertPlanChange(resourceKey, elementPath, &deployplan.ChangeDesc{Action: deployplan.Update, Remote: remote[j]}, owner, namePrefix, gitSource)
 			if err != nil {
 				return nil, false, err
@@ -177,8 +178,8 @@ func editElement(resourceKey string, path *structpath.PathNode, config, remote a
 }
 
 // diffNormalized calls report for each value that differs between config and remote, two
-// normalized values at path. Like the plan, it compares maps by key and lists of the same
-// length by position.
+// normalized values at path. It compares maps by key and lists of the same length by
+// position, as the plan does for a list it has no key for.
 func diffNormalized(path *structpath.PathNode, config, remote any, report func(path *structpath.PathNode, config, remote any) error) error {
 	configMap, isMap := config.(map[string]any)
 	remoteMap, remoteIsMap := remote.(map[string]any)

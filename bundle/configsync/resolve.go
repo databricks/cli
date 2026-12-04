@@ -37,13 +37,20 @@ type FieldChange struct {
 	originalPath string
 }
 
-// pendingChange is a change ResolveChanges is about to locate. For a change to an element of
-// list, listPath is where list is.
+// pendingChange is a change ResolveChanges is about to locate, with the list it is an element
+// change of, if any.
 type pendingChange struct {
 	fieldPath string
 	change    *ConfigChangeDesc
-	list      *ConfigChangeDesc
-	listPath  string
+	list      *listGroup
+}
+
+// listGroup is a list written as changes to its elements. start and skipped are the result
+// length and skip count before its first element change, so it can be left whole.
+type listGroup struct {
+	path           string
+	change         *ConfigChangeDesc
+	start, skipped int
 }
 
 // resolvedChange locates a change in the source YAML.
@@ -102,7 +109,6 @@ func resolveSelectors(pathStr string, b *bundle.Bundle, operation OperationType)
 				// which is how an add to a positionally-diffed list arrives. There is
 				// no element to route by, so it is placed like any other new element.
 				newElement: !element.IsValid(),
-				positional: true,
 			}
 			// An add at a position inserts a new element before the one there.
 			if operation == OperationAdd && component == len(nodes)-1 {
@@ -286,34 +292,37 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				pending = append(pending, pendingChange{fieldPath: fieldPath, change: change})
 				continue
 			}
+			list := &listGroup{path: fieldPath, change: change}
 			for _, element := range change.elements {
-				pending = append(pending, pendingChange{fieldPath: element.path, change: element.change, list: change, listPath: fieldPath})
+				pending = append(pending, pendingChange{fieldPath: element.path, change: element.change, list: list})
 			}
 		}
 
 		// A list written as changes to its elements is applied whole or not at all, so the
 		// file never holds only part of the remote's edits to it.
-		var list pendingChange
-		var listStart, listSkipped int
+		var list *listGroup
 		finishList := func() {
-			if list.list == nil {
+			if list == nil {
 				return
 			}
-			for _, element := range list.list.elements {
+			for _, element := range list.change.elements {
 				if element.change.Operation == OperationSkip {
-					result = result[:listStart]
-					skipped = listSkipped + 1
-					leaveUnapplied(ctx, list.list, resourcePath.String()+"."+list.listPath, element.change.Reason)
+					result = result[:list.start]
+					skipped = list.skipped + 1
+					leaveUnapplied(ctx, list.change, resourcePath.String()+"."+list.path, element.change.Reason)
 					break
 				}
 			}
-			list = pendingChange{}
+			list = nil
 		}
 
 		for _, p := range pending {
-			if p.list != list.list {
+			if p.list != list {
 				finishList()
-				list, listStart, listSkipped = p, len(result), skipped
+				list = p.list
+				if list != nil {
+					list.start, list.skipped = len(result), skipped
+				}
 			}
 			fieldPath, configChange := p.fieldPath, p.change
 			fullPath := resourcePath.String() + "." + fieldPath
