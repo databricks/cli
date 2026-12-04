@@ -17,9 +17,11 @@ title "Repeated plans keep warning about the remote edit"
 trace $CLI bundle plan
 trace $CLI bundle plan
 trace musterr $CLI bundle deploy
+trace $CLI bundle plan -o json > plan.json
+trace musterr $CLI bundle deploy --plan plan.json
 
 title "Explicit overwrite restores the bundle definition"
-trace $CLI bundle deploy --force
+trace $CLI bundle deploy --plan plan.json --force
 trace $CLI genie-agents get-genie-agent "agents/$AGENT" | agent_definition
 trace $CLI bundle plan
 
@@ -30,6 +32,6 @@ $CLI genie-agents get-genie-agent "agents/$AGENT" | jq '{display_name, descripti
 trace update_file.py remote.json "average trip distance" "total fare amount"
 trace $CLI genie-agents update-genie-agent "agents/$AGENT" '*' --json @remote.json | agent_definition
 # The backend's error message and weak etag are not stable across workspaces.
-musterr $CLI bundle deploy --plan plan.json > LOG.stale-plan 2>&1
+musterr $CLI bundle deploy --plan plan.json --force > LOG.stale-plan 2>&1
 trace contains.py "API error_code: ABORTED" < LOG.stale-plan > LOG.stale-plan.checked
 trace $CLI genie-agents get-genie-agent "agents/$AGENT" | agent_definition

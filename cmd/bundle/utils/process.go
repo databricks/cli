@@ -509,6 +509,13 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+			// A saved plan skips PreDeployChecks, so reject one that overwrites a remote
+			// edit here, before the predeploy script and the uploads. phases.Deploy
+			// repeats the check for every plan it applies.
+			bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
+			if logdiag.HasError(ctx) {
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script

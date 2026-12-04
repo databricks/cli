@@ -208,6 +208,15 @@ func (s *FakeWorkspace) DashboardUpdate(req Request) Response {
 		}
 	}
 	updated := *dashboard
+	if updateReq.Etag != "" && updateReq.Etag != dashboard.Etag {
+		return Response{
+			StatusCode: http.StatusConflict,
+			Body: map[string]string{
+				"error_code": "ABORTED",
+				"message":    "The dashboard was modified. Fetch it again before updating.",
+			},
+		}
+	}
 	if resp, ok := updated.bumpEtag(); !ok {
 		return resp
 	}

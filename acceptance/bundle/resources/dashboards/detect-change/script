@@ -6,6 +6,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Replaces the content of dashboard $1 outside the bundle, like an edit in the UI.
+edit_remotely() {
+    $CLI lakeview update "$1" --serialized-dashboard '{}' --warehouse-id "$TEST_DEFAULT_WAREHOUSE_ID"
+}
+
 title "Check summary before deployment -- should not have id but should have modified_status=created"
 trace $CLI bundle summary --output json | jq '.resources.dashboards.file_reference' | jq 'del(.serialized_dashboard)'
 trace $CLI bundle deploy
@@ -31,8 +36,7 @@ echo "$DASHBOARD" | jq '{display_name,page_display_name: (.serialized_dashboard 
 
 title "Make an out of band modification to the dashboard and confirm that it is detected:"
 RESOURCE_ID=$($CLI workspace get-status "${DASHBOARD_PATH}" | jq -r '.resource_id')
-DASHBOARD_JSON="{\"serialized_dashboard\": \"{}\", \"warehouse_id\": \"$TEST_DEFAULT_WAREHOUSE_ID\"}"
-UPDATE_RESP=$($CLI lakeview update "${RESOURCE_ID}" --json "${DASHBOARD_JSON}")
+UPDATE_RESP=$(edit_remotely "${RESOURCE_ID}")
 echo "$UPDATE_RESP" | jq '{lifecycle_state}'
 add_repl "$(echo "$UPDATE_RESP" | jq -r '.etag')" ETAG_2
 
@@ -59,3 +63,26 @@ cat "$OUT_REQUESTS" | \
  jq 'select(.method == "POST")' | \
  jq 'select( (.path | contains("/api/2.0/lakeview/dashboards")) or ((.path == "/api/2.0/workspace/mkdirs") and (.body.path | contains("/default/resources"))))' \
  > out.post.requests.txt
+
+# test.toml sets MSYS_NO_PATHCONV=1 for the leading-slash paths passed to the CLI above.
+# Nothing below passes one, and the .py helpers need the conversion on Windows.
+unset MSYS_NO_PATHCONV
+
+title "A saved plan still requires consent to overwrite drift since the last deployment"
+edit_remotely "$DASHBOARD_ID" > LOG.remote-update
+trace $CLI bundle plan -o json > plan_raw.json
+trace musterr $CLI bundle deploy --plan plan_raw.json
+trace $CLI bundle deploy --plan plan_raw.json --force
+trace $CLI bundle plan
+
+title "Even --force cannot overwrite an edit made after saving a plan"
+trace update_file.py dashboard.lvdash.json "New Page" "Updated Page"
+trace $CLI bundle plan -o json > plan_raw.json
+edit_remotely "$DASHBOARD_ID" > LOG.remote-update
+musterr $CLI bundle deploy --plan plan_raw.json --force > LOG.stale-plan 2>&1
+trace contains.py "API error_code: ABORTED" < LOG.stale-plan > LOG.stale-plan.checked
+trace $CLI lakeview get "$DASHBOARD_ID" | jq '.serialized_dashboard | fromjson'
+
+title "A fresh forced deployment records the new baseline"
+trace $CLI bundle deploy --force
+trace $CLI bundle plan

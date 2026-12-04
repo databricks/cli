@@ -1,0 +1,32 @@
+# Inherited MSYS_NO_PATHCONV breaks bare python helpers on Windows; this test doesn't need it.
+unset MSYS_NO_PATHCONV
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+export DISPLAY_NAME="my dashboard"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+DASHBOARD_ID=$(read_id.py dashboard1)
+# Wait out eventual consistency, so that the plan below reads the dashboard as created.
+ETAG_1=$(retry $CLI lakeview get $DASHBOARD_ID | jq -r '.etag')
+add_repl "$ETAG_1" ETAG_1
+# The fake bumps the etag by one on every update.
+add_repl "$((ETAG_1 + 1))" ETAG_2
+add_repl "$((ETAG_1 + 2))" ETAG_3
+rm "$OUT_REQUESTS"
+
+title "The publish request times out after the update: deploy repeats both, and the second update sends the etag the first one returned"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
+export DISPLAY_NAME="my dashboard renamed"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+trace print_requests.py //lakeview/dashboards
+
+title "The deployment recorded the etag of the second update, so the next plan sees no drift"
+retry --until "$((ETAG_1 + 2))" $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
+trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
+trace $CLI bundle plan

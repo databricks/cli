@@ -1,0 +1,1 @@
+* Fix `bundle deploy --plan` overwriting dashboards and Genie Agents that were modified remotely: changes made before the plan was saved now require `--force`, and changes made after it fail the deployment. ([#8272](https://github.com/databricks/cli/pull/8272))
