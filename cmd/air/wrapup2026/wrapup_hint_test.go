@@ -8,7 +8,7 @@ import (
 )
 
 func TestWrapUpHintText(t *testing.T) {
-	assert.Equal(t, "Run `databricks air run --wrap-up-2026` to see your 2026 in a wrap", wrapUpHint)
+	assert.Equal(t, "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`", wrapUpHint)
 }
 
 func TestWrapUpHintActive(t *testing.T) {

@@ -2,5 +2,5 @@
 # cmd/air/wrapup2026/wrapup_hint.go). Strip it so outputs don't change with the calendar;
 # unit tests cover the gating.
 [[Repls]]
-Old = '\n\nRun `databricks air run --wrap-up-2026` to see your 2026 in a wrap\n'
+Old = '\n\nThank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`\n'
 New = "\n"

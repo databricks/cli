@@ -372,7 +372,7 @@ func TestRunDryRunRejectsEmptySnapshot(t *testing.T) {
 	assert.NotContains(t, result.stderr, "Dry run: configuration")
 }
 
-const expectedWrapUpHint = "Run `databricks air run --wrap-up-2026` to see your 2026 in a wrap"
+const expectedWrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`"
 
 func pinRunClock(t *testing.T, now time.Time) {
 	t.Helper()
