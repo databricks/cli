@@ -92,7 +92,7 @@ var personaRules = []personaRule{
 	{
 		persona: wrapPersona{
 			ID: "multi-node-conductor", Article: "a", Title: "Multi-node Conductor",
-			Tagline: "You put multiple nodes to work on a single training run.",
+			Tagline: "You had many GPUs working at once!",
 		},
 		matches: func(s *wrapStats) bool { return s.HasMultiNodeRun },
 	},

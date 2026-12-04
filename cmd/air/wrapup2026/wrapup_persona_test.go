@@ -175,7 +175,7 @@ func TestConductorTagline(t *testing.T) {
 
 	for _, peak := range []*int64{nil, new(int64(1))} {
 		s.PeakConcurrent = peak
-		assert.Equal(t, "You put multiple nodes to work on a single training run.", classifyPersona(s).Tagline)
+		assert.Equal(t, "You had many GPUs working at once!", classifyPersona(s).Tagline)
 	}
 }
 
