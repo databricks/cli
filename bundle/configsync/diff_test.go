@@ -418,7 +418,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				Value: []any{
 					map[string]any{"table_update": map[string]any{"table_names": []any{"b"}}},
 					map[string]any{"table_update": map[string]any{"table_names": []any{"c", "e"}}},
-					map[string]any{"table_update": map[string]any{"table_names": []any{"f"}, "condition": "ANY_UPDATED"}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"f"}}},
 				},
 				elements: []elementChange{
 					{path: "triggers[2].table_update.table_names[1]", change: &ConfigChangeDesc{Operation: OperationReplace, Value: "e"}},
@@ -472,6 +472,34 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
 				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
 			}},
+		},
+		{
+			// Moving a and b, both edited, would remove and add them again without their
+			// input-only fields.
+			name:        "served entities moved and edited in the UI while another is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": false},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small", "burst_scaling_enabled": false},
+				},
+				Remote: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Medium"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+					map[string]any{"name": "c", "entity_name": "o", "workload_size": "Small"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Medium"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+					map[string]any{"name": "c", "entity_name": "o", "workload_size": "Small"},
+				},
+				dropsConfigOnlyFields: true,
+			},
 		},
 		{
 			// The backend names a served entity the config leaves unnamed, which is not a rename.

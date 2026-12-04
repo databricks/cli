@@ -26,7 +26,7 @@ import (
 // defaults pinned to allowed values are left out: a field like node_type_id may be what
 // the user picked in the UI. A value both sides hold that the plan reports as a whole, such as
 // a list whose length changed, would lose the ignored fields the config sets in it, so such a
-// change returns errConfigOnlyFields.
+// change returns errConfigOnlyFields with the change stripped of those fields.
 func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
@@ -80,18 +80,19 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 		return cd, nil
 	}
 
-	if remoteValue != nil && setsField(path, newValue, f.dropFromConfig) {
-		return nil, errConfigOnlyFields
-	}
+	configOnly := remoteValue != nil && setsField(path, newValue, f.dropFromConfig)
 	newValue = stripFields(path, newValue, f.dropFromConfig)
 	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
-	if reflect.DeepEqual(newValue, remoteValue) {
+	if !configOnly && reflect.DeepEqual(newValue, remoteValue) {
 		return nil, nil
 	}
 
 	stripped := *cd
 	stripped.New = newValue
 	stripped.Remote = remoteValue
+	if configOnly {
+		return &stripped, errConfigOnlyFields
+	}
 	return &stripped, nil
 }
 

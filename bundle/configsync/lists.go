@@ -143,16 +143,27 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			j++
 		}
 	}
-	// An element moved in the UI would be removed and added again without the fields only the
-	// config sets.
+	// An element moved in the UI, one that is the same or has the same name, would be removed
+	// and added again without the fields only the config sets.
 	for _, i := range removedIndices {
 		for _, j := range addedIndices {
-			if !edits[i][j].dropsConfigOnlyFields && len(edits[i][j].changes) == 0 {
+			if sameElement(config[i], remote[j], edits[i][j]) {
 				return nil, false, nil
 			}
 		}
 	}
 	return slices.Concat(fields, removed, added), true, nil
+}
+
+// sameElement reports whether config and remote, two normalized elements with edits between
+// them, are one element: equal, or with the same name.
+func sameElement(config, remote any, edits elementEdits) bool {
+	if !edits.dropsConfigOnlyFields && len(edits.changes) == 0 {
+		return true
+	}
+	configMap, _ := config.(map[string]any)
+	remoteMap, _ := remote.(map[string]any)
+	return configMap["name"] != nil && reflect.DeepEqual(configMap["name"], remoteMap["name"])
 }
 
 // countValues returns how many values value, a normalized value, holds, and at least one.

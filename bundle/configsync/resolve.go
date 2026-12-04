@@ -425,9 +425,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
-			if skipReason == "" && p.list != nil && listShared(docs, blocks, targetName, resolved, p.list, resourcePath, b.Config.GetLocationOf(resourcePath).File, destinations) {
+			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
-				skipReason = "the list is shared through a YAML anchor"
+				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
@@ -542,13 +542,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	return result, skipped, nil
 }
 
-// listShared reports whether the list an element change of list is in is shared through a
-// YAML anchor in a file a destination writes.
-func listShared(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, list *listGroup, resourcePath *structpath.PathNode, resourceFile string, destinations []routeDestination) bool {
-	listPath, err := structpath.ParsePath(resourcePath.String() + "." + list.path)
-	if err != nil {
-		return false
-	}
+// sharedAlong reports whether a destination's path, in the file it is written to, goes through
+// a node shared through a YAML anchor.
+func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved resolvedChange, resourceFile string, destinations []routeDestination) bool {
 	for _, destination := range destinations {
 		file := resolved.leaf.Location().File
 		if destination.block != nil {
@@ -557,7 +553,7 @@ func listShared(docs sourceDocs, blocks *blockResolver, target string, resolved 
 		if file == "" {
 			file = resourceFile
 		}
-		writePath, altWritePath := writeAddress(blocks, destination.block, target, destination.path.Prefix(listPath.Len()))
+		writePath, altWritePath := writeAddress(blocks, destination.block, target, destination.path)
 		if docs.aliased(file, writePath) || altWritePath != "" && docs.aliased(file, altWritePath) {
 			return true
 		}
@@ -565,15 +561,19 @@ func listShared(docs sourceDocs, blocks *blockResolver, target string, resolved 
 	return false
 }
 
-// ListsLeftWhole returns the resources with a list ResolveChanges left whole because one of its
-// element changes could not be written, so the caller reports the sync as partial: replacing
-// such a list as a whole would drop fields only the config sets.
-func ListsLeftWhole(changes Changes) []SkippedChange {
-	var skipped []SkippedChange
+// AddListsLeftWhole adds to skipped each resource with a list ResolveChanges left whole because
+// one of its element changes could not be written, unless skipped has it already, so the caller
+// reports the sync as partial: replacing such a list as a whole would drop fields only the
+// config sets.
+func AddListsLeftWhole(skipped []SkippedChange, changes Changes) []SkippedChange {
 	for _, resourceKey := range slices.Sorted(maps.Keys(changes)) {
+		skip := SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonConfigOnlyFields}
+		if slices.Contains(skipped, skip) {
+			continue
+		}
 		for _, change := range changes[resourceKey] {
 			if change.elements != nil && change.Operation == OperationSkip {
-				skipped = append(skipped, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonConfigOnlyFields})
+				skipped = append(skipped, skip)
 				break
 			}
 		}

@@ -197,7 +197,10 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		if aligned && len(elements) == 0 {
 			return nil, nil
 		}
-		synced, dropsConfigOnlyFields = changeDesc, !aligned
+		if !aligned {
+			synced = changeDesc
+		}
+		dropsConfigOnlyFields = !aligned
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)

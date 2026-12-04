@@ -1,8 +1,10 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.first_job
+Created jobs.fourth_job
 Created jobs.second_job
+Created jobs.third_job
 Files: 2 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove the first trigger of first_job in the UI
 
@@ -21,7 +23,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "resources.jobs.first_job": {
       "triggers": {
         "operation": "skip",
-        "reason": "the list is shared through a YAML anchor"
+        "reason": "the list or its element is shared through a YAML anchor"
       }
     }
   }
@@ -46,7 +48,42 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "resources.jobs.first_job": {
       "triggers": {
         "operation": "skip",
-        "reason": "the list is shared through a YAML anchor"
+        "reason": "the list or its element is shared through a YAML anchor"
+      }
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Change third_job's trigger that fourth_job shares and add one in the UI
+
+=== Editing the shared trigger would change fourth_job too, so the list is left whole
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.first_job",
+      "reason": "config_only_fields"
+    },
+    {
+      "resourceKey": "resources.jobs.third_job",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.jobs.first_job": {
+      "triggers": {
+        "operation": "skip",
+        "reason": "the list or its element is shared through a YAML anchor"
+      }
+    },
+    "resources.jobs.third_job": {
+      "triggers": {
+        "operation": "skip",
+        "reason": "the list or its element is shared through a YAML anchor"
       }
     }
   }
@@ -57,8 +94,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.first_job
+  delete resources.jobs.fourth_job
   delete resources.jobs.second_job
+  delete resources.jobs.third_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 4 deleted
