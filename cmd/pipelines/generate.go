@@ -214,6 +214,10 @@ func parseSparkPipelineYAML(ctx context.Context, filePath string) (*sdpPipeline,
 	out := sdpPipeline{}
 	_, diags, err := structvar.DecodeYAMLNode(filePath, node, &out, nil)
 	if err != nil {
+		// The diagnostics say where the document goes wrong.
+		for _, d := range diags {
+			logdiag.LogDiag(ctx, d)
+		}
 		return nil, fmt.Errorf("failed to load %s: %w", filePath, err)
 	}
 
