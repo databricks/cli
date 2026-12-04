@@ -11,15 +11,15 @@
 
 >>> [CLI] cluster-policies get [UUID] -o json
 {
-  "definition": "{}",
+  "policy_id": "[UUID]",
+  "name": "edited-json",
   "description": "",
+  "definition": "{}",
   "libraries": [
     {
       "whl": "dbfs:/a.whl"
     }
-  ],
-  "name": "edited-json",
-  "policy_id": "[UUID]"
+  ]
 }
 
 === Recorded requests

@@ -10,16 +10,7 @@
 === only the testserver's own policies are left
 
 >>> [CLI] cluster-policies list -o json
-[
-  {
-    "name": "wrong-cluster-policy",
-    "policy_id": "5678"
-  },
-  {
-    "name": "some-test-cluster-policy",
-    "policy_id": "9876"
-  }
-]
+["5678","9876"]
 
 === Recorded requests
 
