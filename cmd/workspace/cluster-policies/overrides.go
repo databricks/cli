@@ -8,7 +8,7 @@ import (
 
 func listOverride(listCmd *cobra.Command, _ *compute.ListClusterPoliciesRequest) {
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
-	{{range .}}{{.PolicyId | green}}	{{.Name | value}}
+	{{range .}}{{.PolicyId | value | green}}	{{.Name | value}}
 	{{end}}`)
 }
 
