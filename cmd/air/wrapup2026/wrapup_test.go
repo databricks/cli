@@ -138,18 +138,18 @@ func listWorkspaceDir(t *testing.T, w *databricks.WorkspaceClient, dir string) [
 func TestShareText(t *testing.T) {
 	s := defaultWrapStatsFixture()
 	assert.Equal(t,
-		"I'm a real Data + AI Sorcerer on Databricks AI Runtime: 18,433 GPU hours in 2026 ✨ #DatabricksAIRuntime",
+		"I'm a real Data + AI Sorcerer on Databricks AI Runtime: 1,284 runs in 2026 ✨ #DatabricksAIRuntime",
 		shareText(&s, classifyPersona(&s)))
 }
 
 func TestShareURLs(t *testing.T) {
-	const text = "I'm an AI Frontier Explorer: 2,875 GPU hours & more ✨ #DatabricksAIRuntime"
+	const text = "I'm an AI Frontier Explorer: 2,875 runs & more ✨ #DatabricksAIRuntime"
 
 	x := xShareURL(text)
-	assert.Equal(t, "https://twitter.com/intent/tweet?text=I%27m%20an%20AI%20Frontier%20Explorer%3A%202%2C875%20GPU%20hours%20%26%20more%20%E2%9C%A8%20%23DatabricksAIRuntime", x)
+	assert.Equal(t, "https://twitter.com/intent/tweet?text=I%27m%20an%20AI%20Frontier%20Explorer%3A%202%2C875%20runs%20%26%20more%20%E2%9C%A8%20%23DatabricksAIRuntime", x)
 
 	li := linkedInShareLink(text)
-	assert.Equal(t, "https://www.linkedin.com/feed/?shareActive=true&text=I%27m%20an%20AI%20Frontier%20Explorer%3A%202%2C875%20GPU%20hours%20%26%20more%20%E2%9C%A8%20%23DatabricksAIRuntime", li)
+	assert.Equal(t, "https://www.linkedin.com/feed/?shareActive=true&text=I%27m%20an%20AI%20Frontier%20Explorer%3A%202%2C875%20runs%20%26%20more%20%E2%9C%A8%20%23DatabricksAIRuntime", li)
 
 	// Both round-trip to the original text, so no character is lost or split.
 	for _, raw := range []string{x, li} {
@@ -190,7 +190,7 @@ func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 
 	assert.Equal(t, "marathon-trainer", got.Persona.ID)
 	assert.Equal(t, "Grace Hopper", got.Stats.UserDisplayName)
-	assert.Equal(t, "I'm a Marathon Trainer on Databricks AI Runtime: 624 GPU hours in 2026 ✨ #DatabricksAIRuntime", got.ShareText)
+	assert.Equal(t, "I'm a Marathon Trainer on Databricks AI Runtime: 87 runs in 2026 ✨ #DatabricksAIRuntime", got.ShareText)
 	assert.Equal(t, xShareURL(got.ShareText), got.ShareURLs.X)
 	assert.Equal(t, linkedInShareLink(got.ShareText), got.ShareURLs.LinkedIn)
 }

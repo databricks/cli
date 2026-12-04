@@ -75,7 +75,7 @@ The links prefill the post text only. Download a card from the folder and attach
       "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png"
     }
   ],
-  "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 875 GPU hours in 2026 ✨ #DatabricksAIRuntime"
+  "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 342 runs in 2026 ✨ #DatabricksAIRuntime"
 }
 
 === a stats file reads no runs

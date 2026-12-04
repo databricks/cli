@@ -175,15 +175,10 @@ func (e noWrapRunsError) Error() string {
 	return fmt.Sprintf("No AI Runtime runs found for %d. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook", e.year)
 }
 
-// shareText is the prefilled post: the persona plus the headline stat, GPU
-// hours when known and the run count otherwise.
+// shareText is the caption used by both social share links.
 func shareText(s *wrapStats, p wrapPersona) string {
-	headline := fmt.Sprintf("%s %s", formatCount(s.TotalRuns), plural(s.TotalRuns, "run", "runs"))
-	if h := s.TotalGPUHours; h != nil {
-		headline = formatGPUHours(*h) + " GPU hours"
-	}
-	return fmt.Sprintf("I'm %s %s on Databricks AI Runtime: %s in %d ✨ %s",
-		p.Article, p.Title, headline, s.Year, wrapHashtag)
+	return fmt.Sprintf("I'm %s %s on Databricks AI Runtime: %s %s in %d ✨ %s",
+		p.Article, p.Title, formatCount(s.TotalRuns), plural(s.TotalRuns, "run", "runs"), s.Year, wrapHashtag)
 }
 
 // encodeShareQuery form-encodes v with spaces as %20 rather than "+", which
