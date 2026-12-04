@@ -20,7 +20,7 @@ type PermissionList interface {
 	At(i int) resources.Permission
 	// Append appends p.
 	Append(p resources.Permission)
-	// Set replaces the permissions with ps.
+	// Set replaces the permissions with ps; no permissions are stored as nil.
 	Set(ps []resources.Permission)
 }
 
@@ -48,6 +48,10 @@ func (l permissionList[P, L]) At(i int) resources.Permission {
 }
 
 func (l permissionList[P, L]) Set(ps []resources.Permission) {
+	if len(ps) == 0 {
+		*l.p = nil
+		return
+	}
 	*l.p = make([]P, 0, len(ps))
 	for _, p := range ps {
 		l.Append(p)
