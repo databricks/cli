@@ -1,0 +1,6 @@
+# KD-5: a field of the response that a text template prints, left out of the response.
+title "get of a policy without a definition prints nothing"
+trace $CLI cluster-policies get no-definition
+
+title "list of a policy without a name prints its ID alone"
+trace $CLI cluster-policies list

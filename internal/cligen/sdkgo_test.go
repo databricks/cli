@@ -325,7 +325,7 @@ func getWidget() *MethodJSON {
 
 func TestPlanBindsEachInput(t *testing.T) {
 	p := testPlanner()
-	plan, reason := p.plan(testService(), createWidget())
+	plan, reason := p.planCall(testService(), createWidget())
 	require.Empty(t, reason)
 
 	assert.Equal(t, "widgets", plan.Group)
@@ -618,7 +618,8 @@ func TestCoverageLines(t *testing.T) {
 	s.Methods = append(s.Methods, missing)
 	got := coverage(&CommandsBlock{Services: []*ServiceJSON{s}}, testPlanner())
 	assert.Equal(t, []string{
-		"widgets create: modular",
+		"widgets create: classic-only: flag --expire-time is a timestamp, " +
+			"which the modular path doesn't parse yet",
 		"widgets delete: classic-only: no sdk-go method for DELETE /api/2.0/widgets/{}",
 		"widgets list: modular",
 	}, got)
@@ -652,7 +653,26 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 	_, reason := p.plan(s, listWidgets())
 	assert.Equal(t, classicOnly(
 		"the override hook in overrides.go has no modular counterpart"), reason)
-	_, reason = p.plan(s, createWidget())
+	_, reason = p.plan(s, createWidgetWithoutTimestamp())
+	assert.Empty(t, reason)
+}
+
+// createWidgetWithoutTimestamp is createWidget without its timestamp flag, which keeps
+// a command classic-only.
+func createWidgetWithoutTimestamp() *MethodJSON {
+	m := createWidget()
+	m.AllFields = slices.DeleteFunc(m.AllFields, func(f *FieldJSON) bool {
+		return f.Entity.IsTimestamp
+	})
+	return m
+}
+
+func TestPlanLeavesAWellKnownFlagClassicOnly(t *testing.T) {
+	_, reason := testPlanner().plan(testService(), createWidget())
+	assert.Equal(t, classicOnly(
+		"flag --expire-time is a timestamp, which the modular path doesn't parse yet"), reason)
+
+	_, reason = testPlanner().plan(testService(), createWidgetWithoutTimestamp())
 	assert.Empty(t, reason)
 }
 

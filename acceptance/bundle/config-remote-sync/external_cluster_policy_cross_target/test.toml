@@ -1,3 +1,6 @@
 Cloud = true
 RecordRequests = false
 Ignore = [".databricks", "databricks.yml", "databricks.yml.backup"]
+
+# The cluster-policies commands run with both Go SDKs (acceptance/sdkgo).
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]

@@ -189,6 +189,11 @@ type FlagPlan struct {
 	// order, for FlagEnum.
 	EnumType   string
 	EnumValues []string
+
+	// Hidden reports that the flag is hidden, and Usage is its fixed help text, or ""
+	// for the text that the field's summary gives.
+	Hidden bool
+	Usage  string
 }
 
 // ListPlan is how a command iterates over the items of a list method of sdk-go.
@@ -299,14 +304,31 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.
 func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, classicOnly) {
-	// A hook can change anything about the command, so the modular path needs its own.
-	if file, ok := p.hooks[s][m.CamelName()]; ok {
+	// A hook can change anything about the command, so the modular path needs its own,
+	// which registers to <method>ModularOverrides.
+	hooks := p.hooks[s]
+	if file, ok := hooks[m.CamelName()]; ok && hooks[m.CamelName()+"Modular"] == "" {
 		return nil, classicOnlyf(
 			"the override hook in %s has no modular counterpart", file)
 	}
 	plan, reason := p.planCall(s, m)
 	if reason != "" {
 		return nil, reason
+	}
+	// The modular commands don't parse these JSON strings from their inputs yet. sdk-go's
+	// types for them are core/types.Time, Duration and FieldMask[T].
+	for _, f := range plan.Flags {
+		if f.Kind == FlagParam {
+			return nil, classicOnlyf(
+				"flag --%s is a %s, which the modular path doesn't parse yet", f.Name, f.GoType)
+		}
+	}
+	for _, a := range plan.Args {
+		if isWellKnown(a.GoType) {
+			return nil, classicOnlyf(
+				"positional argument %s is a %s, which the modular path doesn't parse yet",
+				a.Field.Name, a.GoType)
+		}
 	}
 	if s.hasNamePrompt(m) {
 		prompt, reason := p.planPrompt(s)
@@ -449,7 +471,7 @@ func (p *modularPlanner) planCall(
 
 // planFlag returns how flag b sets its field fp.
 func (p *modularPlanner) planFlag(fp FieldPlan, b flagBinding) (FlagPlan, classicOnly) {
-	flag := FlagPlan{FieldPlan: fp, Name: b.flag}
+	flag := FlagPlan{FieldPlan: fp, Name: b.flag, Hidden: b.hidden, Usage: b.usage}
 	e := fp.Field.Entity
 	mf := fp.Climod
 	if mf.OneofVariant != "" {
@@ -512,6 +534,17 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	fp.GoType = sdkGo
 	return ""
+}
+
+// isWellKnown reports whether a FieldPlan's GoType is a timestamp, a duration or a field
+// mask.
+func isWellKnown(goType string) bool {
+	switch sdkgo.JSONType(goType) {
+	case sdkgo.JSONTypeTimestamp, sdkgo.JSONTypeDuration, sdkgo.JSONTypeFieldMask:
+		return true
+	default:
+		return false
+	}
 }
 
 // wellKnownMismatch returns why fp's sdk-go field doesn't hold the timestamp, duration or
@@ -807,6 +840,11 @@ type flagBinding struct {
 	// param reports that the flag is a string that the command parses into the
 	// field, as for a timestamp.
 	param bool
+
+	// hidden reports that the flag is hidden, and usage is its fixed help text, or ""
+	// for the text that the field's summary gives.
+	hidden bool
+	usage  string
 }
 
 // clusterEvents is the path of the method that service.go.tmpl gives the pagination
@@ -849,10 +887,12 @@ func flagBindings(m *MethodJSON) []flagBinding {
 			case pg != nil && isPaginationField(m, f):
 			case pg != nil && f.KebabName() == "limit" && hasPageSize:
 			case pg != nil && f.KebabName() == "limit":
-				out = append(
-					out,
-					flagBinding{field: f, flag: "page-size", classic: bodyObj(f)},
-				)
+				out = append(out, flagBinding{
+					field:   f,
+					flag:    "page-size",
+					classic: bodyObj(f),
+					hidden:  true,
+				})
 			case e.IsObject, e.IsAny, e.ArrayValue != nil, e.MapValue != nil,
 				f.IsComputed, f.IsOutputOnly:
 			case e.IsDuration || e.IsTimestamp || e.IsFieldMask:
@@ -870,33 +910,32 @@ func flagBindings(m *MethodJSON) []flagBinding {
 	if pg == nil {
 		return out
 	}
-	hidden := func(f *FieldJSON) {
-		out = append(
-			out,
-			flagBinding{
-				field:   f,
-				flag:    f.KebabName(),
-				classic: reqVar + "." + f.PascalName(),
-			},
-		)
+	hidden := func(f *FieldJSON, usage string) {
+		out = append(out, flagBinding{
+			field:   f,
+			flag:    f.KebabName(),
+			classic: reqVar + "." + f.PascalName(),
+			hidden:  true,
+			usage:   usage,
+		})
 	}
 	if m.Path == clusterEvents {
 		for _, f := range m.AllFields {
 			if f.Name == "offset" {
-				hidden(f)
+				hidden(f, "")
 			}
 		}
 	} else if pg.Token != nil && pg.Token.PollField != nil {
-		hidden(pg.Token.PollField)
+		hidden(pg.Token.PollField, "Pagination token.")
 	}
 	if pg.Offset != nil {
-		hidden(pg.Offset)
+		hidden(pg.Offset, "")
 	}
 	if pg.Limit != nil && pg.Limit.KebabName() != "limit" {
-		hidden(pg.Limit)
+		hidden(pg.Limit, "Number of results per API page.")
 	}
 	if pg.MaxResults != nil {
-		hidden(pg.MaxResults)
+		hidden(pg.MaxResults, "")
 	}
 	return out
 }

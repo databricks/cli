@@ -8,3 +8,6 @@ Cloud = false
 Env.MSYS_NO_PATHCONV = "1"
 
 Ignore = [".databricks", "databricks.yml"]
+
+# The cluster-policies commands run with both Go SDKs (acceptance/sdkgo).
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
