@@ -51,13 +51,22 @@ func TestDowngradeAction(t *testing.T) {
 			want:  deployplan.UpdateWithID,
 		},
 		{
+			name: "dependency recreated",
+			entry: &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.recreated"}},
+				Changes:   deployplan.Changes{"description": placeholder()},
+			},
+			want: deployplan.Update,
+		},
+		{
 			name:  "state-only update",
 			entry: &deployplan.PlanEntry{Action: deployplan.Update, StateOnly: true, Changes: deployplan.Changes{"description": placeholder()}},
 			want:  deployplan.Update,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value))
+			assert.Equal(t, tt.want, downgradeAction(t.Context(), adapter, "resources.jobs.consumer", tt.entry, value, map[string]bool{"resources.jobs.recreated": true}))
 		})
 	}
 }
