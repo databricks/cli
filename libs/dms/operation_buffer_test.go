@@ -5,12 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +24,8 @@ import (
 // What the service ends up holding - the version a deploy claims, the operations it stages, the
 // completion it reports - is asserted end to end by acceptance/bundle/dms. What is left here is
 // what a deploy cannot reach: the queue's coalescing and the size limit. No test here goes
-// through the API - the queue is driven directly, so nothing waits on a request.
+// through the API except the read-back after a failed write, whose guard a deploy cannot reach -
+// the queue is driven directly, so nothing waits on a request.
 
 // queued builds a buffer whose queue nothing drains, so a test drives record and take itself.
 func queued() *OperationBuffer {
@@ -179,4 +185,61 @@ func TestBestEffortBufferKeepsRecordingAfterError(t *testing.T) {
 	assert.ErrorContains(t, b.Err(), "exceeds")
 	assert.Len(t, b.queue, 1)
 	assert.Contains(t, b.pending, "resources.jobs.bar")
+}
+
+// A write rejected as outdated is taken as applied when the operation is one past the sequence
+// id it sent, unless an earlier write for the resource failed: that write may have been applied
+// after all, and the operation would then hold it instead of this one.
+func TestWriteRecoversAnAppliedUpdateUnlessAnEarlierWriteFailed(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		earlierFailed bool
+		wantErr       bool
+	}{
+		{
+			name: "no earlier failure",
+		},
+		{
+			name:          "earlier write failed",
+			earlierFailed: true,
+			wantErr:       true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			path := "/api/2.0/bundle/deployments/1/versions/2/operations/jobs.foo"
+			server.Handle("PATCH", path, func(testserver.Request) any {
+				return testserver.Response{
+					StatusCode: http.StatusConflict,
+					Headers:    map[string][]string{"Content-Type": {"application/json"}},
+					Body:       map[string]string{"error_code": "ABORTED", "message": "sequence_id is outdated"},
+				}
+			})
+			server.Handle("GET", path, func(testserver.Request) any {
+				return bundledeployments.Operation{
+					SequenceId: 1,
+					Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+				}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+			require.NoError(t, err)
+			ctx := cmdctx.SetWorkspaceClient(t.Context(), w)
+
+			b := queued()
+			b.deploymentID = "1"
+			b.versionNum = 2
+			b.heartbeat = startHeartbeat(ctx, func(context.Context) error { return nil })
+			defer b.heartbeat.Stop()
+			b.sequenceIDs = map[string]int64{}
+			b.failedKeys = map[string]bool{"resources.jobs.foo": tc.earlierFailed}
+
+			err = b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
+			if tc.wantErr {
+				assert.ErrorIs(t, err, apierr.ErrAborted)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+			}
+		})
+	}
 }

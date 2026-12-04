@@ -14,6 +14,7 @@ title "The service holds the job at version 1"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | jq -r .object_id)
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments get-version "deployments/${deployment_id}/versions/1" -o json | jq -S '{status, completion_reason}'
 
 title "No drift after the deploy"
 trace $CLI bundle plan
@@ -23,3 +24,27 @@ trace update_file.py databricks.yml "name: foo" "name: bar"
 trace $CLI bundle deploy
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 trace print_requests.py --get --dms //api/2.0/bundle --oneline | jq -c "{method, path, q}"
+
+# The SDK retries a reset connection on its own, so a create the service applied can come back as
+# a plain rejection of the replay. The lock rules out another deploy, so the version is this one's.
+title "With the lock, a rejected version create is recovered when the version it sent exists"
+trace update_file.py databricks.yml "name: bar" "name: baz"
+trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
+trace $CLI bundle deploy
+trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
+
+# Without the deploy lock a concurrent deploy can claim the same version number with the same
+# fields. An after-handler 400 is what this run sees then: the version exists, and the create was
+# plainly rejected. The deploy must report it, not record into that version as if it were its own.
+title "Without the lock, a rejected version create is reported even though a matching version exists"
+trace update_file.py databricks.yml "enabled: true" "enabled: false"
+trace update_file.py databricks.yml "name: baz" "name: qux"
+trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 400 0 1 INVALID_PARAMETER_VALUE
+trace $CLI bundle deploy
+trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"
+
+title "Without the lock, a version create whose response was lost is still recovered"
+trace update_file.py databricks.yml "name: qux" "name: quux"
+trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 504 0 1
+trace $CLI bundle deploy
+trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path, q}"

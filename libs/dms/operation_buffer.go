@@ -89,6 +89,16 @@ type OperationBuffer struct {
 	// simply stop sending them.
 	sequenceIDs map[string]int64
 
+	// failedKeys holds the resources one of whose writes failed. Such a write may still have
+	// been applied, so the sequence id held for the resource may be stale, and an operation one
+	// past it can be that earlier write rather than the current one. Unguarded, like sequenceIDs.
+	failedKeys map[string]bool
+
+	// gaveUp is set once a write ran out of attempts on transient errors. Later writes get one
+	// attempt each, so a service outage fails the deploy instead of stalling it on every staged
+	// resource. Unguarded, like sequenceIDs.
+	gaveUp bool
+
 	// mu guards the fields below.
 	mu sync.Mutex
 
@@ -133,6 +143,7 @@ func StartOperationBuffer(ctx context.Context, deploymentID string, versionNum i
 		pending:      make(map[string]*bufferedUpdate),
 		latestState:  make(map[string]OperationUpdate),
 		sequenceIDs:  make(map[string]int64),
+		failedKeys:   make(map[string]bool),
 		stats:        OperationBufferStats{StagedOperationCount: options.StagedOperationCount},
 		operations:   make(map[string]*bufferedUpdate, options.StagedOperationCount),
 	}
@@ -252,16 +263,30 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	w := cmdctx.WorkspaceClient(ctx)
 	name := OperationName(b.deploymentID, b.versionNum, key)
 	sequenceID := b.sequenceIDs[key]
-	result, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Operation, error) {
-		return w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
+	check := retry.IsTransient
+	if b.gaveUp {
+		check = neverRetry
+	}
+	result, err := retry.With(ctx, check, func() (*bundledeployments.Operation, error) {
+		operation, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
 			Name:       name,
 			Operation:  entry.update.operation(sequenceID),
 			UpdateMask: entry.update.Fields.Mask(),
 		})
+		// Read back before the pause between attempts: an update that was applied needs no retry,
+		// and in best-effort mode Drain may cancel the writer before the pause ends. Any error,
+		// since the SDK retries a reset connection without saying so.
+		if err != nil && !b.failedKeys[key] {
+			if recovered := recoverAppliedUpdate(ctx, w, name, sequenceID, entry.update); recovered != nil {
+				return recovered, nil
+			}
+		}
+		return operation, err
 	})
 	if err != nil {
-		if recovered := recoverAppliedUpdate(ctx, w, name, sequenceID, entry.update); recovered != nil {
-			result, err = recovered, nil
+		b.failedKeys[key] = true
+		if retry.IsTransient(ctx, err) {
+			b.gaveUp = true
 		}
 	}
 	b.mu.Lock()
@@ -283,16 +308,18 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	return nil
 }
 
+func neverRetry(context.Context, error) bool {
+	return false
+}
+
 // recoverAppliedUpdate returns the operation if the failed update sent at sequenceID was applied
 // anyway, or nil. The server can apply an update and lose the response; the retry then carries a
 // sequence id the server already moved past and is rejected as outdated. This buffer is the only
-// writer of the version's operations, so an operation one past sequenceID with the status sent
-// holds this update. The lookup runs after any error, since the SDK retries a reset connection
-// without saying so.
+// writer of the version's operations, so while no earlier write for the resource failed, an
+// operation one past sequenceID with the status sent holds this update. One attempt: the caller's
+// retry loop reads again after its next attempt.
 func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
-	operation, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Operation, error) {
-		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
-	})
+	operation, err := w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
 	if err != nil {
 		log.Debugf(ctx, "Could not look up %s after a failed update: %s", name, err)
 		return nil

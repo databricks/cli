@@ -24,6 +24,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-version deployments/[DEPLOYMENT_ID]/versions/1 -o json
+{
+  "completion_reason": "VERSION_COMPLETE_SUCCESS",
+  "status": "VERSION_STATUS_COMPLETED"
+}
+
 === No drift after the deploy
 
 >>> [CLI] bundle plan
@@ -54,14 +60,69 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1","q":null}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources","q":null}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"2"}}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources","q":null}
+
+=== With the lock, a rejected version create is recovered when the version it sent exists
+
+>>> update_file.py databricks.yml name: bar name: baz
+
+>>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --dms //versions --oneline
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"3"}}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3","q":null}
+{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete","q":null}
+
+=== Without the lock, a rejected version create is reported even though a matching version exists
+
+>>> update_file.py databricks.yml enabled: true enabled: false
+
+>>> update_file.py databricks.yml name: baz name: qux
+
+>>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --dms //versions --oneline
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"4"}}
+
+=== Without the lock, a version create whose response was lost is still recovered
+
+>>> update_file.py databricks.yml name: qux name: quux
+
+>>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 504 0 1
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-history-response-lost-[UNIQUE_NAME]/default/files...
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get --dms //versions --oneline
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"5"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"5"}}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5","q":null}
+{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/complete","q":null}
