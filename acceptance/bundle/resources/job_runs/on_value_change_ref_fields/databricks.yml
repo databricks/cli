@@ -27,3 +27,10 @@ resources:
           - on_value_change: ${resources.jobs.other.name}
           # A field only the backend sets; it does not change when the job is updated.
           - on_value_change: ${resources.jobs.other.creator_user_name}
+
+    # Watches my_run's id: re-fires only when my_run really is recreated.
+    chained:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          - on_value_change: ${resources.job_runs.my_run.id}

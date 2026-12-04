@@ -211,6 +211,10 @@ const (
 	// than recreated.
 	ReasonParentRenamed = "parent_renamed"
 
+	// ReasonResolvedUnchanged: set at deploy, not plan. The field references a field of another
+	// resource that was unknown at plan time, and it resolved to the value already deployed.
+	ReasonResolvedUnchanged = "resolved_unchanged"
+
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
 )
