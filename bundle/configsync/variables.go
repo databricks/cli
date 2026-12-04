@@ -692,7 +692,7 @@ func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 	switch {
 	case len(p) > 2 && p[0].Key() == "var":
 		name, field = p[1].Key(), p[2:]
-	case len(p) > 3 && p[0].Key() == "variables" && p[2].Key() == "value":
+	case len(p) > 3 && p[0].Key() == "variables" && (p[2].Key() == "value" || p[2].Key() == "default"):
 		name, field = p[1].Key(), p[3:]
 	case len(p) >= 3 && p[0].Key() == "resources", len(p) >= 2 && p[0].Key() == "artifacts":
 		resource := p[:2]

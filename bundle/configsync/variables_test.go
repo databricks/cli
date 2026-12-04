@@ -157,6 +157,7 @@ func TestExistsInEveryTarget(t *testing.T) {
 		{"var.cfg.dev_bucket", false},
 		{"variables.cfg.value.bucket", true},
 		{"variables.cfg.value.dev_bucket", false},
+		{"variables.cfg.default.dev_bucket", false},
 		{"resources.jobs.shared.id", true},
 		{"resources.jobs.everywhere.id", true},
 		{"resources.jobs.dev_only.id", false},
