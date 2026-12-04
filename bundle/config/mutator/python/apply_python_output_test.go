@@ -201,9 +201,24 @@ func TestMergeOutput_wholeFloatAsInt_negativeZero(t *testing.T) {
 	input := mapOf("not_resource", dyn.V(math.Copysign(0, -1)))
 	output := mapOf("not_resource", dyn.V(0))
 
-	_, _, err := applyPythonOutput(input, output)
+	merged, _, err := applyPythonOutput(input, output)
 
 	require.NoError(t, err)
+	assert.Equal(t, input.Get("not_resource"), merged.Get("not_resource"))
+}
+
+func TestMergeOutput_wholeFloatAsInt_inResource(t *testing.T) {
+	job := func(timeout dyn.Value) dyn.Value {
+		return mapOf("resources", mapOf("jobs", mapOf("job_1", mapOf("timeout_seconds", timeout))))
+	}
+	input := job(dyn.V(60.0))
+	output := job(dyn.V(60))
+
+	merged, state, err := applyPythonOutput(input, output)
+
+	require.NoError(t, err)
+	assert.Equal(t, input, merged)
+	assert.Empty(t, state.UpdatedResources.ToArray())
 }
 
 func TestMergeOutput_wholeFloatAsInt_shortestDecimalAbove2p53(t *testing.T) {
