@@ -1,0 +1,7 @@
+Badness = "When get-status of the dashboard fails, --watch logs the error and immediately re-reads the dashboard and retries, with no delay and no exit. It should exit with the first error (one dashboard read, one get-status)."
+RecordRequests = true
+Ignore = [".databricks"]
+
+[[Repls]]
+Old = "[0-9a-f]{32}"
+New = "[DASHBOARD_ID]"
