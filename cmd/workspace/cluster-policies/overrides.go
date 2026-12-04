@@ -11,7 +11,7 @@ import (
 // values and the pointer fields of the modular Go SDK's alike.
 var (
 	listTemplate = cmdio.Heredoc(`
-	{{range .}}{{.PolicyId | green}}	{{.Name | value}}
+	{{range .}}{{.PolicyId | value | green}}	{{.Name | value}}
 	{{end}}`)
 	getTemplate = cmdio.Heredoc(`{{.Definition | value | pretty_json}}`)
 )
