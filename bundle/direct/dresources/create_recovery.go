@@ -63,9 +63,9 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 		if _, ok := errors.AsType[*RetrySafeError](err); ok {
 			return "", nil, repeated, UnwrapRetrySafe(err)
 		}
-		// The create request succeeded and a later step failed, so its outcome is known.
-		if after, ok := errors.AsType[*afterCreateError](err); ok {
-			return "", nil, repeated, after.err
+		// DoCreate failed in a step that leaves no doubt about the outcome of its create request.
+		if known, ok := errors.AsType[*knownOutcomeError](err); ok {
+			return "", nil, repeated, known.err
 		}
 		id, remote, err = a.recoverCreate(ctx, newState, start, err)
 		return id, remote, repeated, err
@@ -74,10 +74,10 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 }
 
 // CanRecoverCreate reports whether the framework recovers from a create request of this resource
-// type whose outcome is unknown: it can find the resource (IDFromState or FindID) and tell when it
-// was created (Creation).
+// type whose outcome is unknown: it can find the resource and tell when it was created, through
+// IDFromState, DoRead and Creation, or through FindCreated.
 func (a *Adapter) CanRecoverCreate() bool {
-	return a.creation != nil && (a.idFromState != nil || a.findID != nil)
+	return a.findCreated != nil || (a.idFromState != nil && a.creation != nil)
 }
 
 // recoverCreate handles a create request that failed with createErr. A slow create is answered
@@ -96,7 +96,8 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 
 	lastErr := createErr
 	for attempt := 1; ; attempt++ {
-		id, remote, err := a.lookUpCreated(ctx, newState)
+		found, err := a.lookUpCreated(ctx, newState)
+		id, remote := found.id, found.remote
 		if errors.Is(err, errNoCreatedID) {
 			return "", nil, createErr
 		}
@@ -104,7 +105,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			return "", nil, ctx.Err()
 		}
 		if err == nil {
-			if err := a.checkCreatedByUs(ctx, id, remote, start, createErr); err != nil {
+			if err := checkCreatedByUs(ctx, id, found.creation, start, createErr); err != nil {
 				return "", nil, err
 			}
 			remote, err = a.UseFound(ctx, id, newState, remote)
@@ -113,7 +114,7 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
 			log.Infof(ctx, "using %s, created despite the failed create request: %s", id, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
-			return a.foundID(id, remote), remote, nil
+			return id, remote, nil
 		}
 		if !apierr.IsMissing(err) {
 			log.Warnf(ctx, "checking whether %s was created: %s", nameOr(id, "the resource"), err)
@@ -129,8 +130,8 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		if err == nil {
 			return createdID, created, nil
 		}
-		if after, ok := errors.AsType[*afterCreateError](err); ok {
-			return "", nil, after.err
+		if known, ok := errors.AsType[*knownOutcomeError](err); ok {
+			return "", nil, known.err
 		}
 		err = UnwrapRetrySafe(err)
 		if !isUncertainCreateError(ctx, err) && !isAlreadyExists(err) {
@@ -163,28 +164,50 @@ func (a *Adapter) foundID(id string, remote any) string {
 // Lakebase id left to the backend, so there is nothing to look up.
 var errNoCreatedID = errors.New("the state does not name the resource")
 
-// lookUpCreated reads the resource a create of newState makes, at the ID its state gives it or the
-// one FindID finds. A missing resource fails with a 404, as DoRead does.
-func (a *Adapter) lookUpCreated(ctx context.Context, newState any) (string, any, error) {
-	var id string
-	var err error
-	if a.idFromState != nil {
-		id, err = a.IDFromState(newState)
-	} else {
-		id, err = retry.With(ctx, isUncertainRead, func(ctx context.Context) (string, error) {
-			return a.FindID(ctx, newState)
+// foundResource is a resource lookUpCreated found: the ID to record it under, its remote state and
+// what its read response says about its creation.
+type foundResource struct {
+	id       string
+	remote   any
+	creation Creation
+}
+
+// lookUpCreated reads the resource a create of newState makes, through FindCreated or at the ID its
+// state gives it. A missing resource fails with a 404, as DoRead does. A failed read is repeated
+// while it may be transient, FindCreated as a whole, so that all of its reads are.
+func (a *Adapter) lookUpCreated(ctx context.Context, newState any) (foundResource, error) {
+	if a.findCreated != nil {
+		found, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (foundResource, error) {
+			id, remote, creation, err := a.FindCreated(ctx, newState)
+			return foundResource{id: id, remote: remote, creation: creation}, err
 		})
+		if err == nil && found.id == "" {
+			return found, errNoCreatedID
+		}
+		if err != nil && a.idFromState != nil {
+			// Name the resource in the warning about the failed lookup.
+			found.id, _ = a.IDFromState(newState)
+		}
+		return found, err
 	}
+	id, err := a.IDFromState(newState)
 	if err != nil {
-		return "", nil, err
+		return foundResource{}, err
 	}
 	if id == "" {
-		return "", nil, errNoCreatedID
+		return foundResource{}, errNoCreatedID
 	}
 	remote, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (any, error) {
 		return a.DoRead(ctx, id)
 	})
-	return id, remote, err
+	if err != nil {
+		return foundResource{id: id, remote: nil, creation: unknownCreation}, err
+	}
+	creation, err := a.Creation(remote)
+	if err != nil {
+		return foundResource{id: id, remote: nil, creation: unknownCreation}, err
+	}
+	return foundResource{id: a.foundID(id, remote), remote: remote, creation: creation}, nil
 }
 
 func nameOr(name, fallback string) string {
@@ -201,12 +224,7 @@ func nameOr(name, fallback string) string {
 // Without the time check, a resource that existed before the deploy would be taken over: our
 // request would have failed with "already exists" only if it reached that check. Within the time
 // window, the creator tells our resource apart from one another user created under the same name.
-func (a *Adapter) checkCreatedByUs(ctx context.Context, id string, remote any, start time.Time, createErr error) error {
-	creation, err := a.Creation(ctx, id, remote)
-	if err != nil {
-		log.Warnf(ctx, "checking when %s was created: %s", id, err)
-		return createErr
-	}
+func checkCreatedByUs(ctx context.Context, id string, creation Creation, start time.Time, createErr error) error {
 	if creation.Time.IsZero() {
 		return &recoveryError{msg: id + " exists but has no create time, so it is not known to be created by this deployment", err: createErr, cause: nil}
 	}
