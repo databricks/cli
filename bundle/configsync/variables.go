@@ -673,7 +673,9 @@ func withoutTargetScopedReferences(siblings []dyn.Value, unselected dyn.Value) [
 // field of a complex variable must be in each target's own value, or in the root
 // default when the target assigns none. A resource or an artifact must be defined at
 // the top level or by every target, and so must a field of it that the configuration
-// writes; one it does not write, such as id, comes from the deployment. Every target
+// writes; one it does not write, such as id, comes from the deployment. One that no
+// part of the configuration defines, such as a resource that Python code defines, is
+// kept, since the configuration cannot tell which targets have it. Every target
 // assigns every declared variable, so a plain ${var.X} always exists, as do the
 // other roots.
 func existsInEveryTarget(reference string, unselected dyn.Value) bool {
@@ -699,9 +701,13 @@ func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 		if p[0].Key() == "resources" {
 			resource = p[:3]
 		}
-		written := has(unselected, p)
+		defined, written := has(unselected, resource), has(unselected, p)
 		for _, target := range targets.Pairs() {
+			defined = defined || has(target.Value, resource)
 			written = written || has(target.Value, p)
+		}
+		if !defined {
+			return true
 		}
 		for _, target := range targets.Pairs() {
 			if !has(unselected, resource) && !has(target.Value, resource) {

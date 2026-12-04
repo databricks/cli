@@ -152,20 +152,65 @@ func TestExistsInEveryTarget(t *testing.T) {
 		reference string
 		want      bool
 	}{
-		{"var.region", true},
-		{"var.cfg.bucket", true},
-		{"var.cfg.dev_bucket", false},
-		{"variables.cfg.value.bucket", true},
-		{"variables.cfg.value.dev_bucket", false},
-		{"variables.cfg.default.dev_bucket", false},
-		{"resources.jobs.shared.id", true},
-		{"resources.jobs.everywhere.id", true},
-		{"resources.jobs.dev_only.id", false},
-		{"resources.jobs.shared.name", true},
-		{"resources.jobs.shared.tags.env", false},
-		{"artifacts.whl.path", true},
-		{"artifacts.dev_whl.files[0].remote_path", false},
-		{"bundle.target", true},
+		{
+			reference: "var.region",
+			want:      true,
+		},
+		{
+			reference: "var.cfg.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.cfg.dev_bucket",
+		},
+		{
+			reference: "variables.cfg.value.bucket",
+			want:      true,
+		},
+		{
+			reference: "variables.cfg.value.dev_bucket",
+		},
+		{
+			reference: "variables.cfg.default.dev_bucket",
+		},
+		{
+			reference: "resources.jobs.shared.id",
+			want:      true,
+		},
+		{
+			reference: "resources.jobs.everywhere.id",
+			want:      true,
+		},
+		{
+			reference: "resources.jobs.dev_only.id",
+		},
+		{
+			reference: "resources.jobs.shared.name",
+			want:      true,
+		},
+		{
+			reference: "resources.jobs.shared.tags.env",
+		},
+		// Defined outside the configuration, such as by Python code.
+		{
+			reference: "resources.jobs.from_python.id",
+			want:      true,
+		},
+		{
+			reference: "artifacts.whl.path",
+			want:      true,
+		},
+		{
+			reference: "artifacts.dev_whl.files[0].remote_path",
+		},
+		{
+			reference: "artifacts.inferred.files[0].remote_path",
+			want:      true,
+		},
+		{
+			reference: "bundle.target",
+			want:      true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.reference, func(t *testing.T) {
@@ -191,20 +236,30 @@ func TestWithoutTargetScopedReferences(t *testing.T) {
 		"targets": dyn.V(map[string]dyn.Value{"dev": dyn.V(map[string]dyn.Value{}), "prod": dyn.V(map[string]dyn.Value{})}),
 	})
 	sibling := dyn.V(map[string]dyn.Value{
-		"path": dyn.V("/mnt/${var.cfg.dev_bucket}/x"),
-		"deps": dyn.V([]dyn.Value{dyn.V("${var.cfg.dev_dep}"), dyn.V("${var.region}")}),
+		"path":    dyn.V("/mnt/${var.cfg.dev_bucket}/x"),
+		"deps":    dyn.V([]dyn.Value{dyn.V("${var.cfg.dev_dep}"), dyn.V("${var.region}")}),
+		"scratch": dyn.V("${var.cfg.dev_bucket}/${bundle.target}"),
+		"job_id":  dyn.V("${resources.jobs.from_python.id}"),
 	})
 	resolved := dyn.V(map[string]dyn.Value{
+		"bundle": dyn.V(map[string]dyn.Value{"target": dyn.V("dev")}),
 		"variables": dyn.V(map[string]dyn.Value{
 			"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-west-1")}),
-			"cfg":    dyn.V(map[string]dyn.Value{"value": dyn.V(map[string]dyn.Value{"dev_bucket": dyn.V("b"), "dev_dep": dyn.V("d")})}),
+			"cfg":    dyn.V(map[string]dyn.Value{"value": dyn.V(map[string]dyn.Value{"dev_bucket": dyn.V("dev-bucket"), "dev_dep": dyn.V("d")})}),
+		}),
+		"resources": dyn.V(map[string]dyn.Value{
+			"jobs": dyn.V(map[string]dyn.Value{"from_python": dyn.V(map[string]dyn.Value{"id": dyn.V("123")})}),
 		}),
 	})
 
 	siblings := withoutTargetScopedReferences([]dyn.Value{sibling}, unselected)
-	value := map[string]any{"path": "/mnt/b/x", "deps": []any{"d", "us-west-1"}}
+	value := map[string]any{"path": "/mnt/dev-bucket/x", "deps": []any{"d", "us-west-1"}, "scratch": "dev-bucket/dev", "job_id": "123"}
 	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
 
-	assert.Equal(t, "/mnt/b/x", result["path"])
+	assert.Equal(t, "/mnt/dev-bucket/x", result["path"])
 	assert.Equal(t, []any{"d", "${var.region}"}, result["deps"])
+	// Restoring only ${bundle.target} would place it at the first "dev", inside dev-bucket.
+	assert.Equal(t, "dev-bucket/dev", result["scratch"])
+	// A resource defined outside the configuration, such as by Python code.
+	assert.Equal(t, "${resources.jobs.from_python.id}", result["job_id"])
 }
