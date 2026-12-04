@@ -77,14 +77,14 @@ var personaRules = []personaRule{
 	},
 	{
 		persona: wrapPersona{
-			ID: "gradient-gardener", Article: "a", Title: "Gradient Gardener",
+			ID: "gradient-gardener", Article: "a", Title: "Steady Builder",
 			Tagline: "Week after week, you came back for another training run.",
 		},
 		matches: func(s *wrapStats) bool { return s.ActiveWeeks >= gardenerMinActiveWeeks },
 	},
 	{
 		persona: wrapPersona{
-			ID: "model-speedrunner", Article: "a", Title: "Model Speedrunner",
+			ID: "model-speedrunner", Article: "a", Title: "Rapid Prototyper",
 			Tagline: "You kept your runs short so you could put more ideas to the test.",
 		},
 		matches: func(s *wrapStats) bool { return s.ShortCompletedRuns >= speedrunnerMinShortRuns },
