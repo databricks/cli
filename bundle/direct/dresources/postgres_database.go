@@ -118,15 +118,17 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 	}
 	waiter, err := r.client.Postgres.CreateDatabase(ctx, req)
 	if err != nil {
-		if req.ReplaceExisting {
-			// A resource found after a replace may predate it, and repeating a replace is safe.
+		// A resource found after a replace may predate it, and repeating a replace is safe, but only
+		// with an database_id: without one the backend picks a new ID each time, so a repeat could
+		// create a second resource.
+		if req.ReplaceExisting && req.DatabaseId != "" {
 			return "", nil, retrySafe(err)
 		}
 		return "", nil, err
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -141,7 +143,7 @@ func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, waiter postg
 }
 
 // IDFromState returns the resource name, which the bundle chooses (DatabaseId under its parent) and
-// the API keeps unique. Without a DatabaseId, the backend picks the name.
+// the API keeps unique. Without a DatabaseId the state does not name the resource, so recovery cannot look it up.
 func (*ResourcePostgresDatabase) IDFromState(config *PostgresDatabaseState) string {
 	if config.DatabaseId == "" {
 		return ""
@@ -150,8 +152,8 @@ func (*ResourcePostgresDatabase) IDFromState(config *PostgresDatabaseState) stri
 }
 
 // Creation reads the create time from the remote state.
-func (*ResourcePostgresDatabase) Creation(_ context.Context, _ string, remote *PostgresDatabaseRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
+func (*ResourcePostgresDatabase) Creation(remote *PostgresDatabaseRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
 }
 
 func (r *ResourcePostgresDatabase) DoUpdate(ctx context.Context, id string, config *PostgresDatabaseState, entry *PlanEntry) (*PostgresDatabaseRemote, error) {

@@ -138,7 +138,7 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -161,7 +161,7 @@ var (
 )
 
 // IDFromState returns the resource name, which the bundle chooses (BranchId under its parent) and
-// the API keeps unique. Without a BranchId, the backend picks the name.
+// the API keeps unique. Without a BranchId the state does not name the resource, so recovery cannot look it up.
 func (*ResourcePostgresBranch) IDFromState(config *PostgresBranchState) string {
 	if config.BranchId == "" {
 		return ""
@@ -170,8 +170,8 @@ func (*ResourcePostgresBranch) IDFromState(config *PostgresBranchState) string {
 }
 
 // Creation reads the create time from the remote state.
-func (*ResourcePostgresBranch) Creation(_ context.Context, _ string, remote *PostgresBranchRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
+func (*ResourcePostgresBranch) Creation(remote *PostgresBranchRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
 }
 
 func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name string) (*postgres.Branch, error) {

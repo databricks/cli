@@ -119,7 +119,7 @@ func (r *ResourcePostgresSyncedTable) DoCreate(ctx context.Context, config *Post
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -134,7 +134,7 @@ func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, waiter po
 }
 
 // IDFromState returns the resource name, which the bundle chooses (SyncedTableId under its parent) and
-// the API keeps unique. Without a SyncedTableId, the backend picks the name.
+// the API keeps unique. Without a SyncedTableId the state does not name the resource, so recovery cannot look it up.
 func (*ResourcePostgresSyncedTable) IDFromState(config *PostgresSyncedTableState) string {
 	if config.SyncedTableId == "" {
 		return ""
@@ -143,8 +143,8 @@ func (*ResourcePostgresSyncedTable) IDFromState(config *PostgresSyncedTableState
 }
 
 // Creation reads the create time from the remote state.
-func (*ResourcePostgresSyncedTable) Creation(_ context.Context, _ string, remote *PostgresSyncedTableRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
+func (*ResourcePostgresSyncedTable) Creation(remote *PostgresSyncedTableRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
 }
 
 func (r *ResourcePostgresSyncedTable) DoDelete(ctx context.Context, id string, _ *PostgresSyncedTableState) error {

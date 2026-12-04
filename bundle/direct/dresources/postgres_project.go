@@ -127,7 +127,7 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, afterCreate(err)
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -142,7 +142,7 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 }
 
 // IDFromState returns the resource name, which the bundle chooses (ProjectId under its parent) and
-// the API keeps unique. Without a ProjectId, the backend picks the name.
+// the API keeps unique. Without a ProjectId the state does not name the resource, so recovery cannot look it up.
 func (*ResourcePostgresProject) IDFromState(config *PostgresProjectState) string {
 	if config.ProjectId == "" {
 		return ""
@@ -151,8 +151,8 @@ func (*ResourcePostgresProject) IDFromState(config *PostgresProjectState) string
 }
 
 // Creation reads the create time from the remote state.
-func (*ResourcePostgresProject) Creation(_ context.Context, _ string, remote *PostgresProjectRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
+func (*ResourcePostgresProject) Creation(remote *PostgresProjectRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
 }
 
 // UseFound stands in for the create operation that DoCreate waits on, which a project found after a

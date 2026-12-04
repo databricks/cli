@@ -75,12 +75,12 @@ type IResource interface {
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.
 	// If remote state is available as part of the operation, return it; otherwise return nil.
-	// With IDFromState, the framework records the resource under IDFromState(newState) instead of the returned id.
 	//
 	// When the create request's outcome is unknown, the framework may find the resource it created instead (see
 	// Creation), and what DoCreate does after the request does not run; UseFound does it for a found resource.
 	// If the create is idempotent (a PUT, or a set of the desired value), wrap the error with retrySafe(err):
-	// the framework then repeats the request instead.
+	// the framework then repeats the request instead. Wrap errors from steps other than the create request
+	// with knownOutcome(err), so that they do not start recovery.
 	// Example: func (r *ResourceVolume) DoCreate(ctx context.Context, newState *VolumeState) (string, *catalog.VolumeInfo, error)
 	DoCreate(ctx context.Context, newState any) (id string, remoteState any, e error)
 
@@ -136,20 +136,22 @@ type IResource interface {
 	// outcome is unknown (see Creation). Return "" if the state does not name it (an id left to the backend).
 	IDFromState(state any) string
 
-	// [Optional] FindID looks up the ID of the resource a create of state makes, for a resource whose ID the
-	// backend assigns but whose name the bundle chooses and the API keeps unique (a dashboard's workspace path).
-	// Fails with a 404 if there is none. Resources with IDFromState do not need it.
-	// Example: func (r *ResourceDashboard) FindID(ctx context.Context, state *DashboardState) (string, error)
-	FindID(ctx context.Context, state any) (string, error)
-
 	// [Optional] Creation reports when, and by whom, the resource read as remoteState was created. With
-	// IDFromState or FindID, it lets the framework recover from a create request whose outcome is unknown
-	// (a timeout, a 5xx): the framework reads the resource and uses it if it was created after the request was
-	// first sent and, with HasCreator, by the deploying user; while it is missing, the framework repeats the
-	// request. Set HasCreator only if the API reports the creator reliably (Unity Catalog's created_by).
-	// Without a create time, a found resource could predate the deploy, so do not implement it.
-	// Example: func (*ResourceSchema) Creation(_ context.Context, _ string, remote *catalog.SchemaInfo) (Creation, error)
-	Creation(ctx context.Context, id string, remoteState any) (Creation, error)
+	// IDFromState, it lets the framework recover from a create request whose outcome is unknown (a timeout, a
+	// 5xx): the framework reads the resource at IDFromState(newState) and uses it if it was created after the
+	// request was first sent and, with HasCreator, by the deploying user; while it is missing, the framework
+	// repeats the request. Set HasCreator only if the API reports the creator reliably (Unity Catalog's
+	// created_by). Without a create time, a found resource could predate the deploy, so do not implement it.
+	// Example: func (*ResourceSchema) Creation(remote *catalog.SchemaInfo) Creation
+	Creation(remoteState any) Creation
+
+	// [Optional] FindCreated looks up the resource a create of state makes, for recovery as with Creation, and
+	// returns the ID to record it under, its remote state and its Creation. Implement it instead of Creation
+	// when the remote state lacks the create time (it comes from another read) or the backend assigns the ID
+	// but the name is unique (a dashboard's workspace path). It fails with a 404 when the resource is missing,
+	// returns an empty ID when the state does not name it, and is repeated as a whole on transient errors.
+	// Example: func (r *ResourceDashboard) FindCreated(ctx context.Context, state *DashboardState) (string, *DashboardState, Creation, error)
+	FindCreated(ctx context.Context, state any) (id string, remoteState any, creation Creation, e error)
 
 	// [Optional] UseFound does for a resource the framework found after a create request with an unknown outcome
 	// (see Creation) what DoCreate does after its create request: a setting the API only accepts on update, a
@@ -181,7 +183,7 @@ type Adapter struct {
 	doResize           *calladapt.BoundCaller
 	isGone             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
-	findID             *calladapt.BoundCaller
+	findCreated        *calladapt.BoundCaller
 	creation           *calladapt.BoundCaller
 	useFound           *calladapt.BoundCaller
 
@@ -230,7 +232,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		overrideChangeDesc:      nil,
 		isGone:                  nil,
 		idFromState:             nil,
-		findID:                  nil,
+		findCreated:             nil,
 		creation:                nil,
 		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
@@ -364,7 +366,7 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
-	a.findID, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "FindID")
+	a.findCreated, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "FindCreated")
 	if err != nil {
 		return err
 	}
@@ -477,23 +479,29 @@ func (a *Adapter) validate() error {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
 
-	if a.findID != nil {
-		if a.idFromState != nil {
-			return errors.New("FindID is not needed with IDFromState")
+	if a.findCreated != nil {
+		if a.creation != nil {
+			return errors.New("Creation is not used with FindCreated, which returns the creation itself")
 		}
-		validations = append(validations, "FindID state", a.findID.InTypes[1], stateType)
+		if len(a.findCreated.OutTypes) != 4 {
+			return fmt.Errorf("FindCreated must return (string, remoteType, Creation, error), got %d return values", len(a.findCreated.OutTypes))
+		}
+		validations = append(validations,
+			"FindCreated state", a.findCreated.InTypes[1], stateType,
+			"FindCreated remoteState return", a.findCreated.OutTypes[1], remoteType,
+		)
 	}
 
 	if a.creation != nil {
-		if a.idFromState == nil && a.findID == nil {
-			return errors.New("Creation requires IDFromState or FindID")
+		if a.idFromState == nil {
+			return errors.New("Creation requires IDFromState")
 		}
-		validations = append(validations, "Creation remoteState", a.creation.InTypes[2], remoteType)
+		validations = append(validations, "Creation remoteState", a.creation.InTypes[0], remoteType)
 	}
 
 	if a.useFound != nil {
-		if a.creation == nil {
-			return errors.New("UseFound requires Creation")
+		if a.creation == nil && a.findCreated == nil {
+			return errors.New("UseFound requires Creation or FindCreated")
 		}
 		validations = append(validations,
 			"UseFound newState", a.useFound.InTypes[2], stateType,
@@ -886,18 +894,18 @@ func (a *Adapter) IDFromState(state any) (string, error) {
 	return outs[0].(string), nil
 }
 
-// FindID looks up the ID of the resource a create of state makes; see IResource.FindID.
-func (a *Adapter) FindID(ctx context.Context, state any) (string, error) {
-	outs, err := a.findID.Call(ctx, state)
+// FindCreated looks up the resource a create of state makes; see IResource.FindCreated.
+func (a *Adapter) FindCreated(ctx context.Context, state any) (string, any, Creation, error) {
+	outs, err := a.findCreated.Call(ctx, state)
 	if err != nil {
-		return "", err
+		return "", nil, unknownCreation, err
 	}
-	return outs[0].(string), nil
+	return outs[0].(string), normalizeNilPointer(outs[1]), outs[2].(Creation), nil
 }
 
 // Creation reports when and by whom the resource was created; see IResource.Creation.
-func (a *Adapter) Creation(ctx context.Context, id string, remoteState any) (Creation, error) {
-	outs, err := a.creation.Call(ctx, id, remoteState)
+func (a *Adapter) Creation(remoteState any) (Creation, error) {
+	outs, err := a.creation.Call(remoteState)
 	if err != nil {
 		return unknownCreation, err
 	}

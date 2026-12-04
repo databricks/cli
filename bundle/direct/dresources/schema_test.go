@@ -96,6 +96,8 @@ type schemaCreateScript struct {
 
 	createCount int
 	getCount    int
+	// getPaths are the full names the get requests asked for.
+	getPaths []string
 }
 
 func (s *schemaCreateScript) createSchema(t *testing.T) (*catalog.SchemaInfo, error) {
@@ -112,6 +114,7 @@ func (s *schemaCreateScript) createSchemaWithID(t *testing.T) (string, *catalog.
 	})
 	server.Handle("GET", "/api/2.1/unity-catalog/schemas/{full_name}", func(req testserver.Request) any {
 		s.getCount++
+		s.getPaths = append(s.getPaths, req.Vars["full_name"])
 		require.LessOrEqual(t, s.getCount, len(s.gets), "unexpected get request")
 		return s.gets[s.getCount-1]
 	})
@@ -196,4 +199,6 @@ func TestSchemaCreateRecoveryRecordsTheNameUCStores(t *testing.T) {
 	id, _, err := s.createSchemaWithID(t)
 	require.NoError(t, err)
 	assert.Equal(t, "main.s", id)
+	// The lookup asks for the configured name, as the per-resource recovery did.
+	assert.Equal(t, []string{"main.S"}, s.getPaths)
 }
