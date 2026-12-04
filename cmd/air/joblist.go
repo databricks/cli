@@ -274,9 +274,12 @@ func fetchJobRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64
 // input order. runs/get enforces per-run view ACLs, so an id the caller can't
 // view (403) or that has been purged (404, or the 400 "Run <id> does not exist."
 // that the SDK maps to ErrResourceDoesNotExist) is dropped; any other error is
-// systemic and fails the whole batch.
-func hydrateJobRuns(ctx context.Context, w *databricks.WorkspaceClient, ids []int64) ([]*jobs.Run, error) {
+// systemic and fails the whole batch. Each fetched run is also checked for
+// preemption in the same concurrent step; checked[i] is markPreempted's result
+// for hydrated[i].
+func hydrateJobRuns(ctx context.Context, w *databricks.WorkspaceClient, ids []int64, preemption *preemptionChecker) ([]*jobs.Run, []bool, error) {
 	runs := make([]*jobs.Run, len(ids))
+	checked := make([]bool, len(ids))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(hydrateConcurrency)
 	for i, id := range ids {
@@ -293,18 +296,21 @@ func hydrateJobRuns(ctx context.Context, w *databricks.WorkspaceClient, ids []in
 				return err
 			}
 			runs[i] = run
+			checked[i], _ = preemption.markPreempted(gctx, run, false)
 			return nil
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	hydrated := make([]*jobs.Run, 0, len(runs))
-	for _, run := range runs {
+	hydratedChecked := make([]bool, 0, len(runs))
+	for i, run := range runs {
 		if run != nil {
 			hydrated = append(hydrated, run)
+			hydratedChecked = append(hydratedChecked, checked[i])
 		}
 	}
-	return hydrated, nil
+	return hydrated, hydratedChecked, nil
 }

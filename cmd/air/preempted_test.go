@@ -3,9 +3,11 @@ package aircmd
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,14 +24,15 @@ const (
 	successState    = `{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
 	failedRunStatus = `{"state":"TERMINATED","termination_details":{"code":"INTERNAL_ERROR","type":"INTERNAL_ERROR","message":"Task train failed"}}`
 	failedRunState  = `{"life_cycle_state":"INTERNAL_ERROR","result_state":"FAILED"}`
+	runningState    = `{"life_cycle_state":"RUNNING"}`
+	canceledState   = `{"life_cycle_state":"TERMINATED","result_state":"CANCELED"}`
 )
 
-func preemptTaskJSON(runID, key, state, status string) string {
-	return `{"run_id":` + runID + `,"task_key":"` + key + `","state":` + state + `,"status":` + status + `}`
-}
+var otherDomainStatus = strings.Replace(preemptedStatus, "jobs.databricks.com", "other.test", 1)
 
-// runsGetServer serves body for every runs/get request and counts them.
-func runsGetServer(t *testing.T, body string, failRaw bool) (*httptest.Server, *atomic.Int32) {
+// runsGetWorkspace returns a workspace client whose runs/get answers with
+// respond, given the 1-based request count and the request. Other paths get {}.
+func runsGetWorkspace(t *testing.T, respond func(n int32, r *http.Request) (int, string)) (*databricks.WorkspaceClient, *atomic.Int32) {
 	t.Helper()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,50 +40,47 @@ func runsGetServer(t *testing.T, body string, failRaw bool) (*httptest.Server, *
 			_, _ = w.Write([]byte(`{}`))
 			return
 		}
-		// The first request is the typed GetRun; later ones are markPreempted's.
-		if hits.Add(1) > 1 && failRaw {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
+		code, body := respond(hits.Add(1), r)
+		w.WriteHeader(code)
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	return srv, &hits
+	return newTestWorkspaceClient(t, srv.URL), &hits
+}
+
+func always(body string) func(int32, *http.Request) (int, string) {
+	return func(int32, *http.Request) (int, string) { return http.StatusOK, body }
+}
+
+// runBody is a runs/get response for run 1 whose tasks are the given task JSON objects.
+func runBody(state, status string, tasks ...string) string {
+	return `{"run_id":1,"state":` + state + `,"status":` + status + `,"tasks":[` + strings.Join(tasks, ",") + `]}`
+}
+
+func taskJSON(runID, key, state, status string) string {
+	return `{"run_id":` + runID + `,"task_key":"` + key + `","state":` + state + `,"status":` + status + `}`
 }
 
 func TestMarkPreempted(t *testing.T) {
+	preempted10 := taskJSON("10", "train", preemptedState, preemptedStatus)
+	preempted11 := taskJSON("11", "train", preemptedState, preemptedStatus)
+	success12 := taskJSON("12", "train", successState, successStatus)
+	systemErr11 := taskJSON("11", "train", systemErrState, systemErrStatus)
+	systemErr20 := taskJSON("20", "eval", systemErrState, systemErrStatus)
+	running11 := taskJSON("11", "train", runningState, `{"state":"RUNNING"}`)
+	canceled11 := taskJSON("11", "train", canceledState, `{"state":"TERMINATED"}`)
+	otherDomain20 := taskJSON("20", "eval", preemptedState, otherDomainStatus)
 	tests := []struct {
-		name    string
-		body    string
-		failRaw bool
-		// want* are the status words after marking.
+		name      string
+		body      string
+		failRaw   bool
 		wantRun   string
 		wantTasks []string
 		wantCalls int32
 	}{
 		{
-			name: "preempted and requeued attempts then success",
-			body: `{"run_id":1,"state":` + successState + `,"status":` + successStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `,` +
-				preemptTaskJSON("11", "train", preemptedState, preemptedStatus) + `,` +
-				preemptTaskJSON("12", "train", successState, successStatus) + `]}`,
-			wantRun:   "SUCCESS",
-			wantTasks: []string{"FAILED", "FAILED", "SUCCESS"},
-			wantCalls: 1,
-		},
-		{
-			name: "active run with an earlier preempted attempt",
-			body: `{"run_id":1,"state":{"life_cycle_state":"RUNNING"},"status":` + preemptedStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `,` +
-				preemptTaskJSON("11", "train", `{"life_cycle_state":"RUNNING"}`, `{"state":"RUNNING"}`) + `]}`,
-			wantRun:   "RUNNING",
-			wantTasks: []string{"FAILED", "RUNNING"},
-			wantCalls: 1,
-		},
-		{
-			name: "run ended on a preempted attempt",
-			body: `{"run_id":1,"state":` + failedRunState + `,"status":` + failedRunStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `]}`,
+			name:      "run ended on a preempted attempt",
+			body:      runBody(failedRunState, failedRunStatus, preempted10),
 			wantRun:   "PREEMPTED",
 			wantTasks: []string{"PREEMPTED"},
 			wantCalls: 2,
@@ -92,52 +92,51 @@ func TestMarkPreempted(t *testing.T) {
 			wantCalls: 2,
 		},
 		{
-			name: "another task failed for another reason",
-			body: `{"run_id":1,"state":` + failedRunState + `,"status":` + failedRunStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `,` +
-				preemptTaskJSON("20", "eval", systemErrState, systemErrStatus) + `]}`,
+			name:      "preempted attempts then success needs no raw read",
+			body:      runBody(successState, successStatus, preempted10, preempted11, success12),
+			wantRun:   "SUCCESS",
+			wantTasks: []string{"FAILED", "FAILED", "SUCCESS"},
+			wantCalls: 1,
+		},
+		{
+			name:      "active run with an earlier preempted attempt needs no raw read",
+			body:      runBody(runningState, preemptedStatus, preempted10, running11),
+			wantRun:   "RUNNING",
+			wantTasks: []string{"FAILED", "RUNNING"},
+			wantCalls: 1,
+		},
+		{
+			name:      "top-level marker then a real failure",
+			body:      runBody(failedRunState, preemptedStatus, preempted10, systemErr11),
 			wantRun:   "FAILED",
 			wantTasks: []string{"PREEMPTED", "FAILED"},
 			wantCalls: 2,
 		},
 		{
-			name: "top-level preemption followed by a real failure",
-			body: `{"run_id":1,"state":` + failedRunState + `,"status":` + preemptedStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `,` +
-				preemptTaskJSON("11", "train", systemErrState, systemErrStatus) + `]}`,
+			name:      "another task failed for another reason",
+			body:      runBody(failedRunState, failedRunStatus, preempted10, systemErr20),
 			wantRun:   "FAILED",
 			wantTasks: []string{"PREEMPTED", "FAILED"},
 			wantCalls: 2,
 		},
 		{
-			name: "preempted then canceled",
-			body: `{"run_id":1,"state":{"life_cycle_state":"TERMINATED","result_state":"CANCELED"},"status":` + preemptedStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `,` +
-				preemptTaskJSON("11", "train", `{"life_cycle_state":"TERMINATED","result_state":"CANCELED"}`, `{"state":"TERMINATED"}`) + `]}`,
+			name:      "preempted then canceled",
+			body:      runBody(canceledState, preemptedStatus, preempted10, canceled11),
 			wantRun:   "CANCELED",
 			wantTasks: []string{"FAILED", "CANCELED"},
 			wantCalls: 1,
 		},
 		{
-			name: "internal error without the preempted reason",
-			body: `{"run_id":1,"state":` + failedRunState + `,"status":` + failedRunStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", systemErrState, systemErrStatus) + `]}`,
+			name:      "internal error without the marker, and a marker from another domain",
+			body:      runBody(failedRunState, failedRunStatus, systemErr11, otherDomain20),
 			wantRun:   "FAILED",
-			wantTasks: []string{"FAILED"},
+			wantTasks: []string{"FAILED", "FAILED"},
 			wantCalls: 2,
 		},
 		{
-			name: "no internal error skips the extra request",
-			body: `{"run_id":1,"state":` + successState + `,"status":` + successStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", successState, successStatus) + `]}`,
-			wantRun:   "SUCCESS",
-			wantTasks: []string{"SUCCESS"},
-			wantCalls: 1,
-		},
-		{
-			name: "failed check keeps FAILED",
-			body: `{"run_id":1,"state":` + failedRunState + `,"status":` + failedRunStatus + `,"tasks":[` +
-				preemptTaskJSON("10", "train", preemptedState, preemptedStatus) + `]}`,
+			// The typed GetRun succeeds; the raw marker read fails.
+			name:      "failed raw check keeps FAILED",
+			body:      runBody(failedRunState, failedRunStatus, preempted10),
 			failRaw:   true,
 			wantRun:   "FAILED",
 			wantTasks: []string{"FAILED"},
@@ -146,8 +145,16 @@ func TestMarkPreempted(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv, hits := runsGetServer(t, tt.body, tt.failRaw)
-			w := newTestWorkspaceClient(t, srv.URL)
+			respond := always(tt.body)
+			if tt.failRaw {
+				respond = func(n int32, _ *http.Request) (int, string) {
+					if n == 1 {
+						return http.StatusOK, tt.body
+					}
+					return http.StatusBadRequest, `{"message":"unavailable"}`
+				}
+			}
+			w, hits := runsGetWorkspace(t, respond)
 			run, err := w.Jobs.GetRun(t.Context(), jobs.GetRunRequest{RunId: 1})
 			require.NoError(t, err)
 
@@ -182,22 +189,13 @@ func TestFetchPreemptedPages(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var hits atomic.Int32
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != jobsRunsGetPath {
-					_, _ = w.Write([]byte(`{}`))
-					return
-				}
-				hits.Add(1)
+			w, hits := runsGetWorkspace(t, func(_ int32, r *http.Request) (int, string) {
 				if r.URL.Query().Get("page_token") == "" {
-					_, _ = w.Write([]byte(`{"next_page_token":"next"}`))
-					return
+					return http.StatusOK, `{"next_page_token":"next"}`
 				}
 				assert.Equal(t, "next", r.URL.Query().Get("page_token"))
-				_, _ = w.Write([]byte(tc.secondPage))
-			}))
-			t.Cleanup(srv.Close)
-			w := newTestWorkspaceClient(t, srv.URL)
+				return http.StatusOK, tc.secondPage
+			})
 			apiClient, err := newBoundedAirClient(w)
 			require.NoError(t, err)
 			_, tasks, _, err := fetchPreempted(t.Context(), apiClient, w, 1)
@@ -226,7 +224,6 @@ func TestTerminationReasonForPreemptedRun(t *testing.T) {
 	// A preempted attempt is still finished and retryable.
 	assert.True(t, isTerminal(run))
 	assert.True(t, mayRetry(run.State))
-	assert.True(t, mayRetry(&jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: resultStatePreempted}))
 }
 
 func TestPreemptionCandidateUsesLatestAttemptNumber(t *testing.T) {

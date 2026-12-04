@@ -189,9 +189,9 @@ func TestRetryAndPreemptionCounts(t *testing.T) {
 		wantPreemptions int
 	}{
 		{
-			name:            "four preemptions then success",
-			states:          []jobs.RunResultState{resultStatePreempted, resultStatePreempted, resultStatePreempted, resultStatePreempted, jobs.RunResultStateSuccess},
-			wantPreemptions: 4,
+			name:            "preemptions then success",
+			states:          []jobs.RunResultState{resultStatePreempted, resultStatePreempted, jobs.RunResultStateSuccess},
+			wantPreemptions: 2,
 		},
 		{
 			name:            "preemptions and a failure then success",

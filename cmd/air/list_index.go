@@ -7,7 +7,6 @@ import (
 
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/databricks-sdk-go"
-	"golang.org/x/sync/errgroup"
 )
 
 // indexStrategy serves the caller's own runs from the AiTrainingService index:
@@ -119,20 +118,10 @@ func (s *indexStrategy) hydrate(ids []int64) ([]runGroup, error) {
 		toFetch = append(toFetch, id)
 	}
 
-	runs, err := hydrateJobRuns(s.ctx, s.w, toFetch)
+	runs, checked, err := hydrateJobRuns(s.ctx, s.w, toFetch, s.preemption)
 	if err != nil {
 		return nil, err
 	}
-	checked := make([]bool, len(runs))
-	var checks errgroup.Group
-	checks.SetLimit(hydrateConcurrency)
-	for i, run := range runs {
-		checks.Go(func() error {
-			checked[i], _ = s.preemption.markPreempted(s.ctx, run, false)
-			return nil
-		})
-	}
-	_ = checks.Wait()
 	for i, run := range runs {
 		entries := buildTaskEntries(run, s.host, s.workspaceID)
 		if isTerminal(run) && checked[i] {

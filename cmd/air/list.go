@@ -470,14 +470,14 @@ func (s *jobsScanStrategy) next(want int) ([]runGroup, error) {
 		if s.userFilter != "" && run.CreatorUserName != s.userFilter {
 			continue
 		}
-		g, ok := matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters)
-		if !ok {
+		// Filtering first keeps raw preemption reads to runs that will be listed.
+		if !s.filters.matchesAnyTask(run) {
 			continue
 		}
 		if hasPreemptionCandidate(run) {
 			s.preemption.markPreempted(s.ctx, run, false)
-			g, _ = matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters)
 		}
+		g, _ := matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters)
 		groups = append(groups, g)
 	}
 	return groups, nil

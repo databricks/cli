@@ -471,55 +471,30 @@ func TestIndexStrategyListsANewActiveRunAboveCachedOlderOnes(t *testing.T) {
 
 func TestIndexPreemptionCheckCaching(t *testing.T) {
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
-	var hits atomic.Int32
 	body := `{"run_id":1,"state":` + failedRunState + `,"status":` + failedRunStatus + `,"tasks":[` +
 		`{"task_key":"train","run_id":10,"ai_runtime_task":{"experiment":"exp"},"state":` + preemptedState + `,"status":` + preemptedStatus + `}]}`
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != jobsRunsGetPath {
-			_, _ = w.Write([]byte(`{}`))
-			return
+	// Request 2 is the marker read of the first hydrate; the typed reads succeed.
+	w, hits := runsGetWorkspace(t, func(n int32, _ *http.Request) (int, string) {
+		if n == 2 {
+			return http.StatusBadRequest, `{"message":"check unavailable"}`
 		}
-		if hits.Add(1) == 2 {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"message":"check unavailable"}`))
-			return
-		}
-		_, _ = w.Write([]byte(body))
-	}))
-	t.Cleanup(srv.Close)
-	w := newTestWorkspaceClient(t, srv.URL)
+		return http.StatusOK, body
+	})
 	s := newIndexStrategy(t.Context(), w, listQuery{}, 1)
 
-	for _, tc := range []struct {
-		name     string
-		status   string
-		wantHits int32
-	}{
-		{
-			name:     "failed check is not cached",
-			status:   "FAILED",
-			wantHits: 2,
-		},
-		{
-			name:     "successful check is cached",
-			status:   "PREEMPTED",
-			wantHits: 4,
-		},
-		{
-			name:     "cached preemption",
-			status:   "PREEMPTED",
-			wantHits: 4,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			groups, err := s.hydrate([]int64{1})
-			require.NoError(t, err)
-			require.Len(t, groups, 1)
-			require.Len(t, groups[0].entries, 1)
-			assert.Equal(t, tc.status, groups[0].entries[0].row.Status)
-			assert.Equal(t, tc.wantHits, hits.Load())
-		})
+	// Each hydrate is one step: the failed check is not cached, so the next
+	// hydrate fetches again; the successful check is cached and served with no requests.
+	hydrateStep := func(wantStatus string, wantHits int32) {
+		groups, err := s.hydrate([]int64{1})
+		require.NoError(t, err)
+		require.Len(t, groups, 1)
+		require.Len(t, groups[0].entries, 1)
+		assert.Equal(t, wantStatus, groups[0].entries[0].row.Status)
+		assert.Equal(t, wantHits, hits.Load())
 	}
+	hydrateStep("FAILED", 2)
+	hydrateStep("PREEMPTED", 4)
+	hydrateStep("PREEMPTED", 4)
 }
 
 func TestIndexStrategyListsARetriedRunBySubmission(t *testing.T) {
