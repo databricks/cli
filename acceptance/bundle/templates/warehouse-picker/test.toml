@@ -1,0 +1,3 @@
+# The test SP (as-test-sp) only gets CAN_VIEW on the running warehouse, so the
+# picker must not choose it.
+Badness = "bundle init picks the running warehouse the user can only view (CAN_VIEW); it should pick the stopped warehouse the user can use (CAN_USE)"
