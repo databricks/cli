@@ -1,2 +1,2 @@
-Badness = "The reader's reference to m1's missing tag can never resolve, but planning succeeds: the deploy creates new_job2 before it fails on the reader."
+Badness = "m1 never gets the tag (model tag changes are ignored), but a reader of it gets the configured value, here new_job2's ID."
 Cloud = false

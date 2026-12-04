@@ -23,3 +23,13 @@ trace $CLI jobs get $reader_id | jq -r .settings.description
 
 title "Plan after the deploy"
 trace $CLI bundle plan
+
+title "Rename the experiment: it is updated, which does not send tags, so the reader still gets the tag the experiment holds"
+update_file.py databricks.yml "/skipped-tag-reference" "/skipped-tag-reference-renamed"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI jobs get $reader_id | jq -r .settings.description
+trace $CLI experiments get-experiment $(read_id.py e) | jq -c ".experiment.tags"
+
+title "Deploy again: nothing changes"
+trace $CLI bundle plan

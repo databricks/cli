@@ -12,8 +12,14 @@ trace $CLI jobs get $reader_id | jq -r .settings.description
 title "Plan after the deploy"
 trace $CLI bundle plan
 
-title "Point the new tag at a new job: the reader needs the value at apply, and the experiment has no such tag"
+title "Point the new tag at a new job: the experiment has no such tag, so the reader gets the configured value once the new job exists, as for the literal value above"
 update_file.py databricks.yml "value: data" 'value: "${resources.jobs.new_job.id}"'
 update_file.py databricks.yml "#NEW_JOB:" ""
-trace musterr $CLI bundle deploy
+trace $CLI bundle deploy
+new_job_id=$(read_id.py new_job)
+add_repl.py $new_job_id NEW_JOB_ID
 trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Deploy again: nothing changes"
+trace $CLI bundle plan
+trace $CLI bundle deploy

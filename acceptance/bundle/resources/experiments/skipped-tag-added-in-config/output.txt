@@ -32,14 +32,24 @@ tag is data
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
-=== Point the new tag at a new job: the reader needs the value at apply, and the experiment has no such tag
+=== Point the new tag at a new job: the experiment has no such tag, so the reader gets the configured value once the new job exists, as for the literal value above
 
->>> musterr [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
 Created jobs.new_job
-Error: cannot update resources.jobs.reader: cannot resolve "${resources.experiments.e.tags[0].value}": tags[key='team']: no element found with key="team"
-
+Updated jobs.reader
 Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] jobs get [READER_ID]
-tag is data
+tag is [NEW_JOB_ID]
+
+=== Deploy again: nothing changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-added-in-config/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
