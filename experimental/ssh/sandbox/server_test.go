@@ -335,7 +335,7 @@ func TestServerResumesSameProcessAfterWebSocketDrops(t *testing.T) {
 		var connection *websocket.Conn
 		select {
 		case connection = <-connections:
-		case <-time.After(processWait):
+		case <-time.After(5 * time.Second):
 			t.Fatal("client did not connect")
 		}
 		payload := bytes.Repeat([]byte{byte(round), 0, 127, 128, 255}, 10000)
@@ -348,7 +348,7 @@ func TestServerResumesSameProcessAfterWebSocketDrops(t *testing.T) {
 		select {
 		case err := <-read:
 			require.NoError(t, err)
-		case <-time.After(processWait):
+		case <-time.After(10 * time.Second):
 			t.Fatal("SSH output did not resume after the WebSocket dropped")
 		}
 		require.NoError(t, <-written)
@@ -583,7 +583,7 @@ func TestServerHandoverSurvivesWebSocketLifetimeLimit(t *testing.T) {
 			require.NoError(t, err)
 		case err := <-result:
 			t.Fatalf("client ended before data transfer: %v", err)
-		case <-time.After(processWait):
+		case <-time.After(5 * time.Second):
 			t.Fatal("client did not read SSH input")
 		}
 		got := make([]byte, len(payload))
