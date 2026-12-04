@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +23,6 @@ type pointerItem struct {
 	Definition *string
 	Count      *int64
 	Enabled    *bool
-	Nested     **int64
 }
 
 func TestTemplateValueAndPrettyJSON(t *testing.T) {
@@ -80,15 +78,9 @@ func TestTemplateValueAndPrettyJSON(t *testing.T) {
 			expected: "[0 false]",
 		},
 		{
-			name:     "pointer to an unset pointer",
-			v:        pointerItem{},
-			template: "[{{.Nested | value}}]",
-			expected: "[0]",
-		},
-		{
-			name:     "nil value",
-			v:        map[string]any{"name": nil},
-			template: "[{{.name | value}}]",
+			name:     "pretty_json of an empty string",
+			v:        valueItem{},
+			template: "[{{.Definition | pretty_json}}]",
 			expected: "[]",
 		},
 		{
@@ -119,7 +111,8 @@ func TestTemplateValueAndPrettyJSON(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			cmdIO := NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", tc.template)
+			cmdIO := NewTestIOWith(nil, &out, &out, TestOptions{})
+			cmdIO.template = tc.template
 			ctx := InContext(t.Context(), cmdIO)
 			require.NoError(t, Render(ctx, tc.v))
 			assert.Equal(t, tc.expected, out.String())

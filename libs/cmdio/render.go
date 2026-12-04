@@ -370,22 +370,18 @@ var staticTemplateFuncs = template.FuncMap{
 	"value": templateValue,
 }
 
-// templateValue returns v, or the value that v points to. A nil pointer, such as an
-// optional field that a response left out, reads as the zero value of its element type,
-// as the classic SDK's value field does: "", 0 or false. A nil value reads as "".
+// templateValue returns v, or the value that v points to. A nil pointer to a string,
+// number or bool, such as an optional field that a response left out, reads as "", 0 or
+// false, as the classic SDK's value field does.
 func templateValue(v any) any {
 	rv := reflect.ValueOf(v)
-	if !rv.IsValid() {
-		return ""
+	if rv.Kind() != reflect.Pointer {
+		return v
 	}
-	for rv.Kind() == reflect.Pointer {
-		if rv.IsNil() {
-			rv = reflect.Zero(rv.Type().Elem())
-			continue
-		}
-		rv = rv.Elem()
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type().Elem()).Interface()
 	}
-	return rv.Interface()
+	return rv.Elem().Interface()
 }
 
 // renderFuncMap returns the template helpers used by cmdio's rendering
@@ -401,7 +397,8 @@ func renderFuncMap(ctx context.Context) template.FuncMap {
 		return Red(ctx, "NO")
 	}
 	fm["pretty_json"] = func(in string) (string, error) {
-		// A field that the response left out prints as nothing.
+		// An empty string, such as an unset field read through value, prints as nothing
+		// instead of failing to parse.
 		if in == "" {
 			return "", nil
 		}

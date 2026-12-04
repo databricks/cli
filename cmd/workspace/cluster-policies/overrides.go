@@ -8,12 +8,12 @@ import (
 
 func listOverride(listCmd *cobra.Command, _ *compute.ListClusterPoliciesRequest) {
 	listCmd.Annotations["template"] = cmdio.Heredoc(`
-	{{range .}}{{.PolicyId | value | green}}	{{.Name | value}}
+	{{range .}}{{.PolicyId | green}}	{{.Name}}
 	{{end}}`)
 }
 
 func getOverride(getCmd *cobra.Command, _ *compute.GetClusterPolicyRequest) {
-	getCmd.Annotations["template"] = cmdio.Heredoc(`{{.Definition | value | pretty_json}}`)
+	getCmd.Annotations["template"] = cmdio.Heredoc(`{{.Definition | pretty_json}}`)
 }
 
 func init() {
