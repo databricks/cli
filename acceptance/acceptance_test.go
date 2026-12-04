@@ -978,6 +978,11 @@ func runTest(t *testing.T,
 			}
 			run := runTestOnce(t, dir, variant, faultCoverDir, faultRepls.Clone(), config, customEnv, envFilters, sharedProxyURL, &fault)
 			if !t.Failed() && run.Fired() == nil {
+				// A rerun with -fault must reproduce the fault, or it passes without testing it.
+				if internal.FaultFlag != "" {
+					t.Error("The fault matched no request: -fault names no request of this test, or the test made other requests than in the run that printed it")
+					return
+				}
 				t.Skip("The fault matched no request: the test made other requests than in its clean run")
 			}
 		})

@@ -485,7 +485,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 	request := NewRequest(s.t, r, fakeWorkspace)
 	request.Vars = vars
 	request.Token = token
-	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL.Path, r.Header)
+	request.InjectedFault = s.requestFaultsFor(token).next(r.Method, r.URL, r.Header)
 
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)

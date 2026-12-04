@@ -3,6 +3,7 @@ package testserver_test
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -175,7 +176,7 @@ func TestRequestFaultMatchesKeyAndOccurrence(t *testing.T) {
 		return map[string]string{}
 	})
 	// Name requests by their path with the id generalized, as acceptance tests do.
-	s.RequestFaults("").SetKey(func(method, path string) string {
+	s.RequestFaults("").SetKey(func(method, path string, query url.Values) string {
 		return method + " " + strings.Replace(path, "/items/", "/items/[ID]-", 1)
 	})
 	require.NoError(t, s.RequestFaults("").Set(testserver.RequestFault{Request: "GET /api/2.0/items/*", Occurrence: 2, Kind: testserver.FaultUnavailable}))
@@ -227,4 +228,25 @@ func TestRequestFaultsScopedByToken(t *testing.T) {
 
 	s.RemoveRequestFaults(userToken)
 	assert.Equal(t, 200, getItemAs(t, s, userToken))
+}
+
+func TestRequestFaultKeyGetsQuery(t *testing.T) {
+	s := testserver.New(t)
+	s.Handle("GET", "/api/2.0/workspace/export", func(req testserver.Request) any {
+		return map[string]string{}
+	})
+	s.RequestFaults("").SetKey(func(method, path string, query url.Values) string {
+		return method + " " + path + "?path=" + query.Get("path")
+	})
+	require.NoError(t, s.RequestFaults("").Set(testserver.RequestFault{Request: "GET /api/2.0/workspace/export?path=/b", Occurrence: 1, Kind: testserver.FaultUnavailable}))
+
+	var statuses []int
+	for _, path := range []string{"/a", "/b", "/b"} {
+		resp, err := http.Get(s.URL + "/api/2.0/workspace/export?path=" + url.QueryEscape(path))
+		require.NoError(t, err)
+		resp.Body.Close()
+		statuses = append(statuses, resp.StatusCode)
+	}
+	assert.Equal(t, []int{200, 503, 200}, statuses)
+	assert.Equal(t, "GET /api/2.0/workspace/export?path=/b", s.RequestFaults("").Fired().Key)
 }
