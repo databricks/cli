@@ -983,10 +983,30 @@ func TestWorkspaceDeleteRepoRoot(t *testing.T) {
 
 	// Deleting a repo through the Repos API takes what was written into it along.
 	mkdirs(t, server.URL, "/Repos/me/myrepo2/x")
+	require.Equal(t, 200, importFile(t, server.URL, "/Repos/me/myrepo2/x/f.txt", "content"))
 	repo2ID := getStatusBody(t, server.URL, "/Repos/me/myrepo2", false)["object_id"]
 	code, _ = doRequest(t, http.MethodDelete, fmt.Sprintf("%s/api/2.0/repos/%.0f", server.URL, repo2ID), "")
 	require.Equal(t, 200, code)
 	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo2/x"))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo2/x/f.txt"))
+}
+
+// A recursive delete of a directory takes the Git folders under it along: the path is no
+// longer a Git folder and the repo is gone from the Repos API.
+func TestWorkspaceDeleteRecursiveRemovesNestedRepo(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/Repos/me")
+	createRepo(t, server.URL, "/Repos/me/myrepo")
+	repoID := getStatusBody(t, server.URL, "/Repos/me/myrepo", false)["object_id"]
+	mkdirs(t, server.URL, "/Repos/me/myrepo/x")
+	require.Equal(t, 200, importFile(t, server.URL, "/Repos/me/myrepo/x/f.txt", "content"))
+
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Repos/me", true))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo"))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo/x/f.txt"))
+	code, _ := doRequest(t, http.MethodGet, fmt.Sprintf("%s/api/2.0/repos/%.0f", server.URL, repoID), "")
+	assert.Equal(t, 404, code)
 }
 
 // Deleting a volume through UC takes its directories with it: the Files API answers every
@@ -1037,14 +1057,7 @@ func TestFilesUploadUnderCascadeDeletedVolumeFails(t *testing.T) {
 	} {
 		server := testserver.New(t)
 		testserver.AddDefaultHandlers(server)
-		for _, create := range [][2]string{
-			{"/api/2.1/unity-catalog/catalogs", `{"name":"cat"}`},
-			{"/api/2.1/unity-catalog/schemas", `{"catalog_name":"cat","name":"sch"}`},
-			{"/api/2.1/unity-catalog/volumes", `{"catalog_name":"cat","schema_name":"sch","name":"vol","volume_type":"MANAGED"}`},
-		} {
-			code, body := doRequest(t, http.MethodPost, server.URL+create[0], create[1])
-			require.Equal(t, 200, code, body)
-		}
+		createCatalogSchemaVolume(t, server.URL)
 		const volume = "/Volumes/cat/sch/vol"
 		code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/file.txt", "content")
 		require.Equal(t, 200, code)
@@ -1056,22 +1069,67 @@ func TestFilesUploadUnderCascadeDeletedVolumeFails(t *testing.T) {
 	}
 }
 
-// A renamed volume keeps its files, under the new name only.
+// A volume renamed itself, or through its schema or catalog, keeps its files, under the new
+// path only.
 func TestFilesFollowRenamedVolume(t *testing.T) {
-	server := testserver.New(t)
-	testserver.AddDefaultHandlers(server)
-	volume := createVolume(t, server.URL, "vol")
-	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/file.txt", "content")
-	require.Equal(t, 200, code)
+	for _, tc := range []struct {
+		name      string
+		renameURL string
+		newName   string
+		newRoot   string
+	}{
+		{
+			name:      "volume",
+			newName:   "vol2",
+			renameURL: "/api/2.1/unity-catalog/volumes/cat.sch.vol",
+			newRoot:   "/Volumes/cat/sch/vol2",
+		},
+		{
+			name:      "schema",
+			newName:   "sch2",
+			renameURL: "/api/2.1/unity-catalog/schemas/cat.sch",
+			newRoot:   "/Volumes/cat/sch2/vol",
+		},
+		{
+			name:      "catalog",
+			newName:   "cat2",
+			renameURL: "/api/2.1/unity-catalog/catalogs/cat",
+			newRoot:   "/Volumes/cat2/sch/vol",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			createCatalogSchemaVolume(t, server.URL)
+			const oldRoot = "/Volumes/cat/sch/vol"
+			code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+oldRoot+"/a/file.txt", "content")
+			require.Equal(t, 200, code)
 
-	code, body := doRequest(t, http.MethodPatch, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", `{"new_name":"vol2"}`)
-	require.Equal(t, 200, code, body)
+			code, body := doRequest(t, http.MethodPatch, server.URL+tc.renameURL, `{"new_name":"`+tc.newName+`"}`)
+			require.Equal(t, 200, code, body)
 
-	code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files/Volumes/main/default/vol2/a/file.txt", "")
-	assert.Equal(t, 200, code)
-	assert.Equal(t, "content", body)
-	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/directories/Volumes/main/default/vol2/a/sub", "")
-	assert.Equal(t, 200, code)
-	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/b.txt", "content")
-	assert.Equal(t, 404, code)
+			code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+tc.newRoot+"/a/file.txt", "")
+			assert.Equal(t, 200, code)
+			assert.Equal(t, "content", body)
+			code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/directories"+tc.newRoot+"/a/sub", "")
+			assert.Equal(t, 200, code)
+			code, _ = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+oldRoot+"/a/file.txt", "")
+			assert.Equal(t, 404, code)
+			code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+oldRoot+"/b.txt", "content")
+			assert.Equal(t, 404, code)
+		})
+	}
+}
+
+// createCatalogSchemaVolume creates managed volume cat.sch.vol, with its catalog and schema.
+func createCatalogSchemaVolume(t *testing.T, baseURL string) {
+	t.Helper()
+	for _, create := range [][2]string{
+		{"/api/2.1/unity-catalog/catalogs", `{"name":"cat"}`},
+		{"/api/2.1/unity-catalog/schemas", `{"catalog_name":"cat","name":"sch"}`},
+		{"/api/2.1/unity-catalog/volumes", `{"catalog_name":"cat","schema_name":"sch","name":"vol","volume_type":"MANAGED"}`},
+	} {
+		code, body := doRequest(t, http.MethodPost, baseURL+create[0], create[1])
+		require.Equal(t, 200, code, body)
+	}
 }
