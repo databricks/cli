@@ -87,6 +87,9 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> print_requests.py //jobs/run-now
 
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+
 === changing the watched config field re-fires
 
 >>> changes
