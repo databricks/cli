@@ -17,10 +17,15 @@ import (
 // Refs is replaced rather than modified, so copies of a StructVar can share it.
 
 // Set sets value at path, like setting it in the configuration tree: a zero value
-// is kept as explicitly set (it is added to the governing ForceSendFields). The
+// is kept as explicitly set (it is added to the governing ForceSendFields), and nil makes
+// the value absent (it is removed from ForceSendFields), like structaccess.Set. The
 // locations recorded for path are kept; references at and below path are dropped.
 func (sv *StructVar) Set(path *structpath.PathNode, value any) error {
-	err := update(reflect.ValueOf(sv.Value), components(path), func(dst reflect.Value) (bool, error) {
+	cs, path, err := canonical(path)
+	if err != nil {
+		return err
+	}
+	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
 		rv := reflect.ValueOf(value)
 		if !rv.IsValid() {
 			dst.SetZero()
@@ -33,6 +38,18 @@ func (sv *StructVar) Set(path *structpath.PathNode, value any) error {
 	})
 	if err != nil {
 		return err
+	}
+	if value == nil && len(cs) > 0 && cs[len(cs)-1].isKey {
+		last := cs[len(cs)-1].key
+		err = walkTo(reflect.ValueOf(sv.Value), cs[:len(cs)-1], func(v reflect.Value) error {
+			if v = derefAlloc(v); v.Kind() == reflect.Struct {
+				removeForceSend(v, GetStructInfo(v.Type()), last)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 	}
 	sv.Refs = withoutRefs(sv.Refs, path)
 	// The value keeps its own locations; those of the values it replaced below it are
@@ -86,7 +103,10 @@ func isScalarKind(k reflect.Kind) bool {
 // elements after it move down, with their locations and references), a struct field is
 // zeroed.
 func (sv *StructVar) Delete(path *structpath.PathNode) error {
-	p := components(path)
+	p, path, err := canonical(path)
+	if err != nil {
+		return err
+	}
 	if len(p) == 0 {
 		return errors.New("cannot delete the root")
 	}
@@ -99,8 +119,17 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 		return nil
 	}
 	shifted := false
-	err := walkTo(reflect.ValueOf(sv.Value), parent, func(v reflect.Value) error {
+	err = walkTo(reflect.ValueOf(sv.Value), parent, func(v reflect.Value) error {
 		v = derefAlloc(v)
+		if v.Kind() == reflect.Interface && !v.IsNil() {
+			// A value held in an interface (e.g. a complex variable default) is changed
+			// as a copy and stored back.
+			holder := v
+			v = reflect.New(holder.Elem().Type()).Elem()
+			v.Set(holder.Elem())
+			defer holder.Set(v)
+			v = derefAlloc(v)
+		}
 		switch {
 		case v.Kind() == reflect.Map && last.isKey:
 			if !v.IsNil() {
@@ -155,6 +184,11 @@ func (sv *StructVar) Delete(path *structpath.PathNode) error {
 // MoveMetadata moves the locations and references of the value at from and below it
 // to to, replacing those at to. Values are not changed: the caller moves them.
 func (sv *StructVar) MoveMetadata(from, to *structpath.PathNode) {
+	_, from, errFrom := canonical(from)
+	_, to, errTo := canonical(to)
+	if errFrom != nil || errTo != nil {
+		return
+	}
 	sv.CopyMetadataAt(from, to)
 	sv.Locations = sv.Locations.With(from, nil)
 	sv.Refs = withoutRefs(sv.Refs, from)
@@ -163,6 +197,11 @@ func (sv *StructVar) MoveMetadata(from, to *structpath.PathNode) {
 // CopyMetadataAt copies the locations and references of the value at from and below
 // it to to, replacing those at to. Values are not changed: the caller copies them.
 func (sv *StructVar) CopyMetadataAt(from, to *structpath.PathNode) {
+	_, from, errFrom := canonical(from)
+	_, to, errTo := canonical(to)
+	if errFrom != nil || errTo != nil {
+		return
+	}
 	sv.Locations = sv.Locations.With(to, sv.Locations.Sub(from))
 	if len(sv.Refs) == 0 {
 		return
@@ -182,6 +221,10 @@ func (sv *StructVar) CopyMetadataAt(from, to *structpath.PathNode) {
 // CopyMetadata replaces the locations and references of the value at path and below it
 // with those in src. Values are not changed: the caller copies them.
 func (sv *StructVar) CopyMetadata(src *StructVar, path *structpath.PathNode) {
+	_, path, err := canonical(path)
+	if err != nil {
+		return
+	}
 	sv.Locations = sv.Locations.With(path, src.Locations.Sub(path))
 	if len(sv.Refs) == 0 && len(src.Refs) == 0 {
 		return
@@ -229,6 +272,10 @@ func locationsOf(x View, locs []diag.Location) *Locations {
 // the old ones: new element i comes from old elements sources[i] (see
 // [Locations.WithSequence]). References of the old elements move along.
 func (sv *StructVar) UpdateSequence(path *structpath.PathNode, sources [][]int) {
+	_, path, err := canonical(path)
+	if err != nil {
+		return
+	}
 	sv.Locations = sv.Locations.WithSequence(path, sources)
 	if len(sv.Refs) == 0 {
 		return
@@ -297,8 +344,12 @@ func withoutRefs(refs map[string]string, path *structpath.PathNode) map[string]s
 // field holds the reference itself; for other fields the typed value is set to zero,
 // like decoding does, and the reference is recorded in Refs.
 func (sv *StructVar) SetReference(path *structpath.PathNode, ref string) error {
+	cs, path, err := canonical(path)
+	if err != nil {
+		return err
+	}
 	isText := false
-	err := walkTo(reflect.ValueOf(sv.Value), components(path), func(dst reflect.Value) error {
+	err = walkTo(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) error {
 		switch dst.Kind() {
 		case reflect.String, reflect.Interface:
 			isText = true

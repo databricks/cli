@@ -38,8 +38,12 @@ func indexedKind(c pathComponent) string {
 // but not set resolve to their zero value: e.g. ${bundle.git.origin_url} resolves to an
 // empty string if a bundle isn't located in a Git repository (yet).
 func (x View) LookupWithDefaults(path *structpath.PathNode) (View, error) {
+	cs, _, err := canonical(path)
+	if err != nil {
+		return View{}, &LookupError{err.Error()}
+	}
 	var p *structpath.PathNode
-	for _, c := range components(path) {
+	for _, c := range cs {
 		p = c.child(p)
 		kind := x.Kind()
 		if c.isKey {
@@ -126,10 +130,7 @@ func fillMissing(v any, t reflect.Type, seen []reflect.Type) any {
 		}
 		m, ok := v.(map[string]any)
 		if !ok {
-			if v != nil {
-				return v // a reference
-			}
-			m = map[string]any{}
+			return v // null or a reference
 		}
 		seen = append(seen, t)
 		info := GetStructInfo(t)
@@ -174,10 +175,11 @@ func fillMissing(v any, t reflect.Type, seen []reflect.Type) any {
 func zeroTree(t reflect.Type, seen []reflect.Type) (any, bool) {
 	switch t.Kind() {
 	case reflect.Struct:
+		// An SDK native type (e.g. a duration) is a string that "" does not decode into.
 		if IsSDKNativeType(t) {
-			return "", true
+			return nil, false
 		}
-		return fillMissing(nil, t, seen), true
+		return fillMissing(map[string]any{}, t, seen), true
 	case reflect.Map:
 		return fillMissing(map[string]any{}, t, seen), true
 	case reflect.Slice:
@@ -226,6 +228,9 @@ func fillableFieldType(t reflect.Type, k string) (reflect.Type, bool) {
 	ft := t.FieldByIndex(index).Type
 	for ft.Kind() == reflect.Pointer {
 		ft = ft.Elem()
+	}
+	if IsSDKNativeType(ft) {
+		return nil, false
 	}
 	switch ft.Kind() {
 	case reflect.Struct, reflect.Map, reflect.Slice, reflect.String, reflect.Bool,
