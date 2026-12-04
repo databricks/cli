@@ -12,17 +12,17 @@ actions() {
 # variants, which must produce the same output.
 deploy() {
     $CLI bundle plan -o json > plan.json
-    # Resources deploy in parallel, so the lines come in any order.
-    $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | sort_lines.py
+    $CLI bundle deploy --auto-approve $(readplanarg plan.json)
 }
 
 # The write requests the last deploy sent, by resource.
 writes() {
-    print_requests.py --sort //jobs/reset //jobs/create //jobs/delete //jobs/run-now //pipelines //unity-catalog/schemas | jq -c '{method, path: (.path | sub("[0-9]+$"; "[ID]") | sub("/pipelines/[^/]+"; "/pipelines/[ID]"))}'
+    print_requests.py --summary --sort //jobs/reset //jobs/create //jobs/delete //jobs/run-now //pipelines //unity-catalog/schemas
 }
 
 title "Initial deployment"
-deploy
+# The resources are created in parallel, so their lines come in any order.
+deploy 2>&1 | sort_lines.py
 read_id.py params_ref > /dev/null
 read_id.py my_job > /dev/null
 rm -f "$OUT_REQUESTS"
