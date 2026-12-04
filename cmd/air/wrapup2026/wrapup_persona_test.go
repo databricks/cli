@@ -167,6 +167,18 @@ func TestClassifyPersona(t *testing.T) {
 	}
 }
 
+func TestConductorTagline(t *testing.T) {
+	s := quietStats()
+	s.HasMultiNodeRun = true
+	s.PeakConcurrent = new(int64(1024))
+	assert.Equal(t, "At your peak, you had 1,024 GPUs working at once.", classifyPersona(s).Tagline)
+
+	for _, peak := range []*int64{nil, new(int64(1))} {
+		s.PeakConcurrent = peak
+		assert.Equal(t, "You put multiple nodes to work on a single training run.", classifyPersona(s).Tagline)
+	}
+}
+
 func TestPersonaThresholds(t *testing.T) {
 	assert.InDelta(t, 1_200.0, sorcererMinGPUHours, 1e-9)
 	assert.Equal(t, int64(10*3600), int64(marathonMinRunSeconds))

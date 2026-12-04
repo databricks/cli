@@ -78,14 +78,14 @@ var personaRules = []personaRule{
 	{
 		persona: wrapPersona{
 			ID: "gradient-gardener", Article: "a", Title: "Steady Builder",
-			Tagline: "Week after week, you came back for another training run.",
+			Tagline: "You made time to build, week after week.",
 		},
 		matches: func(s *wrapStats) bool { return s.ActiveWeeks >= gardenerMinActiveWeeks },
 	},
 	{
 		persona: wrapPersona{
 			ID: "model-speedrunner", Article: "a", Title: "Rapid Prototyper",
-			Tagline: "You kept your runs short so you could put more ideas to the test.",
+			Tagline: "You always have one more idea to try!",
 		},
 		matches: func(s *wrapStats) bool { return s.ShortCompletedRuns >= speedrunnerMinShortRuns },
 	},
@@ -108,7 +108,12 @@ var fallbackPersona = wrapPersona{
 func classifyPersona(s *wrapStats) wrapPersona {
 	for _, r := range personaRules {
 		if r.matches(s) {
-			return r.persona
+			p := r.persona
+			// Incomplete attempt timing can leave the measured peak below the known multi-node run.
+			if peak := s.PeakConcurrent; p.ID == "multi-node-conductor" && peak != nil && *peak > 1 {
+				p.Tagline = "At your peak, you had " + formatCount(*peak) + " GPUs working at once."
+			}
+			return p
 		}
 	}
 	return fallbackPersona
