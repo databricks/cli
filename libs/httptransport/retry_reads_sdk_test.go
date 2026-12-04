@@ -141,6 +141,7 @@ func TestRetryReadsLeavesTheSDKItsRetries(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			testutil.CleanupEnvironment(t)
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "3600000")
 			var received atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
