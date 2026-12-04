@@ -25,8 +25,8 @@ import (
 
 // Prompt text shared by install, uninstall and the mcp commands.
 const (
-	// cancelledMessage is printed when the user declines at a prompt, and the command ends without a change.
-	cancelledMessage = "Cancelled."
+	// canceledMessage is printed when the user declines at a prompt, and the command ends without a change.
+	canceledMessage = "Canceled."
 )
 
 // Package-level seams for testability. Tests override these via helpers in
@@ -378,11 +378,11 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				printInstallScope(ctx, scope)
 			}
 			// Only a run past this point waits for the telemetry auth. A run that
-			// ended earlier (a flag error, a cancelled prompt, no agent detected,
+			// ended earlier (a flag error, a canceled prompt, no agent detected,
 			// a --path dump) uploads its events only if auth had already resolved,
 			// so it stays instant. The funnel therefore under-counts the fastest
 			// early exits (which usually end before auth resolves), and their
-			// STARTED events, relative to slower ones such as a cancelled prompt.
+			// STARTED events, relative to slower ones such as a canceled prompt.
 			auth.WaitAtExit = true
 
 			var outcomes []agentOutcome
@@ -616,15 +616,15 @@ type pickerModel struct {
 	searching func() bool
 	// onKey runs after each message the form takes; nil when nothing depends on
 	// the keys.
-	onKey     func()
-	cancelled bool
+	onKey    func()
+	canceled bool
 }
 
 func (p *pickerModel) Init() tea.Cmd { return p.form.Init() }
 
 func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyEsc && (p.searching == nil || !p.searching()) {
-		p.cancelled = true
+		p.canceled = true
 		return p, tea.Quit
 	}
 	next, cmd := p.form.Update(msg)
@@ -640,10 +640,10 @@ func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, cmd
 }
 
-// View draws nothing once Esc cancelled the picker, so Esc leaves no picker on screen. Ctrl+C interrupts the program,
+// View draws nothing once Esc canceled the picker, so Esc leaves no picker on screen. Ctrl+C interrupts the program,
 // which keeps the last frame, as huh's Run does.
 func (p *pickerModel) View() string {
-	if p.cancelled {
+	if p.canceled {
 		return ""
 	}
 	return p.form.View()
@@ -664,13 +664,13 @@ func newPicker(form *huh.Form, searching func() bool) *pickerModel {
 // reports focus.
 func runPicker(p *pickerModel) error {
 	_, err := tea.NewProgram(p, tea.WithOutput(os.Stderr), tea.WithReportFocus()).Run()
-	return pickerError(p.cancelled, err)
+	return pickerError(p.canceled, err)
 }
 
 // pickerError is the result of a picker's program: a cancel, by Esc or Ctrl+C,
 // is huh.ErrUserAborted, as huh's Run returns it.
-func pickerError(cancelled bool, err error) error {
-	if cancelled || errors.Is(err, tea.ErrInterrupted) {
+func pickerError(canceled bool, err error) error {
+	if canceled || errors.Is(err, tea.ErrInterrupted) {
 		return huh.ErrUserAborted
 	}
 	return err

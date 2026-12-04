@@ -170,13 +170,15 @@ func (j *JsonFlag) Source() string {
 	return j.source
 }
 
-// Raw returns the raw JSON bytes the flag was set to (or nil when the flag
-// was not provided, or "@-" failed to read stdin: Validate and Unmarshal
-// report that error). Exposed so command overrides can do shape-level
-// validation before the generated Unmarshal call.
-func (j *JsonFlag) Raw() []byte {
-	_ = j.readStdin()
-	return j.raw
+// Raw returns the raw JSON bytes the flag was set to, or nil when the flag
+// was not provided. It returns the error when "@-" failed to read stdin, so
+// a failed read is not mistaken for an unset flag. Exposed so command
+// overrides can do shape-level validation before the generated Unmarshal call.
+func (j *JsonFlag) Raw() ([]byte, error) {
+	if err := j.readStdin(); err != nil {
+		return nil, err
+	}
+	return j.raw, nil
 }
 
 // Validate parses the JSON for well-formedness and returns the same positioned
@@ -199,7 +201,8 @@ func (j *JsonFlag) Validate() error {
 // of wrapping the body in '{"<outerKey>": ...}' when the flag binds to the
 // inner object (the SDK request type's JSON-tagged outer field). Returns
 // nil when the flag is unset, when the body isn't an object, or when no
-// outerKey is present at the top level.
+// outerKey is present at the top level. Returns the read error when "@-"
+// failed to read stdin.
 //
 // example, if non-empty, is appended to the error as a hint at the correct
 // shape. Callers typically construct it as a self-contained command line.
@@ -208,11 +211,15 @@ func (j *JsonFlag) Validate() error {
 // same inner-body --json shape exists across siblings like create-branch,
 // create-database, create-endpoint, and create-project.
 func (j *JsonFlag) RejectWrappedJSON(outerKey, example string) error {
-	if len(j.Raw()) == 0 {
+	raw, err := j.Raw()
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
 		return nil
 	}
 	var top map[string]json.RawMessage
-	if err := json.Unmarshal(j.raw, &top); err != nil {
+	if err := json.Unmarshal(raw, &top); err != nil {
 		// Defer non-object inputs to the generated unmarshal so its
 		// diagnostics render the original parse error.
 		return nil //nolint:nilerr

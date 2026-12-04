@@ -32,7 +32,7 @@ trace read_id.py set1
 trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 
-title "Removing the member empties the set, which the update endpoint refuses in favour of the"
+title "Removing the member empties the set, which the update endpoint refuses in favor of the"
 title "delete endpoint. Restoring the member plans nothing, so no refusal wrote."
 render drop-member.yml.tmpl
 trace $CLI bundle plan -o json > out.plan.json

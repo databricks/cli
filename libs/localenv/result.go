@@ -308,7 +308,7 @@ const (
 // (spec §6). Field order matches the spec's schema so JSON key order is stable.
 //
 // Phases and Warnings are non-omitempty slices, so they must always be non-nil
-// before marshalling or the --json contract would emit "null" instead of "[]" —
+// before marshaling or the --json contract would emit "null" instead of "[]" —
 // a distinction that trips JSON consumers and golden diffs. Construct a Result
 // with NewResult (or otherwise seed both) rather than a bare Result{} literal.
 type Result struct {

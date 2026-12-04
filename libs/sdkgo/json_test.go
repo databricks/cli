@@ -2,9 +2,11 @@ package sdkgo
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -232,6 +234,14 @@ func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 			want:    `{"libraries": [{"pypi": {"package": "new", "repo": "private"}}, {"jar": "a.jar"}]}`,
 		},
 		{
+			name:    "null list element keeps the element",
+			schema:  createPolicy.schema,
+			input:   `{"libraries": [null, {"jar": "b.jar"}]}`,
+			classic: &compute.CreatePolicy{Libraries: []compute.Library{{Jar: "a.jar"}}},
+			sdkGo:   &clusterpoliciesv2.CreatePolicyRequest{Libraries: []clusterpoliciesv2.Library{{Lib: &clusterpoliciesv2.Library_Lib_Jar{Jar: "a.jar"}}}},
+			want:    `{"libraries": [{"jar": "a.jar"}, {"jar": "b.jar"}]}`,
+		},
+		{
 			name:    "null input",
 			schema:  endpoint.schema,
 			input:   `null`,
@@ -256,6 +266,7 @@ func TestMergeMessage(t *testing.T) {
 			"value":    {Go: "Value", Type: JSONTypeAny},
 			"struct":   {Go: "Struct", Type: JSONTypeObject},
 			"messages": {Go: "Messages", Type: JSONTypeMap, Items: JSONTypeObject, Ref: "test/v1.Inner"},
+			"structs":  {Go: "Structs", Type: JSONTypeArray, Items: JSONTypeObject},
 		}},
 		"test/v1.Inner": {Fields: map[string]*Field{
 			"a": {Go: "A", Type: JSONTypeString},
@@ -286,6 +297,12 @@ func TestMergeMessage(t *testing.T) {
 			dst:  `{"messages": {"k": {"a": "old", "b": "old"}, "other": {"a": "kept"}}}`,
 			src:  `{"messages": {"k": {"a": "new"}}}`,
 			want: `{"messages": {"k": {"a": "new"}, "other": {"a": "kept"}}}`,
+		},
+		{
+			name: "null Struct list element replaces",
+			dst:  `{"structs": [{"a": 1}]}`,
+			src:  `{"structs": [null]}`,
+			want: `{"structs": [null]}`,
 		},
 		{
 			name: "null clears",
@@ -346,4 +363,22 @@ func TestUnmarshalJSONFlagUnknownSchema(t *testing.T) {
 	require.NoError(t, flag.Set(`{}`))
 	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), "clusterpolicies/v2.Missing")
 	assert.EqualError(t, diags.Error(), `climod mapping has no schema "clusterpolicies/v2.Missing"`)
+}
+
+func TestUnmarshalJSONFlagStdinReadError(t *testing.T) {
+	var flag flags.JsonFlag
+	flag.SetStdin(iotest.ErrReader(errors.New("boom")))
+	require.NoError(t, flag.Set("@-"))
+	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), createPolicy.schema)
+	assert.EqualError(t, diags.Error(), "read stdin: boom")
+}
+
+// Malformed input fails with the same positioned error as JsonFlag.Validate.
+func TestUnmarshalJSONFlagMalformed(t *testing.T) {
+	var flag flags.JsonFlag
+	require.NoError(t, flag.Set(`{"name": `))
+	want := flag.Validate()
+	require.Error(t, want)
+	diags := UnmarshalJSONFlag(&flag, &clusterpoliciesv2.CreatePolicyRequest{}, loadClimod(t), createPolicy.schema)
+	assert.EqualError(t, diags.Error(), want.Error())
 }

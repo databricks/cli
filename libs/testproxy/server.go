@@ -144,7 +144,7 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 
 	// API errors from the SDK are of type [apierr.APIError]. Forward the raw
 	// response bytes verbatim — including any error details — so callers see
-	// exactly what the workspace returned. Re-marshalling from the parsed
+	// exactly what the workspace returned. Re-marshaling from the parsed
 	// APIError would drop fields the SDK doesn't surface (e.g. metadata in
 	// details[]) and silently break callers that inspect them.
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
