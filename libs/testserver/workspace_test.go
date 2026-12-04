@@ -838,3 +838,131 @@ func TestFilesUploadOutsideVolumeCreatesNothing(t *testing.T) {
 	assert.False(t, w.DirectoryExists("/Volumes/main/default/other"))
 	assert.False(t, w.DirectoryExists("/Volumes/main/default/other/dir"))
 }
+
+// The real API keeps the format a notebook was imported in, whatever its bytes look like:
+// an ipynb document imported with format=SOURCE is a source notebook that holds that JSON
+// text (recorded on AWS).
+func TestWorkspaceImportKeepsNotebookFormat(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/d")
+
+	const ipynb = `{"cells":[{"cell_type":"code","execution_count":null,"metadata":{},"outputs":[],"source":["print(1)"]}],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`
+	status, _ := workspaceImport(t, server.URL, map[string]any{"path": "/d/src", "content": ipynb, "format": "SOURCE", "language": "PYTHON"})
+	require.Equal(t, 200, status)
+	status, _ = workspaceImport(t, server.URL, map[string]any{"path": "/d/jup", "content": ipynb, "format": "JUPYTER"})
+	require.Equal(t, 200, status)
+
+	exportInfo := func(path string) map[string]any {
+		code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path="+path+"&return_export_info=true", "")
+		require.Equal(t, 200, code)
+		var info map[string]any
+		require.NoError(t, json.Unmarshal([]byte(body), &info))
+		return info
+	}
+	assert.Equal(t, "SOURCE", exportInfo("/d/src")["repos_export_format"])
+	assert.Equal(t, "JUPYTER", exportInfo("/d/jup")["repos_export_format"])
+
+	_, body := workspaceExport(t, server.URL, "/d/src", "SOURCE")
+	assert.Equal(t, "# Databricks notebook source\n"+ipynb, body)
+	_, body = workspaceExport(t, server.URL, "/d/src", "JUPYTER")
+	var nb struct {
+		Cells []struct {
+			Source []string `json:"source"`
+		} `json:"cells"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &nb))
+	require.Len(t, nb.Cells, 1)
+	assert.Equal(t, []string{ipynb}, nb.Cells[0].Source)
+
+	_, body = workspaceExport(t, server.URL, "/d/jup", "SOURCE")
+	assert.Equal(t, "# Databricks notebook source\nprint(1)", body)
+}
+
+// A Jupyter notebook whose cell the fake can't convert fails the SOURCE export instead of
+// returning the stored JSON as if it were source.
+func TestWorkspaceExportUnconvertibleCellFails(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/d")
+
+	const ipynb = `{"cells":[{"cell_type":"code","metadata":{},"outputs":[],"source":5}],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`
+	status, _ := workspaceImport(t, server.URL, map[string]any{"path": "/d/bad", "content": ipynb, "format": "JUPYTER"})
+	require.Equal(t, 200, status)
+
+	status, body := workspaceExport(t, server.URL, "/d/bad", "SOURCE")
+	assert.Equal(t, 500, status)
+	assert.Contains(t, body, "can't convert the cells")
+}
+
+// The real API resolves a dashboard's /Users/... path (what Lakeview returns) to its
+// /Workspace/Users/... object, so a delete by either spelling removes it (recorded on AWS).
+func TestWorkspaceDeleteDashboardByUsersPath(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/Workspace/Users/me")
+
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards",
+		`{"display_name":"dash","parent_path":"/Workspace/Users/me","serialized_dashboard":"{}"}`)
+	require.Equal(t, 200, code, body)
+	const alias = "/Users/me/dash.lvdash.json"
+	require.Equal(t, 200, getStatus(t, server.URL, alias))
+
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, alias, false))
+	assert.Equal(t, 404, getStatus(t, server.URL, alias))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Workspace"+alias))
+	assert.Equal(t, 404, workspaceDelete(t, server.URL, alias, false))
+}
+
+// A Git folder root holds the clone: the real API refuses a non-recursive delete of one
+// and removes the repo on a recursive one (recorded on AWS).
+func TestWorkspaceDeleteRepoRoot(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	createRepo(t, server.URL, "/Repos/me/myrepo")
+	createRepo(t, server.URL, "/Repos/me/myrepo2")
+	assert.Equal(t, 400, workspaceDelete(t, server.URL, "/Repos/me/myrepo", false))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/Repos/me/myrepo"))
+
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Repos/me/myrepo", true))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo"))
+	assert.Equal(t, 404, workspaceDelete(t, server.URL, "/Repos/me/myrepo", true))
+	// A directory made at the old path is no longer inside a Git folder; the sibling still is.
+	mkdirs(t, server.URL, "/Repos/me/myrepo/x")
+	assert.NotContains(t, getStatusBody(t, server.URL, "/Repos/me/myrepo/x", true), "git_info")
+	assert.Contains(t, getStatusBody(t, server.URL, "/Repos/me/myrepo2", true), "git_info")
+}
+
+// Deleting a volume through UC takes its directories with it: the Files API answers every
+// write below it, at the root or in a directory created before, with the volume's 404
+// (recorded on AWS).
+func TestFilesUploadUnderDeletedVolumeFails(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	volume := createVolume(t, server.URL, "vol")
+
+	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "content")
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodDelete, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", "")
+	require.Equal(t, 200, code)
+
+	for _, request := range []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodPut, path: "/api/2.0/fs/files" + volume + "/root.txt"},
+		{method: http.MethodPut, path: "/api/2.0/fs/files" + volume + "/a/b/other.txt"},
+		{method: http.MethodPut, path: "/api/2.0/fs/directories" + volume + "/a/c"},
+	} {
+		code, body := doRequest(t, request.method, server.URL+request.path, "content")
+		assert.Equal(t, 404, code, request.path)
+		assert.JSONEq(t, `{"error_code":"NOT_FOUND","message":"Volume 'main.default.vol' does not exist."}`, body, request.path)
+	}
+	for _, p := range []string{"/api/2.0/fs/directories" + volume, "/api/2.0/fs/directories" + volume + "/a/b"} {
+		code, _ = doRequest(t, http.MethodHead, server.URL+p, "")
+		assert.Equal(t, 404, code, p)
+	}
+	code, _ = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "")
+	assert.Equal(t, 404, code)
+}

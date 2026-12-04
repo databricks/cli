@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -257,4 +259,28 @@ func TestJobsSubmit_RejectsInvalidGitProvider(t *testing.T) {
 	response := workspace.JobsSubmit(Request{Body: body})
 	assert.Equal(t, 400, response.StatusCode)
 	assert.Equal(t, missingJobGitProviderMessage, response.Body.(map[string]string)["message"])
+}
+
+// The Jobs API has no logs for a notebook task (see RunOutput.logs in .codegen/cli.json): a
+// notebook that ends without dbutils.notebook.exit has an empty notebook_output, not its prints.
+func TestJobsRunNow_NotebookWithoutExitHasEmptyOutput(t *testing.T) {
+	if _, err := exec.LookPath("uv"); err != nil {
+		t.Skip("running a notebook task needs uv")
+	}
+	w := NewFakeWorkspace("http://test", "dbapi123")
+	w.files["/nb"] = FileEntry{
+		Info: workspace.ObjectInfo{ObjectType: workspace.ObjectTypeNotebook, Path: "/nb", Language: workspace.LanguagePython},
+		Data: []byte("# Databricks notebook source\nprint('printed without exit')\n"),
+	}
+	jobID := createJob(t, w, jobs.Task{
+		TaskKey:      "main",
+		NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb"},
+	})
+	runID := runNow(t, w, jobs.RunNow{JobId: jobID}).Body.(jobs.RunNowResponse).RunId
+
+	run := getRun(t, w, runID)
+	require.Len(t, run.Tasks, 1)
+	output, ok := w.JobRunOutputs[run.Tasks[0].RunId]
+	require.True(t, ok)
+	assert.Equal(t, jobs.RunOutput{NotebookOutput: &jobs.NotebookOutput{}}, output)
 }
