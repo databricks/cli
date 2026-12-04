@@ -99,7 +99,8 @@ var retriedStatuses = []int{
 // still fails the read.
 const maxBufferedBody = 4 << 20
 
-// maxErrorBody caps the body of a failed attempt that RetryReads reads to describe the error.
+// maxErrorBody caps the body of a failed attempt that RetryReads reads to tell whether the SDK
+// retries the error itself.
 const maxErrorBody = 1 << 20
 
 // sdkTransientErrors mirrors the TransientErrors the SDK sets in config/api_client.go: it retries
@@ -150,7 +151,9 @@ func checkRead(r *http.Request, resp *http.Response, readAheadUntil time.Time) e
 		original := resp.Body
 		body, err := io.ReadAll(io.LimitReader(original, maxErrorBody))
 		resp.Body = rest(body, err, original)
-		if sdkRetries(r, resp, body) {
+		// A cut-off error body can't be handed to the SDK, which would fail on reading it, so only
+		// a complete one is left to the SDK's own retries.
+		if err == nil && sdkRetries(r, resp, body) {
 			return nil
 		}
 		return fmt.Errorf("%d %s from %s %s", resp.StatusCode, http.StatusText(resp.StatusCode), r.Method, r.URL.Path)
@@ -163,7 +166,7 @@ func checkRead(r *http.Request, resp *http.Response, readAheadUntil time.Time) e
 	resp.Body = rest(body, err, original)
 	// A read cut short by the caller's own cancellation is not worth repeating.
 	if err != nil && r.Context().Err() == nil {
-		return fmt.Errorf("reading the response body of %s %s: %w", r.Method, r.URL.Path, err)
+		return fmt.Errorf("a cut-off response body from %s %s: %w", r.Method, r.URL.Path, err)
 	}
 	if complete {
 		original.Close()
