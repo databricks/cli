@@ -1,0 +1,26 @@
+# Isolate HOME: this test reconciles the whole install state, so it must not
+# share ~/.databricks with the sibling aitools acceptance tests.
+sethome home
+# Detect Cursor only, a skills-only agent, so the update does not shell out
+# to a plugin-capable agent's CLI.
+mkdir -p "$HOME/.cursor"
+
+title "install alpha"
+trace $CLI aitools install --skills-only --scope global
+
+title "the user puts their own gamma in Cursor's skills directory"
+mkdir -p "$HOME/.cursor/skills/gamma"
+echo "the user's gamma" > "$HOME/.cursor/skills/gamma/SKILL.md"
+
+title "a release that bumps alpha and adds gamma: the check reports gamma as skipped"
+trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global --check
+
+title "the update keeps the user's gamma and updates alpha"
+trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global
+trace cat "$HOME/.cursor/skills/gamma/SKILL.md"
+trace jq -S .skills "$HOME/.databricks/aitools/skills/.state.json"
+
+title "--force replaces it, moving the user's gamma aside"
+trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global --force --skills gamma
+trace cat "$HOME/.cursor/skills/gamma/SKILL.md"
+trace jq -S .skills "$HOME/.databricks/aitools/skills/.state.json"

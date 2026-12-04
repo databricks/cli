@@ -1,0 +1,1 @@
+* `databricks aitools update`, including automatic updates, no longer moves aside an agent's skill directory that the CLI did not install when a release adds or updates a skill of that name: it keeps the directory, skips the skill, and `--force` replaces it. Moving such a directory aside now prints where it went.
