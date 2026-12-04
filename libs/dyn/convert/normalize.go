@@ -37,8 +37,8 @@ func Normalize(dst any, src dyn.Value, opts ...NormalizeOption) (dyn.Value, diag
 	return NormalizeAt(dst, src, dyn.EmptyPath, opts...)
 }
 
-// NormalizeAt is [Normalize] for src at path in a larger value, so its diagnostics'
-// paths start with path.
+// NormalizeAt is [Normalize] for src at path in a larger value, so the paths of its
+// warnings start with path.
 func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
 	var n normalizeOptions
 	for _, opt := range opts {
