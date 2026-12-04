@@ -930,5 +930,6 @@ func TestCyclicEmbedTerminates(t *testing.T) {
 
 	_, err = structaccess.GetByString(target, "nope")
 	require.Error(t, err)
+	require.Error(t, structaccess.SetByString(target, "nope", "x"))
 	require.Error(t, structaccess.ValidateByString(reflect.TypeFor[cyclicEmbed](), "nope"))
 }

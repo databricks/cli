@@ -286,6 +286,9 @@ func findStructFieldByKey(v reflect.Value, key string) (reflect.Value, reflect.S
 	// key is not found at all.
 	seen := map[reflect.Type]bool{v.Type(): true}
 	level := embeddedStructs(v)
+	for _, fv := range level {
+		seen[fv.Type()] = true
+	}
 	for len(level) > 0 {
 		var next []reflect.Value
 		for _, fv := range level {

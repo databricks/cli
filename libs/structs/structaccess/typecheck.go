@@ -158,6 +158,9 @@ func FindStructFieldByKeyType(t reflect.Type, key string) (reflect.StructField, 
 	// not walked forever. Here there is no nil pointer to end the walk, so the guard is load-bearing.
 	seen := map[reflect.Type]bool{t: true}
 	level := embeddedStructTypes(t)
+	for _, ft := range level {
+		seen[ft] = true
+	}
 	for len(level) > 0 {
 		var next []reflect.Type
 		for _, ft := range level {
