@@ -116,7 +116,7 @@ func (x View) ref() string {
 	return x.refs[x.path.String()]
 }
 
-// child returns a view of the child value v at key k (or index i).
+// childKey returns a view of the child value v at key k.
 func (x View) childKey(v reflect.Value, k string, opts option) View {
 	c := View{v: v, loc: x.loc.Key(k), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
 	if len(x.refs) > 0 {
@@ -125,6 +125,7 @@ func (x View) childKey(v reflect.Value, k string, opts option) View {
 	return c
 }
 
+// childIndex returns a view of the child value v at index i.
 func (x View) childIndex(v reflect.Value, i int, opts option) View {
 	c := View{v: v, loc: x.loc.Index(i), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
 	if len(x.refs) > 0 {
@@ -521,7 +522,11 @@ func (x View) Index(i int) View {
 
 // Lookup returns the value at path, or an invalid value if there is none.
 func (x View) Lookup(path *structpath.PathNode) View {
-	return x.lookupComponents(components(path))
+	p, ok := components(path)
+	if !ok {
+		return View{}
+	}
+	return x.lookupComponents(p)
 }
 
 func (x View) lookupComponents(path []pathComponent) View {
