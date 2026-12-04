@@ -21,7 +21,7 @@ Old = 'Exit code: 137'
 New = 'Exit code: [KILLED]'
 
 # On Linux, a KillCaller kill may surface as exit code 1 rather than 137.
-# Only normalise exit code 1 when it directly follows [PROCESS_KILLED] to
+# Only normalize exit code 1 when it directly follows [PROCESS_KILLED] to
 # avoid masking genuine error exits (lineage-mismatch, future-serial-wal).
 [[Repls]]
 Old = '(\[PROCESS_KILLED\]\n\nExit code: )1'

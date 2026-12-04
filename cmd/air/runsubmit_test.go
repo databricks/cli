@@ -33,9 +33,9 @@ func stubValidateConfig(server *testserver.Server) {
 
 func TestEffectiveIdempotencyToken(t *testing.T) {
 	cfg := &runConfig{IdempotencyToken: new("from-config")}
-	assert.Equal(t, "from-flag", effectiveIdempotencyToken("from-flag", cfg))
-	assert.Equal(t, "from-config", effectiveIdempotencyToken("", cfg))
-	assert.NotEmpty(t, effectiveIdempotencyToken("", &runConfig{}))
+	assert.Equal(t, "from-flag", effectiveIdempotencyToken("from-flag", cfg.IdempotencyToken))
+	assert.Equal(t, "from-config", effectiveIdempotencyToken("", cfg.IdempotencyToken))
+	assert.NotEmpty(t, effectiveIdempotencyToken("", nil))
 }
 
 func TestDlRuntimeImage(t *testing.T) {
@@ -540,7 +540,7 @@ func TestSubmitWorkloadValidationFailureCancelsStaging(t *testing.T) {
 	defer cancel()
 	_, _, err = submitWorkload(ctx, w, cfg, cfgPath, "idem-key", false)
 	require.ErrorContains(t, err, "task.experiment: is invalid")
-	require.NoError(t, ctx.Err(), "staging was not cancelled by the validation failure")
+	require.NoError(t, ctx.Err(), "staging was not canceled by the validation failure")
 	assert.Zero(t, submissions.Load())
 }
 

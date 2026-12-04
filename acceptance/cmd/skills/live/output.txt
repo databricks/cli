@@ -27,6 +27,9 @@ description: A skill for tests.
 
 # Demo skill
 
+>>> grep -c manifest.json server.log
+2
+
 === With the server down and a cached catalog older than the freshness window, the cached copy is served with a provenance line
 
 >>> [CLI] skills list

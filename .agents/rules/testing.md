@@ -3,7 +3,6 @@ description: Rules for the testing strategy of this repo
 paths:
   - "**/*_test.go"
   - "acceptance/**"
-  - "integration/**"
 ---
 
 # Rules for the testing strategy of this repo
@@ -12,7 +11,7 @@ paths:
 
 **RULE: For user-visible CLI output and changes to the bundle mutator pipeline, reach for acceptance tests first.** They exercise the full pipeline and capture the exact output the user sees. When the coverage overlaps with an existing test, extend the existing acceptance directory instead of creating a new one. Unit tests are the right tool for pure functions and helpers you can test without mocking the whole world; don't add a unit test that only duplicates what an acceptance test already covers.
 
-**RULE: Do not add new tests under `integration/`. That tree is deprecated.** When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.
+**RULE: When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.**
 
 In unit tests, use `require` for preconditions that make the rest of the test meaningless and `assert` for the rest.
 
@@ -26,6 +25,14 @@ In unit tests, use `require` for preconditions that make the rest of the test me
 	want:     200,
 },
 ```
+
+### Tests that use cmdio
+
+Build the cmdio context with `cmdio.NewTestIO`, `cmdio.NewTestIOWith` or `cmdio.SetupTest`, and declare the streams through `cmdio.TestOptions`.
+
+**RULE: Do not build `cmdio.NewIO` with `FakeTTY` or `FakeTTYReader` in tests outside `libs/cmdio`.** NewIO reads the process environment (NO_COLOR, TERM), so results differ between a laptop and a CI runner.
+
+Assert on plain text. When color is the point, compare against the helper's own output on the same context, for example `cmdio.Bold(ctx, "x")`, after requiring that it differs from `"x"`. Do not guard with `cmdio.SupportsColor(ctx, w)`: it asks whether `w` is a terminal, which a test buffer never is.
 
 ## Acceptance tests
 

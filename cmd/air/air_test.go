@@ -23,7 +23,7 @@ func TestNewRegistersAllSubcommands(t *testing.T) {
 		registered[c.Name()] = true
 	}
 
-	want := []string{"run", "get", "list", "pools", "logs", "cancel", "convert-to-dabs", "images"}
+	want := []string{"run", "get", "list", "pools", "logs", "cancel", "models", "convert-to-dabs", "images"}
 	for _, name := range want {
 		assert.True(t, registered[name], "subcommand %q is not registered", name)
 	}
@@ -126,6 +126,7 @@ func TestRunErrorOmitsDebugTipWhenDebugEnabled(t *testing.T) {
 func TestRunHelpPointsToAgentSkill(t *testing.T) {
 	// This test does not isolate the host environment, so an exported switch would hide the skill line.
 	ctx := env.Set(t.Context(), "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
+	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
 	run := findSubcommand(t, root.NewCommand(ctx, Spec), "run")
 	var out bytes.Buffer
 	run.SetOut(&out)
@@ -145,6 +146,7 @@ func TestHelpSkillsFooterForNestedGroup(t *testing.T) {
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	// This test does not isolate the host environment, so an exported switch would turn the footer off.
 	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
+	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	// Under a databricks root, the group key is "air pools", as in the CLI.
@@ -176,6 +178,7 @@ func TestRunFieldHelpHasSkillsFooter(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
+	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
 	databricks := &cobra.Command{Use: "databricks"}

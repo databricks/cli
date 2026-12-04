@@ -32,7 +32,7 @@ func NewTestIO(in io.Reader, out, err io.Writer) *cmdIO {
 	return NewTestIOWith(in, out, err, TestOptions{PromptSupported: true})
 }
 
-// NewTestIOWith is NewTestIO with the streams' terminal and colour status
+// NewTestIOWith is NewTestIO with the streams' terminal and color status
 // chosen by opts instead of forced on. It is environment-independent for the
 // same reason as NewTestIO.
 func NewTestIOWith(in io.Reader, out, err io.Writer, opts TestOptions) *cmdIO {
@@ -50,6 +50,14 @@ func NewTestIOWith(in io.Reader, out, err io.Writer, opts TestOptions) *cmdIO {
 		teaWindowSize: &tea.WindowSizeMsg{Width: TestTerminalWidth, Height: TestTerminalHeight},
 	}
 }
+
+// testColorEnviron and testNoColorEnviron pin the environment color is
+// decided from in test streams that are terminals, so results don't depend on
+// the machine's CI, NO_COLOR or TERM.
+var (
+	testColorEnviron   = termenvEnv{"TERM": "xterm-256color"}
+	testNoColorEnviron = termenvEnv{"TERM": "xterm-256color", "NO_COLOR": "1"}
+)
 
 type Test struct {
 	Done context.CancelFunc
@@ -73,12 +81,15 @@ type TestOptions struct {
 
 // capabilities returns the terminal capabilities opts describes.
 func (o TestOptions) capabilities() Capabilities {
+	environ := testColorEnviron
+	if o.NoColor {
+		environ = testNoColorEnviron
+	}
 	return Capabilities{
 		stdinIsTTY:  o.PromptSupported || o.StdinTTY,
 		stdoutIsTTY: o.PromptSupported || o.StdoutTTY,
 		stderrIsTTY: o.PromptSupported || o.StderrTTY,
-		noColor:     o.NoColor,
-	}
+	}.withTerminalColor(environ)
 }
 
 // SetupTest creates a cmdio context with pipes for stdin/stdout/stderr.

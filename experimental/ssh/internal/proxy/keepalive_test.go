@@ -274,7 +274,7 @@ func TestKeepalivePingFailureDoesNotHangTheSession(t *testing.T) {
 	}
 }
 
-// TestKeepalivePingDuringHandoverDoesNotDisruptIt asserts the two periodic behaviours of the tunnel
+// TestKeepalivePingDuringHandoverDoesNotDisruptIt asserts the two periodic behaviors of the tunnel
 // stay independent: a ping sent while a handover is in flight neither waits for the handover nor
 // breaks it. The keepalive writes from a third goroutine, so nothing else guarantees this.
 func TestKeepalivePingDuringHandoverDoesNotDisruptIt(t *testing.T) {

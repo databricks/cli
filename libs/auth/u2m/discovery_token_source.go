@@ -51,7 +51,7 @@ func DeriveTokenEndpoint(issuer string) string {
 
 // discoveryTargetAccount is the value of the `target` query parameter that
 // tells login.databricks.com to land the user on the account selector instead
-// of the workspace selector. Used when the caller has signalled (e.g. via
+// of the workspace selector. Used when the caller has signaled (e.g. via
 // WithDiscoveryAccountTarget) that they only want account-level access.
 const discoveryTargetAccount = "ACCOUNT"
 

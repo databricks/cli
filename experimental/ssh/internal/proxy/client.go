@@ -197,7 +197,7 @@ func RunClientProxy(ctx context.Context, src io.ReadCloser, dst io.Writer, reque
 }
 
 // proxyExitGrace bounds how long the exit path waits for the session's outcome once the context is
-// cancelled. The outcome is already in flight by then, so this only matters if a proxy loop is
+// canceled. The outcome is already in flight by then, so this only matters if a proxy loop is
 // wedged, and then reporting nothing beats hanging.
 const proxyExitGrace = 5 * time.Second
 

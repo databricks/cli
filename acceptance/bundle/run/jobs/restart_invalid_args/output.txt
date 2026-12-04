@@ -11,16 +11,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Error: task "non_existent_task" not found in job "my_job"
 
 >>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/runs/cancel",
-  "body": {
-    "run_id": [ACTIVE_RUN_1]
-  }
-}
 
 >>> [CLI] jobs get-run [ACTIVE_RUN_1]
-TERMINATED CANCELED
+RUNNING null
 
 === --restart with job parameters for a job that has none
 
@@ -28,23 +21,9 @@ TERMINATED CANCELED
 Error: the job to run does not define job parameters; specifying job parameters is not allowed
 
 >>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/runs/cancel",
-  "body": {
-    "run_id": [ACTIVE_RUN_1]
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/runs/cancel",
-  "body": {
-    "run_id": [ACTIVE_RUN_2]
-  }
-}
 
 >>> [CLI] jobs get-run [ACTIVE_RUN_2]
-TERMINATED CANCELED
+RUNNING null
 
 === --restart with --pipeline-params other than full_refresh
 
@@ -52,30 +31,9 @@ TERMINATED CANCELED
 Error: job run argument --pipeline-params only supports `full_refresh=<bool>`
 
 >>> print_requests.py --sort //jobs/runs/cancel //jobs/run-now
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/runs/cancel",
-  "body": {
-    "run_id": [ACTIVE_RUN_1]
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/runs/cancel",
-  "body": {
-    "run_id": [ACTIVE_RUN_2]
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/runs/cancel",
-  "body": {
-    "run_id": [ACTIVE_RUN_3]
-  }
-}
 
 >>> [CLI] jobs get-run [ACTIVE_RUN_3]
-TERMINATED CANCELED
+RUNNING null
 
 === --restart with valid arguments cancels the active run and starts a new one
 

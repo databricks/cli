@@ -391,10 +391,10 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
 	defer func() {
 		outcome.err = retErr
-		// A cancelled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
+		// A canceled context is the only trace a Ctrl-C leaves: exec.CommandContext kills the
 		// child and reports *exec.ExitError, which does not wrap context.Canceled, so a step
-		// that shells out cannot recognise the interruption itself. This defer is registered
-		// after `defer cancel()` and so runs before it (LIFO), which means ctx is cancelled
+		// that shells out cannot recognize the interruption itself. This defer is registered
+		// after `defer cancel()` and so runs before it (LIFO), which means ctx is canceled
 		// here only by the signal handler or the caller, never by Run's own cleanup.
 		outcome.ctxErr = ctx.Err()
 		logSshTunnelEvent(ctx, opts, outcome)
@@ -1146,8 +1146,8 @@ func serverSupportsResume(ctx context.Context, client *databricks.WorkspaceClien
 		log.Debugf(ctx, "Failed to build the server capabilities request: %v", err)
 		return false
 	}
-	// Bounded on its own: this probe runs before the tunnel is dialled, and resume is an
-	// optimisation, so a driver proxy that accepts the request and never answers must cost a
+	// Bounded on its own: this probe runs before the tunnel is dialed, and resume is an
+	// optimization, so a driver proxy that accepts the request and never answers must cost a
 	// bounded wait rather than the whole connect path.
 	httpClient := &http.Client{Transport: client.Config.HTTPTransport, Timeout: capabilitiesProbeTimeout}
 	resp, err := httpClient.Do(req)
@@ -1607,7 +1607,7 @@ func (o connectOutcome) category() protos.SshTunnelErrorCategory {
 // checked first on purpose: a drop that lands during a handover surfaces from either the
 // receiving loop or the handover goroutine, whichever the errgroup records first, and it
 // should be counted as a drop in both cases. HANDOVER_FAILED is then only the handover's own
-// failures. An unrecognised error is left unattributed - normalizeProxyError already maps a
+// failures. An unrecognized error is left unattributed - normalizeProxyError already maps a
 // clean finish and a user interrupt to nil.
 func proxySessionEndCategory(err error) protos.SshTunnelErrorCategory {
 	switch {

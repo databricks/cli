@@ -3,6 +3,29 @@ git remote add origin https://github.com/databricks/cli
 
 trace $CLI bundle deploy
 
-trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event | {git, from_workspace_folder, in_git_repo}'
+trace cat "$OUT_REQUESTS" | jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event | {git, from_workspace_folder, in_git_repo, git_repo_size}'
 
 rm "$OUT_REQUESTS"
+
+# Prints git_repo_size of the last deploy.
+git_repo_size() {
+    jq 'select(has("path") and .path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.git_repo_size' "$OUT_REQUESTS"
+    rm "$OUT_REQUESTS"
+}
+
+title "1,202 tracked files and 12 MB of loose objects"
+mkdir data
+for i in $(seq 1200); do echo "$i" > "data/f$i"; done
+# Random bytes do not compress, so the object store grows by 12 MB.
+head -c 12000000 /dev/urandom > data/blob.bin
+git add data
+git commit -qm 'Add data'
+
+$CLI bundle deploy > LOG.deploy-loose 2>&1
+trace git_repo_size
+
+title "The same repository after git gc packs the objects"
+git gc -q > LOG.gc 2>&1
+
+$CLI bundle deploy > LOG.deploy-packed 2>&1
+trace git_repo_size

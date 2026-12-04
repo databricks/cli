@@ -1043,7 +1043,7 @@ func TestRenderComputeHelpDocs(t *testing.T) {
 			field, err := resolveConfigField(tt.path)
 			require.NoError(t, err)
 			var out strings.Builder
-			renderConfigField(&out, field, tt.options, false)
+			renderConfigField(&out, runCommandPath, field, tt.options, false)
 			if tt.wantDocs {
 				assert.Contains(t, out.String(), "\n  Docs:\n")
 				assert.Contains(t, out.String(), "#accelerator-types")
@@ -1203,14 +1203,14 @@ func TestConfigSchemaSharedByHelpAndOverride(t *testing.T) {
 
 	for _, p := range []string{"code_source.type", "code_source.snapshot.root_path"} {
 		t.Run(p+" compatibility override", func(t *testing.T) {
-			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}))
+			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}, configSchema()))
 			_, err := resolveConfigField(p)
 			require.Error(t, err)
 		})
 	}
 	for _, p := range paths {
 		t.Run(p, func(t *testing.T) {
-			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}))
+			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}, configSchema()))
 			// The help path accepts the same field (free-form sub-paths resolve to
 			// the map itself, which is the schema's most specific node).
 			_, err := resolveConfigField(p)
@@ -1221,7 +1221,7 @@ func TestConfigSchemaSharedByHelpAndOverride(t *testing.T) {
 	}
 
 	// A field unknown to one is unknown to the other.
-	require.Error(t, validateOverridePaths([]overrideEntry{{path: "compute.bogus", raw: "x"}}))
+	require.Error(t, validateOverridePaths([]overrideEntry{{path: "compute.bogus", raw: "x"}}, configSchema()))
 	_, err := resolveConfigField("compute.bogus")
 	require.Error(t, err)
 }

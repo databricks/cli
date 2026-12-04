@@ -73,7 +73,7 @@ type blockResolver struct {
 
 // newBlockResolver builds the location -> block mapping for the bundle's resources,
 // returning nil when the source cannot be re-read so callers keep their existing
-// single-block behaviour.
+// single-block behavior.
 //
 // The contributing files are parsed directly rather than reloaded through the mutator
 // pipeline, which would run the bundle's preinit script a second time.
@@ -395,7 +395,7 @@ type routeDestination struct {
 
 // scopeKey identifies the destination for index bookkeeping, so operations on one
 // block cannot shift positions recorded for another. An unrouted destination shares
-// one scope, which is the behaviour before blocks were known.
+// one scope, which is the behavior before blocks were known.
 func (d routeDestination) scopeKey() string {
 	if d.block == nil {
 		return ""
