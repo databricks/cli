@@ -68,7 +68,7 @@ Use bundle variables to pass secret values at deployment time.`, key),
 // checkVariableDefault emits an error if valueStr is a pure ${var.<name>} reference
 // and the referenced variable has a default value set.
 func (v *validateSecretValueIsVariable) checkVariableDefault(b *bundle.Bundle, secretKey, valueStr string, p *structpath.PathNode, valueLocs []diag.Location) diag.Diagnostics {
-	refPath, ok := structvar.PureReferenceToPath(valueStr)
+	refPath, ok := structpath.PureReferenceToPath(valueStr)
 	if !ok || refPath.Len() < 2 || refPath.KeyAt(0) != "var" {
 		return nil
 	}
