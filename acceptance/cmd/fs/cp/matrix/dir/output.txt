@@ -1,3 +1,5 @@
+Copied 3 files.
+Copied 3 files.
 
 === Copying a directory needs --recursive, even an empty one
 
@@ -7,6 +9,7 @@ Error: source path [SRC]/empty is a directory. Please specify the --recursive fl
 === Copy a directory into an existing one
 
 >>> [CLI] fs cp -r [SRC] [DST]/copy
+Copied 3 files.
 [SRC]/a/b/c/hello.txt -> [DST]/copy/a/b/c/hello.txt
 [SRC]/pyNb.py -> [DST]/copy/pyNb.py
 [SRC]/query.sql -> [DST]/copy/query.sql
@@ -24,6 +27,7 @@ hello, world
 === An existing file is skipped without --overwrite
 
 >>> [CLI] fs cp -r [SRC] [DST]/skip
+Copied 2 files, skipped 1 that already existed.
 [SRC]/a/b/c/hello.txt -> [DST]/skip/a/b/c/hello.txt (skipped; already exists)
 [SRC]/pyNb.py -> [DST]/skip/pyNb.py
 [SRC]/query.sql -> [DST]/skip/query.sql
@@ -41,6 +45,7 @@ existing content
 === --overwrite replaces an existing file
 
 >>> [CLI] fs cp --recursive --overwrite [SRC] [DST]/overwrite
+Copied 3 files.
 [SRC]/a/b/c/hello.txt -> [DST]/overwrite/a/b/c/hello.txt
 [SRC]/pyNb.py -> [DST]/overwrite/pyNb.py
 [SRC]/query.sql -> [DST]/overwrite/query.sql
