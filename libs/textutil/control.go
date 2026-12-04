@@ -7,19 +7,20 @@ import (
 	"unicode/utf8"
 )
 
-// EscapeControl returns s with terminal control characters replaced by the
-// escape JSON output shows for them, such as `\u001b` or `\r`. Use it on text
-// the CLI did not write itself (API responses and error messages, names of
-// remote objects) before printing it as text, so that whoever chose the text
-// cannot move the cursor, clear the screen, retitle the window, write the
-// clipboard or overwrite a line of output on the terminal of whoever reads it.
+// EscapeControl returns s with terminal control characters replaced by
+// JSON-style escapes such as `\u001b` or `\r`. Use it on text the CLI did not
+// write itself (API responses and error messages, names of remote objects)
+// before printing it as text, so that whoever chose the text cannot move the
+// cursor, clear the screen, retitle the window, write the clipboard or
+// overwrite a line of output on the terminal of whoever reads it.
 //
 // C0 and C1 control characters and DEL are escaped, and a byte that is not
-// valid UTF-8 becomes `�`. Newline and tab are kept, and CRLF becomes a
-// newline, so the result has no control character other than those two. The
-// escape is visible rather than dropped so that an error naming an object shows
-// the name it has. JSON output must not go through this: the JSON encoder has
-// its own escaping.
+// valid UTF-8 becomes `�`. That is more than the JSON encoder escapes: it
+// leaves DEL and C1 as they are, which this writes as `\u007f` and `\u0085`.
+// Newline and tab are kept, and CRLF becomes a newline, so the result has no
+// control character other than those two. The escape is visible rather than
+// dropped so that an error naming an object shows the name it has. JSON output
+// must not go through this: the JSON encoder has its own escaping.
 func EscapeControl(s string) string {
 	return escapeControl(s, false)
 }
