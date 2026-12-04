@@ -13,6 +13,8 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -504,6 +506,44 @@ func TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields(
 	plan.Plan["resources.secrets.c"] = &deployplan.PlanEntry{Action: deployplan.Skip}
 	plan.Plan["resources.secrets.u"] = &deployplan.PlanEntry{Action: deployplan.Skip}
 
+	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
+}
+
+// TestCheckSensitivePlanValuesRefusesUploadedLibraryPath checks that a secret that takes the path of a library of an
+// unchanged job is refused: the build replaces the local path with the uploaded one, and deploy --plan does not run
+// the build. A reference to a field the build does not change is still resolved.
+func TestCheckSensitivePlanValuesRefusesUploadedLibraryPath(t *testing.T) {
+	job := &resources.Job{JobSettings: jobs.JobSettings{
+		Name: "j",
+		Tasks: []jobs.Task{{
+			TaskKey:   "main",
+			Libraries: []compute.Library{{Whl: "./dist/my_test_code-0.0.1-py3-none-any.whl"}},
+		}},
+	}}
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Jobs: map[string]*resources.Job{"j": job},
+		Secrets: map[string]*resources.Secret{
+			"s": {Secret: catalog.Secret{Name: "s", Value: "${resources.jobs.j.tasks[0].libraries[0].whl}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
+		Action:    deployplan.Create,
+		NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: "${resources.jobs.j.tasks[0].libraries[0].whl}"}},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.tasks[0].libraries[0].whl, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
+
+	root = syncedRoot(t, &config.Root{Resources: config.Resources{
+		Jobs: map[string]*resources.Job{"j": job},
+		Secrets: map[string]*resources.Secret{
+			"s": {Secret: catalog.Secret{Name: "s", Value: "${resources.jobs.j.name}"}},
+		},
+	}})
 	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
 }
 
