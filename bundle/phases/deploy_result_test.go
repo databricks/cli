@@ -39,6 +39,16 @@ func TestErrorClass(t *testing.T) {
 			want: errorClassService,
 		},
 		{
+			name: "rate limited by error code",
+			err:  &apierr.APIError{StatusCode: 429, ErrorCode: "TOO_MANY_REQUESTS"},
+			want: errorClassService,
+		},
+		{
+			name: "user error over a conflict's server error",
+			err:  fmt.Errorf("resources.schemas.foo: %w", logdiag.UserError{Err: &apierr.APIError{StatusCode: 504}}),
+			want: errorClassUser,
+		},
+		{
 			name: "request timeout",
 			err:  &apierr.APIError{StatusCode: 408},
 			want: errorClassService,

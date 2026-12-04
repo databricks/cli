@@ -103,8 +103,11 @@ func expandCauses(causes []error) []error {
 // lost connections. Other errors are USER because a wrong host, proxy or certificate can cause
 // network failures too. When in doubt it says USER, because the runner shows the customer the
 // message of a USER failure and hides a SERVICE one. 501 is USER: the API is not enabled in the
-// workspace, which the customer can act on.
+// workspace, which the customer can act on. A logdiag.UserError is USER too.
 func errorClass(err error) string {
+	if _, ok := errors.AsType[logdiag.UserError](err); ok {
+		return errorClassUser
+	}
 	if retry.IsInactivityTimeout(err) || retry.IsConnectionLost(err) {
 		return errorClassService
 	}
