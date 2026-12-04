@@ -153,6 +153,12 @@ type IResource interface {
 	// Example: func (r *ResourceDashboard) FindCreated(ctx context.Context, state *DashboardState) (string, *DashboardState, Creation, error)
 	FindCreated(ctx context.Context, state any) (id string, remoteState any, creation Creation, e error)
 
+	// [Optional] RecoveryName names the resource a create of state makes in recovery messages, for a resource
+	// whose ID means little to the user (a dashboard's ID, where its workspace path does). Defaults to
+	// IDFromState(state).
+	// Example: func (*ResourceDashboard) RecoveryName(state *DashboardState) string
+	RecoveryName(state any) string
+
 	// [Optional] UseFound does for a resource the framework found after a create request with an unknown outcome
 	// (see Creation) what DoCreate does after its create request: a setting the API only accepts on update, a
 	// publish, a wait that DoCreate does on the create operation, which recovery does not have. Returns the remote
@@ -184,6 +190,7 @@ type Adapter struct {
 	isGone             *calladapt.BoundCaller
 	idFromState        *calladapt.BoundCaller
 	findCreated        *calladapt.BoundCaller
+	recoveryNameCall   *calladapt.BoundCaller
 	creation           *calladapt.BoundCaller
 	useFound           *calladapt.BoundCaller
 
@@ -233,6 +240,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		isGone:                  nil,
 		idFromState:             nil,
 		findCreated:             nil,
+		recoveryNameCall:        nil,
 		creation:                nil,
 		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
@@ -371,6 +379,11 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
+	a.recoveryNameCall, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "RecoveryName")
+	if err != nil {
+		return err
+	}
+
 	a.creation, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "Creation")
 	if err != nil {
 		return err
@@ -490,6 +503,10 @@ func (a *Adapter) validate() error {
 			"FindCreated state", a.findCreated.InTypes[1], stateType,
 			"FindCreated remoteState return", a.findCreated.OutTypes[1], remoteType,
 		)
+	}
+
+	if a.recoveryNameCall != nil {
+		validations = append(validations, "RecoveryName state", a.recoveryNameCall.InTypes[0], stateType)
 	}
 
 	if a.creation != nil {
@@ -901,6 +918,15 @@ func (a *Adapter) FindCreated(ctx context.Context, state any) (string, any, Crea
 		return "", nil, unknownCreation, err
 	}
 	return outs[0].(string), normalizeNilPointer(outs[1]), outs[2].(Creation), nil
+}
+
+// RecoveryName names the resource in recovery messages; see IResource.RecoveryName.
+func (a *Adapter) RecoveryName(state any) (string, error) {
+	outs, err := a.recoveryNameCall.Call(state)
+	if err != nil {
+		return "", err
+	}
+	return outs[0].(string), nil
 }
 
 // Creation reports when and by whom the resource was created; see IResource.Creation.

@@ -5,12 +5,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/dashboards"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -110,4 +113,45 @@ func TestDashboardCreateReturnsFolderErrorWithoutRecovery(t *testing.T) {
 	require.ErrorContains(t, err, "failed to create parent directory")
 	assert.Equal(t, 1, creates)
 	assert.Equal(t, 0, lookups)
+}
+
+// A dashboard found at the path after a create request that timed out, but in the trash, is
+// treated as missing, as DoRead treats it: recovery repeats the create.
+func TestDashboardCreateRecoveryRepeatsCreateForTrashedDashboard(t *testing.T) {
+	server := testserver.New(t)
+	creates, publishes := 0, 0
+	server.Handle("POST", "/api/2.0/lakeview/dashboards", func(req testserver.Request) any {
+		creates++
+		if creates == 1 {
+			return testserver.Response{StatusCode: 504, Body: map[string]string{"error_code": "DEADLINE_EXCEEDED", "message": ""}}
+		}
+		return dashboards.Dashboard{DashboardId: "new", DisplayName: "d", ParentPath: "/Workspace/Users/someone/folder"}
+	})
+	server.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+		return workspace.ObjectInfo{ObjectType: workspace.ObjectTypeDashboard, ResourceId: "old", Path: "/Workspace/Users/someone/folder/d.lvdash.json"}
+	})
+	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}", func(req testserver.Request) any {
+		return dashboards.Dashboard{DashboardId: "old", LifecycleState: dashboards.LifecycleStateTrashed, CreateTime: time.Now().UTC().Format(time.RFC3339)}
+	})
+	server.Handle("POST", "/api/2.0/lakeview/dashboards/{dashboard_id}/published", func(req testserver.Request) any {
+		publishes++
+		return dashboards.PublishedDashboard{}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	id, _, err := createLikeDeploy[DashboardState](t, ctx, "dashboards", client, &DashboardState{
+		DisplayName:         "d",
+		WarehouseId:         "w",
+		ParentPath:          "/Workspace/Users/someone/folder",
+		SerializedDashboard: "{}",
+		Published:           true,
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "new", id)
+	assert.Equal(t, 2, creates)
+	assert.Equal(t, 1, publishes)
 }

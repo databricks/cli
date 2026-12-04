@@ -28,7 +28,7 @@ import (
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and the request is repeated;
 //   - the bundle chooses its name and the API keeps it unique, so the resource implements
-//     IDFromState (or FindID) and Creation, and the framework looks it up and uses it if it was
+//     IDFromState and Creation, or FindCreated, and the framework looks it up and uses it if it was
 //     created after the first request.
 //
 // Neither works for a resource whose id the backend assigns, unless the create request takes an
@@ -207,7 +207,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 							"%s recovers from a failed %s %s or fails for another reason (%v); if it recovers, remove it from createRecoveryOptOut (%s)", resourceType, createReq.method, createReq.path, err, reason)
 						return
 					}
-					require.NoError(t, err, "%s does not recover from a failed %s %s; implement IDFromState (or FindID) and Creation, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
+					require.NoError(t, err, "%s does not recover from a failed %s %s; implement IDFromState and Creation, or FindCreated, or add it to createRecoveryOptOut with the reason", resourceType, createReq.method, createReq.path)
 					remote, err := adapter.DoRead(ctx, id)
 					require.NoError(t, err)
 					require.NotNil(t, remote)

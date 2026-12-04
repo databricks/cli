@@ -169,6 +169,8 @@ func (r *ResourcePostgresRole) waitCreated(ctx context.Context, waiter postgres.
 
 // IDFromState returns the resource name, which the bundle chooses (RoleId under its parent) and
 // the API keeps unique. Without a RoleId the state does not name the resource, so recovery cannot look it up.
+// Role creates on a just-created branch are answered with 500 INTERNAL_ERROR now and then, and the
+// request may have created the role anyway, so recovery looks for it before repeating the request.
 func (*ResourcePostgresRole) IDFromState(config *PostgresRoleState) string {
 	if config.RoleId == "" {
 		return ""

@@ -133,8 +133,10 @@ func (r *ResourcePostgresSyncedTable) waitCreated(ctx context.Context, waiter po
 	return makePostgresSyncedTableRemote(result), nil
 }
 
-// IDFromState returns the resource name, which the bundle chooses (SyncedTableId under its parent) and
+// IDFromState returns the resource name, which the bundle chooses (synced_tables/ and the SyncedTableId) and
 // the API keeps unique. Without a SyncedTableId the state does not name the resource, so recovery cannot look it up.
+// A synced table that is still being deleted (see WaitAfterDelete) predates the request, so recovery
+// does not take it over.
 func (*ResourcePostgresSyncedTable) IDFromState(config *PostgresSyncedTableState) string {
 	if config.SyncedTableId == "" {
 		return ""

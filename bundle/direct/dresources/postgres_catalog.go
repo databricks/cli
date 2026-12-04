@@ -127,8 +127,11 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 	return makePostgresCatalogRemote(result), nil
 }
 
-// IDFromState returns the resource name, which the bundle chooses (CatalogId under its parent) and
+// IDFromState returns the resource name, which the bundle chooses (catalogs/ and the CatalogId) and
 // the API keeps unique. Without a CatalogId the state does not name the resource, so recovery cannot look it up.
+// Catalog creates are answered with 500 INTERNAL_ERROR now and then (observed on AWS and GCP,
+// 2026-11), and the request may have created the catalog anyway, so recovery looks for it before
+// repeating the request.
 func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string {
 	if config.CatalogId == "" {
 		return ""

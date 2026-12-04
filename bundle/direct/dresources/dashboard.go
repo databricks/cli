@@ -295,6 +295,19 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	return createResp.DashboardId, responseToState(createResp, publishResp, dashboard.SerializedDashboard, config.Published), nil
 }
 
+// dashboardFilePath is the workspace file that stores the dashboard a create of config makes.
+func dashboardFilePath(config *DashboardState) string {
+	return path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
+}
+
+// RecoveryName names the dashboard by its workspace file in recovery messages: its ID is opaque.
+func (*ResourceDashboard) RecoveryName(config *DashboardState) string {
+	if config.ParentPath == "" {
+		return ""
+	}
+	return dashboardFilePath(config)
+}
+
 // FindCreated looks up the dashboard a create of config makes. A dashboard is stored as the
 // workspace file <parent_path>/<display_name>.lvdash.json, so the API rejects a second dashboard
 // with the same display name in the same folder, and the file names the dashboard to look up. The
@@ -307,7 +320,7 @@ func (r *ResourceDashboard) FindCreated(ctx context.Context, config *DashboardSt
 	if err != nil {
 		return "", nil, unknownCreation, err
 	}
-	filePath := path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
+	filePath := dashboardFilePath(config)
 	info, err := r.client.Workspace.GetStatusByPath(ctx, filePath)
 	if err != nil {
 		return "", nil, unknownCreation, err
