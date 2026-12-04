@@ -150,11 +150,11 @@ func TestClassifyPersona(t *testing.T) {
 }
 
 func TestPersonaThresholds(t *testing.T) {
-	assert.InDelta(t, 10_000.0, sorcererMinGPUHours, 1e-9)
-	assert.Equal(t, int64(12*3600), int64(marathonMinRunSeconds))
+	assert.InDelta(t, 1_200.0, sorcererMinGPUHours, 1e-9)
+	assert.Equal(t, int64(10*3600), int64(marathonMinRunSeconds))
 	assert.InDelta(t, 0.75, titanMinShare, 1e-9)
 	assert.Equal(t, 3, explorerMinDistinctGPUs)
-	assert.Equal(t, int64(300), int64(enthusiastMinRuns))
+	assert.Equal(t, int64(100), int64(enthusiastMinRuns))
 }
 
 func TestPersonasAreComplete(t *testing.T) {

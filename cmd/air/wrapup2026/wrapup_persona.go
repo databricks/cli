@@ -20,11 +20,11 @@ type personaRule struct {
 
 // Persona thresholds. Product can tune these without touching the rules.
 const (
-	sorcererMinGPUHours     = 10_000
-	marathonMinRunSeconds   = 12 * 3600
+	sorcererMinGPUHours     = 1_200
+	marathonMinRunSeconds   = 10 * 3600
 	titanMinShare           = 0.75
 	explorerMinDistinctGPUs = 3
-	enthusiastMinRuns       = 300
+	enthusiastMinRuns       = 100
 )
 
 // titanGPUTypes are the top-tier accelerators the Tensor Titan persona rewards.

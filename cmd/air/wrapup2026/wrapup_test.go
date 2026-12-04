@@ -190,7 +190,7 @@ func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 
 	assert.Equal(t, "marathon-trainer", got.Persona.ID)
 	assert.Equal(t, "Grace Hopper", got.Stats.UserDisplayName)
-	assert.Equal(t, "I'm a Marathon Trainer on Databricks AI Runtime: 6,240 GPU hours in 2026 ✨ #DatabricksAIRuntime", got.ShareText)
+	assert.Equal(t, "I'm a Marathon Trainer on Databricks AI Runtime: 624 GPU hours in 2026 ✨ #DatabricksAIRuntime", got.ShareText)
 	assert.Equal(t, xShareURL(got.ShareText), got.ShareURLs.X)
 	assert.Equal(t, linkedInShareLink(got.ShareText), got.ShareURLs.LinkedIn)
 }

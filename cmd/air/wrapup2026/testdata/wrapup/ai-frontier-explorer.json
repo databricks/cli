@@ -2,12 +2,12 @@
   "year": 2026,
   "user_display_name": "Katherine Johnson",
   "total_runs": 342,
-  "total_gpu_hours": 2875.4,
+  "total_gpu_hours": 875.4,
   "distinct_gpu_types": 4,
   "favorite_gpu": {"gpu_type": "A10", "gpu_hours_share": 0.41},
   "longest_run": {
     "name": "b300-vs-h100-throughput-sweep",
-    "duration_seconds": 41580,
+    "duration_seconds": 30780,
     "gpu_type": "B300",
     "gpu_count": 8
   },
