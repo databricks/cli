@@ -412,6 +412,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 	}
 
 	maps.Copy(w.Header(), resp.Headers)
+	SetCloseDelimited(w.Header(), resp.Body)
 
 	w.WriteHeader(resp.StatusCode)
 
