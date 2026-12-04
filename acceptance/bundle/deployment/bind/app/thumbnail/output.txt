@@ -10,12 +10,10 @@ false
 Successfully bound app with an id 'app-[UNIQUE_NAME]'
 Run 'bundle deploy' to deploy changes to your workspace
 
-=== BUG: bind records the thumbnail in state without uploading it
-
 >>> jq .state["resources.apps.mykey"].state.thumbnail .databricks/bundle/default/resources.json
 "sha256:[HASH]"
 
-=== BUG: so the plan has nothing to do and the deploy never uploads it
+=== Deploy after bind
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
@@ -25,12 +23,12 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQU
 Files: 4 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> print_requests.py //apps ^//api/2.0/bundle
+>>> print_requests.py --oneline //apps/app-[UNIQUE_NAME]/thumbnail
 
 >>> [CLI] apps get app-[UNIQUE_NAME]
 false
 
-=== Removing thumbnail_path then deletes a thumbnail the app never had
+=== Remove thumbnail_path
 
 >>> [CLI] bundle plan
 update apps.mykey
@@ -43,8 +41,8 @@ Updated apps.mykey
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //apps ^//api/2.0/bundle
-{"method":"DELETE","path":"/api/2.0/apps/app-[UNIQUE_NAME]/thumbnail"}
+>>> print_requests.py --oneline //apps/app-[UNIQUE_NAME]/thumbnail
+{"method": "DELETE", "path": "/api/2.0/apps/app-[UNIQUE_NAME]/thumbnail"}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
