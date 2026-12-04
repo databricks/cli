@@ -817,6 +817,59 @@ func agentSkillsDirForScope(ctx context.Context, agent *agents.Agent, scope, cwd
 	return agent.SkillsDir(ctx)
 }
 
+// agentSkillsDir is a directory the CLI may have exposed skills in for an agent.
+type agentSkillsDir struct {
+	path string
+	// legacy marks a directory the agent no longer reads, where earlier CLI
+	// versions installed skills (see agents.Agent.LegacySkillsDirs).
+	legacy bool
+}
+
+// agentSkillsDirsForScope returns every directory the CLI may have exposed
+// skills in for the agent: its skills directory first, then, in the global
+// scope, the legacy ones. It is for reading and removing what the CLI
+// installed; installs write to the first only.
+func agentSkillsDirsForScope(ctx context.Context, agent *agents.Agent, scope, cwd string) []agentSkillsDir {
+	dir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
+	if err != nil {
+		return nil
+	}
+	dirs := []agentSkillsDir{{path: dir}}
+	if scope != ScopeProject {
+		for _, legacy := range agent.LegacySkillsDirs(ctx) {
+			dirs = append(dirs, agentSkillsDir{path: legacy, legacy: true})
+		}
+	}
+	return dirs
+}
+
+// removable reports whether the entry for skillName in d is ours and safe to
+// remove (see exposureRemovable). In a legacy directory only a link into the
+// canonical store counts: later updates write copies to the agent's current
+// directory and record their checksums, so a copy left in the old one no longer
+// matches and cannot be claimed.
+func (d agentSkillsDir) removable(entry, canonicalDir, skillName string, state *InstallState) bool {
+	if d.legacy {
+		if fi, err := os.Lstat(entry); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return exposureRemovable(entry, canonicalDir, skillName, state)
+}
+
+// hasExposure reports whether d has an entry for skillName that points at the
+// canonical copy or may be a copy of it. In a legacy directory only a link into
+// the store counts.
+func (d agentSkillsDir) hasExposure(skillName, canonicalDir string) bool {
+	entry := filepath.Join(d.path, skillName)
+	if d.legacy {
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return skillExposureExists(entry, canonicalDir)
+}
+
 // backupThirdPartySkill moves destDir to a temp directory if it exists and is not
 // a symlink pointing to canonicalDir. This preserves skills installed by other tools.
 func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName, agentName string) error {
