@@ -24,7 +24,10 @@ var acceleratorTypePattern = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^GPU_(\d+)x([A-Za-z0-9]+)$`)
 })
 
-const millisPerHour = 3600 * 1000
+const (
+	millisPerHour       = 3600 * 1000
+	shortRunLimitMillis = 30 * 60 * 1000
+)
 
 // wrapAttempt is one task attempt of an AI Runtime run, from its MLflow run.
 type wrapAttempt struct {
@@ -36,12 +39,14 @@ type wrapAttempt struct {
 	startMillis int64
 	endMillis   int64
 	finished    bool
+	succeeded   bool
 }
 
 // wrapHardware is a run's GPU model and total GPU count across all nodes.
 type wrapHardware struct {
-	model string
-	count int64
+	model     string
+	count     int64
+	multiNode bool
 }
 
 // parseWrapHardware reads a run config's accelerator type and count. The count
@@ -56,7 +61,9 @@ func parseWrapHardware(acceleratorType string, count int64) (wrapHardware, bool)
 	if err != nil || perNode <= 0 || count <= 0 || count%perNode != 0 {
 		return wrapHardware{}, false
 	}
-	return wrapHardware{model: m[2], count: count}, true
+	allowedShape := acceleratorType == "GPU_1xA10" || acceleratorType == "GPU_1xH100" ||
+		acceleratorType == "GPU_8xH100" || acceleratorType == "GPU_8xB300"
+	return wrapHardware{model: m[2], count: count, multiNode: allowedShape && count > perNode}, true
 }
 
 // attemptMillis is a finished attempt's duration, or false when it has none:
@@ -81,10 +88,15 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 	runMillis := map[string]int64{}
 	runStart := map[string]int64{}
 	runName := map[string]string{}
+	incompleteDurations := map[string]bool{}
+	latestAttempt := map[string]wrapAttempt{}
 	gpuMillisByModel := map[string]int64{}
 	type interval struct{ start, end, gpus int64 }
 	var intervals []interval
 	for _, a := range attempts {
+		if latest, exists := latestAttempt[a.jobRunID]; !exists || a.startMillis > latest.startMillis || (a.startMillis == latest.startMillis && !a.succeeded) {
+			latestAttempt[a.jobRunID] = a
+		}
 		if start, ok := runStart[a.jobRunID]; !ok || a.startMillis < start {
 			runStart[a.jobRunID] = a.startMillis
 			runName[a.jobRunID] = a.runName
@@ -97,6 +109,7 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 			s.Coverage.AttemptsWithoutDuration++
 		}
 		if !ok {
+			incompleteDurations[a.jobRunID] = true
 			continue
 		}
 		total, ok := addInt64(runMillis[a.jobRunID], millis)
@@ -120,6 +133,20 @@ func summarizeWrapAttempts(year int, displayName string, attempts []wrapAttempt,
 		intervals = append(intervals, interval{a.startMillis, a.endMillis, hw.count})
 	}
 	s.TotalRuns = int64(len(runStart))
+	weeks := map[[2]int]bool{}
+	for job, start := range runStart {
+		if start > 0 {
+			year, week := time.UnixMilli(start).UTC().ISOWeek()
+			weeks[[2]int{year, week}] = true
+		}
+		if !incompleteDurations[job] && latestAttempt[job].succeeded && runMillis[job] > 0 && runMillis[job] < shortRunLimitMillis {
+			s.ShortCompletedRuns++
+		}
+		if hw, ok := hardware[job]; ok && hw.multiNode {
+			s.HasMultiNodeRun = true
+		}
+	}
+	s.ActiveWeeks = len(weeks)
 
 	if s.Coverage.MeasuredAttempts > 0 {
 		var totalGPUMillis int64

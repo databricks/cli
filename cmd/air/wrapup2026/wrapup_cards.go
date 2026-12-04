@@ -60,6 +60,9 @@ var personaArts = map[string]func(artColors) []artPart{
 	"tensor-titan":          lightningArt,
 	"ai-frontier-explorer":  compassArt,
 	"experiment-enthusiast": beakerArt,
+	"gradient-gardener":     gardenArt,
+	"model-speedrunner":     stopwatchArt,
+	"multi-node-conductor":  chipStackArt,
 	"rising-trailblazer":    sproutArt,
 }
 

@@ -621,6 +621,19 @@ func leaf(base, tip pt, width float64) poly {
 	return append(p, quadCurve(tip, pt{mx - nx, my - ny}, base, 10)[:9]...)
 }
 
+func gardenArt(k artColors) []artPart {
+	parts := []artPart{{shape: roundRect(-0.49, 0.22, 0.49, 0.41, 0.06), fill: k.secondary}}
+	for i, top := range []float64{-0.13, -0.27, -0.44} {
+		x := float64(i-1) * 0.29
+		parts = append(parts,
+			artPart{shape: poly{{x, 0.22}, {x, top}}, fill: k.tertiary, line: 0.035},
+			artPart{shape: leaf(pt{x, top + 0.13}, pt{x - 0.16, top - 0.02}, 0.48), fill: k.tertiary},
+			artPart{shape: leaf(pt{x, top + 0.04}, pt{x + 0.13, top - 0.11}, 0.48), fill: k.tertiary},
+		)
+	}
+	return parts
+}
+
 func sproutArt(k artColors) []artPart {
 	return []artPart{
 		{shape: quadCurve(pt{0, 0.14}, pt{-0.04, -0.06}, pt{0.02, -0.26}, 10), fill: k.tertiary, line: 0.05},

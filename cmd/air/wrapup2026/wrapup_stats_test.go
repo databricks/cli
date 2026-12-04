@@ -1,6 +1,7 @@
 package wrapup2026
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -112,4 +113,17 @@ func TestWrapStatsValidate(t *testing.T) {
 func TestWrapStatsValidateAllowsMissingOptionalStats(t *testing.T) {
 	s := wrapStats{Year: wrapYear}
 	assert.NoError(t, s.validate())
+}
+
+func TestWrapStatsPersonaFieldsJSON(t *testing.T) {
+	data, err := json.Marshal(wrapStats{Year: wrapYear, ActiveWeeks: 3, ShortCompletedRuns: 5, HasMultiNodeRun: true})
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"active_weeks":3`)
+	assert.Contains(t, string(data), `"short_completed_runs":5`)
+	assert.Contains(t, string(data), `"has_multi_node_run":true`)
+	data, err = json.Marshal(wrapStats{Year: wrapYear})
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), `"active_weeks"`)
+	assert.NotContains(t, string(data), `"short_completed_runs"`)
+	assert.NotContains(t, string(data), `"has_multi_node_run"`)
 }

@@ -573,3 +573,111 @@ func TestMLflowWrapStatsReadsManyExperimentsConcurrently(t *testing.T) {
 	assert.Equal(t, int64(n), stats.Coverage.RunsWithInferredHardware)
 	assert.InDelta(t, float64(n), *stats.TotalGPUHours, 1e-9)
 }
+
+func TestMLflowWrapMultiNodeUsesExactSavedShape(t *testing.T) {
+	tests := []struct {
+		name  string
+		shape string
+		count int
+		want  bool
+	}{
+		{
+			name:  "A10 one node",
+			shape: "GPU_1xA10",
+			count: 1,
+		},
+		{
+			name:  "A10 two nodes",
+			shape: "GPU_1xA10",
+			count: 2,
+			want:  true,
+		},
+		{
+			name:  "H100 one GPU nodes",
+			shape: "GPU_1xH100",
+			count: 2,
+			want:  true,
+		},
+		{
+			name:  "H100 eight GPU one node",
+			shape: "GPU_8xH100",
+			count: 8,
+		},
+		{
+			name:  "H100 eight GPU two nodes",
+			shape: "GPU_8xH100",
+			count: 16,
+			want:  true,
+		},
+		{
+			name:  "B300 one node",
+			shape: "GPU_8xB300",
+			count: 8,
+		},
+		{
+			name:  "B300 two nodes",
+			shape: "GPU_8xB300",
+			count: 16,
+			want:  true,
+		},
+		{
+			name:  "other shape",
+			shape: "GPU_2xH100",
+			count: 16,
+		},
+		{
+			name:  "invalid count",
+			shape: "GPU_8xH100",
+			count: 9,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stats, err := getMLflowWrapStats(t, oneRun(savedConfig("train", "a_1", tc.shape, tc.count, march2-1000)))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, stats.HasMultiNodeRun)
+		})
+	}
+}
+
+func TestMLflowWrapTiedShapesKeepGPUHoursAndRequireAllMultiNode(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		count     int
+		multiNode bool
+	}{
+		{
+			name:  "one candidate is single node",
+			count: 8,
+		},
+		{
+			name:      "both candidates are multi node",
+			count:     16,
+			multiNode: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stats, err := getMLflowWrapStats(t, oneRun(
+				savedConfig("train", "a_1", "GPU_1xH100", tc.count, march2-1000),
+				savedConfig("train", "b_2", "GPU_8xH100", tc.count, march2-1000),
+			))
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), stats.Coverage.RunsWithInferredHardware)
+			assert.Equal(t, tc.multiNode, stats.HasMultiNodeRun)
+			require.NotNil(t, stats.TotalGPUHours)
+			assert.InDelta(t, float64(tc.count), *stats.TotalGPUHours, 1e-9)
+		})
+	}
+}
+
+func TestMLflowWrapShortRunsUseSuccessAndAllRetryDurations(t *testing.T) {
+	f := oneRun()
+	f.runPages = [][]ml.Run{{
+		airMLflowRun("1", "r1", "job", "task1", march2, march2+10*60_000, ml.RunInfoStatusFailed),
+		airMLflowRun("1", "r2", "job", "task2", march2+20*60_000, march2+25*60_000, ml.RunInfoStatusFinished),
+		airMLflowRun("1", "r3", "failed", "task3", march2, march2+1000, ml.RunInfoStatusFailed),
+	}}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.ShortCompletedRuns)
+}

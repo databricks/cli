@@ -249,6 +249,7 @@ func wrapAttemptsFromRuns(runs []ml.Run, userName string, from, to int64, cov *w
 			startMillis: r.Info.StartTime,
 			endMillis:   r.Info.EndTime,
 			finished:    runFinished(r.Info.Status),
+			succeeded:   r.Info.Status == ml.RunInfoStatusFinished,
 		})
 		if _, ok := runExperiment[job]; !ok {
 			runExperiment[job] = r.Info.ExperimentId
@@ -425,11 +426,12 @@ const (
 	hardwareInvalid
 )
 
-// latestHardware reads the hardware of a run's latest configs, which tie on
-// creation time: all of them must agree. A nil config is unreadable.
+// latestHardware requires tied configs to agree on model and count; multi-node
+// requires every candidate to establish that the run used multiple nodes.
 func latestHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
-	var hws []wrapHardware
-	for _, cfg := range configs {
+	var result wrapHardware
+	ambiguous := false
+	for i, cfg := range configs {
 		if cfg == nil {
 			return wrapHardware{}, hardwareInvalid
 		}
@@ -437,14 +439,17 @@ func latestHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
 		if !ok {
 			return wrapHardware{}, hardwareInvalid
 		}
-		if !slices.Contains(hws, hw) {
-			hws = append(hws, hw)
+		if i == 0 {
+			result = hw
+		} else {
+			ambiguous = ambiguous || result.model != hw.model || result.count != hw.count
+			result.multiNode = result.multiNode && hw.multiNode
 		}
 	}
-	if len(hws) > 1 {
+	if ambiguous {
 		return wrapHardware{}, hardwareAmbiguous
 	}
-	return hws[0], hardwareInferred
+	return result, hardwareInferred
 }
 
 // configExperimentPath is the MLflow experiment a saved config ran in, built

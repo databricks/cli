@@ -87,6 +87,24 @@ func TestClassifyPersona(t *testing.T) {
 			want:   "rising-trailblazer",
 		},
 		{
+			name: "just under the weekly and short run thresholds",
+			mutate: func(s *wrapStats) {
+				s.ActiveWeeks = 2
+				s.ShortCompletedRuns = 4
+			},
+			want: "rising-trailblazer",
+		},
+		{
+			name: "titan outranks the new personas",
+			mutate: func(s *wrapStats) {
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}
+				s.ActiveWeeks = 3
+				s.ShortCompletedRuns = 5
+				s.HasMultiNodeRun = true
+			},
+			want: "tensor-titan",
+		},
+		{
 			name:   "fallback",
 			mutate: func(s *wrapStats) {},
 			want:   "rising-trailblazer",

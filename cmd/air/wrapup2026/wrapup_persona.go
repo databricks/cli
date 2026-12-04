@@ -25,6 +25,8 @@ const (
 	titanMinShare           = 0.75
 	explorerMinDistinctGPUs = 3
 	enthusiastMinRuns       = 100
+	gardenerMinActiveWeeks  = 3
+	speedrunnerMinShortRuns = 5
 )
 
 // titanGPUTypes are the top-tier accelerators the Tensor Titan persona rewards.
@@ -72,6 +74,27 @@ var personaRules = []personaRule{
 			g := s.FavoriteGPU
 			return g != nil && slices.Contains(titanGPUTypes, g.GPUType) && g.GPUHoursShare >= titanMinShare
 		},
+	},
+	{
+		persona: wrapPersona{
+			ID: "gradient-gardener", Article: "a", Title: "Gradient Gardener",
+			Tagline: "Week after week, you came back for another training run.",
+		},
+		matches: func(s *wrapStats) bool { return s.ActiveWeeks >= gardenerMinActiveWeeks },
+	},
+	{
+		persona: wrapPersona{
+			ID: "model-speedrunner", Article: "a", Title: "Model Speedrunner",
+			Tagline: "You kept your runs short so you could put more ideas to the test.",
+		},
+		matches: func(s *wrapStats) bool { return s.ShortCompletedRuns >= speedrunnerMinShortRuns },
+	},
+	{
+		persona: wrapPersona{
+			ID: "multi-node-conductor", Article: "a", Title: "Multi-node Conductor",
+			Tagline: "You put multiple nodes to work on a single training run.",
+		},
+		matches: func(s *wrapStats) bool { return s.HasMultiNodeRun },
 	},
 }
 

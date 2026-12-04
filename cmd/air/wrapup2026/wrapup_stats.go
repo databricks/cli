@@ -20,6 +20,11 @@ type wrapStats struct {
 	UserDisplayName string `json:"user_display_name"`
 	// TotalRuns counts the AI Runtime runs started during the year, in any state.
 	TotalRuns int64 `json:"total_runs"`
+	// ActiveWeeks counts UTC calendar weeks containing at least one run's first attempt.
+	ActiveWeeks int `json:"active_weeks,omitempty"`
+	// ShortCompletedRuns counts successful runs with under 30 minutes across all attempts.
+	ShortCompletedRuns int64 `json:"short_completed_runs,omitempty"`
+	HasMultiNodeRun    bool  `json:"has_multi_node_run,omitempty"`
 	// TotalGPUHours estimates GPU time from run duration and the GPU count, for
 	// the runs both are known for; it is not a billing figure. It is nil when no
 	// run could be measured, which is not the same as zero GPU hours.
@@ -102,6 +107,9 @@ func (s *wrapStats) validate() error {
 	}
 	if s.TotalRuns < 0 || (s.TotalGPUHours != nil && *s.TotalGPUHours < 0) || s.DistinctGPUTypes < 0 {
 		return errors.New("total_runs, total_gpu_hours and distinct_gpu_types must not be negative")
+	}
+	if s.ActiveWeeks < 0 || s.ShortCompletedRuns < 0 {
+		return errors.New("active_weeks and short_completed_runs must not be negative")
 	}
 	if m := s.BusiestMonth; m != nil && (m.Month < 1 || m.Month > 12) {
 		return fmt.Errorf("busiest_month.month: expected 1-12, got %d", m.Month)

@@ -228,6 +228,8 @@ func TestWrapUpDefaultReadsTheMLflowHistory(t *testing.T) {
 		Year:             wrapYear,
 		UserDisplayName:  testserver.TestUser.UserName,
 		TotalRuns:        4,
+		ActiveWeeks:      2,
+		HasMultiNodeRun:  true,
 		TotalGPUHours:    new(209.0),
 		DistinctGPUTypes: 2,
 		FavoriteGPU:      &favoriteGPU{GPUType: "H100", GPUHoursShare: 208.0 / 209.0},
@@ -248,6 +250,44 @@ func TestWrapUpDefaultReadsTheMLflowHistory(t *testing.T) {
 	}, got.Stats)
 	assert.Equal(t, "marathon-trainer", got.Persona.ID)
 	assert.Len(t, got.Cards, 7)
+}
+
+func TestWrapUpAwardsNewPersonasFromRunHistory(t *testing.T) {
+	tests := []struct {
+		wantPersona string
+		runDays     []int
+	}{
+		{
+			wantPersona: "gradient-gardener",
+			runDays:     []int{0, 1, 2, 14, 28},
+		},
+		{
+			wantPersona: "model-speedrunner",
+			runDays:     []int{0, 1, 2, 3, 4},
+		},
+		{
+			wantPersona: "multi-node-conductor",
+			runDays:     []int{0},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.wantPersona, func(t *testing.T) {
+			var runs []ml.Run
+			for i, day := range tc.runDays {
+				id := strconv.Itoa(i + 1)
+				start := march2 + int64(day)*24*hourMillis
+				runs = append(runs, airMLflowRun("1", id, id, id, start, start+hourMillis/4, ml.RunInfoStatusFinished))
+			}
+			history := &fakeWrapMLflow{
+				experimentPages: [][]ml.Experiment{{airExperiment("1", "train")}},
+				runPages:        [][]ml.Run{runs},
+				configs:         []fakeRunConfig{savedConfig("train", "first", "GPU_1xA10", 2, march2)},
+			}
+			got := runWrapUpJSON(t, wrapWorkspaceWith(t, history, nil), "")
+			assert.Equal(t, tc.wantPersona, got.Persona.ID)
+			assert.Contains(t, got.ShareText, got.Persona.Title)
+		})
+	}
 }
 
 func TestWrapUpStatsFileSkipsTheMLflowHistory(t *testing.T) {
