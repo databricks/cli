@@ -95,17 +95,16 @@ func formatRunLength(seconds int64) string {
 	return airio.FormatDuration(seconds)
 }
 
-// gpuTimeQuip restates GPU hours as wall-clock time on a single GPU.
+// gpuTimeQuip restates a day or more of GPU hours as time on a single GPU.
 func gpuTimeQuip(hours float64) string {
+	if hours < 24 {
+		return "Your GPUs say hi."
+	}
 	if hours >= hoursPerYear {
 		return fmt.Sprintf("That's %.1f years of GPU time, packed into one.", hours/hoursPerYear)
 	}
-	days := max(int64(math.Round(hours/24)), 1)
-	unit := "days"
-	if days == 1 {
-		unit = "day"
-	}
-	return fmt.Sprintf("That's %s %s of nonstop GPU time. Your GPUs say hi.", formatCount(days), unit)
+	days := int64(math.Round(hours / 24))
+	return fmt.Sprintf("That's %s %s of nonstop GPU time. Your GPUs say hi.", formatCount(days), plural(days, "day", "days"))
 }
 
 // favoriteGPUQuip puts the favorite GPU in the context of every type tried.
@@ -177,6 +176,10 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 		})
 	}
 	if r := s.LongestRun; r != nil {
+		subline := "Big ideas. Complex workloads. Powerful compute."
+		if r.DurationSeconds < 3600 {
+			subline = "Big ideas on powerful compute"
+		}
 		cards = append(cards, wrapCard{
 			kind:    cardLongestRun,
 			slug:    "longest-run",
@@ -184,7 +187,7 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 			kicker:  "Your longest run",
 			value:   formatRunLength(r.DurationSeconds),
 			label:   longestRunLabel(ansi.Truncate(r.Name, maxCardRunNameRunes, "…"), r),
-			subline: "Big ideas. Complex workloads. Powerful compute.",
+			subline: subline,
 		})
 	}
 	if peak := s.PeakConcurrent; peak != nil {

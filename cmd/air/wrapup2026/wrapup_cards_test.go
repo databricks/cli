@@ -68,14 +68,24 @@ func TestBuildWrapCardsTruncatesLongRunName(t *testing.T) {
 	assert.True(t, strings.HasPrefix(label, strings.Repeat("x", maxCardRunNameRunes-1)+"… on "), label)
 }
 
+func TestLongestRunCopyAtOneHour(t *testing.T) {
+	s := defaultWrapStatsFixture()
+	s.LongestRun.DurationSeconds = 3599
+	assert.Equal(t, "Big ideas on powerful compute", buildWrapCards(&s, fallbackPersona)[4].subline)
+	s.LongestRun.DurationSeconds = 3600
+	assert.Equal(t, "Big ideas. Complex workloads. Powerful compute.", buildWrapCards(&s, fallbackPersona)[4].subline)
+}
+
 func TestWrapFormatting(t *testing.T) {
 	assert.Equal(t, "1,234,567", formatCount(1234567))
 	assert.Equal(t, "18,433", formatGPUHours(18432.5))
 	assert.Equal(t, "72h 20m", formatRunLength(260430))
 	assert.Equal(t, "45s", formatRunLength(45))
 	assert.Equal(t, "That's 2.1 years of GPU time, packed into one.", gpuTimeQuip(18432.5))
+	assert.Equal(t, "Your GPUs say hi.", gpuTimeQuip(0.5))
+	assert.Equal(t, "Your GPUs say hi.", gpuTimeQuip(23.999))
+	assert.Equal(t, "That's 1 day of nonstop GPU time. Your GPUs say hi.", gpuTimeQuip(24))
 	assert.Equal(t, "That's 2 days of nonstop GPU time. Your GPUs say hi.", gpuTimeQuip(38.5))
 	assert.Equal(t, "One GPU, all year long. Loyalty like that is rare.", favoriteGPUQuip(1))
 	assert.Equal(t, "Your pick out of all the GPU types you tried this year.", favoriteGPUQuip(3))
-	assert.Equal(t, "That's 1 day of nonstop GPU time. Your GPUs say hi.", gpuTimeQuip(0.5))
 }
