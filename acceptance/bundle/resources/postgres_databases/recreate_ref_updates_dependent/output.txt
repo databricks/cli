@@ -10,7 +10,7 @@ Created postgres_roles.my_role
 Files: 0 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Recreate the role; my_database.role references the role's (unchanged) name
+=== Recreate the role with the same name
 
 >>> update_file.py databricks.yml postgres_role: app_role postgres_role: new_role
 
@@ -24,7 +24,7 @@ Plan: 1 to add, 1 to change, 1 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
 
-=== Deploy and record the requests (see out.requests.txt)
+=== Deploy and record the requests (see out.requests.txt): my_database is updated
 
 >>> print_requests.py --sort //postgres
 
