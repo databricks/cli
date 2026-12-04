@@ -1,0 +1,29 @@
+bundle:
+  name: test-bundle
+
+resources:
+  pipelines:
+    p:
+      name: p
+      id: abc
+  schemas:
+    s:
+      catalog_name: main
+      name: s
+      url: my_schema_url
+  jobs:
+    j:
+      modified_status: created
+  external_locations:
+    # url is a real field of external locations, not the internal one.
+    loc:
+      name: loc
+      url: s3://bucket/path
+      credential_name: cred
+
+targets:
+  dev:
+    resources:
+      jobs:
+        j:
+          id: 456
