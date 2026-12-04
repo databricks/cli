@@ -6,6 +6,7 @@ import (
 
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	sdkduration "github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -256,4 +257,162 @@ func TestWrittenAllMergesAZeroThatForceSendFieldsCannotRecord(t *testing.T) {
 	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
 	assert.Empty(t, c.Git.Branch)
 	assert.Equal(t, "o", c.Git.Origin)
+}
+
+func planOverrideUndoingDeletes(t *testing.T, sv, right *structvar.StructVar) []string {
+	t.Helper()
+	var deleted []string
+	plan, err := structvar.PlanOverride(sv.View(), right.View(), structvar.OverrideVisitor{
+		VisitDelete: func(p *structpath.PathNode, _ structvar.View) error {
+			deleted = append(deleted, p.String())
+			return structvar.ErrOverrideUndoDelete
+		},
+		VisitInsert: func(*structpath.PathNode, structvar.View) error { return nil },
+		VisitUpdate: func(*structpath.PathNode, structvar.View, structvar.View) error { return nil },
+	})
+	require.NoError(t, err)
+	require.NoError(t, sv.Override(plan))
+	return deleted
+}
+
+func TestOverrideUndoDeleteKeepsMapKeys(t *testing.T) {
+	c, sv := decodeAPI(t, "tags:\n  a: x\n  b: y\n")
+	_, right := decodeAPI(t, "tags:\n  b: z\n  c: w\n")
+	deleted := planOverrideUndoingDeletes(t, sv, right)
+	assert.Equal(t, []string{"tags.a"}, deleted)
+	assert.Equal(t, map[string]string{"a": "x", "b": "z", "c": "w"}, c.Tags)
+	assert.Equal(t, 2, sv.Locations.Exact(structpath.MustParsePath("tags.a"))[0].Line)
+}
+
+func TestOverrideUndoDeleteKeepsStructFields(t *testing.T) {
+	c, sv := decodeAPI(t, "name: x\ncount: 3\nqueue:\n  enabled: true\n")
+	_, right := decodeAPI(t, "name: y\n")
+	deleted := planOverrideUndoingDeletes(t, sv, right)
+	assert.ElementsMatch(t, []string{"count", "queue"}, deleted)
+	assert.Equal(t, "y", c.Name)
+	assert.Equal(t, int64(3), c.Count)
+	require.NotNil(t, c.Queue)
+	assert.True(t, c.Queue.Enabled)
+}
+
+func TestOverrideUndoDeleteKeepsSequenceElements(t *testing.T) {
+	c, sv := decodeAPI(t, "tasks:\n  - task_key: a\n  - task_key: b\n  - task_key: c\n")
+	_, right := decodeAPI(t, "tasks:\n  - task_key: z\n")
+	deleted := planOverrideUndoingDeletes(t, sv, right)
+	assert.Equal(t, []string{"tasks[1]", "tasks[2]"}, deleted)
+	var keys []string
+	for _, task := range c.Tasks {
+		keys = append(keys, task.Key)
+	}
+	assert.Equal(t, []string{"z", "b", "c"}, keys)
+	assert.Equal(t, 3, sv.Locations.Exact(structpath.MustParsePath("tasks[1].task_key"))[0].Line)
+}
+
+func TestOverrideUndoDeleteOfAWholeSequence(t *testing.T) {
+	c, sv := decodeAPI(t, "tasks:\n  - task_key: a\nname: x\n")
+	_, right := decodeAPI(t, "name: x\n")
+	deleted := planOverrideUndoingDeletes(t, sv, right)
+	assert.Equal(t, []string{"tasks"}, deleted)
+	require.Len(t, c.Tasks, 1)
+	assert.Equal(t, "a", c.Tasks[0].Key)
+}
+
+func TestMergeNullStructKeepsReference(t *testing.T) {
+	_, sv := decodeAPI(t, "git: ${var.git}\n")
+	_, src := decodeAPI(t, "git:\n")
+	require.NoError(t, sv.Merge(nil, src.View()))
+	assert.Equal(t, "${var.git}", sv.Refs["git"])
+}
+
+type apiTimed struct {
+	Name    string                `json:"name,omitempty"`
+	Timeout *sdkduration.Duration `json:"timeout,omitempty"`
+	Queues  map[string]*apiQueue  `json:"queues,omitempty"`
+}
+
+func TestLookupWithDefaultsSkipsSDKNativeFieldsAndKeepsNull(t *testing.T) {
+	var c struct {
+		Timed apiTimed `json:"timed"`
+	}
+	sv, diags, err := structvar.DecodeYAML("f.yml", strings.NewReader("timed:\n  name: x\n  queues:\n    a:\n"), &c)
+	require.NoError(t, err)
+	require.Empty(t, diags)
+
+	got, err := sv.View().LookupWithDefaults(structpath.MustParsePath("timed"))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"name": "x", "queues": map[string]any{"a": nil}}, got.AsAny())
+
+	_, err = sv.View().LookupWithDefaults(structpath.MustParsePath("timed.timeout"))
+	assert.Error(t, err)
+}
+
+func TestFailedMergeChangesNothing(t *testing.T) {
+	c, sv := decodeAPI(t, "name: a\ncount: 1\n")
+	src := structvar.NewView(&map[string]any{"name": "x", "zbogus": 1}, nil, nil)
+	assert.ErrorContains(t, sv.Merge(nil, src), "zbogus")
+	assert.Equal(t, "a", c.Name)
+
+	src = structvar.NewView(&map[string]any{"name": "x", "count": "many"}, nil, nil)
+	assert.Error(t, sv.Merge(nil, src))
+	assert.Equal(t, "a", c.Name)
+	assert.Equal(t, int64(1), c.Count)
+}
+
+func TestMergeRejectsASequenceElementOfTheWrongType(t *testing.T) {
+	var c struct {
+		Ints []int64 `json:"ints"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("ints: [1]\n"), &c)
+	require.NoError(t, err)
+	src := structvar.NewView(&[]any{"bad"}, nil, nil)
+	assert.ErrorContains(t, sv.Merge(structpath.MustParsePath("ints"), src), "ints[0]")
+	assert.Equal(t, []int64{1}, c.Ints)
+}
+
+func TestReferenceAtABracketPathIsFoundByTheView(t *testing.T) {
+	var c struct {
+		Items map[string]apiTask `json:"items"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("items:\n  x:\n    task_key: a\n"), &c)
+	require.NoError(t, err)
+	require.NoError(t, sv.SetReference(structpath.MustParsePath("items['x'].timeout_seconds"), "${var.t}"))
+	got, ok := sv.View().Lookup(structpath.MustParsePath("items.x.timeout_seconds")).AsString()
+	assert.True(t, ok)
+	assert.Equal(t, "${var.t}", got)
+
+	require.NoError(t, sv.Set(structpath.MustParsePath("items['x'].timeout_seconds"), 5))
+	assert.Empty(t, sv.Refs)
+}
+
+func TestWritesRejectKeyValueSelectors(t *testing.T) {
+	c, sv := decodeAPI(t, "tasks:\n  - task_key: a\n  - task_key: b\n")
+	p := structpath.MustParsePath("tasks[task_key='a']")
+	assert.ErrorContains(t, sv.Delete(p), "key-value selector")
+	assert.ErrorContains(t, sv.Set(structpath.NewStringKey(p, "description"), "x"), "key-value selector")
+	assert.ErrorContains(t, sv.SetReference(p, "${var.x}"), "key-value selector")
+	_, err := sv.Assign(p, structvar.View{})
+	assert.ErrorContains(t, err, "key-value selector")
+	assert.ErrorContains(t, sv.Merge(p, sv.View().Lookup(structpath.MustParsePath("tasks[1]"))), "key-value selector")
+	assert.Len(t, c.Tasks, 2)
+	assert.False(t, sv.View().Lookup(p).IsValid())
+	assert.Empty(t, sv.Locations.Exact(p))
+}
+
+func TestSetNilRemovesTheForceSendField(t *testing.T) {
+	c, sv := decodeAPI(t, "count: 0\n")
+	require.Contains(t, c.ForceSendFields, "Count")
+	require.NoError(t, sv.Set(structpath.MustParsePath("count"), nil))
+	assert.NotContains(t, c.ForceSendFields, "Count")
+	assert.False(t, sv.View().Get("count").IsValid())
+}
+
+func TestDeleteBelowAnInterfaceValue(t *testing.T) {
+	var c struct {
+		Default any `json:"default"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("default:\n  a: 1\n  b: [1, 2]\n"), &c)
+	require.NoError(t, err)
+	require.NoError(t, sv.Delete(structpath.MustParsePath("default.a")))
+	require.NoError(t, sv.Delete(structpath.MustParsePath("default.b[0]")))
+	assert.Equal(t, map[string]any{"b": []any{2}}, c.Default)
 }

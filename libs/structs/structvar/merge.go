@@ -12,11 +12,17 @@ import (
 // Merge merges the value described by src into the value at path, with the semantics
 // of merge.Merge: maps are merged recursively, sequences are concatenated, primitive
 // values are replaced, and a nil value on either side yields the other one.
-// Locations accumulate like merge.Merge accumulates them. A failed merge changes nothing.
+// Locations accumulate like merge.Merge accumulates them. A failed merge changes nothing:
+// a value src holds that the destination type cannot (an unknown key, a string for an
+// integer) is an error, found before anything is merged.
 func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 	// Merging nothing changes nothing.
 	if !src.IsValid() {
 		return nil
+	}
+	cs, path, err := canonical(path)
+	if err != nil {
+		return err
 	}
 	// A written zero replaces the value it is merged into (see [View.Written]).
 	src = src.Written()
@@ -24,10 +30,13 @@ func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 	if err := CheckMerge(dstView, src); err != nil {
 		return err
 	}
+	if err := checkDecodes(typeAt(reflect.TypeOf(sv.Value), cs), src, path); err != nil {
+		return err
+	}
 
 	m := merger{refs: maps.Clone(sv.Refs)}
 	var locs *Locations
-	err := update(reflect.ValueOf(sv.Value), components(path), func(dst reflect.Value) (bool, error) {
+	err = update(reflect.ValueOf(sv.Value), cs, func(dst reflect.Value) (bool, error) {
 		dstView.v = dst
 		var err error
 		locs, err = m.merge(dst, dstView, src, path)
@@ -41,11 +50,67 @@ func (sv *StructVar) Merge(path *structpath.PathNode, src View) error {
 	return nil
 }
 
+// checkDecodes returns an error if src holds a value that a value of type t cannot,
+// which decoding would drop with a warning. A source of type t holds none.
+func checkDecodes(t reflect.Type, src View, path *structpath.PathNode) error {
+	if t == nil || t.Kind() == reflect.Interface {
+		return nil
+	}
+	if st := src.Reflect().Type(); st == t || st.Kind() == reflect.Pointer && st.Elem() == t {
+		return nil
+	}
+	var d decoder
+	if _, _, err := d.decode(reflect.New(t).Elem(), viewSource{src}, path); err != nil {
+		return err
+	}
+	if len(d.diags) > 0 {
+		w := d.diags[0]
+		return fmt.Errorf("cannot merge at %s: %s", w.Paths[0], w.Summary)
+	}
+	return nil
+}
+
+// typeAt returns the type of the value at path in values of type t, or nil if a value
+// on the way is held in an interface.
+func typeAt(t reflect.Type, path []pathComponent) reflect.Type {
+	for _, c := range path {
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+		switch {
+		case c.isKey && t.Kind() == reflect.Struct:
+			index, ok := GetStructInfo(t).Fields[c.key]
+			if !ok {
+				return nil
+			}
+			t = t.FieldByIndex(index).Type
+		case c.isKey && t.Kind() == reflect.Map, !c.isKey && t.Kind() == reflect.Slice:
+			t = t.Elem()
+		default:
+			return nil
+		}
+	}
+	return t
+}
+
 // isZeroScalar reports whether src is a present zero scalar, which must be kept as an
 // explicitly set value.
 func isZeroScalar(src View) bool {
 	k := src.Kind()
 	return k != KindNil && k != KindMap && k != KindSequence && src.isZero()
+}
+
+// isEmptyStruct reports whether v is a struct value without present fields, such as
+// `git:` written as null. Merged into a value that is not a map (a reference to the whole
+// struct), it is nil to merge.Merge, which keeps the reference.
+func isEmptyStruct(v View) bool {
+	if rv, _ := v.deref(); rv.Kind() != reflect.Struct || v.Kind() != KindMap {
+		return false
+	}
+	for range v.MapItems() {
+		return false
+	}
+	return true
 }
 
 // isNil reports whether v is a nil pointer, map, slice or interface.
@@ -62,6 +127,9 @@ func isNil(v reflect.Value) bool {
 func CheckMerge(dst, src View) error {
 	ak, bk := dst.Kind(), src.Kind()
 	if ak == KindInvalid || ak == KindNil || bk == KindInvalid || bk == KindNil {
+		return nil
+	}
+	if ak != KindMap && isEmptyStruct(src) {
 		return nil
 	}
 	switch ak {
@@ -89,6 +157,7 @@ func CheckMerge(dst, src View) error {
 }
 
 type merger struct {
+	// refs is a copy of the references, owned by the merge.
 	refs map[string]string
 }
 
@@ -102,7 +171,19 @@ func (m *merger) assign(dst reflect.Value, src View, path *structpath.PathNode) 
 	if !ok {
 		dst.SetZero()
 	}
-	m.refs = n.refs(path, withoutRefs(m.refs, path))
+	// m.refs is the merge's own copy: change it in place rather than copying it for
+	// every merged value. A merge assigns only where the destination is absent, nil, a
+	// scalar or a reference (it recurses into maps and sequences), so the only reference
+	// it replaces is the one at path.
+	if len(m.refs) > 0 {
+		delete(m.refs, path.String())
+	}
+	n.collectRefs(path, func(p *structpath.PathNode, ref string) {
+		if m.refs == nil {
+			m.refs = map[string]string{}
+		}
+		m.refs[p.String()] = ref
+	})
 	return n.locations(), nil
 }
 
@@ -117,7 +198,7 @@ func (m *merger) merge(dst reflect.Value, dstView, src View, path *structpath.Pa
 	case ak == KindNil:
 		locs, err := m.assign(dst, src, path)
 		return locs.WithLocations(concatLocations(src.loc.Get(), dstView.loc.Get())), err
-	case bk == KindNil:
+	case bk == KindNil, ak != KindMap && isEmptyStruct(src):
 		return dstView.loc.WithLocations(concatLocations(dstView.loc.Get(), src.loc.Get())), nil
 	}
 

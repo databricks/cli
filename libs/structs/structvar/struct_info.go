@@ -190,7 +190,7 @@ func forceSendGroup(out *StructInfo, index []int) int {
 	return len(out.ForceSendGroups) - 1
 }
 
-// isForceSend reports whether the field named k is listed in the ForceSendFields
+// IsForceSend reports whether the field named k is listed in the ForceSendFields
 // that governs it (see StructInfo.ForceSendFieldsIndex).
 func (s *StructInfo) IsForceSend(v reflect.Value, k string) bool {
 	index, ok := s.ForceSendFieldsIndex[k]
@@ -204,7 +204,7 @@ func (s *StructInfo) IsForceSend(v reflect.Value, k string) bool {
 	return containsString(fsf, s.GolangNames[k])
 }
 
-// fieldByIndex resolves the value at the given index path, dereferencing embedded
+// FieldByIndex resolves the value at the given index path, dereferencing embedded
 // pointer structs on the way. It returns an invalid value if a nil pointer is met.
 func FieldByIndex(v reflect.Value, index []int) reflect.Value {
 	for i, x := range index {
