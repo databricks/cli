@@ -1,0 +1,80 @@
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.helper
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add parameters and tasks remotely
+
+=== Detect and save changes
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  parameters[name='helper_copy']: add
+  tasks[task_key='dev_copy']: add
+  tasks[task_key='shared_copy']: add
+
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -22,4 +22,22 @@
+             node_type_id: [NODE_TYPE_ID]
+             num_workers: 1
++        - new_cluster:
++            node_type_id: [NODE_TYPE_ID]
++            num_workers: 1
++            spark_version: [DEFAULT_SPARK_VERSION]
++          notebook_task:
++            base_parameters:
++              bucket: dev-bucket
++            notebook_path: /Users/{{workspace_user_name}}/notebook
++          task_key: dev_copy
++        - new_cluster:
++            node_type_id: [NODE_TYPE_ID]
++            num_workers: 1
++            spark_version: [DEFAULT_SPARK_VERSION]
++          notebook_task:
++            base_parameters:
++              bucket: ${var.cfg.bucket}
++            notebook_path: /Users/{{workspace_user_name}}/notebook
++          task_key: shared_copy
+
+ targets:
+@@ -40,4 +58,6 @@
+             - name: helper
+               default: ${resources.jobs.helper.id}
++            - default: ${resources.jobs.helper.id}
++              name: helper_copy
+           tasks:
+             - task_key: dev_task
+
+=== prod still loads
+
+>>> [CLI] bundle validate -t prod -o json
+[
+  {
+    "task_key": "dev_copy",
+    "bucket": "dev-bucket"
+  },
+  {
+    "task_key": "main",
+    "bucket": "prod-bucket"
+  },
+  {
+    "task_key": "shared_copy",
+    "bucket": "prod-bucket"
+  }
+]
+
+>>> [CLI] bundle destroy --auto-approve -t dev
+The following resources will be deleted:
+  delete resources.jobs.helper
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+
+Destroy: 2 deleted

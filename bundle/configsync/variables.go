@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
@@ -41,7 +42,9 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // a new task appended to the tasks array). Within the new element, a leaf is
 // restored only when a sibling element in the same sequence has a pure
 // variable reference at the exact same relative path whose resolved value
-// matches the leaf value. A field Add is restored like a Replace when the config
+// matches the leaf value. An element written outside the target's override block is
+// read by every target, so it takes no reference from what that block defines. A
+// field Add is restored like a Replace when the config
 // defines the field, as for one inherited through a merge key that is written next
 // to it; other non-sequence Adds (new map fields) are left untouched.
 //
@@ -85,6 +88,8 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 		}
 	}
 
+	blocks := sync.OnceValue(func() *blockResolver { return newBlockResolver(ctx, b) })
+
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
 
@@ -104,6 +109,9 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 			siblings, ok := sequenceSiblings(preResolved, fc.originalPath)
 			if !ok {
 				continue
+			}
+			if !writesToOverride(*fc) {
+				siblings = withoutOverrideValues(siblings, blocks())
 			}
 			newValue = restoreFromSiblings(fc.Change.Value, siblings, resolved, stats)
 		case OperationUnknown, OperationRemove, OperationSkip:
@@ -634,4 +642,32 @@ func sequenceSiblings(preResolved dyn.Value, fieldPath string) ([]dyn.Value, boo
 		return nil, false
 	}
 	return seq, true
+}
+
+// writesToOverride reports whether fc is written to the selected target's override
+// block. A change whose block had to be guessed may land at the top level.
+func writesToOverride(fc FieldChange) bool {
+	return fc.AltWritePath == "" && (strings.HasPrefix(fc.WritePath, "targets.") || strings.HasPrefix(fc.WritePath, "targets["))
+}
+
+// withoutOverrideValues blanks the strings that the selected target's override block
+// defines in each sibling. They are replaced rather than dropped so that sequence
+// positions inside a sibling stay where restoreFromSiblings looks for them.
+func withoutOverrideValues(siblings []dyn.Value, blocks *blockResolver) []dyn.Value {
+	if blocks == nil {
+		return siblings
+	}
+	filtered := make([]dyn.Value, len(siblings))
+	for i, sibling := range siblings {
+		filtered[i], _ = dyn.Walk(sibling, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+			if v.Kind() != dyn.KindString {
+				return v, nil
+			}
+			if block, ok := blocks.winningBlock(v); ok && block.override {
+				return dyn.NilValue, nil
+			}
+			return v, nil
+		})
+	}
+	return filtered
 }
