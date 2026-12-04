@@ -86,7 +86,7 @@ func convertPythonPath(path string) (*structpath.PathNode, error) {
 	}
 
 	// Python writes paths unquoted, like resource keys ("resources.jobs.my job").
-	return structpath.ParsePathOrKey(path)
+	return structpath.ParseKey(path)
 }
 
 func convertPythonSeverity(severity pythonSeverity) (diag.Severity, error) {

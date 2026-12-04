@@ -2019,7 +2019,7 @@ func extractReferences(root *config.Root, node string, stateType reflect.Type) (
 func walkReferences(root dyn.Value, node string, stateType reflect.Type, fn func(path dyn.Path, fieldPath *structpath.PathNode, v dyn.Value, ref dynvar.Ref)) error {
 	nodeType := config.GetResourceTypeFromKey(node)
 
-	path, err := structpath.ParsePathOrKey(node)
+	path, err := structpath.ParseKey(node)
 	if err != nil {
 		return fmt.Errorf("internal error: bad node key: %q: %w", node, err)
 	}
@@ -2045,7 +2045,7 @@ func addReference(refs map[string]string, path *structpath.PathNode, nodeType st
 	if !fullPath.HasPrefix(path) {
 		return
 	}
-	targetType := config.GetResourceTypeFromKey(fullPath.String())
+	_, targetType := config.GetNodeAndType(fullPath)
 	if targetType != nodeType {
 		// Make sure these are associated with different nodes:
 		// resources.jobs.foo...
