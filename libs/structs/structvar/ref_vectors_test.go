@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,11 +57,11 @@ func TestReferenceVectors(t *testing.T) {
 
 			switch {
 			case v.Path != nil:
-				path, ok := PureReferenceToPath(v.Input)
+				path, ok := structpath.PureReferenceToPath(v.Input)
 				require.True(t, ok, "PureReferenceToPath")
 				assert.Equal(t, *v.Path, path.String())
 			case v.PathOK != nil:
-				_, ok := PureReferenceToPath(v.Input)
+				_, ok := structpath.PureReferenceToPath(v.Input)
 				assert.Equal(t, *v.PathOK, ok, "PureReferenceToPath")
 			}
 		})
