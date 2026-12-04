@@ -321,6 +321,8 @@ func TestStatusStyleSelectors(t *testing.T) {
 	assert.True(t, isFailedStatus("FAILED"))
 	assert.True(t, isFailedStatus("TIMEDOUT"))
 	assert.False(t, isFailedStatus("RUNNING"))
+	p := asciiPalette(t)
+	assert.Equal(t, p.n8.GetForeground(), statusStyle(p, "PREEMPTED").GetForeground())
 }
 
 func TestAiRuntimeEnvironmentUsesTheSelectedTasksKey(t *testing.T) {
@@ -347,4 +349,5 @@ func TestTerminationReasonLine(t *testing.T) {
 	p := asciiPalette(t)
 	assert.Equal(t, "Failure reason: Task exited with code 1", terminationReasonLine(p, "FAILED", "Task exited with code 1"))
 	assert.Equal(t, "Cancel reason: Run canceled by user", terminationReasonLine(p, "CANCELED", "Run canceled by user"))
+	assert.Equal(t, "Preemption reason: Capacity was reclaimed", terminationReasonLine(p, "PREEMPTED", "Capacity was reclaimed"))
 }

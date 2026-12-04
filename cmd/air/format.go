@@ -157,7 +157,8 @@ func terminationReason(run *jobs.Run) *string {
 	status := runStatus(run.State)
 	// A canceled run gets its reason too: it may have been canceled by another
 	// session of the same user, which is otherwise hard to tell apart.
-	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" && status != "CANCELED" {
+	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" && status != "CANCELED" &&
+		status != string(resultStatePreempted) {
 		return nil
 	}
 	if run.Status != nil && run.Status.TerminationDetails != nil {
@@ -299,13 +300,34 @@ func formatDuration(totalSeconds int64) string {
 	return strings.Join(parts, " ")
 }
 
-// latestAttemptNumber returns the retry count of the run's most recent task.
-// Tasks start at attempt 0, so a value of 0 means the run has not been retried.
+// latestAttemptNumber is the Jobs attempt index, including preemptions.
 func latestAttemptNumber(run *jobs.Run) int {
 	if len(run.Tasks) == 0 {
 		return 0
 	}
 	return run.Tasks[len(run.Tasks)-1].AttemptNumber
+}
+
+func retryAndPreemptionCounts(run *jobs.Run) (int, int) {
+	retries := latestAttemptNumber(run)
+	if len(run.Tasks) == 0 {
+		if run.State != nil && run.State.ResultState == resultStatePreempted {
+			return retries, 1
+		}
+		return retries, 0
+	}
+	latest := run.Tasks[len(run.Tasks)-1]
+	preemptions := 0
+	for _, task := range run.Tasks {
+		if task.TaskKey != latest.TaskKey || task.State == nil || task.State.ResultState != resultStatePreempted {
+			continue
+		}
+		preemptions++
+		if task.AttemptNumber < latest.AttemptNumber {
+			retries--
+		}
+	}
+	return max(0, retries), preemptions
 }
 
 // experimentName returns the MLflow experiment name for the run, or nil if there
