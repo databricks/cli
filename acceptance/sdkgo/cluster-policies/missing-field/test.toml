@@ -1,7 +1,0 @@
-[[Server]]
-Pattern = "GET /api/2.0/policies/clusters/get"
-Response.Body = '{"policy_id": "no-definition", "name": "no definition"}'
-
-[[Server]]
-Pattern = "GET /api/2.0/policies/clusters/list"
-Response.Body = '{"policies": [{"policy_id": "no-name", "definition": "{}"}, {"policy_id": "named", "name": "named"}]}'
