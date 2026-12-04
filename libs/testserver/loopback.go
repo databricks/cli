@@ -47,15 +47,19 @@ func NewLoopbackServer(t testutil.TestingT, handler http.Handler) *httptest.Serv
 	return server
 }
 
-// SetCloseDelimited makes the response to come, with the given body, end at the server's
-// close of the connection instead of at a Content-Length. The client then can't finish
-// reading it, and close the connection, before the server closes it (see
-// [NewLoopbackServer]). Call it before WriteHeader.
+// SetCloseDelimited makes the response to r, with the given status and body, end at the
+// server's close of the connection instead of at a Content-Length. The client then can't
+// finish reading it, and close the connection, before the server closes it (see
+// [NewLoopbackServer]). Call it before WriteHeader. It leaves out responses that have no body
+// (HEAD, 1xx, 204, 304), and a Content-Length the handler sets wins over it.
 //
 // The server leaves Transfer-Encoding: identity out of the response and, with it set, doesn't
 // sniff a missing Content-Type, so this sniffs it as the server would.
-func SetCloseDelimited(header http.Header, body []byte) {
-	if header.Get("Content-Type") == "" && header.Get("Content-Encoding") == "" && len(body) > 0 {
+func SetCloseDelimited(r *http.Request, header http.Header, status int, body []byte) {
+	if r.Method == http.MethodHead || status < 200 || status == http.StatusNoContent || status == http.StatusNotModified {
+		return
+	}
+	if _, haveType := header["Content-Type"]; !haveType && header.Get("Content-Encoding") == "" && len(body) > 0 {
 		header.Set("Content-Type", http.DetectContentType(body))
 	}
 	header.Set("Transfer-Encoding", "identity")
