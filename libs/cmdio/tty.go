@@ -8,11 +8,11 @@ import (
 )
 
 // IsOutputTTY reports whether w is connected to a terminal. Unlike
-// SupportsColor this does NOT consult NO_COLOR or TERM=dumb, which are
-// color preferences and not TTY signals. Use this when a command needs
-// to decide "should I default to interactive output" or "should I
-// auto-fall-back to machine-readable output on a pipe", and use
-// SupportsColor only for the color-rendering decision itself.
+// SupportsColor this does NOT consult the color environment (NO_COLOR,
+// CLICOLOR, CI, TERM), which are color preferences and not TTY signals.
+// Use this when a command needs to decide "should I default to interactive
+// output" or "should I auto-fall-back to machine-readable output on a pipe",
+// and use SupportsColor only for the color-rendering decision itself.
 func IsOutputTTY(w io.Writer) bool {
 	return isTTY(w)
 }

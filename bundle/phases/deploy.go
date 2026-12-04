@@ -62,7 +62,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
-	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, reportPerResource(b))
+	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
 	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
