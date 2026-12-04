@@ -134,6 +134,9 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 
 // retypeChange converts the values of a change read from a plan file to the type of the field at
 // path in stateType. Planning diffs values of stateType, so every change path is a path in it.
+// A value of another shape stays as decoded: the root change of a resource with an embedded
+// slice (permissions, grants) holds the state in old but only the slice in new. Apply then
+// finds it unequal to any typed value, so it keeps its action.
 func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.ChangeDesc) error {
 	path, err := structpath.ParsePath(pathString)
 	if err != nil {
@@ -152,8 +155,8 @@ func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.Chan
 			return err
 		}
 		typed := reflect.New(fieldType)
-		if err := json.Unmarshal(data, typed.Interface()); err != nil {
-			return err
+		if json.Unmarshal(data, typed.Interface()) != nil {
+			continue
 		}
 		*v = typed.Elem().Interface()
 	}

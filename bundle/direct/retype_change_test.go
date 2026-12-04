@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -41,4 +42,18 @@ func TestRetypeChangeFromPlanFile(t *testing.T) {
 	assert.True(t, structdiff.IsEqual(jobs.JobEmailNotifications{OnStart: []string{"a"}}, changes["email_notifications"].Old))
 	assert.Equal(t, "saved", changes["description"].Old)
 	assert.Nil(t, changes["timeout_seconds"].New)
+}
+
+// The root change of a resource with an embedded slice holds the state in old but only the
+// slice in new (see permission_level_migration). Loading such a plan must not fail.
+func TestRetypeChangeEmbeddedSliceRoot(t *testing.T) {
+	stateType := reflect.TypeFor[*dresources.PermissionsState]()
+	ch := &deployplan.ChangeDesc{
+		Action: deployplan.Update,
+		Old:    map[string]any{"object_id": "/jobs/123", "__embed__": []any{map[string]any{"level": "CAN_VIEW", "group_name": "viewers"}}},
+		New:    []any{map[string]any{"level": "CAN_VIEW", "group_name": "viewers"}},
+	}
+	require.NoError(t, retypeChange(stateType, "", ch))
+	assert.Equal(t, dresources.PermissionsState{ObjectID: "/jobs/123", EmbeddedSlice: []dresources.StatePermission{{Level: "CAN_VIEW", GroupName: "viewers"}}}, ch.Old)
+	assert.Equal(t, []any{map[string]any{"level": "CAN_VIEW", "group_name": "viewers"}}, ch.New)
 }
