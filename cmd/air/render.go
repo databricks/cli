@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -81,6 +80,8 @@ type runView struct {
 	status       string
 	submitted    string
 	retries      int
+	retryUnknown bool
+	preemptions  int
 	maxRetries   string
 	duration     string
 	progress     string
@@ -89,7 +90,6 @@ type runView struct {
 	mlflowURL    string
 	user         string
 	accelerators string
-	priority     string
 	environment  string
 }
 
@@ -117,6 +117,8 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 		status:       data.Status,
 		submitted:    data.SubmittedDisplay,
 		retries:      data.AttemptNumber,
+		retryUnknown: data.retryCountUnknown,
+		preemptions:  data.Preemptions,
 		maxRetries:   maxRetriesDisplay(data.MaxRetries),
 		duration:     data.DurationDisplay,
 		progress:     data.ProgressDisplay,
@@ -129,8 +131,8 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
 	}
-	if data.PriorityClass != nil {
-		view.priority = *data.PriorityClass
+	if data.Retries != nil {
+		view.retries = *data.Retries
 	}
 
 	if ids != nil {
@@ -187,20 +189,12 @@ func genAIComputeTask(run *jobs.Run) *jobs.GenAiComputeTask {
 // fetched with a raw request. Best-effort: returns empty strings (logged) on any
 // error or when the run declares no environment.
 func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, runID int64, envKey string) (version, baseEnvironment string) {
-	apiClient, err := client.New(w.Config)
+	apiClient, err := newBoundedAirClient(w)
 	if err != nil {
 		enrichmentWarnf(ctx, "air get: could not create client to read environment: %v", err)
 		return "", ""
 	}
-	var resp struct {
-		Environments []struct {
-			EnvironmentKey string `json:"environment_key"`
-			Spec           struct {
-				EnvironmentVersion string `json:"environment_version"`
-				BaseEnvironment    string `json:"base_environment"`
-			} `json:"spec"`
-		} `json:"environments"`
-	}
+	var resp rawRunErrorStatus
 	// For a GET the SDK serializes the request value into query parameters, so
 	// run_id is passed as the request, mirroring the other raw calls in this package.
 	query := map[string]any{"run_id": runID}
@@ -208,6 +202,10 @@ func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, ru
 		enrichmentWarnf(ctx, "air get: could not read environment for run %d: %v", runID, err)
 		return "", ""
 	}
+	return environmentFromRunDetails(&resp, envKey)
+}
+
+func environmentFromRunDetails(resp *rawRunErrorStatus, envKey string) (version, baseEnvironment string) {
 	for _, e := range resp.Environments {
 		if e.EnvironmentKey == envKey {
 			return e.Spec.EnvironmentVersion, e.Spec.BaseEnvironment
@@ -485,10 +483,19 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	if v.task != "" {
 		rows = append(rows, field(p, "Task", p.n12.Render(stripControl(v.task))))
 	}
+	retries := strconv.Itoa(v.retries)
+	if v.retryUnknown {
+		retries = na
+	}
 	rows = append(rows,
 		field(p, "Status", status),
 		field(p, "Submitted", p.n12.Render(v.submitted)),
-		field(p, "Retries", p.n12.Render(strconv.Itoa(v.retries))),
+		field(p, "Retries", p.n12.Render(retries)),
+	)
+	if v.preemptions > 0 {
+		rows = append(rows, field(p, "Preemptions", p.n12.Render(strconv.Itoa(v.preemptions))))
+	}
+	rows = append(rows,
 		field(p, "Max Retries", p.n12.Render(v.maxRetries)),
 		field(p, "Duration", p.n12.Render(v.duration)),
 	)
@@ -502,11 +509,8 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		field(p, "MLflow Run", link(colorOn, p.blue, v.mlflowLabel, v.mlflowURL)),
 		field(p, "User", p.n12.Render(v.user)),
 		field(p, "Accelerators", p.n12.Render(v.accelerators)),
+		field(p, "Environment", p.n12.Render(v.environment)),
 	)
-	if v.priority != "" {
-		rows = append(rows, field(p, "Priority", p.n12.Render(stripControl(v.priority))))
-	}
-	rows = append(rows, field(p, "Environment", p.n12.Render(v.environment)))
 	return strings.Join(rows, "\n")
 }
 
@@ -532,14 +536,15 @@ func link(colorOn bool, style lipgloss.Style, label, url string) string {
 	return termenv.Hyperlink(url, style.Underline(true).Render(label))
 }
 
-// statusStyle maps a run status to its accent color: green for success, red for
-// terminal failures, amber for everything still in flight.
+// statusStyle maps terminal success, failure, and preemption to distinct colors.
 func statusStyle(p palette, status string) lipgloss.Style {
 	switch {
 	case isSuccessStatus(status):
 		return p.green
 	case isFailedStatus(status):
 		return p.red
+	case status == string(resultStatePreempted):
+		return p.n8
 	default:
 		return p.amber
 	}

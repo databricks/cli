@@ -12,6 +12,8 @@
     "started_at": "[TIMESTAMP]",
     "duration_seconds": 3500,
     "attempt_number": 0,
+    "retries": 0,
+    "preemptions": 1,
     "experiment_name": "my-exp",
     "dashboard_url": "[DATABRICKS_URL]/jobs/runs/123?o=[WORKSPACE_ID]",
     "mlflow_url": null,
@@ -45,6 +47,7 @@ Warn: air get: could not download training config /Workspace/Users/user@example.
 │  Status        ● PREEMPTED                                     │
 │  Submitted     2023-11-14 22:13 UTC                            │
 │  Retries       0                                               │
+│  Preemptions   1                                               │
 │  Max Retries   0                                               │
 │  Duration      58m 20s                                         │
 │  Experiment    my-exp                                          │

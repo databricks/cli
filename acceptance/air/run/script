@@ -109,9 +109,5 @@ musterr trace $CLI air run -f removed-pool.yaml --dry-run
 title "unsupported priority is rejected"
 musterr trace $CLI air run -f invalid-priority.yaml --dry-run
 
-title "current priorities are accepted"
-trace $CLI air run -f invalid-priority.yaml --dry-run --override compute.priority_class=HIGH
-trace $CLI air run -f invalid-priority.yaml --dry-run --override compute.priority_class=PREEMPTABLE
-
 title "priority without a pool is rejected"
 musterr trace $CLI air run -f priority-without-pool.yaml --dry-run

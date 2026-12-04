@@ -2,8 +2,9 @@ package aircmd
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"net/http"
+	"sync"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/log"
@@ -20,7 +21,6 @@ import (
 const resultStatePreempted jobs.RunResultState = "PREEMPTED"
 
 const (
-	runsGetPath          = "/api/2.2/jobs/runs/get"
 	preemptedErrorReason = "TASK_PREEMPTED"
 	jobsErrorDomain      = "jobs.databricks.com"
 )
@@ -49,41 +49,89 @@ type rawRunErrorStatus struct {
 		RunId int64 `json:"run_id"`
 		rawErrorStatus
 	} `json:"tasks"`
+	Environments []struct {
+		EnvironmentKey string `json:"environment_key"`
+		Spec           struct {
+			EnvironmentVersion string `json:"environment_version"`
+			BaseEnvironment    string `json:"base_environment"`
+		} `json:"spec"`
+	} `json:"environments"`
 	NextPageToken string `json:"next_page_token"`
 }
 
-// markPreempted sets the result state of run's preempted attempts, and of the
-// run itself when it ended on them, to resultStatePreempted. Their lifecycle
-// state stays INTERNAL_ERROR, so they still read as finished and retryable. It
-// is best-effort: a run it can't check keeps the FAILED that Jobs reports.
-func markPreempted(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) {
-	if run == nil || !hasPreemptionCandidate(run) {
-		return
-	}
-	runPreempted, preemptedTasks, err := fetchPreempted(ctx, w, run.RunId)
-	if err != nil {
-		log.Debugf(ctx, "air: failed to check run %d for preempted attempts: %v", run.RunId, err)
-		return
-	}
-	for i := range run.Tasks {
-		if preemptedTasks[run.Tasks[i].RunId] {
-			setPreempted(run.Tasks[i].State)
-		}
-	}
-	if runPreempted || endedOnPreemption(run) {
-		setPreempted(run.State)
+type preemptionChecker struct {
+	w      *databricks.WorkspaceClient
+	client func() (*client.DatabricksClient, error)
+}
+
+func newPreemptionChecker(w *databricks.WorkspaceClient) *preemptionChecker {
+	return &preemptionChecker{
+		w: w,
+		client: sync.OnceValues(func() (*client.DatabricksClient, error) {
+			return newBoundedAirClient(w)
+		}),
 	}
 }
 
-// hasPreemptionCandidate reports whether run or any of its attempts ended with
-// code INTERNAL_ERROR, the code Jobs reports for a preempted attempt, so runs
-// that can't hold a preemption skip the extra request.
-func hasPreemptionCandidate(run *jobs.Run) bool {
-	if internalErrorCode(run.Status) {
-		return true
+// markPreempted returns false if a needed check failed, so callers can avoid
+// caching an unchecked status.
+func (c *preemptionChecker) markPreempted(ctx context.Context, run *jobs.Run, allAttempts bool) (bool, *rawRunErrorStatus) {
+	needed := hasPreemptionCandidate(run) || (allAttempts && anyAttemptInternalError(run))
+	if !needed {
+		return true, nil
 	}
+	apiClient, err := c.client()
+	if err == nil {
+		var runPreempted bool
+		var preemptedTasks map[int64]bool
+		var details *rawRunErrorStatus
+		runPreempted, preemptedTasks, details, err = fetchPreempted(ctx, apiClient, c.w, run.RunId)
+		if err == nil {
+			for i := range run.Tasks {
+				if preemptedTasks[run.Tasks[i].RunId] {
+					setPreempted(run.Tasks[i].State)
+				}
+			}
+			if (len(run.Tasks) == 0 && runPreempted) || endedOnPreemption(run) {
+				setPreempted(run.State)
+			}
+			return true, details
+		}
+	}
+	log.Debugf(ctx, "air: failed to check run %d for preempted attempts: %v", run.RunId, err)
+	return false, nil
+}
+
+func anyAttemptInternalError(run *jobs.Run) bool {
 	for i := range run.Tasks {
 		if internalErrorCode(run.Tasks[i].Status) {
+			return true
+		}
+	}
+	return false
+}
+
+func latestTaskAttempts(run *jobs.Run) map[string]*jobs.RunTask {
+	latest := make(map[string]*jobs.RunTask)
+	for i := range run.Tasks {
+		task := &run.Tasks[i]
+		if previous := latest[task.TaskKey]; previous == nil || task.AttemptNumber >= previous.AttemptNumber {
+			latest[task.TaskKey] = task
+		}
+	}
+	return latest
+}
+
+// Only terminal runs and the latest attempt of each task affect displayed status.
+func hasPreemptionCandidate(run *jobs.Run) bool {
+	if !isTerminal(run) {
+		return false
+	}
+	if len(run.Tasks) == 0 {
+		return internalErrorCode(run.Status)
+	}
+	for _, task := range latestTaskAttempts(run) {
+		if internalErrorCode(task.Status) {
 			return true
 		}
 	}
@@ -96,12 +144,9 @@ func internalErrorCode(s *jobs.RunStatus) bool {
 
 // fetchPreempted reads the error_info of runID and of its task runs, paging
 // through tasks as the SDK's GetRun does.
-func fetchPreempted(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (bool, map[int64]bool, error) {
-	apiClient, err := client.New(w.Config)
-	if err != nil {
-		return false, nil, fmt.Errorf("failed to create API client: %w", err)
-	}
+func fetchPreempted(ctx context.Context, apiClient *client.DatabricksClient, w *databricks.WorkspaceClient, runID int64) (bool, map[int64]bool, *rawRunErrorStatus, error) {
 	var runPreempted bool
+	var firstPage *rawRunErrorStatus
 	tasks := map[int64]bool{}
 	seenTokens := map[string]bool{}
 	var pageToken string
@@ -111,8 +156,11 @@ func fetchPreempted(ctx context.Context, w *databricks.WorkspaceClient, runID in
 			query["page_token"] = pageToken
 		}
 		var resp rawRunErrorStatus
-		if err := apiClient.Do(ctx, http.MethodGet, runsGetPath, auth.WorkspaceIDHeaders(w.Config), nil, query, &resp); err != nil {
-			return false, nil, err
+		if err := apiClient.Do(ctx, http.MethodGet, jobsRunsGetPath, auth.WorkspaceIDHeaders(w.Config), nil, query, &resp); err != nil {
+			return false, nil, nil, err
+		}
+		if firstPage == nil {
+			firstPage = &resp
 		}
 		runPreempted = runPreempted || resp.preempted()
 		for _, t := range resp.Tasks {
@@ -120,8 +168,11 @@ func fetchPreempted(ctx context.Context, w *databricks.WorkspaceClient, runID in
 				tasks[t.RunId] = true
 			}
 		}
-		if resp.NextPageToken == "" || seenTokens[resp.NextPageToken] {
-			return runPreempted, tasks, nil
+		if resp.NextPageToken == "" {
+			return runPreempted, tasks, firstPage, nil
+		}
+		if seenTokens[resp.NextPageToken] {
+			return false, nil, nil, errors.New("runs/get returned a repeated page token")
 		}
 		seenTokens[resp.NextPageToken] = true
 		pageToken = resp.NextPageToken
@@ -135,13 +186,9 @@ func endedOnPreemption(run *jobs.Run) bool {
 	if !isTerminal(run) || run.State.ResultState != jobs.RunResultStateFailed {
 		return false
 	}
-	latest := map[string]*jobs.RunState{}
-	for i := range run.Tasks {
-		latest[run.Tasks[i].TaskKey] = run.Tasks[i].State
-	}
 	preempted := false
-	for _, s := range latest {
-		switch {
+	for _, task := range latestTaskAttempts(run) {
+		switch s := task.State; {
 		case s == nil:
 		case s.ResultState == resultStatePreempted:
 			preempted = true

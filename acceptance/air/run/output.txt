@@ -273,20 +273,10 @@ Tip: use the --debug flag to see more details and a trace of this error:
 === unsupported priority is rejected
 
 >>> [CLI] air run -f invalid-priority.yaml --dry-run
-Error: compute.priority_class: invalid priority_class "URGENT": valid values are: NORMAL, HIGH, PREEMPTABLE
+Error: compute.priority_class: invalid priority_class "HIGH": valid values are: NORMAL
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
-
-=== current priorities are accepted
-
->>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=HIGH
-Override: changing compute.priority_class from URGENT to HIGH
-Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
-
->>> [CLI] air run -f invalid-priority.yaml --dry-run --override compute.priority_class=PREEMPTABLE
-Override: changing compute.priority_class from URGENT to PREEMPTABLE
-Dry run: configuration for "smoke-test" (invalid-priority.yaml with overrides) passed static and workspace validation; dependencies were not installed and code was not run. Not submitting.
 
 === priority without a pool is rejected
 

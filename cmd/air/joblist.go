@@ -127,6 +127,7 @@ func mayRetry(s *jobs.RunState) bool {
 		return false
 	}
 	return s.ResultState == jobs.RunResultStateFailed ||
+		s.ResultState == resultStatePreempted ||
 		s.ResultState == jobs.RunResultStateTimedout ||
 		s.LifeCycleState == jobs.RunLifeCycleStateInternalError
 }
@@ -291,7 +292,6 @@ func hydrateJobRuns(ctx context.Context, w *databricks.WorkspaceClient, ids []in
 				}
 				return err
 			}
-			markPreempted(gctx, w, run)
 			runs[i] = run
 			return nil
 		})

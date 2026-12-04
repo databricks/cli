@@ -119,7 +119,7 @@ config.compute
 
   GPU Pools (optional):
     accelerator_pool_id  GPU Pool to run on, by ID.
-    priority_class       Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE.
+    priority_class       Scheduling priority within the GPU Pool: NORMAL.
 
 For details on a field, run "databricks air run -h config.compute.<field>".
 
@@ -141,7 +141,7 @@ config.compute.accelerator_pool_id
 
 >>> [CLI] air run -h config.compute.priority_class
 config.compute.priority_class
-  Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id.
+  Scheduling priority within the GPU Pool: NORMAL. Requires accelerator_pool_id.
 
   Type:     string
   Required: no

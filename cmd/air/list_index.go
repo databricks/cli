@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/databricks-sdk-go"
+	"golang.org/x/sync/errgroup"
 )
 
 // indexStrategy serves the caller's own runs from the AiTrainingService index:
@@ -24,6 +25,7 @@ type indexStrategy struct {
 	cache       *cache.Cache
 	host        string
 	workspaceID int64
+	preemption  *preemptionChecker
 
 	ids      []int64 // newest-first run ids to hydrate, resolved on first next()
 	pos      int
@@ -41,6 +43,7 @@ func newIndexStrategy(ctx context.Context, w *databricks.WorkspaceClient, q list
 		cache:       newListCache(ctx),
 		host:        w.Config.Host,
 		workspaceID: q.workspaceID,
+		preemption:  newPreemptionChecker(w),
 	}
 }
 
@@ -120,9 +123,19 @@ func (s *indexStrategy) hydrate(ids []int64) ([]runGroup, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, run := range runs {
+	checked := make([]bool, len(runs))
+	var checks errgroup.Group
+	checks.SetLimit(hydrateConcurrency)
+	for i, run := range runs {
+		checks.Go(func() error {
+			checked[i], _ = s.preemption.markPreempted(s.ctx, run, false)
+			return nil
+		})
+	}
+	_ = checks.Wait()
+	for i, run := range runs {
 		entries := buildTaskEntries(run, s.host, s.workspaceID)
-		if isTerminal(run) {
+		if isTerminal(run) && checked[i] {
 			start, _ := jobTiming(defaultTaskRun(run))
 			putEntries(s.ctx, s.cache, host, run.RunId, entries, start)
 		}

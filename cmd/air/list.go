@@ -412,6 +412,7 @@ type jobsScanStrategy struct {
 	filters     listFilters
 	host        string
 	workspaceID int64
+	preemption  *preemptionChecker
 
 	// maxScan caps how many runs this scan inspects; see maxListScan.
 	maxScan int
@@ -439,6 +440,7 @@ func newJobsScanStrategy(ctx context.Context, w *databricks.WorkspaceClient, q l
 		filters:     q.filters,
 		host:        w.Config.Host,
 		workspaceID: q.workspaceID,
+		preemption:  newPreemptionChecker(w),
 		maxScan:     maxScan,
 	}
 }
@@ -468,10 +470,15 @@ func (s *jobsScanStrategy) next(want int) ([]runGroup, error) {
 		if s.userFilter != "" && run.CreatorUserName != s.userFilter {
 			continue
 		}
-		markPreempted(s.ctx, s.w, run)
-		if g, ok := matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters); ok {
-			groups = append(groups, g)
+		g, ok := matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters)
+		if !ok {
+			continue
 		}
+		if hasPreemptionCandidate(run) {
+			s.preemption.markPreempted(s.ctx, run, false)
+			g, _ = matchingGroup(run.RunId, buildTaskEntries(run, s.host, s.workspaceID), s.filters)
+		}
+		groups = append(groups, g)
 	}
 	return groups, nil
 }

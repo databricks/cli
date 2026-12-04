@@ -1,5 +1,0 @@
-title "priority returned by Jobs (text)"
-trace $CLI air get 123
-
-title "priority returned by Jobs (json)"
-trace $CLI air get 123 -o json

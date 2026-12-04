@@ -4,4 +4,4 @@ compute:
   accelerator_type: GPU_1xH100
   num_accelerators: 1
   accelerator_pool_id: capacity-1
-  priority_class: URGENT
+  priority_class: HIGH

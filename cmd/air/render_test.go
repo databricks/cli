@@ -321,6 +321,8 @@ func TestStatusStyleSelectors(t *testing.T) {
 	assert.True(t, isFailedStatus("FAILED"))
 	assert.True(t, isFailedStatus("TIMEDOUT"))
 	assert.False(t, isFailedStatus("RUNNING"))
+	p := asciiPalette(t)
+	assert.Equal(t, p.n8.GetForeground(), statusStyle(p, "PREEMPTED").GetForeground())
 }
 
 func TestAiRuntimeEnvironmentUsesTheSelectedTasksKey(t *testing.T) {

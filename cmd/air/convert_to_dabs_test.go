@@ -323,40 +323,11 @@ func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 		imagePath     string
 	}{
 		{name: "unset"},
-		{
-			name:   "pool",
-			poolID: "capacity-1",
-		},
-		{
-			name:          "pool-priority",
-			poolID:        "capacity-1",
-			priorityClass: "NORMAL",
-		},
-		{
-			name:          "pool-high",
-			poolID:        "capacity-1",
-			priorityClass: "HIGH",
-		},
-		{
-			name:          "pool-preemptable",
-			poolID:        "capacity-1",
-			priorityClass: "PREEMPTABLE",
-		},
-		{
-			name:      "image",
-			imagePath: "main.air.training:prod",
-		},
-		{
-			name:      "pool-image",
-			poolID:    "capacity-1",
-			imagePath: "main.air.training:prod",
-		},
-		{
-			name:          "pool-priority-image",
-			poolID:        "capacity-1",
-			priorityClass: "NORMAL",
-			imagePath:     "main.air.training:prod",
-		},
+		{name: "pool", poolID: "capacity-1"},
+		{name: "pool-priority", poolID: "capacity-1", priorityClass: "NORMAL"},
+		{name: "image", imagePath: "main.air.training:prod"},
+		{name: "pool-image", poolID: "capacity-1", imagePath: "main.air.training:prod"},
+		{name: "pool-priority-image", poolID: "capacity-1", priorityClass: "NORMAL", imagePath: "main.air.training:prod"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := minimalConfig
