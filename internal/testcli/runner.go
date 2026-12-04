@@ -36,8 +36,8 @@ type Runner struct {
 	Verbose bool
 }
 
-// lockedBuffer is written by the goroutines draining a background command's
-// output while the test reads it from WaitForTextPrinted.
+// lockedBuffer is written by a background command while the test reads it
+// from WaitForTextPrinted.
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -86,23 +86,15 @@ func (r *Runner) SendText(text string) {
 }
 
 func (r *Runner) RunBackground() {
-	stdoutR, stdoutW := io.Pipe()
-	stderrR, stderrW := io.Pipe()
-
 	cli := cmd.New(r.ctx)
-	cli.SetOut(stdoutW)
-	cli.SetErr(stderrW)
+	cli.SetOut(&r.stdout)
+	cli.SetErr(&r.stderr)
 	if r.stdinW != nil {
 		cli.SetIn(r.stdinR)
 	}
 
 	errch := make(chan error)
 	ctx, cancel := context.WithCancel(r.ctx)
-
-	// Drain both pipes until EOF so the command never blocks on a write.
-	var wg sync.WaitGroup
-	wg.Go(func() { _, _ = io.Copy(&r.stdout, stdoutR) })
-	wg.Go(func() { _, _ = io.Copy(&r.stderr, stderrR) })
 
 	// Run command in background.
 	go func() {
@@ -112,14 +104,6 @@ func (r *Runner) RunBackground() {
 				r.Logf("Error running command: %s", err)
 			}
 		}
-
-		// Close pipes to signal EOF.
-		stdoutW.Close()
-		stderrW.Close()
-
-		// Wait for the drain goroutines to finish now that
-		// the pipes they're reading from have closed.
-		wg.Wait()
 
 		if out := r.stdout.String(); out != "" {
 			scanner := bufio.NewScanner(strings.NewReader(out))
