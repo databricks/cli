@@ -433,3 +433,36 @@ func TestOptionsTimeOutOtherHostsBeneathWrapper(t *testing.T) {
 	}
 	require.ErrorContains(t, err, "timeout awaiting response headers")
 }
+
+func TestOptionsSendJSONBodyWithSortedKeys(t *testing.T) {
+	server := newTestServer(t)
+	w, c := clients(t, server, &databricks.Config{})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	requests := server.record(func() {
+		body := `{"path":"/a","overwrite":true,"handle":18000000000000000123,` +
+			`"meta":{"z":1.5,"a":"<b>"}}`
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+			server.URL+createPath, strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := httpClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}, created)
+	require.Len(t, requests, 1)
+	want := `{"handle":18000000000000000123,"meta":{"a":"\u003cb\u003e","z":1.5},` +
+		`"overwrite":true,"path":"/a"}`
+	assert.Equal(t, want, string(requests[0].body))
+
+	classic := server.record(func() {
+		require.NoError(t, createClassic(t.Context(), w))
+	}, created)
+	modular := server.record(func() {
+		require.NoError(t, createModular(t.Context(), c))
+	}, created)
+	require.Len(t, classic, 1)
+	require.Len(t, modular, 1)
+	assert.Equal(t, string(classic[0].body), string(modular[0].body))
+}
