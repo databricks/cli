@@ -810,7 +810,7 @@ tasks:
   # from the internet and skip without CLOUD_ENV and under -short, so integration-short
   # and cloud-select would skip them all.
   integration:
-    desc: Run the cloud tests (acceptance tests against a Databricks workspace)
+    desc: Run the cloud tests (acceptance and testarchive, requires a Databricks workspace)
     deps: [install-pythons]
     cmds:
       - |
