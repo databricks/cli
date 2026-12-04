@@ -303,3 +303,33 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 		assert.Contains(t, modular, "\t"+line+"\n")
 	}
 }
+
+func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
+	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
+	testCases := []struct {
+		name  string
+		field *sdkgo.Field
+		err   string
+	}{
+		{
+			name:  "a schema",
+			field: &sdkgo.Field{Go: "Part", Type: sdkgo.JSONTypeObject, Ref: gone},
+			err:   "climod has no schema widgets/v1.Gone",
+		},
+		{
+			name:  "an enum",
+			field: &sdkgo.Field{Go: "Kind", Type: sdkgo.JSONTypeString, Enum: gone},
+			err:   "climod has no enum widgets/v1.Gone for field part of " + gadgetKey,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			gadget := &sdkgo.Schema{Fields: map[string]*sdkgo.Field{"part": tc.field}}
+			doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{gadgetKey: gadget}}
+			mod := &ModularJSON{ModularPlan: &ModularPlan{JSONSchema: gadgetKey}}
+			s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{{Modular: mod}}}
+			_, err := renderMapping(s, doc)
+			assert.EqualError(t, err, tc.err)
+		})
+	}
+}
