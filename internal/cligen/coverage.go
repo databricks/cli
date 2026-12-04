@@ -12,27 +12,14 @@ import (
 // <reason>", where the command is as typed after "databricks".
 const coverageFile = ".codegen/sdk-go-coverage.txt"
 
-// The services and methods that service.go.tmpl generates no command for.
-var (
-	excludedServices = []string{
-		"command-execution",
-		"statement-execution",
-		"dbfs",
-		"dbsql-permissions",
-		"account-access-control-proxy",
-		"files",
-		"serving-endpoints-data-plane",
-	}
-	excludedMethods = []string{"put-secret", "upload-file"}
-)
+// excludedMethods are the methods that service.go.tmpl generates no command for.
+var excludedMethods = []string{"put-secret", "upload-file"}
 
-// coverage returns the lines of coverageFile for the commands of batch.
-func coverage(batch *CommandsBlock, planner *modularPlanner) []string {
+// coverage returns the lines of coverageFile for the commands of services, the services
+// that service.go.tmpl rendered.
+func coverage(services []*ServiceJSON, planner *modularPlanner) []string {
 	var lines []string
-	for _, s := range batch.Services {
-		if slices.Contains(excludedServices, s.KebabName()) {
-			continue
-		}
+	for _, s := range services {
 		for _, m := range s.Methods {
 			if slices.Contains(excludedMethods, m.KebabName()) {
 				continue

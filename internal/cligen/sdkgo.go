@@ -291,9 +291,6 @@ func findOverrideHooks(
 
 // join returns the sdk-go method of m, or why m has none.
 func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
-	if m.Verb == "" {
-		return nil, classicOnlyf("cli.json gives no HTTP verb for %s", m.Path)
-	}
 	key := joinKey(m.Verb, m.Path)
 	cm := p.byKey[key]
 	if cm == nil {
@@ -485,11 +482,10 @@ func (p *modularPlanner) planFlag(fp FieldPlan, b flagBinding) (FlagPlan, classi
 		flag.Kind = FlagParam
 		flag.GoType = string(mf.Type)
 	case len(e.Enum) > 0:
-		if mf.Enum == "" || p.climod.Enums[mf.Enum] == nil || mf.Pointer {
-			return flag, typeMismatch(fp.Field.Name, "enum", describe(mf))
+		if reason := p.planEnum(&flag.FieldPlan); reason != "" {
+			return flag, reason
 		}
 		flag.Kind = FlagEnum
-		flag.GoType = mf.Enum
 		flag.EnumType = e.PascalName
 		for _, v := range e.Enum {
 			flag.EnumValues = append(flag.EnumValues, v.Content)
@@ -517,14 +513,10 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	if fp.Climod.OneofVariant != "" {
 		return classicOnlyf("request field %s is a member of a oneof", fp.Field.Name)
 	}
-	classic := classicGoType(e)
 	if len(e.Enum) > 0 {
-		if fp.Climod.Enum == "" {
-			return typeMismatch(fp.Field.Name, "enum", describe(fp.Climod))
-		}
-		fp.GoType = fp.Climod.Enum
-		return ""
+		return p.planEnum(fp)
 	}
+	classic := classicGoType(e)
 	sdkGo := goType(fp.Climod)
 	if classic == "" || classic != sdkGo {
 		if classic == "" {
@@ -545,6 +537,21 @@ func isWellKnown(goType string) bool {
 	default:
 		return false
 	}
+}
+
+// planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum
+// that climod describes as a value, as cli_v1's field does.
+func (p *modularPlanner) planEnum(fp *FieldPlan) classicOnly {
+	mf := fp.Climod
+	if mf.Enum == "" || mf.Pointer {
+		return typeMismatch(fp.Field.Name, "enum", describe(mf))
+	}
+	if p.climod.Enums[mf.Enum] == nil {
+		return classicOnlyf("climod has no enum %s for request field %s",
+			mf.Enum, fp.Field.Name)
+	}
+	fp.GoType = mf.Enum
+	return ""
 }
 
 // wellKnownMismatch returns why fp's sdk-go field doesn't hold the timestamp, duration or
@@ -739,17 +746,20 @@ func (p *modularPlanner) walk(
 		case (mf.Type == sdkgo.JSONTypeArray || mf.Type == sdkgo.JSONTypeMap) &&
 			mf.Items == sdkgo.JSONTypeObject:
 			// cli.json names no schema for the items of a list or a map, so they are
-			// paired by the name of sdk-go's type in the classic package.
+			// paired by the name of sdk-go's type in the classic package. That misses
+			// a classic type of another package or name, such as a nested proto
+			// message, whose classic name drops the underscores.
 			typeName := mf.Ref[strings.LastIndex(mf.Ref, ".")+1:]
 			classicPkg, _, _ := strings.Cut(classicKey, ".")
 			item := classicPkg + "." + typeName
 			if p.classic[item] == nil {
 				return classicOnlyf(
-					"cli.json has no schema %s for the items of %s field %s%s",
-					item,
+					"the items of %s field %s%s pair with no classic schema, "+
+						"since cli.json names none and has no %s",
 					kind,
 					prefix,
 					name,
+					item,
 				)
 			}
 			reason := p.walk(kind, item, mf.Ref, prefix+name+"[*].", seen)

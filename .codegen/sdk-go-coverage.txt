@@ -3,17 +3,17 @@ account access-control get-assignable-roles-for-resource: modular
 account access-control get-rule-set: modular
 account access-control update-rule-set: modular
 account billable-usage download: classic-only: no sdk-go method for GET /api/2.0/accounts/{}/usage/download
-account budget-policy create: classic-only: cli.json has no schema billing.CustomPolicyTag for the items of request field policy.custom_tags
+account budget-policy create: classic-only: the items of request field policy.custom_tags pair with no classic schema, since cli.json names none and has no billing.CustomPolicyTag
 account budget-policy delete: modular
-account budget-policy get: classic-only: cli.json has no schema billing.CustomPolicyTag for the items of response field custom_tags
-account budget-policy list: classic-only: cli.json has no schema billing.CustomPolicyTag for the items of response field policies[*].custom_tags
+account budget-policy get: classic-only: the items of response field custom_tags pair with no classic schema, since cli.json names none and has no billing.CustomPolicyTag
+account budget-policy list: classic-only: the items of response field policies[*].custom_tags pair with no classic schema, since cli.json names none and has no billing.CustomPolicyTag
 account budget-policy update: classic-only: path parameter policy_id is policy.policy_id in sdk-go
 account budgets create: classic-only: path parameter account_id is budget.account_id in sdk-go
 account budgets delete: modular
 account budgets get-budget-spend-status: modular
-account budgets get: classic-only: cli.json has no schema billing.BudgetConfigurationFilter_TagClause for the items of response field budget.filter.tags
+account budgets get: classic-only: the items of response field budget.filter.tags pair with no classic schema, since cli.json names none and has no billing.BudgetConfigurationFilter_TagClause
 account budgets list-budget-spend-statuses: modular
-account budgets list: classic-only: cli.json has no schema billing.BudgetConfigurationFilter_TagClause for the items of response field budgets[*].filter.tags
+account budgets list: classic-only: the items of response field budgets[*].filter.tags pair with no classic schema, since cli.json names none and has no billing.BudgetConfigurationFilter_TagClause
 account budgets update: classic-only: path parameter account_id is budget.account_id in sdk-go
 account credentials create: modular
 account credentials delete: modular
@@ -22,7 +22,7 @@ account credentials list: classic-only: the override hook in overrides.go has no
 account custom-app-integration create: modular
 account custom-app-integration delete: modular
 account custom-app-integration get: modular
-account custom-app-integration list: classic-only: cli.json has no schema oauth2.CustomOAuthAppIntegration for the items of response field apps
+account custom-app-integration list: classic-only: the items of response field apps pair with no classic schema, since cli.json names none and has no oauth2.CustomOAuthAppIntegration
 account custom-app-integration update: modular
 account disaster-recovery create-failover-group: classic-only: positional argument regions: request field regions has type non-scalar in the classic SDK and array in sdk-go
 account disaster-recovery create-stable-url: modular
@@ -47,12 +47,12 @@ account federation-policy delete: modular
 account federation-policy get: modular
 account federation-policy list: modular
 account federation-policy update: classic-only: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-account groups-v2 create: classic-only: cli.json has no schema iam.AccountComplexValue for the items of request field members
+account groups-v2 create: classic-only: the items of request field members pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
 account groups-v2 delete: modular
-account groups-v2 get: classic-only: cli.json has no schema iam.AccountComplexValue for the items of response field members
-account groups-v2 list: classic-only: cli.json has no schema iam.AccountComplexValue for the items of response field Resources[*].members
-account groups-v2 patch: classic-only: cli.json has no schema iam.AccountPatch for the items of request field Operations
-account groups-v2 update: classic-only: cli.json has no schema iam.AccountComplexValue for the items of request field members
+account groups-v2 get: classic-only: the items of response field members pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
+account groups-v2 list: classic-only: the items of response field Resources[*].members pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
+account groups-v2 patch: classic-only: the items of request field Operations pair with no classic schema, since cli.json names none and has no iam.AccountPatch
+account groups-v2 update: classic-only: the items of request field members pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
 account iam-v2 create-direct-group-member: classic-only: no sdk-go method for POST /api/2.0/identity/{=accounts/*/groups/*}/direct-members
 account iam-v2 create-group: classic-only: no sdk-go method for POST /api/2.0/identity/{=accounts/*}/groups
 account iam-v2 create-identity-visibility-filter: classic-only: no sdk-go method for POST /api/2.0/identity/{=accounts/*}/identity-visibility-filters
@@ -100,7 +100,7 @@ account iam-v2 update-workspace-assignment: classic-only: no sdk-go method for P
 account ip-access-lists create: modular
 account ip-access-lists delete: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 account ip-access-lists get: classic-only: path parameter ip_access_list_id is list_id in sdk-go
-account ip-access-lists list: classic-only: cli.json has no schema settings.AccountIpAccessList for the items of response field ip_access_lists
+account ip-access-lists list: classic-only: the items of response field ip_access_lists pair with no classic schema, since cli.json names none and has no settings.AccountIpAccessList
 account ip-access-lists replace: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 account ip-access-lists update: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 account log-delivery create: classic-only: path parameter account_id is log_delivery_configuration.account_id in sdk-go
@@ -117,26 +117,26 @@ account metastores delete: modular
 account metastores get: modular
 account metastores list: modular
 account metastores update: modular
-account network-connectivity create-network-connectivity-configuration: classic-only: cli.json has no schema settings.NetworkConnectivityConfigAwsPrivateEndpointRule for the items of response field egress_config.target_rules.aws_private_endpoint_rules
+account network-connectivity create-network-connectivity-configuration: classic-only: the items of response field egress_config.target_rules.aws_private_endpoint_rules pair with no classic schema, since cli.json names none and has no settings.NetworkConnectivityConfigAwsPrivateEndpointRule
 account network-connectivity create-private-endpoint-rule: modular
 account network-connectivity delete-network-connectivity-configuration: modular
 account network-connectivity delete-private-endpoint-rule: modular
-account network-connectivity get-network-connectivity-configuration: classic-only: cli.json has no schema settings.NetworkConnectivityConfigAwsPrivateEndpointRule for the items of response field egress_config.target_rules.aws_private_endpoint_rules
+account network-connectivity get-network-connectivity-configuration: classic-only: the items of response field egress_config.target_rules.aws_private_endpoint_rules pair with no classic schema, since cli.json names none and has no settings.NetworkConnectivityConfigAwsPrivateEndpointRule
 account network-connectivity get-private-endpoint-rule: modular
-account network-connectivity list-network-connectivity-configurations: classic-only: cli.json has no schema settings.NetworkConnectivityConfig for the items of response field items
+account network-connectivity list-network-connectivity-configurations: classic-only: the items of response field items pair with no classic schema, since cli.json names none and has no settings.NetworkConnectivityConfig
 account network-connectivity list-private-endpoint-rules: modular
-account network-connectivity update-network-connectivity-config: classic-only: cli.json has no schema settings.NetworkConnectivityConfigAwsPrivateEndpointRule for the items of request field egress_config.target_rules.aws_private_endpoint_rules
+account network-connectivity update-network-connectivity-config: classic-only: the items of request field egress_config.target_rules.aws_private_endpoint_rules pair with no classic schema, since cli.json names none and has no settings.NetworkConnectivityConfigAwsPrivateEndpointRule
 account network-connectivity update-private-endpoint-rule: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
-account network-policies create-network-policy-rpc: classic-only: cli.json has no schema settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination for the items of request field egress.network_access.allowed_databricks_destinations
+account network-policies create-network-policy-rpc: classic-only: the items of request field egress.network_access.allowed_databricks_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination
 account network-policies delete-network-policy-rpc: modular
-account network-policies get-network-policy-rpc: classic-only: cli.json has no schema settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination for the items of response field egress.network_access.allowed_databricks_destinations
-account network-policies list-network-policies-rpc: classic-only: cli.json has no schema settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination for the items of response field items[*].egress.network_access.allowed_databricks_destinations
-account network-policies update-network-policy-rpc: classic-only: cli.json has no schema settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination for the items of request field egress.network_access.allowed_databricks_destinations
+account network-policies get-network-policy-rpc: classic-only: the items of response field egress.network_access.allowed_databricks_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination
+account network-policies list-network-policies-rpc: classic-only: the items of response field items[*].egress.network_access.allowed_databricks_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination
+account network-policies update-network-policy-rpc: classic-only: the items of request field egress.network_access.allowed_databricks_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_NetworkAccessPolicy_DatabricksDestination
 account networks create: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
 account networks delete: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
 account networks get: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
 account networks list: classic-only: the override hook in overrides.go has no modular counterpart
-account o-auth-published-apps list: classic-only: cli.json has no schema oauth2.PublishedOAuthApp for the items of response field apps
+account o-auth-published-apps list: classic-only: the items of response field apps pair with no classic schema, since cli.json names none and has no oauth2.PublishedOAuthApp
 account private-access create: modular
 account private-access delete: modular
 account private-access get: modular
@@ -145,13 +145,13 @@ account private-access replace: classic-only: path parameter account_id is custo
 account private-network-gateways create-private-network-gateway: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 account private-network-gateways delete-private-network-gateway: modular
 account private-network-gateways get-private-network-gateway-operation: modular
-account private-network-gateways get-private-network-gateway: classic-only: cli.json has no schema networking.PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet for the items of response field aws_cloud_connection.gateway_subnets
-account private-network-gateways list-private-network-gateways: classic-only: cli.json has no schema networking.PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet for the items of response field private_network_gateways[*].aws_cloud_connection.gateway_subnets
+account private-network-gateways get-private-network-gateway: classic-only: the items of response field aws_cloud_connection.gateway_subnets pair with no classic schema, since cli.json names none and has no networking.PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet
+account private-network-gateways list-private-network-gateways: classic-only: the items of response field private_network_gateways[*].aws_cloud_connection.gateway_subnets pair with no classic schema, since cli.json names none and has no networking.PrivateNetworkGateway_AwsCloudConnection_AwsGatewaySubnet
 account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go
 account published-app-integration create: modular
 account published-app-integration delete: modular
 account published-app-integration get: modular
-account published-app-integration list: classic-only: cli.json has no schema oauth2.PublishedOAuthAppIntegration for the items of response field apps
+account published-app-integration list: classic-only: the items of response field apps pair with no classic schema, since cli.json names none and has no oauth2.PublishedOAuthAppIntegration
 account published-app-integration update: modular
 account service-principal-federation-policy create: modular
 account service-principal-federation-policy delete: modular
@@ -161,12 +161,12 @@ account service-principal-federation-policy update: classic-only: request field 
 account service-principal-secrets create: classic-only: path parameter service_principal_id is service_principal in sdk-go
 account service-principal-secrets delete: classic-only: path parameter service_principal_id is service_principal in sdk-go
 account service-principal-secrets list: classic-only: path parameter service_principal_id is service_principal in sdk-go
-account service-principals-v2 create: classic-only: cli.json has no schema iam.AccountComplexValue for the items of request field roles
+account service-principals-v2 create: classic-only: the items of request field roles pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
 account service-principals-v2 delete: modular
-account service-principals-v2 get: classic-only: cli.json has no schema iam.AccountComplexValue for the items of response field roles
-account service-principals-v2 list: classic-only: cli.json has no schema iam.AccountComplexValue for the items of response field Resources[*].roles
-account service-principals-v2 patch: classic-only: cli.json has no schema iam.AccountPatch for the items of request field Operations
-account service-principals-v2 update: classic-only: cli.json has no schema iam.AccountComplexValue for the items of request field roles
+account service-principals-v2 get: classic-only: the items of response field roles pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
+account service-principals-v2 list: classic-only: the items of response field Resources[*].roles pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
+account service-principals-v2 patch: classic-only: the items of request field Operations pair with no classic schema, since cli.json names none and has no iam.AccountPatch
+account service-principals-v2 update: classic-only: the items of request field roles pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
 account settings csp-enablement-account get: classic-only: no sdk-go method for GET /api/2.0/accounts/{}/settings/types/shield_csp_enablement_ac/names/default
 account settings csp-enablement-account update: classic-only: no sdk-go method for PATCH /api/2.0/accounts/{}/settings/types/shield_csp_enablement_ac/names/default
 account settings disable-legacy-features delete: classic-only: no sdk-go method for DELETE /api/2.0/accounts/{}/settings/types/disable_legacy_features/names/default
@@ -201,19 +201,19 @@ account storage-credentials list: modular
 account storage-credentials update: classic-only: path parameter storage_credential_name is name_arg in sdk-go
 account usage-dashboards create: modular
 account usage-dashboards get: modular
-account users-v2 create: classic-only: cli.json has no schema iam.AccountComplexValue for the items of request field emails
+account users-v2 create: classic-only: the items of request field emails pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
 account users-v2 delete: modular
-account users-v2 get: classic-only: cli.json has no schema iam.AccountComplexValue for the items of response field emails
-account users-v2 list: classic-only: cli.json has no schema iam.AccountComplexValue for the items of response field Resources[*].emails
-account users-v2 patch: classic-only: cli.json has no schema iam.AccountPatch for the items of request field Operations
-account users-v2 update: classic-only: cli.json has no schema iam.AccountComplexValue for the items of request field emails
+account users-v2 get: classic-only: the items of response field emails pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
+account users-v2 list: classic-only: the items of response field Resources[*].emails pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
+account users-v2 patch: classic-only: the items of request field Operations pair with no classic schema, since cli.json names none and has no iam.AccountPatch
+account users-v2 update: classic-only: the items of request field emails pair with no classic schema, since cli.json names none and has no iam.AccountComplexValue
 account vpc-endpoints create: modular
 account vpc-endpoints delete: modular
 account vpc-endpoints get: modular
 account vpc-endpoints list: classic-only: cli.json has no schema provisioning.VpcEndpointList for the response
 account workspace-assignment delete: modular
 account workspace-assignment get: modular
-account workspace-assignment list: classic-only: cli.json has no schema iam.WorkspacePermissionAssignmentOutput for the items of response field permission_assignments
+account workspace-assignment list: classic-only: the items of response field permission_assignments pair with no classic schema, since cli.json names none and has no iam.WorkspacePermissionAssignmentOutput
 account workspace-assignment update: modular
 account workspace-network-configuration get-workspace-network-option-rpc: modular
 account workspace-network-configuration update-workspace-network-option-rpc: modular
@@ -273,8 +273,8 @@ ai-functions get-batch: modular
 ai-functions list-batches: modular
 ai-gateway create-mcp-service-user-mapped-credential: modular
 ai-gateway create-mcp-service: modular
-ai-gateway create-model-provider-service: classic-only: cli.json has no schema catalog.ModelProviderServiceConfig_ModelTargetConfig for the items of request field config.targets
-ai-gateway create-model-service: classic-only: cli.json has no schema catalog.ModelServiceConfig_DestinationConfig for the items of request field config.routing.destinations
+ai-gateway create-model-provider-service: classic-only: the items of request field config.targets pair with no classic schema, since cli.json names none and has no catalog.ModelProviderServiceConfig_ModelTargetConfig
+ai-gateway create-model-service: classic-only: the items of request field config.routing.destinations pair with no classic schema, since cli.json names none and has no catalog.ModelServiceConfig_DestinationConfig
 ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
 ai-gateway delete-mcp-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
@@ -284,12 +284,12 @@ ai-gateway delete-skill: classic-only: request field etag has type string in the
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
-ai-gateway get-model-provider-service: classic-only: cli.json has no schema catalog.ModelProviderServiceConfig_ModelTargetConfig for the items of response field config.targets
-ai-gateway get-model-service: classic-only: cli.json has no schema catalog.ModelServiceConfig_DestinationConfig for the items of response field config.routing.destinations
+ai-gateway get-model-provider-service: classic-only: the items of response field config.targets pair with no classic schema, since cli.json names none and has no catalog.ModelProviderServiceConfig_ModelTargetConfig
+ai-gateway get-model-service: classic-only: the items of response field config.routing.destinations pair with no classic schema, since cli.json names none and has no catalog.ModelServiceConfig_DestinationConfig
 ai-gateway get-skill: modular
 ai-gateway list-mcp-services: modular
-ai-gateway list-model-provider-services: classic-only: cli.json has no schema catalog.ModelProviderServiceConfig_ModelTargetConfig for the items of response field model_provider_services[*].config.targets
-ai-gateway list-model-services: classic-only: cli.json has no schema catalog.ModelServiceConfig_DestinationConfig for the items of response field model_services[*].config.routing.destinations
+ai-gateway list-model-provider-services: classic-only: the items of response field model_provider_services[*].config.targets pair with no classic schema, since cli.json names none and has no catalog.ModelProviderServiceConfig_ModelTargetConfig
+ai-gateway list-model-services: classic-only: the items of response field model_services[*].config.routing.destinations pair with no classic schema, since cli.json names none and has no catalog.ModelServiceConfig_DestinationConfig
 ai-gateway list-skills: modular
 ai-gateway update-mcp-service: classic-only: path parameter name is mcp_service.name in sdk-go
 ai-gateway update-model-provider-service: classic-only: path parameter name is model_provider_service.name in sdk-go
@@ -319,8 +319,8 @@ alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
 alerts-legacy list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts
 alerts-legacy update: classic-only: no sdk-go method for PUT /api/2.0/preview/sql/alerts/{}
-alerts-v2 create-alert: classic-only: cli.json has no schema sql.AlertSubscription for the items of request field evaluation.notification.subscriptions
-alerts-v2 get-alert: classic-only: cli.json has no schema sql.AlertSubscription for the items of response field evaluation.notification.subscriptions
+alerts-v2 create-alert: classic-only: the items of request field evaluation.notification.subscriptions pair with no classic schema, since cli.json names none and has no sql.AlertSubscription
+alerts-v2 get-alert: classic-only: the items of response field evaluation.notification.subscriptions pair with no classic schema, since cli.json names none and has no sql.AlertSubscription
 alerts-v2 list-alerts: classic-only: response field alerts[*].condition isn't in sdk-go's alerts/v2.Alert
 alerts-v2 trash-alert: classic-only: cli.json gives no name and id fields of the AlertV2DisplayNameToIdMap prompt
 alerts-v2 update-alert: classic-only: path parameter id is alert.id in sdk-go
@@ -351,10 +351,10 @@ apps update-app-thumbnail: modular
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
 apps update-space: classic-only: path parameter name is space.name in sdk-go
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
-apps-settings create-custom-template: classic-only: cli.json has no schema apps.AppManifest_AppResourceSpec for the items of request field manifest.resource_specs
-apps-settings delete-custom-template: classic-only: cli.json has no schema apps.AppManifest_AppResourceSpec for the items of response field manifest.resource_specs
-apps-settings get-custom-template: classic-only: cli.json has no schema apps.AppManifest_AppResourceSpec for the items of response field manifest.resource_specs
-apps-settings list-custom-templates: classic-only: cli.json has no schema apps.AppManifest_AppResourceSpec for the items of response field templates[*].manifest.resource_specs
+apps-settings create-custom-template: classic-only: the items of request field manifest.resource_specs pair with no classic schema, since cli.json names none and has no apps.AppManifest_AppResourceSpec
+apps-settings delete-custom-template: classic-only: the items of response field manifest.resource_specs pair with no classic schema, since cli.json names none and has no apps.AppManifest_AppResourceSpec
+apps-settings get-custom-template: classic-only: the items of response field manifest.resource_specs pair with no classic schema, since cli.json names none and has no apps.AppManifest_AppResourceSpec
+apps-settings list-custom-templates: classic-only: the items of response field templates[*].manifest.resource_specs pair with no classic schema, since cli.json names none and has no apps.AppManifest_AppResourceSpec
 apps-settings update-custom-template: classic-only: path parameter name is template.name in sdk-go
 artifact-allowlists get: modular
 artifact-allowlists update: modular
@@ -383,13 +383,13 @@ catalogs delete: classic-only: path parameter name is name_arg in sdk-go
 catalogs get: classic-only: path parameter name is name_arg in sdk-go
 catalogs list: classic-only: the override hook in overrides.go has no modular counterpart
 catalogs update: classic-only: path parameter name is name_arg in sdk-go
-clean-room-asset-revisions get: classic-only: cli.json has no schema cleanrooms.ColumnInfo for the items of response field foreign_table.columns
-clean-room-asset-revisions list: classic-only: cli.json has no schema cleanrooms.ColumnInfo for the items of response field revisions[*].foreign_table.columns
+clean-room-asset-revisions get: classic-only: the items of response field foreign_table.columns pair with no classic schema, since cli.json names none and has no cleanrooms.ColumnInfo
+clean-room-asset-revisions list: classic-only: the items of response field revisions[*].foreign_table.columns pair with no classic schema, since cli.json names none and has no cleanrooms.ColumnInfo
 clean-room-assets create-clean-room-asset-review: modular
 clean-room-assets create: classic-only: path parameter clean_room_name is asset.clean_room_name in sdk-go
 clean-room-assets delete: modular
-clean-room-assets get: classic-only: cli.json has no schema cleanrooms.ColumnInfo for the items of response field foreign_table.columns
-clean-room-assets list: classic-only: cli.json has no schema cleanrooms.ColumnInfo for the items of response field assets[*].foreign_table.columns
+clean-room-assets get: classic-only: the items of response field foreign_table.columns pair with no classic schema, since cli.json names none and has no cleanrooms.ColumnInfo
+clean-room-assets list: classic-only: the items of response field assets[*].foreign_table.columns pair with no classic schema, since cli.json names none and has no cleanrooms.ColumnInfo
 clean-room-assets update: classic-only: path parameter asset_type is asset.asset_type in sdk-go
 clean-room-auto-approval-rules create: classic-only: path parameter clean_room_name is auto_approval_rule.clean_room_name in sdk-go
 clean-room-auto-approval-rules delete: modular
@@ -401,9 +401,9 @@ clean-room-task-runs list: modular
 clean-rooms create-output-catalog: modular
 clean-rooms create: classic-only: the command waits for a state, which the modular path doesn't do yet
 clean-rooms delete: modular
-clean-rooms get: classic-only: cli.json has no schema settings.EgressNetworkPolicy_InternetAccessPolicy_InternetDestination for the items of response field remote_detailed_info.egress_network_policy.internet_access.allowed_internet_destinations
-clean-rooms list: classic-only: cli.json has no schema settings.EgressNetworkPolicy_InternetAccessPolicy_InternetDestination for the items of response field clean_rooms[*].remote_detailed_info.egress_network_policy.internet_access.allowed_internet_destinations
-clean-rooms update: classic-only: cli.json has no schema settings.EgressNetworkPolicy_InternetAccessPolicy_InternetDestination for the items of request field clean_room.remote_detailed_info.egress_network_policy.internet_access.allowed_internet_destinations
+clean-rooms get: classic-only: the items of response field remote_detailed_info.egress_network_policy.internet_access.allowed_internet_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_InternetAccessPolicy_InternetDestination
+clean-rooms list: classic-only: the items of response field clean_rooms[*].remote_detailed_info.egress_network_policy.internet_access.allowed_internet_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_InternetAccessPolicy_InternetDestination
+clean-rooms update: classic-only: the items of request field clean_room.remote_detailed_info.egress_network_policy.internet_access.allowed_internet_destinations pair with no classic schema, since cli.json names none and has no settings.EgressNetworkPolicy_InternetAccessPolicy_InternetDestination
 cluster-policies create: modular
 cluster-policies delete: modular
 cluster-policies edit: modular
@@ -417,7 +417,7 @@ clusters change-owner: modular
 clusters create: classic-only: the command waits for a state, which the modular path doesn't do yet
 clusters delete: classic-only: the command waits for a state, which the modular path doesn't do yet
 clusters edit: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters events: classic-only: cli.json has no schema compute.InitScriptEventDetails_InitScriptInfoAndExecutionDetails for the items of response field events[*].details.init_scripts.cluster
+clusters events: classic-only: the items of response field events[*].details.init_scripts.cluster pair with no classic schema, since cli.json names none and has no compute.InitScriptEventDetails_InitScriptInfoAndExecutionDetails
 clusters get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}/permissionLevels
 clusters get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}
 clusters get: classic-only: response field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
@@ -434,15 +434,15 @@ clusters start: classic-only: the command waits for a state, which the modular p
 clusters unpin: classic-only: cli.json gives no name and id fields of the ClusterDetailsClusterNameToClusterIdMap prompt
 clusters update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/clusters/{}
 clusters update: classic-only: the command waits for a state, which the modular path doesn't do yet
-compute-migrations approve-migration-execution: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
-compute-migrations approve-migration-translation: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
-compute-migrations cancel-migration: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
-compute-migrations create: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of request field state_history
-compute-migrations delete: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
-compute-migrations get: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
-compute-migrations list: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field migrations[*].state_history
-compute-migrations reject-migration-execution: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
-compute-migrations reject-migration-translation: classic-only: cli.json has no schema computemigrations.Migration_StateTransition for the items of response field state_history
+compute-migrations approve-migration-execution: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations approve-migration-translation: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations cancel-migration: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations create: classic-only: the items of request field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations delete: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations get: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations list: classic-only: the items of response field migrations[*].state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations reject-migration-execution: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
+compute-migrations reject-migration-translation: classic-only: the items of response field state_history pair with no classic schema, since cli.json names none and has no computemigrations.Migration_StateTransition
 connections create: modular
 connections delete: classic-only: path parameter name is name_arg in sdk-go
 connections get: classic-only: path parameter name is name_arg in sdk-go
@@ -503,7 +503,7 @@ database create-database-catalog: modular
 database create-database-instance-role: modular
 database create-database-instance: classic-only: the command waits for a state, which the modular path doesn't do yet
 database create-database-table: modular
-database create-synced-database-table: classic-only: cli.json has no schema database.SyncedTableSpec_TypeOverride for the items of request field spec.type_overrides
+database create-synced-database-table: classic-only: the items of request field spec.type_overrides pair with no classic schema, since cli.json names none and has no database.SyncedTableSpec_TypeOverride
 database delete-database-catalog: modular
 database delete-database-instance-role: modular
 database delete-database-instance: modular
@@ -515,11 +515,11 @@ database get-database-catalog: modular
 database get-database-instance-role: modular
 database get-database-instance: modular
 database get-database-table: modular
-database get-synced-database-table: classic-only: cli.json has no schema database.SyncedTableSpec_TypeOverride for the items of response field spec.type_overrides
+database get-synced-database-table: classic-only: the items of response field spec.type_overrides pair with no classic schema, since cli.json names none and has no database.SyncedTableSpec_TypeOverride
 database list-database-catalogs: modular
 database list-database-instance-roles: modular
 database list-database-instances: modular
-database list-synced-database-tables: classic-only: cli.json has no schema database.SyncedTableSpec_TypeOverride for the items of response field synced_tables[*].spec.type_overrides
+database list-synced-database-tables: classic-only: the items of response field synced_tables[*].spec.type_overrides pair with no classic schema, since cli.json names none and has no database.SyncedTableSpec_TypeOverride
 database update-database-catalog: classic-only: path parameter name is database_catalog.name in sdk-go
 database update-database-instance: classic-only: path parameter name is database_instance.name in sdk-go
 database update-synced-database-table: classic-only: path parameter name is synced_table.name in sdk-go
@@ -575,7 +575,7 @@ experiments restore-run: modular
 experiments restore-runs: modular
 experiments search-experiments: modular
 experiments search-issues: modular
-experiments search-logged-models: classic-only: cli.json has no schema ml.SearchLoggedModelsRequest_Dataset for the items of request field datasets
+experiments search-logged-models: classic-only: the items of request field datasets pair with no classic schema, since cli.json names none and has no ml.SearchLoggedModelsRequest_Dataset
 experiments search-runs: modular
 experiments set-experiment-tag: modular
 experiments set-logged-model-tags: modular
@@ -601,7 +601,7 @@ external-metadata list-external-metadata: modular
 external-metadata update-external-metadata: classic-only: path parameter name is external_metadata.name in sdk-go
 feature-engineering backfill-features: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 feature-engineering cancel-operation: modular
-feature-engineering create-feature-spec: classic-only: cli.json has no schema ml.FeatureFunction_InputBinding for the items of request field features[*].feature_function.input_bindings
+feature-engineering create-feature-spec: classic-only: the items of request field features[*].feature_function.input_bindings pair with no classic schema, since cli.json names none and has no ml.FeatureFunction_InputBinding
 feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering create-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
@@ -613,7 +613,7 @@ feature-engineering delete-kafka-config: modular
 feature-engineering delete-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 feature-engineering delete-materialized-feature: modular
 feature-engineering delete-stream: modular
-feature-engineering get-feature-spec: classic-only: cli.json has no schema ml.FeatureFunction_InputBinding for the items of response field features[*].feature_function.input_bindings
+feature-engineering get-feature-spec: classic-only: the items of response field features[*].feature_function.input_bindings pair with no classic schema, since cli.json names none and has no ml.FeatureFunction_InputBinding
 feature-engineering get-feature: modular
 feature-engineering get-kafka-config: modular
 feature-engineering get-materialization-set: modular
@@ -651,19 +651,19 @@ genie create-space: modular
 genie delete-conversation-message: modular
 genie delete-conversation: modular
 genie download-message-attachment-visualization: classic-only: the response is a byte stream
-genie execute-message-attachment-query: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field statement_response.manifest.chunks
-genie execute-message-query: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field statement_response.manifest.chunks
+genie execute-message-attachment-query: classic-only: the items of response field statement_response.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
+genie execute-message-query: classic-only: the items of response field statement_response.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
 genie generate-download-full-query-result: modular
 genie genie-cancel-response: modular
 genie genie-create-eval-run: modular
-genie genie-get-eval-result-details: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field actual_response[*].sql_execution_result.manifest.chunks
+genie genie-get-eval-result-details: classic-only: the items of response field actual_response[*].sql_execution_result.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
 genie genie-get-eval-run: modular
 genie genie-list-eval-results: modular
 genie genie-list-eval-runs: modular
-genie get-download-full-query-result: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field statement_response.manifest.chunks
-genie get-message-attachment-query-result: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field statement_response.manifest.chunks
-genie get-message-query-result-by-attachment: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field statement_response.manifest.chunks
-genie get-message-query-result: classic-only: cli.json has no schema sql.ChunkInfo for the items of response field statement_response.manifest.chunks
+genie get-download-full-query-result: classic-only: the items of response field statement_response.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
+genie get-message-attachment-query-result: classic-only: the items of response field statement_response.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
+genie get-message-query-result-by-attachment: classic-only: the items of response field statement_response.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
+genie get-message-query-result: classic-only: the items of response field statement_response.manifest.chunks pair with no classic schema, since cli.json names none and has no sql.ChunkInfo
 genie get-message: modular
 genie get-space: modular
 genie list-conversation-comments: modular
@@ -697,7 +697,7 @@ genie-migrate update: classic-only: path parameter name is project.name in sdk-g
 git-credentials create: modular
 git-credentials delete: classic-only: path parameter credential_id is id in sdk-go
 git-credentials get: classic-only: path parameter credential_id is id in sdk-go
-git-credentials list: classic-only: cli.json has no schema workspace.Credential for the items of response field credentials
+git-credentials list: classic-only: the items of response field credentials pair with no classic schema, since cli.json names none and has no workspace.Credential
 git-credentials update: classic-only: path parameter credential_id is id in sdk-go
 global-init-scripts create: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
 global-init-scripts delete: classic-only: cli.json gives no name and id fields of the GlobalInitScriptDetailsNameToScriptIdMap prompt
@@ -736,14 +736,14 @@ ip-access-lists replace: classic-only: path parameter ip_access_list_id is list_
 ip-access-lists update: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs create: classic-only: cli.json has no schema jobs.AccessControlRequest for the items of request field access_control_list
+jobs create: classic-only: the items of request field access_control_list pair with no classic schema, since cli.json names none and has no jobs.AccessControlRequest
 jobs delete-run: classic-only: cli.json gives no name and id fields of the BaseJobSettingsNameToJobIdMap prompt
 jobs delete: classic-only: cli.json gives no name and id fields of the BaseJobSettingsNameToJobIdMap prompt
 jobs export-run: classic-only: cli.json gives no name and id fields of the BaseJobSettingsNameToJobIdMap prompt
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
-jobs get-run-output: classic-only: cli.json has no schema jobs.Library for the items of response field metadata.cluster_spec.libraries
-jobs get-run: classic-only: cli.json has no schema jobs.Library for the items of response field cluster_spec.libraries
+jobs get-run-output: classic-only: the items of response field metadata.cluster_spec.libraries pair with no classic schema, since cli.json names none and has no jobs.Library
+jobs get-run: classic-only: the items of response field cluster_spec.libraries pair with no classic schema, since cli.json names none and has no jobs.Library
 jobs get: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -793,7 +793,7 @@ lakeview trash: modular
 lakeview unpublish: modular
 lakeview update-schedule: classic-only: path parameter dashboard_id is schedule.dashboard_id in sdk-go
 lakeview update: classic-only: path parameter dashboard_id is dashboard.dashboard_id in sdk-go
-lakeview-embedded get-published-dashboard-token-info: classic-only: cli.json has no schema dashboards.AuthorizationDetails_GrantRule for the items of response field authorization_details[*].grant_rules
+lakeview-embedded get-published-dashboard-token-info: classic-only: the items of response field authorization_details[*].grant_rules pair with no classic schema, since cli.json names none and has no dashboards.AuthorizationDetails_GrantRule
 lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
@@ -848,7 +848,7 @@ metastores update: modular
 model-registry approve-transition-request: modular
 model-registry create-comment: modular
 model-registry create-model-version: modular
-model-registry create-model: classic-only: cli.json has no schema ml.RegisteredModelTag for the items of request field tags
+model-registry create-model: classic-only: the items of request field tags pair with no classic schema, since cli.json names none and has no ml.RegisteredModelTag
 model-registry create-transition-request: modular
 model-registry create-webhook: modular
 model-registry delete-comment: modular
@@ -861,16 +861,16 @@ model-registry delete-webhook: modular
 model-registry get-latest-versions: modular
 model-registry get-model-version-download-uri: modular
 model-registry get-model-version: modular
-model-registry get-model: classic-only: cli.json has no schema ml.RegisteredModelTag for the items of response field registered_model_databricks.tags
+model-registry get-model: classic-only: the items of response field registered_model_databricks.tags pair with no classic schema, since cli.json names none and has no ml.RegisteredModelTag
 model-registry get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/registered-models/{}/permissionLevels
 model-registry get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/registered-models/{}
-model-registry list-models: classic-only: cli.json has no schema ml.RegisteredModel for the items of response field registered_models
+model-registry list-models: classic-only: the items of response field registered_models pair with no classic schema, since cli.json names none and has no ml.RegisteredModel
 model-registry list-transition-requests: modular
 model-registry list-webhooks: modular
 model-registry reject-transition-request: modular
-model-registry rename-model: classic-only: cli.json has no schema ml.RegisteredModelTag for the items of response field registered_model.tags
+model-registry rename-model: classic-only: the items of response field registered_model.tags pair with no classic schema, since cli.json names none and has no ml.RegisteredModelTag
 model-registry search-model-versions: modular
-model-registry search-models: classic-only: cli.json has no schema ml.RegisteredModel for the items of response field registered_models
+model-registry search-models: classic-only: the items of response field registered_models pair with no classic schema, since cli.json names none and has no ml.RegisteredModel
 model-registry set-model-tag: modular
 model-registry set-model-version-tag: modular
 model-registry set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/registered-models/{}
@@ -878,7 +878,7 @@ model-registry test-registry-webhook: modular
 model-registry transition-stage: modular
 model-registry update-comment: modular
 model-registry update-model-version: modular
-model-registry update-model: classic-only: cli.json has no schema ml.RegisteredModelTag for the items of response field registered_model.tags
+model-registry update-model: classic-only: the items of response field registered_model.tags pair with no classic schema, since cli.json names none and has no ml.RegisteredModelTag
 model-registry update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/registered-models/{}
 model-registry update-webhook: modular
 model-versions delete: classic-only: path parameter full_name is full_name_arg in sdk-go
@@ -907,7 +907,7 @@ pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
 pipelines get-update: classic-only: response field update.config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
 pipelines get: classic-only: response field spec.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines list-pipeline-events: classic-only: cli.json has no schema pipelines.Truncation_TruncationDetail for the items of response field events[*].truncation.truncated_fields
+pipelines list-pipeline-events: classic-only: the items of response field events[*].truncation.truncated_fields pair with no classic schema, since cli.json names none and has no pipelines.Truncation_TruncationDetail
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
@@ -915,18 +915,18 @@ pipelines start-update: classic-only: cli.json gives no name and id fields of th
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-policies create-policy: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of request field service.builtin.sensitive_data.classifiers
+policies create-policy: classic-only: the items of request field service.builtin.sensitive_data.classifiers pair with no classic schema, since cli.json names none and has no catalog.ServiceOptions_Builtin_SensitiveData_Classifier
 policies delete-policy: modular
-policies get-policy: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of response field service.builtin.sensitive_data.classifiers
-policies list-policies: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of response field policies[*].service.builtin.sensitive_data.classifiers
-policies update-policy: classic-only: cli.json has no schema catalog.ServiceOptions_Builtin_SensitiveData_Classifier for the items of request field service.builtin.sensitive_data.classifiers
+policies get-policy: classic-only: the items of response field service.builtin.sensitive_data.classifiers pair with no classic schema, since cli.json names none and has no catalog.ServiceOptions_Builtin_SensitiveData_Classifier
+policies list-policies: classic-only: the items of response field policies[*].service.builtin.sensitive_data.classifiers pair with no classic schema, since cli.json names none and has no catalog.ServiceOptions_Builtin_SensitiveData_Classifier
+policies update-policy: classic-only: the items of request field service.builtin.sensitive_data.classifiers pair with no classic schema, since cli.json names none and has no catalog.ServiceOptions_Builtin_SensitiveData_Classifier
 policy-compliance-for-clusters cancel-pending-cluster-enforcement: modular
-policy-compliance-for-clusters enforce-compliance: classic-only: cli.json has no schema compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange for the items of response field changes
-policy-compliance-for-clusters get-compliance: classic-only: cli.json has no schema compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange for the items of response field pending_enforcement.target_changes
-policy-compliance-for-clusters list-compliance: classic-only: cli.json has no schema compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange for the items of response field clusters[*].pending_enforcement.target_changes
-policy-compliance-for-jobs enforce-compliance: classic-only: cli.json has no schema jobs.EnforcePolicyComplianceResponse_JobClusterSettingsChange for the items of response field job_cluster_changes
+policy-compliance-for-clusters enforce-compliance: classic-only: the items of response field changes pair with no classic schema, since cli.json names none and has no compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange
+policy-compliance-for-clusters get-compliance: classic-only: the items of response field pending_enforcement.target_changes pair with no classic schema, since cli.json names none and has no compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange
+policy-compliance-for-clusters list-compliance: classic-only: the items of response field clusters[*].pending_enforcement.target_changes pair with no classic schema, since cli.json names none and has no compute.EnforcePolicyComplianceForClusterResponse_ClusterSettingsChange
+policy-compliance-for-jobs enforce-compliance: classic-only: the items of response field job_cluster_changes pair with no classic schema, since cli.json names none and has no jobs.EnforcePolicyComplianceResponse_JobClusterSettingsChange
 policy-compliance-for-jobs get-compliance: modular
-policy-compliance-for-jobs list-compliance: classic-only: cli.json has no schema jobs.ListJobComplianceForPolicy_JobCompliance for the items of response field jobs
+policy-compliance-for-jobs list-compliance: classic-only: the items of response field jobs pair with no classic schema, since cli.json names none and has no jobs.ListJobComplianceForPolicy_JobCompliance
 policy-families get: modular
 policy-families list: modular
 postgres acknowledge-assessment-warnings: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
@@ -968,7 +968,7 @@ postgres get-project: modular
 postgres get-role: modular
 postgres get-snapshot-schedule: modular
 postgres get-snapshot: modular
-postgres get-synced-table: classic-only: cli.json has no schema postgres.SyncedTable_SyncedTableSpec_ExtraColumn for the items of response field spec.extra_columns
+postgres get-synced-table: classic-only: the items of response field spec.extra_columns pair with no classic schema, since cli.json names none and has no postgres.SyncedTable_SyncedTableSpec_ExtraColumn
 postgres list-assessments: modular
 postgres list-branches: modular
 postgres list-cdf-configs: modular
@@ -1079,7 +1079,7 @@ recipients rotate-token: modular
 recipients share-permissions: modular
 recipients update: classic-only: path parameter name is name_arg in sdk-go
 redash-config get-config: classic-only: no sdk-go method for GET /api/2.0/redash-v2/config
-registered-models create: classic-only: cli.json has no schema catalog.RegisteredModelAliasInfo for the items of request field aliases
+registered-models create: classic-only: the items of request field aliases pair with no classic schema, since cli.json names none and has no catalog.RegisteredModelAliasInfo
 registered-models delete-alias: classic-only: path parameter full_name is full_name_arg in sdk-go
 registered-models delete: classic-only: path parameter full_name is full_name_arg in sdk-go
 registered-models get: classic-only: path parameter full_name is full_name_arg in sdk-go
@@ -1160,7 +1160,7 @@ serving-endpoints get-permission-levels: classic-only: no sdk-go method for GET 
 serving-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}
 serving-endpoints get: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
 serving-endpoints http-request: classic-only: the response is a byte stream
-serving-endpoints list: classic-only: cli.json has no schema serving.InferenceEndpoint for the items of response field endpoints
+serving-endpoints list: classic-only: the items of response field endpoints pair with no classic schema, since cli.json names none and has no serving.InferenceEndpoint
 serving-endpoints logs: modular
 serving-endpoints patch-telemetry-config: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
 serving-endpoints patch: modular
@@ -1306,7 +1306,7 @@ vector-search-endpoints delete-endpoint: classic-only: path parameter endpoint_n
 vector-search-endpoints get-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}/permissionLevels
 vector-search-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}
-vector-search-endpoints list-endpoints: classic-only: cli.json has no schema vectorsearch.Endpoint for the items of response field endpoints
+vector-search-endpoints list-endpoints: classic-only: the items of response field endpoints pair with no classic schema, since cli.json names none and has no vectorsearch.Endpoint
 vector-search-endpoints patch-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time has type string in the classic SDK and timestamp in sdk-go
 vector-search-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/vector-search-endpoints/{}
