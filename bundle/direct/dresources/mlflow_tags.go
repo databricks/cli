@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
 // MLflow experiments and registered models take tags only on create; an existing resource's tags
@@ -109,31 +110,28 @@ func parseTagPath(pathString string) *structpath.PathNode {
 	return path
 }
 
-// setChangedTags calls set for every desired tag whose value differs from the remote one. When the
-// config repeats a key, the last value wins, so successive deploys don't alternate between them.
-func setChangedTags[T any](desired, remote []T, keyValue func(T) (string, string), set func(key, value string) error) error {
+// changedTags returns the desired tags whose value differs from the remote one, in config order.
+// When the config repeats a key, the last value wins, so successive deploys don't alternate between them.
+func changedTags[T ml.ExperimentTag | ml.ModelTag](desired, remote []T) []T {
 	remoteValues := make(map[string]string, len(remote))
-	for _, tag := range remote {
-		key, value := keyValue(tag)
-		remoteValues[key] = value
+	for _, t := range remote {
+		tag := ml.ExperimentTag(t)
+		remoteValues[tag.Key] = tag.Value
 	}
-	desiredValues := make(map[string]string, len(desired))
+	last := make(map[string]T, len(desired))
 	var keys []string
-	for _, tag := range desired {
-		key, value := keyValue(tag)
-		if _, ok := desiredValues[key]; !ok {
+	for _, t := range desired {
+		key := ml.ExperimentTag(t).Key
+		if _, ok := last[key]; !ok {
 			keys = append(keys, key)
 		}
-		desiredValues[key] = value
+		last[key] = t
 	}
+	var changed []T
 	for _, key := range keys {
-		if value, ok := remoteValues[key]; ok && value == desiredValues[key] {
-			continue
-		}
-		err := set(key, desiredValues[key])
-		if err != nil {
-			return err
+		if value, ok := remoteValues[key]; !ok || value != ml.ExperimentTag(last[key]).Value {
+			changed = append(changed, last[key])
 		}
 	}
-	return nil
+	return changed
 }
