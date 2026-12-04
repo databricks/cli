@@ -678,7 +678,7 @@ func (w *FilesClient) recursiveDelete(ctx context.Context, name string) error {
 	group.SetLimit(maxFilesRequestsInFlight)
 
 	for _, file := range filesToDelete {
-		// Skip the file if the context has already been cancelled.
+		// Skip the file if the context has already been canceled.
 		select {
 		case <-groupCtx.Done():
 			continue

@@ -1,4 +1,4 @@
-# Behaviours of how `databricks api` builds the outgoing request.
+# Behaviors of how `databricks api` builds the outgoing request.
 
 title "Accept: application/json is sent (the raw response target must not drop it)"
 MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/test/req --json '{"a": 1}' > /dev/null

@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -594,4 +596,245 @@ func TestWorkspaceJupyterNotebookLanguage(t *testing.T) {
 			assert.Equal(t, tc.jupyterName, nb.Metadata.Databricks.Language, path)
 		}
 	}
+}
+
+func TestWorkspaceDeleteMissingPathIsNotFound(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/a")
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/a/missing"}`)
+	assert.Equal(t, 404, code)
+	assert.Contains(t, body, `"error_code": "RESOURCE_DOES_NOT_EXIST"`)
+	assert.Equal(t, 404, workspaceDelete(t, server.URL, "/a/missing", true))
+
+	// Duplicate slashes are collapsed, as in get-status.
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "//a", false))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/a"))
+}
+
+func TestWorkspaceDeleteRecursiveKeepsSiblingsWithSamePrefix(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/d/dir/sub")
+	mkdirs(t, server.URL, "/d/dir2")
+	require.Equal(t, 200, importFile(t, server.URL, "/d/dir.txt", "content"))
+
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/d/dir", true))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/d/dir"))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/d/dir/sub"))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/d/dir2"))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/d/dir.txt"))
+}
+
+// Listing a file returns the file itself; the workspace filer tells a file from a
+// directory by that.
+func TestWorkspaceListFileReturnsTheFile(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/d")
+	require.Equal(t, 200, importFile(t, server.URL, "/d/file.txt", "content"))
+
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/list?path=/d/file.txt", "")
+	require.Equal(t, 200, code)
+	var resp struct {
+		Objects []map[string]any `json:"objects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &resp))
+	require.Len(t, resp.Objects, 1)
+	assert.Equal(t, "/d/file.txt", resp.Objects[0]["path"])
+	assert.Equal(t, "FILE", resp.Objects[0]["object_type"])
+}
+
+func createVolume(t *testing.T, baseURL, name string) string {
+	t.Helper()
+	code, body := doRequest(t, http.MethodPost, baseURL+"/api/2.1/unity-catalog/volumes",
+		`{"catalog_name":"main","schema_name":"default","name":"`+name+`","volume_type":"MANAGED"}`)
+	require.Equal(t, 200, code, body)
+	return "/Volumes/main/default/" + name
+}
+
+func TestWorkspaceObjectsHaveTimestamps(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/d")
+	require.Equal(t, 200, importFile(t, server.URL, "/d/file.txt", "first"))
+	first := getStatusBody(t, server.URL, "/d/file.txt", false)
+	assert.Positive(t, first["created_at"])
+	assert.Equal(t, first["created_at"], first["modified_at"])
+
+	// Overwrite keeps created_at and moves modified_at.
+	require.Equal(t, 200, importFile(t, server.URL, "/d/file.txt", "second"))
+	second := getStatusBody(t, server.URL, "/d/file.txt", false)
+	assert.Equal(t, first["created_at"], second["created_at"])
+	assert.Greater(t, second["modified_at"], first["modified_at"])
+
+	// Notebooks too, and the listing reports the same fields.
+	require.Equal(t, 200, importFile(t, server.URL, "/d/nb.py", "# Databricks notebook source\nprint(1)"))
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/list?path=/d", "")
+	require.Equal(t, 200, code)
+	var list struct {
+		Objects []map[string]any `json:"objects"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &list))
+	require.Len(t, list.Objects, 2)
+	for _, object := range list.Objects {
+		assert.Positive(t, object["modified_at"], object["path"])
+		assert.Positive(t, object["created_at"], object["path"])
+	}
+}
+
+func TestFilesListDirectoryReportsLastModified(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	volume := createVolume(t, server.URL, "vol")
+
+	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/file.txt", "content")
+	require.Equal(t, 200, code)
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/directories"+volume, "")
+	require.Equal(t, 200, code)
+	var resp struct {
+		Contents []map[string]any `json:"contents"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &resp))
+	require.Len(t, resp.Contents, 1)
+	assert.Positive(t, resp.Contents[0]["last_modified"])
+}
+
+// get-status reports repos_export_format for notebooks only when asked with
+// return_export_info=true: JUPYTER for a notebook imported from .ipynb, SOURCE otherwise.
+func TestWorkspaceGetStatusExportFormat(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/d")
+	jupyter := `{"cells": [], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 2}`
+	require.Equal(t, 200, importFile(t, server.URL, "/d/jupyter.ipynb", jupyter))
+	require.Equal(t, 200, importFile(t, server.URL, "/d/source.py", "# Databricks notebook source\nprint(1)"))
+	require.Equal(t, 200, importFile(t, server.URL, "/d/file.txt", "content"))
+
+	exportFormat := func(path string, returnExportInfo bool) any {
+		url := server.URL + "/api/2.0/workspace/get-status?path=" + path
+		if returnExportInfo {
+			url += "&return_export_info=true"
+		}
+		code, body := doRequest(t, http.MethodGet, url, "")
+		require.Equal(t, 200, code)
+		var info map[string]any
+		require.NoError(t, json.Unmarshal([]byte(body), &info))
+		return info["repos_export_format"]
+	}
+	assert.Equal(t, "JUPYTER", exportFormat("/d/jupyter", true))
+	assert.Equal(t, "SOURCE", exportFormat("/d/source", true))
+	assert.Nil(t, exportFormat("/d/file.txt", true))
+	assert.Nil(t, exportFormat("/d", true))
+	assert.Nil(t, exportFormat("/d/jupyter", false))
+}
+
+// In a UC Volume, a Files API upload creates the missing parent directories; in a
+// volume that doesn't exist it fails.
+func TestFilesUploadCreatesParentsInVolume(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	volume := createVolume(t, server.URL, "vol")
+
+	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "content")
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories"+volume+"/a/b", "")
+	assert.Equal(t, 200, code)
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "")
+	assert.Equal(t, 200, code)
+	assert.Equal(t, "content", body)
+
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files/Volumes/main/default/typo/a/file.txt", "content")
+	assert.Equal(t, 404, code)
+
+	// Nor below a file: the upload fails and the file stays a file.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/f.txt", "file")
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/f.txt/sub/file.txt", "content")
+	assert.Equal(t, 404, code)
+	// So does creating a directory below it.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/directories"+volume+"/f.txt/sub", "")
+	assert.Equal(t, 409, code)
+	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories"+volume+"/f.txt/sub", "")
+	assert.Equal(t, 404, code)
+	code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/f.txt", "")
+	assert.Equal(t, 200, code)
+	assert.Equal(t, "file", body)
+
+	// Nor in a volume deleted through UC.
+	code, _ = doRequest(t, http.MethodDelete, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", "")
+	require.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/new/file.txt", "content")
+	assert.Equal(t, 404, code)
+	code, _ = doRequest(t, http.MethodHead, server.URL+"/api/2.0/fs/directories/Volumes/main/default/typo", "")
+	assert.Equal(t, 404, code)
+}
+
+// Every route stores and looks up a path by its clean spelling, so an object written
+// with duplicate slashes is found, exported and deleted by either spelling. The paths
+// go in request bodies and query strings: in a URL path the mux would redirect them.
+func TestWorkspacePathsAreCleaned(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	mkdirs(t, server.URL, "/a//b")
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b"))
+
+	status, body := workspaceImport(t, server.URL, map[string]any{"path": "/a//b//f.txt", "content": "file", "format": "AUTO"})
+	require.Equal(t, 200, status, body)
+	status, body = workspaceImport(t, server.URL, map[string]any{"path": "/a//b//nb", "content": "print(1)", "format": "SOURCE", "language": "PYTHON"})
+	require.Equal(t, 200, status, body)
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/f.txt"))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/nb"))
+
+	status, content := workspaceExport(t, server.URL, "//a/b/f.txt", "AUTO")
+	assert.Equal(t, 200, status)
+	assert.Equal(t, "file", content)
+	status, content = workspaceExport(t, server.URL, "/a/b//nb", "SOURCE")
+	assert.Equal(t, 200, status)
+	assert.Contains(t, content, "print(1)")
+
+	// A relative path, which the real API rejects, matches nothing.
+	assert.Equal(t, 404, workspaceDelete(t, server.URL, "a/b/f.txt", false))
+	assert.Equal(t, 200, getStatus(t, server.URL, "/a/b/f.txt"))
+
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b//f.txt", false))
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a/b//nb", false))
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/a//b", false))
+	assert.Equal(t, 404, getStatus(t, server.URL, "/a/b"))
+}
+
+// A notebook in a Git folder reports both git_info and repos_export_format when both are asked for.
+func TestWorkspaceGetStatusGitAndExportInfo(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	createRepo(t, server.URL, "/Repos/me/myrepo")
+	mkdirs(t, server.URL, "/Repos/me/myrepo")
+	require.Equal(t, 200, importFile(t, server.URL, "/Repos/me/myrepo/nb.py", "# Databricks notebook source\nprint(1)"))
+
+	code, body := doRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/Repos/me/myrepo/nb&return_git_info=true&return_export_info=true", "")
+	require.Equal(t, 200, code)
+	var info map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &info))
+	assert.Equal(t, "SOURCE", info["repos_export_format"])
+	assert.Contains(t, info, "git_info")
+}
+
+// An upload path that leaves its volume creates nothing outside it. It is called on the
+// fake directly: in a URL the mux would clean the ".." away before the handler.
+func TestFilesUploadOutsideVolumeCreatesNothing(t *testing.T) {
+	w := testserver.NewFakeWorkspace("http://localhost", "token")
+	w.Volumes["main.default.vol"] = catalog.VolumeInfo{CatalogName: "main", SchemaName: "default", Name: "vol"}
+	w.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Volumes/main/default/vol"})
+
+	resp := w.FilesUpload("/Volumes/main/default/vol/../other/dir/file.txt", []byte("content"), false)
+	assert.Equal(t, 404, resp.StatusCode)
+	assert.False(t, w.DirectoryExists("/Volumes/main/default/other"))
+	assert.False(t, w.DirectoryExists("/Volumes/main/default/other/dir"))
 }

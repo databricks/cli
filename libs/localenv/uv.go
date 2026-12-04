@@ -537,7 +537,7 @@ func installUv(ctx context.Context) error {
 // XDG_BIN_HOME is specified by the XDG Base Directory Specification:
 // https://specifications.freedesktop.org/basedir-spec/latest/
 func discoverUv(ctx context.Context) (string, error) {
-	// Prefer PATH lookup first; it respects user customisation. exec.LookPath
+	// Prefer PATH lookup first; it respects user customization. exec.LookPath
 	// applies PATHEXT on Windows, so "uv" resolves to uv.exe there.
 	if p, err := exec.LookPath("uv"); err == nil {
 		return p, nil

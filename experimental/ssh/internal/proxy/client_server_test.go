@@ -262,7 +262,7 @@ func TestHandoverDialFailureKeepsSessionAlive(t *testing.T) {
 
 	wsURL := "ws" + server.URL[4:]
 	var dials atomic.Int32
-	// Signalled the instant a handover dial is attempted (and made to fail). initiateHandover
+	// Signaled the instant a handover dial is attempted (and made to fail). initiateHandover
 	// already holds handoverMutex by the time it dials, so a receive here proves the handover
 	// goroutine has entered the dial and taken the mutex. Buffered and sent non-blockingly so the
 	// dialer never stalls on it even if more dials than expected occur.

@@ -238,7 +238,7 @@ Global Flags:
 Cancel one or more runs by job run ID, or use --all to cancel
 all active runs submitted by the current user.
 
-Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
+Canceling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
 --all matches every active run of the user, including runs started from other

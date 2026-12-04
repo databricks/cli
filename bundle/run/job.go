@@ -190,7 +190,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 	switch run.State.ResultState {
 	// The run was canceled at user request.
 	case jobs.RunResultStateCanceled:
-		log.Infof(ctx, "Run was cancelled!")
+		log.Infof(ctx, "Run was canceled!")
 		return nil, fmt.Errorf("run canceled: %s", run.State.StateMessage)
 
 	// The task completed with an error.
@@ -293,7 +293,7 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 }
 
 func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutput, error) {
-	// Reject invalid arguments before cancelling anything, so a typo doesn't
+	// Reject invalid arguments before canceling anything, so a typo doesn't
 	// leave the job with no run at all.
 	req, err := r.runNowRequest(opts)
 	if err != nil {
@@ -312,7 +312,7 @@ func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutpu
 	}
 
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Cancelling all active job runs")
+	sp.Update("Canceling all active job runs")
 	err = r.Cancel(ctx)
 	sp.Close()
 	if err != nil {
