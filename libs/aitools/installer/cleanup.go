@@ -18,7 +18,7 @@ import (
 // the recorded checksums. User-modified or third-party directories, dirs with
 // extra files, and copies with no recorded provenance are left untouched.
 func RemoveLegacyRawSkills(ctx context.Context, agent *agents.Agent, scope string) error {
-	entries, err := managedRawSkillEntriesForAgent(ctx, agent, scope, true)
+	entries, err := managedRawSkillEntriesForAgent(ctx, agent, scope)
 	if err != nil {
 		return err
 	}
@@ -35,12 +35,9 @@ func RemoveLegacyRawSkills(ctx context.Context, agent *agents.Agent, scope strin
 }
 
 // HasManagedRawSkillsForAgent reports whether an agent has raw skill exposure
-// in the directory it reads that this CLI can safely remove after migrating
-// that agent to the plugin. Links in a legacy directory do not count: the agent
-// no longer reads them, so they do not duplicate a plugin, and update must not
-// write skill files for the agent because of them.
+// that this CLI can safely remove after migrating that agent to the plugin.
 func HasManagedRawSkillsForAgent(ctx context.Context, agent *agents.Agent, scope string) (bool, error) {
-	entries, err := managedRawSkillEntriesForAgent(ctx, agent, scope, false)
+	entries, err := managedRawSkillEntriesForAgent(ctx, agent, scope)
 	if err != nil {
 		return false, err
 	}
@@ -48,9 +45,11 @@ func HasManagedRawSkillsForAgent(ctx context.Context, agent *agents.Agent, scope
 }
 
 // managedRawSkillEntriesForAgent lists the entries in the agent's skills
-// directory that the CLI can remove, and in its legacy directories when
-// includeLegacy is set.
-func managedRawSkillEntriesForAgent(ctx context.Context, agent *agents.Agent, scope string, includeLegacy bool) ([]string, error) {
+// directory that the CLI can remove. A legacy directory is left out: skill
+// files there cannot duplicate a plugin installed in the agent's current home,
+// and a Codex or Copilot started without CODEX_HOME or COPILOT_HOME still reads
+// them. Uninstall and prune remove them together with the skill.
+func managedRawSkillEntriesForAgent(ctx context.Context, agent *agents.Agent, scope string) ([]string, error) {
 	baseDir, err := skillsDir(ctx, scope)
 	if err != nil {
 		return nil, err
@@ -67,36 +66,28 @@ func managedRawSkillEntriesForAgent(ctx context.Context, agent *agents.Agent, sc
 			return nil, err
 		}
 	}
-	if _, err := agentSkillsDirForScope(ctx, agent, scope, cwd); err != nil {
+	agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := os.ReadDir(agentDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		// No skills dir for this agent; nothing to clean up.
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 
 	var managed []string
-	// A skills directory the CLI cannot read is an error for the agent's own
-	// directory, but not for a legacy one, which may not exist.
-	for i, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
-		if dir.legacy && !includeLegacy {
+	for _, entry := range entries {
+		entryPath := filepath.Join(agentDir, entry.Name())
+		canonicalDir := filepath.Join(baseDir, entry.Name())
+		if !exposureRemovable(entryPath, canonicalDir, entry.Name(), state) {
 			continue
 		}
-		entries, err := os.ReadDir(dir.path)
-		if errors.Is(err, fs.ErrNotExist) {
-			// No skills dir for this agent; nothing to clean up.
-			continue
-		}
-		if err != nil {
-			if i == 0 {
-				return nil, err
-			}
-			continue
-		}
-		for _, entry := range entries {
-			entryPath := filepath.Join(dir.path, entry.Name())
-			canonicalDir := filepath.Join(baseDir, entry.Name())
-			if !dir.removable(entryPath, canonicalDir, entry.Name(), state) {
-				continue
-			}
-			managed = append(managed, entryPath)
-		}
+		managed = append(managed, entryPath)
 	}
 	return managed, nil
 }

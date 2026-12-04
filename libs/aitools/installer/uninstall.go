@@ -274,6 +274,10 @@ func removeSkillExposuresFromAgents(ctx context.Context, skillName, canonicalDir
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
+		// A link removed from a legacy directory counts only when the agent's
+		// own directory had no failure: the agent no longer reads the legacy one,
+		// so it must not hide that the copy it does read is still there.
+		agentRemoved, legacyRemoved, agentFailed := false, false, false
 		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
 			entry := filepath.Join(dir.path, skillName)
 			if !dir.removable(entry, canonicalDir, skillName, state) {
@@ -290,10 +294,16 @@ func removeSkillExposuresFromAgents(ctx context.Context, skillName, canonicalDir
 				if !slices.Contains(failedAgents, name) {
 					failedAgents = append(failedAgents, name)
 				}
+				agentFailed = agentFailed || !dir.legacy
 				continue
 			}
-			removed = true
+			if dir.legacy {
+				legacyRemoved = true
+			} else {
+				agentRemoved = true
+			}
 		}
+		removed = removed || agentRemoved || (legacyRemoved && !agentFailed)
 	}
 	return removed, failures, failedAgents
 }

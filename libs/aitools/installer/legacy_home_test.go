@@ -3,6 +3,7 @@ package installer
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -183,28 +184,68 @@ func TestUninstallOfOtherAgentIgnoresAThirdPartyDirInTheLegacyHome(t *testing.T)
 	assert.True(t, hasRemainingSkillExposure(t.Context(), "databricks-sql", filepath.Join(f.canonical, "databricks-sql"), ScopeGlobal, "", nil))
 }
 
-func TestManagedRawSkillsOnlyCountTheAgentsOwnDirButCleanupReachesTheLegacyOne(t *testing.T) {
+// The plugin cleanup leaves a legacy home alone: a Codex started without
+// CODEX_HOME still reads it, and skill files there cannot duplicate a plugin
+// installed in the current home.
+func TestPluginCleanupLeavesTheLegacyHomeAlone(t *testing.T) {
 	f := newLegacyHomeFixture(t)
 	ctx := cmdio.MockDiscard(t.Context())
 	codex := agents.ByName(agents.NameCodex)
 	link := f.linkLegacy(t, "databricks-sql")
 
-	// Codex does not read the legacy link, so it is no reason to treat Codex as
-	// holding skill files next to its plugin.
 	has, err := HasManagedRawSkillsForAgent(ctx, codex, ScopeGlobal)
 	require.NoError(t, err)
 	assert.False(t, has)
 
 	require.NoError(t, RemoveLegacyRawSkills(ctx, codex, ScopeGlobal))
 	_, err = os.Lstat(link)
-	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.NoError(t, err, "the legacy link stays")
 
-	// The agent's own directory counts.
-	require.NoError(t, os.MkdirAll(filepath.Join(f.newHome, "skills"), 0o755))
-	require.NoError(t, os.Symlink(filepath.Join(f.canonical, "databricks-jobs"), filepath.Join(f.newHome, "skills", "databricks-jobs")))
+	// The agent's own directory is cleaned.
+	own := filepath.Join(f.newHome, "skills", "databricks-jobs")
+	require.NoError(t, os.MkdirAll(filepath.Dir(own), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(f.canonical, "databricks-jobs"), own))
 	has, err = HasManagedRawSkillsForAgent(ctx, codex, ScopeGlobal)
 	require.NoError(t, err)
 	assert.True(t, has)
+	require.NoError(t, RemoveLegacyRawSkills(ctx, codex, ScopeGlobal))
+	_, err = os.Lstat(own)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+// A link removed from the legacy home must not hide that the copy the agent
+// reads could not be removed.
+func TestUninstallFailureInTheOwnDirIsNotHiddenByALegacyRemoval(t *testing.T) {
+	f := newLegacyHomeFixture(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	canonicalDir := filepath.Join(f.canonical, "databricks-sql")
+	f.linkLegacy(t, "databricks-sql")
+	own := filepath.Join(f.newHome, "skills", "databricks-sql")
+	require.NoError(t, os.MkdirAll(filepath.Dir(own), 0o755))
+	require.NoError(t, os.Symlink(canonicalDir, own))
+
+	orig := removeAllFn
+	t.Cleanup(func() { removeAllFn = orig })
+	removeAllFn = func(path string) error {
+		if path == own {
+			return errors.New("permission denied")
+		}
+		return os.RemoveAll(path)
+	}
+
+	removed, failures, failedAgents := removeSkillExposuresFromAgents(ctx, "databricks-sql", canonicalDir, ScopeGlobal, "", f.state, []string{agents.NameCodex})
+	assert.False(t, removed)
+	assert.Len(t, failures, 1)
+	assert.Equal(t, []string{agents.NameCodex}, failedAgents)
+	_, err := os.Lstat(filepath.Join(f.legacy, "databricks-sql"))
+	assert.ErrorIs(t, err, fs.ErrNotExist, "the legacy link is still removed")
+
+	// With only a legacy link, removing it is a removal.
+	require.NoError(t, os.RemoveAll(own))
+	f.linkLegacy(t, "databricks-sql")
+	removed, failures, _ = removeSkillExposuresFromAgents(ctx, "databricks-sql", canonicalDir, ScopeGlobal, "", f.state, []string{agents.NameCodex})
+	assert.True(t, removed)
+	assert.Empty(t, failures)
 }
 
 func TestLegacyHomeIsIgnoredForProjectScope(t *testing.T) {
