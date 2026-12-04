@@ -1,12 +1,12 @@
-# Variable defaults that YAML resolves to a number, referenced from string fields.
+# Variable defaults that go-yaml resolves to a number, referenced from string fields.
 bundle:
   name: numeric-defaults
 
 variables:
-  # YAML resolves this to a float: with a leading "0" it is not a valid octal int (has 8, 9).
+  # go-yaml resolves this to a float: with a leading "0" it is not a valid octal int (has 8, 9).
   leading_zero:
     default: 0012345678901234
-  # YAML resolves this to an int (valid octal digits only); the loader parses it as decimal 42.
+  # go-yaml resolves this to an int (valid octal digits only); the loader parses it as decimal 42.
   leading_zero_int:
     default: 0042
   exponent:
