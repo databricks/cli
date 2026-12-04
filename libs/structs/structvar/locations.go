@@ -1,6 +1,7 @@
 package structvar
 
 import (
+	"fmt"
 	"iter"
 	"maps"
 	"slices"
@@ -28,19 +29,46 @@ type pathComponent struct {
 	isKey bool
 }
 
-// components returns the keys and indices of p. Paths here have only keys and indices:
-// a key-value selector such as tasks[task_key='x'] has no position in a value and is
-// skipped, so resolve selectors to indices first.
-func components(p *structpath.PathNode) []pathComponent {
+// components returns the keys and indices of p, and false if p has a component that has
+// no position in a value, such as the key-value selector tasks[task_key='x']: resolve
+// selectors to indices first. Such a path finds no value and changes none.
+func components(p *structpath.PathNode) ([]pathComponent, bool) {
 	var out []pathComponent
 	for _, n := range p.AsSlice() {
 		if k, ok := n.StringKey(); ok {
 			out = append(out, pathComponent{key: k, isKey: true})
 		} else if i, ok := n.Index(); ok {
 			out = append(out, pathComponent{index: i})
+		} else {
+			return nil, false
 		}
 	}
-	return out
+	return out, true
+}
+
+// canonical returns the components of p and p spelled the way references are keyed:
+// with [structpath.NewStringKey] for keys, so items['x'] is items.x. It returns an error
+// for a path that [components] rejects.
+func canonical(p *structpath.PathNode) ([]pathComponent, *structpath.PathNode, error) {
+	cs, ok := components(p)
+	if !ok {
+		return nil, nil, fmt.Errorf("unsupported path %s: resolve key-value selectors to indices first", p)
+	}
+	same := true
+	for _, n := range p.AsSlice() {
+		if k, ok := n.StringKey(); ok && n.IsDotString() != structpath.NewStringKey(nil, k).IsDotString() {
+			same = false
+			break
+		}
+	}
+	if same {
+		return cs, p, nil
+	}
+	var out *structpath.PathNode
+	for _, c := range cs {
+		out = c.child(out)
+	}
+	return cs, out, nil
 }
 
 func (l *Locations) child(c pathComponent) *Locations {
@@ -106,7 +134,11 @@ func (l *Locations) Get() []diag.Location {
 // Exact returns the locations of the value at path. Values without recorded locations
 // (e.g. set by code) have none.
 func (l *Locations) Exact(path *structpath.PathNode) []diag.Location {
-	return l.lookup(components(path)).Get()
+	p, ok := components(path)
+	if !ok {
+		return nil
+	}
+	return l.lookup(p).Get()
 }
 
 // Nearest returns the locations of the value at path or, if it has none, of the
@@ -115,7 +147,9 @@ func (l *Locations) Exact(path *structpath.PathNode) []diag.Location {
 func (l *Locations) Nearest(path *structpath.PathNode) []diag.Location {
 	var nearest []diag.Location
 	n := l
-	for _, c := range components(path) {
+	// A path that has a key-value selector gets the locations of the value before it.
+	p, _ := components(path)
+	for _, c := range p {
 		if n == nil {
 			break
 		}
@@ -143,12 +177,20 @@ func (l *Locations) lookup(path []pathComponent) *Locations {
 
 // Sub returns the locations of the value at path and below.
 func (l *Locations) Sub(path *structpath.PathNode) *Locations {
-	return l.lookup(components(path))
+	p, ok := components(path)
+	if !ok {
+		return nil
+	}
+	return l.lookup(p)
 }
 
 // With returns a copy of l where the locations of the value at path and below are sub.
 func (l *Locations) With(path *structpath.PathNode, sub *Locations) *Locations {
-	return l.with(components(path), sub)
+	p, ok := components(path)
+	if !ok {
+		return l
+	}
+	return l.with(p, sub)
 }
 
 func (l *Locations) with(path []pathComponent, sub *Locations) *Locations {
@@ -210,7 +252,10 @@ func (l *Locations) WithLocations(locs []diag.Location) *Locations {
 // merged (see [MergeLocations]). Use it after reordering, merging, splitting or
 // dropping sequence elements.
 func (l *Locations) WithSequence(path *structpath.PathNode, sources [][]int) *Locations {
-	p := components(path)
+	p, ok := components(path)
+	if !ok {
+		return l
+	}
 	n := l.lookup(p)
 	if n == nil {
 		return l
