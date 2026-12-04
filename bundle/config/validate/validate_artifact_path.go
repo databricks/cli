@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
 
@@ -63,7 +62,7 @@ func findVolumeInBundle(r config.Root, catalogName, schemaName, volumeName strin
 		// schema name is interpolated.
 		// We only have to check for ${resources.schemas...} references because any
 		// other valid reference (like ${var.foo}) would have been interpolated by this point.
-		p, ok := structvar.PureReferenceToPath(v.SchemaName)
+		p, ok := structpath.PureReferenceToPath(v.SchemaName)
 		isSchemaDefinedInBundle := ok && p.HasPrefix(structpath.NewPath(nil, "resources", "schemas"))
 		if v.SchemaName != schemaName && !isSchemaDefinedInBundle {
 			continue
