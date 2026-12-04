@@ -13,7 +13,7 @@ var (
 	listTemplate = cmdio.Heredoc(`
 	{{range .}}{{.PolicyId | value | green}}	{{.Name | value}}
 	{{end}}`)
-	getTemplate = cmdio.Heredoc(`{{.Definition | value | pretty_json}}`)
+	getTemplate = cmdio.Heredoc(`{{with value .Definition}}{{pretty_json .}}{{end}}`)
 )
 
 func listOverride(listCmd *cobra.Command, _ *compute.ListClusterPoliciesRequest) {
