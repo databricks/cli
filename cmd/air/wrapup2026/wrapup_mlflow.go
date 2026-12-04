@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"cmp"
@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/databricks-sdk-go"
@@ -58,8 +59,8 @@ const (
 	mlflowOwnerIDTag     = "mlflow.ownerId"
 
 	// wrapRunConfigName is the run config the CLI saves next to each launch;
-	// see trainingConfigName and cliLaunchDir.
-	wrapRunConfigName = trainingConfigName
+	// see airio.TrainingConfigName and cliLaunchDir.
+	wrapRunConfigName = airio.TrainingConfigName
 )
 
 // mlflowWrapStatsClient builds the recap from the signed-in user's MLflow runs.
@@ -100,7 +101,7 @@ func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wra
 	cov := wrapCoverage{DataSource: wrapDataSourceMLflow, ConfigMatchWindowSeconds: int(wrapConfigMatchWindow / time.Second)}
 	attempts, runExperiment := wrapAttemptsFromRuns(runs, me.UserName, yearStart, nextYearStart, &cov)
 
-	home, err := userWorkspaceDir(ctx, c.w)
+	home, err := airio.UserWorkspaceDir(ctx, c.w)
 	if err != nil {
 		return nil, err
 	}
@@ -539,12 +540,12 @@ func (m *wrapConfigMatcher) readConfig(ctx context.Context, configPath string) e
 		return fmt.Errorf("failed to read %s: %w", configPath, err)
 	}
 	defer r.Close()
-	data, err := io.ReadAll(io.LimitReader(r, maxConfigYAMLBytes+1))
+	data, err := io.ReadAll(io.LimitReader(r, airio.MaxConfigYAMLBytes+1))
 	if err != nil {
 		return fmt.Errorf("failed to read %s: %w", configPath, err)
 	}
 	var cfg *wrapRunConfig
-	if len(data) <= maxConfigYAMLBytes {
+	if len(data) <= airio.MaxConfigYAMLBytes {
 		var parsed wrapRunConfig
 		if yaml.Unmarshal(data, &parsed) == nil {
 			cfg = &parsed

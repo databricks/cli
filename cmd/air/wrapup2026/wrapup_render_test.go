@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/imageio"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font"
@@ -141,19 +142,19 @@ func TestLayoutTextBoundsLinesAndWidth(t *testing.T) {
 func TestWrapWords(t *testing.T) {
 	fonts, err := loadWrapFonts()
 	require.NoError(t, err)
-	face, err := newFace(fonts.body, 40)
+	face, err := imageio.NewFace(fonts.body, 40)
 	require.NoError(t, err)
 	defer face.Close()
 
-	lines, ok := wrapWords(face, "one two three", cardContentW)
+	lines, ok := imageio.WrapWords(face, "one two three", cardContentW)
 	assert.True(t, ok)
 	assert.Equal(t, []string{"one two three"}, lines)
 
-	lines, ok = wrapWords(face, strings.Repeat("word ", 60), cardContentW)
+	lines, ok = imageio.WrapWords(face, strings.Repeat("word ", 60), cardContentW)
 	assert.True(t, ok)
 	assert.Greater(t, len(lines), 1)
 
-	lines, ok = wrapWords(face, strings.Repeat("x", 200), cardContentW)
+	lines, ok = imageio.WrapWords(face, strings.Repeat("x", 200), cardContentW)
 	assert.False(t, ok)
 
 	clamped := clampLines(face, lines, 1, cardContentW)

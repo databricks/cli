@@ -1,33 +1,26 @@
 
-=== no runs: text output fails before generating cards
+=== no runs: text output shows how to get started
 
 >>> [CLI] air run --wrap-up-2026
-Error: No available AI Runtime runs found for 2026 in this workspace. No images were generated.
+No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!
+See our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook
 
-Tip: use the --debug flag to see more details and a trace of this error:
-  databricks --debug air run …
-
-=== no runs: JSON output prints only the error envelope
+=== no runs: JSON output prints a success message envelope
 
 >>> [CLI] air run --wrap-up-2026 -o json
 {
   "v": 1,
   "ts": "[TIMESTAMP]",
-  "error": {
-    "code": "NOT_FOUND",
-    "kind": "NOT_FOUND",
-    "message": "No available AI Runtime runs found for 2026 in this workspace. No images were generated.",
-    "retryable": false
+  "data": {
+    "message": "No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook"
   }
 }
 
-=== a stats file with no runs fails the same way
+=== a stats file with no runs shows the same message
 
 >>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty.json
-Error: No available AI Runtime runs found for 2026 in this workspace. No images were generated.
-
-Tip: use the --debug flag to see more details and a trace of this error:
-  databricks --debug air run …
+No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!
+See our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook
 
 === nothing was written to the workspace
 

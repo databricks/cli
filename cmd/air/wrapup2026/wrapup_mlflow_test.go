@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"encoding/base64"
@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -229,7 +230,7 @@ func savedConfig(name, runDir, acceleratorType string, count int, createdAt int6
 
 func wrapWorkspaceWith(t *testing.T, f *fakeWrapMLflow, override func(*testserver.Server)) *databricks.WorkspaceClient {
 	t.Helper()
-	t.Setenv(userWorkspaceDirEnv, "")
+	t.Setenv(airio.UserWorkspaceDirEnv, "")
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	if override != nil {
@@ -279,9 +280,9 @@ func TestMLflowWrapStatsCallsNoJobsOrIndexAPI(t *testing.T) {
 		return testserver.Response{StatusCode: http.StatusInternalServerError}
 	}
 	w := wrapWorkspaceWith(t, oneRun(), func(s *testserver.Server) {
-		s.Handle("GET", aiTrainingWorkflowsPath, count)
+		s.Handle("GET", "/api/2.0/ai-training/workflows", count)
 		s.Handle("GET", "/api/2.2/jobs/runs/list", count)
-		s.Handle("GET", jobsRunsGetPath, count)
+		s.Handle("GET", "/api/2.2/jobs/runs/get", count)
 	})
 	_, err := mlflowWrapStatsClient{w: w}.GetWrapStats(t.Context(), wrapYear)
 	require.NoError(t, err)

@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"fmt"
@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 )
@@ -87,7 +89,7 @@ func formatRunLength(seconds int64) string {
 	if seconds >= 60 {
 		seconds -= seconds % 60
 	}
-	return formatDuration(seconds)
+	return airio.FormatDuration(seconds)
 }
 
 // gpuTimeQuip restates GPU hours as wall-clock time on a single GPU.
@@ -178,7 +180,7 @@ func buildWrapCards(s *wrapStats, p wrapPersona) []wrapCard {
 			header:  wrapCardHeader,
 			kicker:  "Your longest run",
 			value:   formatRunLength(r.DurationSeconds),
-			label:   longestRunLabel(truncate(r.Name, maxCardRunNameRunes), r),
+			label:   longestRunLabel(ansi.Truncate(r.Name, maxCardRunNameRunes, "…"), r),
 			subline: "Big ideas. Complex workloads. Powerful compute.",
 		})
 	}

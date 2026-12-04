@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/databricks/cli/cmd/air/wrapup2026"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -24,6 +25,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
+
+var runClock = time.Now
 
 // dryRunValidationTimeout bounds only the config:validate request.
 const dryRunValidationTimeout = 15 * time.Second
@@ -155,10 +158,7 @@ field, pass its path to -h as a separate argument:
   databricks air run -h config.compute                    one section
   databricks air run -h config.compute.accelerator_type   one field
 
-With --wrap-up-2026, nothing is submitted: the command generates your 2026 AI
-Runtime recap as shareable PNG cards and saves them to a new folder in your
-workspace home.
-`
+` + wrapup2026.RunHelp
 
 const runSkillLong = `
 To have a coding agent write the YAML and follow the run, install the
@@ -200,10 +200,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   databricks air run -f workload.yaml --dry-run
 
   # Try a different GPU without editing the file
-  databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100
-
-  # See your 2026 on AI Runtime as shareable cards
-  databricks air run --wrap-up-2026`,
+  databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100` + wrapup2026.RunExample,
 	}
 
 	// cobra passes -h's positional args to the help func before Args/required-flag
@@ -240,14 +237,14 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate the config against the workspace without submitting a run")
 	cmd.Flags().StringVar(&idempotencyKey, "idempotency-key", "", "Return the existing run if this key was already used (max 64 characters)")
-	addWrapUpFlags(cmd, &wrapUp, &wrapStatsFile)
+	wrapup2026.AddFlags(cmd, &wrapUp, &wrapStatsFile)
 
 	// --dry-run authenticates after local parsing and validation so syntax, unknown
 	// fields, and invalid overrides remain actionable without valid credentials.
 	// Submission and --wrap-up-2026 authenticate here.
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		if wrapUp {
-			if err := validateWrapUpFlags(cmd); err != nil {
+			if err := wrapup2026.ValidateFlags(cmd); err != nil {
 				return err
 			}
 			if err := root.MustWorkspaceClient(cmd, args); err != nil {
@@ -255,7 +252,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			}
 			return nil
 		}
-		if err := rejectWrapOnlyFlags(cmd); err != nil {
+		if err := wrapup2026.RejectOnlyFlags(cmd); err != nil {
 			return err
 		}
 		if !dryRun {
@@ -271,7 +268,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 
 		if wrapUp {
 			w := cmdctx.WorkspaceClient(ctx)
-			return runWrapUp(ctx, cmd, w, wrapStatsClientFor(w, wrapStatsFile), time.Now())
+			return wrapup2026.Run(ctx, cmd, w, wrapStatsFile, runClock())
 		}
 
 		cfg, err := loadRunConfigWithOverrides(ctx, file, overrides)
@@ -350,7 +347,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
-				printWrapUpHint(ctx)
+				wrapup2026.PrintHint(ctx, runClock())
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -392,7 +389,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
-			printWrapUpHint(ctx)
+			wrapup2026.PrintHint(ctx, runClock())
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)

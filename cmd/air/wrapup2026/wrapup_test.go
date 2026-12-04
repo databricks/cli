@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"bytes"
@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
@@ -80,7 +79,7 @@ func wrapWorkspace(t *testing.T, override func(*testserver.Server)) *databricks.
 func runWrapUpCmd(t *testing.T, w *databricks.WorkspaceClient, out flags.Output, statsFile string) (stdout, stderr string, err error) {
 	t.Helper()
 	var outBuf, errBuf bytes.Buffer
-	cmd := withOutput(newRunCommand(true), out)
+	cmd := withOutput(newWrapCommand(), out)
 	require.NoError(t, cmd.Flags().Set(wrapUpFlag, "true"))
 	if statsFile != "" {
 		require.NoError(t, cmd.Flags().Set(wrapStatsFileFlag, statsFile))
@@ -261,9 +260,9 @@ func TestWrapUpStatsFileSkipsTheMLflowHistory(t *testing.T) {
 	assert.Equal(t, "Alan Turing", got.Stats.UserDisplayName)
 }
 
-const noRunsMessage = "No available AI Runtime runs found for 2026 in this workspace. No images were generated."
+const noRunsMessage = "No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook"
 
-func TestWrapUpWithNoRunsFailsBeforeTouchingTheWorkspace(t *testing.T) {
+func TestWrapUpWithNoRunsSucceedsWithoutTouchingTheWorkspace(t *testing.T) {
 	emptyStats := filepath.Join(t.TempDir(), "empty.json")
 	require.NoError(t, os.WriteFile(emptyStats, []byte(`{"year": 2026, "user_display_name": "Ada", "total_runs": 0}`), 0o600))
 	otherUser := airMLflowRun("1", "r1", "100", "1000", march2, march2+hourMillis, ml.RunInfoStatusFinished)
@@ -304,22 +303,20 @@ func TestWrapUpWithNoRunsFailsBeforeTouchingTheWorkspace(t *testing.T) {
 						return testserver.Response{}
 					})
 				})
-				stdout, _, err := runWrapUpCmd(t, w, out, tc.statsFile)
-				require.Error(t, err)
+				stdout, stderr, err := runWrapUpCmd(t, w, out, tc.statsFile)
+				require.NoError(t, err)
+				assert.Empty(t, stderr)
 				assert.Zero(t, mkdirs.Load())
 				if out == flags.OutputText {
-					assert.EqualError(t, err, noRunsMessage)
-					assert.Empty(t, stdout)
+					assert.Equal(t, noRunsMessage+"\n", stdout)
 					return
 				}
-				// JSON mode prints the error envelope, and nothing else, on stdout.
-				assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
 				var env map[string]json.RawMessage
 				require.NoError(t, json.Unmarshal([]byte(stdout), &env))
-				assert.NotContains(t, env, "data")
-				var e jsonError
-				require.NoError(t, json.Unmarshal(env["error"], &e))
-				assert.Equal(t, jsonError{Code: "NOT_FOUND", Kind: "NOT_FOUND", Message: noRunsMessage}, e)
+				assert.NotContains(t, env, "error")
+				var data map[string]string
+				require.NoError(t, json.Unmarshal(env["data"], &data))
+				assert.Equal(t, map[string]string{"message": noRunsMessage}, data)
 			})
 		}
 	}
@@ -479,38 +476,6 @@ func TestWrapUpRejectsInvalidStatsFileBeforeUploading(t *testing.T) {
 	assert.Zero(t, mkdirs.Load())
 }
 
-func TestRunWrapUpFlagValidation(t *testing.T) {
-	tests := []struct {
-		name   string
-		flags  map[string]string
-		errMsg string
-	}{
-		{"wrap with file", map[string]string{wrapUpFlag: "true", "file": "run.yaml"}, "--wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file"},
-		{"wrap with watch and dry-run", map[string]string{wrapUpFlag: "true", "watch": "true", "dry-run": "true"}, "can't be combined with --watch, --dry-run"},
-		{"wrap with override", map[string]string{wrapUpFlag: "true", "override": "compute.num_accelerators=8"}, "can't be combined with --override"},
-		{"wrap with idempotency key", map[string]string{wrapUpFlag: "true", "idempotency-key": "k"}, "can't be combined with --idempotency-key"},
-		{"stats file without wrap", map[string]string{wrapStatsFileFlag: "stats.json", "file": "run.yaml", "dry-run": "true"}, "--wrap-stats-file only applies with --wrap-up-2026"},
-		{"normal run still requires file", map[string]string{"dry-run": "true"}, `required flag(s) "file" not set`},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			cmd := newRunCommand(true)
-			for name, value := range tc.flags {
-				require.NoError(t, cmd.Flags().Set(name, value))
-			}
-			cmd.SetContext(cmdio.MockDiscard(t.Context()))
-			assert.ErrorContains(t, cmd.PreRunE(cmd, nil), tc.errMsg)
-		})
-	}
-}
-
-func TestRunDryRunWithFilePassesPreRun(t *testing.T) {
-	cmd := newRunCommand(true)
-	require.NoError(t, cmd.Flags().Set("file", "run.yaml"))
-	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
-	assert.NoError(t, cmd.PreRunE(cmd, nil))
-}
-
 func TestWrapGenerationID(t *testing.T) {
 	now := time.Date(2026, 12, 24, 9, 30, 5, 0, time.FixedZone("PST", -8*3600))
 	a, b := wrapGenerationID(now), wrapGenerationID(now)
@@ -521,11 +486,4 @@ func TestWrapGenerationID(t *testing.T) {
 
 func TestWorkspaceFolderURL(t *testing.T) {
 	assert.Equal(t, "https://adb-1.test/browse/folders/42?o=7", workspaceFolderURL("https://adb-1.test/", 42, 7))
-}
-
-func TestWrapIncompatibleFlagsExistOnRun(t *testing.T) {
-	cmd := newRunCommand(true)
-	for _, name := range wrapIncompatibleFlags {
-		assert.NotNil(t, cmd.Flags().Lookup(name), name)
-	}
 }

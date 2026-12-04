@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/databricks-sdk-go"
 )
@@ -40,7 +41,7 @@ func wrapGenerationID(now time.Time) string {
 // resolved before any upload. An upload failure reports how many cards were
 // saved and leaves them in place.
 func saveWrapCards(ctx context.Context, w *databricks.WorkspaceClient, images []wrapCardImage, generationID string) (wrapWorkspaceFolder, []wrapSavedCard, error) {
-	home, err := userWorkspaceDir(ctx, w)
+	home, err := airio.UserWorkspaceDir(ctx, w)
 	if err != nil {
 		return wrapWorkspaceFolder{}, nil, err
 	}

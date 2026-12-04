@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"context"
@@ -10,12 +10,23 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 )
+
+const RunHelp = `With --wrap-up-2026, nothing is submitted: the command generates your 2026 AI
+Runtime recap as shareable PNG cards and saves them to a new folder in your
+workspace home.
+`
+
+const RunExample = `
+
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air run --wrap-up-2026`
 
 // `air run --wrap-up-2026` generates the recap instead of submitting a workload.
 const (
@@ -50,16 +61,16 @@ type wrapResult struct {
 	ShareURLs       wrapShareURLs       `json:"share_urls"`
 }
 
-// addWrapUpFlags registers the wrap-up flags on `air run`.
-func addWrapUpFlags(cmd *cobra.Command, wrapUp *bool, statsFile *string) {
+// AddFlags registers the wrap-up flags on `air run`.
+func AddFlags(cmd *cobra.Command, wrapUp *bool, statsFile *string) {
 	cmd.Flags().BoolVar(wrapUp, wrapUpFlag, false, "Generate your 2026 AI Runtime recap cards and save them to your workspace, instead of submitting a workload")
 	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) With --wrap-up-2026, load stats from a JSON file shaped like the stats endpoint response")
 	_ = cmd.Flags().MarkHidden(wrapStatsFileFlag)
 }
 
-// validateWrapUpFlags rejects workload flags in wrap-up mode, where they would
+// ValidateFlags rejects workload flags in wrap-up mode, where they would
 // otherwise be silently ignored.
-func validateWrapUpFlags(cmd *cobra.Command) error {
+func ValidateFlags(cmd *cobra.Command) error {
 	var set []string
 	for _, name := range wrapIncompatibleFlags {
 		if cmd.Flags().Changed(name) {
@@ -72,8 +83,8 @@ func validateWrapUpFlags(cmd *cobra.Command) error {
 	return nil
 }
 
-// rejectWrapOnlyFlags keeps the wrap-up dev flag out of a normal run.
-func rejectWrapOnlyFlags(cmd *cobra.Command) error {
+// RejectOnlyFlags keeps the wrap-up dev flag out of a normal run.
+func RejectOnlyFlags(cmd *cobra.Command) error {
 	if cmd.Flags().Changed(wrapStatsFileFlag) {
 		return fmt.Errorf("--%s only applies with --%s", wrapStatsFileFlag, wrapUpFlag)
 	}
@@ -89,25 +100,28 @@ func wrapStatsClientFor(w *databricks.WorkspaceClient, statsFile string) wrapSta
 	return mlflowWrapStatsClient{w: w}
 }
 
-// runWrapUp renders the recap cards in memory, saves them to a new folder in
-// the user's workspace, and prints where they went plus the share links. It
-// reports success only after every card is uploaded.
-func runWrapUp(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient, client wrapStatsClient, now time.Time) error {
+// Run renders and saves recap cards, or prints a getting-started message
+// when there are no runs. A nonempty recap succeeds only after every upload.
+func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient, statsFile string, now time.Time) error {
 	jsonOut := root.OutputType(cmd) == flags.OutputJSON
 	var result *wrapResult
-	err := withSpinner(ctx, !jsonOut, "Saving your 2026 wrap cards to your workspace…", func() error {
+	err := airio.WithSpinner(ctx, !jsonOut, "Saving your 2026 wrap cards to your workspace…", func() error {
 		var err error
-		result, err = buildWrapResult(ctx, w, client, wrapGenerationID(now))
+		result, err = buildWrapResult(ctx, w, wrapStatsClientFor(w, statsFile), wrapGenerationID(now))
 		return err
 	})
 	if _, ok := errors.AsType[noWrapRunsError](err); ok {
-		return renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false, err)
+		if jsonOut {
+			return airio.RenderEnvelope(ctx, map[string]string{"message": err.Error()})
+		}
+		_, err := fmt.Fprintln(cmd.OutOrStdout(), err.Error())
+		return err
 	}
 	if err != nil {
 		return err
 	}
 	if jsonOut {
-		return renderEnvelope(ctx, result)
+		return airio.RenderEnvelope(ctx, result)
 	}
 	printWrapSummary(ctx, cmd.OutOrStdout(), result)
 	return nil
@@ -150,15 +164,14 @@ func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, client 
 	}, nil
 }
 
-// noWrapRunsError reports that the stats source returned no runs for the year.
-// It speaks only to the runs available now: the source sees the caller's runs
-// in this workspace still in Jobs history, not every run ever made.
+// noWrapRunsError stops card generation for an empty recap without treating
+// the empty state as a command failure.
 type noWrapRunsError struct {
 	year int
 }
 
 func (e noWrapRunsError) Error() string {
-	return fmt.Sprintf("No available AI Runtime runs found for %d in this workspace. No images were generated.", e.year)
+	return fmt.Sprintf("No AI Runtime runs found for %d. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook", e.year)
 }
 
 // shareText is the prefilled post: the persona plus the headline stat, GPU
@@ -233,10 +246,10 @@ func plural(n int64, one, many string) string {
 // share links.
 func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p := airio.NewPalette(renderer)
 	s := r.Stats
 
-	fmt.Fprintln(out, p.border.Bold(true).Render(fmt.Sprintf("Your %d in a wrap, %s", s.Year, s.UserDisplayName)))
+	fmt.Fprintln(out, p.Border.Bold(true).Render(fmt.Sprintf("Your %d in a wrap, %s", s.Year, s.UserDisplayName)))
 	fmt.Fprintln(out)
 	rows := [][2]string{{"Workloads launched", formatCount(s.TotalRuns)}}
 	if h := s.TotalGPUHours; h != nil {
@@ -255,22 +268,22 @@ func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 		rows = append(rows, [2]string{"Busiest month", fmt.Sprintf("%s (%s %s)", time.Month(m.Month), formatCount(m.Runs), plural(m.Runs, "run", "runs"))})
 	}
 	for _, row := range rows {
-		fmt.Fprintf(out, "  %s %s\n", p.n8.Render(cmdio.PadRight(row[0], 20)), p.n12.Render(row[1]))
+		fmt.Fprintf(out, "  %s %s\n", p.N8.Render(cmdio.PadRight(row[0], 20)), p.N12.Render(row[1]))
 	}
 
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, p.n8.Render(coverageNote(s.Coverage)))
+	fmt.Fprintln(out, p.N8.Render(coverageNote(s.Coverage)))
 
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, p.green.Bold(true).Render(fmt.Sprintf("You are %s %s", r.Persona.Article, r.Persona.Title)))
+	fmt.Fprintln(out, p.Green.Bold(true).Render(fmt.Sprintf("You are %s %s", r.Persona.Article, r.Persona.Title)))
 	fmt.Fprintln(out, "  "+r.Persona.Tagline)
 
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, p.green.Render(fmt.Sprintf("Saved %d cards to your workspace folder %s", len(r.Cards), r.WorkspaceFolder.Path)))
+	fmt.Fprintln(out, p.Green.Render(fmt.Sprintf("Saved %d cards to your workspace folder %s", len(r.Cards), r.WorkspaceFolder.Path)))
 	for _, c := range r.Cards {
 		fmt.Fprintln(out, "  "+c.Name)
 	}
-	fmt.Fprintln(out, "Open the folder: "+link(colorOn, p.blue, r.WorkspaceFolder.URL, r.WorkspaceFolder.URL))
+	fmt.Fprintln(out, "Open the folder: "+airio.Link(colorOn, p.Blue, r.WorkspaceFolder.URL, r.WorkspaceFolder.URL))
 
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "Share text:")

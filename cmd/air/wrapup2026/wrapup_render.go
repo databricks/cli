@@ -1,18 +1,16 @@
-package aircmd
+package wrapup2026
 
 import (
-	"bytes"
 	_ "embed"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
-	"image/png"
 	"math"
 	"slices"
-	"strings"
 	"sync"
 
+	"github.com/databricks/cli/libs/imageio"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
@@ -193,48 +191,17 @@ func (b textBlock) width() int {
 	return w
 }
 
-func newFace(f *opentype.Font, size float64) (font.Face, error) {
-	return opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
-}
-
-// wrapWords greedily wraps text to maxWidth. ok is false when a line is still
-// too wide, which happens when a single word is wider than maxWidth.
-func wrapWords(face font.Face, text string, maxWidth int) (lines []string, ok bool) {
-	var line string
-	for word := range strings.FieldsSeq(text) {
-		if line == "" {
-			line = word
-			continue
-		}
-		if candidate := line + " " + word; font.MeasureString(face, candidate).Ceil() <= maxWidth {
-			line = candidate
-			continue
-		}
-		lines = append(lines, line)
-		line = word
-	}
-	if line != "" {
-		lines = append(lines, line)
-	}
-	for _, l := range lines {
-		if font.MeasureString(face, l).Ceil() > maxWidth {
-			return lines, false
-		}
-	}
-	return lines, true
-}
-
 // layoutText picks the largest size in [minSize, maxSize] at which text wraps
 // into at most maxLines lines of st.width. Text that doesn't fit even at
 // minSize is cut to maxLines and ellipsized, so the block's size is bounded.
 func layoutText(text string, st textStyle) (textBlock, error) {
 	for size := st.maxSize; ; size -= cardSizeStep {
 		size = max(size, st.minSize)
-		face, err := newFace(st.font, size)
+		face, err := imageio.NewFace(st.font, size)
 		if err != nil {
 			return textBlock{}, fmt.Errorf("failed to create font face: %w", err)
 		}
-		lines, ok := wrapWords(face, text, st.width)
+		lines, ok := imageio.WrapWords(face, text, st.width)
 		fits := ok && len(lines) <= st.maxLines
 		if fits || size == st.minSize {
 			if !fits {
@@ -266,19 +233,10 @@ func clampLines(face font.Face, lines []string, maxLines, maxWidth int) []string
 	lines = lines[:min(len(lines), maxLines)]
 	for i, l := range lines {
 		if font.MeasureString(face, l).Ceil() > maxWidth || (dropped && i == len(lines)-1) {
-			lines[i] = ellipsize(face, l, maxWidth)
+			lines[i] = imageio.Ellipsize(face, l, maxWidth)
 		}
 	}
 	return lines
-}
-
-// ellipsize appends "…" to s, dropping trailing runes until the result fits.
-func ellipsize(face font.Face, s string, maxWidth int) string {
-	r := []rune(s)
-	for len(r) > 0 && font.MeasureString(face, string(r)+"…").Ceil() > maxWidth {
-		r = r[:len(r)-1]
-	}
-	return strings.TrimRight(string(r), " ") + "…"
 }
 
 // textRun records how well one drawn line of text stands out from what was
@@ -519,7 +477,7 @@ func renderWrapCard(card wrapCard, page, total int) (*canvas, error) {
 
 // drawChrome draws the header, the page sticker, and the footer.
 func (cb *cardBuilder) drawChrome(page, total int) error {
-	header, err := newFace(cb.fonts.display, 30)
+	header, err := imageio.NewFace(cb.fonts.display, 30)
 	if err != nil {
 		return err
 	}
@@ -539,7 +497,7 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 	lw := layer.img.Bounds().Dx()
 	cb.c.drawLayer(layer, pt{float64(cardSize - cardMargin - lw/2 + 10), float64(cardHeaderY - 12)}, 0)
 
-	footer, err := newFace(cb.fonts.body, 28)
+	footer, err := imageio.NewFace(cb.fonts.body, 28)
 	if err != nil {
 		return err
 	}
@@ -548,7 +506,7 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 	cb.c.stroke(colInk, 6, true, spark)
 	cb.c.fill(colSun, spark)
 	cb.c.drawText(footer, cb.style.text, cardMargin+38, cardFooterY, wrapCardFooter, true)
-	tag, err := newFace(cb.fonts.display, 28)
+	tag, err := imageio.NewFace(cb.fonts.display, 28)
 	if err != nil {
 		return err
 	}
@@ -862,11 +820,11 @@ func renderWrapCards(cards []wrapCard) ([]wrapCardImage, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to render %s card: %w", card.slug, err)
 		}
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, c.img); err != nil {
+		data, err := imageio.EncodePNG(c.img)
+		if err != nil {
 			return nil, fmt.Errorf("failed to encode %s card: %w", card.slug, err)
 		}
-		images = append(images, wrapCardImage{name: fmt.Sprintf("%02d-%s.png", i+1, card.slug), png: buf.Bytes()})
+		images = append(images, wrapCardImage{name: fmt.Sprintf("%02d-%s.png", i+1, card.slug), png: data})
 	}
 	return images, nil
 }

@@ -1,4 +1,4 @@
-package aircmd
+package wrapup2026
 
 import (
 	"context"
@@ -17,20 +17,16 @@ const (
 
 const wrapUpHint = "Run `databricks air run --" + wrapUpFlag + "` to see your 2026 in a wrap"
 
-// wrapUpHintClock is the clock the hint window is checked against; tests
-// override it to pin the date.
-var wrapUpHintClock = time.Now
-
 func wrapUpHintActive(now time.Time) bool {
 	day := now.Format(time.DateOnly)
 	return day >= wrapUpHintFirstDay && day <= wrapUpHintLastDay
 }
 
-// printWrapUpHint prints the hint to stderr while the window is open, so it
+// PrintHint prints the hint to stderr while the window is open, so it
 // never mixes into stdout that a script may be parsing. Callers invoke it only
 // for text output; JSON output never carries it.
-func printWrapUpHint(ctx context.Context) {
-	if !wrapUpHintActive(wrapUpHintClock()) {
+func PrintHint(ctx context.Context, now time.Time) {
+	if !wrapUpHintActive(now) {
 		return
 	}
 	cmdio.LogString(ctx, "\n"+wrapUpHint)
