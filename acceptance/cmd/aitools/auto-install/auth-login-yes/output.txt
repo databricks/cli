@@ -1,0 +1,45 @@
+
+=== yes: what each agent got, and how to remove it
+
+>>> pty_run.py --answer profile name= --answer Install? [y/n]=y --answer-delay 1 --timeout 60 -- [CLI] auth login --host [DATABRICKS_URL]
+exit code: 0
+Databricks profile name [http://127]:
+Profile http://127 was successfully saved
+
+  ✦ Make your coding agents work better with Databricks
+
+  Install Databricks AI tools for Claude Code and Cursor.
+
+  To turn off automatic installs and updates: databricks aitools auto-install disable
+
+  Install? [y/n]: y
+
+  ✓ Claude Code  databricks plugin test-ref
+  ✓ Cursor       1 skill
+  Remove anytime: databricks aitools uninstall
+
+>>> cat claude-calls.log
+claude plugin --help
+claude plugin marketplace list
+claude plugin marketplace add anthropics/claude-plugins-official
+claude plugin marketplace update claude-plugins-official
+claude plugin install databricks@claude-plugins-official --scope user
+
+=== yes, and the plugin install fails: Cursor still gets its skills, and the next step finishes the install
+
+>>> pty_run.py --answer profile name= --answer Install? [y/n]=y --answer-delay 1 --timeout 60 -- [CLI] auth login --host [DATABRICKS_URL]
+exit code: 0
+Databricks profile name [http://127]:
+Profile http://127 was successfully saved
+
+  ✦ Make your coding agents work better with Databricks
+
+  Install Databricks AI tools for Claude Code and Cursor.
+
+  To turn off automatic installs and updates: databricks aitools auto-install disable
+
+  Install? [y/n]: y
+
+  ✗ Claude Code  not installed
+  ✓ Cursor       1 skill
+  To finish the install, run: databricks aitools install

@@ -628,7 +628,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			question := strings.Index(out, plainCursorQuestion)
 			require.NotEqual(t, -1, saved)
 			assert.Greater(t, question, saved, "the question follows the saved profile; stderr: %q", out)
-			notice := strings.Index(out, "Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall")
+			notice := strings.Index(out, "  ✓ Cursor  1 skill\n  Remove anytime: databricks aitools uninstall\n")
 			if tc.wantInstall {
 				assert.Greater(t, notice, question, "the notice follows the question; stderr: %q", out)
 			} else {

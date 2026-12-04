@@ -358,10 +358,13 @@ func consentCard(ctx context.Context, names []string) string {
 const consentQuestion = "  Install? " + consentHint
 
 // joinWithAnd joins names as a sentence lists them: "a", "a and b",
-// "a, b, and c". names is never empty: askAtLogin asks nothing when no
-// coding agent would get the tools.
+// "a, b, and c". askAtLogin asks nothing when no coding agent would get the
+// tools; a plan that installs nothing still has a notice it never shows (see
+// installingNotice).
 func joinWithAnd(names []string) string {
 	switch len(names) {
+	case 0:
+		return ""
 	case 1:
 		return names[0]
 	case 2:
