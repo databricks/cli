@@ -36,7 +36,7 @@ var personaRules = []personaRule{
 	{
 		persona: wrapPersona{
 			ID: "big-data-sorcerer", Article: "a real", Title: "Data + AI Sorcerer",
-			Tagline: "You turned mountains of data into models while others were still loading it.",
+			Tagline: "You turned mountains of data into AI models while others were still loading it.",
 		},
 		matches: func(s *wrapStats) bool { return s.TotalGPUHours != nil && *s.TotalGPUHours >= sorcererMinGPUHours },
 	},
@@ -78,7 +78,7 @@ var personaRules = []personaRule{
 // fallbackPersona applies when no rule in personaRules matches.
 var fallbackPersona = wrapPersona{
 	ID: "rising-trailblazer", Article: "a", Title: "Rising Trailblazer",
-	Tagline: "Every frontier model started with a first run. 2027 is yours.",
+	Tagline: "Run databricks air --help to explore what you can build next with AI Runtime.",
 }
 
 // classifyPersona returns the first persona whose rule matches s.
