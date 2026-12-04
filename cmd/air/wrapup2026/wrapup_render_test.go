@@ -73,6 +73,7 @@ func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
 				})
 				require.NotEqual(t, -1, idx, "%s: missing wrap-up command", card.slug)
 				assert.Greater(t, c.texts[idx].box.Min.Y, cardFooterY, card.slug)
+				assert.GreaterOrEqual(t, c.texts[idx].p5, 4.5, "%s: small footer command contrast", card.slug)
 			}
 		})
 	}

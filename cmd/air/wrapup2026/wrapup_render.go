@@ -57,8 +57,7 @@ var loadWrapFonts = sync.OnceValues(func() (wrapFonts, error) {
 	return fonts, nil
 })
 
-// The card palette. Text is only ever ink or cream; the saturated colors are
-// fills, so text contrast never depends on an accent.
+// The card palette.
 var (
 	colInk       = rgb(0x1B1035)
 	colCream     = rgb(0xFFF4E2)
@@ -70,6 +69,10 @@ var (
 	colSun       = rgb(0xFFD23C)
 	colMint      = rgb(0x3DE3B6)
 	colSky       = rgb(0x7FCBFF)
+
+	colIndigo     = rgb(0x584997)
+	colDeepIndigo = rgb(0x301166)
+	colPaleMint   = rgb(0xC6F4EB)
 )
 
 func rgb(hex uint32) color.RGBA {
@@ -80,7 +83,8 @@ func rgb(hex uint32) color.RGBA {
 type cardStyle struct {
 	base     color.RGBA
 	spots    []colorSpot
-	text     color.RGBA // all text drawn directly on the background
+	text     color.RGBA
+	command  color.RGBA // secondary footer text
 	pop      color.RGBA // hero-number shadow
 	pill     color.RGBA // label pill fill; pill text is pillText
 	pillText color.RGBA
@@ -97,7 +101,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{1080, 160}, radius: 520, col: colSky, strength: 0.55},
 			{at: pt{1000, 1080}, radius: 600, col: colSun, strength: 0.6},
 		},
-		text: colInk, pop: colPink, pill: colCobalt, pillText: colCream,
+		text: colInk, command: colIndigo, pop: colPink, pill: colCobalt, pillText: colCream,
 		art: artColors{primary: colPink, secondary: colSun, tertiary: colCobalt, highlight: colCream},
 	},
 	cardRuns: {
@@ -106,7 +110,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{0, 1080}, radius: 560, col: colMint, strength: 0.55},
 			{at: pt{1080, 0}, radius: 460, col: colSun, strength: 0.5},
 		},
-		text: colInk, pop: colPink, pill: colInk, pillText: colLime,
+		text: colInk, command: colIndigo, pop: colPink, pill: colInk, pillText: colLime,
 		art: artColors{primary: colCream, secondary: colPink, tertiary: colSky, highlight: colSun},
 	},
 	cardGPUHours: {
@@ -115,7 +119,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{0, 1080}, radius: 700, col: colViolet, strength: 0.75},
 			{at: pt{1080, 0}, radius: 480, col: rgb(0x4F8BFF), strength: 0.6},
 		},
-		text: colCream, pop: colInk, pill: colSun, pillText: colInk,
+		text: colCream, command: colPaleMint, pop: colInk, pill: colSun, pillText: colInk,
 		art: artColors{primary: colCream, secondary: colPink, tertiary: colSun, highlight: colInk},
 	},
 	cardFavoriteGPU: {
@@ -124,7 +128,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{1080, 1080}, radius: 700, col: colTangerine, strength: 0.7},
 			{at: pt{0, 0}, radius: 460, col: rgb(0xFF8AC4), strength: 0.6},
 		},
-		text: colInk, pop: colCream, pill: colInk, pillText: colCream,
+		text: colInk, command: colDeepIndigo, pop: colCream, pill: colInk, pillText: colCream,
 		art: artColors{primary: colCream, secondary: colCobalt, tertiary: colSun, highlight: colInk},
 	},
 	cardLongestRun: {
@@ -133,7 +137,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{0, 0}, radius: 600, col: colSun, strength: 0.55},
 			{at: pt{1080, 1080}, radius: 560, col: colPink, strength: 0.45},
 		},
-		text: colInk, pop: colCream, pill: colInk, pillText: colSun,
+		text: colInk, command: colDeepIndigo, pop: colCream, pill: colInk, pillText: colSun,
 		art: artColors{primary: colCream, secondary: colInk, tertiary: colPink, highlight: colSky},
 	},
 	cardPeakGPUs: {
@@ -142,7 +146,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{880, 300}, radius: 560, col: colPink, strength: 0.45},
 			{at: pt{0, 1080}, radius: 700, col: colCobalt, strength: 0.6},
 		},
-		text: colCream, pop: colInk, pill: colSun, pillText: colInk,
+		text: colCream, command: colPaleMint, pop: colInk, pill: colSun, pillText: colInk,
 		art: artColors{primary: colCream, secondary: colPink, tertiary: colMint, highlight: colSun},
 	},
 	cardPersona: {
@@ -151,7 +155,7 @@ var cardStyles = map[cardKind]cardStyle{
 			{at: pt{0, 1080}, radius: 760, col: colCobalt, strength: 0.75},
 			{at: pt{1080, 0}, radius: 600, col: colPink, strength: 0.55},
 		},
-		text: colCream, pop: colInk, pill: colInk, pillText: colSun,
+		text: colCream, command: colPaleMint, pop: colInk, pill: colInk, pillText: colSun,
 		art: artColors{primary: colCobalt, secondary: colPink, tertiary: colMint, highlight: colCream},
 	},
 }
@@ -519,7 +523,7 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 		return err
 	}
 	defer command.Close()
-	cb.c.drawText(command, cb.style.text, cardMargin+38, cardFooterY+32, wrapUpCommand, true)
+	cb.c.drawText(command, cb.style.command, cardMargin+38, cardFooterY+32, wrapUpCommand, true)
 	return nil
 }
 
