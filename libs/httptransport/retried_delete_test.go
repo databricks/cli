@@ -3,15 +3,24 @@ package httptransport
 import (
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// scriptedTransport answers each request with the next of its responses; a zero status is an error.
+// Statuses that scriptedTransport answers with an error instead of a response.
+const (
+	statusReset   = 0
+	statusRefused = -1
+)
+
+// scriptedTransport answers each request with the next of its responses.
 type scriptedTransport struct {
 	statuses []int
 }
@@ -19,8 +28,11 @@ type scriptedTransport struct {
 func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	status := s.statuses[0]
 	s.statuses = s.statuses[1:]
-	if status == 0 {
+	switch status {
+	case statusReset:
 		return nil, errors.New("connection reset by peer")
+	case statusRefused:
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	}
 	return &http.Response{
 		StatusCode: status,
@@ -29,13 +41,13 @@ func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	}, nil
 }
 
-// roundTrip sends a request through rt and returns its status, or 0 for an error.
+// roundTrip sends a request through rt and returns its status, or statusReset for an error.
 func roundTrip(t *testing.T, rt http.RoundTripper, method, url string) int {
 	req, err := http.NewRequestWithContext(t.Context(), method, url, nil)
 	require.NoError(t, err)
 	resp, err := rt.RoundTrip(req)
 	if err != nil {
-		return 0
+		return statusReset
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode
@@ -71,6 +83,31 @@ func TestRetriedDelete(t *testing.T) {
 			method:   http.MethodDelete,
 			statuses: []int{429, 404},
 			want:     []int{429, 404},
+		},
+		{
+			name:     "404 after reset and 429",
+			method:   http.MethodDelete,
+			statuses: []int{0, 429, 404},
+			want:     []int{0, 429, 200},
+		},
+		{
+			name:     "404 after 504 and refused connection",
+			method:   http.MethodDelete,
+			statuses: []int{504, statusRefused, 404},
+			want:     []int{504, 0, 200},
+		},
+
+		{
+			name:     "404 after refused connection",
+			method:   http.MethodDelete,
+			statuses: []int{statusRefused, 404},
+			want:     []int{0, 404},
+		},
+		{
+			name:     "404 after 500",
+			method:   http.MethodDelete,
+			statuses: []int{500, 404},
+			want:     []int{500, 200},
 		},
 		{
 			name:     "404 after a success",

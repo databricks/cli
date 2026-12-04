@@ -169,14 +169,20 @@ func newForwardTransport(cfg *config.Config) (http.RoundTripper, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure forward transport: %w", err)
 	}
-	if clientCfg.Transport != nil {
-		return clientCfg.Transport, nil
+	transport := clientCfg.Transport
+	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
+	// (httptransport.RetriedDelete); the app's own responses must pass through unchanged.
+	if wrapper, ok := transport.(interface{ Unwrap() http.RoundTripper }); ok {
+		transport = wrapper.Unwrap()
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if transport != nil {
+		return transport, nil
+	}
+	defaultTransport := http.DefaultTransport.(*http.Transport).Clone()
 	if clientCfg.InsecureSkipVerify {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		defaultTransport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
-	return transport, nil
+	return defaultTransport, nil
 }
 
 // serveForwards listens on every forward's local port before serving any,

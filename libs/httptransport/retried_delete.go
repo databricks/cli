@@ -2,21 +2,27 @@ package httptransport
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"sync"
 
 	"github.com/databricks/cli/libs/log"
 )
 
-// RetriedDelete wraps base so that a DELETE answered with 404 succeeds when the previous attempt of
-// the same DELETE failed without a response or with a 5xx.
+// RetriedDelete wraps base so that a DELETE answered with 404 succeeds when an earlier attempt of
+// the same DELETE may have been applied without the client seeing the response.
 //
-// The SDK retries a DELETE after a connection reset or a 504 on its own. When the backend applied
-// the first attempt before its response was lost, the retry finds the resource gone and gets a 404,
-// and the command would fail even though the delete worked. The SDK gives the caller no way to tell
-// such a 404 from one for a resource that never existed, so the transport, which sees every
-// attempt, makes that call. A DELETE whose first attempt is answered with 404 still fails.
+// The SDK retries a DELETE on its own after a lost connection, a 429, a 503, and other statuses
+// whose message it treats as transient (such as a 500 "deadline exceeded"). When the backend
+// applied the first attempt before its response was lost, the retry finds the resource gone and
+// gets a 404, and the command would fail even though the delete worked. The SDK gives the caller no
+// way to tell such a 404 from one for a resource that never existed, so the transport, which sees
+// every attempt, makes that call. A DELETE whose first attempt is answered with 404 still fails.
+//
+// This is the transport-level counterpart of libs/retry.Delete and the Files API deleteRetrier in
+// libs/filer, which apply the same rule to their own retries.
 //
 // If base is nil, the transport uses [HealthChecked] with the value insecureSkipVerify returns at
 // request time, which is after the config is resolved.
@@ -33,9 +39,28 @@ type retriedDeleteTransport struct {
 	insecureSkipVerify func() bool
 
 	mu sync.Mutex
-	// uncertain holds the URLs of DELETEs whose last attempt may have been applied without the
+	// uncertain holds the URLs of DELETEs whose earlier attempt may have been applied without the
 	// client seeing the response.
 	uncertain map[string]bool
+}
+
+// Unwrap returns the transport this one wraps, which is nil when it uses [HealthChecked]. Code that
+// sends non-API traffic over the config's transport, such as a reverse proxy, uses it to skip the
+// DELETE rewrite.
+func (t *retriedDeleteTransport) Unwrap() http.RoundTripper {
+	return t.base
+}
+
+// notApplied reports whether a DELETE attempt certainly did not reach the backend: it failed to
+// connect, or was throttled. Such an attempt neither marks the URL nor clears an earlier attempt's
+// mark. A 503 is not among them: the gateway also answers 503 when the backend dropped the
+// connection after it got the request.
+func notApplied(resp *http.Response, err error) bool {
+	if err != nil {
+		opErr, ok := errors.AsType[*net.OpError](err)
+		return ok && opErr.Op == "dial"
+	}
+	return resp.StatusCode == http.StatusTooManyRequests
 }
 
 func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -52,6 +77,9 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if notApplied(resp, err) {
+		return resp, err
+	}
 	if err != nil || resp.StatusCode >= http.StatusInternalServerError {
 		t.uncertain[key] = true
 		return resp, err
@@ -62,7 +90,7 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 		return resp, nil
 	}
 
-	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt deleted it", req.URL.Path)
+	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt may have deleted it", req.URL.Path)
 	resp.Body.Close()
 	body := []byte("{}")
 	return &http.Response{

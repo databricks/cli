@@ -290,6 +290,31 @@ func TestMustWorkspaceClientRewritesInvalidRefreshTokenForPickedProfile(t *testi
 	assert.Contains(t, err.Error(), "databricks auth login --profile only-workspace")
 }
 
+// The picker builds the picked profile's config itself, so it must install the transport that
+// turns a 404 on a retried DELETE into a success, like the caller's config gets.
+func TestMustWorkspaceClientPickedProfileGetsRetriedDeleteTransport(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	configFile := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(configFile,
+		[]byte("[only-workspace]\nhost = "+server.URL+"\ntoken = x\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", configFile)
+
+	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	t.Cleanup(tt.Done)
+	cmd := newRootCommand(ctx)
+
+	require.NoError(t, MustWorkspaceClient(cmd, []string{}))
+	w := cmdctx.WorkspaceClient(cmd.Context())
+	assert.Equal(t, "only-workspace", w.Config.Profile)
+	assert.Implements(t, (*interface{ Unwrap() http.RoundTripper })(nil), w.Config.HTTPTransport)
+}
+
 func TestMustAccountClientWorksWithDatabricksCfg(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 
