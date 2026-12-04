@@ -113,7 +113,7 @@ func TestSandboxClientStatWithoutFileInResponse(t *testing.T) {
 	server.Handle("GET", "/api/2.0/sandbox-files/sandboxes/{sandbox_id}/paths:describe", func(req testserver.Request) any {
 		return map[string]any{}
 	})
-	f, err := filer.NewSandboxClient(newSandboxTestClient(t, server), testserver.TestDefaultSandboxId, "/")
+	f, err := filer.NewSandboxClient(newTestserverClient(t, server), testserver.TestDefaultSandboxId, "/")
 	require.NoError(t, err)
 
 	_, err = f.Stat(t.Context(), "/tmp/x")
