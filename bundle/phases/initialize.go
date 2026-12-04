@@ -216,7 +216,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		validate.ValidateJobRunIdempotencyToken(),
 
 		// Reads (dynamic): resources.*.*
-		// Warns about resource keys containing "*", which --select refuses patterns for.
+		// Records resource keys containing "*" in telemetry and, when --select is used,
+		// warns about them, since --select refuses patterns while one exists.
 		// Runs after PythonMutator so resources defined in Python are checked too.
 		validate.ReservedResourceKey(),
 
