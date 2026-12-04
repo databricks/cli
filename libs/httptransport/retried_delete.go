@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common"
 )
 
 // RetriedDelete wraps base so that a DELETE answered with 404 succeeds when an earlier attempt of
@@ -45,11 +47,19 @@ type retriedDeleteTransport struct {
 	uncertain map[string]bool
 }
 
-// Unwrap returns the transport this one wraps, which is nil when it uses [HealthChecked]. Code that
-// sends non-API traffic over the config's transport, such as a reverse proxy, uses it to skip the
-// DELETE rewrite.
+// Unwrap returns the transport this one wraps, which is nil when it uses [HealthChecked].
 func (t *retriedDeleteTransport) Unwrap() http.RoundTripper {
 	return t.base
+}
+
+// Unwrap returns the transport a [RetriedDelete] transport wraps, which is nil when it uses
+// [HealthChecked], and rt itself otherwise. Code that sends non-API traffic over the config's
+// transport, such as a reverse proxy, uses it to skip the DELETE rewrite.
+func Unwrap(rt http.RoundTripper) http.RoundTripper {
+	if wrapper, ok := rt.(interface{ Unwrap() http.RoundTripper }); ok {
+		return wrapper.Unwrap()
+	}
+	return rt
 }
 
 // notApplied reports whether a DELETE attempt certainly did not reach the backend: it failed to
@@ -64,6 +74,41 @@ func notApplied(resp *http.Response, err error) bool {
 	return resp.StatusCode == http.StatusTooManyRequests
 }
 
+// mayBeApplied reports whether an attempt answered with status may have been applied: a 5xx, or a
+// 408, which libs/retry.IsTransient and the Files API deleteRetrier also treat as possibly applied.
+func mayBeApplied(status int) bool {
+	return status >= http.StatusInternalServerError || status == http.StatusRequestTimeout
+}
+
+// isRetriable reports whether the SDK retries an error response with this body. The SDK retries
+// some errors by their message or error code whatever the status, such as "Unknown worker
+// environment". Such a response says nothing about the target.
+func isRetriable(ctx context.Context, resp *http.Response, body []byte) bool {
+	err := apierr.GetAPIError(ctx, common.ResponseWrapper{
+		ReadCloser: io.NopCloser(bytes.NewReader(body)),
+		DebugBytes: body,
+		Response:   resp,
+	})
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && apiErr.IsRetriable(ctx)
+}
+
+func (t *retriedDeleteTransport) isUncertain(key string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.uncertain[key]
+}
+
+func (t *retriedDeleteTransport) setUncertain(key string, uncertain bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if uncertain {
+		t.uncertain[key] = true
+	} else {
+		delete(t.uncertain, key)
+	}
+}
+
 func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	base := t.base
 	if base == nil {
@@ -75,33 +120,36 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 
 	key := req.URL.String()
 	resp, err := base.RoundTrip(req)
-
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if notApplied(resp, err) {
 		return resp, err
 	}
-	if err != nil || resp.StatusCode >= http.StatusInternalServerError {
-		t.uncertain[key] = true
+	if err != nil || mayBeApplied(resp.StatusCode) {
+		t.setUncertain(key, true)
 		return resp, err
 	}
-	if !t.uncertain[key] || resp.StatusCode != http.StatusNotFound {
-		delete(t.uncertain, key)
+	if resp.StatusCode < http.StatusBadRequest {
+		t.setUncertain(key, false)
+		return resp, nil
+	}
+	if !t.isUncertain(key) {
 		return resp, nil
 	}
 
-	notFound, err := io.ReadAll(resp.Body)
+	// The body is read outside the lock: a body that stalls must not hold up other DELETEs.
+	errorBody, err := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if err != nil {
 		return nil, err
 	}
-	// The SDK retries some errors by their message whatever the status, such as "Unknown worker
-	// environment". Such a 404 says nothing about the target, so it goes to the SDK to retry.
-	if (&apierr.APIError{StatusCode: resp.StatusCode, Message: string(notFound)}).IsRetriable(req.Context()) {
-		resp.Body = io.NopCloser(bytes.NewReader(notFound))
+	resp.Body = io.NopCloser(bytes.NewReader(errorBody))
+	// A response the SDK retries goes back to it with the mark kept, so the retry's 404 still counts.
+	if isRetriable(req.Context(), resp, errorBody) {
 		return resp, nil
 	}
-	delete(t.uncertain, key)
+	t.setUncertain(key, false)
+	if resp.StatusCode != http.StatusNotFound {
+		return resp, nil
+	}
 
 	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt may have deleted it", req.URL.Path)
 	body := []byte("{}")

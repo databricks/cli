@@ -22,8 +22,15 @@ const (
 	statusProxyRefused = -3
 )
 
-// A 404 whose message the SDK treats as transient and retries.
-const statusTransientNotFound = -2
+// Error responses that the SDK retries whatever their status.
+const (
+	// statusTransientNotFound is a 404 whose message the SDK treats as transient.
+	statusTransientNotFound = -2
+	// statusTransientBadRequest is a 400 whose message the SDK treats as transient.
+	statusTransientBadRequest = -4
+	// statusThrottledBadRequest is a 400 whose error code the SDK maps to 429.
+	statusThrottledBadRequest = -5
+)
 
 // scriptedTransport answers each request with the next of its responses.
 type scriptedTransport struct {
@@ -42,9 +49,16 @@ func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	}
 	body := `{"error_code":"RESOURCE_DOES_NOT_EXIST"}`
-	if status == statusTransientNotFound {
+	switch status {
+	case statusTransientNotFound:
 		status = http.StatusNotFound
 		body = `{"message":"Unknown worker environment"}`
+	case statusTransientBadRequest:
+		status = http.StatusBadRequest
+		body = `{"error_code":"INVALID_STATE","message":"Workspace does not have any associated worker environments"}`
+	case statusThrottledBadRequest:
+		status = http.StatusBadRequest
+		body = `{"error_code":"REQUEST_LIMIT_EXCEEDED","message":"Too many requests"}`
 	}
 	return &http.Response{
 		StatusCode: status,
@@ -132,6 +146,30 @@ func TestRetriedDelete(t *testing.T) {
 			method:   http.MethodDelete,
 			statuses: []int{504, statusTransientNotFound, 404},
 			want:     []int{504, 404, 200},
+		},
+		{
+			name:     "transient 400 after reset is left to the SDK to retry",
+			method:   http.MethodDelete,
+			statuses: []int{statusReset, statusTransientBadRequest, 404},
+			want:     []int{0, 400, 200},
+		},
+		{
+			name:     "400 with a throttling error code after reset is left to the SDK to retry",
+			method:   http.MethodDelete,
+			statuses: []int{statusReset, statusThrottledBadRequest, 404},
+			want:     []int{0, 400, 200},
+		},
+		{
+			name:     "404 after 504 and a 400 the SDK does not retry",
+			method:   http.MethodDelete,
+			statuses: []int{504, 400, 404},
+			want:     []int{504, 400, 404},
+		},
+		{
+			name:     "404 after 408",
+			method:   http.MethodDelete,
+			statuses: []int{408, 404},
+			want:     []int{408, 200},
 		},
 		{
 			name:     "404 after a success",

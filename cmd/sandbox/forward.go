@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
@@ -169,12 +170,9 @@ func newForwardTransport(cfg *config.Config) (http.RoundTripper, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure forward transport: %w", err)
 	}
-	base := clientCfg.Transport
 	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
 	// (httptransport.RetriedDelete); the app's own responses must pass through unchanged.
-	if wrapper, ok := base.(interface{ Unwrap() http.RoundTripper }); ok {
-		base = wrapper.Unwrap()
-	}
+	base := httptransport.Unwrap(clientCfg.Transport)
 	if base != nil {
 		return base, nil
 	}
