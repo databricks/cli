@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
@@ -49,7 +49,7 @@ func RunPrompt(ctx context.Context, opts PromptOptions) (string, error) {
 	if !c.capabilities.SupportsPrompt() {
 		return "", fmt.Errorf("expected to have %s", opts.Label)
 	}
-	return c.runPromptModel(newPromptModel(opts, c.capabilities.SupportsStderrColor()))
+	return c.runPromptModel(ctx, newPromptModel(opts, c.capabilities.SupportsStderrColor()))
 }
 
 // Secret prompts the user for a value while masking input with '*' and
@@ -200,7 +200,7 @@ func (m *promptModel) insert(typed []rune) {
 	m.submitErr = nil
 }
 
-func (m *promptModel) View() string { return m.render() }
+func (m *promptModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *promptModel) render() string {
 	// HideEntered: empty final frame so the masked value isn't left in
@@ -251,8 +251,8 @@ func (m *promptModel) render() string {
 	return line
 }
 
-func (c *cmdIO) runPromptModel(m *promptModel) (string, error) {
-	final, err := c.runTUI(m)
+func (c *cmdIO) runPromptModel(ctx context.Context, m *promptModel) (string, error) {
+	final, err := c.runTUI(ctx, m)
 	if err != nil {
 		return "", err
 	}

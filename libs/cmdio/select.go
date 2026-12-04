@@ -9,7 +9,7 @@ import (
 	"text/template"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
@@ -128,7 +128,7 @@ func RunSelect(ctx context.Context, opts SelectOptions) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return c.runSelectModel(m)
+	return c.runSelectModel(ctx, m)
 }
 
 // Tuple pairs a human-friendly Name with an internal Id, used as the row type
@@ -246,7 +246,8 @@ func parsePromptTemplate(funcs template.FuncMap, name, src string) (*template.Te
 	return t, nil
 }
 
-func (m *selectModel) Init() tea.Cmd { return tea.HideCursor }
+// Init is a no-op: Bubble Tea hides the cursor while a program runs.
+func (m *selectModel) Init() tea.Cmd { return nil }
 
 func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	in, ok := teainput.Decode(msg)
@@ -360,7 +361,7 @@ func (m *selectModel) appendFilter(s string) {
 	m.recomputeMatches()
 }
 
-func (m *selectModel) View() string { return m.render() }
+func (m *selectModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *selectModel) render() string {
 	var b strings.Builder
@@ -541,8 +542,8 @@ func expandTabsFromCol(s string, startCol int) string {
 	return b.String()
 }
 
-func (c *cmdIO) runSelectModel(m *selectModel) (int, error) {
-	final, err := c.runTUI(m)
+func (c *cmdIO) runSelectModel(ctx context.Context, m *selectModel) (int, error) {
+	final, err := c.runTUI(ctx, m)
 	if err != nil {
 		return 0, err
 	}
