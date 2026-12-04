@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -21,6 +22,8 @@ import (
 // newSDKClient returns an SDK client for a server whose handler fails the first failures requests
 // with 500, each after delay, and records how many requests it received.
 func newSDKClient(t *testing.T, failures int, delay time.Duration, httpTimeoutSeconds int) (*client.DatabricksClient, *atomic.Int32) {
+	// A profile or other auth settings in the environment would add requests the tests count.
+	testutil.CleanupEnvironment(t)
 	var received atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := received.Add(1)
