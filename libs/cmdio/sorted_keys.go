@@ -18,9 +18,8 @@ func WithSortedKeys(ctx context.Context) context.Context {
 }
 
 // sortedKeys returns v as WithSortedKeys renders it: a value that encoding/json writes
-// with
-// the keys of each object in sorted order, and with each number as v's JSON writes it. It
-// returns v itself when ctx has no WithSortedKeys.
+// with the keys of each object in sorted order, and with each number as v's JSON writes
+// it. It returns v itself when ctx has no WithSortedKeys.
 func sortedKeys(ctx context.Context, v any) (any, error) {
 	if sorted, _ := ctx.Value(sortedKeysKeyType{}).(bool); !sorted {
 		return v, nil

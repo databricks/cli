@@ -42,10 +42,9 @@ const protoOrderedJSON = `{
 
 func TestRenderWithSortedKeys(t *testing.T) {
 	var out bytes.Buffer
-	ctx := InContext(
-		t.Context(),
-		NewIO(t.Context(), flags.OutputJSON, nil, &out, &out, "", ""),
-	)
+	c := NewTestIOWith(nil, &out, &out, TestOptions{})
+	c.outputFormat = flags.OutputJSON
+	ctx := InContext(t.Context(), c)
 	require.NoError(t, Render(WithSortedKeys(ctx), protoOrdered{Name: "a"}))
 	assert.Equal(t, sortedJSON+"\n", out.String())
 
@@ -56,10 +55,9 @@ func TestRenderWithSortedKeys(t *testing.T) {
 
 func TestRenderIteratorWithSortedKeys(t *testing.T) {
 	var out bytes.Buffer
-	ctx := InContext(
-		t.Context(),
-		NewIO(t.Context(), flags.OutputJSON, nil, &out, &out, "", ""),
-	)
+	c := NewTestIOWith(nil, &out, &out, TestOptions{})
+	c.outputFormat = flags.OutputJSON
+	ctx := InContext(t.Context(), c)
 	items := listing.SliceIterator[protoOrdered]{{Name: "a"}}
 	require.NoError(t, RenderIterator[protoOrdered](WithSortedKeys(ctx), &items))
 	want := "[\n  " + string(
@@ -70,10 +68,9 @@ func TestRenderIteratorWithSortedKeys(t *testing.T) {
 
 func TestRenderWithSortedKeysKeepsTemplates(t *testing.T) {
 	var out bytes.Buffer
-	ctx := InContext(
-		t.Context(),
-		NewIO(t.Context(), flags.OutputText, nil, &out, &out, "", "{{.Name}}"),
-	)
+	c := NewTestIOWith(nil, &out, &out, TestOptions{})
+	c.template = "{{.Name}}"
+	ctx := InContext(t.Context(), c)
 	require.NoError(t, Render(WithSortedKeys(ctx), protoOrdered{Name: "a"}))
 	assert.Equal(t, "a", out.String())
 }

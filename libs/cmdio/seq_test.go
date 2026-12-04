@@ -51,10 +51,10 @@ func renderBoth(
 	t.Helper()
 	render := func(f func(context.Context) error) string {
 		var out bytes.Buffer
-		ctx := InContext(
-			t.Context(),
-			NewIO(t.Context(), format, nil, &out, &out, "", template),
-		)
+		c := NewTestIOWith(nil, &out, &out, TestOptions{})
+		c.outputFormat = format
+		c.template = template
+		ctx := InContext(t.Context(), c)
 		if limit > 0 {
 			ctx = WithLimit(ctx, limit)
 		}
@@ -130,10 +130,9 @@ func TestRenderSeqMatchesRenderIterator(t *testing.T) {
 func TestRenderSeqReturnsTheError(t *testing.T) {
 	failed := errors.New("page 2 failed")
 	var out bytes.Buffer
-	ctx := InContext(
-		t.Context(),
-		NewIO(t.Context(), flags.OutputJSON, nil, &out, &out, "", ""),
-	)
+	c := NewTestIOWith(nil, &out, &out, TestOptions{})
+	c.outputFormat = flags.OutputJSON
+	ctx := InContext(t.Context(), c)
 	err := RenderSeq(ctx, seqOf(seqItems(2), failed))
 	assert.ErrorIs(t, err, failed)
 }
@@ -151,10 +150,9 @@ func TestRenderSeqStopsTheSeqAtTheLimit(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	ctx := InContext(
-		t.Context(),
-		NewIO(t.Context(), flags.OutputJSON, nil, &out, &out, "", ""),
-	)
+	c := NewTestIOWith(nil, &out, &out, TestOptions{})
+	c.outputFormat = flags.OutputJSON
+	ctx := InContext(t.Context(), c)
 	require.NoError(t, RenderSeq(WithLimit(ctx, 2), seq))
 	assert.True(t, stopped)
 	assert.LessOrEqual(t, yielded, 3)
