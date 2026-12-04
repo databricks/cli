@@ -460,7 +460,7 @@ func AddDefaultHandlers(server *Server) {
 
 		defer req.Workspace.LockUnlock()()
 
-		if resp, missing := req.Workspace.missingVolume(dirPath); missing {
+		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
 			return resp
 		}
 

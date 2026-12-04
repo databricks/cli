@@ -546,14 +546,19 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 				// traceback to report.
 				if failure, ok := errors.AsType[*taskFailure](err); ok {
 					runOutput.ErrorTrace = failure.trace
+					// A notebook that fails before dbutils.notebook.exit has an empty output, too.
+					if t.NotebookTask != nil {
+						runOutput.NotebookOutput = &jobs.NotebookOutput{}
+					}
 				}
 				s.JobRunOutputs[taskRunId] = runOutput
 			case t.NotebookTask != nil:
 				// The Jobs API has no logs for a notebook task: only the dbutils.notebook.exit
-				// value, and an empty notebook_output without one.
+				// value, and an empty notebook_output without one. An exit with "" still sends it.
 				output := &jobs.NotebookOutput{}
 				if notebookResult != nil {
 					output.Result = *notebookResult
+					output.ForceSendFields = []string{"Result"}
 				}
 				s.JobRunOutputs[taskRunId] = jobs.RunOutput{NotebookOutput: output}
 			case logs != "":

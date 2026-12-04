@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -914,24 +915,56 @@ func TestWorkspaceDeleteDashboardByUsersPath(t *testing.T) {
 	assert.Equal(t, 404, workspaceDelete(t, server.URL, alias, false))
 }
 
+// An object at the /Users/... path itself wins over a dashboard at its /Workspace spelling,
+// for delete as for get-status.
+func TestWorkspaceDeleteExactPathBeforeDashboardAlias(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/Workspace/Users/me")
+	mkdirs(t, server.URL, "/Users/me")
+
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/lakeview/dashboards",
+		`{"display_name":"dash","parent_path":"/Workspace/Users/me","serialized_dashboard":"{}"}`)
+	require.Equal(t, 200, code, body)
+	require.Equal(t, 200, importFile(t, server.URL, "/Users/me/dash.lvdash.json", "{}"))
+
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
+	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
+}
+
 // A Git folder root holds the clone: the real API refuses a non-recursive delete of one
 // and removes the repo on a recursive one (recorded on AWS).
 func TestWorkspaceDeleteRepoRoot(t *testing.T) {
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
 
+	mkdirs(t, server.URL, "/Repos/me")
 	createRepo(t, server.URL, "/Repos/me/myrepo")
 	createRepo(t, server.URL, "/Repos/me/myrepo2")
-	assert.Equal(t, 400, workspaceDelete(t, server.URL, "/Repos/me/myrepo", false))
+	repoID := getStatusBody(t, server.URL, "/Repos/me/myrepo", false)["object_id"]
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", `{"path":"/Repos/me/myrepo"}`)
+	assert.Equal(t, 400, code)
+	assert.Contains(t, body, `"DIRECTORY_NOT_EMPTY"`)
 	assert.Equal(t, 200, getStatus(t, server.URL, "/Repos/me/myrepo"))
+	// So is its parent, whose only child is the Git folder.
+	assert.Equal(t, 400, workspaceDelete(t, server.URL, "/Repos/me", false))
 
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Repos/me/myrepo", true))
 	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo"))
+	code, _ = doRequest(t, http.MethodGet, fmt.Sprintf("%s/api/2.0/repos/%.0f", server.URL, repoID), "")
+	assert.Equal(t, 404, code)
 	assert.Equal(t, 404, workspaceDelete(t, server.URL, "/Repos/me/myrepo", true))
 	// A directory made at the old path is no longer inside a Git folder; the sibling still is.
 	mkdirs(t, server.URL, "/Repos/me/myrepo/x")
 	assert.NotContains(t, getStatusBody(t, server.URL, "/Repos/me/myrepo/x", true), "git_info")
 	assert.Contains(t, getStatusBody(t, server.URL, "/Repos/me/myrepo2", true), "git_info")
+
+	// Deleting a repo through the Repos API takes what was written into it along.
+	mkdirs(t, server.URL, "/Repos/me/myrepo2/x")
+	repo2ID := getStatusBody(t, server.URL, "/Repos/me/myrepo2", false)["object_id"]
+	code, _ = doRequest(t, http.MethodDelete, fmt.Sprintf("%s/api/2.0/repos/%.0f", server.URL, repo2ID), "")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 404, getStatus(t, server.URL, "/Repos/me/myrepo2/x"))
 }
 
 // Deleting a volume through UC takes its directories with it: the Files API answers every
@@ -943,6 +976,9 @@ func TestFilesUploadUnderDeletedVolumeFails(t *testing.T) {
 	volume := createVolume(t, server.URL, "vol")
 
 	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "content")
+	require.Equal(t, 200, code)
+	// A mkdir also creates the volume's ancestors, so /Volumes/main/default stays after the delete.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/directories"+volume+"/d", "")
 	require.Equal(t, 200, code)
 	code, _ = doRequest(t, http.MethodDelete, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", "")
 	require.Equal(t, 200, code)
@@ -964,5 +1000,56 @@ func TestFilesUploadUnderDeletedVolumeFails(t *testing.T) {
 		assert.Equal(t, 404, code, p)
 	}
 	code, _ = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files"+volume+"/a/b/file.txt", "")
+	assert.Equal(t, 404, code)
+
+	// Nor a file at the volume root's own path.
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume, "content")
+	assert.Equal(t, 404, code)
+}
+
+// A forced schema or catalog delete drops its volumes the same way.
+func TestFilesUploadUnderCascadeDeletedVolumeFails(t *testing.T) {
+	for _, deletePath := range []string{
+		"/api/2.1/unity-catalog/schemas/cat.sch?force=true",
+		"/api/2.1/unity-catalog/catalogs/cat?force=true",
+	} {
+		server := testserver.New(t)
+		testserver.AddDefaultHandlers(server)
+		for _, create := range [][2]string{
+			{"/api/2.1/unity-catalog/catalogs", `{"name":"cat"}`},
+			{"/api/2.1/unity-catalog/schemas", `{"catalog_name":"cat","name":"sch"}`},
+			{"/api/2.1/unity-catalog/volumes", `{"catalog_name":"cat","schema_name":"sch","name":"vol","volume_type":"MANAGED"}`},
+		} {
+			code, body := doRequest(t, http.MethodPost, server.URL+create[0], create[1])
+			require.Equal(t, 200, code, body)
+		}
+		const volume = "/Volumes/cat/sch/vol"
+		code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/file.txt", "content")
+		require.Equal(t, 200, code)
+
+		code, body := doRequest(t, http.MethodDelete, server.URL+deletePath, "")
+		require.Equal(t, 200, code, body)
+		code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/other.txt", "content")
+		assert.Equal(t, 404, code, deletePath)
+	}
+}
+
+// A renamed volume keeps its files, under the new name only.
+func TestFilesFollowRenamedVolume(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	volume := createVolume(t, server.URL, "vol")
+	code, _ := doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/a/file.txt", "content")
+	require.Equal(t, 200, code)
+
+	code, body := doRequest(t, http.MethodPatch, server.URL+"/api/2.1/unity-catalog/volumes/main.default.vol", `{"new_name":"vol2"}`)
+	require.Equal(t, 200, code, body)
+
+	code, body = doRequest(t, http.MethodGet, server.URL+"/api/2.0/fs/files/Volumes/main/default/vol2/a/file.txt", "")
+	assert.Equal(t, 200, code)
+	assert.Equal(t, "content", body)
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/directories/Volumes/main/default/vol2/a/sub", "")
+	assert.Equal(t, 200, code)
+	code, _ = doRequest(t, http.MethodPut, server.URL+"/api/2.0/fs/files"+volume+"/b.txt", "content")
 	assert.Equal(t, 404, code)
 }

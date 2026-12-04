@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -90,5 +91,16 @@ func (s *FakeWorkspace) ReposDelete(req Request) Response {
 
 	delete(s.Repos, req.Vars["repo_id"])
 	delete(s.repoIdByPath, repoInfo.Path)
+	// The clone goes with the repo, including what was written into it.
+	for p := range s.files {
+		if p == repoInfo.Path || strings.HasPrefix(p, repoInfo.Path+"/") {
+			delete(s.files, p)
+		}
+	}
+	for p := range s.directories {
+		if p == repoInfo.Path || strings.HasPrefix(p, repoInfo.Path+"/") {
+			delete(s.directories, p)
+		}
+	}
 	return Response{}
 }

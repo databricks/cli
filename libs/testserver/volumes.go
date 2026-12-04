@@ -72,13 +72,19 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 func (s *FakeWorkspace) VolumesDelete(key string) Response {
 	defer s.LockUnlock()()
 
-	volume, ok := s.Volumes[key]
-	if !ok {
+	if _, ok := s.Volumes[key]; !ok {
 		return Response{StatusCode: 404}
 	}
-	delete(s.Volumes, key)
+	s.removeVolume(key)
+	return Response{}
+}
 
-	root := volumeRootPath(volume)
+// removeVolume deletes the volume stored under key and the paths below its root. Dropping an
+// external volume keeps its data in cloud storage, which the fake doesn't model: registering the
+// location again starts empty here. The caller must hold the lock.
+func (s *FakeWorkspace) removeVolume(key string) {
+	root := volumeRootPath(s.Volumes[key])
+	delete(s.Volumes, key)
 	for p := range s.files {
 		if p == root || strings.HasPrefix(p, root+"/") {
 			delete(s.files, p)
@@ -89,24 +95,54 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 			delete(s.directories, p)
 		}
 	}
-	return Response{}
+}
+
+// moveVolumePaths moves the paths below a renamed volume's root (renamed itself, or through its
+// schema or catalog) to its new root. The caller must hold the lock.
+func (s *FakeWorkspace) moveVolumePaths(oldRoot, newRoot string) {
+	for p, entry := range s.files {
+		if rest, ok := strings.CutPrefix(p, oldRoot); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			delete(s.files, p)
+			entry.Info.Path = newRoot + rest
+			s.files[newRoot+rest] = entry
+		}
+	}
+	for p, info := range s.directories {
+		if rest, ok := strings.CutPrefix(p, oldRoot); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			delete(s.directories, p)
+			info.Path = newRoot + rest
+			s.directories[newRoot+rest] = info
+		}
+	}
+}
+
+// isVolumeRoot reports whether p, clean and absolute, is /Volumes/<catalog>/<schema>/<volume>.
+func isVolumeRoot(p string) bool {
+	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	return len(parts) == 4 && parts[0] == "Volumes"
+}
+
+// volumeRootOf returns the volume root of a path split into its parts, at least
+// ["Volumes", catalog, schema, volume].
+func volumeRootOf(parts []string) string {
+	return "/" + path.Join(parts[:4]...)
 }
 
 func volumeRootPath(volume catalog.VolumeInfo) string {
 	return fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
 }
 
-// missingVolume returns the Files API's answer for a path inside /Volumes/<catalog>/<schema>/<volume>
+// missingVolume returns the Files API's answer for a path at or inside /Volumes/<catalog>/<schema>/<volume>
 // when that volume's root doesn't exist (never created, or deleted). The caller must hold the lock.
 //
 // Tests also make a volume root without UC, with a Files API mkdir of the root itself, which is
-// why the root's directory decides and a path at the root is not checked.
+// why the root's directory decides and that mkdir doesn't call this.
 func (s *FakeWorkspace) missingVolume(filePath string) (Response, bool) {
 	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
-	if len(parts) < 5 || parts[0] != "Volumes" {
+	if len(parts) < 4 || parts[0] != "Volumes" {
 		return Response{}, false
 	}
-	if _, ok := s.directories["/"+path.Join(parts[:4]...)]; ok {
+	if _, ok := s.directories[volumeRootOf(parts)]; ok {
 		return Response{}, false
 	}
 	return Response{
@@ -152,9 +188,11 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 
 	if request.NewName != "" {
 		delete(s.Volumes, fullname)
+		oldRoot := volumeRootPath(existing)
 		// UC lowercases the new name, as on create.
 		existing.Name = strings.ToLower(request.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
+		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
 	}
 
 	existing.UpdatedAt = nowMilli()

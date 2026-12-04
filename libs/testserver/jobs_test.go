@@ -262,25 +262,53 @@ func TestJobsSubmit_RejectsInvalidGitProvider(t *testing.T) {
 }
 
 // The Jobs API has no logs for a notebook task (see RunOutput.logs in .codegen/cli.json): a
-// notebook that ends without dbutils.notebook.exit has an empty notebook_output, not its prints.
-func TestJobsRunNow_NotebookWithoutExitHasEmptyOutput(t *testing.T) {
+// notebook that ends without dbutils.notebook.exit, successfully or not, has an empty
+// notebook_output, not its prints; an exit with "" sends an empty result.
+func TestJobsRunNow_NotebookOutputWithoutLogs(t *testing.T) {
 	if _, err := exec.LookPath("uv"); err != nil {
 		t.Skip("running a notebook task needs uv")
 	}
-	w := NewFakeWorkspace("http://test", "dbapi123")
-	w.files["/nb"] = FileEntry{
-		Info: workspace.ObjectInfo{ObjectType: workspace.ObjectTypeNotebook, Path: "/nb", Language: workspace.LanguagePython},
-		Data: []byte("# Databricks notebook source\nprint('printed without exit')\n"),
-	}
-	jobID := createJob(t, w, jobs.Task{
-		TaskKey:      "main",
-		NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb"},
-	})
-	runID := runNow(t, w, jobs.RunNow{JobId: jobID}).Body.(jobs.RunNowResponse).RunId
+	for _, tc := range []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "no exit",
+			source: "print('printed without exit')",
+			want:   `{"notebook_output":{}}`,
+		},
+		{
+			name:   "empty exit",
+			source: "print('printed')\ndbutils.notebook.exit('')",
+			want:   `{"notebook_output":{"result":""}}`,
+		},
+		{
+			name:   "failure",
+			source: "print('printed')\nraise ValueError('boom')",
+			want:   `{"notebook_output":{}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := NewFakeWorkspace("http://test", "dbapi123")
+			w.files["/nb"] = FileEntry{
+				Info: workspace.ObjectInfo{ObjectType: workspace.ObjectTypeNotebook, Path: "/nb", Language: workspace.LanguagePython},
+				Data: []byte("# Databricks notebook source\n" + tc.source + "\n"),
+			}
+			jobID := createJob(t, w, jobs.Task{
+				TaskKey:      "main",
+				NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb"},
+			})
+			runID := runNow(t, w, jobs.RunNow{JobId: jobID}).Body.(jobs.RunNowResponse).RunId
 
-	run := getRun(t, w, runID)
-	require.Len(t, run.Tasks, 1)
-	output, ok := w.JobRunOutputs[run.Tasks[0].RunId]
-	require.True(t, ok)
-	assert.Equal(t, jobs.RunOutput{NotebookOutput: &jobs.NotebookOutput{}}, output)
+			run := getRun(t, w, runID)
+			require.Len(t, run.Tasks, 1)
+			output, ok := w.JobRunOutputs[run.Tasks[0].RunId]
+			require.True(t, ok)
+			assert.Empty(t, output.Logs)
+			body, err := json.Marshal(jobs.RunOutput{NotebookOutput: output.NotebookOutput})
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.want, string(body))
+		})
+	}
 }

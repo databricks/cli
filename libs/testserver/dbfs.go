@@ -77,8 +77,8 @@ func (d *fakeDbfs) mkdirs(p string) *Response {
 			break
 		}
 		if _, isFile := d.files[dir]; isFile {
-			// The real message names the file by its storage URL (s3a://<bucket>/... on AWS),
-			// which the fake doesn't have.
+			// The real mkdirs message (recorded on AWS) names the file by its storage URL
+			// (s3a://<bucket>/...), which the fake doesn't have. Create under a file reuses it.
 			resp := dbfsError(400, "RESOURCE_ALREADY_EXISTS", "Path is a file: dbfs:"+dir)
 			return &resp
 		}

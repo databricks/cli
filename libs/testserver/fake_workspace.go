@@ -1078,8 +1078,11 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	defer s.LockUnlock()()
 	// The real API collapses duplicate slashes, as in get-status.
 	cleaned := cleanWorkspacePath(requestPath)
-	if dashboard, ok := s.dashboardEntry(cleaned); ok {
-		cleaned = dashboard.Info.Path
+	// Resolve the dashboard alias the way get-status does: only when no object is at the path itself.
+	if _, exists := s.files[cleaned]; !exists && strings.HasPrefix(cleaned, "/") {
+		if dashboard, ok := s.dashboardEntry(cleaned); ok {
+			cleaned = dashboard.Info.Path
+		}
 	}
 	_, isFile := s.files[cleaned]
 	_, isDir := s.directories[cleaned]
@@ -1130,10 +1133,15 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	return Response{}
 }
 
-// hasChildren reports whether any file or directory lives under dirPath. Callers must
-// hold the lock.
+// hasChildren reports whether any file, directory or Git folder lives under dirPath. Callers
+// must hold the lock.
 func (s *FakeWorkspace) hasChildren(dirPath string) bool {
 	prefix := dirPath + "/"
+	for repoPath := range s.repoIdByPath {
+		if strings.HasPrefix(repoPath, prefix) {
+			return true
+		}
+	}
 	for key := range s.files {
 		if strings.HasPrefix(key, prefix) {
 			return true
@@ -1334,8 +1342,8 @@ func importFileNotebookTaken(filePath string) Response {
 // FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
 // In a UC Volume the upload creates missing parent directories, which FilesClient.Write
-// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
-// before, on the missing parent.
+// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails with
+// the volume's 404.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
 	filePath = cleanFilesPath(filePath)
 	defer s.LockUnlock()()
