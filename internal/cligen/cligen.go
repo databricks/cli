@@ -85,7 +85,8 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 		return nil, err
 	}
 	planner := newModularPlanner(climodDoc, doc.Schemas, hooks)
-	mappings, err := planModularGroups(batch, planner)
+	serviceTmpl := parseTemplate("service", "templates/service.go.tmpl")
+	mappings, err := planModularGroups(batch, planner, modularGroups, serviceTmpl)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +113,6 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	}
 
 	// Per-service files.
-	serviceTmpl := parseTemplate("service", "templates/service.go.tmpl")
 	var rendered []*ServiceJSON
 	for _, svc := range batch.Services {
 		out := serviceFilename(svc)

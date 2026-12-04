@@ -170,10 +170,6 @@ const (
 
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
-
-	// FlagParam is a string that the command parses into the field, a timestamp, a
-	// duration or a field mask, as the classic command does.
-	FlagParam
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -190,10 +186,8 @@ type FlagPlan struct {
 	EnumType   string
 	EnumValues []string
 
-	// Hidden reports that the flag is hidden, and Usage is its fixed help text, or ""
-	// for the text that the field's summary gives.
+	// Hidden reports that the flag is hidden.
 	Hidden bool
-	Usage  string
 }
 
 // ListPlan is how a command iterates over the items of a list method of sdk-go.
@@ -312,21 +306,6 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 	if reason != "" {
 		return nil, reason
 	}
-	// The modular commands don't parse these JSON strings from their inputs yet. sdk-go's
-	// types for them are core/types.Time, Duration and FieldMask[T].
-	for _, f := range plan.Flags {
-		if f.Kind == FlagParam {
-			return nil, classicOnlyf(
-				"flag --%s is a %s, which the modular path doesn't parse yet", f.Name, f.GoType)
-		}
-	}
-	for _, a := range plan.Args {
-		if isWellKnown(a.GoType) {
-			return nil, classicOnlyf(
-				"positional argument %s is a %s, which the modular path doesn't parse yet",
-				a.Field.Name, a.GoType)
-		}
-	}
 	if s.hasNamePrompt(m) {
 		prompt, reason := p.planPrompt(s)
 		if reason != "" {
@@ -440,6 +419,7 @@ func (p *modularPlanner) planCall(
 			return nil, reason
 		}
 		if fp.Climod.Pointer && fp.Climod.OneofVariant == "" && isScalar(fp.Climod) {
+			fp.GoType = goType(fp.Climod)
 			plan.Required = append(plan.Required, fp)
 		}
 	}
@@ -468,7 +448,7 @@ func (p *modularPlanner) planCall(
 
 // planFlag returns how flag b sets its field fp.
 func (p *modularPlanner) planFlag(fp FieldPlan, b flagBinding) (FlagPlan, classicOnly) {
-	flag := FlagPlan{FieldPlan: fp, Name: b.flag, Hidden: b.hidden, Usage: b.usage}
+	flag := FlagPlan{FieldPlan: fp, Name: b.flag, Hidden: b.hidden}
 	e := fp.Field.Entity
 	mf := fp.Climod
 	if mf.OneofVariant != "" {
@@ -479,8 +459,8 @@ func (p *modularPlanner) planFlag(fp FieldPlan, b flagBinding) (FlagPlan, classi
 		if reason := wellKnownMismatch(fp); reason != "" {
 			return flag, reason
 		}
-		flag.Kind = FlagParam
-		flag.GoType = string(mf.Type)
+		return flag, classicOnlyf(
+			"flag --%s is a %s, %s", b.flag, mf.Type, wellKnownUnparsed)
 	case len(e.Enum) > 0:
 		if reason := p.planEnum(&flag.FieldPlan); reason != "" {
 			return flag, reason
@@ -507,8 +487,11 @@ func (p *modularPlanner) planFlag(fp FieldPlan, b flagBinding) (FlagPlan, classi
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
-		fp.GoType = string(fp.Climod.Type)
-		return wellKnownMismatch(*fp)
+		if reason := wellKnownMismatch(*fp); reason != "" {
+			return reason
+		}
+		return classicOnlyf(
+			"request field %s is a %s, %s", fp.Field.Name, fp.Climod.Type, wellKnownUnparsed)
 	}
 	if fp.Climod.OneofVariant != "" {
 		return classicOnlyf("request field %s is a member of a oneof", fp.Field.Name)
@@ -528,16 +511,10 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// isWellKnown reports whether a FieldPlan's GoType is a timestamp, a duration or a field
-// mask.
-func isWellKnown(goType string) bool {
-	switch sdkgo.JSONType(goType) {
-	case sdkgo.JSONTypeTimestamp, sdkgo.JSONTypeDuration, sdkgo.JSONTypeFieldMask:
-		return true
-	default:
-		return false
-	}
-}
+// wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
+// or a field mask. sdk-go's types for them are core/types.Time, Duration and
+// FieldMask[T], which the modular commands don't parse from a string yet.
+const wellKnownUnparsed = "which the modular path doesn't parse yet"
 
 // planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum
 // that climod describes as a value, as cli_v1's field does.
@@ -851,10 +828,8 @@ type flagBinding struct {
 	// field, as for a timestamp.
 	param bool
 
-	// hidden reports that the flag is hidden, and usage is its fixed help text, or ""
-	// for the text that the field's summary gives.
+	// hidden reports that the flag is hidden.
 	hidden bool
-	usage  string
 }
 
 // clusterEvents is the path of the method that service.go.tmpl gives the pagination
@@ -920,32 +895,31 @@ func flagBindings(m *MethodJSON) []flagBinding {
 	if pg == nil {
 		return out
 	}
-	hidden := func(f *FieldJSON, usage string) {
+	hidden := func(f *FieldJSON) {
 		out = append(out, flagBinding{
 			field:   f,
 			flag:    f.KebabName(),
 			classic: reqVar + "." + f.PascalName(),
 			hidden:  true,
-			usage:   usage,
 		})
 	}
 	if m.Path == clusterEvents {
 		for _, f := range m.AllFields {
 			if f.Name == "offset" {
-				hidden(f, "")
+				hidden(f)
 			}
 		}
 	} else if pg.Token != nil && pg.Token.PollField != nil {
-		hidden(pg.Token.PollField, "Pagination token.")
+		hidden(pg.Token.PollField)
 	}
 	if pg.Offset != nil {
-		hidden(pg.Offset, "")
+		hidden(pg.Offset)
 	}
 	if pg.Limit != nil && pg.Limit.KebabName() != "limit" {
-		hidden(pg.Limit, "Number of results per API page.")
+		hidden(pg.Limit)
 	}
 	if pg.MaxResults != nil {
-		hidden(pg.MaxResults, "")
+		hidden(pg.MaxResults)
 	}
 	return out
 }

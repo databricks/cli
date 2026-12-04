@@ -2,12 +2,15 @@ package main
 
 import (
 	"fmt"
+	"go/parser"
+	"go/token"
 	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"text/template"
 
 	"github.com/databricks/cli/libs/sdkgo"
 )
@@ -23,10 +26,8 @@ var modularGroups = map[string]bool{}
 type ModularJSON struct {
 	*ModularPlan
 
-	// Client is the variable that holds the command's classic client, whose config the
-	// sdk-go client authenticates with, and New is the sdk-go client's constructor.
-	Client string
-	New    string
+	// New is the sdk-go client's constructor.
+	New string
 
 	// Request is the sdk-go request type, Req the variable that holds it, and Body the
 	// message that the request body fields set.
@@ -77,7 +78,6 @@ type ModularFlagJSON struct {
 	EnumValues []string
 
 	Hidden bool
-	Usage  string
 }
 
 // ModularListJSON is how a command iterates over the items of a list method.
@@ -106,18 +106,24 @@ type ModularPromptJSON struct {
 	IDValue   string
 }
 
-// planModularGroups sets the modular constructors of the commands of the groups in
-// modularGroups, the request types of their modular override hooks, and their imports,
-// and returns the climod mapping files to write, keyed by their paths.
+// planModularGroups sets the modular constructors of the commands of groups, the request
+// types of their modular override hooks, and their imports, which tmpl, the service
+// template, writes. It returns the climod mapping files to write, keyed by their paths.
 func planModularGroups(
-	batch *CommandsBlock, planner *modularPlanner,
+	batch *CommandsBlock,
+	planner *modularPlanner,
+	groups map[string]bool,
+	tmpl *template.Template,
 ) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	for _, s := range batch.Services {
-		if !modularGroups[s.commandGroup()] {
+		if !groups[s.commandGroup()] {
 			continue
 		}
-		imports := newServiceImports(s)
+		imports, err := newServiceImports(tmpl, s)
+		if err != nil {
+			return nil, fmt.Errorf("read the imports of %s: %w", s.Name, err)
+		}
 		for _, m := range s.Methods {
 			cm, reason := planner.join(m)
 			if reason != "" {
@@ -128,7 +134,7 @@ func planModularGroups(
 			if reason != "" {
 				continue
 			}
-			m.Modular = newModularJSON(s, m, plan, planner, imports)
+			m.Modular = newModularJSON(m, plan, planner, imports)
 		}
 		s.ModularImports = imports.list()
 		mapping, err := renderMapping(s, planner.climod)
@@ -143,18 +149,14 @@ func planModularGroups(
 }
 
 func newModularJSON(
-	s *ServiceJSON, m *MethodJSON, plan *ModularPlan, p *modularPlanner, imports *serviceImports,
+	m *MethodJSON, plan *ModularPlan, p *modularPlanner, imports *serviceImports,
 ) *ModularJSON {
 	cm := plan.Method
 	mod := &ModularJSON{
 		ModularPlan: plan,
-		Client:      "w",
 		New:         imports.alias(strings.TrimPrefix(cm.Package, sdkGoImportPrefix)) + "." + cm.Constructor,
 		Request:     imports.qualify(cm.Request),
 		Req:         m.CamelName() + "Req",
-	}
-	if s.IsAccounts {
-		mod.Client = "a"
 	}
 	mod.Body = mod.Req
 	mod.JSONTarget = "&" + mod.Req
@@ -189,7 +191,6 @@ func newModularJSON(
 			EnumType:         f.EnumType,
 			EnumValues:       f.EnumValues,
 			Hidden:           f.Hidden,
-			Usage:            f.Usage,
 		}
 		switch f.Kind {
 		case FlagPtr:
@@ -199,8 +200,6 @@ func newModularJSON(
 			flag.ArgType = flagMethods[f.GoType]
 		case FlagEnum:
 			flag.Kind = "enum"
-		case FlagParam:
-			// plan leaves a command with such a flag classic-only.
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}
@@ -208,8 +207,6 @@ func newModularJSON(
 		mod.Args = append(mod.Args, field(a))
 	}
 	for _, r := range plan.Required {
-		// The plan keeps only the scalar required fields, without their Go types.
-		r.GoType = goType(r.Climod)
 		mod.Required = append(mod.Required, field(r))
 	}
 	if plan.List != nil {
@@ -265,7 +262,7 @@ func schemaPackage(key string) string {
 
 // serviceImports names the sdk-go packages that one service's modular constructors use.
 type serviceImports struct {
-	// reserved are the names that the generated file already uses for its imports.
+	// reserved are the names that the generated file's other imports take.
 	reserved map[string]bool
 	byPath   map[string]string
 }
@@ -279,21 +276,24 @@ type ModularImport struct {
 // versionRE matches the version element of a package path, such as v2.
 var versionRE = regexp.MustCompile(`^v[0-9]+$`)
 
-// templateImports are the package names that service.go.tmpl imports.
-var templateImports = []string{
-	"context", "json", "errors", "fmt", "iter", "strings", "time", "cmdio", "cmdctx",
-	"flags", "root", "sdkgo", "api", "duration", "fieldmask", "sdktime", "cobra",
-}
-
-func newServiceImports(s *ServiceJSON) *serviceImports {
-	reserved := map[string]bool{s.Package.Name: true}
-	for _, name := range templateImports {
-		reserved[name] = true
+// newServiceImports reserves the names of the imports that the "imports" template of
+// tmpl writes for s, before s has sdk-go imports.
+func newServiceImports(tmpl *template.Template, s *ServiceJSON) (*serviceImports, error) {
+	var sb strings.Builder
+	sb.WriteString("package p\n\nimport (\n")
+	if err := tmpl.ExecuteTemplate(&sb, "imports", s); err != nil {
+		return nil, err
 	}
-	for _, sub := range s.Subservices {
-		reserved[sub.SnakeName()] = true
+	sb.WriteString("\n)\n")
+	f, err := parser.ParseFile(token.NewFileSet(), "", sb.String(), parser.ImportsOnly)
+	if err != nil {
+		return nil, err
 	}
-	return &serviceImports{reserved: reserved, byPath: map[string]string{}}
+	reserved := map[string]bool{}
+	for _, imp := range f.Imports {
+		reserved[importName(imp)] = true
+	}
+	return &serviceImports{reserved: reserved, byPath: map[string]string{}}, nil
 }
 
 // qualify returns the Go name of the type that a climod key names, such as

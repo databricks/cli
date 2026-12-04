@@ -2,7 +2,7 @@
 
 package {{(.TrimPrefix "account").SnakeName}}
 
-import (
+import ({{block "imports" .}}
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,7 +29,7 @@ import (
 	{{range .Subservices -}}
 	{{.SnakeName}} "github.com/databricks/cli/cmd/{{ if .ParentService.IsAccounts }}account{{ else }}workspace{{ end }}/{{.KebabName}}"
 	{{end}}
-)
+{{end}})
 
 {{ $excludes :=
 	list
@@ -206,7 +206,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
     {{if $request }}
 	{{- if $canUseJson}}
 
-	cmd.Flags().Var(&{{.CamelName}}Json, "json", `either inline JSON string or @path/to/file.json with request body`)
+	{{template "json-flag" .}}
 	{{- end}}
     {{$method := .}}
 	{{ if not .IsJsonOnly }}
@@ -239,7 +239,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 			{{- /* The API field is named "limit" but isn't a declared pagination field
 			       (e.g. jobs.List.Limit). Rename to --page-size to avoid colliding with
 			       the --limit result capping flag. */ -}}
-	cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "page-size", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}`)
+	cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "page-size", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{template "pagination-flag-usage" (dict "Method" $method "Field" .)}}`)
 	cmd.Flags().Lookup("page-size").Hidden = true
 			{{else if .Entity.IsObject}}{{if not (eq . $method.RequestBodyField) }}// TODO: complex arg: {{.Name}}{{end}}
 			{{else if .Entity.IsAny }}// TODO: any: {{.Name}}
@@ -247,10 +247,10 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 			{{else if .Entity.MapValue }}// TODO: map via StringToStringVar: {{.Name}}
 			{{else if .IsComputed -}}
 			{{else if .IsOutputOnly -}}
-			{{else if .Entity.Enum }}cmd.Flags().Var(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}. {{end}}Supported values: {{template "printArray" .Entity.Enum}}{{if $hasFieldMask}}. Wire name: '{{.Name}}'.{{end}}`)
+			{{else if .Entity.Enum }}cmd.Flags().Var(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", `{{template "enum-flag-usage" (dict "Field" . "HasFieldMask" $hasFieldMask)}}`)
 			{{else if or .Entity.IsDuration .Entity.IsTimestamp .Entity.IsFieldMask}} var {{.CamelName}}Param string
-			cmd.Flags().StringVar(&{{.CamelName}}Param, "{{.KebabName}}", {{.CamelName}}Param, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}{{if $hasFieldMask}} Wire name: '{{.Name}}'.{{end}}`)
-			{{else}}cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}{{if $hasFieldMask}} Wire name: '{{.Name}}'.{{end}}`)
+			cmd.Flags().StringVar(&{{.CamelName}}Param, "{{.KebabName}}", {{.CamelName}}Param, `{{template "flag-usage" (dict "Field" . "HasFieldMask" $hasFieldMask)}}`)
+			{{else}}cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{template "flag-usage" (dict "Field" . "HasFieldMask" $hasFieldMask)}}`)
 			{{end}}
 		{{- end -}}
 	{{- end}}
@@ -258,8 +258,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{end}}
 	{{- if .Pagination }}
 
-	// Limit flag for total result capping.
-	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
+	{{template "limit-flag" .}}
 
 	// Hidden pagination flags (internal API parameters).
 	{{- /* clusters/events: render the legacy offset field as the hidden flag,
@@ -268,25 +267,25 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{- if eq .Path "/api/2.1/clusters/events" }}
 	{{- $method := . }}
 	{{- range .AllFields }}{{ if eq .Name "offset" }}
-	cmd.Flags().{{template "arg-type" .Entity}}(&{{$method.CamelName}}Req.{{.PascalName}}, "{{.KebabName}}", {{$method.CamelName}}Req.{{.PascalName}}, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}`)
+	cmd.Flags().{{template "arg-type" .Entity}}(&{{$method.CamelName}}Req.{{.PascalName}}, "{{.KebabName}}", {{$method.CamelName}}Req.{{.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" $method "Field" .)}}`)
 	cmd.Flags().Lookup("{{.KebabName}}").Hidden = true
 	{{- end }}{{ end }}
 	{{- else if and .Pagination.Token .Pagination.Token.PollField }}
-	cmd.Flags().{{template "arg-type" .Pagination.Token.PollField.Entity}}(&{{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, "{{.Pagination.Token.PollField.KebabName}}", {{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, `Pagination token.`)
+	cmd.Flags().{{template "arg-type" .Pagination.Token.PollField.Entity}}(&{{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, "{{.Pagination.Token.PollField.KebabName}}", {{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.Token.PollField)}}`)
 	cmd.Flags().Lookup("{{.Pagination.Token.PollField.KebabName}}").Hidden = true
 	{{- end }}
 	{{- if .Pagination.Offset }}
-	cmd.Flags().{{template "arg-type" .Pagination.Offset.Entity}}(&{{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, "{{.Pagination.Offset.KebabName}}", {{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, `{{.Pagination.Offset.Summary | without "`" | trimSuffix "."}}{{if .Pagination.Offset.Summary}}.{{end}}`)
+	cmd.Flags().{{template "arg-type" .Pagination.Offset.Entity}}(&{{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, "{{.Pagination.Offset.KebabName}}", {{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.Offset)}}`)
 	cmd.Flags().Lookup("{{.Pagination.Offset.KebabName}}").Hidden = true
 	{{- end }}
 	{{- if .Pagination.Limit }}
 	{{- if ne .Pagination.Limit.KebabName "limit" }}
-	cmd.Flags().{{template "arg-type" .Pagination.Limit.Entity}}(&{{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, "{{.Pagination.Limit.KebabName}}", {{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, `Number of results per API page.`)
+	cmd.Flags().{{template "arg-type" .Pagination.Limit.Entity}}(&{{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, "{{.Pagination.Limit.KebabName}}", {{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.Limit)}}`)
 	cmd.Flags().Lookup("{{.Pagination.Limit.KebabName}}").Hidden = true
 	{{- end }}
 	{{- end }}
 	{{- if .Pagination.MaxResults }}
-	cmd.Flags().{{template "arg-type" .Pagination.MaxResults.Entity}}(&{{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, "{{.Pagination.MaxResults.KebabName}}", {{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, `{{.Pagination.MaxResults.Summary | without "`" | trimSuffix "."}}{{if .Pagination.MaxResults.Summary}}.{{end}}`)
+	cmd.Flags().{{template "arg-type" .Pagination.MaxResults.Entity}}(&{{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, "{{.Pagination.MaxResults.KebabName}}", {{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, `{{template "pagination-flag-usage" (dict "Method" . "Field" .Pagination.MaxResults)}}`)
 	cmd.Flags().Lookup("{{.Pagination.MaxResults.KebabName}}").Hidden = true
 	{{- end }}
 	{{- end }}
@@ -337,22 +336,14 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd.PreRunE = root.Must{{if $.IsAccounts}}Account{{else}}Workspace{{end}}Client
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
-		{{if $.IsAccounts}}a := cmdctx.AccountClient(ctx){{else}}w := cmdctx.WorkspaceClient(ctx){{end}}
+		{{template "client" $}}
 		{{- if not .IsLegacyEmptyRequest }}
 			{{ if $canUseJson }}
 			if cmd.Flags().Changed("json") {
 					diags := {{.CamelName}}Json.Unmarshal(&{{.CamelName}}Req{{ if .RequestBodyField }}.{{.RequestBodyField.PascalName}}{{ end }})
-					if diags.HasError() {
-						return diags.Error()
-					}
-					if len(diags) > 0 {
-						err := cmdio.RenderDiagnostics(ctx, diags)
-						if err != nil {
-							return err
-						}
-					}
+					{{template "json-diagnostics"}}
 			}{{end}}{{ if .MustUseJson }}else {
-				return errors.New("please provide command input in JSON format by specifying the --json flag")
+				return errors.New("{{template "must-use-json-error"}}")
 			}{{- end}}
 			{{- if $hasPosArgs }}
 			{{- if and $canUseJson $hasSingleRequiredRequestBodyFieldWithPrompt }} else {
@@ -360,20 +351,20 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 			{{- if $hasIdPrompt}}
 				if len(args) == 0 {
 					sp := cmdio.NewSpinner(ctx)
-					sp.Update("No{{range $request.RequiredFields}} {{.ConstantName}}{{end}} argument specified. Loading names for {{$.TitleName}} drop-down.")
-					names, err := {{if $.IsAccounts}}a{{else}}w{{end}}.{{($.TrimPrefix "account").PascalName}}.{{$.List.NamedIdMap.PascalName}}(ctx{{if not $.List.IsLegacyEmptyRequest}}, {{$.Package.Name}}.{{$.List.Request.PascalName}}{}{{end}})
+					sp.Update("{{template "prompt-spinner" (dict "Service" $ "Request" $request)}}")
+					names, err := {{template "client-var" $}}.{{($.TrimPrefix "account").PascalName}}.{{$.List.NamedIdMap.PascalName}}(ctx{{if not $.List.IsLegacyEmptyRequest}}, {{$.Package.Name}}.{{$.List.Request.PascalName}}{}{{end}})
 					sp.Close()
 					if err != nil {
-						return fmt.Errorf("failed to load names for {{$.TitleName}} drop-down. Please manually specify required arguments. Original error: %w", err)
+						return fmt.Errorf("{{template "prompt-load-error" $}}", err)
 					}
-					id, err := cmdio.Select(ctx, names, "{{range $request.RequiredFields}}{{.Summary | trimSuffix "."}}{{end}}")
+					id, err := cmdio.Select(ctx, names, "{{template "prompt-label" $request}}")
 					if err != nil {
 						return err
 					}
 					args = append(args, id)
 				}
 				if len(args) != 1 {
-					return errors.New("expected to have {{range $request.RequiredFields}}{{.Summary | trimSuffix "." | lower}}{{end}}")
+					return errors.New("{{template "prompt-args-error" $request}}")
 				}
 			{{- end -}}
 
@@ -400,13 +391,13 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 		// Determine which mode to execute based on flags.
 		switch {
 		case {{.CamelName}}SkipWait:
-			wait, err := {{if $.IsAccounts}}a{{else}}w{{end}}.{{$.PascalName}}.{{.PascalName}}(ctx{{if not .IsLegacyEmptyRequest}}, {{.CamelName}}Req{{end}})
+			wait, err := {{template "client-var" $}}.{{$.PascalName}}.{{.PascalName}}(ctx{{if not .IsLegacyEmptyRequest}}, {{.CamelName}}Req{{end}})
 			if err != nil {
 				return err
 			}
 
 			// Return operation immediately without waiting.
-			operation, err := {{if $.IsAccounts}}a{{else}}w{{end}}.{{$.PascalName}}.{{.LongRunningOperation.GetOperation.PascalName}}(ctx, {{$.Package.Name}}.{{.LongRunningOperation.GetOperation.Request.PascalName}}{
+			operation, err := {{template "client-var" $}}.{{$.PascalName}}.{{.LongRunningOperation.GetOperation.PascalName}}(ctx, {{$.Package.Name}}.{{.LongRunningOperation.GetOperation.Request.PascalName}}{
 				Name: wait.Name(),
 			})
 			if err != nil {
@@ -415,7 +406,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 			return cmdio.Render(ctx, operation)
 
 		default:
-			wait, err := {{if $.IsAccounts}}a{{else}}w{{end}}.{{$.PascalName}}.{{.PascalName}}(ctx{{if not .IsLegacyEmptyRequest}}, {{.CamelName}}Req{{end}})
+			wait, err := {{template "client-var" $}}.{{$.PascalName}}.{{.PascalName}}(ctx{{if not .IsLegacyEmptyRequest}}, {{.CamelName}}Req{{end}})
 			if err != nil {
 				return err
 			}
@@ -442,7 +433,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 			{{- end }}
 		}
 		{{else if $wait -}}
-		wait, err := {{if $.IsAccounts}}a{{else}}w{{end}}.{{$.PascalName}}.{{.PascalName}}(ctx{{if not .IsLegacyEmptyRequest}}, {{.CamelName}}Req{{end}})
+		wait, err := {{template "client-var" $}}.{{$.PascalName}}.{{.PascalName}}(ctx{{if not .IsLegacyEmptyRequest}}, {{.CamelName}}Req{{end}})
 		if err != nil {
 			return err
 		}
@@ -581,6 +572,97 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{- end -}}
 {{- end -}}
 
+{{- /* The templates below render the code and the text that the legacy and the modular
+       constructors share, so that both commands behave and read the same. */ -}}
+
+{{- /* client declares the command's classic client, which the modular constructor's
+       sdk-go client authenticates with, and client-var is its variable. */ -}}
+{{- define "client" -}}
+	{{- if .IsAccounts}}a := cmdctx.AccountClient(ctx){{else}}w := cmdctx.WorkspaceClient(ctx){{end -}}
+{{- end -}}
+
+{{- define "client-var" -}}
+	{{- if .IsAccounts}}a{{else}}w{{end -}}
+{{- end -}}
+
+{{- define "json-flag" -}}
+	cmd.Flags().Var(&{{.CamelName}}Json, "json", `either inline JSON string or @path/to/file.json with request body`)
+{{- end -}}
+
+{{- define "limit-flag" -}}
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
+{{- end -}}
+
+{{- /* flag-usage is the help of the flag of request field .Field, which names the field's
+       wire name when .HasFieldMask, and enum-flag-usage is the help of an enum flag. */ -}}
+{{- define "flag-usage" -}}
+	{{- .Field.Summary | without "`" | trimSuffix "."}}{{if .Field.Summary}}.{{end}}{{if .HasFieldMask}} Wire name: '{{.Field.Name}}'.{{end -}}
+{{- end -}}
+
+{{- define "enum-flag-usage" -}}
+	{{- .Field.Summary | without "`" | trimSuffix "."}}{{if .Field.Summary}}. {{end}}Supported values: {{template "printArray" .Field.Entity.Enum}}{{if .HasFieldMask}}. Wire name: '{{.Field.Name}}'.{{end -}}
+{{- end -}}
+
+{{- /* pagination-flag-usage is the help of the hidden pagination flag of request field
+       .Field of .Method. */ -}}
+{{- define "pagination-flag-usage" -}}
+	{{- $pg := .Method.Pagination -}}
+	{{- if and $pg.Token $pg.Token.PollField (eq .Field.Name $pg.Token.PollField.Name) -}}
+		Pagination token.
+	{{- else if and $pg.Limit (eq .Field.Name $pg.Limit.Name) (ne .Field.KebabName "limit") -}}
+		Number of results per API page.
+	{{- else -}}
+		{{- template "flag-usage" (dict "Field" .Field "HasFieldMask" false) -}}
+	{{- end -}}
+{{- end -}}
+
+{{- /* json-diagnostics returns the error of diags, the diagnostics of the --json flag, or
+       renders its warnings. */ -}}
+{{- define "json-diagnostics" -}}
+	if diags.HasError() {
+		return diags.Error()
+	}
+	if len(diags) > 0 {
+		err := cmdio.RenderDiagnostics(ctx, diags)
+		if err != nil {
+			return err
+		}
+	}
+{{- end -}}
+
+{{- define "must-use-json-error" -}}
+	please provide command input in JSON format by specifying the --json flag
+{{- end -}}
+
+{{- /* The name prompt's texts, of service .Service and request .Request. */ -}}
+{{- define "prompt-spinner" -}}
+	No{{range .Request.RequiredFields}} {{.ConstantName}}{{end}} argument specified. Loading names for {{.Service.TitleName}} drop-down.
+{{- end -}}
+
+{{- define "prompt-load-error" -}}
+	failed to load names for {{.TitleName}} drop-down. Please manually specify required arguments. Original error: %w
+{{- end -}}
+
+{{- define "prompt-label" -}}
+	{{- range .RequiredFields}}{{.Summary | trimSuffix "."}}{{end -}}
+{{- end -}}
+
+{{- define "prompt-args-error" -}}
+	expected to have {{range .RequiredFields}}{{.Summary | trimSuffix "." | lower}}{{end -}}
+{{- end -}}
+
+{{- /* limit-check validates --limit and caps the results of the list command of method
+       . at it. */ -}}
+{{- define "limit-check" -}}
+	if {{.CamelName}}Limit < 0 {
+		return fmt.Errorf("--limit must be a non-negative integer, got %d", {{.CamelName}}Limit)
+	}
+	if {{.CamelName}}Limit > 0 {
+		ctx = cmdio.WithLimit(ctx, {{.CamelName}}Limit)
+	}
+{{- end -}}
+
 {{- /* modular-command renders a method's constructor on the modular Go SDK
        (github.com/databricks/sdk-go) from the method's Modular plan. It has the legacy
        constructor's flags, help, prompt and output, and uses no classic SDK package. */ -}}
@@ -592,6 +674,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	{{- $hasIdPrompt := .HasIdPrompt -}}
 	{{- $withPrompt := .HasSingleRequiredRequestBodyFieldWithPrompt -}}
 	{{- $hasFieldMask := and $request $request.HasFieldMask -}}
+	{{- $method := .Method -}}
 	{{- with .Method }}
 
 func new{{.PascalName}}Modular() *cobra.Command {
@@ -609,21 +692,20 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- end }}
 	{{- if $mod.JSONSchema }}
 
-	cmd.Flags().Var(&{{.CamelName}}Json, "json", `either inline JSON string or @path/to/file.json with request body`)
+	{{template "json-flag" .}}
 	{{- end }}
 	{{- range $mod.Flags }}
 	{{- if not .Hidden }}
-	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask)}}
+	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask "Method" $method)}}
 	{{- end }}
 	{{- end }}
 	{{- if .Pagination }}
 
-	// Limit flag for total result capping.
-	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
+	{{template "limit-flag" .}}
 	{{- end }}
 	{{- range $mod.Flags }}
 	{{- if .Hidden }}
-	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask)}}
+	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask "Method" $method)}}
 	cmd.Flags().Lookup("{{.Name}}").Hidden = true
 	{{- end }}
 	{{- end }}
@@ -632,26 +714,18 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	cmd.PreRunE = root.Must{{if $service.IsAccounts}}Account{{else}}Workspace{{end}}Client
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
-		{{$mod.Client}} := cmdctx.{{if $service.IsAccounts}}Account{{else}}Workspace{{end}}Client(ctx)
-		c, err := sdkgo.NewClient(ctx, {{$mod.Client}}.Config, {{$mod.New}})
+		{{template "client" $service}}
+		c, err := sdkgo.NewClient(ctx, {{template "client-var" $service}}.Config, {{$mod.New}})
 		if err != nil {
 			return err
 		}
 		{{- if $mod.JSONSchema }}
 		if cmd.Flags().Changed("json") {
 			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
-			if diags.HasError() {
-				return diags.Error()
-			}
-			if len(diags) > 0 {
-				err := cmdio.RenderDiagnostics(ctx, diags)
-				if err != nil {
-					return err
-				}
-			}
+			{{template "json-diagnostics"}}
 		}
 		{{- if .MustUseJson }} else {
-			return errors.New("please provide command input in JSON format by specifying the --json flag")
+			return errors.New("{{template "must-use-json-error"}}")
 		}
 		{{- end }}
 		{{- end }}
@@ -662,7 +736,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- $p := $mod.Prompt }}
 			if len(args) == 0 {
 				sp := cmdio.NewSpinner(ctx)
-				sp.Update("No{{range $request.RequiredFields}} {{.ConstantName}}{{end}} argument specified. Loading names for {{$service.TitleName}} drop-down.")
+				sp.Update("{{template "prompt-spinner" (dict "Service" $service "Request" $request)}}")
 				list := func(ctx context.Context) iter.Seq2[*{{$p.Item}}, error] {
 					ctx = sdkgo.WithPaginationUserAgent(ctx)
 					{{- if $p.Iterator }}
@@ -677,16 +751,16 @@ func new{{.PascalName}}Modular() *cobra.Command {
 				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "{{$p.Name}}")
 				sp.Close()
 				if err != nil {
-					return fmt.Errorf("failed to load names for {{$service.TitleName}} drop-down. Please manually specify required arguments. Original error: %w", err)
+					return fmt.Errorf("{{template "prompt-load-error" $service}}", err)
 				}
-				selected, err := cmdio.Select(ctx, names, "{{range $request.RequiredFields}}{{.Summary | trimSuffix "."}}{{end}}")
+				selected, err := cmdio.Select(ctx, names, "{{template "prompt-label" $request}}")
 				if err != nil {
 					return err
 				}
 				args = append(args, selected)
 			}
 			if len(args) != 1 {
-				return errors.New("expected to have {{range $request.RequiredFields}}{{.Summary | trimSuffix "." | lower}}{{end}}")
+				return errors.New("{{template "prompt-args-error" $request}}")
 			}
 		{{- end }}
 		{{- range $i, $a := $mod.Args }}
@@ -729,12 +803,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 
 		{{- if $mod.List }}
 
-		if {{.CamelName}}Limit < 0 {
-			return fmt.Errorf("--limit must be a non-negative integer, got %d", {{.CamelName}}Limit)
-		}
-		if {{.CamelName}}Limit > 0 {
-			ctx = cmdio.WithLimit(ctx, {{.CamelName}}Limit)
-		}
+		{{template "limit-check" .}}
 		{{- if $mod.List.Iterator }}
 		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
 		{{- else }}
@@ -788,13 +857,12 @@ func new{{.PascalName}}Modular() *cobra.Command {
        constructor writes it for the same field. */ -}}
 {{- define "modular-flag-usage" -}}
 	{{- $f := .Flag -}}
-	{{- $field := $f.Field -}}
-	{{- if $f.Usage -}}
-		{{- $f.Usage -}}
+	{{- if $f.Hidden -}}
+		{{- template "pagination-flag-usage" (dict "Method" .Method "Field" $f.Field) -}}
 	{{- else if eq $f.Kind "enum" -}}
-		{{- $field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}. {{end}}Supported values: {{template "printArray" $field.Entity.Enum}}{{if .HasFieldMask}}. Wire name: '{{$field.Name}}'.{{end -}}
+		{{- template "enum-flag-usage" (dict "Field" $f.Field "HasFieldMask" .HasFieldMask) -}}
 	{{- else -}}
-		{{- $field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}.{{end}}{{if and .HasFieldMask (not $f.Hidden)}} Wire name: '{{$field.Name}}'.{{end -}}
+		{{- template "flag-usage" (dict "Field" $f.Field "HasFieldMask" .HasFieldMask) -}}
 	{{- end -}}
 {{- end -}}
 
@@ -807,7 +875,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- else -}}
 		  err =
 		{{- end}}
-		{{- if $service.IsAccounts}}a{{else}}w{{end}}.
+		{{- template "client-var" $service}}.
 		{{- if $service.HasParent }}
 			{{- ($service.ParentService.TrimPrefix "account").PascalName }}.
 			{{- ($service.TrimPrefix "account").PascalName}}().
@@ -822,12 +890,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- end}}
 		{{ if not $method.Response.IsEmptyResponse -}}
 			{{- if $method.Pagination -}}
-			if {{$method.CamelName}}Limit < 0 {
-				return fmt.Errorf("--limit must be a non-negative integer, got %d", {{$method.CamelName}}Limit)
-			}
-			if {{$method.CamelName}}Limit > 0 {
-				ctx = cmdio.WithLimit(ctx, {{$method.CamelName}}Limit)
-			}
+			{{template "limit-check" $method}}
 			{{- end }}
 			{{ if $method.IsResponseByteStream -}}
 			defer response.{{$method.ResponseBodyField.PascalName}}.Close()

@@ -337,7 +337,7 @@ func getWidget() *MethodJSON {
 
 func TestPlanBindsEachInput(t *testing.T) {
 	p := testPlanner()
-	plan, reason := p.planCall(testService(), createWidget())
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
 	require.Empty(t, reason)
 
 	assert.Equal(t, "widgets", plan.Group)
@@ -357,7 +357,6 @@ func TestPlanBindsEachInput(t *testing.T) {
 		{"name", "Name", "string", FlagPtr},
 		{"size", "Size", "int", FlagPtr},
 		{"kind", "Kind", "widgets/v1.Kind", FlagEnum},
-		{"expire-time", "ExpireTime", "timestamp", FlagParam},
 	}, flags)
 	assert.Equal(t, "Kind", plan.Flags[2].EnumType)
 	assert.Equal(t, []string{"SMALL"}, plan.Flags[2].EnumValues)
@@ -368,6 +367,7 @@ func TestPlanBindsEachInput(t *testing.T) {
 
 	require.Len(t, plan.Required, 1)
 	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
+	assert.Equal(t, "string", plan.Required[0].GoType)
 	assert.Nil(t, plan.List)
 	assert.Nil(t, plan.Prompt)
 }
@@ -642,7 +642,7 @@ func TestPlanReasons(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := testPlanner()
-			m := createWidget()
+			m := createWidgetWithoutTimestamp()
 			if tc.list {
 				m = listWidgets()
 			}
@@ -709,10 +709,18 @@ func createWidgetWithoutTimestamp() *MethodJSON {
 	return m
 }
 
-func TestPlanLeavesAWellKnownFlagClassicOnly(t *testing.T) {
+func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
 	_, reason := testPlanner().plan(testService(), createWidget())
 	assert.Equal(t, classicOnly(
 		"flag --expire-time is a timestamp, which the modular path doesn't parse yet"), reason)
+
+	m := createWidget()
+	expireTime := fieldNamed(m, "expire_time")
+	expireTime.Required = true
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
+	_, reason = testPlanner().plan(testService(), m)
+	assert.Equal(t, classicOnly("positional argument expire_time: request field "+
+		"expire_time is a timestamp, which the modular path doesn't parse yet"), reason)
 
 	_, reason = testPlanner().plan(testService(), createWidgetWithoutTimestamp())
 	assert.Empty(t, reason)
