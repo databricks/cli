@@ -103,6 +103,7 @@ func testProject(created time.Time) postgres.Project {
 func createTestProject(t *testing.T, s *projectCreateScript, projectID string) (string, *PostgresProjectRemote, error) {
 	t.Helper()
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 	setForTest(t, &branchReadyPollInterval, time.Millisecond)
 	r := (&ResourcePostgresProject{}).New(s.client())
 	return r.DoCreate(ctx, &PostgresProjectState{ProjectId: projectID})

@@ -26,7 +26,6 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 GET /api/2.0/preview/scim/v2/Me
 POST /api/2.0/vector-search/endpoints
 GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
-GET /api/2.0/preview/scim/v2/Me
 
 === The endpoint is not in the bundle's state, and is still there
 
