@@ -206,7 +206,8 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // is left unapplied rather than written to a guessed or non-existent location. Such a change is marked as skip in
 // configChanges and counted, and its resource is returned as a SkippedChange, so the caller can report it: the
 // command runs unattended, so a change that silently disappears looks identical to one that was written. A change
-// that would drop config-only fields is left out of the SkippedChanges, since ExtractChanges already reports it.
+// that would drop config-only fields is left out of the SkippedChanges, since ExtractChanges already reports it, and
+// so is one whose remote value is still the deployed one, since leaving it unapplied loses no remote edit.
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.
@@ -376,6 +377,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			removesDefault := false
 			for i, destination := range destinations {
 				block := destination.block
 				resolvedPath := destination.path
@@ -422,6 +424,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					if destChange.Operation == OperationRemove {
 						// If the field is not defined in the config and the operation is remove, it is more likely a CLI default
 						// in this case we skip the change
+						removesDefault = true
 						continue
 					}
 
@@ -464,6 +467,12 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					originalPath: mergedIndexPath.String(),
 				})
 			}
+			// The next deploy sets the field again, so the remote removal is lost. A run_as key is the
+			// exception: the key the remote switched to replaces it, and that one is added.
+			if removesDefault && !isJobRunAsPath(fullPath) {
+				leaveUnapplied(ctx, configChange, fullPath, "the field is not written in the configuration")
+				skipped++
+			}
 		}
 
 		// The add half of a rename is written through its remove half, so it is left
@@ -476,7 +485,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		}
 
 		for _, change := range resourceChanges {
-			if change.Operation == OperationSkip && !change.dropsConfigOnlyFields {
+			if change.Operation == OperationSkip && !change.dropsConfigOnlyFields && !change.remoteUnchanged {
 				skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
 				break
 			}
