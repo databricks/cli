@@ -47,12 +47,14 @@ the commit ids of your own earlier reviews first, not their comments, so the
 passes stay your own view. If you reviewed more than once, use the latest
 commit. Review what changed since then:
 `git diff <reviewed-sha> "$TARGET"`. If `git merge-base <reviewed-sha>
-origin/main` is not `$BASE`, the base moved, by a rebase or by a merge of
-main, and that diff holds main's changes too. Then compare the PR-only diffs:
-`git range-diff <old-base>..<reviewed-sha> "$BASE".."$TARGET"`, where
-`<old-base>` is that merge base. If the reviewed commit is gone after a
-force-push, run `git fetch origin <reviewed-sha>` first. Read the `!` pairs;
-if every pair is `=`, only the base moved. After the passes, check each
+origin/<baseRefName>` is not `$BASE`, the base moved, by a rebase or by a
+merge of the base, and that diff holds the base's changes too. Then take the
+PR-only diff, which replays the reviewed commit onto `$BASE` and shows only
+what the author changed (a fix commit, a squash, a conflict resolution):
+`git diff "$(git merge-tree --write-tree <reviewed-sha> "$BASE" | head -1)"
+"$TARGET"`. Empty output means only the base moved. This needs git 2.38 or
+later. If the reviewed commit is gone after a force-push, run
+`git fetch origin <reviewed-sha>` first. After the passes, check each
 earlier ask was answered or addressed, as step 5 under Before printing says.
 Re-check the description against the new commits.
 
@@ -279,10 +281,12 @@ or the description), or, on a re-review, below the re-review bar; say which
 in the Evidence section.
 
 On a re-review the bar is higher. Comment only on what users can hit, data
-loss, a security or compatibility problem, an earlier ask left unanswered,
-or, once per ask across all rounds, an earlier ask of yours the new commits
-left incomplete. List the rest under Evidence as not raised. If nothing
-remains, leave Inline comments empty.
+loss, a security or compatibility problem, or an earlier ask of another
+reviewer's left unanswered. An earlier ask of yours that the new commits leave
+unanswered or incomplete gets one follow-up across all rounds, then its open
+thread goes in the review body. List the rest, and that ask once it has had
+its follow-up, under Evidence as not raised. If nothing remains, leave Inline
+comments empty.
 
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
@@ -326,13 +330,13 @@ short list if there are several.
    comment on the first and list the other locations in that comment. The
    review body doesn't repeat inline comments; use it for cross-cutting asks
    (missing tests, a design question that spans files).
-5. If the PR already has reviews or review threads, yours or another
-   reviewer's, read the review bodies and the threads now. Drop a comment
-   that repeats a point already raised there or that the author already
-   answered (verification evidence often lives in a thread, not in the
-   description), and add a short one where an earlier ask, in a thread or a
-   review body, was not addressed. Your own earlier ask gets one follow-up
-   across all rounds (see Coverage).
+5. If the PR already has reviews, review threads or conversation comments,
+   yours or another reviewer's, read the review bodies, the threads and the
+   conversation comments (`gh pr view --comments`) now. Drop a comment that
+   repeats a point already raised there or that the author already answered
+   (verification evidence often lives in a thread, not in the description),
+   and add a short one where another reviewer's earlier ask was not addressed.
+   Your own earlier asks follow the limit in Coverage.
 
 ## 5. Output
 
