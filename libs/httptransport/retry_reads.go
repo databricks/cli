@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/retry"
@@ -119,8 +120,15 @@ func outlastsDeadline(ctx context.Context, d time.Duration) bool {
 
 // isRetriableRead reports whether r can be sent again as is: a GET or HEAD without a body, since a
 // body is consumed by the first attempt.
+//
+// Reads under /.well-known/, such as the host metadata the SDK's config resolution fetches, are
+// left alone: libs/hostmetadata treats that fetch as best effort, retries it itself and caches a
+// failure, and its pauses and warnings here would precede every command.
 func isRetriableRead(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if strings.HasPrefix(r.URL.Path, "/.well-known/") {
 		return false
 	}
 	return r.Body == nil || r.Body == http.NoBody
