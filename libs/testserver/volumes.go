@@ -106,42 +106,8 @@ func (s *FakeWorkspace) moveVolumePaths(oldRoot, newRoot string) {
 	}
 }
 
-// isVolumeRoot reports whether p, clean and absolute, is /Volumes/<catalog>/<schema>/<volume>.
-func isVolumeRoot(p string) bool {
-	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
-	return len(parts) == 4 && parts[0] == "Volumes"
-}
-
-// volumeRootOf returns the volume root of a path split into its parts, at least
-// ["Volumes", catalog, schema, volume].
-func volumeRootOf(parts []string) string {
-	return "/" + path.Join(parts[:4]...)
-}
-
 func volumeRootPath(volume catalog.VolumeInfo) string {
 	return fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
-}
-
-// missingVolume returns the Files API's answer for a path at or inside /Volumes/<catalog>/<schema>/<volume>
-// when that volume's root doesn't exist (never created, or deleted). The caller must hold the lock.
-//
-// Tests also make a volume root without UC, with a Files API mkdir of the root itself, which is
-// why the root's directory decides and that mkdir doesn't call this.
-func (s *FakeWorkspace) missingVolume(filePath string) (Response, bool) {
-	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
-	if len(parts) < 4 || parts[0] != "Volumes" {
-		return Response{}, false
-	}
-	if _, ok := s.directories[volumeRootOf(parts)]; ok {
-		return Response{}, false
-	}
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    fmt.Sprintf("Volume '%s' does not exist.", strings.Join(parts[1:4], ".")),
-		},
-	}, true
 }
 
 // volumeKey is the key a volume is stored under. UC looks a full name up case-insensitively
