@@ -1,0 +1,96 @@
+
+=== A target without a trigger
+
+>>> musterr [CLI] bundle auto-deploy attempts
+Error: target dev has no auto-deploy trigger that you can view. Only a trigger's creator and workspace admins can view it. To create one, run: databricks bundle auto-deploy create -t dev
+
+=== Creating the trigger queues its first attempt
+
+>>> [CLI] bundle auto-deploy attempts
+Attempt ID                            Status  Commit  Created
+[UUID][0]  QUEUED          [TIMESTAMP]
+
+>>> [CLI] bundle auto-deploy attempts [UUID][0]
+Attempt ID: [UUID][0]
+Status:     QUEUED
+Created:    [TIMESTAMP]
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers/[UUID][1]/attempts"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers/[UUID][1]/attempts/[UUID][0]"
+}
+
+=== Later pushes supersede the queued attempt
+
+>>> [CLI] bundle auto-deploy attempts
+Attempt ID                            Status      Commit        Created
+[UUID][2]  SUCCEEDED   89abcdef0123  [TIMESTAMP]
+[UUID][3]  FAILED      0123456789ab  [TIMESTAMP]
+[UUID][0]  SUPERSEDED                [TIMESTAMP]
+
+=== A failed attempt
+
+>>> [CLI] bundle auto-deploy attempts [UUID][3]
+Attempt ID: [UUID][3]
+Status:     FAILED
+Commit:     0123456789abcdef0123456789abcdef01234567
+Created:    [TIMESTAMP]
+Completed:  [TIMESTAMP]
+Stage:      RUN_BUNDLE_DEPLOY
+Run ID:     7012345678901234
+Error:      cannot create job: invalid cluster spec
+
+>>> [CLI] bundle auto-deploy attempts [UUID][3] -o json
+{
+  "name": "webhook-triggers/[UUID][1]/attempts/[UUID][3]",
+  "trigger_id": "[UUID][1]",
+  "attempt_id": "[UUID][3]",
+  "attempt_status": "ATTEMPT_STATUS_FAILED",
+  "error_message": "cannot create job: invalid cluster spec",
+  "resolved_commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "create_time": "[TIMESTAMP]",
+  "complete_time": "[TIMESTAMP]",
+  "repo_url": "https://github.com/acme/repo",
+  "git_provider": "GITHUB",
+  "trigger_config": {
+    "push_event": {
+      "branch": "main"
+    },
+    "dabs_deploy": {
+      "bundle_yml_repo_path": "databricks.yml",
+      "deployment_mode": "dev"
+    },
+    "trigger_id": "[UUID][1]"
+  },
+  "dabs_result": {
+    "stage": "STAGE_RUN_BUNDLE_DEPLOY",
+    "run_id": 7012345678901234,
+    "job_id": 7012345678900000
+  }
+}
+
+=== A succeeded attempt
+
+>>> [CLI] bundle auto-deploy attempts [UUID][2]
+Attempt ID: [UUID][2]
+Status:     SUCCEEDED
+Commit:     89abcdef0123456789abcdef0123456789abcdef
+Created:    [TIMESTAMP]
+Completed:  [TIMESTAMP]
+Stage:      RUN_BUNDLE_DEPLOY
+Version:    deployments/[UUID][4]/versions/2
+Run ID:     7012345678905678
+
+=== An attempt that does not exist
+
+>>> musterr [CLI] bundle auto-deploy attempts [UUID][5]
+Error: Auto-deploy attempt 'webhook-triggers/[UUID][1]/attempts/[UUID][5]' does not exist
+
+>>> musterr [CLI] bundle auto-deploy attempts webhook-triggers/x/attempts/y
+Error: "webhook-triggers/x/attempts/y" is not an attempt ID. Pass the attempt_id of an attempt, not its name
+
+>>> musterr [CLI] bundle auto-deploy attempts ..
+Error: ".." is not an attempt ID. Pass the attempt_id of an attempt, not its name

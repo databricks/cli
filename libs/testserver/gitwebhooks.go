@@ -21,6 +21,10 @@ type fakeWebhookTrigger struct {
 
 	// creator is the user name of the caller that created the trigger. An update keeps it.
 	creator string
+
+	// attempts are the trigger's auto-deploy attempts, newest first. The service keeps them after
+	// a delete, but then only workspace admins can read them, and the fake's caller is not one.
+	attempts []gitwebhooks.AutoDeployAttempt
 }
 
 // gitWebhooksPageSize is small so that a list of two triggers already takes two pages.
@@ -81,28 +85,48 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	if webhookID == "" {
 		webhookID = nextUUID()
 	}
-	if triggerID == "" {
+	isNew := triggerID == ""
+	if isNew {
 		triggerID = nextUUID()
 	}
 
 	// The service lets only a trigger's creator or a workspace admin change it, and the fake's
 	// callers are not admins.
 	creator := s.MeUser(req.Token).UserName
-	if existing, ok := s.GitWebhookTriggers[triggerID]; ok && existing.creator != creator {
+	existing, ok := s.GitWebhookTriggers[triggerID]
+	if ok && existing.creator != creator {
 		return gitWebhooksError(403, "PERMISSION_DENIED", "Only the trigger's creator or a workspace admin can change or delete it")
+	}
+	var attempts []gitwebhooks.AutoDeployAttempt
+	if ok {
+		attempts = existing.attempts
 	}
 
 	stored.TriggerID = triggerID
-	s.GitWebhookTriggers[triggerID] = &fakeWebhookTrigger{
-		webhookID: webhookID,
-		creator:   creator,
-		trigger: gitwebhooks.WebhookTrigger{
-			Name:          "webhook-triggers/" + triggerID,
-			RepoURL:       request.RepoURL,
-			GitProvider:   request.GitProvider,
-			TriggerConfig: &stored,
-		},
+	trigger := gitwebhooks.WebhookTrigger{
+		Name:          "webhook-triggers/" + triggerID,
+		RepoURL:       request.RepoURL,
+		GitProvider:   request.GitProvider,
+		TriggerConfig: &stored,
 	}
+	// A new trigger deploys the branch's head right away. The fake has no runner, so the
+	// attempt stays queued.
+	if isNew {
+		attemptID := nextUUID()
+		attempts = []gitwebhooks.AutoDeployAttempt{{
+			Name:          trigger.Name + "/attempts/" + attemptID,
+			TriggerID:     triggerID,
+			AttemptID:     attemptID,
+			AttemptStatus: "ATTEMPT_STATUS_QUEUED",
+			CreateTime:    nextTimestamp(),
+			RepoURL:       trigger.RepoURL,
+			GitProvider:   trigger.GitProvider,
+			TriggerConfig: &stored,
+			// The service names the runner job of every DABs attempt, from when it is queued.
+			DabsResult: &gitwebhooks.DabsAttemptResult{JobID: nextID()},
+		}}
+	}
+	s.GitWebhookTriggers[triggerID] = &fakeWebhookTrigger{webhookID: webhookID, trigger: trigger, creator: creator, attempts: attempts}
 	return Response{Body: gitwebhooks.UpsertWebhookTriggerResponse{WebhookID: webhookID, TriggerID: triggerID}}
 }
 
@@ -188,6 +212,71 @@ func (s *FakeWorkspace) GitWebhooksList(req Request) Response {
 		resp.NextPageToken = strconv.Itoa(end)
 	}
 	return Response{Body: resp}
+}
+
+// GitWebhooksListAttempts lists the attempts of a trigger, newest first.
+func (s *FakeWorkspace) GitWebhooksListAttempts(triggerID string) Response {
+	defer s.LockUnlock()()
+
+	t, ok := s.GitWebhookTriggers[triggerID]
+	if !ok {
+		return gitWebhookTriggerNotFound(triggerID)
+	}
+	// One page: a fake trigger has only the attempts that a test adds.
+	return Response{Body: gitwebhooks.ListAutoDeployAttemptsResponse{AutoDeployAttempts: t.attempts}}
+}
+
+// GitWebhooksPush simulates a push to the trigger's branch whose deploy has finished, since the
+// fake has no runner. The body sets the attempt's outcome: attempt_status, error_message,
+// resolved_commit_sha and dabs_result. The fake sets the rest. Like the service, the push supersedes the queued attempts.
+func (s *FakeWorkspace) GitWebhooksPush(req Request) Response {
+	var attempt gitwebhooks.AutoDeployAttempt
+	if err := json.Unmarshal(req.Body, &attempt); err != nil {
+		return gitWebhooksBadRequest(fmt.Sprintf("request parsing error: %s", err))
+	}
+
+	defer s.LockUnlock()()
+
+	triggerID := req.Vars["trigger_id"]
+	t, ok := s.GitWebhookTriggers[triggerID]
+	if !ok {
+		return gitWebhookTriggerNotFound(triggerID)
+	}
+	for i := range t.attempts {
+		if t.attempts[i].AttemptStatus == "ATTEMPT_STATUS_QUEUED" {
+			t.attempts[i].AttemptStatus = "ATTEMPT_STATUS_SUPERSEDED"
+		}
+	}
+	attempt.AttemptID = nextUUID()
+	attempt.Name = t.trigger.Name + "/attempts/" + attempt.AttemptID
+	attempt.TriggerID = triggerID
+	attempt.CreateTime = nextTimestamp()
+	attempt.CompleteTime = nextTimestamp()
+	attempt.RepoURL = t.trigger.RepoURL
+	attempt.GitProvider = t.trigger.GitProvider
+	attempt.TriggerConfig = t.trigger.TriggerConfig
+	t.attempts = append([]gitwebhooks.AutoDeployAttempt{attempt}, t.attempts...)
+	return Response{Body: attempt}
+}
+
+// GitWebhooksGetAttempt returns an attempt of a trigger.
+func (s *FakeWorkspace) GitWebhooksGetAttempt(triggerID, attemptID string) Response {
+	defer s.LockUnlock()()
+
+	t, ok := s.GitWebhookTriggers[triggerID]
+	if !ok {
+		return gitWebhookTriggerNotFound(triggerID)
+	}
+	for _, attempt := range t.attempts {
+		if attempt.AttemptID == attemptID {
+			return Response{Body: attempt}
+		}
+	}
+	return gitWebhooksError(404, "NOT_FOUND", fmt.Sprintf("Auto-deploy attempt 'webhook-triggers/%s/attempts/%s' does not exist", triggerID, attemptID))
+}
+
+func gitWebhookTriggerNotFound(triggerID string) Response {
+	return gitWebhooksError(404, "NOT_FOUND", fmt.Sprintf("Webhook trigger 'webhook-triggers/%s' does not exist", triggerID))
 }
 
 // parseGitWebhooksFilter parses the subset of AIP-160 that the service supports: `field = value`
