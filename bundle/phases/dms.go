@@ -262,7 +262,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 		// Without the deploy lock (development mode, lock disabled, --force-lock), a concurrent run
 		// may have claimed versionID with the same fields; a plain rejection is then the race the
 		// version claim exists to report, so only a lost response is worth looking up.
-		if holdsDeployLock(b) || mayHaveApplied {
+		if mayHaveApplied || holdsDeployLock(ctx, b) {
 			if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, err); version != nil {
 				return version, nil
 			}
@@ -273,9 +273,17 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 }
 
 // holdsDeployLock reports whether this run holds the deploy lock without having forced it, so no
-// other run of the bundle can be creating versions under the deployment.
-func holdsDeployLock(b *bundle.Bundle) bool {
-	return b.Locker != nil && b.Locker.Active && !config.IsExplicitlyEnabled(b.Config.Bundle.Deployment.Lock.Force)
+// other run of the bundle can be creating versions under the deployment. It reads the lock back,
+// since another run may have forced it away since this run took it.
+func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
+	if b.Locker == nil || !b.Locker.Active || config.IsExplicitlyEnabled(b.Config.Bundle.Deployment.Lock.Force) {
+		return false
+	}
+	if err := b.Locker.AssertLockHeld(ctx); err != nil {
+		log.Debugf(ctx, "Not recovering the deployment version: %s", err)
+		return false
+	}
+	return true
 }
 
 // recoverCreatedVersion returns the version a failed CreateVersion may still have made, or nil.

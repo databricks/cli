@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -73,4 +75,33 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHoldsDeployLockReadsTheLockBack(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(&config.Config{
+		Host:  server.URL,
+		Token: "token",
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		},
+	}))
+	require.NoError(t, err)
+	ctx := t.Context()
+	const dir = "/Workspace/Users/someone/.bundle/x/default/state"
+	require.NoError(t, w.Workspace.MkdirsByPath(ctx, dir))
+
+	ours, err := locker.CreateLocker("someone", dir, w)
+	require.NoError(t, err)
+	require.NoError(t, ours.Lock(ctx, false))
+	b := &bundle.Bundle{Locker: ours}
+	assert.True(t, holdsDeployLock(ctx, b))
+
+	// Another run forces the lock away; this run's locker still says it is active.
+	other, err := locker.CreateLocker("someone-else", dir, w)
+	require.NoError(t, err)
+	require.NoError(t, other.Lock(ctx, true))
+	assert.True(t, ours.Active)
+	assert.False(t, holdsDeployLock(ctx, b))
 }
