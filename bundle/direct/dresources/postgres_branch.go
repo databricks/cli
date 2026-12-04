@@ -138,7 +138,7 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		return "", nil, afterCreate(err)
 	}
 	return remote.Name, remote, nil
 }
