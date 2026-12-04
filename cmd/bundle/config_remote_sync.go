@@ -251,7 +251,7 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]*structpath.PathNode
 	logdiag.SetCollect(buildCtx, true)
 	// A copy of the configuration as it is before the build, to undo a failed one.
 	var before config.Root
-	if err := before.Assign(nil, b.Config.View().WrittenAll()); err != nil {
+	if err := before.Assign(nil, b.Config.View()); err != nil {
 		return nil, err
 	}
 	phases.Build(buildCtx, b)
@@ -277,7 +277,7 @@ func buildForSync(ctx context.Context, b *bundle.Bundle) ([]*structpath.PathNode
 		return nil, root.ErrAlreadyPrinted
 	}
 
-	if err := b.Config.Assign(nil, before.View().WrittenAll()); err != nil {
+	if err := b.Config.Assign(nil, before.View()); err != nil {
 		return nil, err
 	}
 	return configsync.LocalLibraryFields(b), nil

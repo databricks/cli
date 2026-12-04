@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"iter"
 	"os"
 	"reflect"
@@ -160,13 +159,10 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	return &r, diags
 }
 
-// LoadFromReader decodes the configuration in r, recording the locations mapLocations
-// returns (if not nil) instead of the locations in the file.
-func LoadFromReader(path string, r io.Reader, mapLocations structvar.LocationMapper) (*Root, diag.Diagnostics, error) {
-	node, err := structvar.ParseYAML(r)
-	if err != nil {
-		return nil, nil, err
-	}
+// LoadFromNode decodes the parsed configuration document node (nil if it is empty),
+// recording the locations mapLocations returns (if not nil) instead of the locations in
+// the file.
+func LoadFromNode(path string, node *yaml.Node, mapLocations structvar.LocationMapper) (*Root, diag.Diagnostics, error) {
 	var root Root
 	sv, diags, err := structvar.DecodeYAMLNode(path, node, &root, mapLocations)
 	if err != nil {
@@ -577,7 +573,7 @@ func rewriteVariable(top *yaml.Node, name string, node *yaml.Node, legacy bool) 
 		// If it has a type field, it means the shorthand is a value of a complex type.
 		// Type might not be found if the variable overridden in a separate file
 		// and configuration is not merged yet.
-		typeV := dealias(mappingValue(mappingValue(mappingValue(top, "variables"), name), "type"))
+		typeV := dealias(mappingValue(effectiveMapping(mappingValue(effectiveMapping(mappingValue(top, "variables")), name)), "type"))
 		if typeV != nil && typeV.Kind == yaml.ScalarNode && typeV.ShortTag() == "!!str" && typeV.Value == "complex" {
 			return mappingNode(variable, "type", typeV, "default", variable)
 		}
