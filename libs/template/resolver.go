@@ -195,7 +195,8 @@ var ErrCustomSelected = errors.New("custom template selected")
 
 // Configures the reader and the writer for template and returns
 // a handle to the template. TemplatePathOrUrl is required; callers that
-// prompt for a template use SelectTemplate first.
+// prompt for a template use SelectTemplate first and handle its AppKitApp and
+// ErrCustomSelected results themselves, as cmd/bundle/init.go does.
 func (r Resolver) Resolve(ctx context.Context) (*Template, error) {
 	if r.Tag != "" && r.Branch != "" {
 		return nil, errors.New("only one of tag or branch can be specified")
