@@ -451,28 +451,44 @@ func TestTelemetryUploadHintOnlyWithFailingAuthIsBounded(t *testing.T) {
 	assert.Equal(t, int32(0), calls.Load())
 }
 
-// While a timed-out upload's goroutine may still use the config, a second
+// While an abandoned upload's goroutine may still use the config, a second
 // upload on the same logger does not touch it.
 func TestTelemetryUploadSkipsWhileEarlierUploadRuns(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 
+	fetching := make(chan struct{})
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	ts := auth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		close(fetching)
 		<-release
 		return nil, errors.New("token endpoint unavailable")
 	})
 
 	ctx := WithNewLogger(t.Context())
-	ctx = env.Set(ctx, timeoutEnvVar, "0.1")
+	ctx = env.Set(ctx, timeoutEnvVar, longUploadTimeout)
 	Log(ctx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
 	ctx = cmdctx.SetConfigUsed(ctx, &config.Config{
 		Host:        server.URL,
 		Credentials: config.NewTokenSourceStrategy("blocking", ts),
 	})
 
-	assertUploadTimesOut(t, ctx)
+	// The first upload is canceled once it fetches a token rather than left to
+	// time out: on a stalled runner its timeout can fire before the fetch starts,
+	// and then no goroutine is left running.
+	firstCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, 1)
+	go func() { errc <- Upload(firstCtx, protos.ExecutionContext{}) }()
+	select {
+	case <-fetching:
+	case err := <-errc:
+		t.Fatalf("Upload returned before fetching a token: %v", err)
+	}
+	cancel()
+	assert.ErrorIs(t, <-errc, context.Canceled)
+
 	err := Upload(ctx, protos.ExecutionContext{})
 	assert.ErrorContains(t, err, "a previous telemetry upload is still running")
 }
@@ -638,6 +654,43 @@ func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
 	case <-time.After(uploadWatchdog):
 		t.Fatal("Send did not return after its context deadline")
 	}
+}
+
+// pastDeadlineContext is past its deadline but not done, the state a context is
+// in until the timer that closes its Done channel fires.
+type pastDeadlineContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c pastDeadlineContext) Deadline() (time.Time, bool) {
+	return c.deadline, true
+}
+
+// Before the timer fires, the SDK's rate limiter fails with an error that does
+// not wrap context.DeadlineExceeded. Upload and Send must still report a
+// timeout.
+func TestTimeoutReportedBeforeContextIsDone(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	var calls atomic.Int32
+	server.Handle("POST", "/telemetry-ext", func(req testserver.Request) any {
+		calls.Add(1)
+		return ResponseBody{NumProtoSuccess: 1}
+	})
+	cfg := &config.Config{Host: server.URL, Token: "token"}
+	ctx := pastDeadlineContext{t.Context(), time.Now().Add(-time.Minute)}
+
+	err := Send(ctx, cfg, testFeedbackLog())
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.True(t, NotSent(err))
+
+	uploadCtx := WithNewLogger(ctx)
+	Log(uploadCtx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
+	uploadCtx = cmdctx.SetConfigUsed(uploadCtx, cfg)
+	err = Upload(uploadCtx, protos.ExecutionContext{})
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Zero(t, calls.Load())
 }
 
 // TestUploadUsesConfigSetByCommand checks that the upload authenticates with the config the command set, in place of the
