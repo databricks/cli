@@ -62,7 +62,8 @@ func filerForPath(ctx context.Context, fullPath string) (filer.Filer, string, er
 	// Writes are not retried here: a write without overwrite may fail on the file its own
 	// earlier attempt created, and replaying a streamed source needs buffering. The Files API
 	// filer (Volumes) retries its own uploads when the source is seekable or small enough
-	// to buffer; DBFS writes get one attempt.
+	// to buffer. The DBFS filer restarts an upload once itself, after losing its stream
+	// handle or writing a file of the wrong size.
 	return retry.FilerExceptWrites(f), path, nil
 }
 

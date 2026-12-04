@@ -28,6 +28,8 @@ type dbfsServer struct {
 	getStatuses  int
 	// failGetStatus makes every get-status fail with a 500.
 	failGetStatus bool
+	// failDelete makes every delete fail with a 500.
+	failDelete bool
 }
 
 // dropHandle closes the request's stream on the fake and then runs handler, which
@@ -52,6 +54,12 @@ func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 		return req.Workspace.DbfsGetStatus(req)
 	})
 	server.Handle("POST", "/api/2.0/dbfs/delete", func(req testserver.Request) any {
+		d.mu.Lock()
+		fail := d.failDelete
+		d.mu.Unlock()
+		if fail {
+			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
+		}
 		return req.Workspace.DbfsDelete(req)
 	})
 	server.Handle("POST", "/api/2.0/dbfs/mkdirs", func(req testserver.Request) any {
@@ -230,6 +238,20 @@ func TestDbfsClientRemovesLargeNonSeekableUploadWithBlockAppliedTwice(t *testing
 	assert.Len(t, d.creates, 1)
 	_, err = f.Stat(t.Context(), "hello")
 	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestDbfsClientReportsAFileOfTheWrongSizeItCouldNotRemove(t *testing.T) {
+	d := &dbfsServer{dupAddBlock: 1, failDelete: true}
+	f := newDbfsClientWithServer(t, d)
+	setDbfsReplayBufferSize(t, 2)
+
+	err := f.Write(t.Context(), "hello", onlyReader{strings.NewReader("abc")}, CreateParentDirectories)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes; removing the file failed: ")
+	assert.Contains(t, err.Error(), "injected")
+	info, err := f.Stat(t.Context(), "hello")
+	require.NoError(t, err)
+	assert.EqualValues(t, 6, info.Size())
 }
 
 func TestDbfsClientReportsFailedSizeCheck(t *testing.T) {

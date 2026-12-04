@@ -215,7 +215,8 @@ func isDbfsStreamLost(err error) bool {
 }
 
 // dbfsReplayBufferSize is the largest non-seekable source that a DBFS upload
-// keeps in memory so it can restart after losing its stream handle. It caps
+// keeps in memory so it can restart, after losing its stream handle or writing
+// a file of the wrong size (a retried add-block applied twice). It caps
 // memory, it is not an API limit. An upload that has read more than this from a
 // non-seekable source is not restarted.
 // A variable so tests can lower it.
