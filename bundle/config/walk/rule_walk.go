@@ -38,37 +38,53 @@ type ruleWalk struct {
 	enum    func(n *Node, s string, valid []string)
 }
 
-// maxDepth is the number of nodes between the root and the deepest value.
-const maxDepth = 64
+// arenaBlock is the number of nodes in one block of the arena; the first block covers
+// every configuration seen in practice, deeper paths (e.g. for_each_task nested many
+// levels) take more blocks.
+const arenaBlock = 64
 
 // arena holds the nodes of the path being visited by a walk, so that handing a node to a
 // callback does not allocate it: a callback is an indirect call, which would make a node
-// on the Go stack escape. Callbacks must not keep the node.
+// on the Go stack escape. Callbacks must not keep the node. Nodes link to their parents,
+// so a node never moves: the arena grows by whole blocks.
 type arena struct {
-	nodes [maxDepth]Node
+	nodes [arenaBlock]Node
+	more  []*[arenaBlock]Node
 	depth int
+}
+
+// next returns the next free node of the arena and takes it until pop.
+func (a *arena) next() *Node {
+	d := a.depth
+	a.depth++
+	if d < arenaBlock {
+		return &a.nodes[d]
+	}
+	d -= arenaBlock
+	block := d / arenaBlock
+	if block == len(a.more) {
+		a.more = append(a.more, new([arenaBlock]Node))
+	}
+	return &a.more[block][d%arenaBlock]
 }
 
 // child returns the node of the key k of n, stored in the arena until pop.
 func (a *arena) child(n *Node, k string) *Node {
-	c := &a.nodes[a.depth]
-	a.depth++
+	c := a.next()
 	*c = n.Child(k)
 	return c
 }
 
 // elemNode returns the node of the element i of n, stored in the arena until pop.
 func (a *arena) elemNode(n *Node, i int) *Node {
-	c := &a.nodes[a.depth]
-	a.depth++
+	c := a.next()
 	*c = n.Elem(i)
 	return c
 }
 
 // root stores n as the first node of the arena.
 func (a *arena) root(n Node) *Node {
-	c := &a.nodes[a.depth]
-	a.depth++
+	c := a.next()
 	*c = n
 	return c
 }
