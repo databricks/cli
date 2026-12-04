@@ -146,13 +146,13 @@ func TestPtrInt(t *testing.T) {
 func TestPtrInt64(t *testing.T) {
 	testPtr[int64](t, []ptrCase{
 		{
-			name: "value above 2^53",
+			name: "value above the int64 range",
 			args: []string{"--field", "18000000000000000123"},
 			// Above the int64 range, so both fail.
 			wantErr: true,
 		},
 		{
-			name: "large value",
+			name: "value above 2^53",
 			args: []string{"--field", "9007199254740993"},
 			want: int64(9007199254740993),
 		},
