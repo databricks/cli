@@ -48,7 +48,7 @@ func (l *lockedBuffer) String() string {
 
 func TestRunDecodedKeysExitsAtEOF(t *testing.T) {
 	var out lockedBuffer
-	waitForKeys(t, func() error { return runDecodedKeys(strings.NewReader("a"), &out, 0, nil) })
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), strings.NewReader("a"), &out, 0, nil) })
 	assert.Contains(t, out.String(), `key="a" code=U+0061`)
 	assert.Contains(t, out.String(), `decoded="a" text="a"`)
 }
@@ -61,7 +61,7 @@ func TestRunDecodedKeysExitsOnDoubleCtrlC(t *testing.T) {
 	go func() { _, _ = w.Write([]byte("a\x03\x03")) }()
 
 	var out lockedBuffer
-	waitForKeys(t, func() error { return runDecodedKeys(r, &out, 0, nil) })
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), r, &out, 0, nil) })
 	assert.Equal(t, 2, strings.Count(out.String(), `key="ctrl+c"`))
 }
 
@@ -76,5 +76,5 @@ func TestRunDecodedKeysReturnsOnSignal(t *testing.T) {
 	signals := make(chan os.Signal, 1)
 	signals <- syscall.SIGTERM
 	var out lockedBuffer
-	waitForKeys(t, func() error { return runDecodedKeys(r, &out, 0, signals) })
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), r, &out, 0, signals) })
 }

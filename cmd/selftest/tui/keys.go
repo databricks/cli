@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -68,9 +70,9 @@ func newKeysCmd() *cobra.Command {
 		Short: "Print each key message bubbletea decodes from stdin",
 		Long: `Print one line per key message that bubbletea decodes from stdin.
 
-Uses the same tea.Program options as cmdio's prompts, so the output shows how
+Runs the program the way cmdio's prompts run theirs, so the output shows how
 this terminal encodes Esc, Alt+x, Shift+Enter, Ctrl+H vs Backspace, AltGr and
-bracketed paste. Exits on two Ctrl+C presses, when stdin ends, or after --timeout.`,
+bracketed paste, with the same keyboard protocols enabled. Exits on two Ctrl+C presses, when stdin ends, or after --timeout.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := cmd.InOrStdin()
@@ -80,7 +82,7 @@ bracketed paste. Exits on two Ctrl+C presses, when stdin ends, or after --timeou
 			signals := make(chan os.Signal, 1)
 			signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
 			defer signal.Stop(signals)
-			return runDecodedKeys(in, out, timeout, signals)
+			return runDecodedKeys(cmd.Context(), in, out, timeout, signals)
 		},
 	}
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "exit after this duration (0 waits for Ctrl+C)")
@@ -102,10 +104,9 @@ func rawInputFile(in io.Reader) (*os.File, bool) {
 	return f, ok && term.IsTerminal(int(f.Fd())) //nolint:forbidigo // raw mode needs a real terminal, not what cmdio counts as one
 }
 
-// runDecodedKeys runs the bubbletea program. Its options mirror cmdio's
-// runTUI, which does not expose a way to run a custom model, so keep them in
-// sync with libs/cmdio/io.go.
-func runDecodedKeys(in io.Reader, out io.Writer, timeout time.Duration, signals <-chan os.Signal) error {
+// runDecodedKeys runs the bubbletea program through cmdio.NewTeaProgram, so
+// it gets the quit guard, environment and window size the prompts get.
+func runDecodedKeys(ctx context.Context, in io.Reader, out io.Writer, timeout time.Duration, signals <-chan os.Signal) error {
 	// Raw mode clears OPOST, so "\n" would not return the carriage. A pipe
 	// or file on stdin is wrapped so EOF ends the program: bubbletea's read
 	// loop ends quietly at EOF and the program keeps running. The quit is
@@ -120,11 +121,8 @@ func runDecodedKeys(in io.Reader, out io.Writer, timeout time.Duration, signals 
 	} else {
 		in = eofQuitReader{r: in, quit: func() { time.AfterFunc(eofQuitDelay, p.Quit) }}
 	}
-	p = tea.NewProgram(&keysModel{out: out, eol: eol},
-		tea.WithInput(in),
-		tea.WithOutput(out),
-		tea.WithoutSignalHandler(),
-	)
+	p = cmdio.NewTeaProgram(&keysModel{out: out, eol: eol}, in, out, nil,
+		append(cmdio.TeaContextOptions(ctx, out), tea.WithoutSignalHandler())...)
 	// Bubbletea's own signal handler is disabled, so forward the signals to Quit
 	// to let Run return and restore the terminal.
 	stop := make(chan struct{})
