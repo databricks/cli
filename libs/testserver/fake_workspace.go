@@ -1079,7 +1079,9 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	// The real API collapses duplicate slashes, as in get-status.
 	cleaned := cleanWorkspacePath(requestPath)
 	// Resolve the dashboard alias the way get-status does: only when no object is at the path itself.
-	if _, exists := s.files[cleaned]; !exists && strings.HasPrefix(cleaned, "/") {
+	_, fileExists := s.files[cleaned]
+	_, dirExists := s.directories[cleaned]
+	if !fileExists && !dirExists && strings.HasPrefix(cleaned, "/") {
 		if dashboard, ok := s.dashboardEntry(cleaned); ok {
 			cleaned = dashboard.Info.Path
 		}

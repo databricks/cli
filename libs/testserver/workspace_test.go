@@ -930,6 +930,28 @@ func TestWorkspaceDeleteExactPathBeforeDashboardAlias(t *testing.T) {
 
 	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
 	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
+
+	// So does a directory there.
+	mkdirs(t, server.URL, "/Users/me/dash.lvdash.json")
+	assert.Equal(t, 200, workspaceDelete(t, server.URL, "/Users/me/dash.lvdash.json", false))
+	assert.Equal(t, "DASHBOARD", getStatusBody(t, server.URL, "/Workspace/Users/me/dash.lvdash.json", false)["object_type"])
+}
+
+// A repo created without a path has no clone paths to remove on delete.
+func TestReposDeleteWithoutPathKeepsWorkspace(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/d")
+
+	code, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/repos", `{"url":"https://github.com/databricks/cli","provider":"gitHub"}`)
+	require.Equal(t, 200, code, body)
+	var repo struct {
+		ID int64 `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(body), &repo))
+	code, _ = doRequest(t, http.MethodDelete, fmt.Sprintf("%s/api/2.0/repos/%d", server.URL, repo.ID), "")
+	require.Equal(t, 200, code)
+	assert.Equal(t, 200, getStatus(t, server.URL, "/d"))
 }
 
 // A Git folder root holds the clone: the real API refuses a non-recursive delete of one
