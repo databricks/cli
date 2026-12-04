@@ -161,7 +161,7 @@ func SelectWarehouse(ctx context.Context, w *databricks.WorkspaceClient, descrip
 		return "", err
 	}
 	if len(all) == 0 {
-		return "", fmt.Errorf("%w: you have no permission to use any SQL warehouse (CAN_USE is required)", ErrNoCompatibleWarehouses)
+		return "", fmt.Errorf("%w: there is no SQL warehouse you can use (CAN_USE is required)", ErrNoCompatibleWarehouses)
 	}
 
 	warehouses := sortWarehousesByState(all)

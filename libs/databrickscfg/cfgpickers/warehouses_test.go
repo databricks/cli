@@ -65,7 +65,7 @@ func TestNoCompatibleWarehouses(t *testing.T) {
 	assert.Equal(t, ErrNoCompatibleWarehouses, err)
 }
 
-func TestSelectWarehouseExplainsMissingPermission(t *testing.T) {
+func TestSelectWarehouseExplainsNoUsableWarehouse(t *testing.T) {
 	cfg, server := qa.HTTPFixtures{
 		{
 			Method:   "GET",
