@@ -10,8 +10,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-// walker holds the state of a generated validation walk (required_walk.go,
-// enum_walk.go).
+// walker holds the state of a validation walk (walk.Required, walk.Enums).
 type walker struct {
 	diags diag.Diagnostics
 }

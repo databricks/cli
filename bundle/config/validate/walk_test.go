@@ -2,10 +2,12 @@ package validate
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/walk"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -163,4 +165,30 @@ resources:
 		paths = append(paths, d.Paths[0].String())
 	}
 	assert.Empty(t, paths)
+}
+
+// TestWalksDeeplyNestedForEachTask checks that the walks handle a path longer than the
+// first block of the walk's node arena.
+func TestWalksDeeplyNestedForEachTask(t *testing.T) {
+	const depth = 100
+	var sb strings.Builder
+	sb.WriteString("bundle:\n  name: test-bundle\nresources:\n  jobs:\n    job:\n      tasks:\n        - task_key: t0\n")
+	indent := "          "
+	for i := 1; i <= depth; i++ {
+		fmt.Fprintf(&sb, "%sfor_each_task:\n%s  inputs: \"[1]\"\n%s  task:\n%s    task_key: t%d\n", indent, indent, indent, indent, i)
+		indent += "    "
+	}
+	fmt.Fprintf(&sb, "%snotebook_task:\n%s  notebook_path: ${var.missing}\n%s  source: INVALID\n", indent, indent, indent)
+	b := loadBundle(t, sb.String())
+
+	diags := bundle.ApplySeq(t.Context(), b, Required(), Enum())
+	assert.Len(t, diags, 1)
+	assert.Contains(t, diags[0].Summary, `invalid value "INVALID"`)
+
+	var refs []string
+	walk.Strings(&b.Config, walk.WithReferences, func(_ *walk.Node, s string) (string, bool) {
+		refs = append(refs, s)
+		return "", false
+	})
+	assert.Equal(t, []string{"${var.missing}"}, refs)
 }
