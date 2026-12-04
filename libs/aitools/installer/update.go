@@ -375,12 +375,16 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
-			return false
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			// A legacy directory is not read by the agent, so what is left there
+			// (a stale copy, someone else's skill) must not keep the skill. Its
+			// links into the store go with the skill, in removeSkillExposures.
+			if dir.legacy {
+				continue
+			}
+			if !dir.removable(filepath.Join(dir.path, skillName), canonicalDir, skillName, state) {
+				return false
+			}
 		}
 	}
 	return true
@@ -395,17 +399,15 @@ func removeSkillExposures(ctx context.Context, baseDir, skillName, scope, cwd st
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		entry := filepath.Join(agentDir, skillName)
-		if !exposureRemovable(entry, canonicalDir, skillName, state) {
-			continue
-		}
-		// RemoveAll on a symlink removes the link, not its target.
-		if err := os.RemoveAll(entry); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(dir.path, skillName)
+			if !dir.removable(entry, canonicalDir, skillName, state) {
+				continue
+			}
+			// RemoveAll on a symlink removes the link, not its target.
+			if err := os.RemoveAll(entry); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+			}
 		}
 	}
 	if err := os.RemoveAll(canonicalDir); err != nil {
@@ -428,6 +430,34 @@ func HasOwnSkillsIn(agentDir, baseDir string, state *InstallState) bool {
 			continue
 		}
 		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasLinkedSkillsIn reports whether agentDir holds a databricks skill that is a
+// link into baseDir whose target exists. It is the rule for a legacy skills
+// directory, where only such a link is ours and loads anything (see
+// agentSkillsDir): a copy there is stale, and a dangling link loads nothing.
+func HasLinkedSkillsIn(agentDir, baseDir string) bool {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		entry := filepath.Join(agentDir, name)
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if _, err := os.Stat(entry); err != nil {
+			continue
+		}
+		if exposureRemovable(entry, filepath.Join(baseDir, name), name, nil) {
 			return true
 		}
 	}
