@@ -123,8 +123,9 @@ type logRequest struct {
 	// onStatusChange, when set, is called on each lifecycle transition while
 	// following the run (current, previous display states). Used by
 	// `air run --watch -o json` to emit STATUS events.
-	onStatusChange func(current, previous string)
-	retryTracker   *retryTracker
+	onStatusChange    func(current, previous string)
+	retryTracker      *retryTracker
+	preemptionTracker *logPreemptionTracker
 }
 
 // logRunStatus is the subset of a run's state the log path needs, resolved once
@@ -138,6 +139,8 @@ type logRunStatus struct {
 	endTimeMs                int64
 	// latestAttempt is the highest attempt_number across the run's tasks.
 	latestAttempt int
+	retries       int
+	preemptions   int
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
 	// attemptOutcomes maps each finished attempt_number to its task's result.
@@ -193,6 +196,22 @@ func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status log
 	if before != nil {
 		before()
 	}
+	if outcome, ok := status.attemptOutcomes[retry-1]; ok && outcome.resultState == string(resultStatePreempted) {
+		message := fmt.Sprintf("Attempt %d was preempted and requeued as attempt %d.", retry-1, retry)
+		if req.jsonOutput {
+			printLogEvent(out, "PREEMPTED", req.node, message)
+		} else {
+			cmdio.LogString(ctx, "\n"+message+"\n")
+		}
+		return
+	}
+	if status.preemptions > 0 {
+		nextAttempt := retry > status.latestAttempt
+		retry = status.retries
+		if nextAttempt {
+			retry++
+		}
+	}
 	if req.jsonOutput {
 		printRetryEvent(out, retry, req.maxRetries)
 	} else if req.maxRetries != nil {
@@ -206,7 +225,7 @@ func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status log
 // set (result states only appear on terminal runs).
 var (
 	terminalLifeCycleStates = map[string]bool{"TERMINATED": true, "SKIPPED": true, "INTERNAL_ERROR": true}
-	terminalResultStates    = map[string]bool{"SUCCESS": true, "FAILED": true, "TIMEDOUT": true, "CANCELED": true}
+	terminalResultStates    = map[string]bool{"SUCCESS": true, "FAILED": true, "TIMEDOUT": true, "CANCELED": true, "PREEMPTED": true}
 )
 
 func (s logRunStatus) terminal() bool {
@@ -257,12 +276,14 @@ func (s logRunStatus) downloadOutcome() bool {
 	return !s.terminal() || s.succeeded()
 }
 
-// resolveRunStatus fetches a run's state and projects it onto logRunStatus. An
-// unknown run id surfaces as apierr.ErrResourceDoesNotExist.
-func resolveRunStatus(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (logRunStatus, error) {
-	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+// resolveStatus preserves structured preemption markers across polling.
+func (req logRequest) resolveStatus(ctx context.Context, w *databricks.WorkspaceClient) (logRunStatus, error) {
+	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: req.runID})
 	if err != nil {
 		return logRunStatus{}, err
+	}
+	if req.preemptionTracker != nil {
+		return req.preemptionTracker.project(ctx, run, req), nil
 	}
 	return projectRunStatus(run), nil
 }
@@ -280,6 +301,7 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		startTimeMs: run.StartTime,
 		endTimeMs:   run.EndTime,
 	}
+	s.retries, s.preemptions = retryAndPreemptionCounts(run)
 	if run.State != nil {
 		s.lifeCycleState = string(run.State.LifeCycleState)
 		s.resultState = string(run.State.ResultState)
@@ -529,7 +551,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 	for {
 		pollStarted := time.Now()
 		if !firstIteration {
-			status, err := resolveRunStatus(st.ctx, st.w, st.req.runID)
+			status, err := st.req.resolveStatus(st.ctx, st.w)
 			if err != nil {
 				if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 					return false, err

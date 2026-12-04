@@ -186,6 +186,11 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 			fmt.Errorf("invalid retry %d: available retries are 0 to %d", req.attempt, status.latestAttempt))
 	}
 
+	if req.preemptionTracker == nil {
+		req.preemptionTracker = newLogPreemptionTracker(w)
+	}
+	status = req.preemptionTracker.project(ctx, run, req)
+
 	// --download-to writes each node's logs to disk instead of streaming.
 	if req.downloadTo != "" {
 		success, err := downloadLogs(ctx, w, cmd.OutOrStdout(), req, status, run)

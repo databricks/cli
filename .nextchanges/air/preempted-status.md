@@ -1,1 +1,1 @@
-* Show preempted AI Runtime runs as `PREEMPTED` in `databricks air get` and `databricks air list`, and exclude preemptions from retries in `air get`. ([#8437](https://github.com/databricks/cli/pull/8437))
+* Show preemptions in `databricks air get`, `databricks air list`, and `databricks air logs`, and exclude them from retry counts. ([#8437](https://github.com/databricks/cli/pull/8437))
