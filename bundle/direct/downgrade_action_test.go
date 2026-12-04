@@ -110,8 +110,10 @@ func TestSameValue(t *testing.T) {
 	assert.True(t, sameValue(int64(1796395850123), float64(1796395850123)))
 	assert.True(t, sameValue(&jobs.JobEmailNotifications{OnStart: []string{"a"}}, map[string]any{"on_start": []any{"a"}}))
 	assert.False(t, sameValue(int64(1), float64(2)))
-	// A number above 2^53 lost digits in the plan file: not the same, so the action stays.
-	assert.False(t, sameValue(int64(879639683118757261), float64(879639683118757261)))
+	// A number beyond 2^53 lost digits in the plan file: 9007199254740993 reads back as
+	// 9007199254740992, which must not match a resolved 9007199254740992.
+	assert.False(t, sameValue(int64(9007199254740992), float64(9007199254740993)))
+	assert.False(t, sameValue(int64(9007199254740992), map[string]any{"job_id": float64(9007199254740993)}))
 	assert.True(t, sameValue(nil, nil))
 	assert.False(t, sameValue("", nil))
 }
