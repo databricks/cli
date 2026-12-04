@@ -62,6 +62,10 @@ func (a *Adapter) create(ctx context.Context, newState any) (id string, remote a
 		if _, ok := errors.AsType[*RetrySafeError](err); ok {
 			return "", nil, repeated, UnwrapRetrySafe(err)
 		}
+		// The create request succeeded and a later step failed, so its outcome is known.
+		if after, ok := errors.AsType[*afterCreateError](err); ok {
+			return "", nil, repeated, after.err
+		}
 		id, remote, err = a.recoverCreate(ctx, newState, start, err)
 		return id, remote, repeated, err
 	}
@@ -123,6 +127,9 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 		createdID, created, err := a.DoCreate(ctx, newState)
 		if err == nil {
 			return createdID, created, nil
+		}
+		if after, ok := errors.AsType[*afterCreateError](err); ok {
+			return "", nil, after.err
 		}
 		err = UnwrapRetrySafe(err)
 		if !isUncertainCreateError(ctx, err) && !isAlreadyExists(err) {

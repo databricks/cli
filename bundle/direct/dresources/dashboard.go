@@ -290,7 +290,7 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 
 	publishResp, err := r.publishNew(ctx, createResp.DashboardId, config)
 	if err != nil {
-		return "", nil, err
+		return "", nil, afterCreate(err)
 	}
 	return createResp.DashboardId, responseToState(createResp, publishResp, dashboard.SerializedDashboard, config.Published), nil
 }

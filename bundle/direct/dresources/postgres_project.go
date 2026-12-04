@@ -127,7 +127,7 @@ func (r *ResourcePostgresProject) DoCreate(ctx context.Context, config *Postgres
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		return "", nil, afterCreate(err)
 	}
 	return remote.Name, remote, nil
 }
