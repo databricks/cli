@@ -13,6 +13,8 @@ Building my_wheel...
 Warning: build failed my_wheel, error: exit status 1, output: build tool is not installed
 
 
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
@@ -53,7 +55,13 @@ Warning: file doesn't exist ./lib/helper.whl
   in databricks.yml:41:17
 
 {
-  "status": "success",
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "unapplied_changes"
+    }
+  ],
   "changes": {
     "resources.jobs.my_job": {
       "environments[environment_key='default'].spec.dependencies": {

@@ -204,13 +204,15 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 // in the config is written as a variable reference, or that writes into one of
 // unresolvedLibraries, the library fields a failed build left with a local path,
 // is left unapplied rather than written to a guessed or non-existent location. Such a change is marked as skip in
-// configChanges and counted, so the caller can report it: the command runs unattended,
-// so a change that silently disappears looks identical to one that was written.
+// configChanges and counted, and its resource is returned as a SkippedChange, so the caller can report it: the
+// command runs unattended, so a change that silently disappears looks identical to one that was written. A change
+// that would drop config-only fields is left out of the SkippedChanges, since ExtractChanges already reports it.
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.
-func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value, unresolvedLibraries []dyn.Path) ([]FieldChange, int, error) {
+func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value, unresolvedLibraries []dyn.Path) ([]FieldChange, []SkippedChange, int, error) {
 	var result []FieldChange
+	var skippedResources []SkippedChange
 	skipped := 0
 	targetName := b.Config.Bundle.Target
 	blocks := newBlockResolver(ctx, b)
@@ -287,7 +289,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			resolved, err := resolveSelectors(fullPath, b, configChange.Operation)
 			if err != nil {
-				return nil, 0, fmt.Errorf("failed to resolve selectors in path %s: %w", fullPath, err)
+				return nil, nil, 0, fmt.Errorf("failed to resolve selectors in path %s: %w", fullPath, err)
 			}
 			resolvedPath := resolved.path
 
@@ -346,7 +348,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			destinations, err := routeChange(blocks, resolved, isRename)
 			if err != nil {
 				if !errors.Is(err, errAmbiguousBlock) {
-					return nil, 0, err
+					return nil, nil, 0, err
 				}
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
@@ -441,7 +443,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 						filePath = resourceLocation.File
 					}
 					if filePath == "" {
-						return nil, 0, fmt.Errorf("failed to find location for resource %s for a field %s", resourceKey, fieldPath)
+						return nil, nil, 0, fmt.Errorf("failed to find location for resource %s for a field %s", resourceKey, fieldPath)
 					}
 
 					log.Debugf(ctx, "Field %s has no location, using %s", fullPath, filePath)
@@ -472,9 +474,16 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				add.Operation, add.Reason = OperationSkip, remove.Reason
 			}
 		}
+
+		for _, change := range resourceChanges {
+			if change.Operation == OperationSkip && !change.dropsConfigOnlyFields {
+				skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
+				break
+			}
+		}
 	}
 
-	return result, skipped, nil
+	return result, skippedResources, skipped, nil
 }
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
