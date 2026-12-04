@@ -53,7 +53,7 @@ func (r *ResourceDatabaseCatalog) Creation(ctx context.Context, id string, _ *da
 	if err != nil {
 		return unknownCreation, err
 	}
-	return Creation{Time: unixMilliTime(ucCatalog.CreatedAt), By: ""}, nil
+	return Creation{Time: unixMilliTime(ucCatalog.CreatedAt), HasCreator: false, By: ""}, nil
 }
 
 func (r *ResourceDatabaseCatalog) DoDelete(ctx context.Context, id string, _ *database.DatabaseCatalog) error {

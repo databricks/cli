@@ -151,7 +151,7 @@ func (*ResourcePostgresDatabase) IDFromState(config *PostgresDatabaseState) stri
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresDatabase) Creation(_ context.Context, _ string, remote *PostgresDatabaseRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
 }
 
 func (r *ResourcePostgresDatabase) DoUpdate(ctx context.Context, id string, config *PostgresDatabaseState, entry *PlanEntry) (*PostgresDatabaseRemote, error) {

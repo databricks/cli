@@ -117,7 +117,7 @@ func (r *ResourceMcpService) Creation(ctx context.Context, id string, _ *resourc
 	if err != nil {
 		return unknownCreation, err
 	}
-	return Creation{Time: sdkTime(found.CreateTime), By: ""}, nil
+	return Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: ""}, nil
 }
 
 // DoUpdate sends update_mask "*" on every update. name, parent and

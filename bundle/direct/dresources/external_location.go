@@ -60,7 +60,7 @@ func (*ResourceExternalLocation) IDFromState(config *catalog.CreateExternalLocat
 
 // Creation reads the create time and creator from the external location.
 func (*ResourceExternalLocation) Creation(_ context.Context, _ string, remote *catalog.ExternalLocationInfo) (Creation, error) {
-	return Creation{Time: unixMilliTime(remote.CreatedAt), By: remote.CreatedBy}, nil
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}, nil
 }
 
 // See schemaForceSend. Unlike the other four this one is not probed: an external

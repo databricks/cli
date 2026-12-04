@@ -44,7 +44,7 @@ func (*ResourceFeature) IDFromState(config *ml.Feature) string {
 
 // Creation reads the create time from the feature.
 func (*ResourceFeature) Creation(_ context.Context, _ string, remote *ml.Feature) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreatedAt), By: ""}, nil
+	return Creation{Time: sdkTime(remote.CreatedAt), HasCreator: false, By: ""}, nil
 }
 
 // The update endpoint rejects a mask containing anything else, so "*" cannot be used. Every other
