@@ -66,7 +66,23 @@ Stream logs after submission using:
 === a requirements.yaml file path is rejected; deps must be inline
 
 >>> [CLI] air run -f run-file.yaml
-Error: invalid config run-file.yaml: yaml: construct errors: line 7: environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#reference). A direct file reference is not supported
+Error: invalid config run-file.yaml: yaml: construct errors: line 7: environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See:
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment
 
 Tip: use the --debug flag to see more details and a trace of this error:
   databricks --debug air run …
+
+=== invalid dependencies include AWS and Azure docs in JSON errors
+
+>>> [CLI] air run -f run-file.yaml -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "invalid config run-file.yaml: yaml: construct errors: line 7: environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See:\n  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment\n  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment",
+    "retryable": false
+  }
+}

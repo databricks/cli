@@ -403,7 +403,9 @@ type dependencies struct {
 
 func (d *dependencies) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#reference). A direct file reference is not supported")
+		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See:\n" +
+			"  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment\n" +
+			"  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment")
 	}
 	d.set = true
 	return node.Decode(&d.list)

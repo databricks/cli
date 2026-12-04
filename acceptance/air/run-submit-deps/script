@@ -9,3 +9,6 @@ trace print_requests.py //api/2.2/jobs/runs/submit
 
 title "a requirements.yaml file path is rejected; deps must be inline"
 musterr trace $CLI air run -f run-file.yaml
+
+title "invalid dependencies include AWS and Azure docs in JSON errors"
+musterr trace $CLI air run -f run-file.yaml -o json
