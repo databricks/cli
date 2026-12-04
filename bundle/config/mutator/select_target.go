@@ -63,8 +63,14 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	// Cleanup the original targets and environments sections since they
 	// show up in the JSON output of the 'summary' and 'validate' commands.
 	// Delete (not just clear) them so their locations go too.
+	// An "environments" written as a reference is kept: resolving it reports the
+	// reference (it can only resolve to something that is not targets).
 	for _, k := range []string{"targets", "environments"} {
-		if err := b.Config.Delete(structpath.NewPath(nil, k)); err != nil {
+		p := structpath.NewPath(nil, k)
+		if k == "environments" && b.Config.IsReferenceAt(p) {
+			continue
+		}
+		if err := b.Config.Delete(p); err != nil {
 			return diag.FromErr(err)
 		}
 	}

@@ -158,6 +158,11 @@ func loadAnnotationsFile(path string, g *typeGraph) (annotation.File, []string, 
 		// An empty document has no annotations.
 		return annotation.File{}, nil, nil
 	}
+	// The CLI ships this file, so a duplicate key is a bug in it.
+	if dups := structvar.DuplicateKeyWarnings(path, v); len(dups) > 0 {
+		loc := dups[0].Locations[0]
+		return nil, nil, fmt.Errorf("%s:%d:%d: %s", loc.File, loc.Line, loc.Column, strings.TrimSuffix(dups[0].Summary, "; the last value is used"))
+	}
 
 	l := &fileLoader{graph: g, data: annotation.File{}}
 	err = l.block(v, g.root, "")
