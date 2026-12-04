@@ -141,7 +141,6 @@ func TestRetryReadsLeavesTheSDKItsRetries(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			testutil.CleanupEnvironment(t)
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "3600000")
 			var received atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +153,8 @@ func TestRetryReadsLeavesTheSDKItsRetries(t *testing.T) {
 				_, _ = w.Write([]byte(`{}`))
 			}))
 			t.Cleanup(srv.Close)
+			// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+			testutil.CleanupEnvironment(t)
 			cfg := &config.Config{
 				Host:          srv.URL,
 				Token:         "token",
