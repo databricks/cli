@@ -886,7 +886,7 @@ func TestWriteConfigFieldHelp(t *testing.T) {
 	var environmentVersion strings.Builder
 	require.NoError(t, writeConfigFieldHelp(&environmentVersion, "config.environment.version"))
 	assert.Contains(t, environmentVersion.String(), "The Databricks AI environment adds PyTorch, Transformers, and other ML libraries.")
-	assert.Contains(t, environmentVersion.String(), "https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment")
+	assert.Contains(t, environmentVersion.String(), "https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md")
 
 	// Top-level fields are listed under headings, most commonly needed first.
 	var root strings.Builder
@@ -1264,8 +1264,8 @@ func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
 	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
 	help := out.String()
 	assert.Contains(t, help, "  Docs:\n"+
-		"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment\n"+
-		"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment\n")
+		"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md\n"+
+		"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown\n")
 	assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
 
 	// Inline links would only cover one cloud, so docs links live in the Docs section.

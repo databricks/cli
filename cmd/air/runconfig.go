@@ -401,7 +401,7 @@ type dependencies struct {
 
 func (d *dependencies) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#reference). A direct file reference is not supported")
+		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#reference). A direct file reference is not supported")
 	}
 	d.set = true
 	return node.Decode(&d.list)
@@ -911,9 +911,13 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 	}
 
 	if showDocs && f.docs != "" {
+		page, fragment, hasFragment := strings.Cut(f.docs, "#")
+		if hasFragment {
+			fragment = "#" + fragment
+		}
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
-			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
+			fmt.Fprintf(w, "    %-6s %s%s%s%s\n", d.cloud+":", d.base, page, d.markdownSuffix, fragment)
 		}
 	}
 
@@ -979,11 +983,11 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-ai-runtime
 `
 
-// configDocsBases are the per-cloud docs roots; AI Runtime pages share their
-// path below these. GCP has no separate AI Runtime docs, so AWS covers it.
-var configDocsBases = []struct{ cloud, base string }{
-	{"AWS", "https://docs.databricks.com/aws/en"},
-	{"Azure", "https://learn.microsoft.com/azure/databricks"},
+// configDocsBases are the per-cloud docs roots and Markdown selectors. GCP has
+// no separate AI Runtime docs, so AWS covers it.
+var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
+	{"AWS", "https://docs.databricks.com/aws/en", ".md"},
+	{"Azure", "https://learn.microsoft.com/azure/databricks", "?accept=text/markdown"},
 }
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
