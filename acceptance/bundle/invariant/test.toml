@@ -17,6 +17,7 @@ Env.DATABRICKS_BUNDLE_ENGINE = "direct"
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",
+    "app_thumbnail.yml.tmpl",
     "catalog.yml.tmpl",
     "catalog_optional_fields.yml.tmpl",
     "cluster.yml.tmpl",

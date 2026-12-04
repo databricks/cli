@@ -31,12 +31,21 @@ func TestConfigureAppThumbnail(t *testing.T) {
 		// contents is written to thumbnail.png when non-nil.
 		contents      []byte
 		thumbnailPath string
-		wantErr       string
+		// thumbnail is set on the app before the mutator runs, as if the config set it.
+		thumbnail string
+		wantErr   string
 	}{
 		{name: "png", contents: padTo(pngHeader, 100), thumbnailPath: "thumbnail.png"},
 		{name: "jpeg", contents: padTo(jpegHeader, 100), thumbnailPath: "thumbnail.png"},
 		{name: "png at the size limit", contents: padTo(pngHeader, 250_000), thumbnailPath: "thumbnail.png"},
 		{name: "no thumbnail_path", thumbnailPath: ""},
+		{
+			name:      "thumbnail without thumbnail_path",
+			thumbnail: "./logo.png",
+			wantErr:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
+		},
+		// Normalization runs again on resources a Python mutator changes, with thumbnail set by the first pass.
+		{name: "thumbnail_path replaces thumbnail", contents: padTo(pngHeader, 100), thumbnailPath: "thumbnail.png", thumbnail: "stale"},
 		{
 			name:          "png over the size limit",
 			contents:      padTo(pngHeader, 250_001),
@@ -69,7 +78,7 @@ func TestConfigureAppThumbnail(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, "thumbnail.png"), tt.contents, 0o600))
 			}
 
-			app := &resources.App{ThumbnailPath: tt.thumbnailPath}
+			app := &resources.App{ThumbnailPath: tt.thumbnailPath, Thumbnail: tt.thumbnail}
 			b := &bundle.Bundle{
 				SyncRootPath:   dir,
 				BundleRootPath: dir,

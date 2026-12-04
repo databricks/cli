@@ -41,6 +41,15 @@ func (c configureAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.D
 			pathValue := v.Get("thumbnail_path")
 			thumbnailPath, ok := pathValue.AsString()
 			if !ok || thumbnailPath == "" {
+				// Only this mutator sets thumbnail, so a value here came from the user's config and
+				// would reach the API without the checks below.
+				if thumbnail := v.Get("thumbnail"); thumbnail.Kind() != dyn.KindInvalid && thumbnail.Kind() != dyn.KindNil {
+					diags = diags.Append(diag.Diagnostic{
+						Severity:  diag.Error,
+						Summary:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
+						Locations: thumbnail.Locations(),
+					})
+				}
 				return v, nil
 			}
 
