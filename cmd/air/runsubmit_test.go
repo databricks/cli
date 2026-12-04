@@ -138,15 +138,48 @@ func TestSubmitRun(t *testing.T) {
 		name                  string
 		poolID                string
 		priorityClass         string
+		wantPriorityClass     string
 		unityCatalogImagePath string
 	}{
 		{name: "on-demand"},
-		{name: "pool", poolID: "capacity-1"},
-		{name: "pool-normal", poolID: "capacity-1", priorityClass: "NORMAL"},
-		{name: "pool-best-effort", poolID: "capacity-1", priorityClass: "BEST_EFFORT"},
-		{name: "image", unityCatalogImagePath: "main.air.training:prod"},
-		{name: "pool-image", poolID: "capacity-1", unityCatalogImagePath: "main.air.training:prod"},
-		{name: "pool-priority-image", poolID: "capacity-1", priorityClass: "BEST_EFFORT", unityCatalogImagePath: "main.air.training:prod"},
+		{
+			name:   "pool",
+			poolID: "capacity-1",
+		},
+		{
+			name:              "pool-normal",
+			poolID:            "capacity-1",
+			priorityClass:     "NORMAL",
+			wantPriorityClass: "NORMAL",
+		},
+		{
+			name:              "pool-high",
+			poolID:            "capacity-1",
+			priorityClass:     "high",
+			wantPriorityClass: "HIGH",
+		},
+		{
+			name:              "pool-preemptable",
+			poolID:            "capacity-1",
+			priorityClass:     "preemptable",
+			wantPriorityClass: "PREEMPTABLE",
+		},
+		{
+			name:                  "image",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
+		{
+			name:                  "pool-image",
+			poolID:                "capacity-1",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
+		{
+			name:                  "pool-priority-image",
+			poolID:                "capacity-1",
+			priorityClass:         "PREEMPTABLE",
+			wantPriorityClass:     "PREEMPTABLE",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
@@ -166,7 +199,7 @@ func TestSubmitRun(t *testing.T) {
 				if tc.priorityClass == "" {
 					assert.NotContains(t, airTask, "priority_class")
 				} else {
-					assert.Equal(t, tc.priorityClass, airTask["priority_class"])
+					assert.Equal(t, tc.wantPriorityClass, airTask["priority_class"])
 				}
 				if tc.unityCatalogImagePath == "" {
 					assert.NotContains(t, airTask, "unity_catalog_image_path")
@@ -195,7 +228,13 @@ func TestSubmitRun(t *testing.T) {
 			}, "/command.sh", "4", "", snapshotResult{}, nil)
 			payload.IdempotencyToken = "idem-key"
 
-			runID, err := submitRun(t.Context(), w, payload, tc.poolID, tc.priorityClass, tc.unityCatalogImagePath, nil)
+			priority := ""
+			if tc.priorityClass != "" {
+				compute := computeConfig{AcceleratorType: "GPU_1xH100", NumAccelerators: 1, AcceleratorPoolID: new(tc.poolID), PriorityClass: new(tc.priorityClass)}
+				require.NoError(t, compute.validate())
+				priority = *compute.PriorityClass
+			}
+			runID, err := submitRun(t.Context(), w, payload, tc.poolID, priority, tc.unityCatalogImagePath, nil)
 			require.NoError(t, err)
 			assert.Equal(t, int64(42), runID)
 		})
