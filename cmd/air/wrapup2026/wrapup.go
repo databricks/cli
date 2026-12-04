@@ -26,11 +26,12 @@ workspace home.
 const RunExample = `
 
   # See your 2026 on AI Runtime as shareable cards
-  databricks air run --wrap-up-2026`
+  ` + wrapUpCommand
 
 // `air run --wrap-up-2026` generates the recap instead of submitting a workload.
 const (
 	wrapUpFlag        = "wrap-up-2026"
+	wrapUpCommand     = "databricks air run --" + wrapUpFlag
 	wrapStatsFileFlag = "wrap-stats-file"
 )
 

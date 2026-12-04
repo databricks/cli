@@ -513,6 +513,13 @@ func (cb *cardBuilder) drawChrome(page, total int) error {
 	defer tag.Close()
 	tagW := font.MeasureString(tag, wrapHashtag).Ceil()
 	cb.c.drawText(tag, cb.style.text, cardSize-cardMargin-tagW, cardFooterY, wrapHashtag, true)
+
+	command, err := imageio.NewFace(cb.fonts.body, 22)
+	if err != nil {
+		return err
+	}
+	defer command.Close()
+	cb.c.drawText(command, cb.style.text, cardMargin+38, cardFooterY+32, wrapUpCommand, true)
 	return nil
 }
 

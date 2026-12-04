@@ -15,7 +15,7 @@ const (
 	wrapUpHintLastDay  = "2027-01-31"
 )
 
-const wrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --" + wrapUpFlag + "`"
+const wrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `" + wrapUpCommand + "`"
 
 func wrapUpHintActive(now time.Time) bool {
 	day := now.Format(time.DateOnly)

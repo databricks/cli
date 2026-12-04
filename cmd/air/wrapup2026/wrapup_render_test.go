@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,11 @@ func TestWrapCardsAreReadableForEveryPersona(t *testing.T) {
 				c, err := renderWrapCard(card, i+1, len(cards))
 				require.NoError(t, err)
 				assertReadableCard(t, c, card.slug)
+				idx := slices.IndexFunc(c.texts, func(run textRun) bool {
+					return run.text == "databricks air run --wrap-up-2026"
+				})
+				require.NotEqual(t, -1, idx, "%s: missing wrap-up command", card.slug)
+				assert.Greater(t, c.texts[idx].box.Min.Y, cardFooterY, card.slug)
 			}
 		})
 	}
