@@ -3,7 +3,6 @@ description: Rules for the testing strategy of this repo
 paths:
   - "**/*_test.go"
   - "acceptance/**"
-  - "integration/**"
 ---
 
 # Rules for the testing strategy of this repo
@@ -12,7 +11,7 @@ paths:
 
 **RULE: For user-visible CLI output and changes to the bundle mutator pipeline, reach for acceptance tests first.** They exercise the full pipeline and capture the exact output the user sees. When the coverage overlaps with an existing test, extend the existing acceptance directory instead of creating a new one. Unit tests are the right tool for pure functions and helpers you can test without mocking the whole world; don't add a unit test that only duplicates what an acceptance test already covers.
 
-**RULE: Do not add new tests under `integration/`. That tree is deprecated.** When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.
+**RULE: When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.** The Go tests under `integration/` that only ran against a workspace were replaced by such acceptance tests and removed; don't add a new tree like it.
 
 In unit tests, use `require` for preconditions that make the rest of the test meaningless and `assert` for the rest.
 
