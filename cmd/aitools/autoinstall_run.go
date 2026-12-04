@@ -681,8 +681,6 @@ type toolsPlan struct {
 	globalDir string
 	existing  *installer.InstallState
 	plan      []agentPlanItem
-	// plugins is set for the install after a yes at login (see planTools).
-	plugins bool
 	// pluginAgents names the agents that the install after a yes at login
 	// gives their plugin, or that a later run finishing it leaves for their
 	// plugin (see autoinstall.State.PluginAgents).
@@ -796,7 +794,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
 		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin"}, nil
 	}
-	return toolsPlan{globalDir: globalDir, plan: plan, plugins: plugins, pluginAgents: pluginAgents}, nil
+	return toolsPlan{globalDir: globalDir, plan: plan, pluginAgents: pluginAgents}, nil
 }
 
 // installStateDigest returns a digest of the install state without its MCP
@@ -958,6 +956,10 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// the attempt are lost. The attempt is counted already (see attempt), and
 	// the run that finishes the install reports its own outcome.
 	beforePlugins := func() { saveInstallStateDigest(ctx, t.globalDir) }
+	// The install is always quiet: after a command the user ran for something
+	// else it stays out of that command's output, and after a yes at login
+	// reportAfterYes prints one line per agent in place of the installer's
+	// output.
 	outcomes, err := executePlan(ctx, &installer.GitHubManifestSource{}, t.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, beforePlugins)
 	topErr := topLevelFailure(err)
 	logInstallEvent(ctx, t.plan, installOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, classifyInstallError(topErr), outcomes)

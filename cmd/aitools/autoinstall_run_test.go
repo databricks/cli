@@ -899,7 +899,6 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.True(t, next.fresh())
-	assert.False(t, next.plugins)
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(next.plan))
 }
 
