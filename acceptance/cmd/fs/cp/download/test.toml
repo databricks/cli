@@ -1,0 +1,9 @@
+# Asserts the Files API requests of downloads against the fake server, so it
+# runs locally only.
+# On Windows the engine downloads sequentially, without ranges or the HEAD
+# before them, so the recorded requests differ; the filer's unit tests cover
+# downloads there.
+GOOS.windows = false
+RecordRequests = true
+IncludeRequestHeaders = ["Range"]
+Ignore = ["big.bin", "local", "tree"]

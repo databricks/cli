@@ -7,8 +7,8 @@ $CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
 head -c $((60 * 1024 * 1024)) /dev/zero | tr '\0' '\377' > big.bin
 print_requests.py --get > LOG.setup-requests
 
-# transfers uploads and downloads a large and a small file, once the script
-# has set the endpoints the workspace lists.
+# transfers uploads a large and a small file and reads them back, once the
+# script has set the endpoints the workspace lists.
 transfers() {
 	title "A large file"
 	trace $CLI fs cp big.bin ${DIR}/big.bin
@@ -20,10 +20,16 @@ transfers() {
 	trace $CLI fs cp small.txt ${DIR}/small.txt
 	trace print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
 
-	title "Downloads read the file in one request to the workspace"
+	title "fs cat reads the file in one request to the workspace"
 	trace $CLI fs cat ${DIR}/small.txt
+	trace print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+
+	# fs cp to a local path downloads through the engine: in ranges, except on
+	# Windows, where it is one GET. So its requests go to a log; ../download
+	# records them on each endpoint.
+	title "fs cp downloads the large file to a local path"
 	mkdir -p local
 	trace $CLI fs cp ${DIR}/big.bin local/big.bin
 	cmp local/big.bin big.bin
-	trace print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+	print_requests.py --get > LOG.download-requests
 }
