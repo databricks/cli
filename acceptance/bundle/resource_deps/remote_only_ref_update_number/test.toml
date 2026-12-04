@@ -1,0 +1,5 @@
+Cloud = false
+# Only the saved plan: a plan file stores numbers as JSON numbers, so the value read back
+# for a made-up change on a number field does not compare equal to the resolved value and
+# the update is not lowered. A fresh plan lowers it.
+EnvMatrix.READPLAN = ["1"]
