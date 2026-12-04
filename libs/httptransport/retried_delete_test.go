@@ -20,6 +20,9 @@ const (
 	statusRefused = -1
 )
 
+// A 404 whose message the SDK treats as transient and retries.
+const statusTransientNotFound = -2
+
 // scriptedTransport answers each request with the next of its responses.
 type scriptedTransport struct {
 	statuses []int
@@ -34,9 +37,14 @@ func (s *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	case statusRefused:
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	}
+	body := `{"error_code":"RESOURCE_DOES_NOT_EXIST"}`
+	if status == statusTransientNotFound {
+		status = http.StatusNotFound
+		body = `{"message":"Unknown worker environment"}`
+	}
 	return &http.Response{
 		StatusCode: status,
-		Body:       io.NopCloser(strings.NewReader(`{"error_code":"RESOURCE_DOES_NOT_EXIST"}`)),
+		Body:       io.NopCloser(strings.NewReader(body)),
 		Request:    req,
 	}, nil
 }
@@ -108,6 +116,12 @@ func TestRetriedDelete(t *testing.T) {
 			method:   http.MethodDelete,
 			statuses: []int{500, 404},
 			want:     []int{500, 200},
+		},
+		{
+			name:     "transient 404 after 504 is left to the SDK to retry",
+			method:   http.MethodDelete,
+			statuses: []int{504, statusTransientNotFound, 404},
+			want:     []int{504, 404, 200},
 		},
 		{
 			name:     "404 after a success",

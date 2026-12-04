@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go/apierr"
 )
 
 // RetriedDelete wraps base so that a DELETE answered with 404 succeeds when an earlier attempt of
@@ -84,14 +85,25 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 		t.uncertain[key] = true
 		return resp, err
 	}
-	wasUncertain := t.uncertain[key]
-	delete(t.uncertain, key)
-	if !wasUncertain || resp.StatusCode != http.StatusNotFound {
+	if !t.uncertain[key] || resp.StatusCode != http.StatusNotFound {
+		delete(t.uncertain, key)
 		return resp, nil
 	}
 
-	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt may have deleted it", req.URL.Path)
+	notFound, err := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	// The SDK retries some errors by their message whatever the status, such as "Unknown worker
+	// environment". Such a 404 says nothing about the target, so it goes to the SDK to retry.
+	if (&apierr.APIError{StatusCode: resp.StatusCode, Message: string(notFound)}).IsRetriable(req.Context()) {
+		resp.Body = io.NopCloser(bytes.NewReader(notFound))
+		return resp, nil
+	}
+	delete(t.uncertain, key)
+
+	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt may have deleted it", req.URL.Path)
 	body := []byte("{}")
 	return &http.Response{
 		Status:        "200 OK",
