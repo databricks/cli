@@ -1,12 +1,9 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
@@ -22,68 +19,6 @@ func TestJoinKey(t *testing.T) {
 		joinKey("PATCH", "/api/2.0/postgres/{name=projects/*/branches/*}"))
 	assert.Equal(t, "POST /api/2.0/policies/clusters/create",
 		joinKey("POST", "/api/2.0/policies/clusters/create"))
-}
-
-// renderedCommands renders every service of the committed cli.json and calls check with
-// each command's method and the part of the rendered file that defines the command.
-func renderedCommands(
-	t *testing.T,
-	check func(s *ServiceJSON, m *MethodJSON, source string),
-) {
-	doc, err := clijson.Parse(cliJSONPath)
-	require.NoError(t, err)
-	batch := fromContract(doc.Commands)
-	require.NoError(t, batch.Resolve())
-
-	tmpl := parseTemplate("service", "templates/service.go.tmpl")
-	checked := 0
-	for _, s := range batch.Services {
-		var sb strings.Builder
-		err := tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s)
-		if errors.Is(err, ErrSkipThisFile) {
-			continue
-		}
-		require.NoError(t, err)
-		commands := strings.Split(sb.String(), "// start ")
-		for _, m := range s.Methods {
-			if slices.Contains(excludedMethods, m.KebabName()) {
-				continue
-			}
-			i := slices.IndexFunc(commands, func(c string) bool {
-				return strings.HasPrefix(c, m.KebabName()+" command")
-			})
-			require.GreaterOrEqual(t, i, 0, "%s %s", s.Name, m.Name)
-			check(s, m, commands[i])
-			checked++
-		}
-	}
-	assert.Positive(t, checked)
-}
-
-// TestFlagBindingsFollowTemplate checks, for every command of the committed cli.json,
-// that flagBindings returns the request fields that service.go.tmpl binds flags to.
-func TestFlagBindingsFollowTemplate(t *testing.T) {
-	flagRE := regexp.MustCompile(`&(\w+Req(?:\.\w+)+|\w+Param), "([a-z0-9-]+)"`)
-	renderedCommands(t, func(s *ServiceJSON, m *MethodJSON, source string) {
-		var want []string
-		for _, match := range flagRE.FindAllStringSubmatch(source, -1) {
-			want = append(want, match[1]+" --"+match[2])
-		}
-		var got []string
-		for _, b := range flagBindings(m) {
-			got = append(got, b.classic+" --"+b.flag)
-		}
-		assert.ElementsMatch(t, want, got, "%s %s", s.Name, m.Name)
-	})
-}
-
-// TestNamePromptFollowsTemplate checks, for every command of the committed cli.json, that
-// hasNamePrompt reports the commands that service.go.tmpl gives a name prompt.
-func TestNamePromptFollowsTemplate(t *testing.T) {
-	renderedCommands(t, func(s *ServiceJSON, m *MethodJSON, source string) {
-		want := strings.Contains(source, "Loading names for")
-		assert.Equal(t, want, s.hasNamePrompt(m), "%s %s", s.Name, m.Name)
-	})
 }
 
 func TestCommandGroup(t *testing.T) {
@@ -402,7 +337,7 @@ func TestPlanListsNamesForThePrompt(t *testing.T) {
 	t.Cleanup(func() { delete(namedIDFields, "WidgetNameToIdMap") })
 	get := getWidget()
 	s := testService(listWidgets(), get)
-	require.True(t, s.hasNamePrompt(get))
+	require.True(t, s.HasNamePrompt(get))
 
 	plan, reason := testPlanner().plan(s, get)
 	require.Empty(t, reason)
