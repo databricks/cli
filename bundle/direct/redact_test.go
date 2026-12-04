@@ -513,12 +513,11 @@ func TestCheckSensitivePlanValuesAllowsUnplannedReferenceOutsideSensitiveFields(
 // unchanged job is refused: the build replaces the local path with the uploaded one, and deploy --plan does not run
 // the build. A reference to a field the build does not change is still resolved.
 func TestCheckSensitivePlanValuesRefusesUploadedLibraryPath(t *testing.T) {
-	job := &resources.Job{JobSettings: jobs.JobSettings{
-		Name: "j",
-		Tasks: []jobs.Task{{
-			TaskKey:   "main",
-			Libraries: []compute.Library{{Whl: "./dist/my_test_code-0.0.1-py3-none-any.whl"}},
-		}},
+	job := &resources.Job{}
+	job.Name = "j"
+	job.Tasks = []jobs.Task{{
+		TaskKey:   "main",
+		Libraries: []compute.Library{{Whl: "./dist/my_test_code-0.0.1-py3-none-any.whl"}},
 	}}
 	root := syncedRoot(t, &config.Root{Resources: config.Resources{
 		Jobs: map[string]*resources.Job{"j": job},
