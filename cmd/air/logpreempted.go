@@ -26,78 +26,62 @@ func logTaskKey(task *jobs.RunTask) logAttemptKey {
 	return logAttemptKey{runID: task.RunId, taskKey: task.TaskKey, attempt: task.AttemptNumber}
 }
 
-// inspect records each finished attempt once, including failed checks, across polls.
-func (p *logPreemptionTracker) inspect(ctx context.Context, run *jobs.Run, req logRequest) {
-	p.apply(run)
+// A waiting attempt can gain its preemption marker after the first check.
+func (p *logPreemptionTracker) inspect(ctx context.Context, run *jobs.Run) {
+	type pendingAttempt struct {
+		key     logAttemptKey
+		waiting bool
+	}
+	var pending []pendingAttempt
 	if len(run.Tasks) == 0 {
 		key := logAttemptKey{runID: run.RunId}
-		if _, ok := p.checked[key]; ok || run.State == nil || run.State.ResultState != jobs.RunResultStateFailed || !internalErrorCode(run.Status) {
-			return
+		if _, checked := p.checked[key]; !checked && isTerminal(run) && internalErrorCode(run.Status) {
+			pending = append(pending, pendingAttempt{key: key})
 		}
-		ok, _ := p.checker.markPreempted(ctx, run, true)
-		p.checked[key] = ok && run.State.ResultState == resultStatePreempted
-		return
-	}
-
-	attempt := req.attempt
-	if attempt < 0 {
-		attempt = latestAttemptNumber(run)
-		if req.retryTracker != nil && attempt > req.retryTracker.lastObservedAttempt {
-			latest := &run.Tasks[len(run.Tasks)-1]
-			if !isTerminal(run) || !internalErrorCode(latest.Status) {
-				attempt = req.retryTracker.lastObservedAttempt
-			}
-		}
-	}
-	var selected *jobs.RunTask
-	for i := len(run.Tasks) - 1; i >= 0; i-- {
-		if run.Tasks[i].AttemptNumber == attempt {
-			selected = &run.Tasks[i]
-			break
-		}
-	}
-	if selected == nil || selected.State == nil || !internalErrorCode(selected.Status) {
-		return
-	}
-	key := logTaskKey(selected)
-	if _, ok := p.checked[key]; ok {
-		return
-	}
-	if selected.State.ResultState == "" && selected.State.LifeCycleState == jobs.RunLifeCycleStateWaitingForRetry {
-		apiClient, err := p.checker.client()
-		if err == nil {
-			var tasks map[int64]bool
-			_, tasks, _, err = fetchPreempted(ctx, apiClient, p.checker.w, run.RunId)
-			p.checked[key] = err == nil && tasks[selected.RunId]
-		} else {
-			p.checked[key] = false
-		}
-		return
-	}
-	if selected.State.ResultState != jobs.RunResultStateFailed {
-		return
-	}
-	ok, _ := p.checker.markPreempted(ctx, run, true)
-	if !ok {
-		p.checked[key] = false
-		return
 	}
 	for i := range run.Tasks {
 		task := &run.Tasks[i]
-		if task.State != nil && internalErrorCode(task.Status) && (task.State.ResultState == jobs.RunResultStateFailed || task.State.ResultState == resultStatePreempted) {
-			p.checked[logTaskKey(task)] = task.State.ResultState == resultStatePreempted
+		key := logTaskKey(task)
+		if _, checked := p.checked[key]; checked || task.State == nil || !internalErrorCode(task.Status) {
+			continue
+		}
+		waiting := task.State.LifeCycleState == jobs.RunLifeCycleStateWaitingForRetry
+		if waiting || isTerminalState(task.State) {
+			pending = append(pending, pendingAttempt{key: key, waiting: waiting})
 		}
 	}
+	if len(pending) > 0 {
+		apiClient, err := p.checker.client()
+		var runPreempted bool
+		var tasks map[int64]bool
+		if err == nil {
+			runPreempted, tasks, _, err = fetchPreempted(ctx, apiClient, p.checker.w, run.RunId)
+		}
+		for _, candidate := range pending {
+			preempted := tasks[candidate.key.runID]
+			if len(run.Tasks) == 0 {
+				preempted = runPreempted
+			}
+			if preempted || err != nil || !candidate.waiting {
+				p.checked[candidate.key] = preempted
+			}
+		}
+	}
+	p.apply(run)
 }
 
-func (p *logPreemptionTracker) project(ctx context.Context, run *jobs.Run, req logRequest) logRunStatus {
-	p.inspect(ctx, run, req)
+func (p *logPreemptionTracker) project(ctx context.Context, run *jobs.Run) logRunStatus {
+	p.inspect(ctx, run)
 	status := projectRunStatus(run)
 	last := make(map[int]*jobs.RunTask)
 	for i := range run.Tasks {
 		last[run.Tasks[i].AttemptNumber] = &run.Tasks[i]
 	}
 	for attempt, task := range last {
+		if task.State != nil && attempt == status.latestAttempt && task.State.LifeCycleState == jobs.RunLifeCycleStateWaitingForRetry && internalErrorCode(task.Status) {
+			_, checked := p.checked[logTaskKey(task)]
+			status.preemptionPending = !checked
+		}
 		if !p.checked[logTaskKey(task)] || task.State == nil || task.State.ResultState != "" {
 			continue
 		}

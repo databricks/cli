@@ -138,9 +138,10 @@ type logRunStatus struct {
 	startTimeMs              int64
 	endTimeMs                int64
 	// latestAttempt is the highest attempt_number across the run's tasks.
-	latestAttempt int
-	retries       int
-	preemptions   int
+	latestAttempt     int
+	retries           int
+	preemptions       int
+	preemptionPending bool
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
 	// attemptOutcomes maps each finished attempt_number to its task's result.
@@ -153,6 +154,7 @@ type logRunStatus struct {
 //  2. Attempt N+1 appears: report retry N+1 only if transition 1 was missed.
 type retryTracker struct {
 	lastReportedRetry           int
+	lastReportedFailureRetries  int
 	lastObservedAttempt         int
 	lastObservedWaitingForRetry bool
 }
@@ -160,6 +162,7 @@ type retryTracker struct {
 func newRetryTracker(status logRunStatus) *retryTracker {
 	return &retryTracker{
 		lastReportedRetry:           status.latestAttempt,
+		lastReportedFailureRetries:  status.retries,
 		lastObservedAttempt:         status.latestAttempt,
 		lastObservedWaitingForRetry: status.latestTaskLifeCycleState == string(jobs.RunLifeCycleStateWaitingForRetry),
 	}
@@ -186,7 +189,8 @@ func (t *retryTracker) observe(status logRunStatus) (int, bool) {
 }
 
 func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status logRunStatus, before func()) {
-	if req.retryTracker == nil {
+	// Wait for an undecided attempt so a preemption is not reported as a retry.
+	if req.retryTracker == nil || status.preemptionPending {
 		return
 	}
 	retry, ok := req.retryTracker.observe(status)
@@ -197,6 +201,10 @@ func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status log
 		before()
 	}
 	if outcome, ok := status.attemptOutcomes[retry-1]; ok && outcome.resultState == string(resultStatePreempted) {
+		if status.retries > req.retryTracker.lastReportedFailureRetries {
+			req.emitRetry(ctx, out, status.retries)
+			req.retryTracker.lastReportedFailureRetries = status.retries
+		}
 		message := fmt.Sprintf("Attempt %d was preempted and requeued as attempt %d.", retry-1, retry)
 		if req.jsonOutput {
 			printLogEvent(out, "PREEMPTED", req.node, message)
@@ -212,6 +220,11 @@ func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status log
 			retry++
 		}
 	}
+	req.retryTracker.lastReportedFailureRetries = retry
+	req.emitRetry(ctx, out, retry)
+}
+
+func (req logRequest) emitRetry(ctx context.Context, out io.Writer, retry int) {
 	if req.jsonOutput {
 		printRetryEvent(out, retry, req.maxRetries)
 	} else if req.maxRetries != nil {
@@ -283,7 +296,7 @@ func (req logRequest) resolveStatus(ctx context.Context, w *databricks.Workspace
 		return logRunStatus{}, err
 	}
 	if req.preemptionTracker != nil {
-		return req.preemptionTracker.project(ctx, run, req), nil
+		return req.preemptionTracker.project(ctx, run), nil
 	}
 	return projectRunStatus(run), nil
 }
