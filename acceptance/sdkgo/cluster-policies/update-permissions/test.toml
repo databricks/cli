@@ -1,0 +1,15 @@
+# The testserver doesn't model PATCH on an object's permissions.
+[[Server]]
+Pattern = "PATCH /api/2.0/permissions/cluster-policies/{cluster_policy_id}"
+Response.Body = '''
+{
+  "object_id": "/cluster-policies/a-policy",
+  "object_type": "cluster-policy",
+  "access_control_list": [
+    {
+      "group_name": "users",
+      "all_permissions": [{"permission_level": "CAN_USE", "inherited": false}]
+    }
+  ]
+}
+'''

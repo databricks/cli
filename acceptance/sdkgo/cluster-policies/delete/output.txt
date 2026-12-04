@@ -1,0 +1,40 @@
+
+=== delete with a positional argument
+
+>>> [CLI] cluster-policies delete [UUID][0]
+
+=== delete with --json
+
+>>> [CLI] cluster-policies delete --json {"policy_id": "[UUID][1]"}
+
+=== only the testserver's own policies are left
+
+>>> [CLI] cluster-policies list -o json
+[
+  {
+    "name": "wrong-cluster-policy",
+    "policy_id": "5678"
+  },
+  {
+    "name": "some-test-cluster-policy",
+    "policy_id": "9876"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py //policies/clusters/delete
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/delete",
+  "body": {
+    "policy_id": "[UUID][0]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/delete",
+  "body": {
+    "policy_id": "[UUID][1]"
+  }
+}
