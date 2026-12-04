@@ -27,7 +27,7 @@ type commandSurface struct {
 
 type flagSurface struct {
 	Name, Shorthand, Type, Usage, DefValue, NoOptDefVal, Deprecated string
-	Hidden                                                         bool
+	Hidden                                                          bool
 }
 
 // buildCommands builds every command with sdk as DATABRICKS_CLI_GO_SDK, and returns
