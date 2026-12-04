@@ -23,6 +23,17 @@ Plan: 2 to add, 0 to change, 2 to delete, 0 unchanged
 
 === Deploy and record the requests (see out.requests.txt): the catalog is recreated
 
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-ref-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  recreate resources.postgres_projects.my_project
+Recreated postgres_catalogs.my_catalog
+Recreated postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 2 deleted, 0 unchanged
+
 >>> print_requests.py --sort //postgres
 
 >>> [CLI] bundle destroy --auto-approve
