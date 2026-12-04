@@ -320,7 +320,7 @@ func (*ResourceDashboard) Creation(_ context.Context, _ string, remote *Dashboar
 		// An unparseable create time is no create time, so the dashboard is not known to be ours.
 		created = time.Time{}
 	}
-	return Creation{Time: created, By: ""}, nil
+	return Creation{Time: created, HasCreator: false, By: ""}, nil
 }
 
 // UseFound records the etag of a dashboard found after a failed create request and publishes it,

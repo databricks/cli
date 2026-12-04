@@ -171,7 +171,7 @@ func (*ResourcePostgresBranch) IDFromState(config *PostgresBranchState) string {
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresBranch) Creation(_ context.Context, _ string, remote *PostgresBranchRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
 }
 
 func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name string) (*postgres.Branch, error) {
