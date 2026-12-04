@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -211,7 +212,29 @@ func requestOptions(ex *exchange) ([]httpclient.DoOption, error) {
 		ex.queryMethodBody = body
 		return nil, nil
 	}
+	body, err = sortedJSON(body)
+	if err != nil {
+		return nil, err
+	}
 	return []httpclient.DoOption{httpclient.WithRequestData(body)}, nil
+}
+
+// sortedJSON returns the JSON document body with the keys of each object in sorted
+// order, as the classic SDK writes a request body: its marshal.Marshal turns a message
+// into a map, which encoding/json writes in key order. sdk-go writes the fields of a
+// message in proto order.
+func sortedJSON(body []byte) ([]byte, error) {
+	if len(body) == 0 {
+		return body, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	// Keep each number as sdk-go wrote it, such as an int64 above 2^53.
+	decoder.UseNumber()
+	var v any
+	if err := decoder.Decode(&v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
 }
 
 // copyRequest is a classic request visitor that copies sdk-go's request onto the classic one.
@@ -222,8 +245,9 @@ func copyRequest(r *http.Request) error {
 	if len(ex.queryMethodBody) > 0 {
 		r.Body = io.NopCloser(bytes.NewReader(ex.queryMethodBody))
 		r.ContentLength = int64(len(ex.queryMethodBody))
-	} else {
-		// The classic client can't tell the length of a stream.
+	} else if ex.stream != nil {
+		// The classic client can't tell the length of a stream. It knows the length of
+		// a JSON body, which can differ from sdk-go's once its keys are sorted.
 		r.ContentLength = ex.request.ContentLength
 	}
 	for key, values := range ex.request.Header {
