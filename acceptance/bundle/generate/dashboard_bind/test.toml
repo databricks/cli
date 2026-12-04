@@ -1,3 +1,2 @@
 Env.MSYS_NO_PATHCONV = "1"
 Ignore = ["src", "resources", ".databricks"]
-Badness = "After the write fails without --force, generate still calls bind and prints a bogus 'Error: AlreadyPrinted'; it should stop after the write error. A successful --bind prints 'Successfully bound dashboard' twice; it should print it once."
