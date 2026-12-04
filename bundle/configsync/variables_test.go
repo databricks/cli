@@ -132,11 +132,13 @@ func TestExistsInEveryTarget(t *testing.T) {
 			"region", m("default", "us-west-1"),
 			"cfg", m("default", m("bucket", "shared")),
 		),
-		"resources", m("jobs", m("shared", job)),
+		"resources", m("jobs", m("shared", m("name", "job"))),
+		"artifacts", m("whl", m("path", ".")),
 		"targets", m(
 			"dev", m(
 				"variables", m("cfg", m("default", m("bucket", "dev", "dev_bucket", "dev-only"))),
-				"resources", m("jobs", m("dev_only", job, "everywhere", job)),
+				"resources", m("jobs", m("dev_only", job, "everywhere", job, "shared", m("tags", m("env", "dev")))),
+				"artifacts", m("dev_whl", m("path", ".")),
 			),
 			"prod", m(
 				"variables", m("cfg", m("default", m("bucket", "prod"))),
@@ -153,9 +155,15 @@ func TestExistsInEveryTarget(t *testing.T) {
 		{"var.region", true},
 		{"var.cfg.bucket", true},
 		{"var.cfg.dev_bucket", false},
+		{"variables.cfg.value.bucket", true},
+		{"variables.cfg.value.dev_bucket", false},
 		{"resources.jobs.shared.id", true},
 		{"resources.jobs.everywhere.id", true},
 		{"resources.jobs.dev_only.id", false},
+		{"resources.jobs.shared.name", true},
+		{"resources.jobs.shared.tags.env", false},
+		{"artifacts.whl.path", true},
+		{"artifacts.dev_whl.files[0].remote_path", false},
 		{"bundle.target", true},
 	}
 	for _, tt := range tests {
@@ -169,6 +177,33 @@ func TestWritesToOverride(t *testing.T) {
 	assert.True(t, writesToOverride(FieldChange{WritePath: "targets.dev.resources.jobs.foo.tasks[1]"}))
 	assert.True(t, writesToOverride(FieldChange{WritePath: "targets['dev.eu'].resources.jobs.foo.tasks[1]"}))
 	assert.False(t, writesToOverride(FieldChange{WritePath: "resources.jobs.foo.tasks[1]"}))
-	// The block was guessed: the change may land at the top level.
-	assert.False(t, writesToOverride(FieldChange{WritePath: "targets.dev.resources.jobs.foo.tasks[1]", AltWritePath: "resources.jobs.foo.tasks[1]"}))
+	// An unrouted change is tried at the top level first.
+	assert.False(t, writesToOverride(FieldChange{WritePath: "resources.jobs.foo.tasks[1]", AltWritePath: "targets.dev.resources.jobs.foo.tasks[1]"}))
+}
+
+func TestWithoutTargetScopedReferences(t *testing.T) {
+	unselected := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"region": dyn.V(map[string]dyn.Value{"default": dyn.V("us-west-1")}),
+			"cfg":    dyn.V(map[string]dyn.Value{"default": dyn.V(map[string]dyn.Value{})}),
+		}),
+		"targets": dyn.V(map[string]dyn.Value{"dev": dyn.V(map[string]dyn.Value{}), "prod": dyn.V(map[string]dyn.Value{})}),
+	})
+	sibling := dyn.V(map[string]dyn.Value{
+		"path": dyn.V("/mnt/${var.cfg.dev_bucket}/x"),
+		"deps": dyn.V([]dyn.Value{dyn.V("${var.cfg.dev_dep}"), dyn.V("${var.region}")}),
+	})
+	resolved := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-west-1")}),
+			"cfg":    dyn.V(map[string]dyn.Value{"value": dyn.V(map[string]dyn.Value{"dev_bucket": dyn.V("b"), "dev_dep": dyn.V("d")})}),
+		}),
+	})
+
+	siblings := withoutTargetScopedReferences([]dyn.Value{sibling}, unselected)
+	value := map[string]any{"path": "/mnt/b/x", "deps": []any{"d", "us-west-1"}}
+	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+
+	assert.Equal(t, "/mnt/b/x", result["path"])
+	assert.Equal(t, []any{"d", "${var.region}"}, result["deps"])
 }

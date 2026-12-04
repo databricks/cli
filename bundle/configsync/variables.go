@@ -646,9 +646,9 @@ func sequenceSiblings(preResolved dyn.Value, fieldPath string) ([]dyn.Value, boo
 }
 
 // writesToOverride reports whether fc is written to the selected target's override
-// block. A change whose block had to be guessed may land at the top level.
+// block.
 func writesToOverride(fc FieldChange) bool {
-	return fc.AltWritePath == "" && (strings.HasPrefix(fc.WritePath, "targets.") || strings.HasPrefix(fc.WritePath, "targets["))
+	return strings.HasPrefix(fc.WritePath, "targets.") || strings.HasPrefix(fc.WritePath, "targets[")
 }
 
 // withoutTargetScopedReferences blanks the strings in each sibling that reference
@@ -671,35 +671,58 @@ func withoutTargetScopedReferences(siblings []dyn.Value, unselected dyn.Value) [
 // existsInEveryTarget reports whether every target of the unselected config defines
 // what reference points to. A target replaces a variable's value as a whole, so a
 // field of a complex variable must be in each target's own value, or in the root
-// default when the target assigns none; a resource must be defined at the top level
-// or by every target. Every target assigns every declared variable, so a plain
-// ${var.X} always exists, as do the other roots.
+// default when the target assigns none. A resource or an artifact must be defined at
+// the top level or by every target, and so must a field of it that the configuration
+// writes; one it does not write, such as id, comes from the deployment. Every target
+// assigns every declared variable, so a plain ${var.X} always exists, as do the
+// other roots.
 func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 	p, err := dyn.NewPathFromString(reference)
 	if err != nil {
 		return false
 	}
+	has := func(v dyn.Value, p dyn.Path) bool {
+		_, err := dyn.GetByPath(v, p)
+		return err == nil
+	}
 	targets, _ := unselected.Get("targets").AsMap()
+
+	var name string
+	var field dyn.Path
 	switch {
-	case p.HasPrefix(varPrefix) && len(p) > 2:
-		name := p[1].Key()
+	case len(p) > 2 && p[0].Key() == "var":
+		name, field = p[1].Key(), p[2:]
+	case len(p) > 3 && p[0].Key() == "variables" && p[2].Key() == "value":
+		name, field = p[1].Key(), p[3:]
+	case len(p) >= 3 && p[0].Key() == "resources", len(p) >= 2 && p[0].Key() == "artifacts":
+		resource := p[:2]
+		if p[0].Key() == "resources" {
+			resource = p[:3]
+		}
+		written := has(unselected, p)
 		for _, target := range targets.Pairs() {
-			value := unselected.Get("variables").Get(name)
-			if assigned := target.Value.Get("variables").Get(name); assigned.IsValid() {
-				value = assigned
+			written = written || has(target.Value, p)
+		}
+		for _, target := range targets.Pairs() {
+			if !has(unselected, resource) && !has(target.Value, resource) {
+				return false
 			}
-			if _, err := dyn.GetByPath(value.Get("default"), p[2:]); err != nil {
+			if written && !has(unselected, p) && !has(target.Value, p) {
 				return false
 			}
 		}
-	case p.HasPrefix(dyn.NewPath(dyn.Key("resources"))) && len(p) >= 3:
-		if _, err := dyn.GetByPath(unselected, p[:3]); err == nil {
-			return true
+		return true
+	default:
+		return true
+	}
+
+	for _, target := range targets.Pairs() {
+		value := unselected.Get("variables").Get(name)
+		if assigned := target.Value.Get("variables").Get(name); assigned.IsValid() {
+			value = assigned
 		}
-		for _, target := range targets.Pairs() {
-			if _, err := dyn.GetByPath(target.Value, p[:3]); err != nil {
-				return false
-			}
+		if !has(value.Get("default"), field) {
+			return false
 		}
 	}
 	return true
