@@ -344,28 +344,44 @@ func mappingFilename(s *ServiceJSON) string {
 // renderMapping returns the Go source of the climod schemas and enums that the --json
 // flags of s's modular constructors decode, or nil when none has --json. The binary
 // carries them as Go literals because go:embed can't reach climod's cli.json from an
-// importable package, and the commands need only these schemas of it.
+// importable package, and the commands need only these schemas of it. It fails on a
+// schema or enum that climod lacks, which the planner doesn't check for every field, and
+// without which the command's --json fails.
 func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	schemas := map[string]bool{}
 	enums := map[string]bool{}
-	var visit func(key string)
-	visit = func(key string) {
+	var visit func(key string) error
+	visit = func(key string) error {
 		if schemas[key] {
-			return
+			return nil
+		}
+		schema := doc.Schemas[key]
+		if schema == nil {
+			return fmt.Errorf("climod has no schema %s", key)
 		}
 		schemas[key] = true
-		for _, f := range doc.Schemas[key].Fields {
-			if f.Ref != "" {
-				visit(f.Ref)
-			}
+		for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
+			f := schema.Fields[name]
 			if f.Enum != "" {
+				if doc.Enums[f.Enum] == nil {
+					return fmt.Errorf(
+						"climod has no enum %s for field %s of %s", f.Enum, name, key)
+				}
 				enums[f.Enum] = true
 			}
+			if f.Ref != "" {
+				if err := visit(f.Ref); err != nil {
+					return err
+				}
+			}
 		}
+		return nil
 	}
 	for _, m := range s.Methods {
 		if m.Modular != nil && m.Modular.JSONSchema != "" {
-			visit(m.Modular.JSONSchema)
+			if err := visit(m.Modular.JSONSchema); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if len(schemas) == 0 {

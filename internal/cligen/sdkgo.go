@@ -186,7 +186,8 @@ type FlagPlan struct {
 	EnumType   string
 	EnumValues []string
 
-	// Hidden reports that the flag is hidden.
+	// Hidden reports a flag that the command hides: that of a field the API pages with,
+	// such as --page-token, which the command writes after --limit.
 	Hidden bool
 }
 
@@ -828,7 +829,8 @@ type flagBinding struct {
 	// field, as for a timestamp.
 	param bool
 
-	// hidden reports that the flag is hidden.
+	// hidden reports a flag that service.go.tmpl hides: that of a field the API pages
+	// with, such as --page-token.
 	hidden bool
 }
 
