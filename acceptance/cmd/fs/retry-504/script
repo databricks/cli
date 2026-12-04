@@ -1,4 +1,5 @@
 # A 504 the SDK does not retry itself is retried by the fs commands for reads and deletes.
+# Reads get 3 faults: the transport absorbs the first 2, the third reaches the fs retry.
 DBFS="dbfs:/tmp/fs-retry-504-${UNIQUE_NAME}"
 
 cleanup() {
@@ -12,11 +13,11 @@ $CLI fs mkdir ${DBFS}
 $CLI fs cp hello.txt ${DBFS}/hello.txt > /dev/null
 
 title "A 504 on list is retried"
-fault.py "GET /api/2.0/dbfs/list" 504 0 1
+fault.py "GET /api/2.0/dbfs/list" 504 0 3
 trace $CLI fs ls ${DBFS}
 
 title "A 504 on get-status is retried"
-fault.py "GET /api/2.0/dbfs/get-status" 504 0 1
+fault.py "GET /api/2.0/dbfs/get-status" 504 0 3
 trace $CLI fs cat ${DBFS}/hello.txt
 
 title "A 504 on delete is retried"
