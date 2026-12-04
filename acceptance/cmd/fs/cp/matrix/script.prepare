@@ -52,7 +52,8 @@ add_repl "$SRC_DIR" SRC
 add_repl "$DST_DIR" DST
 
 # Checks a copied file byte for byte: the output comparison normalizes line endings.
-# The src/ files end without a newline, so a copy that adds or drops one fails here.
+# The .txt and .sql src/ files end without a newline (pyNb.py keeps one: ruff format adds
+# it back), so a copy that adds or drops a final newline fails here.
 same_bytes() {
   $CLI fs cat "$1" | cmp - "$2"
 }
