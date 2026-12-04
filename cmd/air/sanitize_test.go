@@ -2,11 +2,15 @@ package aircmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // An OSC set-title, a CSI clear-screen, an SGR color code and a carriage return
@@ -95,18 +99,33 @@ func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {
 	endpoint := &servingEndpoint{Name: controlPayload, Config: &endpointConfig{ServedEntities: served}}
 	dedicated := &servingEndpoint{Name: controlPayload, Config: &endpointConfig{ServedEntities: []observedEntity{{EntityName: "main.models.qwen", ComputeProfile: "p"}}}}
 	_, servesErr := checkServes(endpoint, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"})
+	withVars := &servingEndpoint{Config: &endpointConfig{ServedEntities: []observedEntity{{EnvironmentVars: map[string]string{controlPayload: "v"}}}}}
 
 	for name, out := range map[string]string{
-		"registering":                    registrationProgress(cfg, registering),
-		"copying, state":                 registrationProgress(cfg, copying),
-		"copying, version":               registrationProgress(cfg, copyingVersion),
-		"finalizing":                     registrationProgress(cfg, finalizing),
-		"served entity name":             describeEntities(served[1:]),
-		"served entity version":          describeEntities(served[:1]),
-		"endpoint changed while waiting": servesErr.Error(),
-		"endpoint of the other kind":     checkKind(dedicated, false).Error(),
-		"endpoint serving another model": checkReplaceable(endpoint, "main.models.qwen").Error(),
+		"registering":                           registrationProgress(cfg, registering),
+		"copying, state":                        registrationProgress(cfg, copying),
+		"copying, version":                      registrationProgress(cfg, copyingVersion),
+		"finalizing":                            registrationProgress(cfg, finalizing),
+		"served entity name":                    describeEntities(served[1:]),
+		"served entity version":                 describeEntities(served[:1]),
+		"endpoint changed while waiting":        servesErr.Error(),
+		"endpoint of the other kind":            checkKind(dedicated, false).Error(),
+		"endpoint serving another model":        checkReplaceable(endpoint, "main.models.qwen").Error(),
+		"replace warning, endpoint name":        replaceWarning(controlPayload, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"}, &servingEndpoint{}),
+		"replace warning, environment variable": replaceWarning("qwen-chat", servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"}, withVars),
 	} {
 		t.Run(name, func(t *testing.T) { assertControlEscaped(t, out) })
 	}
+}
+
+func TestServeEscapesControlCharactersInVersionStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"version": 5, "status": controlPayload})
+	}))
+	t.Cleanup(srv.Close)
+
+	err := checkVersionReady(t.Context(), newTestWorkspaceClient(t, srv.URL), "main.models.qwen", "5")
+	require.Error(t, err)
+	assertControlEscaped(t, err.Error())
 }
