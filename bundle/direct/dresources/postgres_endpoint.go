@@ -194,7 +194,7 @@ func (*ResourcePostgresEndpoint) IDFromState(config *PostgresEndpointState) stri
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresEndpoint) Creation(_ context.Context, _ string, remote *PostgresEndpointRemote) (Creation, error) {
-	return Creation{Time: sdkTime(remote.CreateTime), By: ""}, nil
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}, nil
 }
 
 // UseFound waits for an endpoint found after a failed create request to reconcile, as DoCreate does

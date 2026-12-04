@@ -145,9 +145,9 @@ type IResource interface {
 	// [Optional] Creation reports when, and by whom, the resource read as remoteState was created. With
 	// IDFromState or FindID, it lets the framework recover from a create request whose outcome is unknown
 	// (a timeout, a 5xx): the framework reads the resource and uses it if it was created after the request was
-	// first sent and, if Creation names the creator, by the deploying user; while it is missing, the framework
-	// repeats the request. Leave the creator empty unless the API reports it reliably (Unity Catalog's
-	// created_by). Without a create time, a found resource could predate the deploy, so do not implement it.
+	// first sent and, with HasCreator, by the deploying user; while it is missing, the framework repeats the
+	// request. Set HasCreator only if the API reports the creator reliably (Unity Catalog's created_by).
+	// Without a create time, a found resource could predate the deploy, so do not implement it.
 	// Example: func (*ResourceSchema) Creation(_ context.Context, _ string, remote *catalog.SchemaInfo) (Creation, error)
 	Creation(ctx context.Context, id string, remoteState any) (Creation, error)
 
@@ -899,7 +899,7 @@ func (a *Adapter) FindID(ctx context.Context, state any) (string, error) {
 func (a *Adapter) Creation(ctx context.Context, id string, remoteState any) (Creation, error) {
 	outs, err := a.creation.Call(ctx, id, remoteState)
 	if err != nil {
-		return Creation{}, err
+		return unknownCreation, err
 	}
 	return outs[0].(Creation), nil
 }

@@ -22,13 +22,17 @@ const createTimeSkew = time.Minute
 type Creation struct {
 	// Time is when the resource was created; zero if the response omits it.
 	Time time.Time
-	// By is the principal that created the resource, if the response names one (Unity Catalog's
-	// created_by): a user name, or a service principal's application id.
+	// HasCreator says that the read response names the principal that created the resource, as
+	// Unity Catalog's created_by does. The framework then compares By with the deploying user, and
+	// a By that is empty or another principal's, or an unknown deploying user, fails recovery.
+	HasCreator bool
+	// By is the principal that created the resource, if HasCreator: a user name, or a service
+	// principal's application id.
 	By string
 }
 
 // unknownCreation is a Creation for a read response that says nothing about the creation.
-var unknownCreation = Creation{Time: time.Time{}, By: ""}
+var unknownCreation = Creation{Time: time.Time{}, HasCreator: false, By: ""}
 
 // Create creates the resource from newState, as DeploymentUnit.Create does on deploy. A create
 // request that fails in a way that leaves its outcome unknown is repeated if the resource marked
@@ -184,7 +188,7 @@ func nameOr(name, fallback string) string {
 
 // checkCreatedByUs returns nil if the found resource was created by the create request that failed
 // with createErr: after it was first sent (allowing for clock skew) and, where the read response
-// names the creator, by the deploying user. Otherwise it explains why the resource is not used.
+// names the creator (Creation.HasCreator), by the deploying user. Otherwise it explains why the resource is not used.
 //
 // Without the time check, a resource that existed before the deploy would be taken over: our
 // request would have failed with "already exists" only if it reached that check. Within the time
@@ -201,7 +205,7 @@ func (a *Adapter) checkCreatedByUs(ctx context.Context, id string, remote any, s
 	if creation.Time.Before(start.Add(-createTimeSkew)) {
 		return &recoveryError{msg: id + " exists but was not created by this deployment", err: createErr, cause: nil}
 	}
-	if creation.By == "" {
+	if !creation.HasCreator {
 		return nil
 	}
 	me := currentUser(ctx)
