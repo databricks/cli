@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -115,16 +116,13 @@ func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, err
 // config or state. Deletion targets live only in state, so it must run after the
 // state is open; ResolveSelectors collapses the config/state key overlap.
 func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
-	var keys []string
+	var configKeys []string
 	for _, group := range b.Config.Resources.AllResources() {
 		for name := range group.Resources {
-			keys = append(keys, "resources."+group.Description.PluralName+"."+name)
+			configKeys = append(configKeys, "resources."+group.Description.PluralName+"."+name)
 		}
 	}
-	for key := range b.DeploymentBundle.ExportState(ctx) {
-		keys = append(keys, key)
-	}
-	_, err := deployplan.ResolveSelectors(slices.Values(keys), b.Select)
+	_, err := deployplan.ResolveSelectors(slices.Values(configKeys), maps.Keys(b.DeploymentBundle.ExportState(ctx)), b.Select)
 	return err
 }
 

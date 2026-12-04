@@ -8,12 +8,18 @@ Workspace:
 
 Validation OK!
 
+>>> [CLI] bundle plan --select foo,pipelines.etl
+create jobs.foo
+create pipelines.etl
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 2 not selected
+
 >>> [CLI] bundle plan --select *
-Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "*" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.*
   in databricks.yml:7:7
 
-Warning: resource key "my*job" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "my*job" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.my*job
   in databricks.yml:9:7
 
@@ -22,11 +28,11 @@ create jobs.*
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select jobs.*
-Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "*" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.*
   in databricks.yml:7:7
 
-Warning: resource key "my*job" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "my*job" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.my*job
   in databricks.yml:9:7
 
@@ -35,11 +41,11 @@ create jobs.*
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select my*job
-Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "*" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.*
   in databricks.yml:7:7
 
-Warning: resource key "my*job" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "my*job" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.my*job
   in databricks.yml:9:7
 
@@ -47,42 +53,28 @@ create jobs.my*job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
->>> [CLI] bundle plan --select foo,pipelines.etl
-Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
-  at resources.jobs.*
-  in databricks.yml:7:7
-
-Warning: resource key "my*job" contains "*"; --select patterns cannot be used until it is renamed
-  at resources.jobs.my*job
-  in databricks.yml:9:7
-
-create jobs.foo
-create pipelines.etl
-
-Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged, 2 not selected
-
 >>> [CLI] bundle plan --select f*
-Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "*" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.*
   in databricks.yml:7:7
 
-Warning: resource key "my*job" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "my*job" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.my*job
   in databricks.yml:9:7
 
-Error: cannot use pattern f*: resource key jobs.* contains "*" in config or deployment state; rename it and deploy without --select to use patterns
+Error: cannot use pattern f*: resource key jobs.* contains "*"; rename it to use patterns (renaming a resource key recreates the resource)
 
 
 >>> [CLI] bundle plan --select pipelines.*
-Warning: resource key "*" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "*" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.*
   in databricks.yml:7:7
 
-Warning: resource key "my*job" contains "*"; --select patterns cannot be used until it is renamed
+Warning: resource key "my*job" contains "*", so --select patterns are refused until it is renamed (renaming a resource key recreates the resource)
   at resources.jobs.my*job
   in databricks.yml:9:7
 
-Error: cannot use pattern pipelines.*: resource key jobs.* contains "*" in config or deployment state; rename it and deploy without --select to use patterns
+Error: cannot use pattern pipelines.*: resource key jobs.* contains "*"; rename it to use patterns (renaming a resource key recreates the resource)
 
 
 === Deploy, then rename the keys
@@ -96,18 +88,14 @@ Created pipelines.etl
 Files: 3 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan --select jobs.f*
-Error: cannot use pattern jobs.f*: resource key jobs.* contains "*" in config or deployment state; rename it and deploy without --select to use patterns
-
-
->>> [CLI] bundle deploy
+>>> [CLI] bundle deploy --select jobs.*
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-star-key/default/files...
 Created jobs.my_job
 Created jobs.star
 Deleted jobs.*
 Deleted jobs.my*job
 Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 2 deleted, 2 unchanged
+Resources: 2 created, 0 changed, 2 deleted, 1 unchanged, 1 not selected
 
 >>> [CLI] bundle plan --select jobs.*
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged, 1 not selected

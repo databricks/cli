@@ -1,0 +1,9 @@
+# Without --select, keys containing "*" are harmless: no warning, so --strict passes.
+trace $CLI bundle validate --strict
+
+# A selector without "*" is not affected by them either.
+trace $CLI bundle plan --select plain_job
+
+# A selector containing "*" warns about every such key, including one added by a target
+# override.
+trace $CLI bundle plan --select 'jobs.my*job'

@@ -136,15 +136,33 @@ func TestFilterToSelected_AmbiguousAcrossCreateAndDelete(t *testing.T) {
 	assert.ErrorContains(t, err, "use a qualified name to disambiguate")
 }
 
+// A Delete entry is a resource only in the state, so its "*" key neither makes "jobs.*"
+// literal nor refuses the pattern: the pattern selects every job, the delete included.
+func TestFilterToSelected_StarKeyBeingDeletedIsNotLiteral(t *testing.T) {
+	p := deployplan.NewPlanDirect()
+	p.Plan["resources.jobs.*"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	p.Plan["resources.jobs.star"] = &deployplan.PlanEntry{Action: deployplan.Create}
+	p.Plan["resources.pipelines.p"] = &deployplan.PlanEntry{Action: deployplan.Create}
+
+	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.*"}))
+	assert.Contains(t, p.Plan, "resources.jobs.*")
+	assert.Contains(t, p.Plan, "resources.jobs.star")
+	assert.NotContains(t, p.Plan, "resources.pipelines.p")
+	assert.Equal(t, 1, p.NotSelected)
+}
+
 // A resource present in both config and state (any redeploy) appears as a duplicate
 // key; ResolveSelectors collapses it so an unqualified selector is not falsely
 // ambiguous against itself.
 func TestResolveSelectors_DeduplicatesKeys(t *testing.T) {
-	keys := []string{"resources.jobs.foo", "resources.jobs.foo"}
-	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"foo"})
+	keys := []string{"resources.jobs.foo"}
+	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), slices.Values(keys), []string{"foo"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"resources.jobs.foo"}, resolved)
 }
+
+// noState is the stateKeys of ResolveSelectors calls with every resource in the config.
+var noState = slices.Values([]string(nil))
 
 // Internal resource types (internal_immutable_snapshots) are not --select-addressable
 // and must not resolve a selector, make an unqualified name ambiguous, or leak into an
@@ -153,17 +171,17 @@ func TestResolveSelectors_IgnoresInternalTypes(t *testing.T) {
 	keys := []string{"resources.jobs.immutable", "resources.internal_immutable_snapshots.immutable"}
 
 	// Unqualified: resolves to the user resource, not ambiguous.
-	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"immutable"})
+	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{"immutable"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"resources.jobs.immutable"}, resolved)
 
 	// Qualified internal type: not selectable.
-	_, err = deployplan.ResolveSelectors(slices.Values(keys), []string{"internal_immutable_snapshots.immutable"})
+	_, err = deployplan.ResolveSelectors(slices.Values(keys), noState, []string{"internal_immutable_snapshots.immutable"})
 	assert.ErrorContains(t, err, "no such resource")
 
 	// Ambiguity error must not mention the internal type.
 	keys2 := []string{"resources.jobs.immutable", "resources.pipelines.immutable", "resources.internal_immutable_snapshots.immutable"}
-	_, err = deployplan.ResolveSelectors(slices.Values(keys2), []string{"immutable"})
+	_, err = deployplan.ResolveSelectors(slices.Values(keys2), noState, []string{"immutable"})
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "jobs.immutable")
 	assert.NotContains(t, err.Error(), "internal_immutable_snapshots")
@@ -271,19 +289,20 @@ func TestResolveSelectors_Pattern(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.selector, func(t *testing.T) {
-			resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{tt.selector})
+			resolved, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{tt.selector})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, resolved)
 		})
 	}
 }
 
-// Patterns and names mix; selector order is preserved, each pattern's matches sorted.
+// Patterns and names mix; selector order is preserved, each pattern's matches sorted,
+// and a key selected twice is listed once.
 func TestResolveSelectors_PatternMixedWithNames(t *testing.T) {
 	keys := []string{"resources.jobs.b", "resources.jobs.a", "resources.pipelines.p"}
-	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"pipelines.*", "a", "jobs.*"})
+	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{"pipelines.*", "a", "jobs.*"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"resources.pipelines.p", "resources.jobs.a", "resources.jobs.a", "resources.jobs.b"}, resolved)
+	assert.Equal(t, []string{"resources.pipelines.p", "resources.jobs.a", "resources.jobs.b"}, resolved)
 }
 
 // A pattern that matches nothing is an error, whether the type has no resources, is
@@ -295,7 +314,7 @@ func TestResolveSelectors_PatternNoMatch(t *testing.T) {
 		"pipelines.*", "job.*", "internal_immutable_snapshots.*", "internal_*.*", "s*",
 		"jobs.foo.*", "jobs.*.permissions", "*.*.*", "jobs.f*x", "jobs.*o*o*o", "*.bar",
 	} {
-		_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{s})
+		_, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{s})
 		assert.EqualError(t, err, "no resources match "+s)
 	}
 }
@@ -331,7 +350,7 @@ func TestResolveSelectors_ExactMatchWinsOverPattern(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.selector, func(t *testing.T) {
-			resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{tt.selector})
+			resolved, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{tt.selector})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, resolved)
 		})
@@ -341,23 +360,93 @@ func TestResolveSelectors_ExactMatchWinsOverPattern(t *testing.T) {
 // An exact "*" that exists under several types is ambiguous like any other name.
 func TestResolveSelectors_StarKeyAmbiguous(t *testing.T) {
 	keys := []string{"resources.jobs.*", "resources.pipelines.*"}
-	_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"*"})
+	_, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{"*"})
 	assert.EqualError(t, err, "ambiguous resource: * (can resolve to jobs.*, pipelines.*); use a qualified name to disambiguate")
 }
 
-// While any key contains "*", a selector that is not an exact name is refused as a
-// pattern, whether or not it would match the "*" key. Keys left only in state count too.
+// While a key in the config contains "*", a selector that is not an exact name is
+// refused as a pattern, whether or not it would match the "*" key.
 func TestResolveSelectors_PatternRefusedWithStarKey(t *testing.T) {
 	keys := []string{"resources.jobs.foo", "resources.pipelines.p", "resources.pipelines.a*b"}
 	for _, s := range []string{"jobs.*", "*", "f*", "p*.*", "*.p"} {
-		_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{s})
-		assert.EqualError(t, err, "cannot use pattern "+s+`: resource key pipelines.a*b contains "*" in config or deployment state; rename it and deploy without --select to use patterns`)
+		_, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{s})
+		assert.EqualError(t, err, "cannot use pattern "+s+`: resource key pipelines.a*b contains "*"; rename it to use patterns (renaming a resource key recreates the resource)`)
 	}
 
 	// Exact names still work.
-	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"foo", "pipelines.a*b"})
+	resolved, err := deployplan.ResolveSelectors(slices.Values(keys), noState, []string{"foo", "pipelines.a*b"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"resources.jobs.foo", "resources.pipelines.a*b"}, resolved)
+}
+
+// A "*" key only in the state (renamed or removed in the config, not yet deleted)
+// neither refuses patterns nor makes a selector literal: "jobs.*" is a pattern before
+// and after the deploy that deletes it, so rerunning the same command selects the same
+// resources.
+func TestResolveSelectors_StarKeyOnlyInState(t *testing.T) {
+	configKeys := []string{"resources.jobs.foo", "resources.jobs.star"}
+	stateKeys := []string{"resources.jobs.*", "resources.jobs.foo", "resources.jobs.retired"}
+	tests := []struct {
+		selector string
+		want     []string
+	}{
+		{
+			selector: "jobs.*",
+			want: []string{
+				"resources.jobs.*",
+				"resources.jobs.foo",
+				"resources.jobs.retired",
+				"resources.jobs.star",
+			},
+		},
+		{
+			selector: "*",
+			want: []string{
+				"resources.jobs.*",
+				"resources.jobs.foo",
+				"resources.jobs.retired",
+				"resources.jobs.star",
+			},
+		},
+		{
+			selector: "jobs.f*",
+			want:     []string{"resources.jobs.foo"},
+		},
+		// Names without "*" select state-only resources exactly, as before.
+		{
+			selector: "retired",
+			want:     []string{"resources.jobs.retired"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.selector, func(t *testing.T) {
+			resolved, err := deployplan.ResolveSelectors(slices.Values(configKeys), slices.Values(stateKeys), []string{tt.selector})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, resolved)
+		})
+	}
+}
+
+// Accepted residual: a state-only key containing "*" can't be selected alone by its
+// name, since that name is a pattern. "jobs.my*job" also matches jobs.my_big_job, and
+// is refused while a key in the config contains "*". A deploy without --select deletes
+// it.
+func TestResolveSelectors_StarKeyOnlyInStateIsPattern(t *testing.T) {
+	stateKeys := []string{"resources.jobs.my*job"}
+
+	resolved, err := deployplan.ResolveSelectors(slices.Values([]string{"resources.jobs.my_big_job"}), slices.Values(stateKeys), []string{"jobs.my*job"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"resources.jobs.my*job", "resources.jobs.my_big_job"}, resolved)
+
+	_, err = deployplan.ResolveSelectors(slices.Values([]string{"resources.jobs.*"}), slices.Values(stateKeys), []string{"jobs.my*job"})
+	assert.EqualError(t, err, `cannot use pattern jobs.my*job: resource key jobs.* contains "*"; rename it to use patterns (renaming a resource key recreates the resource)`)
+}
+
+// A "*" name that is in the config under one type and only in the state under another
+// is ambiguous, like any other name in both.
+func TestResolveSelectors_StarKeyAmbiguousAcrossConfigAndState(t *testing.T) {
+	_, err := deployplan.ResolveSelectors(slices.Values([]string{"resources.jobs.*"}), slices.Values([]string{"resources.pipelines.*"}), []string{"*"})
+	assert.EqualError(t, err, "ambiguous resource: * (can resolve to jobs.*, pipelines.*); use a qualified name to disambiguate")
 }
 
 // Multiple live dependents of the same deleted resource are all reported in one error.

@@ -216,10 +216,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		validate.ValidateJobRunIdempotencyToken(),
 
 		// Reads (dynamic): resources.*.*
-		// Records resource keys containing "*" in telemetry and, when --select is used,
-		// warns about them, since --select refuses patterns while one exists.
+		// Records resource keys containing "*" in telemetry and, when a --select selector
+		// contains "*", warns about them, since --select refuses patterns while one exists.
 		// Runs after PythonMutator so resources defined in Python are checked too.
-		validate.ReservedResourceKey(),
+		validate.StarResourceKey(),
 
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.

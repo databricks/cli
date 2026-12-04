@@ -9,11 +9,13 @@ trap cleanup EXIT
 trace $CLI bundle validate --strict
 $CLI bundle bitmap bitmap -o text 2> LOG.bitmap | contains.py telemetry.resource_key_has_star > LOG.bitmap.txt
 
-# With --select they warn. A selector that names a resource exactly is not a pattern.
+# A selector without "*" is not affected: no warning.
+trace $CLI bundle plan --select foo,pipelines.etl
+
+# A selector containing "*" warns. One that names a resource exactly is not a pattern.
 trace $CLI bundle plan --select '*'
 trace $CLI bundle plan --select 'jobs.*'
 trace $CLI bundle plan --select 'my*job'
-trace $CLI bundle plan --select foo,pipelines.etl
 
 # Any other selector containing "*" is refused while such keys exist.
 musterr trace $CLI bundle plan --select 'f*'
@@ -24,10 +26,9 @@ trace $CLI bundle deploy
 update_file.py databricks.yml '"*":' 'star:'
 update_file.py databricks.yml '"my*job":' 'my_job:'
 
-# The old keys are now only in the deployment state, which still blocks patterns.
-# ("jobs.*" itself still names the old job keyed "*" exactly.)
-musterr trace $CLI bundle plan --select 'jobs.f*'
+# The old keys are now only in the deployment state. They don't make "*" literal, so
+# "jobs.*" is a pattern: it creates the renamed jobs and deletes the old ones.
+trace $CLI bundle deploy --select 'jobs.*'
 
-# A deploy without --select removes them from the state, and patterns work again.
-trace $CLI bundle deploy
+# Running the same command again selects the same jobs, now all unchanged.
 trace $CLI bundle plan --select 'jobs.*'
