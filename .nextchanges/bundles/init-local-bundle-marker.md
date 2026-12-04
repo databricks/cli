@@ -1,0 +1,1 @@
+* `bundle init` on Databricks Runtime now writes an empty `.databricks/.local_bundle` file next to each `databricks.yml` it creates in the workspace outside a Git folder, so the workspace can tell the bundle from a deployed copy.
