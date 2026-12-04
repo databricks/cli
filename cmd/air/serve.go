@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -336,7 +337,7 @@ func checkVersionReady(ctx context.Context, w *databricks.WorkspaceClient, model
 		return fmt.Errorf("reading version %s of %s: %w", version, model, err)
 	}
 	if info.Status != catalog.ModelVersionInfoStatusReady {
-		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s is %s, not READY, so it can't be served; register one with %s, or leave out model_version to serve the newest READY version", version, model, stripControl(string(info.Status)), registerCommandPath))
+		return withCode(codeInvalidArgs, false, fmt.Errorf("version %s of %s is %s, not READY, so it can't be served; register one with %s, or leave out model_version to serve the newest READY version", version, model, textutil.EscapeControlOneLine(string(info.Status)), registerCommandPath))
 	}
 	return nil
 }
@@ -385,11 +386,11 @@ func waitingNotice(name string, current *servingEndpoint) string {
 // replaces its configuration, and names the environment variables that are removed.
 // Values aren't shown: they can reference secrets.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
-	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
+	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", textutil.EscapeControlOneLine(name), entity.EntityVersion, entity.EntityName)
 	var vars []string
 	for _, served := range currentEntities(current) {
 		for key := range served.EnvironmentVars {
-			vars = append(vars, stripControl(key))
+			vars = append(vars, textutil.EscapeControlOneLine(key))
 		}
 	}
 	if len(vars) == 0 {
