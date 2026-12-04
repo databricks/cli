@@ -141,8 +141,9 @@ func (r *ResourcePostgresProject) waitCreated(ctx context.Context, waiter postgr
 	return makePostgresProjectRemote(result), nil
 }
 
-// IDFromState returns the resource name, which the bundle chooses (ProjectId under its parent) and
-// the API keeps unique. Without a ProjectId the state does not name the resource, so recovery cannot look it up.
+// IDFromState returns the resource name, which the bundle chooses (projects/ and the ProjectId) and
+// the API keeps unique. Without a ProjectId there is no name to look up; the API rejects such a
+// request with 400 anyway.
 func (*ResourcePostgresProject) IDFromState(config *PostgresProjectState) string {
 	if config.ProjectId == "" {
 		return ""
