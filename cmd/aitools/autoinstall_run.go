@@ -37,15 +37,14 @@ import (
 )
 
 // installTimeout bounds the install or update that follows a command the user
-// ran for something else. It only downloads skill files and runs no agent CLI
-// (see planTools). One that runs out of time counts as a failed attempt and is
+// ran for something else, which runs no agent CLI (see
+// updateFlags.keepModified). One that runs out of time counts as a failed attempt and is
 // retried on a later run, which skips the skills this one recorded. It is the
 // same for every caller (a terminal, a script, a coding agent's tool call), so
 // that a slow link gets the tools where nobody watches, and it bounds how long
 // a stalled source holds a finished command open. The install after a yes at
 // login has no such bound: the user asked for it and watches it. A later run
-// that finishes that install, when it did not finish, has the bound: it runs
-// no agent CLI either. Tests shorten it.
+// that finishes that install has the bound. Tests shorten it.
 var installTimeout = 60 * time.Second
 
 // installNoticeDelay is how long the install or update after a command runs
@@ -684,10 +683,9 @@ func (t toolsPlan) fresh() bool {
 // is what `databricks aitools install --scope=global --skills-only` runs,
 // except that it does not record the choice of skill files over the plugin:
 // an agent that has the plugin keeps it and gets no skill files next to it,
-// and every other agent gets skill files. No agent CLI runs, so no plugin
-// install uses up installTimeout, and a later `databricks aitools install` or
-// `databricks aitools update` still moves the agent to the plugin and removes
-// the skill files.
+// and every other agent gets skill files. A later `databricks aitools
+// install` or `databricks aitools update` still moves the agent to the plugin
+// and removes the skill files.
 //
 // An existing global installation is updated as `databricks aitools update
 // --scope=global` does instead, which keeps its downgrade guard, also keeps an
@@ -699,8 +697,7 @@ func (t toolsPlan) fresh() bool {
 // rewrote that state since (see autoinstall.State.InstallStateDigest): update
 // reinstalls only the skills whose version changed, so it would never give the
 // skills to an agent that did not get them. A later run finishes it without
-// plugins, as every run but the one after a yes does, so it runs no agent CLI
-// and stays within installTimeout. When it was the install after a yes, the
+// plugins, as every run but the one after a yes does. When it was the install after a yes, the
 // agents that install planned to give their plugin are left out (see
 // autoinstall.State.PluginAgents): they keep that choice, and get no skill
 // files in place of the plugin. Planning reads only local state; prior is the
@@ -903,9 +900,8 @@ func updateTools(ctx context.Context, globalDir string, before *installer.Instal
 }
 
 // changedAgents names the agents an update changed: those with skills when a
-// skill version changed. The update of auto-install updates no plugin (see
-// updateFlags.keepModified), so an agent with a plugin is not named. The
-// release is not compared: it advances even when every outdated skill was
+// skill version changed. An agent with a plugin is not named: auto-install
+// updates no plugin (see updateFlags.keepModified). The release is not compared: it advances even when every outdated skill was
 // kept.
 func changedAgents(ctx context.Context, before, after *installer.InstallState) []string {
 	if maps.Equal(before.Skills, after.Skills) {
