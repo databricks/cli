@@ -48,7 +48,8 @@ wait_for_sync() {
         fi
         sleep 0.5
     done
-    echo "iteration $1 did not complete after $RETRY_MAX_ATTEMPTS attempts" >&2
+    echo "iteration $1 did not complete after $RETRY_MAX_ATTEMPTS attempts; LOG.watch.stderr:" >&2
+    cat LOG.watch.stderr >&2
     return 1
 }
 

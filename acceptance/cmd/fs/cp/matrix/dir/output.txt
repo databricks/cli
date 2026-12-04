@@ -14,6 +14,7 @@ Error: source path [SRC]/empty is a directory. Please specify the --recursive fl
 >>> [CLI] fs cat [DST]/copy/pyNb.py
 # Databricks notebook source
 print(123)
+
 >>> [CLI] fs cat [DST]/copy/query.sql
 SELECT 1
 >>> [CLI] fs cat [DST]/copy/a/b/c/hello.txt
@@ -28,6 +29,7 @@ hello, world
 >>> [CLI] fs cat [DST]/skip/pyNb.py
 # Databricks notebook source
 print(123)
+
 >>> [CLI] fs cat [DST]/skip/query.sql
 SELECT 1
 >>> [CLI] fs cat [DST]/skip/a/b/c/hello.txt
@@ -43,6 +45,7 @@ existing content
 >>> [CLI] fs cat [DST]/overwrite/pyNb.py
 # Databricks notebook source
 print(123)
+
 >>> [CLI] fs cat [DST]/overwrite/query.sql
 SELECT 1
 >>> [CLI] fs cat [DST]/overwrite/a/b/c/hello.txt

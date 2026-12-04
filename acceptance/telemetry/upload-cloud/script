@@ -10,7 +10,7 @@ unset DATABRICKS_CLI_DISABLE_TELEMETRY
 # version depends on whether a recording proxy sits in between.
 skip_if_throttled() {
     local status
-    status=$(awk '/Debug: POST \/telemetry-ext/ { req = 1; status = ""; next } req && /^< HTTP\/[0-9.]+ / { status = $3; req = 0 } END { print status }' "$1")
+    status=$(awk '/Debug: [A-Z]+ \// { req = /Debug: POST \/telemetry-ext/; if (req) status = ""; next } req && /^< HTTP\/[0-9.]+ / { status = $3; req = 0 } END { print status }' "$1")
     if [ "$status" = 429 ]; then
         echo "SKIP_TEST: /telemetry-ext is rate limited on this workspace"
         exit 0
