@@ -319,9 +319,10 @@ func newCpCommand(filerForPath PathResolver) *cobra.Command {
 			return c.cpDirToDir(ctx, sourcePath, targetPath)
 		}
 
-		// A single large file copied to a Volume goes through the multipart engine,
-		// which reports progress; render an upload bar for it.
-		c.showProgress = filer.MultipartUploadEnabled(ctx) && strings.HasPrefix(targetPath, "/Volumes/")
+		// A single local file copied to a Volume goes through the multipart engine,
+		// which reports progress; render an upload bar for it. A remote source is
+		// streamed in a single-shot PUT, which reports none.
+		c.showProgress = filer.MultipartUploadEnabled(ctx) && c.sourceScheme == "" && strings.HasPrefix(targetPath, "/Volumes/")
 
 		// If target path has a trailing separator, trim it and let case 2 handle it
 		if hasTrailingDirSeparator(fullTargetPath) {
