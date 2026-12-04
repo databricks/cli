@@ -74,3 +74,39 @@ func TestRenderPoolsEscapeControlCharacters(t *testing.T) {
 	renderPoolDetail(&detail, poolDetailData{ID: controlPayload, AcceleratorType: controlPayload})
 	assertControlEscaped(t, detail.String())
 }
+
+func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {
+	cfg := &registerConfig{UCModel: "main.models.qwen"}
+	registering := &registerModelPackageResponse{ModelVersion: controlPayload}
+	copying := &registerModelPackageResponse{
+		ModelVersion:  "3",
+		StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: controlPayload}},
+	}
+	finalizing := &registerModelPackageResponse{
+		ModelVersion:  controlPayload,
+		StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: stagingStateSucceeded}},
+	}
+	copyingVersion := &registerModelPackageResponse{
+		ModelVersion:  controlPayload,
+		StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: stagingStateInProgress}},
+	}
+
+	served := []observedEntity{{EntityName: "main.models.other", EntityVersion: controlPayload}, {EntityName: controlPayload}}
+	endpoint := &servingEndpoint{Name: controlPayload, Config: &endpointConfig{ServedEntities: served}}
+	dedicated := &servingEndpoint{Name: controlPayload, Config: &endpointConfig{ServedEntities: []observedEntity{{EntityName: "main.models.qwen", ComputeProfile: "p"}}}}
+	_, servesErr := checkServes(endpoint, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"})
+
+	for name, out := range map[string]string{
+		"registering":                    registrationProgress(cfg, registering),
+		"copying, state":                 registrationProgress(cfg, copying),
+		"copying, version":               registrationProgress(cfg, copyingVersion),
+		"finalizing":                     registrationProgress(cfg, finalizing),
+		"served entity name":             describeEntities(served[1:]),
+		"served entity version":          describeEntities(served[:1]),
+		"endpoint changed while waiting": servesErr.Error(),
+		"endpoint of the other kind":     checkKind(dedicated, false).Error(),
+		"endpoint serving another model": checkReplaceable(endpoint, "main.models.qwen").Error(),
+	} {
+		t.Run(name, func(t *testing.T) { assertControlEscaped(t, out) })
+	}
+}

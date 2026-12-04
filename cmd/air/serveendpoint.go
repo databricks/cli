@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -308,7 +309,7 @@ func checkKind(endpoint *servingEndpoint, dedicated bool) error {
 	if isDedicated {
 		kind, want = want, kind
 	}
-	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves on %s, and this version is served on %s; an endpoint can't change between the two, so set endpoint_name to another name", stripControl(endpoint.Name), kind, want))
+	return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves on %s, and this version is served on %s; an endpoint can't change between the two, so set endpoint_name to another name", textutil.EscapeControlOneLine(endpoint.Name), kind, want))
 }
 
 // checkReplaceable fails unless the endpoint serves at most one entity, a version
@@ -319,7 +320,7 @@ func checkKind(endpoint *servingEndpoint, dedicated bool) error {
 func checkReplaceable(endpoint *servingEndpoint, model string) error {
 	for _, served := range [][]observedEntity{currentEntities(endpoint), pendingEntities(endpoint)} {
 		if len(served) > 1 || (len(served) == 1 && !strings.EqualFold(served[0].EntityName, model)) {
-			return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves %s, and air serve replaces only a single version of %s; set endpoint_name to another name, or change this endpoint with databricks serving-endpoints update-config", stripControl(endpoint.Name), describeEntities(served), model))
+			return withCode(codeInvalidArgs, false, fmt.Errorf("endpoint %s serves %s, and air serve replaces only a single version of %s; set endpoint_name to another name, or change this endpoint with databricks serving-endpoints update-config", textutil.EscapeControlOneLine(endpoint.Name), describeEntities(served), model))
 		}
 	}
 	return nil
@@ -837,7 +838,7 @@ var errEndpointNotReady = errors.New("endpoint isn't ready")
 // checkServes reports whether endpoint serves only entity and is ready to serve,
 // failing when it doesn't.
 func checkServes(endpoint *servingEndpoint, entity servedEntity) (bool, error) {
-	name := stripControl(endpoint.Name)
+	name := textutil.EscapeControlOneLine(endpoint.Name)
 	if !servesOnly(currentEntities(endpoint), entity) {
 		// checkTookCommand reports this first, unless the endpoint didn't show what
 		// it took when that read it.
@@ -882,12 +883,12 @@ func describeEntities(served []observedEntity) string {
 	}
 	names := make([]string, 0, len(served))
 	for _, s := range served {
-		name := stripControl(s.EntityName)
+		name := textutil.EscapeControlOneLine(s.EntityName)
 		if s.EntityVersion == "" {
 			names = append(names, name)
 			continue
 		}
-		names = append(names, fmt.Sprintf("version %s of %s", stripControl(s.EntityVersion), name))
+		names = append(names, fmt.Sprintf("version %s of %s", textutil.EscapeControlOneLine(s.EntityVersion), name))
 	}
 	return strings.Join(names, " and ")
 }
