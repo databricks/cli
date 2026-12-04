@@ -1,0 +1,313 @@
+
+=== The current branch, as the caller
+
+>>> [CLI] bundle deployment auto-deploy create
+Pushes to branch main now deploy target dev as you.
+Trigger ID: [UUID][0]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "dev"
+      }
+    }
+  }
+}
+
+=== Updating the trigger keeps its ID
+
+>>> [CLI] bundle deployment auto-deploy create --branch release --deploy-as [UUID][1]
+Pushes to branch release now deploy target dev as [UUID][1].
+Trigger ID: [UUID][0]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "release"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "dev",
+        "deploy_as": {
+          "service_principal_client_id": "[UUID][1]"
+        }
+      }
+    }
+  }
+}
+
+=== As yourself, in JSON
+
+>>> [CLI] bundle deployment auto-deploy create -t prod --deploy-as [USERNAME] -o json
+{
+  "webhook_id": "[UUID][2]",
+  "trigger_id": "[UUID][3]"
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "prod",
+        "deploy_as": {
+          "user_email": "[USERNAME]"
+        }
+      }
+    }
+  }
+}
+
+=== As a service principal, on a production target that a user could not deploy
+
+>>> [CLI] bundle deployment auto-deploy create -t prod --deploy-as [UUID][1]
+Pushes to branch main now deploy target prod as [UUID][1].
+Trigger ID: [UUID][3]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "prod",
+        "deploy_as": {
+          "service_principal_client_id": "[UUID][1]"
+        }
+      }
+    }
+  }
+}
+
+=== An empty --deploy-as or --branch
+
+>>> musterr [CLI] bundle deployment auto-deploy create --deploy-as 
+Error: --deploy-as is empty. Pass a service principal application ID or your own email, or omit the flag to deploy as you
+
+>>> musterr [CLI] bundle deployment auto-deploy create -t unpinned --branch 
+Error: --branch is empty. Pass a branch name, or omit the flag to use git.branch or the current branch
+
+=== As another user
+
+>>> musterr [CLI] bundle deployment auto-deploy create -t prod --deploy-as someone@example.com
+Error: deploy_as.user_email must be your own email. To deploy as another identity, use a service principal you have the Service Principal User role on.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "prod",
+        "deploy_as": {
+          "user_email": "someone@example.com"
+        }
+      }
+    }
+  }
+}
+
+=== A branch other than the target's git.branch
+
+>>> musterr [CLI] bundle deployment auto-deploy create -t prod --branch release
+Error: git.branch is main for target prod, so a deploy from release would fail. Omit --branch, or change git.branch
+
+=== A git.branch from a variable
+
+>>> [CLI] bundle deployment auto-deploy create -t staging
+Pushes to branch release now deploy target staging as you.
+Trigger ID: [UUID][4]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "release"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "staging"
+      }
+    }
+  }
+}
+
+=== A git.branch that only the deploy can resolve
+
+>>> musterr [CLI] bundle deployment auto-deploy create -t per_user
+Error: bundle.git.branch has a reference that auto-deploy cannot resolve. It resolves only ${bundle.*} and ${var.*} references in bundle.git
+
+=== A git.branch that resolves to empty leaves the current branch
+
+>>> [CLI] bundle deployment auto-deploy create -t unpinned
+Pushes to branch main now deploy target unpinned as you.
+Trigger ID: [UUID][5]
+
+>>> [CLI] bundle deployment auto-deploy create -t unpinned --branch release
+Pushes to branch release now deploy target unpinned as you.
+Trigger ID: [UUID][5]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "unpinned"
+      }
+    }
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "release"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "unpinned"
+      }
+    }
+  }
+}
+
+=== A bundle in a subdirectory of the repository
+
+>>> withdir sub [CLI] bundle deployment auto-deploy create
+Pushes to branch main now deploy target default as you.
+Trigger ID: [UUID][6]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "sub/databricks.yml",
+        "deployment_mode": "default"
+      }
+    }
+  }
+}
+
+=== A detached HEAD without --branch
+
+>>> musterr [CLI] bundle deployment auto-deploy create
+Error: cannot determine the branch to deploy from. Pass it with --branch
+
+=== A host whose provider is not inferred
+
+>>> musterr [CLI] bundle deployment auto-deploy create
+Error: cannot infer the Git provider of https://git.example.test/acme/repo. Pass it with --git-provider
+
+>>> musterr [CLI] bundle deployment auto-deploy create --git-provider gitea
+Error: --git-provider gitea is not supported. Supported values: gitHub, gitHubEnterprise, bitbucketCloud, bitbucketServer, azureDevOpsServices, gitLab, gitLabEnterpriseEdition, awsCodeCommit
+
+>>> [CLI] bundle deployment auto-deploy create --git-provider gitlabenterpriseedition
+Pushes to branch main now deploy target dev as you.
+Trigger ID: [UUID][7]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://git.example.test/acme/repo",
+    "git_provider": "GITLAB_ENTERPRISE_EDITION",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "dev"
+      }
+    }
+  }
+}
+
+=== An SSH origin
+
+>>> musterr [CLI] bundle deployment auto-deploy create
+Error: auto-deploy needs the HTTPS URL of the repository, but the origin URL is not one. Set bundle.git.origin_url to the HTTPS URL
+
+=== Local variable values do not reach the deploys
+
+>>> musterr [CLI] bundle deployment auto-deploy create --var release_branch=hotfix
+Error: auto-deploy deploys with the variable values in the configuration only, but --var overrides them here. Set the values as variable defaults or target overrides instead
+
+>>> BUNDLE_VAR_release_branch=hotfix [CLI] bundle deployment auto-deploy create -t staging
+Error: auto-deploy deploys with the variable values in the configuration only, but BUNDLE_VAR_release_branch overrides them here. Set the values as variable defaults or target overrides instead
+
+>>> [CLI] bundle deployment auto-deploy create -t staging
+Pushes to branch release now deploy target staging as you.
+Trigger ID: [UUID][4]
+
+>>> musterr [CLI] bundle deployment auto-deploy create -t staging
+Error: auto-deploy deploys with the variable values in the configuration only, but .databricks/bundle/staging/variable-overrides.json overrides them here. Set the values as variable defaults or target overrides instead
+
+=== No origin remote
+
+>>> musterr [CLI] bundle deployment auto-deploy create
+Error: auto-deploy needs the bundle's Git repository to have an origin remote. To add one, run: git remote add origin <url>
+
+=== Credentials in the configured origin URL
+
+>>> musterr [CLI] bundle deployment auto-deploy create -t credentials
+Error: bundle.git.origin_url contains credentials. Remove the user name and password from it
+
+=== Outside a Git repository
+
+>>> musterr [CLI] bundle deployment auto-deploy create
+Error: auto-deploy needs the bundle in a clone of its Git repository, and this directory is not in one
