@@ -1,4 +1,5 @@
-# The testserver doesn't model PATCH on an object's permissions.
+# The testserver doesn't model PATCH on an object's permissions. The script sends the
+# PATCH for a-policy, the object the stub's response names.
 [[Server]]
 Pattern = "PATCH /api/2.0/permissions/cluster-policies/{cluster_policy_id}"
 Response.Body = '''

@@ -1,7 +1,7 @@
 
 === update-permissions
 
->>> [CLI] cluster-policies update-permissions [UUID] --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+>>> [CLI] cluster-policies update-permissions a-policy --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
 {
   "access_control_list": [
     {
@@ -23,7 +23,7 @@
 >>> print_requests.py //permissions/cluster-policies
 {
   "method": "PATCH",
-  "path": "/api/2.0/permissions/cluster-policies/[UUID]",
+  "path": "/api/2.0/permissions/cluster-policies/a-policy",
   "body": {
     "access_control_list": [
       {
