@@ -1,0 +1,38 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+title "A target without a trigger"
+trace musterr $CLI bundle deployment auto-deploy attempts
+
+$CLI bundle deployment auto-deploy create >> LOG.setup 2>&1
+attempt_id=$($CLI bundle deployment auto-deploy attempts -o json | jq -r '.[0].attempt_id')
+rm "$OUT_REQUESTS"
+
+title "Creating the trigger queues its first attempt"
+trace $CLI bundle deployment auto-deploy attempts
+trace $CLI bundle deployment auto-deploy attempts $attempt_id
+print_requests.py --get //attempts
+
+# The fake has no runner, so its attempts stay queued. This test-only endpoint adds a finished
+# attempt, as a push would, and supersedes the queued one.
+trigger_id=$($CLI bundle deployment auto-deploy attempts -o json | jq -r '.[0].trigger_id')
+push() {
+    MSYS_NO_PATHCONV=1 $CLI api post "/__testserver/git-webhooks/webhook-triggers/$trigger_id/attempts" --json "$1" | jq -r .attempt_id
+}
+failed_id=$(push '{"attempt_status": "ATTEMPT_STATUS_FAILED", "error_message": "cannot create job: invalid cluster spec", "resolved_commit_sha": "0123456789abcdef0123456789abcdef01234567", "dabs_result": {"stage": "STAGE_RUN_BUNDLE_DEPLOY", "run_id": 7012345678901234, "job_id": 7012345678900000}}')
+succeeded_id=$(push '{"attempt_status": "ATTEMPT_STATUS_SUCCEEDED", "resolved_commit_sha": "89abcdef0123456789abcdef0123456789abcdef", "dabs_result": {"stage": "STAGE_RUN_BUNDLE_DEPLOY", "deployment_version": "deployments/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/versions/2", "run_id": 7012345678905678, "job_id": 7012345678900000}}')
+
+title "Later pushes supersede the queued attempt"
+trace $CLI bundle deployment auto-deploy attempts
+
+title "A failed attempt"
+trace $CLI bundle deployment auto-deploy attempts $failed_id
+trace $CLI bundle deployment auto-deploy attempts $failed_id -o json
+
+title "A succeeded attempt"
+trace $CLI bundle deployment auto-deploy attempts $succeeded_id
+
+title "An attempt that does not exist"
+trace musterr $CLI bundle deployment auto-deploy attempts 22222222-2222-4222-8222-222222222222
+trace musterr $CLI bundle deployment auto-deploy attempts webhook-triggers/x/attempts/y
+trace musterr $CLI bundle deployment auto-deploy attempts ..
