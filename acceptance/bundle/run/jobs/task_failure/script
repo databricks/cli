@@ -1,0 +1,5 @@
+trace $CLI bundle deploy
+replace_ids.py
+
+# The task raises: the run fails and bundle run prints the task's error and trace.
+trace musterr $CLI bundle run my_job

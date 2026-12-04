@@ -1,0 +1,11 @@
+bundle:
+  name: task_failure
+
+resources:
+  jobs:
+    my_job:
+      name: my_job
+      tasks:
+        - task_key: failing_task
+          notebook_task:
+            notebook_path: "./notebook.py"

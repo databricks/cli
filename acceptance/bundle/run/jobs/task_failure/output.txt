@@ -1,0 +1,30 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/task_failure/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> musterr [CLI] bundle run my_job
+Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "my_job" RUNNING
+[TIMESTAMP] "my_job" INTERNAL_ERROR FAILED Task failing_task failed with message: Workload failed, see run output for details.
+Task failing_task FAILED:
+ValueError: boom
+before the error
+Traceback (most recent call last):
+  File "[NOTEBOOK_PATH]", line 7, in <module>
+    raise ValueError("boom")
+ValueError: boom
+
+Error: Task failing_task failed!
+Error:
+ValueError: boom
+Trace:
+before the error
+Traceback (most recent call last):
+  File "[NOTEBOOK_PATH]", line 7, in <module>
+    raise ValueError("boom")
+ValueError: boom
+Error: failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR: Task failing_task failed with message: Workload failed, see run output for details.
