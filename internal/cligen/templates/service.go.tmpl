@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"strings"
 	"time"
 
@@ -14,11 +15,15 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/{{.Package.Name}}"
+	{{- range .ModularImports}}
+	{{.Alias}} "{{.Path}}"
+	{{- end}}
 	"github.com/spf13/cobra"
 
 	{{range .Subservices -}}
@@ -107,7 +112,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 		{{- if in $excludeMethods .KebabName }}
 			{{- continue}}
 		{{- end}}
-		cmd.AddCommand(new{{.PascalName}}())
+		cmd.AddCommand(new{{.PascalName}}({{if .Modular}}ctx{{end}}))
 	{{- end}}
 	{{- end}}
 
@@ -140,10 +145,26 @@ var {{.CamelName}}Overrides []func(
 	*{{$.Package.Name}}.{{.Request.PascalName}},
 	{{- end }}
 )
+{{- if .ModularRequest }}
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var {{.CamelName}}ModularOverrides []func(
+	*cobra.Command,
+	*{{.ModularRequest}},
+)
+{{- end }}
 
 {{- $excludeFromJson := list "http-request"}}
+{{- if .Modular }}
 
-func new{{.PascalName}}() *cobra.Command {
+func new{{.PascalName}}(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "{{.Modular.Group}}", new{{.PascalName}}Legacy, new{{.PascalName}}Modular)
+}
+{{- end }}
+
+func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	{{- $canUseJson := and .CanUseJson (not (in $excludeFromJson .KebabName )) -}}
@@ -303,63 +324,16 @@ func new{{.PascalName}}() *cobra.Command {
 		{{- end -}}
 	{{- end }}
 
-	cmd.Use = "{{.KebabName}}{{if $hasPosArgs}}{{range .RequiredPositionalArguments}} {{.ConstantName}}{{end}}{{end}}"
-	{{- if .CliComment  "  " 80 }}
-	cmd.Short = `{{with .CLILaunchStageLabel}}{{.}} {{end}}{{.Summary | without "`"}}`
-	cmd.Long = `{{with .CLILaunchStageBanner}}{{.}}
-
-{{end}}{{.CliComment  "  " 80 | without "`"}}
-	{{- if .LongRunningOperation }}
-
-  This is a long-running operation. By default, the command waits for the
-  operation to complete. Use --no-wait to return immediately with the raw
-  operation details. The operation's 'name' field can then be used to poll for
-  completion using the {{.LongRunningOperation.GetOperation.KebabName}} command.
-	{{- end }}
-	{{- if $atleastOneArgumentWithDescription }}
-
-  Arguments:
-    {{- range .RequiredPositionalArguments }}
-    {{ .ConstantName }}: {{.Comment "      " 80 | without "`"}}{{- if .Entity.Enum }} {{template "supportedValuesForPositionalArg" .Entity.Enum}} {{- end -}}
-    {{- end -}}
-    {{- end -}}
-	`
-	{{- end }}
-	{{/* Don't hide commands if the service itself is already hidden. */}}
-	{{- if and (not $hideService) .IsHiddenCLI }}
-
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-	{{- end }}
-
-	cmd.Annotations = make(map[string]string)
-	{{- if .LaunchStage }}
-	cmd.Annotations["launch_stage"] = "{{.LaunchStage}}"
-	cmd.Annotations["launch_stage_display"] = "{{.CLILaunchStageDisplay}}"
-	{{- end }}
-	{{ if $hasCustomArgHandler }}
-	cmd.Args = func(cmd *cobra.Command, args []string) error {
-		{{- if $hasDifferentArgsWithJsonFlag }}
-		if cmd.Flags().Changed("json") {
-			err := root.ExactArgs({{len .Request.RequiredInUrlFields}})(cmd, args)
-			if err != nil {
-			{{- if eq 0 (len .Request.RequiredInUrlFields) }}
-				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide{{- range $index, $field := $request.RequiredFields}}{{if $index}},{{end}} '{{$field.Name}}'{{end}} in your JSON input")
-			{{- else }}
-				return errors.New("when --json flag is specified, provide only{{- range $index, $field := .Request.RequiredInUrlFields}}{{if $index}},{{end}} {{$field.ConstantName}}{{end}} as positional arguments. Provide{{- range $index, $field := $request.RequiredRequestBodyFields}}{{if $index}},{{end}} '{{$field.Name}}'{{end}} in your JSON input")
-			{{- end }}
-			}
-			return nil
-		}
-		{{- end }}
-		{{- if $hasRequiredArgs }}
-		check := root.ExactArgs({{len .RequiredPositionalArguments}})
-		return check(cmd, args)
-		{{- else}}
-		return nil
-		{{- end }}
-	}
-	{{ end }}
+	{{ $surface := dict
+		"Method" .
+		"HideService" $hideService
+		"HasPosArgs" $hasPosArgs
+		"AtLeastOneArgumentWithDescription" $atleastOneArgumentWithDescription
+		"HasCustomArgHandler" $hasCustomArgHandler
+		"HasDifferentArgsWithJsonFlag" $hasDifferentArgsWithJsonFlag
+		"HasRequiredArgs" $hasRequiredArgs
+		"Request" $request -}}
+	{{template "command-surface" $surface}}
 	cmd.PreRunE = root.Must{{if $.IsAccounts}}Account{{else}}Workspace{{end}}Client
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
@@ -521,9 +495,308 @@ func new{{.PascalName}}() *cobra.Command {
 
 	return cmd
 }
+{{- if .Modular }}
+{{template "modular-command" (dict
+	"Method" .
+	"Service" $
+	"Surface" $surface
+	"Request" $request
+	"HasPosArgs" $hasPosArgs
+	"HasIdPrompt" $hasIdPrompt
+	"HasSingleRequiredRequestBodyFieldWithPrompt" $hasSingleRequiredRequestBodyFieldWithPrompt)}}
+{{- end }}
 
 {{end}}
 // end service {{.Name}}{{end}}
+
+{{- /* command-surface renders what the help of a method's command shows, its arguments
+       check and its annotations. The legacy and the modular constructors share it, so
+       that both show the same help. */ -}}
+{{- define "command-surface" -}}
+	{{- $hideService := .HideService -}}
+	{{- $hasPosArgs := .HasPosArgs -}}
+	{{- $atleastOneArgumentWithDescription := .AtLeastOneArgumentWithDescription -}}
+	{{- $hasCustomArgHandler := .HasCustomArgHandler -}}
+	{{- $hasDifferentArgsWithJsonFlag := .HasDifferentArgsWithJsonFlag -}}
+	{{- $hasRequiredArgs := .HasRequiredArgs -}}
+	{{- $request := .Request -}}
+	{{- with .Method -}}
+	cmd.Use = "{{.KebabName}}{{if $hasPosArgs}}{{range .RequiredPositionalArguments}} {{.ConstantName}}{{end}}{{end}}"
+	{{- if .CliComment  "  " 80 }}
+	cmd.Short = `{{with .CLILaunchStageLabel}}{{.}} {{end}}{{.Summary | without "`"}}`
+	cmd.Long = `{{with .CLILaunchStageBanner}}{{.}}
+
+{{end}}{{.CliComment  "  " 80 | without "`"}}
+	{{- if .LongRunningOperation }}
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the {{.LongRunningOperation.GetOperation.KebabName}} command.
+	{{- end }}
+	{{- if $atleastOneArgumentWithDescription }}
+
+  Arguments:
+    {{- range .RequiredPositionalArguments }}
+    {{ .ConstantName }}: {{.Comment "      " 80 | without "`"}}{{- if .Entity.Enum }} {{template "supportedValuesForPositionalArg" .Entity.Enum}} {{- end -}}
+    {{- end -}}
+    {{- end -}}
+	`
+	{{- end }}
+	{{/* Don't hide commands if the service itself is already hidden. */}}
+	{{- if and (not $hideService) .IsHiddenCLI }}
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+	{{- end }}
+
+	cmd.Annotations = make(map[string]string)
+	{{- if .LaunchStage }}
+	cmd.Annotations["launch_stage"] = "{{.LaunchStage}}"
+	cmd.Annotations["launch_stage_display"] = "{{.CLILaunchStageDisplay}}"
+	{{- end }}
+	{{ if $hasCustomArgHandler }}
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		{{- if $hasDifferentArgsWithJsonFlag }}
+		if cmd.Flags().Changed("json") {
+			err := root.ExactArgs({{len .Request.RequiredInUrlFields}})(cmd, args)
+			if err != nil {
+			{{- if eq 0 (len .Request.RequiredInUrlFields) }}
+				return errors.New("when --json flag is specified, no positional arguments are allowed. Provide{{- range $index, $field := $request.RequiredFields}}{{if $index}},{{end}} '{{$field.Name}}'{{end}} in your JSON input")
+			{{- else }}
+				return errors.New("when --json flag is specified, provide only{{- range $index, $field := .Request.RequiredInUrlFields}}{{if $index}},{{end}} {{$field.ConstantName}}{{end}} as positional arguments. Provide{{- range $index, $field := $request.RequiredRequestBodyFields}}{{if $index}},{{end}} '{{$field.Name}}'{{end}} in your JSON input")
+			{{- end }}
+			}
+			return nil
+		}
+		{{- end }}
+		{{- if $hasRequiredArgs }}
+		check := root.ExactArgs({{len .RequiredPositionalArguments}})
+		return check(cmd, args)
+		{{- else}}
+		return nil
+		{{- end }}
+	}
+	{{ end }}
+	{{- end -}}
+{{- end -}}
+
+{{- /* modular-command renders a method's constructor on the modular Go SDK
+       (github.com/databricks/sdk-go) from the method's Modular plan. It has the legacy
+       constructor's flags, help, prompt and output, and uses no classic SDK package. */ -}}
+{{- define "modular-command" -}}
+	{{- $service := .Service -}}
+	{{- $mod := .Method.Modular -}}
+	{{- $request := .Request -}}
+	{{- $hasPosArgs := .HasPosArgs -}}
+	{{- $hasIdPrompt := .HasIdPrompt -}}
+	{{- $withPrompt := .HasSingleRequiredRequestBodyFieldWithPrompt -}}
+	{{- $hasFieldMask := and $request $request.HasFieldMask -}}
+	{{- with .Method }}
+
+func new{{.PascalName}}Modular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var {{$mod.Req}} {{$mod.Request}}
+	{{- with $mod.BodySetup }}
+	{{.}}
+	{{- end }}
+	{{- if $mod.JSONSchema }}
+	var {{.CamelName}}Json flags.JsonFlag
+	{{- end }}
+	{{- if .Pagination }}
+	var {{.CamelName}}Limit int
+	{{- end }}
+	{{- if $mod.JSONSchema }}
+
+	cmd.Flags().Var(&{{.CamelName}}Json, "json", `either inline JSON string or @path/to/file.json with request body`)
+	{{- end }}
+	{{- range $mod.Flags }}
+	{{- if not .Hidden }}
+	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask)}}
+	{{- end }}
+	{{- end }}
+	{{- if .Pagination }}
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
+	{{- end }}
+	{{- range $mod.Flags }}
+	{{- if .Hidden }}
+	{{template "modular-flag" (dict "Flag" . "HasFieldMask" $hasFieldMask)}}
+	cmd.Flags().Lookup("{{.Name}}").Hidden = true
+	{{- end }}
+	{{- end }}
+
+	{{template "command-surface" $.Surface}}
+	cmd.PreRunE = root.Must{{if $service.IsAccounts}}Account{{else}}Workspace{{end}}Client
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		{{$mod.Client}} := cmdctx.{{if $service.IsAccounts}}Account{{else}}Workspace{{end}}Client(ctx)
+		c, err := sdkgo.NewClient(ctx, {{$mod.Client}}.Config, {{$mod.New}})
+		if err != nil {
+			return err
+		}
+		{{- if $mod.JSONSchema }}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&{{.CamelName}}Json, {{$mod.JSONTarget}}, &climodMapping, "{{$mod.JSONSchema}}")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		{{- if .MustUseJson }} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+		{{- end }}
+		{{- end }}
+		{{- if $hasPosArgs }}
+		{{- if and $mod.JSONSchema $withPrompt }} else {
+		{{- end }}
+		{{- if $hasIdPrompt }}
+		{{- $p := $mod.Prompt }}
+			if len(args) == 0 {
+				sp := cmdio.NewSpinner(ctx)
+				sp.Update("No{{range $request.RequiredFields}} {{.ConstantName}}{{end}} argument specified. Loading names for {{$service.TitleName}} drop-down.")
+				list := func(ctx context.Context) iter.Seq2[*{{$p.Item}}, error] {
+					ctx = sdkgo.WithPaginationUserAgent(ctx)
+					{{- if $p.Iterator }}
+					return c.{{$p.Iterator}}(ctx, {{$p.Request}}{})
+					{{- else }}
+					response, err := c.{{$p.Method}}(ctx, {{$p.Request}}{})
+					return sdkgo.Page(response, err, func(r *{{$p.Response}}) []{{$p.Item}} { return r.{{$p.Items}} })
+					{{- end }}
+				}
+				name := func(item *{{$p.Item}}) *string { return {{$p.NameValue}} }
+				id := func(item *{{$p.Item}}) *string { return {{$p.IDValue}} }
+				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "{{$p.Name}}")
+				sp.Close()
+				if err != nil {
+					return fmt.Errorf("failed to load names for {{$service.TitleName}} drop-down. Please manually specify required arguments. Original error: %w", err)
+				}
+				selected, err := cmdio.Select(ctx, names, "{{range $request.RequiredFields}}{{.Summary | trimSuffix "."}}{{end}}")
+				if err != nil {
+					return err
+				}
+				args = append(args, selected)
+			}
+			if len(args) != 1 {
+				return errors.New("expected to have {{range $request.RequiredFields}}{{.Summary | trimSuffix "." | lower}}{{end}}")
+			}
+		{{- end }}
+		{{- range $i, $a := $mod.Args }}
+		{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) $a.Field.IsRequestBodyField $mod.JSONSchema }}
+		{{- if $optionalIfJsonIsUsed }}
+			if !cmd.Flags().Changed("json") {
+		{{- end }}
+		{{- if eq $a.GoType "string" }}
+			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
+		{{- else if $a.Pointer }}
+			var {{$a.Field.CamelName}}Arg {{$a.GoType}}
+			_, err = fmt.Sscan(args[{{$i}}], &{{$a.Field.CamelName}}Arg)
+			if err != nil {
+				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
+			}
+			{{$a.Target}} = &{{$a.Field.CamelName}}Arg
+		{{- else }}
+			_, err = fmt.Sscan(args[{{$i}}], &{{$a.Target}})
+			if err != nil {
+				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
+			}
+		{{- end }}
+		{{- if $optionalIfJsonIsUsed }}
+			}
+		{{- end }}
+		{{- end }}
+		{{- if and $mod.JSONSchema $withPrompt }}
+		}
+		{{- end }}
+		{{- end }}
+		{{- if $mod.Required }}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		{{- range $mod.Required }}
+		if {{.Target}} == nil {
+			{{.Target}} = new({{.GoType}})
+		}
+		{{- end }}
+		{{- end }}
+
+		{{- if $mod.List }}
+
+		if {{.CamelName}}Limit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", {{.CamelName}}Limit)
+		}
+		if {{.CamelName}}Limit > 0 {
+			ctx = cmdio.WithLimit(ctx, {{.CamelName}}Limit)
+		}
+		{{- if $mod.List.Iterator }}
+		items := c.{{$mod.List.Iterator}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
+		{{- else }}
+		response, err := c.{{$mod.List.Method}}(sdkgo.WithPaginationUserAgent(ctx), {{$mod.Req}})
+		items := sdkgo.Page(response, err, func(r *{{$mod.List.Response}}) []{{$mod.List.Item}} { return r.{{$mod.List.Items}} })
+		{{- end }}
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+		{{- else if .Response.IsEmptyResponse }}
+
+		{{if $mod.Method.Response}}_, {{end}}err = c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
+		if err != nil {
+			return err
+		}
+		return nil
+		{{- else }}
+
+		response, err := c.{{$mod.Method.Method}}(ctx, {{$mod.Req}})
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		{{- end }}
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range {{.CamelName}}ModularOverrides {
+		fn(cmd, &{{$mod.Req}})
+	}
+
+	return cmd
+}
+	{{- end }}
+{{- end -}}
+
+{{- define "modular-flag" -}}
+	{{- $f := .Flag -}}
+	{{- if eq $f.Kind "ptr" -}}
+	flags.PtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
+	{{- else if eq $f.Kind "enum" -}}
+	flags.EnumVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", "{{$f.EnumType}}", `{{template "modular-flag-usage" .}}`{{range $f.EnumValues}}, "{{.}}"{{end}})
+	{{- else -}}
+	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
+	{{- end -}}
+{{- end -}}
+
+{{- /* modular-flag-usage is the help of a flag of the modular constructor, as the legacy
+       constructor writes it for the same field. */ -}}
+{{- define "modular-flag-usage" -}}
+	{{- $f := .Flag -}}
+	{{- $field := $f.Field -}}
+	{{- if $f.Usage -}}
+		{{- $f.Usage -}}
+	{{- else if eq $f.Kind "enum" -}}
+		{{- $field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}. {{end}}Supported values: {{template "printArray" $field.Entity.Enum}}{{if .HasFieldMask}}. Wire name: '{{$field.Name}}'.{{end -}}
+	{{- else -}}
+		{{- $field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}.{{end}}{{if and .HasFieldMask (not $f.Hidden)}} Wire name: '{{$field.Name}}'.{{end -}}
+	{{- end -}}
+{{- end -}}
 
 {{- define "method-call" -}}
 	{{- $method := .Method -}}
