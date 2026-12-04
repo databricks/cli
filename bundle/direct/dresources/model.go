@@ -93,19 +93,15 @@ func (*ResourceMlflowModel) OverrideChangeDesc(_ context.Context, path *structpa
 	return nil
 }
 
-func modelTagKeyValue(tag ml.ModelTag) (string, string) {
-	return tag.Key, tag.Value
-}
-
 // updateTags sets every config tag whose value differs from the remote one, and deletes the tags
 // the plan removes from the config that are still on the model.
 func (r *ResourceMlflowModel) updateTags(ctx context.Context, name string, desired []ml.ModelTag, entry *PlanEntry) error {
 	remote := entry.RemoteState.(*MlflowModelRemote).Tags
-	err := setChangedTags(desired, remote, modelTagKeyValue, func(key, value string) error {
-		return r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: name, Key: key, Value: value})
-	})
-	if err != nil {
-		return err
+	for _, tag := range changedTags(desired, remote) {
+		err := r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: name, Key: tag.Key, Value: tag.Value})
+		if err != nil {
+			return err
+		}
 	}
 
 	removed, err := removedTagKeys(entry.Changes)

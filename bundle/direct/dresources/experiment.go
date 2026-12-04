@@ -82,19 +82,15 @@ func (r *ResourceExperiment) DoUpdate(ctx context.Context, id string, config *ml
 	}
 
 	if hasTagChange(entry.Changes) {
-		err := setChangedTags(config.Tags, entry.RemoteState.(*ml.Experiment).Tags, experimentTagKeyValue, func(key, value string) error {
-			return r.client.Experiments.SetExperimentTag(ctx, ml.SetExperimentTag{ExperimentId: id, Key: key, Value: value})
-		})
-		if err != nil {
-			return nil, err
+		for _, tag := range changedTags(config.Tags, entry.RemoteState.(*ml.Experiment).Tags) {
+			err := r.client.Experiments.SetExperimentTag(ctx, ml.SetExperimentTag{ExperimentId: id, Key: tag.Key, Value: tag.Value})
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 
 	return nil, nil
-}
-
-func experimentTagKeyValue(tag ml.ExperimentTag) (string, string) {
-	return tag.Key, tag.Value
 }
 
 func (r *ResourceExperiment) DoDelete(ctx context.Context, id string, _ *ml.CreateExperiment) error {
