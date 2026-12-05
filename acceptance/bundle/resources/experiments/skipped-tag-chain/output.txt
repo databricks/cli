@@ -1,0 +1,36 @@
+
+=== Deploy two experiments and a job that reads e2's tag
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-chain/default/files...
+Created experiments.e1
+Created experiments.e2
+Created jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is two
+
+=== Point e1's tag at a new job and e2's at e1's tag: experiment tag changes are ignored, so both are skipped and e2 keeps its tag
+
+>>> [CLI] bundle plan
+create jobs.new_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-chain/default/files...
+Created jobs.new_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 3 unchanged
+
+=== The reader still has the tag e2 holds
+
+>>> [CLI] jobs get [READER_ID]
+tag is two
+
+=== Plan after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
