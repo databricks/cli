@@ -225,8 +225,10 @@ func TestWrapShortCompletedRuns(t *testing.T) {
 		finishedAttempt("long-retry", march2, 15*60_000), finishedAttempt("long-retry", march2+20*60_000, 15*60_000),
 		failedOnly,
 		finishedAttempt("later-failed", march2, 1), laterFailed,
-		finishedAttempt("active", march2, 1), {jobRunID: "active", startMillis: march2 + 1000},
-		{jobRunID: "missing", startMillis: march2, finished: true}, finishedAttempt("missing", march2+1000, 1),
+		finishedAttempt("active", march2, 1),
+		{jobRunID: "active", startMillis: march2 + 1000},
+		{jobRunID: "missing", startMillis: march2, finished: true},
+		finishedAttempt("missing", march2+1000, 1),
 	}, nil)
 	assert.Equal(t, int64(2), s.ShortCompletedRuns)
 }
