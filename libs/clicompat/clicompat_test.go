@@ -781,3 +781,31 @@ func TestManifestLeavesSkillsHintsOff(t *testing.T) {
 		assert.False(t, entry.SkillsHints, "skills_hints is on for %s", version)
 	}
 }
+
+// CLIs up to 1.28.0 cache the manifest as compat-manifest.json and rewrite it
+// without use_latest. A fresh file of theirs must not stand in for this CLI's
+// cache, or a range that tracks the latest skills release would follow its pin.
+func TestFetchManifest_IgnoresLegacyCache(t *testing.T) {
+	ctx := testContext(t)
+	dir := env.Get(ctx, "DATABRICKS_CACHE_DIR")
+	legacy := `{"0.296.0":{"appkit":"0.84.0","skills":"0.2.47"}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "compat-manifest.json"), []byte(legacy), 0o600))
+
+	var called bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		_, _ = w.Write([]byte(`{"0.296.0":{"appkit":"0.84.0","skills":"0.2.47","use_latest":true}}`))
+	}))
+	defer srv.Close()
+	redirectToServer(t, srv)
+
+	m, err := FetchManifest(ctx)
+	require.NoError(t, err)
+	assert.True(t, called, "a fresh legacy cache must not skip the remote fetch")
+	assert.True(t, m["0.296.0"].UseLatest)
+
+	// The legacy file is left for the older CLIs that read it.
+	got, err := os.ReadFile(filepath.Join(dir, "compat-manifest.json"))
+	require.NoError(t, err)
+	assert.Equal(t, legacy, string(got))
+}

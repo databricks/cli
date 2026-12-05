@@ -2,7 +2,7 @@
 # cache. A fresh cache file replaces the remote compat manifest.
 use_compat_manifest() {
     mkdir -p "$DATABRICKS_CACHE_DIR"
-    cp compat-manifest.json "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+    cp compat-manifest.json "$DATABRICKS_CACHE_DIR/compat-manifest.v2.json"
 }
 
 # list_fields keeps the fields of `aitools list --output json` that the tests
