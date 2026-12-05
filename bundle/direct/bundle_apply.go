@@ -147,6 +147,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		if action == deployplan.Skip {
 			// A skipped node changes nothing. Its dependents read the remote state planning made, without
 			// another request; for a field it lacks, they read the configured value (see resolveSkippedReferences).
+			// A bind plan relies on this: the dependencies it skips may be undeployed or deleted remotely.
 			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
 			b.resolveSkippedReferences(ctx, resourceKey)
 			return true
