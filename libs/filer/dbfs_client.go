@@ -147,13 +147,20 @@ func (w *DbfsClient) Write(ctx context.Context, name string, reader io.Reader, m
 	// already existing. A file that is too short isn't the doubled block this guards against,
 	// so it is reported but left alone.
 	if mismatch.tooLong() {
-		if derr := w.workspaceClient.Dbfs.Delete(ctx, files.Delete{Path: absPath}); derr != nil {
+		// The delete runs even when ctx is done, as when a sibling copy failed in fs cp -r and
+		// cancelled the restart: a too-long file left behind is what a rerun would skip.
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbfsCleanupTimeout)
+		defer cancel()
+		if derr := w.workspaceClient.Dbfs.Delete(dctx, files.Delete{Path: absPath}); derr != nil {
 			return fmt.Errorf("%w; removing the file failed: %w", err, derr)
 		}
 		return fmt.Errorf("%w; removed the file", err)
 	}
 	return err
 }
+
+// dbfsCleanupTimeout bounds the removal of a too-long file, which outlives the caller's context.
+const dbfsCleanupTimeout = time.Minute
 
 // isDbfsUploadRestartable reports whether a failed upload left a file that a
 // restart from the beginning of the source can fix.

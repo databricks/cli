@@ -3,6 +3,7 @@ package filer
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"io"
 	"io/fs"
 	"strconv"
@@ -38,6 +39,8 @@ type dbfsServer struct {
 	failGetStatusWith  int
 	// failCreateFrom makes the create calls from this one on (1-based) fail with a 500.
 	failCreateFrom int
+	// onFailedCreate runs when a create fails through failCreateFrom.
+	onFailedCreate func()
 	// loseAddBlock makes the first add-block calls answer OK without appending, so the file is
 	// too short.
 	loseAddBlock int
@@ -87,7 +90,11 @@ func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 		d.mu.Lock()
 		d.creates = append(d.creates, string(req.Body))
 		fail := d.failCreateFrom > 0 && len(d.creates) >= d.failCreateFrom
+		onFail := d.onFailedCreate
 		d.mu.Unlock()
+		if fail && onFail != nil {
+			onFail()
+		}
 		if fail {
 			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
 		}
@@ -285,6 +292,20 @@ func TestDbfsClientRemovesTheTooLongFileWhenTheRestartFails(t *testing.T) {
 	err := f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "dbfs upload to /tmp/root/hello wrote 3 bytes, but the file has 6 bytes; restarting the upload failed: ")
+	assert.Contains(t, err.Error(), "; removed the file")
+	_, err = f.Stat(t.Context(), "hello")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestDbfsClientRemovesTheTooLongFileWhenTheRestartIsCancelled(t *testing.T) {
+	// In fs cp -r, a sibling copy's failure cancels the context while this copy restarts.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d := &dbfsServer{dupAddBlock: 1, failCreateFrom: 2, onFailedCreate: cancel}
+	f := newDbfsClientWithServer(t, d)
+
+	err := f.Write(ctx, "hello", strings.NewReader("abc"), CreateParentDirectories)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "; removed the file")
 	_, err = f.Stat(t.Context(), "hello")
 	assert.ErrorIs(t, err, fs.ErrNotExist)
