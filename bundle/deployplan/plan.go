@@ -106,6 +106,9 @@ func LoadPlanFromFile(path string) (*Plan, error) {
 	var plan Plan
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
+	// Keep numbers exact: InitForApply converts change values back to their field types, and a
+	// float64 loses digits beyond 2^53.
+	decoder.UseNumber()
 	if err := decoder.Decode(&plan); err != nil {
 		return nil, fmt.Errorf("parsing plan JSON: %w", err)
 	}
