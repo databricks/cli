@@ -148,7 +148,7 @@ func (w *DbfsClient) Write(ctx context.Context, name string, reader io.Reader, m
 	// so it is reported but left alone.
 	if mismatch.tooLong() {
 		// The delete runs even when ctx is done, as when a sibling copy failed in fs cp -r and
-		// cancelled the restart: a too-long file left behind is what a rerun would skip.
+		// canceled the restart: a too-long file left behind is what a rerun would skip.
 		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbfsCleanupTimeout)
 		defer cancel()
 		if derr := w.workspaceClient.Dbfs.Delete(dctx, files.Delete{Path: absPath}); derr != nil {

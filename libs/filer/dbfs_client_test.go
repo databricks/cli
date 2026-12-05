@@ -297,7 +297,7 @@ func TestDbfsClientRemovesTheTooLongFileWhenTheRestartFails(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
-func TestDbfsClientRemovesTheTooLongFileWhenTheRestartIsCancelled(t *testing.T) {
+func TestDbfsClientRemovesTheTooLongFileWhenTheRestartIsCanceled(t *testing.T) {
 	// In fs cp -r, a sibling copy's failure cancels the context while this copy restarts.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
