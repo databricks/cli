@@ -33,12 +33,11 @@ func repoPathForPath(me *iam.User, remotePath string) string {
 }
 
 // EnsureRemotePathIsUsable checks if the specified path is nested under
-// expected base paths and if it is a directory or repository.
-// If dryRun is set, a missing remote directory is not created.
-// It reports whether the remote path was missing, in which case nothing that
-// was synchronized to it before is there anymore. It reports this together with
-// an error that follows the lookup, because the directory may exist by then.
-func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string, me *iam.User, dryRun bool) (bool, error) {
+// expected base paths and if it is a directory or repository. It reports
+// whether the path was missing.
+// A missing workspace path is created, after calling beforeCreate, unless
+// dryRun is set.
+func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string, me *iam.User, dryRun bool, beforeCreate func() error) (bool, error) {
 	var err error
 
 	// TODO: we should cache CurrentUser.Me at the SDK level
@@ -67,7 +66,7 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 			repoPath := repoPathForPath(me, remotePath)
 			_, err = getStatusWithRetry(ctx, wsc, repoPath)
 			if err != nil && apierr.IsMissing(err) {
-				return true, fmt.Errorf("%s does not exist; please create it first", repoPath)
+				return false, fmt.Errorf("%s does not exist; please create it first", repoPath)
 			}
 		}
 
@@ -76,14 +75,19 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 			return true, nil
 		}
 
+		err = beforeCreate()
+		if err != nil {
+			return false, err
+		}
+
 		// The workspace path doesn't exist. Create it and try again.
 		err = wsc.Workspace.MkdirsByPath(ctx, remotePath)
 		if err != nil {
-			return true, fmt.Errorf("unable to create directory at %s: %w", remotePath, err)
+			return false, fmt.Errorf("unable to create directory at %s: %w", remotePath, err)
 		}
 		info, err = getStatusWithRetry(ctx, wsc, remotePath)
 		if err != nil {
-			return true, err
+			return false, err
 		}
 	}
 
@@ -100,5 +104,5 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 		return missing, nil
 	}
 
-	return missing, fmt.Errorf("%s points to a %s", remotePath, strings.ToLower(info.ObjectType.String()))
+	return false, fmt.Errorf("%s points to a %s", remotePath, strings.ToLower(info.ObjectType.String()))
 }

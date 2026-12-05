@@ -94,16 +94,15 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 	remotePathMissing := false
 	if !opts.NoValidateRemotePath {
 		// Verify that the remote path we're about to synchronize to is valid and allowed.
-		remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
-		if remotePathMissing && !opts.DryRun {
-			// The snapshot file describes files that are gone, and by the next run the remote
-			// path may exist again (created above, possibly before an error), so that run would
-			// trust it. Remove it now rather than rely on this run to save a new one: it can
-			// still fail, and "bundle validate" never saves. The lookup got a response, so the
-			// host is resolved by now.
+		remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun, func() error {
+			// The snapshot file describes files that are gone. Remove it before the remote
+			// path is created again: once it exists, a run that fails or is interrupted
+			// before it saves a new snapshot (and "bundle validate" never saves) would leave
+			// this one for the next run to trust. The lookup got a response, so the host is
+			// resolved by now.
 			opts.Host = opts.WorkspaceClient.Config.Host
-			err = errors.Join(err, RemoveSnapshot(&opts))
-		}
+			return RemoveSnapshot(&opts)
+		})
 		if err != nil {
 			return nil, err
 		}
