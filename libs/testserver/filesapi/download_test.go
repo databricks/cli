@@ -151,7 +151,9 @@ func TestFilesHeadReportsLengthAndModified(t *testing.T) {
 
 func TestFilesDownloadURLOfUnknownWorkspace(t *testing.T) {
 	c := newDownloadClient(t)
-	status, _, _ := c.send("GET", c.url+"/testserver/presigned-download/w99"+downloadDir+"/f", http.Header{}, nil)
+	// A real URL, with a key that names no workspace.
+	unknown := strings.Replace(c.downloadURL(downloadDir+"/f"), "/w1/", "/w99/", 1)
+	status, _, _ := c.send("GET", unknown, http.Header{}, nil)
 	assert.Equal(t, http.StatusForbidden, status)
 }
 

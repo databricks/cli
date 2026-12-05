@@ -1,0 +1,6 @@
+title "The workspace lists IO_OFFLOAD only"
+MSYS_NO_PATHCONV=1 trace $CLI api post /__testserver/files/endpoints --json '{"endpoints": ["IO_OFFLOAD"]}' > /dev/null
+transfers
+
+title "A presigned URL names the storage host"
+MSYS_NO_PATHCONV=1 trace $CLI api post "/api/2.0/fs/create-download-url?path=/Volumes/main/default/${VOLUME}/small.txt"
