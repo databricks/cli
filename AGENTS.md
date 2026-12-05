@@ -48,6 +48,8 @@ If `./task lint` reports issues in files under a *different* or deleted worktree
 
 Bundles are deployed by the direct engine, which calls the APIs without Terraform. The Terraform engine was removed in v1.20.0: `bundle.engine: terraform` and `DATABRICKS_BUNDLE_ENGINE=terraform` are rejected, and existing Terraform state is migrated to the direct engine before the command runs.
 
+Adding a new bundle resource type: follow `.agents/skills/author-new-resource/SKILL.md`, which starts with an API readiness gate and ends with a one-PR checklist. Reviewing such a PR: use `.agents/skills/review-new-resource/SKILL.md`.
+
 The CLI binary supports both `databricks` and `pipelines` command modes based on executable name.
 
 # Common Mistakes
