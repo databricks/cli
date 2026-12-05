@@ -1,4 +1,4 @@
-Badness = '''The saved for_each task 'loop' keeps values the backend fills in for its cluster (data_security_mode: SINGLE_USER, enable_elastic_disk: true, single_user_name), which the same sync drops for the top-level cluster_task: bundle/configsync/defaults.yml has rules for tasks[*].new_cluster and job_clusters[*].new_cluster but not for tasks[*].for_each_task.task.new_cluster. They should be dropped there too.'''
+Badness = '''The saved for_each task 'loop' keeps the values the backend fills in for its cluster (data_security_mode: SINGLE_USER, enable_elastic_disk: true, single_user_name), which the same sync drops for the top-level cluster_task: bundle/configsync/defaults.yml has rules for tasks[*].new_cluster and job_clusters[*].new_cluster but not for tasks[*].for_each_task.task.new_cluster. Those backend values should be dropped there too; a value set in the UI, such as enable_elastic_disk: false in ../server_side_defaults_round_trip, stays.'''
 
 # Local only: the remote edits fill in by hand the values the backend sets on its own.
 RecordRequests = false
