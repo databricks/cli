@@ -122,8 +122,8 @@ func outlastsDeadline(ctx context.Context, d time.Duration) bool {
 // body is consumed by the first attempt.
 //
 // Reads under /.well-known/, such as the host metadata the SDK's config resolution fetches, are
-// left alone: libs/hostmetadata treats that fetch as best effort, retries it itself and caches a
-// failure, and its pauses and warnings here would precede every command.
+// left alone: libs/hostmetadata treats that fetch as best effort and caches a failure, and the
+// pauses and warnings here would precede every command.
 func isRetriableRead(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
