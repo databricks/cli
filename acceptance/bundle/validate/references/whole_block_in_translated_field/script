@@ -1,0 +1,2 @@
+trace $CLI bundle validate
+$CLI bundle plan -o json | jq -c '.plan["resources.jobs.other"].new_state.value.tasks[0].notebook_task'
