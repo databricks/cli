@@ -1,0 +1,32 @@
+
+>>> [CLI] selftest send-telemetry --debug
+HH:MM:SS Info: start pid=PID version=[CLI_VERSION] args="[CLI], selftest, send-telemetry, --debug"
+HH:MM:SS Debug: [Local Cache] using cache key: [SHA256_HASH] pid=PID
+HH:MM:SS Debug: [Local Cache] cache miss, computing pid=PID
+HH:MM:SS Debug: GET /.well-known/databricks-config
+< HTTP/1.1 200 OK
+< {
+<   "oidc_endpoint": "[DATABRICKS_URL]/oidc",
+<   "workspace_id": "[WORKSPACE_ID]"
+< } pid=PID sdk=true
+HH:MM:SS Debug: [Local Cache] computed and stored result pid=PID
+HH:MM:SS Debug: Resolved workspace_id from host metadata: "[WORKSPACE_ID]" pid=PID sdk=true
+HH:MM:SS Debug: Resolved cloud from hostname: "AWS" pid=PID sdk=true
+HH:MM:SS Debug: Resolved discovery_url from host metadata: "[DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server" pid=PID sdk=true
+HH:MM:SS Info: completed execution pid=PID exit_code=0
+HH:MM:SS Debug: POST /telemetry-ext
+> {
+>   "items": null,
+>   "protoLogs": [
+>     "{\"frontend_log_event_id\":\"[UUID][0]\",\"entry\":{\"databricks_cli_log\":{\"... (N more bytes)",
+>     "{\"frontend_log_event_id\":\"[UUID][1]\",\"entry\":{\"databricks_cli_log\":{\"... (N more bytes)"
+>   ],
+>   "uploadTime": [UNIX_TIME_MILLIS]
+> }
+< HTTP/1.1 503 Service Unavailable
+< {
+<   "error_code": "TEMPORARILY_UNAVAILABLE",
+<   "message": "Service is temporarily unavailable."
+< } pid=PID sdk=true
+HH:MM:SS Debug: Attempt 1 failed due to a timeout. Will not retry pid=PID
+HH:MM:SS Info: telemetry upload failed: uploading telemetry logs timed out: context deadline exceeded: Service is temporarily unavailable. pid=PID

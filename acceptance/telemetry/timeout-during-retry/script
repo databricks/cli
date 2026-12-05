@@ -1,0 +1,5 @@
+# The SDK retries a 503 only after a backoff of more than 1 second, so the
+# upload times out during that backoff, with the 503 as its last error.
+export DATABRICKS_CLI_TELEMETRY_TIMEOUT=1
+
+trace $CLI selftest send-telemetry --debug
