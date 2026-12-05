@@ -1,0 +1,32 @@
+
+>>> musterr [CLI] bundle validate -t dev
+Error: id cannot be set in bundle configuration
+  at resources.pipelines.p.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind p abc
+This field is set by the CLI. Remove it from the configuration.
+
+Error: url cannot be set in bundle configuration
+  at resources.schemas.s.url
+  in databricks.yml:13:12
+
+This field is set by the CLI. Remove it from the configuration.
+
+Error: modified_status cannot be set in bundle configuration
+  at resources.jobs.j.modified_status
+  in databricks.yml:16:24
+
+This field is set by the CLI. Remove it from the configuration.
+
+Error: id cannot be set in bundle configuration
+  at resources.jobs.j.id
+  in databricks.yml:29:15
+
+To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind j 456
+This field is set by the CLI. Remove it from the configuration.
+
+Name: test-bundle
+Target: dev
+
+Found 4 errors
