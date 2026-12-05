@@ -227,9 +227,8 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.Empty(t, fake.finalizeRequests)
 }
 
-// A request sent after the deadline but before ctx is done fails in the SDK's rate
-// limiter with an error that doesn't wrap context.DeadlineExceeded. It's still the
-// timeout.
+// A request sent after the deadline, before ctx is done, fails in the SDK's rate
+// limiter with its own error. It's still the timeout.
 func TestRegisterTimesOutBeforeTheContextIsDone(t *testing.T) {
 	srv, fake := registerServer(t, stagingInProgress)
 

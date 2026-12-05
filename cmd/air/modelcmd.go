@@ -64,9 +64,8 @@ func withCode(code string, retryable bool, err error) error {
 
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.
 // The SDK's endpoint poller reports a canceled context as its own timeout, so the
-// context decides between Ctrl-C and --timeout. The deadline is checked too: ctx
-// isn't done until a timer fires a little after it, and a request the SDK starts
-// in between fails in its rate limiter with an error that doesn't wrap ctx.Err().
+// context decides between Ctrl-C and --timeout. Its deadline is checked too: a request
+// sent after it, before ctx is done, fails in the SDK's rate limiter with its own error.
 func stoppedWaiting(ctx context.Context, err error) error {
 	deadline, hasDeadline := ctx.Deadline()
 	switch {
