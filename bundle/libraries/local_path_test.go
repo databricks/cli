@@ -110,6 +110,24 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "pip @ https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
 		{path: "requests [security] @ https://github.com/psf/requests/archive/refs/heads/main.zip", expected: false},
+
+		// Surrounding whitespace.
+		{path: " azure-communication-email==1.0.0b1", expected: false},
+		{path: "beautifulsoup4==4.12.3 ", expected: false},
+		{path: " pip @ https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
+		{path: "  ", expected: false},
+
+		// Without a path separator, only a library file is local.
+		{path: "test.whl", expected: true},
+		{path: "test.whl[train]", expected: true},
+		{path: "Test.JAR", expected: true},
+		{path: "requirements.txt", expected: true},
+		{path: "package-1.0.tar.bz2", expected: true},
+		{path: "local/a:b:1.0.jar", expected: true},
+		{path: "com.databricks:spark-xml_2.12:0.17.0", expected: false},
+		{path: "com.example:my-lib:jar:tests:1.0.0-SNAPSHOT", expected: false},
+		{path: "org.example:lib:[1.0, 2.0)", expected: false},
+		{path: "ruamel.yaml", expected: false},
 	}
 
 	for i, tc := range testCases {

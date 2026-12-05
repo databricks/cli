@@ -6,6 +6,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/databricks/cli/libs/patchwheel"
 )
 
 // IsLocalPath returns true if the specified path indicates that
@@ -48,6 +50,7 @@ func IsLocalPath(p string) bool {
 // We can't use IsLocalPath because environment dependencies can be
 // a pypi package name which can be misinterpreted as a local path by IsLocalPath.
 func IsLibraryLocal(dep string) bool {
+	dep = strings.TrimSpace(dep)
 	if dep == "" {
 		return false
 	}
@@ -75,7 +78,32 @@ func IsLibraryLocal(dep string) bool {
 		return false
 	}
 
-	return IsLocalPath(dep)
+	return IsLocalPath(dep) && looksLikePath(dep)
+}
+
+// The library files and the archives pip installs from a local file.
+var libraryFileExtensions = []string{
+	".whl", ".jar", ".egg", ".txt", ".zip",
+	".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
+}
+
+// looksLikePath tells a file from a requirement the way pip does: a name without a
+// path separator is a file only with a library file extension, so a Maven coordinate
+// such as com.databricks:spark-xml_2.12:0.17.0 or a dotted package name is not one.
+func looksLikePath(dep string) bool {
+	dep = strings.Trim(dep, `"'`)
+	if strings.ContainsAny(dep, `/\`) {
+		return true
+	}
+
+	name, _ := patchwheel.SplitWheelExtras(dep)
+	name = strings.ToLower(name)
+	for _, ext := range libraryFileExtensions {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+	return false
 }
 
 var PipFlagsWithLocalPaths = []string{
