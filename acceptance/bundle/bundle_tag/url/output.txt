@@ -1,14 +1,26 @@
 
 >>> [CLI] bundle validate
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 1 warning
 
 >>> [CLI] bundle validate -o json
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 {
   "jobs": {
     "foo": {
@@ -22,18 +34,29 @@ Validation OK!
       "name": "Untitled",
       "queue": {
         "enabled": true
-      },
-      "url": "my_job_url"
+      }
     }
   }
 }
 
 >>> [CLI] bundle plan
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.foo
 Files: 1 uploaded, 0 deleted
@@ -59,6 +82,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle summary
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Name: test-bundle
 Target: default
 Workspace:
@@ -71,6 +100,12 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[FOO_ID]?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 The following resources will be deleted:
   delete resources.jobs.foo
 
