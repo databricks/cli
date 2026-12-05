@@ -1,0 +1,23 @@
+
+=== 403 with a message
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/vol/denied.txt
+Error: User does not have READ VOLUME on Volume 'main.default.vol'.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== 404 with a message
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/vol/missing.txt
+Error: file does not exist: /Volumes/main/default/vol/missing.txt
+
+=== 403 without a body
+
+>>> [CLI] fs cat dbfs:/Volumes/main/default/vol/empty.txt
+Error: read /Volumes/main/default/vol/empty.txt: Files API returned HTTP 403 Forbidden

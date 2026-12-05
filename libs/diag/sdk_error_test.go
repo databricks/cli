@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common"
+	sdkapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -74,6 +75,25 @@ func TestFormatAPIError(t *testing.T) {
 			expectedSummary: "wrapped: api error message (500 TEST_ERROR)",
 			expectedDetails: "Endpoint: n/a\nHTTP Status: 500\nAPI error_code: TEST_ERROR\nAPI message: api error message",
 		},
+		{
+			name:            "sdk-go apierr",
+			err:             sdkapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)),
+			expectedSummary: "no access (403 PERMISSION_DENIED)",
+			expectedDetails: "Endpoint: n/a\nHTTP Status: 403 Forbidden\nAPI error_code: PERMISSION_DENIED\nAPI message: no access",
+		},
+		{
+			name:            "wrapped sdk-go apierr",
+			err:             fmt.Errorf("upload a: %w", sdkapierr.FromHTTPError(404, nil, nil)),
+			expectedSummary: "upload a: Not Found (404)",
+			expectedDetails: "Endpoint: n/a\nHTTP Status: 404 Not Found\nAPI error_code: \nAPI message: Not Found",
+		},
+		{
+			// A wrapper that describes the error in its own text already names the status.
+			name:            "sdk-go apierr described by its wrapper",
+			err:             describedError{msg: "write /a: HTTP 403 Forbidden", err: sdkapierr.FromHTTPError(403, nil, nil)},
+			expectedSummary: "write /a: HTTP 403 Forbidden",
+			expectedDetails: "",
+		},
 	}
 
 	for _, tc := range cases {
@@ -83,3 +103,12 @@ func TestFormatAPIError(t *testing.T) {
 		})
 	}
 }
+
+// describedError describes the error it wraps in a text of its own.
+type describedError struct {
+	msg string
+	err error
+}
+
+func (e describedError) Error() string { return e.msg }
+func (e describedError) Unwrap() error { return e.err }

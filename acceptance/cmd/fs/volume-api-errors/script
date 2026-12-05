@@ -1,0 +1,8 @@
+title "403 with a message"
+musterr trace $CLI fs cat dbfs:/Volumes/main/default/vol/denied.txt
+
+title "404 with a message"
+musterr trace $CLI fs cat dbfs:/Volumes/main/default/vol/missing.txt
+
+title "403 without a body"
+musterr trace $CLI fs cat dbfs:/Volumes/main/default/vol/empty.txt
