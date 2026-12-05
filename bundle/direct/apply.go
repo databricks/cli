@@ -447,6 +447,18 @@ func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState,
 	return nil
 }
 
+// RecordPreventDestroy rewrites the resource's state entry with the planned lifecycle.prevent_destroy,
+// keeping its id and state. For a resource the plan skips: nothing is sent to the backend, but the
+// flag changed and the next plan must read the new value from the state.
+func (d *DeploymentUnit) RecordPreventDestroy(ctx context.Context, db *dstate.DeploymentState) error {
+	entry, ok := db.GetResourceEntry(d.ResourceKey)
+	if !ok {
+		return errors.New("state entry not found")
+	}
+	log.Infof(ctx, "Recording lifecycle.prevent_destroy=%t for %s id=%#v", d.PreventDestroy, d.ResourceKey, entry.ID)
+	return db.SaveState(ctx, d.ResourceKey, entry.ID, entry.State, d.DependsOn, d.PreventDestroy)
+}
+
 // saveState compacts the state (replacing fields declared in hashed_fields
 // with content hashes, see dresources.CompactState) before persisting it. Fields already
 // smaller than a hash placeholder are persisted as is. Sensitive fields are replaced by a
@@ -471,7 +483,7 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 	if err := zeroSensitiveFields(d.Adapter, compacted); err != nil {
 		return fmt.Errorf("redacting state: %w", err)
 	}
-	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn, d.PreventDestroy)
 }
 
 func parseState(destType reflect.Type, raw json.RawMessage) (any, error) {

@@ -22,11 +22,36 @@ update_file.py resources/pipeline.yml 'prevent_destroy: true' 'prevent_destroy: 
 update_file.py resources/schema.yml 'prevent_destroy: true' 'prevent_destroy: false'
 trace $CLI bundle plan >>out.txt 2>&1
 trace $CLI bundle deploy --auto-approve >>out.txt 2>&1
+
+# Setting prevent_destroy back to true leaves the resources unchanged, but the plan marks them
+# so that the deploy records the flag in the state
 update_file.py resources/pipeline.yml 'prevent_destroy: false' 'prevent_destroy: true'
 update_file.py resources/schema.yml 'prevent_destroy: false' 'prevent_destroy: true'
+{ trace $CLI bundle plan -o json | plan_filter.py; } >>out.txt 2>&1
+trace $CLI bundle deploy >>out.txt 2>&1
 
+# An older CLI saves plans at version 2, without prevent_destroy. Applying one that updates the schema
+# would record it as unprotected, so the plan is refused for its version and the state keeps the flag
+update_file.py resources/schema.yml '      name: test-schema' $'      name: test-schema\n      comment: updated'
+$CLI bundle plan -o json | jq '.plan_version = 2 | del(.plan[].prevent_destroy)' > .databricks/plan.json
+trace musterr $CLI bundle deploy --plan .databricks/plan.json --auto-approve >>out.txt 2>&1
+update_file.py resources/schema.yml $'\n      comment: updated' ''
 
-# Removing the pipeline and schema, deploy must succeed
+# Removing the pipeline and schema: their last deployment had prevent_destroy set, so neither deploy nor destroy may delete them
+mv resources removed
+trace $CLI bundle plan >>out.txt 2>&1
+trace musterr $CLI bundle deploy --auto-approve >>out.txt 2>&1
+trace musterr $CLI bundle destroy --auto-approve >>out.txt 2>&1
+
+# Applying a saved plan is refused too: its delete entries carry no prevent_destroy, so the check reads the flag from the state
+$CLI bundle plan -o json > .databricks/plan.json
+trace musterr $CLI bundle deploy --plan .databricks/plan.json --auto-approve >>out.txt 2>&1
+
+# Adding them back with prevent_destroy: false and deploying records that; only then can they be removed
+mv removed resources
+update_file.py resources/pipeline.yml 'prevent_destroy: true' 'prevent_destroy: false'
+update_file.py resources/schema.yml 'prevent_destroy: true' 'prevent_destroy: false'
+trace $CLI bundle deploy >>out.txt 2>&1
 rm resources/pipeline.yml resources/schema.yml
 trace $CLI bundle plan >>out.txt 2>&1
 trace $CLI bundle deploy --auto-approve >>out.txt 2>&1

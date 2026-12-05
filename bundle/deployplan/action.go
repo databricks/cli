@@ -15,6 +15,9 @@ type Action struct {
 	// StateOnly mirrors PlanEntry.StateOnly: applying the action only changes the state
 	// (a delete of a resource without DoDelete, or a re-key).
 	StateOnly bool
+	// PreventDestroyChanged mirrors PlanEntry.PreventDestroyChanged: the skip still
+	// rewrites the state entry with the new lifecycle.prevent_destroy.
+	PreventDestroyChanged bool
 }
 
 func (a Action) String() string {

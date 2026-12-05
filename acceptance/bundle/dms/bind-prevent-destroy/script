@@ -1,0 +1,19 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+title "Bind an existing job declared with prevent_destroy: the flag is recorded in the state the service holds"
+# Match Jobs API defaults so the bind is identical locally and on cloud.
+job_id=$($CLI jobs create --json '{"name": "bind-target-'$UNIQUE_NAME'", "format": "MULTI_TASK", "max_concurrent_runs": 1, "queue": {"enabled": true}}' | jq -r '.job_id')
+add_repl "$job_id" JOB_ID
+# The script destroys the job at the end; this only catches a failure before that, so a 404 is expected.
+trap '$CLI jobs delete "$job_id" >> LOG.cleanup 2>&1 || true' EXIT
+trace $CLI bundle deployment bind foo "$job_id" --auto-approve
+trace print_requests.py --dms //operations/jobs.foo
+
+title "Removing the job from the config right after the bind: deploy refuses to delete it"
+mv resources removed
+trace musterr $CLI bundle deploy
+
+title "Adding it back with prevent_destroy: false lets destroy delete it"
+mv removed resources
+update_file.py resources/job.yml 'prevent_destroy: true' 'prevent_destroy: false'
+trace $CLI bundle destroy --auto-approve
