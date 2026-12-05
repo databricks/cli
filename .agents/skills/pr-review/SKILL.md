@@ -197,8 +197,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      its `Summary (dirs)` line, or a message it prints. A line the change
      adds to a workflow or `Taskfile.yml` is in the log either way, since
      Actions echoes each step's script and `env:` and Task echoes each
-     command. If the new path prints nothing, say in Evidence that it is
-     unverified.
+     command. If the new path prints nothing, ask in the review body how it
+     was verified.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
