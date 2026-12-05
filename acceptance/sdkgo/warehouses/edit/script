@@ -1,0 +1,7 @@
+$CLI warehouses create --name setup --cluster-size 2X-Small --max-num-clusters 1 --no-wait > LOG.warehouse
+ID=$(jq -r .id LOG.warehouse)
+
+trace $CLI warehouses edit $ID --name edited --cluster-size 2X-Small --max-num-clusters 2
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses

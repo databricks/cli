@@ -1,0 +1,32 @@
+
+>>> [CLI] libraries install --json {"cluster_id": "[UUID]", "libraries": [{"pypi": {"package": "requests", "repo": "https://pypi.example.test/simple"}}, {"jar": "dbfs:/a.jar"}, {"maven": {"coordinates": "org.example:lib:1.0", "exclusions": ["org.slf4j:slf4j-api"]}}]}
+
+=== Recorded requests
+
+>>> print_requests.py //libraries/install
+{
+  "method": "POST",
+  "path": "/api/2.0/libraries/install",
+  "body": {
+    "cluster_id": "[UUID]",
+    "libraries": [
+      {
+        "pypi": {
+          "package": "requests",
+          "repo": "https://pypi.example.test/simple"
+        }
+      },
+      {
+        "jar": "dbfs:/a.jar"
+      },
+      {
+        "maven": {
+          "coordinates": "org.example:lib:1.0",
+          "exclusions": [
+            "org.slf4j:slf4j-api"
+          ]
+        }
+      }
+    ]
+  }
+}

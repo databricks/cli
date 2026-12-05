@@ -1,0 +1,61 @@
+
+>>> [CLI] warehouses list --page-size 3
+ID                                    Name                        Size    State
+[UUID][0]  running                     Small   RUNNING
+[UUID][1]  stopped                     Medium  STOPPED
+[UUID][2]  starting                    Large   STARTING
+[TEST_DEFAULT_WAREHOUSE_ID]  DEFAULT Test SQL Warehouse          RUNNING
+
+>>> [CLI] warehouses list -o json
+[
+  {
+    "cluster_size": "Small",
+    "creator_name": "[USERNAME]",
+    "id": "[UUID][0]",
+    "max_num_clusters": 1,
+    "min_num_clusters": 1,
+    "name": "running",
+    "state": "RUNNING",
+    "warehouse_type": "CLASSIC"
+  },
+  {
+    "cluster_size": "Medium",
+    "creator_name": "[USERNAME]",
+    "id": "[UUID][1]",
+    "max_num_clusters": 1,
+    "min_num_clusters": 1,
+    "name": "stopped",
+    "state": "STOPPED",
+    "warehouse_type": "CLASSIC"
+  },
+  {
+    "cluster_size": "Large",
+    "creator_name": "[USERNAME]",
+    "id": "[UUID][2]",
+    "max_num_clusters": 1,
+    "min_num_clusters": 1,
+    "name": "starting",
+    "state": "STARTING",
+    "warehouse_type": "CLASSIC"
+  },
+  {
+    "id": "[TEST_DEFAULT_WAREHOUSE_ID]",
+    "name": "DEFAULT Test SQL Warehouse",
+    "state": "RUNNING"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/warehouses --method GET
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses",
+  "q": {
+    "page_size": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses"
+}

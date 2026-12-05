@@ -1,0 +1,28 @@
+
+>>> [CLI] global-init-scripts list
+[
+  {
+    "created_at": [UNIX_TIME_MILLIS],
+    "created_by": "someone@example.test",
+    "enabled": true,
+    "name": "first",
+    "position": 0,
+    "script_id": "ABCDEF0123456789",
+    "updated_at": [UNIX_TIME_MILLIS],
+    "updated_by": "someone@example.test"
+  },
+  {
+    "enabled": false,
+    "name": "second",
+    "position": 1,
+    "script_id": "0123456789ABCDEF"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //global-init-scripts
+{
+  "method": "GET",
+  "path": "/api/2.0/global-init-scripts"
+}
