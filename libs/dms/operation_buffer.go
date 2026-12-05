@@ -286,14 +286,17 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 			Operation:  entry.update.operation(sequenceID),
 			UpdateMask: entry.update.Fields.Mask(),
 		})
+		if err == nil {
+			return operation, nil
+		}
+		// Before the read-back, which retries on its own: the apply must not change resources
+		// until this write resolves.
+		b.markRetrying()
 		// Read back before the pause between attempts: an update that was applied needs no retry.
-		if err != nil && !b.failedKeys[key] && mayHaveApplied(ctx, err) {
+		if !b.failedKeys[key] && mayHaveApplied(ctx, err) {
 			if recovered := recoverAppliedUpdate(ctx, w, readCheck, name, sequenceID, entry.update); recovered != nil {
 				return recovered, nil
 			}
-		}
-		if err != nil {
-			b.markRetrying()
 		}
 		return operation, err
 	})

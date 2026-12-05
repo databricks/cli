@@ -363,6 +363,41 @@ func TestBestEffortWriteReportsTheAPIErrorWithoutRetrying(t *testing.T) {
 
 // While a failed write waits for its retry, WaitErr waits too, so the apply does not change a
 // resource whose record may be lost; it then reports how the write ended.
+func TestWaitErrWaitsForTheReadBackOfAFailedWrite(t *testing.T) {
+	server := testserver.New(t)
+	readBack := make(chan struct{})
+	release := make(chan struct{})
+	gets := 0
+	server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+		gets++
+		if gets == 1 {
+			close(readBack)
+			<-release
+		}
+		return bundledeployments.Operation{Status: StatusPending}
+	})
+	ctx, b := writerFor(t, server)
+	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+	ctx, cancel := context.WithCancel(ctx)
+	b.cancel = cancel
+	b.done = make(chan struct{})
+	go b.run(ctx)
+	defer func() {
+		close(b.queue)
+		<-b.done
+	}()
+
+	b.record("resources.jobs.foo", stateUpdate(t, "foo"), false, nil)
+	<-readBack
+	// The PATCH failed and its read-back is in flight: without the wait, WaitErr returns nil
+	// at once and the apply goes on while the write may still be lost.
+	time.AfterFunc(50*time.Millisecond, func() { close(release) })
+	assert.Error(t, b.WaitErr())
+}
+
 func TestWaitErrWaitsForARetriedWrite(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
