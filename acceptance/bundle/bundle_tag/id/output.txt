@@ -4,7 +4,7 @@ Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.foo.id
   in databricks.yml:8:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind foo 123
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Name: test-bundle
@@ -20,7 +20,7 @@ Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.foo.id
   in databricks.yml:8:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind foo 123
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 {
@@ -32,7 +32,6 @@ This field is set by the CLI. A future release will reject it in bundle configur
       },
       "edit_mode": "UI_LOCKED",
       "format": "MULTI_TASK",
-      "id": "123",
       "max_concurrent_runs": 1,
       "name": "Untitled",
       "queue": {
@@ -47,7 +46,7 @@ Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.foo.id
   in databricks.yml:8:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind foo 123
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 create jobs.foo
@@ -59,7 +58,7 @@ Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.foo.id
   in databricks.yml:8:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind foo 123
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
@@ -92,7 +91,7 @@ Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.foo.id
   in databricks.yml:8:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind foo 123
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Name: test-bundle
@@ -111,7 +110,7 @@ Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.foo.id
   in databricks.yml:8:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind foo 123
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 The following resources will be deleted:

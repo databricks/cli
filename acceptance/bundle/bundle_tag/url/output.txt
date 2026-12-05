@@ -34,8 +34,7 @@ This field is set by the CLI. A future release will reject it in bundle configur
       "name": "Untitled",
       "queue": {
         "enabled": true
-      },
-      "url": "my_job_url"
+      }
     }
   }
 }
