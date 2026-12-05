@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"sync"
+	"time"
 	"unicode/utf16"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -63,12 +64,15 @@ func withCode(code string, retryable bool, err error) error {
 
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.
 // The SDK's endpoint poller reports a canceled context as its own timeout, so the
-// context decides between Ctrl-C and --timeout.
+// context decides between Ctrl-C and --timeout. The deadline is checked too: ctx
+// isn't done until a timer fires a little after it, and a request the SDK starts
+// in between fails in its rate limiter with an error that doesn't wrap ctx.Err().
 func stoppedWaiting(ctx context.Context, err error) error {
+	deadline, hasDeadline := ctx.Deadline()
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return errInterrupted
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case errors.Is(ctx.Err(), context.DeadlineExceeded), hasDeadline && !time.Now().Before(deadline):
 		return errTimedOut
 	}
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {

@@ -3,13 +3,18 @@ package direct
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,6 +73,50 @@ func TestWaitCappedAbandonsPoll(t *testing.T) {
 // directly when the cap lands while it sleeps between transient-error retries.
 func TestWaitCappedAbandonsBareContextError(t *testing.T) {
 	_, err := waitCapped(t.Context(), 20*time.Millisecond, "test resource", waitForCtx)
+	require.NoError(t, err)
+}
+
+// A request that would wait past the cap for the SDK's rate limiter, which the deployment's
+// resources share, is cut off by the cap too. It doesn't fail at once with a limiter error
+// that hides the cap.
+func TestWaitCappedAbandonsRateLimitedRequest(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "testtoken",
+		// After the first request, the next one waits a second for the limiter.
+		RateLimitPerSecond: 1,
+	})
+	require.NoError(t, err)
+	_, err = w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+	require.NoError(t, err)
+
+	_, err = waitCapped(t.Context(), 50*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
+		return w.CurrentUser.Me(ctx, iam.MeRequest{})
+	})
+	require.NoError(t, err)
+}
+
+// The HTTP client reports the cap's cause, not context.Canceled, for a request the cap cuts
+// off.
+func TestWaitCappedAbandonsRequestInFlight(t *testing.T) {
+	// Not testserver: its cleanup must not run while a handler that is still finishing after
+	// the client gave up uses the server's state. httptest's Close waits for handlers.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(server.Close)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	_, err = waitCapped(t.Context(), 50*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
+		return w.CurrentUser.Me(ctx, iam.MeRequest{})
+	})
 	require.NoError(t, err)
 }
 
