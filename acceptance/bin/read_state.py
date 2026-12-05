@@ -10,11 +10,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from print_state import get_resources, use_file_state
+from print_state import get_direct_state_file, get_resources, use_file_state
 
 
-def print_resource_direct(group, name, *attrs):
-    filename = ".databricks/bundle/default/resources.json"
+def print_resource_direct(filename, group, name, *attrs):
     # A missing state file (e.g. after destroy removes it) means the resource's
     # state is not there, same as a missing entry within the file.
     if not os.path.exists(filename):
@@ -49,7 +48,12 @@ def print_resource_recorded(group, name, *attrs):
     print(group, name, " ".join(values))
 
 
-if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true" and not use_file_state(None):
-    print_resource_recorded(*sys.argv[1:])
+DEFAULT_STATE_FILE = ".databricks/bundle/default/resources.json"
+
+if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") != "true":
+    print_resource_direct(DEFAULT_STATE_FILE, *sys.argv[1:])
+elif use_file_state(None):
+    # The file use_file_state checked, which is not the default one when the only target has another name.
+    print_resource_direct(get_direct_state_file(None), *sys.argv[1:])
 else:
-    print_resource_direct(*sys.argv[1:])
+    print_resource_recorded(*sys.argv[1:])

@@ -59,9 +59,37 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> replace_ids.py
 Note: no resources recorded in deployment history, reading resources.json
+replace_ids.py registered [FOO_ID]
 
 >>> read_state.py jobs foo id name
 Note: no resources recorded in deployment history, reading resources.json
 jobs foo id='[FOO_ID]' name='renamed'
+
+>>> print_state.py
 Note: no resources recorded in deployment history, reading resources.json
-job_id is set: yes
+{
+ "state_version": 3,
+ "cli_version": "[CLI_VERSION]",
+ "lineage": "[UUID]",
+ "serial": 2,
+ "state": {
+  "resources.jobs.foo": {
+   "__id__": "[FOO_ID]",
+   "state": {
+    "deployment": {
+     "kind": "BUNDLE",
+     "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+    },
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "renamed",
+    "queue": {
+     "enabled": true
+    }
+   }
+  }
+ }
+}
+Note: no resources recorded in deployment history, reading resources.json
+job_id=[FOO_ID]
