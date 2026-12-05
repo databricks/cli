@@ -1,0 +1,7 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+
+title "The delete never completes; destroy stops waiting at the cap and succeeds"
+# The testserver leaves the synced table in DELETING forever. Capping the wait to 1s
+# makes destroy warn and go on.
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=1 $CLI bundle destroy --auto-approve
