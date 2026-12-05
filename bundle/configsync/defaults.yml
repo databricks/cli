@@ -130,3 +130,12 @@ resources:
       # only SINGLE_USER is known to be the backend's own.
       - field: data_security_mode
         values: [SINGLE_USER]
+
+  apps:
+    ignore_remote_changes:
+      # source_code_digest is an internal state field (not part of the user config): it is
+      # computed from the local source files and has no remote value, so a local source change
+      # would otherwise be reported as a field to remove from the config. Its change is what
+      # redeploys the app, so apps.yml cannot ignore it.
+      - field: source_code_digest
+        reason: auto
