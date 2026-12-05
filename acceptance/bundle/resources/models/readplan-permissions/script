@@ -15,8 +15,9 @@ trace $CLI bundle deploy
 register_model_id
 trace print_requests.py //permissions/registered-models
 
-title "Remove manager permission, deploy from plan"
+title "Remove manager permission and change description, deploy from plan"
 grep -v TO_REMOVE databricks.yml > updated.yml && mv updated.yml databricks.yml
+update_file.py databricks.yml 'description: initial' 'description: updated'
 $CLI bundle plan -o json > tmp.plan.json
 $CLI bundle deploy $(readplanarg tmp.plan.json)
 register_model_id

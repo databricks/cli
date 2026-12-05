@@ -1,1 +1,3 @@
 Cloud = false
+
+Badness = "Removing target_qps cannot be applied: the CLI omits the zero value from the PATCH and the backend keeps the old value, so the plan proposes the change on every deploy"
