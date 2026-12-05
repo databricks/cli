@@ -12,10 +12,13 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -420,7 +423,7 @@ func streamBricklensLogs(ctx context.Context, w *databricks.WorkspaceClient, out
 // the most recent run status the stream observed.
 func streamBricklensLogsWithLatestStatus(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer, req logRequest, status logRunStatus) (bool, logRunStatus, error) {
 	// Build the API client once and reuse it for every page fetch in the loop.
-	apiClient, err := client.New(w.Config)
+	apiClient, err := newBricklensClient(w)
 	if err != nil {
 		return false, status, fmt.Errorf("failed to create API client: %w", err)
 	}
@@ -820,6 +823,18 @@ func (st *bricklensStreamer) drainPages(toSec int64, suppressInitialHistory bool
 		}
 	}
 	return emitted, nil
+}
+
+// newBricklensClient returns an API client for Bricklens log pages without the
+// transport's read retries: requestPage already retries a failing page before
+// falling back to MLflow, and retrying under it too would delay the fallback.
+func newBricklensClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
+	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
+	if err != nil {
+		return nil, err
+	}
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
+	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 
 // requestPage fetches one page, retrying transient failures up to

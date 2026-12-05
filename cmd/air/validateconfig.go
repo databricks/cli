@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/libs/httptransport"
-
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -151,7 +149,6 @@ func validateConfigOnce(ctx context.Context, w *databricks.WorkspaceClient, cfg 
 	// says, so a minimal retry window stops it after the first.
 	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 	clientCfg.TransientErrors = nil
-	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	clientCfg.RetryTimeout = time.Nanosecond
 	resp, err := (&http.Client{Transport: httpclient.NewApiClient(clientCfg)}).Do(req)
 	if err != nil {
