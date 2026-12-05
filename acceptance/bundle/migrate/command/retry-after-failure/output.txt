@@ -1,0 +1,15 @@
+
+>>> replay_tfstate.py terraform-requests.json terraform.tfstate
+
+>>> musterr [CLI] bundle deployment migrate
+Error: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
+
+>>> find .databricks/bundle/default -name resources.json*
+.databricks/bundle/default/resources.json.temp-migration.wal
+
+=== Retry the migration after reverting the change
+
+>>> [CLI] bundle deployment migrate
+Error: upgrading state for apply: failed to open WAL file [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.temp-migration.wal: open [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.temp-migration.wal: file exists
+
+Exit code: 1
