@@ -89,6 +89,38 @@ func TestLogStreamerTailFlushErrorPropagates(t *testing.T) {
 	assert.Equal(t, writerErr, err)
 }
 
+func TestLogStreamerFollowStopsOnWriteError(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var connections atomic.Int32
+	server := newTestLogServer(t, func(id int, conn *websocket.Conn) {
+		defer conn.Close()
+		connections.Add(1)
+		if id > 1 {
+			cancel()
+			return
+		}
+		if _, _, err := conn.ReadMessage(); err != nil {
+			t.Error(err)
+			return
+		}
+		assert.NoError(t, sendEntry(conn, 1, "msg1"))
+	})
+
+	writerErr := errors.New("simulated write failure")
+	err := Run(ctx, Config{
+		URL:    toWebSocketURL(server.URL),
+		Token:  "test",
+		Follow: true,
+		Writer: &failWriter{err: writerErr},
+	})
+	assert.ErrorIs(t, err, writerErr)
+	assert.EqualValues(t, 1, connections.Load())
+}
+
 func TestLogStreamerTrimsCRLFInStructuredEntries(t *testing.T) {
 	t.Parallel()
 
