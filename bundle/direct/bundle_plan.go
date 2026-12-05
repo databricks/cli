@@ -122,9 +122,7 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 		}
 
 		for pathString, ch := range entry.Changes {
-			if err := retypeChange(adapter.StateType(), pathString, ch); err != nil {
-				return fmt.Errorf("loading change %s of %s: %w", pathString, resourceKey, err)
-			}
+			retypeChange(adapter.StateType(), pathString, ch)
 		}
 	}
 
@@ -133,18 +131,21 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 }
 
 // retypeChange converts the values of a change read from a plan file to the type of the field at
-// path in stateType. Planning diffs values of stateType, so every change path is a path in it.
-// A value of another shape stays as decoded: the root change of a resource with an embedded
-// slice (permissions, grants) holds the state in old but only the slice in new. That change has
-// no remote value, so apply sees the remote differ from old and keeps it, as for a fresh plan.
-func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.ChangeDesc) error {
+// path in stateType, so apply compares them as it does for a plan in memory. A value it cannot
+// convert stays as decoded, and apply keeps that change's action:
+//   - the root change of a resource with an embedded slice (permissions, grants) holds the state
+//     in old but only the slice in new, and has no remote value, so apply sees the remote differ
+//     from old, as for a fresh plan;
+//   - a plan saved by another CLI version (accepted with a warning) can name a field this
+//     version's state type does not have, such as a permissions path from before __embed__.
+func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.ChangeDesc) {
 	path, err := structpath.ParsePath(pathString)
 	if err != nil {
-		return err
+		return
 	}
 	fieldType, err := structaccess.TypeAt(stateType, path)
 	if err != nil {
-		return err
+		return
 	}
 	for _, v := range []*any{&ch.Old, &ch.New, &ch.Remote} {
 		if *v == nil {
@@ -152,7 +153,7 @@ func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.Chan
 		}
 		data, err := json.Marshal(*v)
 		if err != nil {
-			return err
+			continue
 		}
 		typed := reflect.New(fieldType)
 		if json.Unmarshal(data, typed.Interface()) != nil {
@@ -160,7 +161,6 @@ func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.Chan
 		}
 		*v = typed.Elem().Interface()
 	}
-	return nil
 }
 
 // StampDeploymentIdForFirstVersion fills deploymentID into the plan's jobs and pipelines that still lack one, in

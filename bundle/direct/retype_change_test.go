@@ -33,7 +33,7 @@ func TestRetypeChangeFromPlanFile(t *testing.T) {
 
 	stateType := reflect.TypeFor[*jobs.JobSettings]()
 	for pathString, ch := range loaded.Plan["resources.jobs.foo"].Changes {
-		require.NoError(t, retypeChange(stateType, pathString, ch))
+		retypeChange(stateType, pathString, ch)
 	}
 	changes := loaded.Plan["resources.jobs.foo"].Changes
 	assert.True(t, structdiff.IsEqual(9007199254740993, changes["timeout_seconds"].Old))
@@ -53,7 +53,17 @@ func TestRetypeChangeEmbeddedSliceRoot(t *testing.T) {
 		Old:    map[string]any{"object_id": "/jobs/123", "__embed__": []any{map[string]any{"level": "CAN_VIEW", "group_name": "viewers"}}},
 		New:    []any{map[string]any{"level": "CAN_VIEW", "group_name": "viewers"}},
 	}
-	require.NoError(t, retypeChange(stateType, "", ch))
+	retypeChange(stateType, "", ch)
 	assert.Equal(t, dresources.PermissionsState{ObjectID: "/jobs/123", EmbeddedSlice: []dresources.StatePermission{{Level: "CAN_VIEW", GroupName: "viewers"}}}, ch.Old)
 	assert.Equal(t, []any{map[string]any{"level": "CAN_VIEW", "group_name": "viewers"}}, ch.New)
+}
+
+// A plan saved by another CLI version can name a field this version's state type does not have,
+// here a permissions path from before the list moved under __embed__. Its values stay as decoded.
+func TestRetypeChangeUnknownPath(t *testing.T) {
+	stateType := reflect.TypeFor[*dresources.PermissionsState]()
+	ch := &deployplan.ChangeDesc{Action: deployplan.Update, Old: "CAN_VIEW", New: "CAN_MANAGE"}
+	retypeChange(stateType, "permissions[user_name='x'].permission_level", ch)
+	assert.Equal(t, "CAN_VIEW", ch.Old)
+	assert.Equal(t, "CAN_MANAGE", ch.New)
 }
