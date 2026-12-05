@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -24,8 +26,8 @@ import (
 // What the service ends up holding - the version a deploy claims, the operations it stages, the
 // completion it reports - is asserted end to end by acceptance/bundle/dms. What is left here is
 // what a deploy cannot reach: the queue's coalescing and the size limit. No test here goes
-// through the API except the read-back after a failed write, whose guard a deploy cannot reach -
-// the queue is driven directly, so nothing waits on a request.
+// through the API except a failed write's read-back and retry, whose edge cases a deploy cannot
+// reach - the queue is driven directly, so nothing waits on a request.
 
 // queued builds a buffer whose queue nothing drains, so a test drives record and take itself.
 func queued() *OperationBuffer {
@@ -239,6 +241,184 @@ func TestWriteRecoversAnAppliedUpdateUnlessAnEarlierWriteFailed(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+			}
+		})
+	}
+}
+
+func apiErrorResponse(status int, code, message string) testserver.Response {
+	return testserver.Response{
+		StatusCode: status,
+		Headers:    map[string][]string{"Content-Type": {"application/json"}},
+		Body:       map[string]string{"error_code": code, "message": message},
+	}
+}
+
+// writerFor builds a buffer whose writes for resources.jobs.foo go to server, and the context
+// they run in.
+func writerFor(t *testing.T, server *testserver.Server) (context.Context, *OperationBuffer) {
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), w)
+
+	b := queued()
+	b.deploymentID = "1"
+	b.versionNum = 2
+	b.heartbeat = startHeartbeat(ctx, func(context.Context) error { return nil })
+	t.Cleanup(b.heartbeat.Stop)
+	b.sequenceIDs = map[string]int64{}
+	b.failedKeys = map[string]bool{}
+	return ctx, b
+}
+
+const fooOperationPath = "/api/2.0/bundle/deployments/1/versions/2/operations/jobs.foo"
+
+// The read-back runs only after an error that may hide an applied update, and retries a transient
+// failure: after an outdated rejection, no further write attempt would read again.
+func TestWriteReadsBackOnlyAfterAnErrorThatMayHideAnAppliedUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		patch        testserver.Response
+		getFailsOnce bool
+		wantGets     int
+		wantErr      bool
+	}{
+		{
+			name:         "outdated, read back after a 5xx",
+			patch:        apiErrorResponse(http.StatusConflict, "ABORTED", "sequence_id is outdated"),
+			getFailsOnce: true,
+			wantGets:     2,
+		},
+		{
+			name:     "transient",
+			patch:    apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom"),
+			wantGets: 1,
+		},
+		{
+			name:    "invalid",
+			patch:   apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad"),
+			wantErr: true,
+		},
+		{
+			name:    "not found",
+			patch:   apiErrorResponse(http.StatusNotFound, "NOT_FOUND", "no such operation"),
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
+				return tc.patch
+			})
+			gets := 0
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				gets++
+				if tc.getFailsOnce && gets == 1 {
+					return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+				}
+				return bundledeployments.Operation{
+					SequenceId: 1,
+					Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+				}
+			})
+			ctx, b := writerFor(t, server)
+			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+
+			err := b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
+			assert.Equal(t, tc.wantGets, gets)
+			if tc.wantErr {
+				assert.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+			}
+		})
+	}
+}
+
+// In best-effort mode a failed write is not retried: the pause between attempts outlasts Drain's
+// budget, so the write would report Drain's deadline instead of the API error. The pause is not
+// shortened here; a retry would run into the context's deadline.
+func TestBestEffortWriteReportsTheAPIErrorWithoutRetrying(t *testing.T) {
+	server := testserver.New(t)
+	patches := 0
+	server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
+		patches++
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+		return bundledeployments.Operation{Status: StatusPending}
+	})
+	ctx, b := writerFor(t, server)
+	b.bestEffort = true
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	err := b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	require.True(t, ok, "want an API error, got %v", err)
+	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
+	assert.Equal(t, 1, patches)
+}
+
+// While a failed write waits for its retry, WaitErr waits too, so the apply does not change a
+// resource whose record may be lost; it then reports how the write ended.
+func TestWaitErrWaitsForARetriedWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		retry   any
+		wantErr bool
+	}{
+		{
+			name:    "retry fails",
+			retry:   apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad"),
+			wantErr: true,
+		},
+		{
+			name: "retry succeeds",
+			retry: bundledeployments.Operation{
+				SequenceId: 1,
+				Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			retried := make(chan struct{})
+			release := make(chan struct{})
+			patches := 0
+			server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
+				patches++
+				if patches == 1 {
+					return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+				}
+				close(retried)
+				<-release
+				return tc.retry
+			})
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				return bundledeployments.Operation{Status: StatusPending}
+			})
+			ctx, b := writerFor(t, server)
+			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+			ctx, cancel := context.WithCancel(ctx)
+			b.cancel = cancel
+			b.done = make(chan struct{})
+			go b.run(ctx)
+			defer func() {
+				close(b.queue)
+				<-b.done
+			}()
+
+			b.record("resources.jobs.foo", stateUpdate(t, "foo"), false, nil)
+			<-retried
+			// Without the wait, WaitErr would return nil at once, before the retry is answered.
+			time.AfterFunc(50*time.Millisecond, func() { close(release) })
+			err := b.WaitErr()
+			if tc.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
 			}
 		})
 	}

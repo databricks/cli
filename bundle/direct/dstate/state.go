@@ -212,7 +212,8 @@ func (db *DeploymentState) OperationBufferStats() *dms.OperationBufferStats {
 }
 
 // RecordingError reports whether recording state writes to the service has failed, so the apply
-// stops touching resources once the service is no longer keeping up. File-backed history modes
+// stops touching resources once the service is no longer keeping up. While a failed write is
+// being retried it waits for the outcome, so no resource changes while its record may be lost. File-backed history modes
 // always return nil so history recording errors do not block the deployment; resource state
 // remains recoverable from the WAL.
 func (db *DeploymentState) RecordingError() error {
@@ -224,7 +225,7 @@ func (db *DeploymentState) RecordingError() error {
 	if buf == nil {
 		return nil
 	}
-	return buf.Err()
+	return buf.WaitErr()
 }
 
 // CompleteVersion marks the recorded version done, reporting whether it completed here. A no-op

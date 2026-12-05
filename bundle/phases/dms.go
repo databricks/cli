@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -253,6 +254,8 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 	// A transient server or transport error (a 504, a response cut short) leaves open whether
 	// that attempt was applied.
 	mayHaveApplied := false
+	// A version created before this run first sent the create is not this run's.
+	firstAttempt := time.Now()
 	version, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Version, error) {
 		version, err := w.BundleDeployments.CreateVersion(ctx, req)
 		mayHaveApplied = mayHaveApplied || retry.IsTransientRead(ctx, err)
@@ -263,7 +266,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 		// may have claimed versionID with the same fields; a plain rejection is then the race the
 		// version claim exists to report, so only a lost response is worth looking up.
 		if mayHaveApplied || holdsDeployLock(ctx, b) {
-			if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, err); version != nil {
+			if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, firstAttempt, err); version != nil {
 				return version, nil
 			}
 		}
@@ -292,9 +295,16 @@ func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
 // have been applied, makes an in-progress version at versionID that continues the same chain the
 // one this run sent. Under the lock the lookup runs after any error, since the SDK retries a reset
 // connection without saying so.
-func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, createErr error) *bundledeployments.Version {
+//
+// The lock alone does not rule out a version another run left behind: one that created versionID
+// and failed to complete it, or an earlier command whose create landed after it gave up. Those
+// were created before firstAttempt, or stage a different plan, so both are checked. A client clock
+// running behind the server's only makes the check reject this run's own version, which reports
+// the create error as before.
+func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, firstAttempt time.Time, createErr error) *bundledeployments.Version {
+	name := dms.VersionName(deploymentID, versionID)
 	version, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Version, error) {
-		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: dms.VersionName(deploymentID, versionID)})
+		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: name})
 	})
 	if err != nil {
 		log.Debugf(ctx, "Could not look up the deployment version after a failed create: %s", err)
@@ -306,8 +316,43 @@ func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, d
 		version.CliVersion != sent.CliVersion {
 		return nil
 	}
+	if version.CreateTime.AsTime().Before(firstAttempt) {
+		log.Debugf(ctx, "Not using deployment version %d: it was created before this run first sent the create", versionID)
+		return nil
+	}
+	// GetVersion never returns the staged operations; they are read back as operations.
+	operations, err := retry.With(ctx, retry.IsTransientRead, func() ([]bundledeployments.Operation, error) {
+		return w.BundleDeployments.ListOperationsAll(ctx, bundledeployments.ListOperationsRequest{Parent: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not list the operations of deployment version %d after a failed create: %s", versionID, err)
+		return nil
+	}
+	if !stagesSameOperations(sent.Operations, operations) {
+		log.Debugf(ctx, "Not using deployment version %d: it stages other operations than this run sent", versionID)
+		return nil
+	}
 	log.Debugf(ctx, "Deployment version create failed (%s), but version %d exists; using it", createErr, versionID)
 	return version
+}
+
+// stagesSameOperations reports whether operations are the ones staged: the same resources with
+// the same actions.
+func stagesSameOperations(staged []bundledeployments.StagedOperation, operations []bundledeployments.Operation) bool {
+	if len(staged) != len(operations) {
+		return false
+	}
+	actions := make(map[string]bundledeployments.OperationActionType, len(staged))
+	for _, op := range staged {
+		actions[op.ResourceKey] = op.ActionType
+	}
+	for _, op := range operations {
+		action, ok := actions[op.ResourceKey]
+		if !ok || action != op.ActionType {
+			return false
+		}
+	}
+	return true
 }
 
 // logDeploymentVersion logs the deployment version URL. Workspace ID is omitted
