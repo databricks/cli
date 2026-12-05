@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/libraries"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,7 +23,20 @@ import (
 const componentJobs = 1000
 
 func benchmarkMutator(b *testing.B, m bundle.Mutator) {
+	benchmarkMutatorOn(b, Bundle(b, componentJobs), m)
+}
+
+// benchmarkMutatorWithReference is [benchmarkMutator] on a bundle where one job holds a
+// reference in a field that is not a string (an integer). Having any reference must not
+// make the mutator slower on the other jobs.
+func benchmarkMutatorWithReference(b *testing.B, m bundle.Mutator) {
 	myBundle := Bundle(b, componentJobs)
+	path := structpath.NewPath(nil, "resources", "jobs", "0", "max_concurrent_runs")
+	require.NoError(b, myBundle.Config.SetReference(path, "${var.max_runs}"))
+	benchmarkMutatorOn(b, myBundle, m)
+}
+
+func benchmarkMutatorOn(b *testing.B, myBundle *bundle.Bundle, m bundle.Mutator) {
 	myBundle.BundleRootPath = b.TempDir()
 	myBundle.SyncRootPath = myBundle.BundleRootPath
 	for b.Loop() {
@@ -42,6 +56,18 @@ func BenchmarkComponentNoop(b *testing.B) {
 func BenchmarkComponentRequired(b *testing.B) { benchmarkMutator(b, validate.Required()) }
 
 func BenchmarkComponentEnum(b *testing.B) { benchmarkMutator(b, validate.Enum()) }
+
+func BenchmarkComponentRequiredWithReference(b *testing.B) {
+	benchmarkMutatorWithReference(b, validate.Required())
+}
+
+func BenchmarkComponentEnumWithReference(b *testing.B) {
+	benchmarkMutatorWithReference(b, validate.Enum())
+}
+
+func BenchmarkComponentNormalizePathsWithReference(b *testing.B) {
+	benchmarkMutatorWithReference(b, mutator.NormalizePaths())
+}
 
 func BenchmarkComponentSingleNodeCluster(b *testing.B) {
 	benchmarkMutator(b, validate.SingleNodeCluster())
