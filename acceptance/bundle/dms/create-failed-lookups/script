@@ -16,7 +16,7 @@ trace replace_ids.py
 grep -q '"New": "\[FOO_ID\]"' "$ACC_REPLS" && echo "replace_ids.py registered [FOO_ID]"
 trace read_state.py jobs foo id name
 trace print_state.py
-job_id=$(read_id.py foo)
+job_id=$(trace read_id.py foo)
 echo "job_id is set: ${job_id:+yes}"
 
 title "The ID works for a later command"
