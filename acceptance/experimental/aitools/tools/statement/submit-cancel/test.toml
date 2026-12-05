@@ -1,1 +1,6 @@
 RecordRequests = true
+
+# A warehouse that is already running reports the statement as RUNNING at once.
+[[Repls]]
+Old = '"state": "(?:PENDING|RUNNING)"'
+New = '"state": "[PENDING_OR_RUNNING]"'
