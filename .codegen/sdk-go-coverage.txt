@@ -543,7 +543,7 @@ environments refresh-workspace-base-environment: classic-only: the command waits
 environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go
 environments update-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 experiments create-experiment: modular
-experiments create-issue: modular
+experiments create-issue: classic-only: flag --last-seen-time is a timestamp, which the modular path doesn't parse yet
 experiments create-logged-model: modular
 experiments create-run: modular
 experiments delete-experiment: modular
@@ -770,9 +770,9 @@ knowledge-assistants list-knowledge-assistants: modular
 knowledge-assistants list-knowledge-sources: modular
 knowledge-assistants set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/knowledge-assistants/{}
 knowledge-assistants sync-knowledge-sources: modular
-knowledge-assistants update-example: modular
+knowledge-assistants update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 knowledge-assistants update-knowledge-assistant: classic-only: path parameter name is knowledge_assistant.name in sdk-go
-knowledge-assistants update-knowledge-source: modular
+knowledge-assistants update-knowledge-source: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 knowledge-assistants update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/knowledge-assistants/{}
 lakeview create-schedule: classic-only: path parameter dashboard_id is schedule.dashboard_id in sdk-go
 lakeview create-subscription: classic-only: path parameter dashboard_id is subscription.dashboard_id in sdk-go
@@ -797,7 +797,7 @@ lakeview-embedded get-published-dashboard-token-info: classic-only: the items of
 lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
-lakewatch create-rule: classic-only: positional argument output: request field output has type non-scalar in the classic SDK and object in sdk-go
+lakewatch create-rule: classic-only: flag --suppress-until-time is a timestamp, which the modular path doesn't parse yet
 lakewatch delete-datasource: modular
 lakewatch delete-parser-version: modular
 lakewatch delete-parser: modular
@@ -1105,7 +1105,7 @@ sandbox create-sandbox: modular
 sandbox delete-path: modular
 sandbox delete-sandbox: modular
 sandbox download-file: classic-only: the response is a byte stream
-sandbox execute-command-sync: modular
+sandbox execute-command-sync: classic-only: flag --execution-timeout is a duration, which the modular path doesn't parse yet
 sandbox get-metadata: modular
 sandbox get-sandbox: modular
 sandbox list-commands: modular
@@ -1114,7 +1114,7 @@ sandbox list-sandboxes: modular
 sandbox rename-path: modular
 sandbox start-sandbox: modular
 sandbox stop-sandbox: modular
-sandbox update-sandbox: modular
+sandbox update-sandbox: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 schemas create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
 schemas delete: classic-only: path parameter full_name is full_name_arg in sdk-go
 schemas get: classic-only: path parameter full_name is full_name_arg in sdk-go
@@ -1130,11 +1130,11 @@ secrets list-acls: modular
 secrets list-scopes: classic-only: the override hook in overrides.go has no modular counterpart
 secrets list-secrets: classic-only: the override hook in overrides.go has no modular counterpart
 secrets put-acl: modular
-secrets-uc create-secret: modular
+secrets-uc create-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
 secrets-uc delete-secret: modular
 secrets-uc get-secret: modular
 secrets-uc list-secrets: modular
-secrets-uc update-secret: modular
+secrets-uc update-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
 serverless-compute-service create-compute-policy: modular
 serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
@@ -1254,7 +1254,7 @@ supervisor-agents list-examples: modular
 supervisor-agents list-supervisor-agents: modular
 supervisor-agents list-tools: modular
 supervisor-agents set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/supervisor-agents/{}
-supervisor-agents update-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
+supervisor-agents update-example: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 supervisor-agents update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/supervisor-agents/{}
 supervisor-agents update-supervisor-agent: classic-only: path parameter name is supervisor_agent.name in sdk-go
 supervisor-agents update-tool: classic-only: path parameter name is tool.name in sdk-go
