@@ -4,9 +4,10 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/experimental/ssh/internal/keys"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,9 +19,16 @@ const (
 	testScopeName = testUserName + "-" + testSessionID + "-ssh-tunnel-keys"
 )
 
+// newScopeMock returns a workspace client whose current user is testUserName. The user is read
+// through identity/me, which the keys lookup goes through, so a fake server answers it.
 func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(t.Context(), iam.MeRequest{}).Return(&iam.User{UserName: testUserName}, nil)
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
+		return map[string]any{"user": map[string]any{"user_id": "1", "username": testUserName, "account_user_status": "ACTIVE"}}
+	})
+	m.WorkspaceClient.Config = &config.Config{Host: server.URL, Token: "token"}
 	return m
 }
 
