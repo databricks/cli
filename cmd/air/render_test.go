@@ -314,7 +314,7 @@ func TestRenderFieldsEscapesControlCharacters(t *testing.T) {
 		maxRetries:   "3",
 		duration:     "1m 13s",
 		experiment:   "\x1b]0;pwned\x07exp\x1b[2J\x1b[31meriment",
-		mlflowLabel:  "run\r\x1b[31mname",
+		mlflowLabel:  mlflowRunLabel("run\r\x1b[31mname", "R1", 0),
 		mlflowURL:    "https://h.test/ml/experiments/E1/runs/R1",
 		user:         "user\x1b[31m@example.com",
 		accelerators: "1x A10\x07\x1b[31m",

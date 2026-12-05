@@ -261,7 +261,7 @@ func TestRenderRowEscapesControlCharacters(t *testing.T) {
 		Experiment:  "\x1b]0;p\x07exp\x1b[2Jeriment",
 		User:        "user\r@example.com",
 		MLflowURL:   "https://h/ml/experiments/E/runs/rid",
-		MLflowLabel: "my\x1b[31m-run",
+		MLflowLabel: mlflowRunLabel("my\x1b[31m-run", "rid", mlflowColWidth),
 	}
 	cols := computeListCols([]listRow{row})
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // An OSC set-title, a CSI clear-screen, an SGR color code and a carriage return
@@ -19,14 +18,6 @@ const (
 	controlPayload = "x\x1b]0;pwned\x07y\x1b[2J\x1b[31mz\rw"
 	controlEscaped = `x\u001b]0;pwned\u0007y\u001b[2J\u001b[31mz\rw`
 )
-
-func assertControlEscaped(t *testing.T, out string) {
-	t.Helper()
-	assert.NotContains(t, out, "\x1b")
-	assert.NotContains(t, out, "\x07")
-	assert.NotContains(t, out, "\r")
-	assert.Contains(t, out, controlEscaped)
-}
 
 func TestOSC8(t *testing.T) {
 	assert.Equal(t, "\x1b]8;;https://h.test/a\x1b\\label\x1b]8;;\x1b\\", osc8("https://h.test/a", "label"))
@@ -40,9 +31,7 @@ func TestOSC8(t *testing.T) {
 func TestColorizeConfigEscapesControlCharacters(t *testing.T) {
 	// A raw ESC makes the YAML parser reject the config, so it is shown as stored.
 	body := reformatYAMLForDisplay([]byte("command: |\n  echo " + controlPayload + "\n\techo done\n"))
-	out := colorizeConfig(asciiPalette(t), body)
-	assertControlEscaped(t, out)
-	assert.Contains(t, out, "echo done")
+	assert.Equal(t, "command: |\n  echo "+controlEscaped+"\n    echo done\n", colorizeConfig(asciiPalette(t), body))
 }
 
 func TestEmitNoLogsEscapesControlCharacters(t *testing.T) {
@@ -50,8 +39,7 @@ func TestEmitNoLogsEscapesControlCharacters(t *testing.T) {
 
 	var text bytes.Buffer
 	emitNoLogs(&text, logRequest{runID: 1, attempt: -1}, status)
-	assertControlEscaped(t, text.String())
-	assert.Contains(t, text.String(), `in state FAIL\u001b[2J\u001b[31mED`)
+	assert.Equal(t, `No logs available for run 1. Run terminated in state FAIL\u001b[2J\u001b[31mED: `+controlEscaped+"\n", text.String())
 
 	// JSON output keeps the message as the server sent it, escaped by the encoder.
 	var js bytes.Buffer
@@ -64,19 +52,24 @@ func TestDisplayCancelPreviewEscapesControlCharacters(t *testing.T) {
 	var stderr bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, io.Discard, &stderr))
 	displayCancelPreview(ctx, []listRow{{RunID: "1", Experiment: controlPayload + "\n2\tfake"}}, map[string][]string{"1": {"train\x1b[31m\n3\tfake"}}, "https://h.test")
-	assertControlEscaped(t, stderr.String())
-	assert.Contains(t, stderr.String(), controlEscaped+`\n2\tfake`)
-	assert.Contains(t, stderr.String(), `train\u001b[31m\n3\tfake`)
+	assert.Equal(t, "\nWorkspace: https://h.test\nFound 1 active run(s) to cancel:\n\n"+
+		"Run ID  Experiment                                              AI Runtime tasks          Started\n"+
+		"1       "+controlEscaped+`\n2\tfake  train\u001b[31m\n3\tfake  N/A`+"\n\n", stderr.String())
 }
 
 func TestRenderPoolsEscapeControlCharacters(t *testing.T) {
 	var table bytes.Buffer
 	renderPoolTable(&table, []poolRow{{ID: controlPayload, AcceleratorType: controlPayload}})
-	assertControlEscaped(t, table.String())
+	assert.Equal(t, "ID                                       ACCELERATOR    RESERVED\n"+
+		controlEscaped+" "+controlEscaped+" 0\n", table.String())
 
 	var detail bytes.Buffer
 	renderPoolDetail(&detail, poolDetailData{ID: controlPayload, AcceleratorType: controlPayload})
-	assertControlEscaped(t, detail.String())
+	assert.Equal(t, "Pool ID:                 "+controlEscaped+"\n"+
+		"Accelerator Type:        "+controlEscaped+"\n"+
+		"Reserved Accelerators:   0\n"+
+		"Used Accelerators:       N/A\n"+
+		"Idle Accelerators:       N/A\n", detail.String())
 }
 
 func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {
@@ -101,21 +94,19 @@ func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {
 	_, servesErr := checkServes(endpoint, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"})
 	withVars := &servingEndpoint{Config: &endpointConfig{ServedEntities: []observedEntity{{EnvironmentVars: map[string]string{controlPayload: "v"}}}}}
 
-	for name, out := range map[string]string{
-		"registering":                           registrationProgress(cfg, registering),
-		"copying, state":                        registrationProgress(cfg, copying),
-		"copying, version":                      registrationProgress(cfg, copyingVersion),
-		"finalizing":                            registrationProgress(cfg, finalizing),
-		"served entity name":                    describeEntities(served[1:]),
-		"served entity version":                 describeEntities(served[:1]),
-		"endpoint changed while waiting":        servesErr.Error(),
-		"endpoint of the other kind":            checkKind(dedicated, false).Error(),
-		"endpoint serving another model":        checkReplaceable(endpoint, "main.models.qwen").Error(),
-		"replace warning, endpoint name":        replaceWarning(controlPayload, servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"}, &servingEndpoint{}),
-		"replace warning, environment variable": replaceWarning("qwen-chat", servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"}, withVars),
-	} {
-		t.Run(name, func(t *testing.T) { assertControlEscaped(t, out) })
-	}
+	entity := servedEntity{EntityName: "main.models.qwen", EntityVersion: "3"}
+
+	assert.Equal(t, "Registering version "+controlEscaped+" of main.models.qwen…", registrationProgress(cfg, registering))
+	assert.Equal(t, "Copying the weights into version 3 of main.models.qwen ("+controlEscaped+")…", registrationProgress(cfg, copying))
+	assert.Equal(t, "Copying the weights into version "+controlEscaped+" of main.models.qwen (IN_PROGRESS)…", registrationProgress(cfg, copyingVersion))
+	assert.Equal(t, "Finalizing version "+controlEscaped+" of main.models.qwen…", registrationProgress(cfg, finalizing))
+	assert.Equal(t, controlEscaped, describeEntities(served[1:]))
+	assert.Equal(t, "version "+controlEscaped+" of main.models.other", describeEntities(served[:1]))
+	assert.EqualError(t, servesErr, "endpoint "+controlEscaped+" was changed to serve version "+controlEscaped+" of main.models.other and "+controlEscaped+" while air serve waited for it")
+	assert.EqualError(t, checkKind(dedicated, false), "endpoint "+controlEscaped+" serves on dedicated compute, and this version is served on serving compute; an endpoint can't change between the two, so set endpoint_name to another name")
+	assert.EqualError(t, checkReplaceable(endpoint, "main.models.qwen"), "endpoint "+controlEscaped+" serves version "+controlEscaped+" of main.models.other and "+controlEscaped+", and air serve replaces only a single version of main.models.qwen; set endpoint_name to another name, or change this endpoint with databricks serving-endpoints update-config")
+	assert.Equal(t, "Warning: updating endpoint "+controlEscaped+" replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, with no environment variables.", replaceWarning(controlPayload, entity, &servingEndpoint{}))
+	assert.Equal(t, "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, and its environment variables "+controlEscaped+" are removed.", replaceWarning("qwen-chat", entity, withVars))
 }
 
 func TestServeEscapesControlCharactersInVersionStatus(t *testing.T) {
@@ -126,8 +117,7 @@ func TestServeEscapesControlCharactersInVersionStatus(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	err := checkVersionReady(t.Context(), newTestWorkspaceClient(t, srv.URL), "main.models.qwen", "5")
-	require.Error(t, err)
-	assertControlEscaped(t, err.Error())
+	assert.EqualError(t, err, "version 5 of main.models.qwen is "+controlEscaped+", not READY, so it can't be served; register one with databricks air models register, or leave out model_version to serve the newest READY version")
 }
 
 // stripControl stays for air commands still in review: they get escaping too.
