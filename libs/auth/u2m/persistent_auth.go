@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go/experimental/api"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/logger"
 	"golang.org/x/oauth2"
@@ -440,14 +441,22 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 	if err != nil {
 		return nil, err
 	}
-	ctx := a.setOAuthContext(a.ctx)
 	// Force the oauth2 library to refresh by ensuring the token appears
 	// expired. PersistentAuth owns the refresh decision (including the
 	// proactive buffer), so the oauth2 library should always perform the
 	// refresh when asked.
 	expired := *oldToken
 	expired.Expiry = time.Now().Add(-time.Minute)
-	t, err := cfg.TokenSource(ctx, &expired).Token()
+	// Recreate the token request because the HTTP transport cannot rewind its body.
+	t, err := api.ExecuteWithResult(a.ctx, func(ctx context.Context) (*oauth2.Token, error) {
+		return cfg.TokenSource(a.setOAuthContext(ctx), &expired).Token()
+	}, api.WithTimeout(a.client.Timeout), api.WithRetrier(func() api.Retrier {
+		return &refreshRetrier{
+			inner: api.RetryOn(api.BackoffPolicy{}, func(err error) bool {
+				return httpclient.DefaultErrorRetriable(a.ctx, err)
+			}),
+		}
+	}))
 	if err != nil {
 		// Invalid refresh tokens get their own error type so they can be
 		// better presented to users.
