@@ -64,7 +64,9 @@ func stateRepoDir(state *InstallState, name string) string {
 var fetchFileFn func(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) = fetchSkillFile
 
 // renamePathFn is the function used to move paths into place. Tests replace it
-// to exercise cross-device fallback paths without depending on host mounts.
+// to inject rename failures without depending on host mounts or open files.
+// Production code calls it only through renamePath, which retries while a file
+// is locked.
 var renamePathFn = os.Rename
 
 // DisplaySkillsVersion renders a skills ref for humans: a release tag drops its
@@ -892,7 +894,7 @@ func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName
 	}
 
 	backupDest := filepath.Join(backupDir, skillName)
-	if err := movePathWithCrossDeviceFallback(destDir, backupDest); err != nil {
+	if err := movePathWithCrossDeviceFallback(ctx, destDir, backupDest); err != nil {
 		return fmt.Errorf("failed to move existing skill: %w", err)
 	}
 
@@ -990,8 +992,8 @@ func isCopyOf(dir, canonicalDir string) bool {
 
 var errNotCopy = errors.New("not a copy")
 
-func movePathWithCrossDeviceFallback(src, dest string) error {
-	if err := renamePathFn(src, dest); err != nil {
+func movePathWithCrossDeviceFallback(ctx context.Context, src, dest string) error {
+	if err := renamePath(ctx, src, dest); err != nil {
 		if !isCrossDeviceRenameError(err) {
 			return err
 		}
@@ -1032,8 +1034,11 @@ func installSkillToDir(ctx context.Context, ref, repoDir, skillName, destDir str
 	}
 	cleanupTmp := true
 	defer func() {
-		if cleanupTmp {
-			_ = os.RemoveAll(tmpDir)
+		if !cleanupTmp {
+			return
+		}
+		if err := removeAllRetried(ctx, tmpDir); err != nil {
+			log.Warnf(ctx, "Failed to remove the temporary skill directory %s: %v", tmpDir, err)
 		}
 	}()
 
@@ -1073,14 +1078,17 @@ func installSkillToDir(ctx context.Context, ref, repoDir, skillName, destDir str
 		return nil, err
 	}
 
-	if err := replaceDir(destDir, tmpDir); err != nil {
+	if err := replaceDir(ctx, destDir, tmpDir); err != nil {
 		return nil, err
 	}
 	cleanupTmp = false
 	return records, nil
 }
 
-func replaceDir(destDir, tmpDir string) error {
+// replaceDir swaps tmpDir into destDir. An existing destDir is moved aside
+// first and restored if the swap fails. A failed move aside or swap is a
+// *MoveIntoPlaceError.
+func replaceDir(ctx context.Context, destDir, tmpDir string) error {
 	parentDir := filepath.Dir(destDir)
 	base := filepath.Base(destDir)
 
@@ -1093,25 +1101,29 @@ func replaceDir(destDir, tmpDir string) error {
 			return fmt.Errorf("failed to create backup directory: %w", mkErr)
 		}
 		backupDest = filepath.Join(backupParent, base)
-		if err := renamePathFn(destDir, backupDest); err != nil {
+		if err := renamePath(ctx, destDir, backupDest); err != nil {
 			_ = os.RemoveAll(backupParent)
-			return fmt.Errorf("failed to move existing skill aside: %w", err)
+			return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move existing skill aside: %w", err)}
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("failed to inspect existing skill: %w", err)
 	}
 
-	if err := renamePathFn(tmpDir, destDir); err != nil {
+	if err := renamePath(ctx, tmpDir, destDir); err != nil {
 		if backupDest != "" {
-			if restoreErr := renamePathFn(backupDest, destDir); restoreErr != nil {
-				return fmt.Errorf("failed to move skill into place: %w (also failed to restore existing skill: %v)", err, restoreErr) //nolint:errorlint // only the primary error belongs in the chain
+			if restoreErr := renamePath(ctx, backupDest, destDir); restoreErr != nil {
+				return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w (also failed to restore existing skill: %v)", err, restoreErr)} //nolint:errorlint // only the primary error belongs in the chain
 			}
+			// The existing skill is back in destDir; its backup directory is empty.
+			_ = os.RemoveAll(backupParent)
 		}
-		return fmt.Errorf("failed to move skill into place: %w", err)
+		return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", err)}
 	}
 
 	if backupParent != "" {
-		_ = os.RemoveAll(backupParent)
+		if err := removeAllRetried(ctx, backupParent); err != nil {
+			log.Warnf(ctx, "Failed to remove the previous version of the skill at %s: %v", backupParent, err)
+		}
 	}
 	return nil
 }
