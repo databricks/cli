@@ -10,6 +10,12 @@ resources:
       permissions:
         - level: CAN_VIEW
           group_name: users
+    # Segments after the first may be all digits.
+    "123":
+      name: all digits
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
     ref:
       name: "id=${resources.jobs.00_clear.id}"
     # Only segments after the first may start with a digit, so these stay literal.

@@ -14,7 +14,7 @@ import (
 // TestPureReferenceMatchesDynvar keeps them in agreement.
 const (
 	rootVarDef = `_*\p{L}+([-_]*[\p{L}\p{N}]+)*`
-	baseVarDef = `_*(\p{N}+[-_]+)*\p{N}*\p{L}+([-_]*[\p{L}\p{N}]+)*`
+	baseVarDef = `_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*`
 )
 
 // pureReference matches a string that is a single ${...} reference.

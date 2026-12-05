@@ -3,7 +3,7 @@ bundle:
 
 resources:
   jobs:
-    "123":
-      name: job 123
-    "456":
-      name: job 456
+    "0job_":
+      name: job 0job_
+    "1job_":
+      name: job 1job_

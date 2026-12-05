@@ -5,6 +5,28 @@ resources:
   jobs:
     # Permissions and grants are linked to their resource with a
     # ${resources.<type>.<key>...} reference, which these keys cannot appear in.
+    "0job_":
+      name: trailing underscore
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "job-":
+      name: trailing hyphen
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+    "-job":
+      name: leading hyphen
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
+
+    # Not reported: a key that ends with a letter or digit can be referenced.
+    00_clear:
+      name: leading digit
+      permissions:
+        - level: CAN_VIEW
+          group_name: users
     "123":
       name: all digits
       permissions:
@@ -20,32 +42,15 @@ resources:
       permissions:
         - level: CAN_VIEW
           group_name: users
-    "0job_":
-      name: trailing underscore
-      permissions:
-        - level: CAN_VIEW
-          group_name: users
-    "-job":
-      name: leading hyphen
-      permissions:
-        - level: CAN_VIEW
-          group_name: users
-
-    # Not reported: a key with a letter that ends with a letter or digit can be referenced.
-    00_clear:
-      name: leading digit
-      permissions:
-        - level: CAN_VIEW
-          group_name: users
 
   catalogs:
     # Resources in a bundle catalog or schema are linked to it with a
     # ${resources.<type>.<key>.name} reference.
-    "_3":
+    "0catalog_":
       name: c
 
   schemas:
-    "2024_02":
+    "0schema_":
       catalog_name: main
       name: s
       grants:
@@ -56,7 +61,7 @@ resources:
       name: s2
     # Not reported: an empty list plans no grants. Unlike grants, an empty
     # permissions list on a job is dropped before the check runs.
-    "456":
+    "1schema_":
       catalog_name: main
       name: empty grants
       grants: []
@@ -68,12 +73,12 @@ resources:
       name: v
     # A genie agent that lists a bundle volume is linked to it with a
     # ${resources.volumes.<key>.name} reference.
-    "2024_03":
+    "0volume_":
       catalog_name: main
       schema_name: other
       name: listed
     # Not reported: no genie agent lists this volume.
-    "2024_04":
+    "1volume_":
       catalog_name: main
       schema_name: other
       name: unlisted
@@ -88,11 +93,11 @@ resources:
             - path: /Volumes/main/other/listed/subdir
 
   secret_scopes:
-    "_2":
+    "0scope_":
       name: scope
       permissions:
         - level: READ
           group_name: users
     # Every secret scope has permissions for the deploying identity.
-    "999":
+    "1scope_":
       name: scope without permissions

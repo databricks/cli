@@ -6,8 +6,10 @@ title "jobs.ref is created with the id of jobs.00_clear in its name, jobs.litera
 # jobs.00_clear and jobs.literal are created in parallel.
 trace print_requests.py --nostamp --keep --sort //jobs/create
 
-title "jobs.00_clear.permissions are set on the id of jobs.00_clear"
-trace print_requests.py //permissions/jobs
+title "jobs.00_clear.permissions and jobs.123.permissions are set on the ids of their jobs"
+# The jobs are created in parallel, so their ids come in no fixed order.
+trace print_requests.py --keep //permissions/jobs/$(read_id.py 00_clear)
+trace print_requests.py //permissions/jobs/$(read_id.py 123)
 
 title "The script runs with its shell syntax as is"
 trace $CLI bundle run shell_default

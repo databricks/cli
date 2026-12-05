@@ -350,11 +350,11 @@ _non_decimal_numbers = (
     "\U0001ecad-\U0001ecaf\U0001ecb1-\U0001ecb4\U0001ed01-\U0001ed2d"
     "\U0001ed2f-\U0001ed3d\U0001f100-\U0001f10c"
 )
-_number = r"[\d%s]" % _non_decimal_numbers  # Go's \p{N}
 _letter = r"[^\W\d_%s]" % _non_decimal_numbers  # Go's \p{L}
-# The first segment must start with a letter, the later ones may start with digits.
+# The first segment must start with a letter, the later ones may start with a letter
+# or a number. [^\W_] is Go's [\p{L}\p{N}].
 _root_var_def = r"_*%s+([-_]*[^\W_]+)*" % _letter
-_base_var_def = r"_*(%s+[-_]+)*%s*%s+([-_]*[^\W_]+)*" % (_number, _number, _letter)
+_base_var_def = r"_*[^\W_]+([-_]*[^\W_]+)*"
 _variable_regex = re.compile(
     r"(?<!\$)\$\{(%s(\.%s(\[[0-9]+\])*)*(\[[0-9]+\])*)\}"
     % (_root_var_def, _base_var_def)

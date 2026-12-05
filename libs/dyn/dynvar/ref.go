@@ -12,18 +12,17 @@ import (
 // rootVarDef matches the first segment of a ${...} reference. It may have leading
 // underscores before the first letter. Every root that resolves (resources, var,
 // bundle, ...) starts with a letter, so literal text such as ${2fa.token} or the
-// shell's ${1-default} stays a literal.
+// shell's ${1} and ${1-default} stays a literal.
 // Keep in sync with _root_var_def in python/databricks/bundles/core/_transform.py.
 const rootVarDef = `_*\p{L}+([-_]*[\p{L}\p{N}]+)*`
 
 // BaseVarDef matches a dot-separated path segment after the first one in ${...}
-// references. A segment is made of letters, digits, hyphens and underscores. It may
-// start with underscores or digits, so resource keys such as 00_my_job can be
-// referenced, but it must contain a letter: ${foo.1} stays a literal. It ends with
-// a letter or a digit.
+// references. A segment is made of letters, digits, hyphens and underscores. Unlike
+// the first segment it may start with a digit, so resource keys such as 00_my_job,
+// 123 or _1 can be referenced. It ends with a letter or a digit.
 // Keep in sync with _base_var_def in python/databricks/bundles/core/_transform.py.
 // Behavioral parity is enforced by testdata/reference_vectors.json.
-const BaseVarDef = `_*(\p{N}+[-_]+)*\p{N}*\p{L}+([-_]*[\p{L}\p{N}]+)*`
+const BaseVarDef = `_*[\p{L}\p{N}]+([-_]*[\p{L}\p{N}]+)*`
 
 var re = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(fmt.Sprintf(`\$\{(%s(\.%s(\[[0-9]+\])*)*(\[[0-9]+\])*)\}`, rootVarDef, BaseVarDef))

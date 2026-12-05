@@ -20,6 +20,10 @@ type referenceableResourceKeys struct{ bundle.RO }
 // engine links permissions and grants to their resource, and CaptureUCDependencies
 // links resources to the bundle catalog or schema they are in and genie agents to the
 // bundle volumes they list. Planning or deploying what is linked would fail.
+//
+// Keys made of letters, digits, hyphens and underscores can be referenced, including
+// all-digit keys such as 123. Keys that start with a hyphen or end with a hyphen or
+// an underscore, such as -job or 0job_, cannot.
 func ReferenceableResourceKeys() bundle.ReadOnlyMutator {
 	return &referenceableResourceKeys{}
 }
@@ -47,7 +51,7 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 					"or schema they are in, and genie agents to the bundle volumes they list, with a " +
 					"${resources...} reference. Every secret scope has permissions for the deploying identity. " +
 					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
-					"digit or underscore, with at least one letter, ending with a letter or a digit.",
+					"digit or underscore and ending with a letter or a digit.",
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})
