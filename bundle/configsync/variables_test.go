@@ -113,3 +113,169 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 		})
 	}
 }
+
+func TestExistsInEveryTarget(t *testing.T) {
+	m := func(kv ...any) dyn.Value {
+		out := map[string]dyn.Value{}
+		for i := 0; i < len(kv); i += 2 {
+			v, ok := kv[i+1].(dyn.Value)
+			if !ok {
+				v = dyn.V(kv[i+1])
+			}
+			out[kv[i].(string)] = v
+		}
+		return dyn.V(out)
+	}
+	job := m("name", "job")
+	unselected := m(
+		"variables", m(
+			"region", m("default", "us-west-1"),
+			"cfg", m("default", m("bucket", "shared")),
+			"from_file", m("type", "complex"),
+		),
+		"resources", m("jobs", m("shared", m("name", "job"))),
+		"artifacts", m("whl", m("path", ".")),
+		"targets", m(
+			"dev", m(
+				"variables", m(
+					"cfg", m("default", m("bucket", "dev", "dev_bucket", "dev-only")),
+					"from_file", m("default", m("bucket", "dev")),
+				),
+				"resources", m("jobs", m("dev_only", job, "everywhere", job, "shared", m("tags", m("env", "dev")))),
+				"artifacts", m("dev_whl", m("path", ".")),
+			),
+			"prod", m(
+				"variables", m("cfg", m("default", m("bucket", "prod"))),
+				"resources", m("jobs", m("everywhere", job)),
+			),
+			"staging", m("resources", m("jobs", m("everywhere", job))),
+		),
+	)
+
+	tests := []struct {
+		reference string
+		want      bool
+	}{
+		{
+			reference: "var.region",
+			want:      true,
+		},
+		{
+			reference: "var.cfg.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.cfg.dev_bucket",
+		},
+		{
+			reference: "variables.cfg.value.bucket",
+			want:      true,
+		},
+		{
+			reference: "variables.cfg.value.dev_bucket",
+		},
+		{
+			reference: "variables.cfg.default.dev_bucket",
+		},
+		// Only dev has a value in the configuration; the others take theirs from the
+		// variable overrides file.
+		{
+			reference: "var.from_file.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.from_file.dev_bucket",
+		},
+		{
+			reference: "variables.from_file.default.bucket",
+		},
+		{
+			reference: "resources.jobs.shared.id",
+			want:      true,
+		},
+		{
+			reference: "resources.jobs.everywhere.id",
+			want:      true,
+		},
+		{
+			reference: "resources.jobs.dev_only.id",
+		},
+		{
+			reference: "resources.jobs.shared.name",
+			want:      true,
+		},
+		{
+			reference: "resources.jobs.shared.tags.env",
+		},
+		// Defined outside the configuration, such as by Python code.
+		{
+			reference: "resources.jobs.from_python.id",
+			want:      true,
+		},
+		{
+			reference: "artifacts.whl.path",
+			want:      true,
+		},
+		{
+			reference: "artifacts.dev_whl.files[0].remote_path",
+		},
+		{
+			reference: "artifacts.inferred.files[0].remote_path",
+			want:      true,
+		},
+		{
+			reference: "bundle.target",
+			want:      true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.reference, func(t *testing.T) {
+			assert.Equal(t, tt.want, existsInEveryTarget(tt.reference, unselected))
+		})
+	}
+}
+
+func TestWritesToOverride(t *testing.T) {
+	assert.True(t, writesToOverride(FieldChange{WritePath: "targets.dev.resources.jobs.foo.tasks[1]"}))
+	assert.True(t, writesToOverride(FieldChange{WritePath: "targets['dev.eu'].resources.jobs.foo.tasks[1]"}))
+	assert.False(t, writesToOverride(FieldChange{WritePath: "resources.jobs.foo.tasks[1]"}))
+	// An unrouted change is tried at the top level first.
+	assert.False(t, writesToOverride(FieldChange{WritePath: "resources.jobs.foo.tasks[1]", AltWritePath: "targets.dev.resources.jobs.foo.tasks[1]"}))
+}
+
+func TestWithoutTargetScopedReferences(t *testing.T) {
+	unselected := dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"region": dyn.V(map[string]dyn.Value{"default": dyn.V("us-west-1")}),
+			"cfg":    dyn.V(map[string]dyn.Value{"default": dyn.V(map[string]dyn.Value{})}),
+		}),
+		"targets": dyn.V(map[string]dyn.Value{"dev": dyn.V(map[string]dyn.Value{}), "prod": dyn.V(map[string]dyn.Value{})}),
+	})
+	sibling := dyn.V(map[string]dyn.Value{
+		"path":    dyn.V("/mnt/${var.cfg.dev_bucket}/x"),
+		"deps":    dyn.V([]dyn.Value{dyn.V("${var.cfg.dev_dep}"), dyn.V("${var.region}")}),
+		"scratch": dyn.V("${var.cfg.dev_bucket}/${bundle.target}"),
+		"job_id":  dyn.V("${resources.jobs.from_python.id}"),
+	})
+	resolved := dyn.V(map[string]dyn.Value{
+		"bundle": dyn.V(map[string]dyn.Value{"target": dyn.V("dev")}),
+		"variables": dyn.V(map[string]dyn.Value{
+			"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-west-1")}),
+			"cfg":    dyn.V(map[string]dyn.Value{"value": dyn.V(map[string]dyn.Value{"dev_bucket": dyn.V("dev-bucket"), "dev_dep": dyn.V("d")})}),
+		}),
+		"resources": dyn.V(map[string]dyn.Value{
+			"jobs": dyn.V(map[string]dyn.Value{"from_python": dyn.V(map[string]dyn.Value{"id": dyn.V("123")})}),
+		}),
+	})
+
+	siblings := withoutTargetScopedReferences([]dyn.Value{sibling}, unselected)
+	value := map[string]any{"path": "/mnt/dev-bucket/x", "deps": []any{"d", "us-west-1"}, "scratch": "dev-bucket/dev", "job_id": "123"}
+	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
+
+	assert.Equal(t, "/mnt/dev-bucket/x", result["path"])
+	assert.Equal(t, []any{"d", "${var.region}"}, result["deps"])
+	// Restoring only ${bundle.target} would place it at the first "dev", inside dev-bucket.
+	assert.Equal(t, "dev-bucket/dev", result["scratch"])
+	// A resource defined outside the configuration, such as by Python code.
+	assert.Equal(t, "${resources.jobs.from_python.id}", result["job_id"])
+}
