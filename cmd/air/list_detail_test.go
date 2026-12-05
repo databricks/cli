@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
@@ -18,20 +18,13 @@ func TestRunLogsSnapshotFailedRetryWithoutLogs(t *testing.T) {
 	// Only attempt 0 ran: retries 1 and 2 failed before they started, with no
 	// logs or MLflow output of their own. The pane still links the MLflow run
 	// that attempt 0 logged to.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/logs"):
-			_, _ = w.Write([]byte(`{"log_records": []}`))
-		case r.URL.Path == "/api/2.2/jobs/runs/get":
-			_, _ = w.Write([]byte(`{"run_id": 123, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED", "state_message": "Out of capacity"},
-				"tasks": [{"run_id": 456, "attempt_number": 0}, {"run_id": 457, "attempt_number": 1}, {"run_id": 458, "attempt_number": 2}]}`))
-		case r.URL.Path == "/api/2.2/jobs/runs/get-output" && r.URL.Query().Get("run_id") == "456":
-			_, _ = w.Write([]byte(`{"ai_runtime_task_output": {"mlflow_experiment_id": "E1", "mlflow_run_id": "R1"}}`))
-		default:
-			_, _ = w.Write([]byte(`{}`))
-		}
-	}))
-	t.Cleanup(srv.Close)
+	run := `{"run_id": 123, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED", "state_message": "Out of capacity"},
+		"tasks": [{"run_id": 456, "attempt_number": 0}, {"run_id": 457, "attempt_number": 1}, {"run_id": 458, "attempt_number": 2}]}`
+	srv := getRunServer(t, new(atomic.Int32), run, map[string]string{
+		"456": `{"ai_runtime_task_output": {"mlflow_experiment_id": "E1", "mlflow_run_id": "R1"}}`,
+		"457": `{}`,
+		"458": `{}`,
+	})
 
 	got, err := runLogsSnapshot(t.Context(), newTestWorkspaceClient(t, srv.URL), 123, "")
 	require.NoError(t, err)
@@ -41,24 +34,15 @@ func TestRunLogsSnapshotFailedRetryWithoutLogs(t *testing.T) {
 }
 
 func TestRunLogsSnapshotEscapesControlCharactersInTheMLflowURL(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/logs"):
-			_, _ = w.Write([]byte(`{"log_records": []}`))
-		case r.URL.Path == "/api/2.2/jobs/runs/get":
-			_, _ = w.Write([]byte(`{"run_id": 123, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED"},
-				"tasks": [{"run_id": 456, "attempt_number": 0}]}`))
-		case r.URL.Path == "/api/2.2/jobs/runs/get-output":
-			_, _ = w.Write([]byte(`{"ai_runtime_task_output": {"mlflow_experiment_id": "E1", "mlflow_run_id": "R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r"}}`))
-		default:
-			_, _ = w.Write([]byte(`{}`))
-		}
-	}))
-	t.Cleanup(srv.Close)
+	run := `{"run_id": 123, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED"}, "tasks": [{"run_id": 456, "attempt_number": 0}]}`
+	srv := getRunServer(t, new(atomic.Int32), run, map[string]string{
+		"456": `{"ai_runtime_task_output": {"mlflow_experiment_id": "E1", "mlflow_run_id": "R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r"}}`,
+	})
 
 	got, err := runLogsSnapshot(t.Context(), newTestWorkspaceClient(t, srv.URL), 123, "")
 	require.NoError(t, err)
-	assert.Contains(t, got, "\nMLflow URL: "+srv.URL+`/ml/experiments/E1/runs/R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r/logs`+"\n")
+	assert.Equal(t, "No logs available for run 123. Run terminated in state FAILED\n"+
+		"\nMLflow URL: "+srv.URL+`/ml/experiments/E1/runs/R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r/logs`+"\n", got)
 }
 
 func TestListRowAndPanesLinkTheSameOlderRetry(t *testing.T) {
