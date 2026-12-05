@@ -2,10 +2,7 @@ package files
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path"
 
 	"github.com/databricks/cli/bundle"
@@ -60,15 +57,7 @@ func deleteSnapshotFile(ctx context.Context, b *bundle.Bundle) error {
 	if err != nil {
 		return fmt.Errorf("cannot get sync options: %w", err)
 	}
-	sp, err := sync.SnapshotPath(opts)
-	if err != nil {
-		return err
-	}
-	err = os.Remove(sp)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("failed to destroy sync snapshot file: %w", err)
-	}
-	return nil
+	return sync.RemoveSnapshot(opts)
 }
 
 func Delete() bundle.Mutator {

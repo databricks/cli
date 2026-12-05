@@ -50,6 +50,10 @@ type Snapshot struct {
 	// Path in workspace for project repo
 	RemotePath string `json:"remote_path"`
 
+	// Object ID of the directory at RemotePath when this snapshot was saved. Not
+	// in snapshots saved by older CLI versions.
+	RemoteObjectID int64 `json:"remote_object_id,omitempty"`
+
 	*SnapshotState
 }
 
@@ -133,7 +137,22 @@ func (s *Snapshot) Save(ctx context.Context) error {
 	return nil
 }
 
-func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
+// RemoveSnapshot deletes the snapshot file for opts from disk, if there is one.
+func RemoveSnapshot(opts *SyncOptions) error {
+	snapshotPath, err := SnapshotPath(opts)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(snapshotPath)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to remove sync snapshot from disk: %w", err)
+	}
+	return nil
+}
+
+// loadOrNewSnapshot loads the snapshot for opts, or returns a new one if there is
+// none or it does not apply to the directory with object ID remoteObjectID.
+func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions, remoteObjectID int64) (*Snapshot, error) {
 	snapshot, err := newSnapshot(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -159,6 +178,16 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 	if fromDisk.Version != LatestSnapshotVersion {
 		log.Warnf(ctx, "Did not load existing snapshot because its version is %s while the latest version is %s", snapshot.Version, LatestSnapshotVersion)
 		return newSnapshot(ctx, opts)
+	}
+
+	// A different directory at the remote path means it was deleted and created again
+	// since this snapshot was saved, so the files it lists are gone. Anything can create
+	// it again before the sync runs: the deploy lock or artifact upload when they live
+	// under it, another checkout, or a user (https://github.com/databricks/cli/issues/1976).
+	// A snapshot from an older CLI has no ID and is used as before.
+	if fromDisk.RemoteObjectID != 0 && fromDisk.RemoteObjectID != remoteObjectID {
+		log.Debugf(ctx, "Did not load existing snapshot because it was saved for object ID %d at %s, which now has object ID %d", fromDisk.RemoteObjectID, opts.RemotePath, remoteObjectID)
+		return snapshot, nil
 	}
 
 	// unmarshal again over the existing snapshot instance

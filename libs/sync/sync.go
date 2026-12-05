@@ -100,9 +100,19 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 
 	WriteGitIgnore(ctx, opts.LocalRoot.Native())
 
+	var remoteObjectID int64
+	remotePathMissing := false
 	if !opts.NoValidateRemotePath {
 		// Verify that the remote path we're about to synchronize to is valid and allowed.
-		err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
+		remoteObjectID, remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun, func() error {
+			// The snapshot file describes files that are gone. Remove it before the remote
+			// path is created again: a snapshot from an older CLI has no object ID that
+			// tells it apart from the new directory, so if this run fails or is interrupted
+			// before it saves a new snapshot (and "bundle validate" never saves), the next
+			// run would trust it. The lookup got a response, so the host is resolved by now.
+			opts.Host = opts.WorkspaceClient.Config.Host
+			return RemoveSnapshot(&opts)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -117,18 +127,24 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 
 	// For full sync, we start with an empty snapshot.
 	// For incremental sync, we try to load an existing snapshot to start from.
+	// A snapshot of a remote path that was missing is stale: the path was deleted
+	// after the last sync (e.g. in the workspace UI), so every file has to be
+	// uploaded again (https://github.com/databricks/cli/issues/1976).
 	var snapshot *Snapshot
-	if opts.Full {
+	if opts.Full || remotePathMissing {
 		snapshot, err = newSnapshot(ctx, &opts)
 		if err != nil {
 			return nil, fmt.Errorf("unable to instantiate new sync snapshot: %w", err)
 		}
 	} else {
-		snapshot, err = loadOrNewSnapshot(ctx, &opts)
+		snapshot, err = loadOrNewSnapshot(ctx, &opts, remoteObjectID)
 		if err != nil {
 			return nil, fmt.Errorf("unable to load sync snapshot: %w", err)
 		}
 	}
+
+	// A snapshot from an older CLI gets the ID when it is saved.
+	snapshot.RemoteObjectID = remoteObjectID
 
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
