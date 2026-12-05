@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/apps"
@@ -293,7 +294,8 @@ func newLogStreamDialer(cfg *config.Config) *websocket.Dialer {
 		return dialer
 	}
 
-	if transport, ok := cfg.HTTPTransport.(*http.Transport); ok && transport != nil {
+	// Unwrap skips the CLI's DELETE rewrite (httptransport.RetriedDelete) to reach the *http.Transport.
+	if transport, ok := httptransport.Unwrap(cfg.HTTPTransport).(*http.Transport); ok && transport != nil {
 		clone := transport.Clone()
 		dialer.Proxy = clone.Proxy
 		dialer.NetDialContext = clone.DialContext
