@@ -16,8 +16,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/databricks/cli/libs/httptransport"
-
 	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/filer"
@@ -477,7 +475,6 @@ func newDeleteLockOnce(w *databricks.WorkspaceClient, lockPath string) (func(ctx
 	}
 	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 	clientCfg.TransientErrors = nil
-	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	clientCfg.RetryTimeout = time.Nanosecond
 	apiClient, err := client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 	if err != nil {

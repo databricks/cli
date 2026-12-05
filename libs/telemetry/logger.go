@@ -14,8 +14,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/databricks/cli/libs/httptransport"
-
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/env"
@@ -391,7 +389,6 @@ func newAPIClient(cfg *config.Config, running *atomic.Int32, retries bool) (*cli
 		// ends the retrying; TestSendMakesOneAttempt fails if that changes.
 		clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 		clientCfg.TransientErrors = nil
-		clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 		clientCfg.RetryTimeout = time.Nanosecond
 	}
 	return client.NewWithClient(cfg, httpclient.NewApiClient(clientCfg))
