@@ -5,36 +5,12 @@ Job configuration successfully saved to resources/my_etl_job.job.yml
 >>> [CLI] bundle validate -o json
 ["my_etl_job"]
 
->>> [CLI] bundle generate job --existing-job-id [JOB_ID_2]
-Job configuration successfully saved to resources/.job.yml
+>>> musterr [CLI] bundle generate job --existing-job-id [JOB_ID_2]
+Error: cannot derive a resource key from the name "🚀"; use --key to set one
 
->>> find.py ^resources/
-resources/.job.yml
+>>> find.py --expect 0 ^resources/
 
->>> musterr [CLI] bundle validate
-Error: failed to collect resources: can't parse resource key
+>>> musterr [CLI] bundle generate pipeline --existing-pipeline-id [UUID]
+Error: cannot derive a resource key from the name "🚀"; use --key to set one
 
-Name: default_key
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/default_key/default
-
-Found 1 error
-
->>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID]
-Pipeline configuration successfully saved to resources/.pipeline.yml
-
->>> find.py ^resources/
-resources/.pipeline.yml
-
->>> musterr [CLI] bundle validate
-Error: failed to collect resources: can't parse resource key
-
-Name: default_key
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/default_key/default
-
-Found 1 error
+>>> find.py --expect 0 ^resources/

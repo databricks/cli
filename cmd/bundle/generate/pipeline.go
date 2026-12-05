@@ -14,7 +14,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
@@ -109,7 +108,10 @@ like catalogs, schemas, and compute configurations per target.`,
 
 		pipelineKey := cmd.Flag("key").Value.String()
 		if pipelineKey == "" {
-			pipelineKey = textutil.NormalizeString(pipeline.Name)
+			pipelineKey, err = resourceKeyFromName(pipeline.Name)
+			if err != nil {
+				return err
+			}
 		}
 
 		result := map[string]dyn.Value{

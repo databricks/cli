@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
@@ -105,7 +104,10 @@ per target environment.`,
 
 		appKey := cmd.Flag("key").Value.String()
 		if appKey == "" {
-			appKey = textutil.NormalizeString(app.Name)
+			appKey, err = resourceKeyFromName(app.Name)
+			if err != nil {
+				return err
+			}
 		}
 
 		result := map[string]dyn.Value{
