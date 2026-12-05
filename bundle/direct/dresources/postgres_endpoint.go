@@ -158,14 +158,19 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 		ReplaceExisting: config.ReplaceExisting != nil && *config.ReplaceExisting,
 		ForceSendFields: nil,
 	}
-	start := time.Now()
 	waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		// A resource found after a replace may predate it, and repeating a replace is safe, but only
+		// with an endpoint_id: without one the backend picks a new ID each time, so a repeat could
+		// create a second resource.
+		if req.ReplaceExisting && req.EndpointId != "" {
+			return "", nil, retrySafe(err)
+		}
+		return "", nil, err
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
-		return "", nil, err
+		return "", nil, knownOutcome(err)
 	}
 	return remote.Name, remote, nil
 }
@@ -180,51 +185,33 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postg
 	return r.waitForReconciliation(ctx, result.Name)
 }
 
-// recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req postgres.CreateEndpointRequest, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
-	if req.EndpointId == "" {
-		return "", nil, createErr
+// IDFromState returns the resource name, which the bundle chooses (EndpointId under its parent) and
+// the API keeps unique. Without an EndpointId the state does not name the resource, so recovery cannot look it up.
+func (*ResourcePostgresEndpoint) IDFromState(config *PostgresEndpointState) string {
+	if config.EndpointId == "" {
+		return ""
 	}
-	// An endpoint found after a replace may predate it, and repeating a replace is safe.
-	if req.ReplaceExisting {
-		return "", nil, retrySafe(createErr)
-	}
+	return config.Parent + "/endpoints/" + config.EndpointId
+}
 
-	name := req.Parent + "/endpoints/" + req.EndpointId
-	remote, err := recoverCreate(ctx, createRecovery[postgres.Endpoint, *PostgresEndpointRemote]{
-		name:  "endpoint " + name,
-		start: start,
-		get: func(ctx context.Context) (*postgres.Endpoint, error) {
-			return r.client.Postgres.GetEndpoint(ctx, postgres.GetEndpointRequest{Name: name})
-		},
-		createTime:      func(found *postgres.Endpoint) (time.Time, bool) { return sdkTime(found.CreateTime) },
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: nil,
-		use: func(ctx context.Context, found *postgres.Endpoint) (*PostgresEndpointRemote, error) {
-			// The endpoint is ours either way, so a wait that ends early only warns: state still
-			// records the endpoint, and the next deploy does not fail with "already exists".
-			remote, err := r.waitForReconciliation(ctx, found.Name)
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil, ctx.Err()
-				}
-				log.Warnf(ctx, "waiting for endpoint %s to reconcile: %s", found.Name, err)
-				return makePostgresEndpointRemote(found), nil
-			}
-			return remote, nil
-		},
-		create: func(ctx context.Context) (func() (*PostgresEndpointRemote, error), error) {
-			waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
-			if err != nil {
-				return nil, err
-			}
-			return func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, waiter) }, nil
-		},
-	}, createErr)
+// Creation reads the create time from the remote state.
+func (*ResourcePostgresEndpoint) Creation(remote *PostgresEndpointRemote) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
+}
+
+// UseFound waits for an endpoint found after a failed create request to reconcile, as DoCreate does
+// after the create operation. The endpoint is ours either way, so a wait that ends early only warns:
+// state still records the endpoint, and the next deploy does not fail with "already exists".
+func (r *ResourcePostgresEndpoint) UseFound(ctx context.Context, id string, _ *PostgresEndpointState, _ *PostgresEndpointRemote) (*PostgresEndpointRemote, error) {
+	remote, err := r.waitForReconciliation(ctx, id)
 	if err != nil {
-		return "", nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		log.Warnf(ctx, "waiting for endpoint %s to reconcile: %s", id, err)
+		return nil, nil
 	}
-	return remote.Name, remote, nil
+	return remote, nil
 }
 
 // no_suspension and suspend_timeout_duration are two sides of one oneof, which the API
