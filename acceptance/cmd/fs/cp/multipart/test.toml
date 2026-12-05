@@ -1,0 +1,7 @@
+# Asserts the Files API requests of a multipart upload against the fake server,
+# so it runs locally only.
+RecordRequests = true
+Env.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = "true"
+Ignore = ["big.bin"]
+# The progress lines fs cp prints for an upload to a Volume depend on timing.
+SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '

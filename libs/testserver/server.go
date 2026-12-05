@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -16,8 +17,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 )
 
@@ -66,6 +69,10 @@ type Server struct {
 	fakeWorkspaces map[string]*FakeWorkspace
 	fakeOidc       *FakeOidc
 	mu             sync.Mutex
+
+	// presignKeys name a token's workspace in the fake's part and download
+	// URLs (see filesapi).
+	presignKeys filesapi.PresignKeys
 
 	kills  *killRules
 	faults *FaultRules
@@ -365,6 +372,9 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
 	token := getToken(r)
+	if token == "" {
+		token = s.presignKeys.Token(r.URL.Path)
+	}
 
 	// Each test uses unique DATABRICKS_TOKEN, we simulate each token having
 	// it's own fake fakeWorkspace to avoid interference between tests.
@@ -420,9 +430,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, handler HandlerFu
 	}
 
 	if _, err := w.Write(resp.Body); err != nil {
+		if clientHungUp(r, err) {
+			s.t.Logf("Client closed the connection during the response: %s", err)
+			return
+		}
 		s.t.Errorf("Failed to write response: %s", err)
 		return
 	}
+}
+
+// clientHungUp reports whether a failed write of a response body is the
+// client closing the connection before reading all of it, which a test of a
+// broken download does on purpose. Whether the write sees it depends on the
+// OS's socket buffers: Linux usually takes the whole body, macOS fails the
+// write with EPIPE.
+func clientHungUp(r *http.Request, err error) bool {
+	return r.Context().Err() != nil || errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
 }
 
 func getToken(r *http.Request) string {
