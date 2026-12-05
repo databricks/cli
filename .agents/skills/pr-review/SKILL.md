@@ -212,8 +212,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      from: `acceptance/` code and scripts (`internal/`, `bin/`,
      `script.prepare`), `python/` (the databricks-bundles wheel),
      `libs/testdiff`, `libs/testserver`, `libs/testproxy`. The report swaps
-     only the CLI binary, so for a harness fix restore the changed files
-     from `BASE`.
+     only the CLI binary, so for a harness fix restore only the fix's hunks
+     from `BASE` and keep the tests: some `acceptance/bin` helpers carry
+     their doctests (`task doctest`) in the same file.
      When the fix has several parts, revert only the part the test targets.
      A variant that still passes does not assert the claim. A test that
      records a bug ahead of its fix (a `Badness` note) has nothing to revert:
