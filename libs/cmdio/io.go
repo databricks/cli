@@ -67,6 +67,13 @@ type cmdIO struct {
 	teaWindowSize *tea.WindowSizeMsg
 }
 
+// stderrWriter returns err wrapped to match its color support. Color follows
+// the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
+// The wrapper holds no state, so it is built per call.
+func (c *cmdIO) stderrWriter() io.Writer {
+	return rendererFor(c.err, c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)
+}
+
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
 	// Styled output written outside a Bubble Tea program needs VT processing
 	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
