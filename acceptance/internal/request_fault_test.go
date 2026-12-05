@@ -45,6 +45,32 @@ func TestRequestFaultDropsRetriedAttempt(t *testing.T) {
 	assert.Equal(t, "GET /api/2.0/ok", run.Fired().Key)
 }
 
+func post(t *testing.T, url, body string) int {
+	resp, err := http.Post(url, "application/json", strings.NewReader(body))
+	require.NoError(t, err)
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestRequestFaultDropsRetriedAttemptWithFreshUploadTime(t *testing.T) {
+	run := &FaultRun{Planned: &testserver.RequestFault{Request: "POST /telemetry-ext", Occurrence: 1, Kind: testserver.FaultInternalError}}
+	outputDir := t.TempDir()
+	stubs := []ServerStub{{Pattern: "POST /telemetry-ext", Response: testserver.Response{Body: "{}"}}}
+	url := startLocalServer(t, stubs, true, false, nil, outputDir, run)
+
+	// libs/telemetry sets a fresh uploadTime on each attempt.
+	assert.Equal(t, 500, post(t, url+"/telemetry-ext", `{"uploadTime": 1, "protoLogs": ["a"]}`))
+	assert.Equal(t, 200, post(t, url+"/telemetry-ext", `{"uploadTime": 2, "protoLogs": ["a"]}`))
+	// A request that differs in more than uploadTime is not a repeat.
+	assert.Equal(t, 200, post(t, url+"/telemetry-ext", `{"uploadTime": 3, "protoLogs": ["b"]}`))
+
+	data, err := os.ReadFile(filepath.Join(outputDir, "out.requests.txt"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), `"uploadTime": 1`)
+	assert.Contains(t, string(data), `"uploadTime": 2`)
+	assert.Contains(t, string(data), `"uploadTime": 3`)
+}
+
 func faultNames(faults []testserver.RequestFault) []string {
 	var names []string
 	for _, f := range faults {
@@ -105,6 +131,27 @@ func TestSkipsFault(t *testing.T) {
 	assert.False(t, skipsFault("POST /telemetry-ext 503", "POST /other", testserver.FaultUnavailable))
 	// A last word that is no kind is part of the path, which can contain spaces.
 	assert.True(t, skipsFault("GET /api/2.0/workspace/get-status/My Files", "GET /api/2.0/workspace/get-status/My Files", testserver.FaultReset))
+	// A pattern without a query covers the request with any query; one with a query only that one.
+	statusKey := "GET /api/2.0/workspace/get-status?path=/Workspace/a"
+	assert.True(t, skipsFault("GET /api/2.0/workspace/get-status", statusKey, testserver.FaultReset))
+	assert.True(t, skipsFault("GET /api/2.0/workspace/get-status?path=/Workspace/*", statusKey, testserver.FaultReset))
+	assert.False(t, skipsFault("GET /api/2.0/workspace/get-status?path=/Workspace/b", statusKey, testserver.FaultReset))
+	// "**" is a path pattern here, not a kind pattern.
+	assert.True(t, skipsFault("GET /**", statusKey, testserver.FaultReset))
+}
+
+func TestCheckFaultSkip(t *testing.T) {
+	require.NoError(t, checkFaultSkip("GET /api/2.0/workspace/get-status"))
+	require.NoError(t, checkFaultSkip("POST /api/2.2/jobs/runs/submit *-after"))
+	require.NoError(t, checkFaultSkip("DELETE /**"))
+	// Without a path, the last word would be read as a kind pattern and the entry would skip nothing.
+	assert.ErrorContains(t, checkFaultSkip("GET **"), `must be "METHOD /path"`)
+	assert.ErrorContains(t, checkFaultSkip("DELETE *"), `must be "METHOD /path"`)
+	assert.ErrorContains(t, checkFaultSkip("/api/2.0/x"), `must be "METHOD /path"`)
+
+	_, err := DrawFaults(t, TestConfig{FaultSkip: []string{"GET **"}}, nil, 1)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrNoFaults)
 }
 
 func TestDrawFaultsOptOut(t *testing.T) {

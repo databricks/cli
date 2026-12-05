@@ -599,19 +599,22 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		changedTests = result.Tests()
 
 		// The tests the last commit message names run on top of the changed ones, without
-		// counting toward the limit.
-		namedCloud := ""
-		if cloudEnv != "" {
-			namedCloud = getCloudEnvBase(cloudEnv)
-		}
-		commit, err := selection.FromCommitMessage(".", testDirsSet, namedCloud)
-		require.NoError(t, err)
-		namedTests = commit.Named
-		if len(namedTests) > 0 {
-			t.Log(commit.Summary())
-		}
-		for _, warning := range commit.Warnings() {
-			t.Log("WARNING: " + warning)
+		// counting toward the limit. Fault mode alone selects no tests (it only gives the changed
+		// ones more fault runs), so it doesn't read the commit message.
+		if selectChanged || subset.enabled {
+			namedCloud := ""
+			if cloudEnv != "" {
+				namedCloud = getCloudEnvBase(cloudEnv)
+			}
+			commit, err := selection.FromCommitMessage(".", testDirsSet, namedCloud)
+			require.NoError(t, err)
+			namedTests = commit.Named
+			if len(namedTests) > 0 {
+				t.Log(commit.Summary())
+			}
+			for _, warning := range commit.Warnings() {
+				t.Log("WARNING: " + warning)
+			}
 		}
 	}
 	subset.changed = changedTests
@@ -722,7 +725,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				if reason := subset.skipReason(dir, nil); reason != "" {
 					t.Skip(reason)
 				}
-				faultCount := internal.FaultCount(isSelectedVariant(changedTests, namedTests, dir, nil))
+				faultCount := internal.FaultCount(isChangedVariant(changedTests, dir, nil))
 				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL, faultCount, runParallel)
 			} else {
 				matched := false
@@ -741,7 +744,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						if reason := subset.skipReason(dir, envset); reason != "" {
 							t.Skip(reason)
 						}
-						faultCount := internal.FaultCount(isSelectedVariant(changedTests, namedTests, dir, envset))
+						faultCount := internal.FaultCount(isChangedVariant(changedTests, dir, envset))
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL, faultCount, runParallel)
 					})
 				}
@@ -805,10 +808,15 @@ func validateTestPhase(phase int) error {
 // isSelectedVariant reports whether the variant envset of dir is selected, either as a changed
 // test or as one named in the last commit message.
 func isSelectedVariant(changedTests map[string][]string, namedTests selection.Named, dir string, envset []string) bool {
-	if filters, ok := changedTests[dir]; ok && selection.MatchesFilters(envset, filters) {
-		return true
-	}
-	return namedTests.Matches(dir, envset)
+	return isChangedVariant(changedTests, dir, envset) || namedTests.Matches(dir, envset)
+}
+
+// isChangedVariant reports whether the branch changes the variant, leaving out the tests the last
+// commit message names: those are named for a cloud run, and get the fault runs (-faultcountchanged)
+// of a changed test only if the branch changes them too.
+func isChangedVariant(changedTests map[string][]string, dir string, envset []string) bool {
+	filters, ok := changedTests[dir]
+	return ok && selection.MatchesFilters(envset, filters)
 }
 
 // Return a reason to skip the test. Empty string means "don't skip". named is set for a test
@@ -943,18 +951,21 @@ func runTest(t *testing.T,
 		return
 	}
 	faults, err := internal.DrawFaults(t, config, clean, faultCount)
-	if err != nil {
+	if errors.Is(err, internal.ErrNoFaults) {
 		t.Log(err)
 		return
 	}
+	require.NoError(t, err)
 	for i, fault := range faults {
 		t.Run(fmt.Sprintf("fault=%d", i+1), func(t *testing.T) {
 			if runParallel {
 				t.Parallel()
 			}
-			parent := t.Name()[:strings.LastIndex(t.Name(), "/")]
+			// With -fault, the only fault run is fault=1. Naming it leaves out the test dirs nested in
+			// this one, which -run would select too, while the clean run still runs first.
+			rerun := t.Name()[:strings.LastIndex(t.Name(), "/")] + "/fault=1"
 			t.Logf("Failing %s #%d with %s. Rerun: go test ./acceptance -run %s -fault %s",
-				fault.Request, fault.Occurrence, fault.Kind, shellQuote(exactRunPattern(parent)), shellQuote(internal.FormatFault(fault)))
+				fault.Request, fault.Occurrence, fault.Kind, shellQuote(exactRunPattern(rerun)), shellQuote(internal.FormatFault(fault)))
 			// The fault runs' coverage goes to a throwaway directory: in the clean run's directory it
 			// would count the error paths of faults, and without one a CLI built with -cover warns
 			// "GOCOVERDIR not set" into the output.
