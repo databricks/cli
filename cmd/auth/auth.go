@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
-	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
 
@@ -94,10 +93,7 @@ func validateProfileHostConflict(ctx context.Context, profileName, host string, 
 		return nil
 	}
 
-	profileHost := (&config.Config{Host: p.Host}).CanonicalHostName()
-	flagHost := (&config.Config{Host: host}).CanonicalHostName()
-
-	if profileHost != flagHost {
+	if profile.CanonicalHost(p.Host) != profile.CanonicalHost(host) {
 		return fmt.Errorf(
 			"--profile %q has host %q, which conflicts with --host %q. Use --profile only to select a profile",
 			profileName, p.Host, host,
