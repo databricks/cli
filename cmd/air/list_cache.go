@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -62,11 +63,13 @@ type cachedRun struct {
 }
 
 func (c cachedRun) toRow() listRow {
+	// A row cached by an older CLI keeps the MLflow label as the server sent it, so
+	// it is escaped here as mlflowRunLabel escapes a fetched one.
 	return listRow{
 		RunID: c.RunID, TaskKey: nilIfEmpty(c.TaskKey), RunName: c.RunName, User: c.User, Status: c.Status,
 		StartedAt: c.StartedAt, IsSweep: c.IsSweep, ExperimentName: c.ExperimentName,
 		DurationSeconds: c.DurationSeconds, AcceleratorType: c.AcceleratorType, NumAccelerators: c.NumAccelerators, DashboardURL: c.DashboardURL, Experiment: c.Experiment,
-		Duration: c.Duration, MLflowURL: c.MLflowURL, MLflowLabel: c.MLflowLabel,
+		Duration: c.Duration, MLflowURL: c.MLflowURL, MLflowLabel: textutil.EscapeControlOneLine(c.MLflowLabel),
 		RunURL: c.RunURL, ExperimentURL: c.ExperimentURL, Accelerators: c.Accelerators,
 	}
 }

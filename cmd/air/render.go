@@ -446,14 +446,13 @@ func renderBox(p palette, title, body string) string {
 // renderFields draws the two-column summary: muted labels right-padded to the
 // longest one, neutral values, a status-colored Status, and blue Run ID / MLflow
 // Run hyperlinks. The status (which can be a server-set progress message),
-// experiment, MLflow run, user, accelerator and environment values are
-// server-supplied, so control characters in them are escaped before they reach
-// the terminal.
+// experiment, user, accelerator and environment values are server-supplied, so
+// control characters in them are escaped before they reach the terminal. The
+// MLflow run label is escaped where it is built (mlflowRunLabel).
 func renderFields(p palette, colorOn bool, v runView) string {
 	v.status = textutil.EscapeControlOneLine(v.status)
 	v.accelerators = textutil.EscapeControlOneLine(v.accelerators)
 	v.experiment = textutil.EscapeControlOneLine(v.experiment)
-	v.mlflowLabel = textutil.EscapeControlOneLine(v.mlflowLabel)
 	v.user = textutil.EscapeControlOneLine(v.user)
 	v.environment = textutil.EscapeControlOneLine(v.environment)
 	status := statusStyle(p, v.status).Render("● " + v.status)
