@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -892,7 +893,13 @@ func TestUpdateAfterPruningEverySkillAddsNewSkills(t *testing.T) {
 	setupFetchMock(t)
 	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
 	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
-	agent := testAgent(tmp)
+	// A registry agent, so the prune removes its copies (it iterates the
+	// registry): a copy left behind is an entry the CLI no longer records,
+	// which the update would keep instead of adding the skill again.
+	clearAgentDirOverrides(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
+	agent := agents.ByName(agents.NameClaudeCode)
+	require.NotNil(t, agent)
 
 	require.NoError(t, InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{agent}, InstallOptions{}))
 	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
@@ -945,4 +952,95 @@ func TestUpdateFinishesAPinnedFirstInstallThatStopped(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, testSkillsRef, state.Release)
 	assert.Len(t, state.Skills, 2)
+}
+
+// installThenAddHandPlaced installs the test manifest for agent, then puts a
+// directory of the user's, named after a skill a new release adds, in the
+// agent's skills directory. It returns that directory and the new release.
+func installThenAddHandPlaced(t *testing.T, ctx context.Context, tmp string, agent *agents.Agent) (string, ManifestSource) {
+	t.Helper()
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	require.NoError(t, InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{agent}, InstallOptions{}))
+
+	userDir := filepath.Join(tmp, ".test-agent", "skills", "databricks-notebooks")
+	require.NoError(t, os.MkdirAll(userDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(userDir, "SKILL.md"), []byte("the user's own"), 0o644))
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
+	m := testManifest()
+	m.Skills["databricks-notebooks"] = SkillMeta{Version: "0.1.0", Files: []string{"SKILL.md"}}
+	return userDir, &mockManifestSource{manifest: m}
+}
+
+func TestUpdateKeepsHandPlacedSkill(t *testing.T) {
+	for _, keepModified := range []bool{false, true} {
+		t.Run(fmt.Sprintf("KeepModified=%v", keepModified), func(t *testing.T) {
+			tmp := setupTestHome(t)
+			ctx, warnings := captureWarnings(cmdio.MockDiscard(t.Context()))
+			agent := testAgent(tmp)
+			userDir, src := installThenAddHandPlaced(t, ctx, tmp, agent)
+
+			result, err := UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{KeepModified: keepModified})
+			require.NoError(t, err)
+
+			assert.Empty(t, result.Added)
+			assert.Equal(t, []HandPlacedSkill{{
+				Name: "databricks-notebooks", NewVersion: "0.1.0",
+				Agent: "Test Agent",
+			}}, result.SkippedHandPlaced)
+			assert.Contains(t, warnings.String(), "kept the databricks-notebooks skill in the skills directory of Test Agent, which an update would move aside; run 'databricks aitools update --force --skills databricks-notebooks' to replace it")
+			data, err := os.ReadFile(filepath.Join(userDir, "SKILL.md"))
+			require.NoError(t, err)
+			assert.Equal(t, "the user's own", string(data))
+			state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+			require.NoError(t, err)
+			assert.NotContains(t, state.Skills, "databricks-notebooks")
+		})
+	}
+}
+
+func TestUpdateCheckReportsHandPlacedSkill(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx, warnings := captureWarnings(cmdio.MockDiscard(t.Context()))
+	agent := testAgent(tmp)
+	_, src := installThenAddHandPlaced(t, ctx, tmp, agent)
+
+	result, err := UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{Check: true})
+	require.NoError(t, err)
+
+	require.Len(t, result.SkippedHandPlaced, 1)
+	assert.Empty(t, result.Added)
+	assert.Contains(t, warnings.String(), "kept the databricks-notebooks skill")
+	assert.Equal(t, "  would skip databricks-notebooks v0.1.0 (Test Agent has its own databricks-notebooks)", FormatUpdateResult(result, true))
+}
+
+func TestUpdateForceReplacesHandPlacedSkill(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx, warnings := captureWarnings(cmdio.MockDiscard(t.Context()))
+	agent := testAgent(tmp)
+	userDir, src := installThenAddHandPlaced(t, ctx, tmp, agent)
+
+	result, err := UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{Force: true, Skills: []string{"databricks-notebooks"}})
+	require.NoError(t, err)
+
+	assert.Empty(t, result.SkippedHandPlaced)
+	require.Len(t, result.Added, 1)
+	data, err := os.ReadFile(filepath.Join(userDir, "SKILL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# databricks-notebooks/SKILL.md", string(data))
+	assert.Contains(t, warnings.String(), `Existing \"databricks-notebooks\" for Test Agent moved to `)
+}
+
+func TestForceUpdateCommand(t *testing.T) {
+	assert.Equal(t, "databricks aitools update --force --skills alpha", forceUpdateCommand("alpha", ScopeGlobal))
+	assert.Equal(t, "databricks aitools update --force --skills alpha --project", forceUpdateCommand("alpha", ScopeProject))
+}
+
+func TestFormatUpdateResultHandPlaced(t *testing.T) {
+	result := &UpdateResult{SkippedHandPlaced: []HandPlacedSkill{{
+		Name: "gamma", NewVersion: "2.0.0",
+		Agent: "Cursor",
+	}}}
+	assert.Equal(t, "  skipped gamma v2.0.0 (Cursor has its own gamma)", FormatUpdateResult(result, false))
 }

@@ -53,6 +53,10 @@ type UpdateResult struct {
 	Removed   []SkillUpdate // skills pruned because they vanished from the manifest
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
+	// SkippedHandPlaced lists the skills to add or update that were left out
+	// because an agent's skills directory has an entry of that name the CLI
+	// did not install (see UpdateSkills).
+	SkippedHandPlaced []HandPlacedSkill
 	// CheckErr is set in check mode when the latest release could not be
 	// resolved or the manifest could not be fetched: the check is skipped
 	// with a warning, so nothing was checked.
@@ -64,6 +68,14 @@ type SkillUpdate struct {
 	Name       string
 	OldVersion string
 	NewVersion string
+}
+
+// HandPlacedSkill is a skill update left out because Agent, the display name
+// of the first target agent found with one, has an entry of the skill's name
+// that the CLI did not install.
+type HandPlacedSkill struct {
+	SkillUpdate
+	Agent string
 }
 
 // UpdateSkills updates installed skills to the latest release.
@@ -151,6 +163,13 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 
 	result := &UpdateResult{}
 
+	params := installParams{
+		baseDir: baseDir,
+		scope:   scope,
+		cwd:     cwd,
+		ref:     latestTag,
+	}
+
 	cliVersion := build.GetInfo().Version
 	isDev := build.GetInfo().IsDevelopment()
 
@@ -216,6 +235,18 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 			NewVersion: meta.Version,
 		}
 
+		// installSkillForAgents would move an entry the user or another tool
+		// put in an agent's skills directory aside, and the agent would load
+		// this skill instead. The skill is left out for every agent, as the
+		// state records one version for all of them; --force replaces it.
+		if !opts.Force {
+			if agent, _, found := handPlacedSkill(ctx, targetAgents, []string{name}, params, nil, nil); found {
+				log.Warnf(ctx, "kept the %s skill in the skills directory of %s, which an update would move aside; run '%s' to replace it", name, agent.DisplayName, forceUpdateCommand(name, scope))
+				result.SkippedHandPlaced = append(result.SkippedHandPlaced, HandPlacedSkill{SkillUpdate: update, Agent: agent.DisplayName})
+				continue
+			}
+		}
+
 		if wasInstalled {
 			result.Updated = append(result.Updated, update)
 		} else {
@@ -231,13 +262,6 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	allChanges := make([]SkillUpdate, 0, len(result.Updated)+len(result.Added))
 	allChanges = append(allChanges, result.Updated...)
 	allChanges = append(allChanges, result.Added...)
-
-	params := installParams{
-		baseDir: baseDir,
-		scope:   scope,
-		cwd:     cwd,
-		ref:     latestTag,
-	}
 
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
@@ -297,6 +321,16 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	return result, nil
+}
+
+// forceUpdateCommand returns the command that replaces an agent's entry of
+// skillName with the skill, in the scope the update ran in.
+func forceUpdateCommand(skillName, scope string) string {
+	cmd := "databricks aitools update --force --skills " + skillName
+	if scope == ScopeProject {
+		cmd += " --project"
+	}
+	return cmd
 }
 
 // buildUpdateSkillSet determines which skills to consider for update.
@@ -628,12 +662,14 @@ func FormatUpdateResult(result *UpdateResult, check bool) string {
 	updateVerb := "updated"
 	addVerb := "added"
 	removeVerb := "removed"
+	skipVerb := "skipped"
 	summaryVerb := "Updated"
 	removeSummaryVerb := "Removed"
 	if check {
 		updateVerb = "would update"
 		addVerb = "would add"
 		removeVerb = "would remove"
+		skipVerb = "would skip"
 		summaryVerb = "Would update"
 		removeSummaryVerb = "Would remove"
 	}
@@ -654,8 +690,12 @@ func FormatUpdateResult(result *UpdateResult, check bool) string {
 		lines = append(lines, fmt.Sprintf("  %s %s (no longer in this release)", removeVerb, r.Name))
 	}
 
+	for _, s := range result.SkippedHandPlaced {
+		lines = append(lines, fmt.Sprintf("  %s %s v%s (%s has its own %s)", skipVerb, s.Name, s.NewVersion, s.Agent, s.Name))
+	}
+
 	total := len(result.Updated) + len(result.Added)
-	if total == 0 && len(result.Removed) == 0 {
+	if total == 0 && len(result.Removed) == 0 && len(result.SkippedHandPlaced) == 0 {
 		return "No changes."
 	}
 

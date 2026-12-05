@@ -124,7 +124,7 @@ func TestBackupThirdPartySkillDestDoesNotExist(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	destDir := filepath.Join(t.TempDir(), "nonexistent")
 
-	err := backupThirdPartySkill(ctx, destDir, "/canonical", "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/canonical", "databricks", "Test Agent", true)
 	assert.NoError(t, err)
 }
 
@@ -140,7 +140,7 @@ func TestBackupThirdPartySkillSymlinkToCanonical(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(destDir), 0o755))
 	require.NoError(t, os.Symlink(canonicalDir, destDir))
 
-	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent", true)
 	assert.NoError(t, err)
 
 	// Symlink should still be in place.
@@ -157,7 +157,7 @@ func TestBackupThirdPartySkillRegularDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(destDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(destDir, "custom.md"), []byte("custom"), 0o644))
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent", true)
 	require.NoError(t, err)
 
 	// destDir should no longer exist.
@@ -206,7 +206,7 @@ func TestBackupThirdPartySkillCrossDeviceFallback(t *testing.T) {
 		return os.Rename(oldpath, newpath)
 	}
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", skillName, "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", skillName, "Test Agent", true)
 	require.NoError(t, err)
 	assert.True(t, renameCalled)
 
@@ -236,7 +236,7 @@ func TestBackupThirdPartySkillSymlinkToOtherTarget(t *testing.T) {
 
 	canonicalDir := filepath.Join(tmp, "canonical", "databricks")
 
-	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent", true)
 	require.NoError(t, err)
 
 	// destDir (the symlink) should no longer exist.
@@ -258,7 +258,7 @@ func TestBackupThirdPartySkillRegularFile(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(destDir), 0o755))
 	require.NoError(t, os.WriteFile(destDir, []byte("file"), 0o644))
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent", true)
 	require.NoError(t, err)
 
 	_, err = os.Stat(destDir)

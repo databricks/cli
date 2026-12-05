@@ -1,0 +1,49 @@
+
+=== install alpha
+
+>>> [CLI] aitools install --skills-only --scope global
+Installing Databricks skills for Cursor...
+Using skills version test-ref
+Fetching skills manifest...
+Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
+
+=== the user puts their own gamma in Cursor's skills directory
+
+=== a release that bumps alpha and adds gamma: the check reports gamma as skipped
+
+>>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global --check
+Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --force --skills gamma' to replace it
+  would update alpha v1.0.0 -> v2.0.0
+  would skip gamma v1.0.0 (Cursor has its own gamma)
+Would update 1 skill.
+
+=== the update keeps the user's gamma and updates alpha
+
+>>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global
+Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --force --skills gamma' to replace it
+  updated alpha v1.0.0 -> v2.0.0
+  skipped gamma v1.0.0 (Cursor has its own gamma)
+Updated 1 skill.
+
+>>> cat [TEST_TMP_DIR]/home/.cursor/skills/gamma/SKILL.md
+the user's gamma
+
+>>> jq -S .skills [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+{
+  "alpha": "2.0.0"
+}
+
+=== --force replaces it, moving the user's gamma aside
+
+>>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global --force --skills gamma
+Warn: Existing "gamma" for Cursor moved to [BACKUP_DIR]/gamma
+  added gamma v1.0.0
+Updated 1 skill.
+
+>>> cat [TEST_TMP_DIR]/home/.cursor/skills/gamma/SKILL.md
+gamma v1
+>>> jq -S .skills [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+{
+  "alpha": "2.0.0",
+  "gamma": "1.0.0"
+}
