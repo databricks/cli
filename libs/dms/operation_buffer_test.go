@@ -336,6 +336,30 @@ func TestWriteReadsBackOnlyAfterAnErrorThatMayHideAnAppliedUpdate(t *testing.T) 
 	}
 }
 
+// Once a write ran out of attempts on a transient error, later writes make one attempt, and
+// their read-back makes one too, so an outage does not stall each queued write.
+func TestWriteAfterGivingUpMakesOneAttemptAndOneReadBack(t *testing.T) {
+	server := testserver.New(t)
+	patches := 0
+	server.Handle("PATCH", fooOperationPath, func(testserver.Request) any {
+		patches++
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	gets := 0
+	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+		gets++
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	ctx, b := writerFor(t, server)
+	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+	b.gaveUp = true
+
+	err := b.write(ctx, "resources.jobs.foo", &bufferedUpdate{update: stateUpdate(t, "foo")})
+	assert.Error(t, err)
+	assert.Equal(t, 1, patches)
+	assert.Equal(t, 1, gets)
+}
+
 // In best-effort mode a failed write is not retried: the pause between attempts outlasts Drain's
 // budget, so the write would report Drain's deadline instead of the API error. The pause is not
 // shortened here; a retry would run into the context's deadline.

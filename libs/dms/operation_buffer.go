@@ -273,7 +273,8 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	sequenceID := b.sequenceIDs[key]
 	check, readCheck := retry.IsTransient, retry.IsTransientRead
 	if b.gaveUp {
-		check = neverRetry
+		// The service is down: a read-back that retries would stall each queued write as long.
+		check, readCheck = neverRetry, neverRetry
 	}
 	if b.bestEffort {
 		// The pause between attempts outlasts Drain's budget per operation, so a retry would
