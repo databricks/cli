@@ -33,7 +33,7 @@ User-Agent carries the agent (`agent/<name>`), its Databricks tooling (`aitools-
 `cmd-exec-id` that every event of the run shares. It uploads at exit only when the command resolved
 auth. `list` and `version` upload only if auth has already resolved when they finish; they never
 wait for it. Neither does a run of `install`, `update` or `uninstall` that ends before its plan or
-confirmation step (a flag error, a cancelled prompt, no agent detected, a `--path` dump), nor an
+confirmation step (a flag error, a canceled prompt, no agent detected, a `--path` dump), nor an
 `update` or `uninstall` that finds nothing installed. A run that does not wait still uploads,
 within the upload timeout, when auth has already resolved.
 

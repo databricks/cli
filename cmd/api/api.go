@@ -187,7 +187,10 @@ func buildRequest(method, path string, payload *flags.JsonFlag) (string, []byte,
 	if err := payload.Validate(); err != nil {
 		return "", nil, err
 	}
-	raw := payload.Raw()
+	raw, err := payload.Raw()
+	if err != nil {
+		return "", nil, err
+	}
 	if raw == nil {
 		return path, nil, nil
 	}

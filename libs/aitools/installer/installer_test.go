@@ -106,7 +106,7 @@ func setupTestHome(t *testing.T) string {
 // from, so agent dirs derive from the temp HOME of setupTestHome rather than
 // from the host's overrides.
 func clearAgentDirOverrides(t *testing.T) {
-	for _, v := range []string{"CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT", "APPDATA", "XDG_CONFIG_HOME"} {
+	for _, v := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT", "APPDATA", "XDG_CONFIG_HOME"} {
 		t.Setenv(v, "")
 	}
 }
@@ -327,14 +327,14 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 
 	fetchErr := errors.New("fetch failed")
 	blockedStarted := make(chan struct{})
-	cancelled := make(chan struct{})
+	canceled := make(chan struct{})
 
 	fetchFileFn = func(ctx context.Context, _, _, _, filePath string) ([]byte, error) {
 		switch filePath {
 		case "blocked.md":
 			close(blockedStarted)
 			<-ctx.Done()
-			close(cancelled)
+			close(canceled)
 			return nil, ctx.Err()
 		case "fail.md":
 			select {
@@ -369,7 +369,7 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 	require.ErrorIs(t, err, fetchErr)
 
 	select {
-	case <-cancelled:
+	case <-canceled:
 	default:
 		require.Fail(t, "expected in-flight fetch to observe context cancellation")
 	}

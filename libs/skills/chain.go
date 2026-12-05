@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"slices"
 	"sync"
 	"time"
@@ -15,6 +14,10 @@ import (
 
 // catalogFreshFor is how long a cached catalog is served without asking the live source.
 const catalogFreshFor = 10 * time.Minute
+
+// catalogLongWaitAfter lets a slow but working connection eventually refresh
+// a catalog instead of serving the same stale release indefinitely.
+const catalogLongWaitAfter = 24 * time.Hour
 
 // cacheLabel says where a catalog served from the cache came from.
 const cacheLabel = "cached copy"
@@ -59,6 +62,11 @@ type releasePinner interface {
 // than the catalog's, and the served catalog is then the bundled copy. A live source that cannot read one release
 // reads its latest, so with a fresh cached catalog an uncached file may come
 // from a newer release.
+//
+// Each live call is limited by planBudget. A catalog older than
+// catalogLongWaitAfter gets the full liveBudget to receive its first answer.
+// A call that runs out of its budget falls back, and the
+// fallback is Stale with the reason "live source timed out after <budget>".
 //
 // Both fall back only for an error that wraps ErrSourceUnreachable, and not
 // once the caller's context is canceled.
@@ -119,13 +127,26 @@ func Served(src Source) *Catalog {
 // catalog returns the catalog to serve, given the newest cached catalog, which
 // is nil when nothing is cached.
 func (c *chain) catalog(ctx context.Context, cached *Catalog) (*catalogRead, error) {
+	age := time.Duration(-1)
+	if cached != nil {
+		age = c.now().Sub(cached.FetchedAt)
+	}
+	recentCache := cached != nil && age >= 0 && age < catalogLongWaitAfter
+	standIn := cached != nil
+	if !standIn {
+		standIn = c.hasBundled(ctx)
+	}
+	plan, err := planBudget(ctx, recentCache, standIn)
+	if err != nil {
+		return nil, err
+	}
 	// A negative age, from a clock that moved back, is not fresh.
 	if cached != nil {
-		if age := c.now().Sub(cached.FetchedAt); age >= 0 && age < catalogFreshFor {
+		if age >= 0 && age < catalogFreshFor {
 			return &catalogRead{cat: fromCache(cached, false)}, nil
 		}
 	}
-	live, liveErr := c.live.Catalog(ctx)
+	live, liveErr := withLiveBudget(ctx, plan, c.live.Catalog)
 	if liveErr == nil {
 		// A live source that itself served stale data keeps its own fetch time
 		// and is not cached, so it is not served as fresh later.
@@ -169,22 +190,6 @@ func noSkillsError(liveErr, bundledErr error) error {
 		return fmt.Errorf("cannot get the skills: %w (there is no cached or bundled copy to use instead)", liveErr)
 	}
 	return fmt.Errorf("cannot get the skills: %w (the bundled copy failed too: %w)", liveErr, bundledErr)
-}
-
-// staleReason says in a few words why the live source was not used.
-func staleReason(err error) string {
-	fetchErr, isFetch := errors.AsType[*FetchError](err)
-	netErr, isNet := errors.AsType[net.Error](err)
-	switch {
-	case isFetch && fetchErr.RateLimited:
-		return "GitHub rate limit reached"
-	case isFetch && fetchErr.StatusCode != 0:
-		return fmt.Sprintf("HTTP %d from the skills release", fetchErr.StatusCode)
-	case errors.Is(err, context.DeadlineExceeded) || (isNet && netErr.Timeout()):
-		return "the skills release did not answer in time"
-	default:
-		return "the skills release could not be reached"
-	}
 }
 
 // storedCopy returns the copy of live to cache. When a clock moved back has
@@ -231,7 +236,10 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	}
 	// The live source already failed while reading the catalog, so it is not asked again.
 	// Stale alone does not mean that: a live source that is itself a cache can report Stale.
-	if read.liveErr != nil {
+	// A catalog call that only ran out of time is the exception when a cached
+	// release is served: the server may be slow rather than down, so the file is
+	// tried live at that release under the file budget.
+	if read.liveErr != nil && (!isTimeout(read.liveErr) || read.cat.Label != cacheLabel) {
 		return c.fallBack(ctx, read, skill, file)
 	}
 	live := c.live
@@ -239,7 +247,17 @@ func (c *chain) ReadFile(ctx context.Context, skill, file string) ([]byte, error
 	if p, ok := live.(releasePinner); ok && env.Get(ctx, refEnv) == "" {
 		live = p.At(version)
 	}
-	data, liveErr := live.ReadFile(ctx, skill, file)
+	// A newer catalog may list files absent from the bundled snapshot. Those
+	// reads keep the longer budget because no local copy can stand in.
+	bundled, bundledErr := c.bundled.Catalog(ctx)
+	canStandIn := bundledErr == nil && cacheableFile(bundled, skill, file)
+	plan, err := planBudget(ctx, false, canStandIn)
+	if err != nil {
+		return nil, err
+	}
+	data, liveErr := withLiveBudget(ctx, plan, func(ctx context.Context) ([]byte, error) {
+		return live.ReadFile(ctx, skill, file)
+	})
 	if liveErr == nil {
 		if cacheFiles {
 			if err := c.cache.writeFile(version, skill, file, data); err != nil {
@@ -268,6 +286,19 @@ func cacheableFile(cat *Catalog, name, file string) bool {
 		}
 	}
 	return false
+}
+
+// hasBundled reports whether the bundled copy has skills to stand in for the
+// live source. A run pinned to a release has none.
+func (c *chain) hasBundled(ctx context.Context) bool {
+	_, err := c.bundled.Catalog(ctx)
+	return err == nil
+}
+
+// isTimeout reports whether err is a live call that ran out of its budget.
+func isTimeout(err error) bool {
+	_, ok := errors.AsType[*timeoutError](err)
+	return ok
 }
 
 // readCatalog returns the catalog the next read is at: the one the last

@@ -200,15 +200,16 @@ func adjustArrayIndex(path *structpath.PatternNode, scope string, operations map
 
 // ResolveChanges resolves selectors and computes field path candidates for each change.
 //
-// A change that cannot be attributed to a single source location, or whose ancestor
-// in the config is written as a variable reference, is left unapplied rather than
-// written to a guessed or non-existent location. Such a change is marked as skip in
+// A change that cannot be attributed to a single source location, whose ancestor
+// in the config is written as a variable reference, or that writes into one of
+// unresolvedLibraries, the library fields a failed build left with a local path,
+// is left unapplied rather than written to a guessed or non-existent location. Such a change is marked as skip in
 // configChanges and counted, so the caller can report it: the command runs unattended,
 // so a change that silently disappears looks identical to one that was written.
 // preResolved is the merged config with ${...} references still literal, used to
 // detect variable-reference ancestors and to find fields a mutator cleared, which are
 // replaced where the file declares them.
-func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value) ([]FieldChange, int, error) {
+func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes, preResolved dyn.Value, unresolvedLibraries []dyn.Path) ([]FieldChange, int, error) {
 	var result []FieldChange
 	skipped := 0
 	targetName := b.Config.Bundle.Target
@@ -258,13 +259,19 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		// add of the new one, with nothing linking them. Pairing them back up lets a
 		// rename be written as a key rewrite in every block that defines the element,
 		// which keeps a split element split instead of collapsing it into one scope.
-		renames := matchRenamingPairs(b, blocks, resourcePath.String(), resourceChanges)
+		renames := matchRenamingPairs(b, blocks, resourcePath.String(), resourceChanges, unresolvedLibraries)
 
 		indices := newIndexTracker()
 
 		for _, fieldPath := range fieldPaths {
 			configChange := resourceChanges[fieldPath]
 			fullPath := resourcePath.String() + "." + fieldPath
+
+			if configChange.dropsConfigOnlyFields {
+				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
+				skipped++
+				continue
+			}
 
 			// The add half of a rename carries no source location of its own; the
 			// pair is written from the remove half, which does.
@@ -292,6 +299,14 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// to place the key or index under.
 			if ancestorIsVariableReference(preResolved, mergedIndexPath.String()) {
 				leaveUnapplied(ctx, configChange, fullPath, "ancestor is a variable reference")
+				skipped++
+				continue
+			}
+
+			// The plan compares the local path with the deployed one, so applying the change
+			// would write the deployed path over the local one.
+			if touchesFields(unresolvedLibraries, mergedIndexPath, configChange.Operation) {
+				leaveUnapplied(ctx, configChange, fullPath, unresolvedLibraryReason)
 				skipped++
 				continue
 			}
@@ -460,6 +475,34 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skipped, nil
+}
+
+const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
+
+// touchesFields reports whether a change at path, a merged-index path, writes into one of
+// fields or replaces a value that contains one. Removing such a value writes nothing back,
+// and a new element is not one of them, so neither counts.
+func touchesFields(fields []dyn.Path, path *structpath.PatternNode, operation OperationType) bool {
+	prefix, wildcard := dynPrefix(path)
+	return slices.ContainsFunc(fields, func(field dyn.Path) bool {
+		return prefix.HasPrefix(field) || !wildcard && operation != OperationRemove && field.HasPrefix(prefix)
+	})
+}
+
+// dynPrefix returns the keys and indices path starts with, and whether a wildcard follows them.
+func dynPrefix(path *structpath.PatternNode) (dyn.Path, bool) {
+	nodes := path.AsSlice()
+	var prefix dyn.Path
+	for _, n := range nodes {
+		if key, ok := n.StringKey(); ok {
+			prefix = append(prefix, dyn.Key(key))
+		} else if index, ok := n.Index(); ok {
+			prefix = append(prefix, dyn.Index(index))
+		} else {
+			break
+		}
+	}
+	return prefix, len(prefix) < len(nodes)
 }
 
 // leaveUnapplied marks a change that is left for a later run as skip, so the output

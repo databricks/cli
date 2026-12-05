@@ -26,7 +26,7 @@ var promptTimeout = time.Minute
 // typedAheadWindow is how soon after the question is shown a reply counts as
 // typed before it was shown: a line typed ahead is read at once, while nobody
 // reads the question and answers it that fast. It covers the input that the
-// terminal flush of cmdio.AskCancellableAfterQuestion cannot discard. The
+// terminal flush of cmdio.AskCancelableAfterQuestion cannot discard. The
 // window starts when the question's write returns. Tests lower it.
 var typedAheadWindow = 300 * time.Millisecond
 
@@ -341,9 +341,10 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 }
 
 // consentCard is the short card shown above consentQuestion: it says what is
-// installed for the agents names and how to turn automatic installs off. It
+// installed for the agents names, that only skills update automatically (see
+// updateFlags.keepModified), and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
-// stderr, but its styling follows stdout, as the cmdio colour helpers do:
+// stderr, but its styling follows stdout, as the cmdio color helpers do:
 // with NO_COLOR set it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
@@ -351,6 +352,7 @@ func consentCard(ctx context.Context, names []string) string {
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + ".\n" +
 		"\n" +
+		"  Skills update automatically with each new CLI version. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
 		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 
@@ -377,13 +379,13 @@ const consentHint = "[y/n]"
 // askUntilReplied asks question until it gets a reply that is not empty and
 // was typed after the question was shown. What was typed at the stdin
 // terminal before the question is discarded (see
-// cmdio.AskCancellableAfterQuestion). A reply read within typedAheadWindow of
+// cmdio.AskCancelableAfterQuestion). A reply read within typedAheadWindow of
 // the question's write returning was typed before it where that cannot be
 // discarded, so it is discarded too and the question is asked again on a new
 // line. It stops when ctx is done or stdin is closed.
 func askUntilReplied(ctx context.Context, question string) (string, error) {
 	for {
-		reply, after, err := cmdio.AskCancellableAfterQuestion(ctx, question, "")
+		reply, after, err := cmdio.AskCancelableAfterQuestion(ctx, question, "")
 		if err != nil {
 			return "", err
 		}

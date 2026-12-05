@@ -217,7 +217,7 @@ func (c *Client) submit(ctx context.Context, statement, waitTimeout string, opts
 // Poll waits for a statement to reach a terminal state, returning the updated
 // handle. A statement that is already terminal is returned without an API call.
 //
-// On context cancellation Poll returns the context error WITHOUT cancelling the
+// On context cancellation Poll returns the context error WITHOUT canceling the
 // statement server-side; callers that want server-side cancellation must call
 // Cancel explicitly. This keeps Poll usable both for "stop watching" (statement
 // get) and "stop the query" (interactive query) callers.

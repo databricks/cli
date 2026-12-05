@@ -80,12 +80,7 @@
 /libs/process/                          @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/git/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/sdkgo/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
-
-# Integration tests
-/integration/                           @databricks/eng-deco-cli @databricks/eng-deco-platform
-
-/integration/cmd/environments/          @databricks/eng-deco-cli @databricks/eng-deco-ax
-/integration/cmd/fs/                    @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
+/acceptance/sdkgo/                      @databricks/eng-deco-cli @databricks/eng-deco-platform
 
 # Setup-local files outside the local environments paths. These rules come
 # after /libs/telemetry/ because the last matching rule wins.

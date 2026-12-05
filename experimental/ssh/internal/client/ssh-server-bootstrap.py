@@ -136,7 +136,7 @@ def has_children():
 def wait_for_detached_descendants(server_pgid):
     """Hold the notebook open while detached work is still running.
 
-    WSFS authorises an I/O by walking the live process tree for a registered ancestor, and
+    WSFS authorizes an I/O by walking the live process tree for a registered ancestor, and
     this process is the registered one. Returning while detached work is still alive would
     reparent it to PID 1, outside the registered subtree, and silently strip its /Workspace
     and /Volumes access - trading a visible failure for an invisible one. Holding the run

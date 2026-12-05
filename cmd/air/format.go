@@ -156,7 +156,7 @@ func detailedDisplayRunStatus(run *jobs.Run, statusMessage string) string {
 
 func terminationReason(run *jobs.Run) *string {
 	status := runStatus(run.State)
-	// A cancelled run gets its reason too: it may have been cancelled by another
+	// A canceled run gets its reason too: it may have been canceled by another
 	// session of the same user, which is otherwise hard to tell apart.
 	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" && status != "CANCELED" {
 		return nil

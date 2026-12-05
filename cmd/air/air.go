@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
@@ -21,14 +22,14 @@ const (
 const airHelpLinks = `
 Learn more:
   YAML fields and example  databricks air run -h config
-  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart
-  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart
+  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
+  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
 `
 
 // airSkillLine is the hard-coded pointer to the air skill. It is printed for air
 // even when the local catalog maps air to a skill, because removing it is a
-// launch change; only DATABRICKS_CLI_DISABLE_AGENT_FEATURES leaves it out. A
-// skill footer, when there is one, follows it.
+// launch change. The agentSkill gate in buildCommand controls its visibility.
+// A skill footer, when there is one, follows it.
 const airSkillLine = "  Coding agent skill       " + skillInstallCommand + "\n"
 
 // Spec declares the air command.
@@ -53,12 +54,13 @@ see your active runs with "databricks air list".`
 		&cobra.Group{ID: capacityGroupID, Title: "Provisioned capacity:"},
 	)
 
-	agentSkill := !skills.AgentFeaturesDisabled(ctx)
+	// Both switches hide the skill install text in air help.
+	agentSkill := !skills.AgentFeaturesDisabled(ctx) && !agent.NotAnAgent(ctx)
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
 	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand())
-	addToGroup(cmd, packageGroupID, newConvertToDabsCommand(), newImagesCommand())
+	addToGroup(cmd, packageGroupID, newModelsCommand(), newServeCommand(), newConvertToDabsCommand(), newImagesCommand())
 	addToGroup(cmd, capacityGroupID, newPoolsCommand())
 
 	// Subcommands inherit this help func. The links and the hard-coded skill line

@@ -8,6 +8,7 @@ Raw skills track the latest published skills release for the newest CLI range. P
 
 ```json
 {
+  "1.30.0": { "appkit": "0.84.0", "skills": "0.2.47", "use_latest": true, "auto_install": true },
   "1.23.0": { "appkit": "0.84.0", "skills": "0.2.47", "use_latest": true },
   "1.20.0": { "appkit": "0.84.0", "skills": "0.2.30" },
   "1.0.0": { "appkit": "0.76.1", "skills": "0.2.10" },
@@ -43,7 +44,7 @@ Every CLI version on a machine shares the local cache. CLIs up to `1.28.0` re-en
 
 An entry can also set `"auto_install": true` to turn on the automatic installation of Databricks AI tools on the first run of a new CLI version in its range (`aitools auto-install`). It is off when absent. A change reaches a machine on its first run of a CLI version after the change; machines that resolve to a cached or embedded manifest keep the value they have.
 
-An entry can also set `"skills_hints": true` to turn on the hints that point agents at the skills commands. It is off when absent and needs `DATABRICKS_SKILLS_PREVIEW` as well. `DATABRICKS_SKILLS_HINTS`, when set, overrides the entry in both directions. Unlike `auto_install`, this field is never fetched, because hints are resolved while help is printed. It is read only from the local cache while that cache is younger than one hour. Without a fresh cache, hints are off: the embedded manifest is not used, so a machine with no cache, a stale cache, `DATABRICKS_CACHE_ENABLED=false` or `DATABRICKS_FORCE_EMBEDDED_COMPAT=true` keeps hints off, and it turns on only after a command that fetches the manifest has written a fresh cache. A machine whose cache goes stale turns hints off again until then. Since the embedded value is never read, a remote `false` turns hints off on every CLI that refreshes its cache, released ones included. A CLI from before this field re-encodes the cache when it refreshes it and drops the field, so on this CLI hints read as off until it refreshes the cache itself.
+An entry can also set `"skills_hints": true` to turn on the hints that point agents at the skills commands. It is off when absent and needs `DATABRICKS_SKILLS_PREVIEW` as well. `DATABRICKS_SKILLS_HINTS`, when set, overrides the entry in both directions. Unlike `auto_install`, this field is never fetched, because hints are resolved while help is printed. It is read only from the local cache while that cache is younger than one hour. Without a fresh cache, hints are off: the embedded manifest is not used, so a machine with no cache, a stale cache, `DATABRICKS_CACHE_ENABLED=false` or `DATABRICKS_FORCE_EMBEDDED_COMPAT=true` keeps hints off, and it turns on only after a command that fetches the manifest has written a fresh cache. A machine whose cache goes stale turns hints off again until then. Since the embedded value is never read, a remote `false` turns hints off on every CLI that refreshes its cache, released ones included. A CLI from before this field re-encodes the cache when it refreshes it and drops the field, so on this CLI hints read as off until it refreshes the cache itself. `DATABRICKS_SKILLS_HINTS_CONTEXTUAL=1` makes the first-use hint name `databricks skills read <skill>` when the command maps to exactly one skill, instead of `databricks skills list`; it has no effect while hints are off.
 
 This skills fallback only applies to raw-file delivery. Version checks omit update availability when latest is unknown, and plugin operations don't substitute the fallback version.
 
@@ -54,8 +55,9 @@ For example, with the manifest above:
 - CLI `1.19.0` → uses `1.0.0` entry (appkit `0.76.1`)
 - CLI `1.21.0` → uses `1.20.0` entry (appkit `0.84.0`, skills `0.2.30`)
 - CLI `1.23.0` to `1.28.0` → uses `1.23.0` entry; these CLIs predate `use_latest` and install skills `0.2.47`
-- CLI `1.29.0` → uses `1.23.0` entry (appkit `0.84.0`, latest skills, falling back to the newest of `0.2.47` and the release known at build time)
-- CLI `0.0.0-dev+abc` → uses `1.23.0` entry (dev builds use the highest versioned entry)
+- CLI `1.29.0` → uses `1.23.0` entry (appkit `0.84.0`, latest skills, falling back to the newest of `0.2.47` and the release known at build time; automatic installation of Databricks AI tools stays off)
+- CLI `1.30.0` and newer → uses `1.30.0` entry (the `1.23.0` values, with automatic installation of Databricks AI tools on)
+- CLI `0.0.0-dev+abc` → uses `1.30.0` entry (dev builds use the highest versioned entry)
 
 ## How the CLI resolves versions
 

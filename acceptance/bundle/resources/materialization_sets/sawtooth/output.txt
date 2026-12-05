@@ -101,7 +101,7 @@ Files: 2 uploaded, 0 deleted
 
 === Removing all three satisfies the cascade but empties the set, which the update endpoint
 
-=== refuses in favour of the delete endpoint. None of the four refusals wrote anything, so
+=== refuses in favor of the delete endpoint. None of the four refusals wrote anything, so
 
 === restoring the config plans nothing.
 

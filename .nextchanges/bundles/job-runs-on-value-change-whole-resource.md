@@ -1,0 +1,1 @@
+* Reject `job_runs` `lifecycle.triggers.on_value_change` on a whole resource (`${resources.jobs.foo}`) at validate time instead of failing the plan. ([#8313](https://github.com/databricks/cli/pull/8313))

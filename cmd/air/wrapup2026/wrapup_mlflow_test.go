@@ -136,11 +136,11 @@ func (f *fakeWrapMLflow) register(s *testserver.Server) {
 		return workspace.ListResponse{Objects: slices.SortedFunc(maps.Values(children), func(a, b workspace.ObjectInfo) int { return strings.Compare(a.Path, b.Path) })}
 	})
 	s.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
-		p := normalizeWorkspacePath(req.URL.Query().Get("path"))
-		if c, ok := f.config(p); ok {
+		q := req.URL.Query()
+		if c, ok := f.config(normalizeWorkspacePath(q.Get("path"))); ok {
 			return c.objects()[2]
 		}
-		return req.Workspace.WorkspaceGetStatus(req.URL.Query().Get("path"), req.URL.Query().Get("return_git_info") == "true")
+		return req.Workspace.WorkspaceGetStatus(q.Get("path"), q.Get("return_git_info") == "true", q.Get("return_export_info") == "true")
 	})
 	s.Handle("GET", "/api/2.0/workspace/export", func(req testserver.Request) any {
 		q := req.URL.Query()

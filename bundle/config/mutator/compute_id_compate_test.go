@@ -40,11 +40,12 @@ func TestComputeIdToClusterIdInTargetOverride(t *testing.T) {
 		},
 	}
 
+	// The target's warning is reported only when that target is selected.
 	diags := bundle.Apply(t.Context(), b, mutator.ComputeIdToClusterId())
-	assert.NoError(t, diags.Error())
+	assert.Empty(t, diags)
 	assert.Empty(t, b.Config.Targets["dev"].ComputeId)
 
-	diags = diags.Extend(bundle.Apply(t.Context(), b, mutator.SelectTarget("dev")))
+	diags = bundle.Apply(t.Context(), b, mutator.SelectTarget("dev"))
 	assert.NoError(t, diags.Error())
 
 	assert.Equal(t, "compute-id-dev", b.Config.Bundle.ClusterId)
