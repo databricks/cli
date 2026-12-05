@@ -43,3 +43,27 @@ env -u MSYS_NO_PATHCONV fault.py --after-handler --body-contains 'default/files"
 trace musterr $CLI bundle deploy
 trace $CLI bundle deploy
 trace $CLI workspace get-status "$BUNDLE_PATH/files/hello_world.py" | get_status_fields
+
+title "The files directory is created again by hand: the next deploy still uploads the files again"
+trace $CLI workspace delete --recursive "$BUNDLE_PATH/files"
+trace $CLI workspace mkdirs "$BUNDLE_PATH/files"
+trace $CLI bundle deploy
+trace $CLI workspace get-status "$BUNDLE_PATH/files/hello_world.py" | get_status_fields
+
+NESTED_STATE_PATH="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/out-of-band-delete/nested_state"
+
+title "State under the files directory: unbind creates the deleted files directory again, and the next deploy still uploads the files again"
+trace $CLI bundle deploy -t nested_state
+trace $CLI workspace delete --recursive "$NESTED_STATE_PATH/files"
+trace $CLI bundle deployment unbind foo -t nested_state
+trace $CLI workspace get-status "$NESTED_STATE_PATH/files" | get_status_fields
+trace $CLI bundle deploy -t nested_state
+trace $CLI workspace get-status "$NESTED_STATE_PATH/files/hello_world.py" | get_status_fields
+
+NESTED_ARTIFACTS_PATH="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/out-of-band-delete/nested_artifacts"
+
+title "Artifacts under the files directory: the deploy creates the deleted files directory again before the upload, and still uploads the files again"
+trace $CLI bundle deploy -t nested_artifacts
+trace $CLI workspace delete --recursive "$NESTED_ARTIFACTS_PATH/files"
+trace $CLI bundle deploy -t nested_artifacts
+trace $CLI workspace get-status "$NESTED_ARTIFACTS_PATH/files/hello_world.py" | get_status_fields

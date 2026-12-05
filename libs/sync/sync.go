@@ -91,15 +91,16 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 
 	WriteGitIgnore(ctx, opts.LocalRoot.Native())
 
+	var remoteObjectID int64
 	remotePathMissing := false
 	if !opts.NoValidateRemotePath {
 		// Verify that the remote path we're about to synchronize to is valid and allowed.
-		remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun, func() error {
+		remoteObjectID, remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun, func() error {
 			// The snapshot file describes files that are gone. Remove it before the remote
-			// path is created again: once it exists, a run that fails or is interrupted
-			// before it saves a new snapshot (and "bundle validate" never saves) would leave
-			// this one for the next run to trust. The lookup got a response, so the host is
-			// resolved by now.
+			// path is created again: a snapshot from an older CLI has no object ID that
+			// tells it apart from the new directory, so if this run fails or is interrupted
+			// before it saves a new snapshot (and "bundle validate" never saves), the next
+			// run would trust it. The lookup got a response, so the host is resolved by now.
 			opts.Host = opts.WorkspaceClient.Config.Host
 			return RemoveSnapshot(&opts)
 		})
@@ -127,12 +128,14 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 			return nil, fmt.Errorf("unable to instantiate new sync snapshot: %w", err)
 		}
 	} else {
-		snapshot, err = loadOrNewSnapshot(ctx, &opts)
+		snapshot, err = loadOrNewSnapshot(ctx, &opts, remoteObjectID)
 		if err != nil {
 			return nil, fmt.Errorf("unable to load sync snapshot: %w", err)
 		}
 	}
 
+	// A snapshot from an older CLI gets the ID when it is saved.
+	snapshot.RemoteObjectID = remoteObjectID
 	snapshot.protected = opts.ProtectedPaths
 
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)

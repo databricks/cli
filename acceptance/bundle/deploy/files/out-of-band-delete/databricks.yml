@@ -6,6 +6,20 @@ sync:
   exclude:
     - LOG.*
 
+# Each layout writes under the files directory before the files are uploaded, so a
+# deploy after it was deleted finds it again.
+targets:
+  default:
+    default: true
+  # The deploy lock, also taken by bind and unbind.
+  nested_state:
+    workspace:
+      state_path: ${workspace.file_path}/state
+  # The artifact cleanup in every deploy.
+  nested_artifacts:
+    workspace:
+      artifact_path: ${workspace.file_path}/artifacts
+
 resources:
   jobs:
     foo:

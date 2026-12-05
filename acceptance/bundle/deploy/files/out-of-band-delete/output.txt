@@ -103,3 +103,71 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
   "object_type": "FILE",
   "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
 }
+
+=== The files directory is created again by hand: the next deploy still uploads the files again
+
+>>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+
+>>> [CLI] workspace mkdirs /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
+{
+  "object_type": "FILE",
+  "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py"
+}
+
+=== State under the files directory: unbind creates the deleted files directory again, and the next deploy still uploads the files again
+
+>>> [CLI] bundle deploy -t nested_state
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files
+
+>>> [CLI] bundle deployment unbind foo -t nested_state
+
+>>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files
+{
+  "object_type": "DIRECTORY",
+  "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files"
+}
+
+>>> [CLI] bundle deploy -t nested_state
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files/hello_world.py
+{
+  "object_type": "FILE",
+  "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files/hello_world.py"
+}
+
+=== Artifacts under the files directory: the deploy creates the deleted files directory again before the upload, and still uploads the files again
+
+>>> [CLI] bundle deploy -t nested_artifacts
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files
+
+>>> [CLI] bundle deploy -t nested_artifacts
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files/hello_world.py
+{
+  "object_type": "FILE",
+  "path": "/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files/hello_world.py"
+}
