@@ -58,7 +58,6 @@ import (
       ]{{end}}{{end}}
 
 {{define "service"}}
-{{- $excludeMethods := list "put-secret" "upload-file" -}}
 {{- $hideService := .IsHiddenCLI }}
 
 // Slice with functions to override default command behavior.
@@ -104,7 +103,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	{{ if gt (len .Methods) 0 -}}
 	// Add methods
 	{{- range .Methods}}
-		{{- if in $excludeMethods .KebabName }}
+		{{- if not .HasCommand }}
 			{{- continue}}
 		{{- end}}
 		cmd.AddCommand(new{{.PascalName}}())
@@ -124,10 +123,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 }
 
-{{- $serviceName := .KebabName -}}
-{{range .Methods}}
+{{- range .Methods}}
 
-{{if in $excludeMethods .KebabName }}
+{{if not .HasCommand }}
 	{{continue}}
 {{end}}
 // start {{.KebabName}} command
@@ -141,12 +139,10 @@ var {{.CamelName}}Overrides []func(
 	{{- end }}
 )
 
-{{- $excludeFromJson := list "http-request"}}
-
 func new{{.PascalName}}() *cobra.Command {
 	cmd := &cobra.Command{}
 
-	{{- $canUseJson := and .CanUseJson (not (in $excludeFromJson .KebabName )) -}}
+	{{- $canUseJson := .HasJSONFlag -}}
 	{{- if not .IsLegacyEmptyRequest}}
 
 	var {{.CamelName}}Req {{$.Package.Name}}.{{.Request.PascalName}}
@@ -188,51 +184,18 @@ func new{{.PascalName}}() *cobra.Command {
 	cmd.Flags().Var(&{{.CamelName}}Json, "json", `either inline JSON string or @path/to/file.json with request body`)
 	{{- end}}
     {{$method := .}}
-	{{ if not .IsJsonOnly }}
-	{{- $hasFieldMask := $request.HasFieldMask -}}
-	{{- /* Whether a page_size field exists; a deprecated `limit` alias is dropped
-	       below when it does, to avoid two flags claiming --page-size. */ -}}
-	{{- $hasPageSize := false -}}
-	{{- range .AllFields }}{{- if and (not .Required) (eq .KebabName "page-size") }}{{- $hasPageSize = true -}}{{- end -}}{{- end -}}
-	{{range .AllFields -}}
-		{{- if not .Required -}}
-			{{- /* clusters/events special case: cli.json models its pagination as
-			       token-only (page_token), while genkit's cli_v0 modeled it as
-			       offset/limit. To keep the rendered flags byte-identical, page_token
-			       is left to regular (visible) flag generation here and the legacy
-			       offset/limit fields are skipped instead; the "Hidden pagination
-			       flags" block below has the matching special case. Keyed on the
-			       method path, so it stops applying if that path ever changes. */ -}}
-			{{- if and $method.Pagination (or
-				(and (and $method.Pagination.Token $method.Pagination.Token.PollField) (eq .Name $method.Pagination.Token.PollField.Name) (not (eq $method.Path "/api/2.1/clusters/events")))
-				(and $method.Pagination.Offset (eq .Name $method.Pagination.Offset.Name))
-				(and $method.Pagination.Limit (eq .Name $method.Pagination.Limit.Name))
-				(and $method.Pagination.MaxResults (eq .Name $method.Pagination.MaxResults.Name))
-				(and (eq $method.Path "/api/2.1/clusters/events") (or (eq .Name "offset") (eq .Name "limit")))
-			) -}}
-			{{- /* Skip pagination fields; they are generated separately below. */ -}}
-			{{else if and $method.Pagination (eq .KebabName "limit") $hasPageSize -}}
-			{{- /* Deprecated `limit` alias for `page_size`: skip when the method also has
-			       a page_size field, which owns --page-size; rendering both collides. */ -}}
-			{{else if and $method.Pagination (eq .KebabName "limit") -}}
-			{{- /* The API field is named "limit" but isn't a declared pagination field
-			       (e.g. jobs.List.Limit). Rename to --page-size to avoid colliding with
-			       the --limit result capping flag. */ -}}
-	cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "page-size", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}`)
-	cmd.Flags().Lookup("page-size").Hidden = true
-			{{else if .Entity.IsObject}}{{if not (eq . $method.RequestBodyField) }}// TODO: complex arg: {{.Name}}{{end}}
-			{{else if .Entity.IsAny }}// TODO: any: {{.Name}}
-			{{else if .Entity.ArrayValue }}// TODO: array: {{.Name}}
-			{{else if .Entity.MapValue }}// TODO: map via StringToStringVar: {{.Name}}
-			{{else if .IsComputed -}}
-			{{else if .IsOutputOnly -}}
-			{{else if .Entity.Enum }}cmd.Flags().Var(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}. {{end}}Supported values: {{template "printArray" .Entity.Enum}}{{if $hasFieldMask}}. Wire name: '{{.Name}}'.{{end}}`)
-			{{else if or .Entity.IsDuration .Entity.IsTimestamp .Entity.IsFieldMask}} var {{.CamelName}}Param string
-			cmd.Flags().StringVar(&{{.CamelName}}Param, "{{.KebabName}}", {{.CamelName}}Param, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}{{if $hasFieldMask}} Wire name: '{{.Name}}'.{{end}}`)
-			{{else}}cmd.Flags().{{template "arg-type" .Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" .)}}, "{{.KebabName}}", {{- template "request-body-obj" (dict "Method" $method "Field" .)}}, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}{{if $hasFieldMask}} Wire name: '{{.Name}}'.{{end}}`)
-			{{end}}
-		{{- end -}}
-	{{- end}}
+	{{ $hasFieldMask := $request.HasFieldMask -}}
+	{{range .FieldFlags -}}
+		{{- $field := .Field -}}
+		{{- if .Todo }}// TODO: {{.Todo}}: {{$field.Name}}
+		{{else if .Hidden -}}
+	cmd.Flags().{{template "arg-type" $field.Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, "{{.Name}}", {{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, `{{$field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}.{{end}}`)
+	cmd.Flags().Lookup("{{.Name}}").Hidden = true
+		{{else if $field.Entity.Enum }}cmd.Flags().Var(&{{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, "{{.Name}}", `{{$field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}. {{end}}Supported values: {{template "printArray" $field.Entity.Enum}}{{if $hasFieldMask}}. Wire name: '{{$field.Name}}'.{{end}}`)
+		{{else if .Param}} var {{$field.CamelName}}Param string
+		cmd.Flags().StringVar(&{{$field.CamelName}}Param, "{{.Name}}", {{$field.CamelName}}Param, `{{$field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}.{{end}}{{if $hasFieldMask}} Wire name: '{{$field.Name}}'.{{end}}`)
+		{{else}}cmd.Flags().{{template "arg-type" $field.Entity}}(&{{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, "{{.Name}}", {{- template "request-body-obj" (dict "Method" $method "Field" $field)}}, `{{$field.Summary | without "`" | trimSuffix "."}}{{if $field.Summary}}.{{end}}{{if $hasFieldMask}} Wire name: '{{$field.Name}}'.{{end}}`)
+		{{end}}
 	{{- end}}
 	{{end}}
 	{{- if .Pagination }}
@@ -241,51 +204,15 @@ func new{{.PascalName}}() *cobra.Command {
 	cmd.Flags().IntVar(&{{.CamelName}}Limit, "limit", 0, `Maximum number of results to return.`)
 
 	// Hidden pagination flags (internal API parameters).
-	{{- /* clusters/events: render the legacy offset field as the hidden flag,
-	       matching cli_v0's offset/limit pagination model; see the note in the
-	       flag-skip block above. */ -}}
-	{{- if eq .Path "/api/2.1/clusters/events" }}
 	{{- $method := . }}
-	{{- range .AllFields }}{{ if eq .Name "offset" }}
-	cmd.Flags().{{template "arg-type" .Entity}}(&{{$method.CamelName}}Req.{{.PascalName}}, "{{.KebabName}}", {{$method.CamelName}}Req.{{.PascalName}}, `{{.Summary | without "`" | trimSuffix "."}}{{if .Summary}}.{{end}}`)
-	cmd.Flags().Lookup("{{.KebabName}}").Hidden = true
-	{{- end }}{{ end }}
-	{{- else if and .Pagination.Token .Pagination.Token.PollField }}
-	cmd.Flags().{{template "arg-type" .Pagination.Token.PollField.Entity}}(&{{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, "{{.Pagination.Token.PollField.KebabName}}", {{.CamelName}}Req.{{.Pagination.Token.PollField.PascalName}}, `Pagination token.`)
-	cmd.Flags().Lookup("{{.Pagination.Token.PollField.KebabName}}").Hidden = true
-	{{- end }}
-	{{- if .Pagination.Offset }}
-	cmd.Flags().{{template "arg-type" .Pagination.Offset.Entity}}(&{{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, "{{.Pagination.Offset.KebabName}}", {{.CamelName}}Req.{{.Pagination.Offset.PascalName}}, `{{.Pagination.Offset.Summary | without "`" | trimSuffix "."}}{{if .Pagination.Offset.Summary}}.{{end}}`)
-	cmd.Flags().Lookup("{{.Pagination.Offset.KebabName}}").Hidden = true
-	{{- end }}
-	{{- if .Pagination.Limit }}
-	{{- if ne .Pagination.Limit.KebabName "limit" }}
-	cmd.Flags().{{template "arg-type" .Pagination.Limit.Entity}}(&{{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, "{{.Pagination.Limit.KebabName}}", {{.CamelName}}Req.{{.Pagination.Limit.PascalName}}, `Number of results per API page.`)
-	cmd.Flags().Lookup("{{.Pagination.Limit.KebabName}}").Hidden = true
+	{{- range .PaginationFlags }}
+	cmd.Flags().{{template "arg-type" .Field.Entity}}(&{{$method.CamelName}}Req.{{.Field.PascalName}}, "{{.Name}}", {{$method.CamelName}}Req.{{.Field.PascalName}}, `{{with .Usage}}{{.}}{{else}}{{.Field.Summary | without "`" | trimSuffix "."}}{{if .Field.Summary}}.{{end}}{{end}}`)
+	cmd.Flags().Lookup("{{.Name}}").Hidden = true
 	{{- end }}
 	{{- end }}
-	{{- if .Pagination.MaxResults }}
-	cmd.Flags().{{template "arg-type" .Pagination.MaxResults.Entity}}(&{{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, "{{.Pagination.MaxResults.KebabName}}", {{.CamelName}}Req.{{.Pagination.MaxResults.PascalName}}, `{{.Pagination.MaxResults.Summary | without "`" | trimSuffix "."}}{{if .Pagination.MaxResults.Summary}}.{{end}}`)
-	cmd.Flags().Lookup("{{.Pagination.MaxResults.KebabName}}").Hidden = true
-	{{- end }}
-	{{- end }}
-
-	{{- $excludeFromPrompts := list
-		"workspace get-status"
-		"provider-exchanges get"
-		"provider-exchanges delete"
-		"provider-exchanges delete-listing-from-exchange"
-		"provider-exchanges list-exchanges-for-listing"
-		"provider-exchanges list-listings-for-exchange"
-		"storage-credentials get"
-		-}}
-	{{- $fullCommandName := (print $serviceName " " .KebabName) -}}
-	{{- $noPrompt := or .IsCrudCreate (in $excludeFromPrompts $fullCommandName) }}
 
 	{{- $hasPosArgs := .HasRequiredPositionalArguments -}}
-	{{- $hasSinglePosArg := and $hasPosArgs (and (eq 1 (len .RequiredPositionalArguments)) (eq 1 (len $request.RequiredFields))) -}}
-	{{- $serviceHasNamedIdMap := and (and $.List $.List.NamedIdMap) (not (eq .PascalName "List")) -}}
-	{{- $hasIdPrompt := and (not $noPrompt) (and $hasSinglePosArg $serviceHasNamedIdMap) -}}
+	{{- $hasIdPrompt := $.HasNamePrompt . -}}
 	{{- $wait := and .Wait (and (not .IsCrudRead) (not (eq .SnakeName "get_run"))) -}}
 	{{- $hasRequiredArgs :=  and (not $hasIdPrompt) $hasPosArgs -}}
 	{{- $hasSingleRequiredRequestBodyFieldWithPrompt := and (and $hasIdPrompt $request) (eq 1 (len $request.RequiredRequestBodyFields))  -}}
@@ -405,7 +332,7 @@ func new{{.PascalName}}() *cobra.Command {
 
 			{{$method := .}}
 			{{- range $arg, $field := .RequiredPositionalArguments}}
-				{{- template "args-scan" (dict "Arg" $arg "Field" $field "Method" $method "HasIdPrompt" $hasIdPrompt "ExcludeFromJson" $excludeFromJson)}}
+				{{- template "args-scan" (dict "Arg" $arg "Field" $field "Method" $method "HasIdPrompt" $hasIdPrompt)}}
 			{{- end -}}
 			{{- range .AllFields -}}
 			{{- if and (not .Required) (not .IsComputed) (not .IsOutputOnly)}}
@@ -613,7 +540,7 @@ func new{{.PascalName}}() *cobra.Command {
 	{{- $method := .Method -}}
 	{{- $arg := .Arg -}}
 	{{- $hasIdPrompt := .HasIdPrompt -}}
-	{{ $canUseJson := and $method.CanUseJson (not (in .ExcludeFromJson $method.KebabName)) }}
+	{{ $canUseJson := $method.HasJSONFlag }}
 	{{- $optionalIfJsonIsUsed := and (not $hasIdPrompt) (and $field.IsRequestBodyField $canUseJson) }}
 	{{- if $optionalIfJsonIsUsed  }}
 	if !cmd.Flags().Changed("json") {
