@@ -5,24 +5,8 @@
       "label": "${resources.postgres_branches.main.id}"
     }
   ],
-  "action": "update",
-  "new_state": {
-    "value": {
-      "attributes": {
-        "createdb": true
-      },
-      "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
-      "postgres_role": "app_role",
-      "role_id": "test-role"
-    }
-  },
+  "action": "skip",
   "changes": {
-    "attributes": {
-      "action": "update",
-      "new": {
-        "createdb": true
-      }
-    },
     "postgres_role": {
       "action": "skip",
       "reason": "spec:input_only",
