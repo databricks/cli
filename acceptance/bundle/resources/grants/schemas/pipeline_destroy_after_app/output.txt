@@ -1,0 +1,86 @@
+
+=== Deploy the pipeline and the grants on its schema
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-after-app/default/files...
+Created pipelines.load
+Created schemas.src
+Created schemas.src.grants
+Files: 3 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json
+{
+  "resources.pipelines.load": [
+    {
+      "node": "resources.schemas.src",
+      "label": "${resources.schemas.src.name}"
+    },
+    {
+      "node": "resources.schemas.src.grants",
+      "label": "depends_on"
+    }
+  ],
+  "resources.schemas.src": null,
+  "resources.schemas.src.grants": [
+    {
+      "node": "resources.schemas.src",
+      "label": "${resources.schemas.src.id}"
+    }
+  ]
+}
+
+=== Add an app that refers to the pipeline and is granted on the schema
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-after-app/default/files...
+Created apps.app
+Updated schemas.src.grants
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json
+{
+  "resources.apps.app": [
+    {
+      "node": "resources.pipelines.load",
+      "label": "${resources.pipelines.load.name}"
+    }
+  ],
+  "resources.pipelines.load": [
+    {
+      "node": "resources.schemas.src",
+      "label": "${resources.schemas.src.name}"
+    }
+  ],
+  "resources.schemas.src": null,
+  "resources.schemas.src.grants": [
+    {
+      "node": "resources.apps.app",
+      "label": "${resources.apps.app.service_principal_client_id}"
+    },
+    {
+      "node": "resources.schemas.src",
+      "label": "${resources.schemas.src.id}"
+    }
+  ]
+}
+
+=== Destroy
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.app
+  delete resources.pipelines.load
+  delete resources.schemas.src
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.src
+
+This action will result in the deletion of the following Lakeflow Spark Declarative Pipelines along with the
+Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
+  delete resources.pipelines.load
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/pipeline-destroy-after-app/default
+
+Destroy: 3 deleted

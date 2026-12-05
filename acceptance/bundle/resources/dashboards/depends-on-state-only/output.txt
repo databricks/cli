@@ -1,0 +1,56 @@
+
+=== Deploy the dashboard and the job
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default/files...
+Created dashboards.dash1
+Created jobs.job1
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_state.py
+{
+  "etag": "[ETAG_1]",
+  "depends_on": []
+}
+
+=== Add lifecycle.depends_on to the dashboard, with no other change
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_state.py
+{
+  "etag": "[ETAG_1]",
+  "depends_on": [
+    "resources.jobs.job1"
+  ]
+}
+
+=== Deploy again with no change
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_state.py
+{
+  "etag": "[ETAG_1]",
+  "depends_on": [
+    "resources.jobs.job1"
+  ]
+}
+
+=== Destroy
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dash1
+  delete resources.jobs.job1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dashboard-depends-on-state-only/default
+
+Destroy: 2 deleted

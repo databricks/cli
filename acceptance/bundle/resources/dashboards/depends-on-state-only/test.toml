@@ -1,0 +1,8 @@
+# Local only: the test server bumps the dashboard etag on every write. The etag is recorded from the API
+# response and is not in the config, so a state-only update must keep the recorded one.
+Cloud = false
+# The assertions are on the deployed state, not the recorded request sequence.
+RecordRequests = false
+# The parent dashboards test.toml injects stale reads for a freshly created dashboard, which the second
+# deploy would hit. The state under test is the one the deploy writes, so the read is not under test here.
+Env.INJECT_STALE_ON_DIRECT = "0"
