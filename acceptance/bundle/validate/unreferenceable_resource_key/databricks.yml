@@ -42,6 +42,10 @@ resources:
       permissions:
         - level: CAN_VIEW
           group_name: users
+    # Not reported: an empty permissions list on a job is dropped before the check runs.
+    "1job_":
+      name: empty permissions
+      permissions: []
 
   catalogs:
     # Resources in a bundle catalog or schema are linked to it with a
@@ -91,6 +95,12 @@ resources:
         resources:
           volumes:
             - path: /Volumes/main/other/listed/subdir
+
+  cluster_policies:
+    # Unlike on a job, an empty permissions list on a cluster policy is kept and planned.
+    "0policy_":
+      name: empty permissions
+      permissions: []
 
   secret_scopes:
     "0scope_":

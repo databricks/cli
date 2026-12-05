@@ -2,7 +2,13 @@
 >>> [CLI] bundle validate
 Error: resource key "0catalog_" cannot be referenced, so resources.schemas.in_catalog cannot be deployed
   at resources.catalogs.0catalog_
-  in databricks.yml:50:7
+  in databricks.yml:54:7
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
+
+Error: resource key "0policy_" cannot be referenced, so its permissions cannot be deployed
+  at resources.cluster_policies.0policy_
+  in databricks.yml:102:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
@@ -26,31 +32,31 @@ Permissions and grants are linked to their resource, resources to the bundle cat
 
 Error: resource key "0schema_" cannot be referenced, so its grants cannot be deployed
   at resources.schemas.0schema_
-  in databricks.yml:54:7
+  in databricks.yml:58:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "0schema_" cannot be referenced, so resources.volumes.in_schema cannot be deployed
   at resources.schemas.0schema_
-  in databricks.yml:54:7
+  in databricks.yml:58:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "0scope_" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes.0scope_
-  in databricks.yml:97:7
+  in databricks.yml:107:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "1scope_" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes.1scope_
-  in databricks.yml:103:7
+  in databricks.yml:113:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "0volume_" cannot be referenced, so resources.genie_agents.lists_volume cannot be deployed
   at resources.volumes.0volume_
-  in databricks.yml:77:7
+  in databricks.yml:81:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
@@ -60,12 +66,18 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Found 9 errors
+Found 10 errors
 
 >>> [CLI] bundle plan
 Error: resource key "0catalog_" cannot be referenced, so resources.schemas.in_catalog cannot be deployed
   at resources.catalogs.0catalog_
-  in databricks.yml:50:7
+  in databricks.yml:54:7
+
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
+
+Error: resource key "0policy_" cannot be referenced, so its permissions cannot be deployed
+  at resources.cluster_policies.0policy_
+  in databricks.yml:102:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
@@ -89,31 +101,31 @@ Permissions and grants are linked to their resource, resources to the bundle cat
 
 Error: resource key "0schema_" cannot be referenced, so its grants cannot be deployed
   at resources.schemas.0schema_
-  in databricks.yml:54:7
+  in databricks.yml:58:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "0schema_" cannot be referenced, so resources.volumes.in_schema cannot be deployed
   at resources.schemas.0schema_
-  in databricks.yml:54:7
+  in databricks.yml:58:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "0scope_" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes.0scope_
-  in databricks.yml:97:7
+  in databricks.yml:107:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "1scope_" cannot be referenced, so its permissions cannot be deployed
   at resources.secret_scopes.1scope_
-  in databricks.yml:103:7
+  in databricks.yml:113:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 
 Error: resource key "0volume_" cannot be referenced, so resources.genie_agents.lists_volume cannot be deployed
   at resources.volumes.0volume_
-  in databricks.yml:77:7
+  in databricks.yml:81:7
 
 Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
 

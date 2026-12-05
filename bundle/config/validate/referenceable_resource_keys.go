@@ -73,9 +73,13 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 // reference to it.
 func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string {
 	var linked []string
+	// The direct engine plans a permissions list even when it is empty. Only on a
+	// cluster policy does an empty list get this far: ApplyBundlePermissions drops it
+	// and FixPermissions fills it for every other group, but both skip cluster policies.
 	// SecretScopeFixups, which runs after this check, adds a MANAGE permission for
 	// the deploying identity to every secret scope.
-	if hasItems(v, "permissions") || group == "secret_scopes" {
+	_, hasPermissions := v.Get("permissions").AsSequence()
+	if hasPermissions || group == "secret_scopes" {
 		linked = append(linked, "its permissions")
 	}
 	if hasItems(v, "grants") {
@@ -89,8 +93,8 @@ func linkedByReference(root dyn.Value, group, key string, v dyn.Value) []string 
 	return linked
 }
 
-// hasItems reports whether field is a non-empty list. An empty list plans nothing,
-// so it needs no reference.
+// hasItems reports whether field is a non-empty list. The direct engine skips a new
+// grants node with an empty list (ResourceGrants.IsEmptyState), so it needs no reference.
 func hasItems(v dyn.Value, field string) bool {
 	items, ok := v.Get(field).AsSequence()
 	return ok && len(items) > 0
