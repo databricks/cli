@@ -28,13 +28,19 @@ const defaultInterval = 15 * time.Second
 
 // interval returns the pause between attempts: the override in milliseconds if set and valid, 15s otherwise.
 func interval(ctx context.Context) time.Duration {
+	return Interval(ctx, defaultInterval)
+}
+
+// Interval returns the override from IntervalMsVariable if set and valid, d otherwise. It lets
+// callers with their own pause, like libs/httptransport.RetryReads, keep tests fast.
+func Interval(ctx context.Context, d time.Duration) time.Duration {
 	v, ok := env.Lookup(ctx, IntervalMsVariable)
 	if !ok {
-		return defaultInterval
+		return d
 	}
 	ms, err := strconv.Atoi(v)
 	if err != nil {
-		return defaultInterval
+		return d
 	}
 	return time.Duration(ms) * time.Millisecond
 }
@@ -147,11 +153,16 @@ func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) er
 // Pause reports that the call that failed with err is retried and waits out the pause between
 // attempts, for callers that run their own retry loop. It returns ctx.Err() if ctx is done first.
 func Pause(ctx context.Context, err error) error {
+	return PauseFor(ctx, err, interval(ctx))
+}
+
+// PauseFor is Pause with a pause of d.
+func PauseFor(ctx context.Context, err error, d time.Duration) error {
 	log.Warnf(ctx, "%s", retryMessage(err))
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(interval(ctx)):
+	case <-time.After(d):
 		return nil
 	}
 }

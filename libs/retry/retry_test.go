@@ -158,3 +158,9 @@ func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	assert.Equal(t, 1, calls)
 }
+
+func TestIntervalOverridesGivenPause(t *testing.T) {
+	ctx := t.Context()
+	assert.Equal(t, time.Second, Interval(ctx, time.Second))
+	assert.Equal(t, 100*time.Millisecond, Interval(env.Set(ctx, IntervalMsVariable, "100"), time.Second))
+}
