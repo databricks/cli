@@ -416,3 +416,18 @@ func TestDeleteBelowAnInterfaceValue(t *testing.T) {
 	require.NoError(t, sv.Delete(structpath.MustParsePath("default.b[0]")))
 	assert.Equal(t, map[string]any{"b": []any{2}}, c.Default)
 }
+
+func TestViewFindsReferencesAtEveryDepth(t *testing.T) {
+	_, sv := decodeAPI(t, "tasks:\n  - task_key: a\n  - task_key: b\n    timeout_seconds: ${var.t}\nqueue:\n  enabled: ${var.q}\ncount: ${var.c}\n")
+	v := sv.View()
+	for path, want := range map[string]string{
+		"tasks[1].timeout_seconds": "${var.t}",
+		"queue.enabled":            "${var.q}",
+		"count":                    "${var.c}",
+	} {
+		got, ok := v.Lookup(structpath.MustParsePath(path)).AsString()
+		assert.True(t, ok, path)
+		assert.Equal(t, want, got, path)
+	}
+	assert.False(t, v.Lookup(structpath.MustParsePath("tasks[0].timeout_seconds")).IsValid())
+}
