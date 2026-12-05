@@ -11,12 +11,11 @@ import (
 	"net/http"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/files"
@@ -223,35 +222,12 @@ func (e dbfsSizeMismatchError) tooLong() bool {
 	return e.actual > e.expected
 }
 
-// dbfsStatRetries is how many times statUploaded repeats a get-status answered with 500 or 504,
-// which the SDK does not retry. The filer can't use libs/retry, which imports it.
-const dbfsStatRetries = 2
-
 // statUploaded returns the status of the file an upload just wrote. A failed size check fails a
 // copy whose file may well be right, so it is retried like the other DBFS reads behind fs.
 func (w *DbfsClient) statUploaded(ctx context.Context, absPath string) (*files.FileInfo, error) {
-	for attempt := 0; ; attempt++ {
-		info, err := w.workspaceClient.Dbfs.GetStatusByPath(ctx, absPath)
-		aerr, ok := errors.AsType[*apierr.APIError](err)
-		if err == nil || attempt >= dbfsStatRetries || !ok || (aerr.StatusCode != http.StatusInternalServerError && aerr.StatusCode != http.StatusGatewayTimeout) {
-			return info, err
-		}
-		log.Debugf(ctx, "dbfs get-status of %s failed, retrying: %s", absPath, err)
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(dbfsStatPause(ctx)):
-		}
-	}
-}
-
-// dbfsStatPause is the pause between statUploaded's attempts: 1s, or the override that
-// libs/retry reads too, so that tests don't wait.
-func dbfsStatPause(ctx context.Context) time.Duration {
-	if ms, err := strconv.Atoi(env.Get(ctx, "DATABRICKS_BUNDLE_RETRY_INTERVAL_MS")); err == nil {
-		return time.Duration(ms) * time.Millisecond
-	}
-	return time.Second
+	return retry.With(ctx, retry.IsTransientRead, func() (*files.FileInfo, error) {
+		return w.workspaceClient.Dbfs.GetStatusByPath(ctx, absPath)
+	})
 }
 
 func (e dbfsSizeMismatchError) Error() string {

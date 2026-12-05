@@ -10,7 +10,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/filer/completer"
-	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/spf13/cobra"
 )
 
@@ -64,7 +64,7 @@ func filerForPath(ctx context.Context, fullPath string) (filer.Filer, string, er
 	// filer (Volumes) retries its own uploads when the source is seekable or small enough
 	// to buffer. The DBFS filer restarts an upload once itself, after losing its stream
 	// handle or writing a file of the wrong size.
-	return retry.FilerExceptWrites(f), path, nil
+	return retryfiler.NewExceptWrites(f), path, nil
 }
 
 type validArgs struct {

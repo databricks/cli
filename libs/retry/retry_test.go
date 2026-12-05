@@ -70,6 +70,9 @@ func TestIsTransientRead(t *testing.T) {
 	assert.False(t, IsTransientRead(ctx, errors.New("boom")))
 }
 
+// errTransient is a 504 the SDK does not retry.
+var errTransient = &apierr.APIError{StatusCode: http.StatusGatewayTimeout, Message: "TEMPORARILY_UNAVAILABLE"}
+
 // testContext shortens the pause between attempts.
 func testContext(t *testing.T) context.Context {
 	return env.Set(t.Context(), IntervalMsVariable, "1")
@@ -157,4 +160,9 @@ func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	})
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	assert.Equal(t, 1, calls)
+}
+
+// isNotExist reports a missing file, as the retrying filer does.
+func isNotExist(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
 }

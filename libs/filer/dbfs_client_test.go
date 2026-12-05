@@ -2,12 +2,15 @@ package filer
 
 import (
 	"bytes"
+	"cmp"
 	"io"
 	"io/fs"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
@@ -30,8 +33,9 @@ type dbfsServer struct {
 	failGetStatus bool
 	// failDelete makes every delete fail with a 500.
 	failDelete bool
-	// failGetStatusTimes makes the first get-status calls fail with a 500.
+	// failGetStatusTimes makes the first get-status calls fail, with failGetStatusWith or else 500.
 	failGetStatusTimes int
+	failGetStatusWith  int
 	// failCreateFrom makes the create calls from this one on (1-based) fail with a 500.
 	failCreateFrom int
 	// loseAddBlock makes the first add-block calls answer OK without appending, so the file is
@@ -50,16 +54,17 @@ func dropHandle(req testserver.Request, handler func(testserver.Request) testser
 func newDbfsClientWithServer(t *testing.T, d *dbfsServer) *DbfsClient {
 	t.Helper()
 	// Don't wait between the size check's attempts.
-	t.Setenv("DATABRICKS_BUNDLE_RETRY_INTERVAL_MS", "1")
+	t.Setenv(retry.IntervalMsVariable, "1")
 	server := testserver.New(t)
 	server.Handle("GET", "/api/2.0/dbfs/get-status", func(req testserver.Request) any {
 		d.mu.Lock()
 		d.getStatuses++
 		fail := d.failGetStatus || d.failGetStatusTimes > 0
 		d.failGetStatusTimes--
+		status := cmp.Or(d.failGetStatusWith, 500)
 		d.mu.Unlock()
 		if fail {
-			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
+			return testserver.Response{StatusCode: status, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "injected"}}
 		}
 		return req.Workspace.DbfsGetStatus(req)
 	})
@@ -286,12 +291,17 @@ func TestDbfsClientRemovesTheTooLongFileWhenTheRestartFails(t *testing.T) {
 }
 
 func TestDbfsClientRetriesTheSizeCheck(t *testing.T) {
-	d := &dbfsServer{failGetStatusTimes: 1}
-	f := newDbfsClientWithServer(t, d)
+	// The size check retries what the other DBFS reads behind fs retry (retry.IsTransientRead).
+	for _, status := range []int{500, 502, 504} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			d := &dbfsServer{failGetStatusTimes: 1, failGetStatusWith: status}
+			f := newDbfsClientWithServer(t, d)
 
-	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories))
-	assert.Equal(t, 2, d.getStatuses)
-	assert.Equal(t, "abc", readDbfsFile(t, f, "hello"))
+			require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc"), CreateParentDirectories))
+			assert.Equal(t, 2, d.getStatuses)
+			assert.Equal(t, "abc", readDbfsFile(t, f, "hello"))
+		})
+	}
 }
 
 func TestDbfsClientReportsATooShortFileWithoutRemovingIt(t *testing.T) {
