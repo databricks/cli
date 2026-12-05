@@ -6,6 +6,21 @@ Created jobs.my_job
 Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
+=== Sync when the artifact build fails and the remote edit leaves the libraries alone
+Building my_wheel...
+Warning: build failed my_wheel, error: exit status 1, output: build tool is not installed
+
+
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "environments[environment_key='default'].spec.dependencies[0]": "skip",
+    "max_concurrent_runs": "replace",
+    "tasks[task_key='main'].libraries[0].whl": "skip"
+  }
+}
+
 === Edit the job remotely
 
 === Sync when the artifact build fails
@@ -13,6 +28,8 @@ Building my_wheel...
 Warning: build failed my_wheel, error: exit status 1, output: build tool is not installed
 
 
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
@@ -53,7 +70,13 @@ Warning: file doesn't exist ./lib/helper.whl
   in databricks.yml:41:17
 
 {
-  "status": "success",
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "unapplied_changes"
+    }
+  ],
   "changes": {
     "resources.jobs.my_job": {
       "environments[environment_key='default'].spec.dependencies": {

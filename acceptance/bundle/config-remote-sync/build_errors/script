@@ -21,6 +21,13 @@ touch lib/helper.whl
 $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 
+title "Sync when the artifact build fails and the remote edit leaves the libraries alone"
+write_build 'echo "build tool is not installed"; exit 1'
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 2
+EOF2
+$CLI bundle config-remote-sync -o json | jq '{status, skippedChanges, changes: (.changes["resources.jobs.my_job"] | map_values(.operation))}'
+
 title "Edit the job remotely"
 edit_resource.py jobs $job_id <<EOF2
 r["max_concurrent_runs"] = 5
