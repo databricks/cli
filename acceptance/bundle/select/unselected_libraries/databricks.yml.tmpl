@@ -1,0 +1,51 @@
+bundle:
+  name: select-unselected-libraries-$UNIQUE_NAME
+
+resources:
+  jobs:
+    a:
+      name: job-a-$UNIQUE_NAME
+      description: first
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/Shared/notebook
+    b:
+      name: job-b-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl
+    c:
+      name: job-c-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          environment_key: env
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+      environments:
+        - environment_key: env
+          spec:
+            client: "1"
+            dependencies:
+              - ./dist/*.whl
+  pipelines:
+    p:
+      name: pipeline-p-$UNIQUE_NAME
+      serverless: true
+      catalog: main
+      schema: default
+      libraries:
+        - notebook:
+            path: ./transformations/pipeline.py
+      environment:
+        dependencies:
+          - ./dist/*.whl

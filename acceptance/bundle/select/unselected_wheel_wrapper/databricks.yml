@@ -1,0 +1,28 @@
+bundle:
+  name: select-unselected-wheel-wrapper
+
+experimental:
+  python_wheel_wrapper: true
+
+resources:
+  jobs:
+    a:
+      name: job-a
+      description: first
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/Shared/notebook
+    b:
+      name: job-b
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 13.3.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl
