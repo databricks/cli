@@ -1,0 +1,1 @@
+Badness = "Two different workspace notebooks with the same name are saved to one local file: the job's two tasks (and the pipeline's two libraries) both point at it, it holds only one notebook's content, and generate exits 0. Deploying the result runs the wrong code. Generate should fail and name both notebooks."

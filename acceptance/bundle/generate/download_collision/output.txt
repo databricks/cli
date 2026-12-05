@@ -1,0 +1,34 @@
+
+=== job: notebook paths with no common directory
+
+>>> [CLI] bundle generate job --existing-job-id [JOB_ID] --key j
+File successfully saved to src/main.py
+Job configuration successfully saved to resources/j.job.yml
+
+>>> find.py ^src/
+src/main.py
+
+>>> cat src/main.py
+# Databricks notebook source
+print("shared")
+
+>>> grep notebook_path resources/j.job.yml
+            notebook_path: ../src/main.py
+            notebook_path: ../src/main.py
+
+=== pipeline: libraries with the same name in different directories
+
+>>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID] --key p
+File successfully saved to src/load.py
+Pipeline configuration successfully saved to resources/p.pipeline.yml
+
+>>> find.py ^src/
+src/load.py
+
+>>> cat src/load.py
+# Databricks notebook source
+print("silver")
+
+>>> grep path: resources/p.pipeline.yml
+            path: ../src/load.py
+            path: ../src/load.py
