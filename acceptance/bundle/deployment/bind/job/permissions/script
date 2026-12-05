@@ -1,0 +1,15 @@
+title "Create the job to bind"
+job_id=$($CLI jobs create --json '{"name": "external job"}' | jq -r '.job_id')
+add_repl "$job_id" JOB_ID
+
+title "Bind reads the job three times: to check that it exists, and in the two plans"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deployment bind foo $job_id --auto-approve
+print_requests.py --get //jobs/get | jq -s length
+
+title "The state records the job, and its permissions are left to the next deploy"
+trace jq '.state | keys' .databricks/bundle/default/resources.json
+
+title "Deploy creates the permissions"
+trace $CLI bundle deploy
+trace $CLI bundle plan

@@ -1,0 +1,28 @@
+
+=== Create the job to bind
+
+=== Bind reads the job three times: to check that it exists, and in the two plans
+
+>>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+3
+
+=== The state records the job, and its permissions are left to the next deploy
+
+>>> jq .state | keys .databricks/bundle/default/resources.json
+[
+  "resources.jobs.foo"
+]
+
+=== Deploy creates the permissions
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-job-permissions/default/files...
+Created jobs.foo.permissions
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

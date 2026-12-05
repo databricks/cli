@@ -203,13 +203,25 @@ func (b *DeploymentBundle) calculateBindPlan(ctx context.Context, client *databr
 		return nil, err
 	}
 	for key, entry := range plan.Plan {
-		if key != resourceKey {
+		switch key {
+		case resourceKey:
+		case resourceKey + ".permissions", resourceKey + ".grants":
+			// Created by the next deploy. Nothing depends on them, and while they are in the plan the
+			// apply reads the bound resource from the backend, to resolve references to it that no
+			// entry makes.
+			delete(plan.Plan, key)
+		default:
 			// Deployed, and recorded in the state, by the next deploy.
 			plan.Plan[key] = &deployplan.PlanEntry{DependsOn: entry.DependsOn, Action: deployplan.Skip}
 		}
 	}
 
 	entry := plan.Plan[resourceKey]
+	// Applying anything else would deploy the resource: for an empty ID the plan has the entry as a
+	// create, and the apply would call the backend before the user approved anything.
+	if entry == nil || entry.Action != deployplan.Update || !entry.StateOnly {
+		return nil, fmt.Errorf("internal error: the bind plan for %s must be a state-only update, got %v", resourceKey, entry)
+	}
 	// References planning could not resolve point at resources whose values are only known after
 	// they are deployed. The state records them unresolved; the next deploy resolves them.
 	entry.NewState.Refs = nil
@@ -254,11 +266,18 @@ func (b *DeploymentBundle) applyBindPlan(ctx context.Context, client *databricks
 	if err != nil {
 		return err
 	}
+	// The plan was made against this state: not a leftover write-ahead log in the temp state, or a
+	// state file that changed or vanished while the user was deciding.
+	if err := ValidatePlanAgainstState(&b.StateDB, bindPlan); err != nil {
+		_, _ = b.StateDB.Finalize(ctx)
+		return err
+	}
 	if recordsHistory {
 		if b.StateDB.Data.Features == nil {
 			b.StateDB.Data.Features = make(map[string]struct{})
 		}
-		// Keep the history marker, but leave the recorder detached until approval.
+		// Keep the history marker. The bind records its history operation in phases.Bind, not
+		// through the state's recorder.
 		b.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
 	} else {
 		// An explicit false stops recording, as it does for deploy; the marker alone would
