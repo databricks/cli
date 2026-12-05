@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -13,7 +14,9 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/jsonschema"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
@@ -62,6 +65,7 @@ type Writer interface {
 type defaultWriter struct {
 	name        TemplateName
 	configPath  string
+	outputDir   string
 	outputFiler filer.Filer
 
 	// Internal state
@@ -69,12 +73,13 @@ type defaultWriter struct {
 	renderer *renderer
 }
 
-func constructOutputFiler(ctx context.Context, outputDir string) (filer.Filer, error) {
-	outputDir, err := filepath.Abs(outputDir)
-	if err != nil {
-		return nil, err
-	}
+// writesToWorkspace reports whether the CLI runs on DBR and writes the
+// template to the workspace file system. outputDir must be absolute.
+func writesToWorkspace(ctx context.Context, outputDir string) bool {
+	return strings.HasPrefix(outputDir, "/Workspace/") && dbr.RunsOnRuntime(ctx)
+}
 
+func constructOutputFiler(ctx context.Context, outputDir string) (filer.Filer, error) {
 	// If the CLI is running on DBR and we're writing to the workspace file system,
 	// use the extension-aware workspace filesystem filer to instantiate the template.
 	//
@@ -82,7 +87,7 @@ func constructOutputFiler(ctx context.Context, outputDir string) (filer.Filer, e
 	// Therefore this is the only way we can initialize templates that contain notebooks
 	// when running the CLI on DBR and initializing a template to the workspace.
 	//
-	if strings.HasPrefix(outputDir, "/Workspace/") && dbr.RunsOnRuntime(ctx) {
+	if writesToWorkspace(ctx, outputDir) {
 		return filer.NewWorkspaceFilesExtensionsClient(cmdctx.WorkspaceClient(ctx), outputDir)
 	}
 
@@ -92,11 +97,17 @@ func constructOutputFiler(ctx context.Context, outputDir string) (filer.Filer, e
 func (tmpl *defaultWriter) Configure(ctx context.Context, configPath, outputDir string) error {
 	tmpl.configPath = configPath
 
+	outputDir, err := filepath.Abs(outputDir)
+	if err != nil {
+		return err
+	}
+
 	outputFiler, err := constructOutputFiler(ctx, outputDir)
 	if err != nil {
 		return err
 	}
 
+	tmpl.outputDir = outputDir
 	tmpl.outputFiler = outputFiler
 	return nil
 }
@@ -183,7 +194,44 @@ func (tmpl *defaultWriter) Materialize(ctx context.Context, reader Reader) error
 		return err
 	}
 
+	if writesToWorkspace(ctx, tmpl.outputDir) {
+		tmpl.writeLocalBundleMarkers(ctx)
+	}
+
 	return tmpl.printSuccessMessage(ctx)
+}
+
+// Deploys never sync .databricks, so outside a Git folder this marker tells a
+// bundle the user authors from a deployed copy of its databricks.yml.
+const localBundleMarker = ".databricks/.local_bundle"
+
+// The marker is not a template file, so it is not listed in the InitResult
+// outputs. It is only a hint for the workspace, so failing to write it does not
+// fail the init.
+func (tmpl *defaultWriter) writeLocalBundleMarkers(ctx context.Context) {
+	for _, relPath := range tmpl.renderer.persistedPaths {
+		if path.Base(relPath) != "databricks.yml" {
+			continue
+		}
+
+		// Only the workspace's own Git folders count, not a .git checkout in a
+		// plain folder, so this skips the .git fallback of FetchRepositoryInfo.
+		bundleRoot := path.Dir(relPath)
+		info, err := git.FetchRepositoryInfoAPI(ctx, path.Join(tmpl.outputDir, bundleRoot), cmdctx.WorkspaceClient(ctx))
+		if err != nil {
+			log.Warnf(ctx, "failed to check whether %s is in a Git folder: %s", bundleRoot, err)
+			continue
+		}
+		if info.WorktreeRoot != "" {
+			continue
+		}
+
+		markerPath := path.Join(bundleRoot, localBundleMarker)
+		err = tmpl.outputFiler.Write(ctx, markerPath, strings.NewReader(""), filer.OverwriteIfExists, filer.CreateParentDirectories)
+		if err != nil {
+			log.Warnf(ctx, "failed to write %s: %s", markerPath, err)
+		}
+	}
 }
 
 func (tmpl *defaultWriter) InitResult() *InitResult {
