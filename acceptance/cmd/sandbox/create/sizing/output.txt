@@ -1,0 +1,70 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "cpu": 8,
+        "inactivity_timeout": "600s"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s",
+        "memory_mib": 32768
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "cpu": 4,
+        "inactivity_timeout": "600s",
+        "memory_mib": 16384
+      }
+    }
+  }
+}
+Error: --cpu must be a positive finite number
+Error: --cpu must be a positive finite number
+Error: --cpu must be a positive finite number
+Error: --cpu must be a positive finite number
+Error: --memory-mib must be a positive integer
+Error: --memory-mib must be a positive integer
