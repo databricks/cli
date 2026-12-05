@@ -91,8 +91,8 @@ type TestConfig struct {
 	// Request keys or patterns ("GET /api/2.0/bundle/enrollments:check", "*" within a path
 	// segment, "**" across segments) that fault mode never fails, e.g. a request whose failure
 	// is a known and accepted gap. An entry can end with a kind or a pattern of kinds
-	// ("POST /api/2.2/jobs/runs/submit *-after") to skip only those. Inherited from parent
-	// test.toml files.
+	// ("POST /api/2.2/jobs/runs/submit *-after") to skip only those. An entry without a query
+	// covers the request with any query. Inherited from parent test.toml files.
 	FaultSkip []string
 
 	// If true, local runs route the CLI through the recording proxy (libs/testproxy)
