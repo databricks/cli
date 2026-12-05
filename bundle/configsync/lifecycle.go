@@ -2,7 +2,6 @@ package configsync
 
 import (
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 
