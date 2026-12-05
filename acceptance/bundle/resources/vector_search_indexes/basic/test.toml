@@ -12,6 +12,10 @@ Cloud = true
 # The cap makes deploy warn that it stopped waiting. Drop the line rather than baking it into
 # the golden: it is a property of this test's configuration, not of the behavior under test.
 # Trailing \n so the whole line goes, leaving no blank line behind.
+
+# Explicit off, so a workspace auto-enrolled in deployment history does not record here.
+Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+
 [[Repls]]
 Old = 'Warn: [^\n]*Stopped waiting[^\n]*\n'
 New = ''
