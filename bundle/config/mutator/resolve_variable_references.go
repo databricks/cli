@@ -45,7 +45,10 @@ var defaultPrefixes = []string{
 	"variables",
 }
 
-var artifactPath = structpath.NewPath(nil, "artifacts")
+var (
+	artifactPath = structpath.NewPath(nil, "artifacts")
+	gitPath      = structpath.NewPath(nil, "bundle", "git")
+)
 
 // resolveScope is the part of the configuration a [resolveVariableReferences] resolves.
 type resolveScope int
@@ -57,6 +60,8 @@ const (
 	scopeResources
 	// scopeVariableLookups is "variables.*.lookup", each lookup resolved separately.
 	scopeVariableLookups
+	// scopeGit is "bundle.git".
+	scopeGit
 )
 
 type resolveVariableReferences struct {
@@ -121,7 +126,7 @@ func ResolveVariableReferencesInLookup() bundle.Mutator {
 func ResolveVariableReferencesInGit() bundle.Mutator {
 	return &resolveVariableReferences{
 		prefixes:    []string{"bundle", "variables"},
-		pattern:     dyn.NewPattern(dyn.Key("bundle"), dyn.Key("git")),
+		scope:       scopeGit,
 		lookupFn:    lookup,
 		extraRounds: maxResolutionRounds - 1,
 	}
@@ -315,6 +320,13 @@ func (m *resolveVariableReferences) walkStrings(r *config.Root, fn walk.StringFu
 		walk.ResourceStrings(r, walk.WithReferences, fn)
 	case scopeVariableLookups:
 		walk.VariableLookupStrings(r, walk.WithReferences, fn)
+	case scopeGit:
+		walk.StringsWithoutResources(r, walk.WithReferences, func(n *walk.Node, s string) (string, bool) {
+			if !n.Path().HasPrefix(gitPath) {
+				return "", false
+			}
+			return fn(n, s)
+		})
 	}
 }
 
@@ -325,6 +337,8 @@ func (m *resolveVariableReferences) inScope(path *structpath.PathNode) bool {
 		return path.KeyAt(0) == "resources"
 	case scopeVariableLookups:
 		return path.KeyAt(0) == "variables" && path.KeyAt(2) == "lookup"
+	case scopeGit:
+		return path.HasPrefix(gitPath)
 	default:
 		return m.includeResources || path.KeyAt(0) != "resources"
 	}
