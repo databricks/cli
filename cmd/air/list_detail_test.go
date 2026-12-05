@@ -56,6 +56,20 @@ func TestRunLogsSnapshotEscapesControlCharactersInTheMLflowURL(t *testing.T) {
 		"\nMLflow URL: "+srv.URL+`/ml/experiments/E1/runs/R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r/logs`+"\n", got)
 }
 
+func TestRunDetailTextEscapesTheMLflowRunIDWhenTheRunHasNoName(t *testing.T) {
+	// The MLflow name lookup finds nothing, so the MLflow Run field shows the run ID
+	// that get-output returned.
+	run := `{"run_id": 123, "state": {"life_cycle_state": "TERMINATED", "result_state": "FAILED"}, "tasks": [{"run_id": 456, "attempt_number": 0}]}`
+	srv := getRunServer(t, new(atomic.Int32), run, map[string]string{
+		"456": `{"ai_runtime_task_output": {"mlflow_experiment_id": "E1", "mlflow_run_id": "R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r"}}`,
+	})
+
+	info, err := runDetailText(cmdio.MockDiscard(t.Context()), newTestWorkspaceClient(t, srv.URL), 123, "")
+	require.NoError(t, err)
+	assert.Contains(t, info, `MLflow Run    R1\u001b]0;t\u0007\u001b[2J\u001b[31m\r`)
+	assert.NotContains(t, info, "\x1b")
+}
+
 func TestListRowAndPanesLinkTheSameOlderRetry(t *testing.T) {
 	// Given a failed run whose retries 0 and 1 logged to MLflow and whose last
 	// retry failed before it started.
