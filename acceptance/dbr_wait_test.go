@@ -2,10 +2,13 @@ package acceptance_test
 
 import (
 	"context"
-	"errors"
+	"io"
+	"net/url"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +34,8 @@ func fakeGetRun(results []pollResult) (func(context.Context) (*jobs.Run, error),
 }
 
 func TestWaitForRun(t *testing.T) {
-	errPoll := errors.New(`Get "https://host/api/2.2/jobs/runs/get?run_id=1": unexpected EOF`)
+	errPoll := &url.Error{Op: "Get", URL: "https://host/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	errDenied := &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED", Message: "denied"}
 	failedPolls := make([]pollResult, dbrMaxPollErrors)
 	for i := range failedPolls {
 		failedPolls[i] = pollResult{err: errPoll}
@@ -45,17 +49,10 @@ func TestWaitForRun(t *testing.T) {
 		wantCalls int
 	}{
 		{
-			name: "failed polls between running ones are retried",
-			results: []pollResult{
-				{lifeCycleState: jobs.RunLifeCycleStateRunning},
-				{err: errPoll},
-				{err: errPoll},
-				{lifeCycleState: jobs.RunLifeCycleStateRunning},
-				{err: errPoll},
-				{lifeCycleState: jobs.RunLifeCycleStateTerminated},
-			},
+			name:      "a successful poll resets the count of failed ones",
+			results:   slices.Concat(failedPolls[1:], []pollResult{{lifeCycleState: jobs.RunLifeCycleStateRunning}}, failedPolls[1:], []pollResult{{lifeCycleState: jobs.RunLifeCycleStateTerminated}}),
 			wantState: jobs.RunLifeCycleStateTerminated,
-			wantCalls: 6,
+			wantCalls: 2 * dbrMaxPollErrors,
 		},
 		{
 			name:      "too many failed polls in a row",
@@ -63,6 +60,16 @@ func TestWaitForRun(t *testing.T) {
 			wantState: jobs.RunLifeCycleStateRunning,
 			wantErr:   "10 polls of the run failed in a row, the last one: " + errPoll.Error(),
 			wantCalls: 1 + dbrMaxPollErrors,
+		},
+		{
+			name: "a permanent error is not retried",
+			results: []pollResult{
+				{lifeCycleState: jobs.RunLifeCycleStateRunning},
+				{err: errDenied},
+			},
+			wantState: jobs.RunLifeCycleStateRunning,
+			wantErr:   "denied",
+			wantCalls: 2,
 		},
 		{
 			name: "internal error",
@@ -97,6 +104,16 @@ func TestWaitForRun(t *testing.T) {
 			assert.Equal(t, tc.wantCalls, *calls)
 		})
 	}
+}
+
+func TestWaitForRunCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	getRun := func(context.Context) (*jobs.Run, error) {
+		cancel()
+		return &jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}, nil
+	}
+	_, err := waitForRun(ctx, getRun, time.Minute, time.Minute, t.Logf)
+	assert.ErrorIs(t, err, context.Canceled)
 }
 
 func TestWaitForRunTimeout(t *testing.T) {

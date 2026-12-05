@@ -17,6 +17,7 @@ import (
 
 	"github.com/databricks/cli/internal/testarchive"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -190,13 +191,14 @@ func createDebugLog(ctx context.Context, t *testing.T, w *databricks.WorkspaceCl
 // dbrPollInterval is how often waitForRun asks for the state of the run.
 const dbrPollInterval = 10 * time.Second
 
-// dbrMaxPollErrors is how many failed polls in a row waitForRun tolerates. A single jobs/runs/get call
-// sometimes fails (unexpected EOF, a request with no response for a minute) while the run goes on;
-// the SDK's waiter gives up on the first one.
+// dbrMaxPollErrors is the number of transient poll errors in a row on which waitForRun gives up.
+// A single jobs/runs/get call sometimes fails (unexpected EOF, a request with no response for a
+// minute) while the run goes on; the SDK's waiter gives up on the first one.
 const dbrMaxPollErrors = 10
 
 // waitForRun polls getRun until the run reaches TERMINATED or SKIPPED, as the SDK's waiter does,
-// but retries failed polls up to dbrMaxPollErrors in a row. It returns the last run it got.
+// but retries polls that fail with a transient error (retry.IsTransientRead), up to
+// dbrMaxPollErrors in a row. It returns the last run it got.
 func waitForRun(ctx context.Context, getRun func(context.Context) (*jobs.Run, error), timeout, interval time.Duration, logf func(string, ...any)) (*jobs.Run, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -206,7 +208,10 @@ func waitForRun(ctx context.Context, getRun func(context.Context) (*jobs.Run, er
 		got, err := getRun(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
-				return run, fmt.Errorf("timed out after %v waiting for the run: %w", timeout, err)
+				return run, waitError(ctx, timeout)
+			}
+			if !retry.IsTransientRead(ctx, err) {
+				return run, err
 			}
 			failedPolls++
 			if failedPolls >= dbrMaxPollErrors {
@@ -228,16 +233,26 @@ func waitForRun(ctx context.Context, getRun func(context.Context) (*jobs.Run, er
 		}
 		select {
 		case <-ctx.Done():
-			return run, fmt.Errorf("timed out after %v waiting for the run", timeout)
+			return run, waitError(ctx, timeout)
 		case <-time.After(interval):
 		}
 	}
 }
 
+// waitError says why waitForRun stopped waiting once its context is done.
+func waitError(ctx context.Context, timeout time.Duration) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("timed out after %v waiting for the run", timeout)
+	}
+	return ctx.Err()
+}
+
 // appendTestOutput appends the gzipped `go test -json` output that a task of the job uploaded to
 // workspacePath to the file at localPath, so CI gets the results of the tests that ran on the cluster.
 func appendTestOutput(ctx context.Context, w *databricks.WorkspaceClient, workspacePath, localPath string) error {
-	body, err := w.Workspace.Download(ctx, workspacePath)
+	body, err := retry.With(ctx, retry.IsTransientRead, func() (io.ReadCloser, error) {
+		return w.Workspace.Download(ctx, workspacePath)
+	})
 	if err != nil {
 		return err
 	}
@@ -246,11 +261,16 @@ func appendTestOutput(ctx context.Context, w *databricks.WorkspaceClient, worksp
 	if err != nil {
 		return err
 	}
+	// Read it all first: a truncated stream must not leave half an event for the next file to join.
+	data, err := io.ReadAll(gz)
+	if err != nil {
+		return err
+	}
 	out, err := os.OpenFile(localPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, gz)
+	_, err = out.Write(data)
 	return errors.Join(err, out.Close())
 }
 
@@ -403,8 +423,14 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 		})
 	}
 
+	getRun := func(ctx context.Context) (*jobs.Run, error) {
+		return retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
+			return w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
+		})
+	}
+
 	// Fetch run details immediately to get the URL so users can follow along
-	runDetails, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
+	runDetails, err := getRun(ctx)
 	require.NoError(t, err)
 
 	t.Log("")
@@ -417,13 +443,13 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	t.Log("")
 	t.Logf("Waiting for completion (timeout: %v)...", config.timeout)
 
-	getRun := func(ctx context.Context) (*jobs.Run, error) {
-		return w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
-	}
 	run, err := waitForRun(ctx, getRun, config.timeout, dbrPollInterval, t.Logf)
 	if err != nil {
-		// Try to fetch the run details for the URL and task output
-		runDetails, fetchErr := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
+		// Try to fetch the run details for the URL and task output, unless the run we got last has finished.
+		runDetails, fetchErr := run, error(nil)
+		if run == nil || run.State.LifeCycleState != jobs.RunLifeCycleStateInternalError {
+			runDetails, fetchErr = getRun(ctx)
+		}
 		if fetchErr == nil {
 			// The waiter also errors on a finished run (e.g. INTERNAL_ERROR); only a live one may still write.
 			runMayBeWriting = !slices.Contains([]jobs.RunLifeCycleState{

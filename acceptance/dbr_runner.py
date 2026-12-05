@@ -73,11 +73,26 @@ def upload_debug_log(local_log_path: Path, debug_log_path: str):
 
 def upload_test_output(local_json_path: Path, test_output_path: str):
     # Compressed, since the workspace import API rejects content over 10 MB and the json is several times the log.
-    upload_file(gzip.compress(local_json_path.read_bytes()), test_output_path, "test output")
+    try:
+        data = gzip.compress(local_json_path.read_bytes())
+    except Exception as e:
+        print(f"WARNING: failed to read the test output {local_json_path}: {e}")
+        return
+    upload_file(data, test_output_path, "test output")
 
 
 def output_text(line: str):
-    """The text a `go test -json` line stands for, and whether it is a json event to keep."""
+    r"""The text a `go test -json` line stands for, and whether it is a json event to keep.
+
+    >>> output_text('{"Action": "output", "Test": "T", "Output": "=== RUN   T\\n"}\n')
+    ('=== RUN   T\n', True)
+    >>> output_text('{"Action": "pass", "Test": "T"}\n')
+    ('', True)
+    >>> output_text("# github.com/databricks/cli/acceptance\n")
+    ('# github.com/databricks/cli/acceptance\n', False)
+    >>> output_text("42\n")
+    ('42\n', False)
+    """
     try:
         event = json.loads(line)
     except ValueError:
