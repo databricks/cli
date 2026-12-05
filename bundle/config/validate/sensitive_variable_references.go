@@ -18,10 +18,10 @@ type sensitiveVariableReferences struct{}
 
 // SensitiveVariableReferences marks every variable referenced from a sensitive resource
 // field (a field listed in the resource type's sensitive_fields, such as a secret's value)
-// as sensitive, then validates that a sensitive variable is only referenced from places
-// that are themselves sensitive: a sensitive resource field or another sensitive variable.
-// Anywhere else the secret would end up in plain text in the deployed resource or in CLI
-// output.
+// as sensitive, then validates that a sensitive variable, and a reference to a sensitive
+// resource field, is only used in places that are themselves sensitive: a sensitive resource
+// field or another sensitive variable. Anywhere else the secret would end up in plain text in
+// the deployed resource or in CLI output.
 //
 // It inspects unresolved references, so it must run before variable resolution.
 func SensitiveVariableReferences() bundle.Mutator {
@@ -39,8 +39,15 @@ type variableReference struct {
 	value dyn.Value
 }
 
+// fieldReference is an unresolved reference to the resource field target, found in value at path.
+type fieldReference struct {
+	path   dyn.Path
+	target dyn.Path
+	value  dyn.Value
+}
+
 func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
-	refs := variableReferences(b.Config.Value())
+	refs, fieldRefs := unresolvedReferences(b.Config.Value())
 
 	err := inferSensitiveVariables(b, refs)
 	if err != nil {
@@ -61,12 +68,26 @@ A variable is sensitive when it is marked with "sensitive: true" or used as the 
 			Paths:     dyn.ToStructPaths(r.path),
 		})
 	}
+	for _, r := range fieldRefs {
+		if !dresources.IsSensitiveResourceField(r.target) || isSensitiveLocation(b, r.path) {
+			continue
+		}
+		diags = append(diags, diag.Diagnostic{
+			Severity: diag.Error,
+			Summary:  fmt.Sprintf("Sensitive resource field %q is used in a non-sensitive field", r.target.String()),
+			Detail: fmt.Sprintf(`The field "%s" is sensitive, so its value must not appear in plain text, but "%s" refers to it.
+A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.`, r.target, r.path),
+			Locations: r.value.Locations(),
+			Paths:     dyn.ToStructPaths(r.path),
+		})
+	}
 	return diags
 }
 
-// variableReferences collects the unresolved variable references in the config.
-func variableReferences(root dyn.Value) []variableReference {
+// unresolvedReferences collects the unresolved variable and resource field references in the config.
+func unresolvedReferences(root dyn.Value) ([]variableReference, []fieldReference) {
 	var refs []variableReference
+	var fieldRefs []fieldReference
 	_ = dyn.WalkReadOnly(root, func(p dyn.Path, v dyn.Value) error {
 		// Target overrides are merged into the root before this runs; walking them
 		// too would report the same reference twice and flag targets not being deployed.
@@ -86,16 +107,16 @@ func variableReferences(root dyn.Value) []variableReference {
 			return nil
 		}
 		for _, r := range ref.References() {
-			name, ok := referencedVariable(r)
-			if !ok {
-				continue
-			}
 			// The walk reuses the path's backing array for sibling nodes.
-			refs = append(refs, variableReference{path: slices.Clone(p), name: name, value: v})
+			if name, ok := referencedVariable(r); ok {
+				refs = append(refs, variableReference{path: slices.Clone(p), name: name, value: v})
+			} else if target, ok := referencedField(r); ok {
+				fieldRefs = append(fieldRefs, fieldReference{path: slices.Clone(p), target: target, value: v})
+			}
 		}
 		return nil
 	})
-	return refs
+	return refs, fieldRefs
 }
 
 // inferSensitiveVariables marks every variable referenced from a sensitive resource
@@ -136,6 +157,15 @@ func referencedVariable(ref string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// referencedField returns the resource field a reference like "resources.secrets.s.value" points to.
+func referencedField(ref string) (dyn.Path, bool) {
+	p, err := dyn.NewPathFromString(ref)
+	if err != nil || len(p) < 1 || p[0].Key() != "resources" {
+		return nil, false
+	}
+	return p, true
 }
 
 // isSensitiveLocation reports whether a value at path p may hold a secret: it is part
