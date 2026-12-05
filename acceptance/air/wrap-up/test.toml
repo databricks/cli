@@ -1,0 +1,38 @@
+RecordRequests = true
+
+[[Repls]]
+Old = '\d{8}-\d{6}-[0-9a-f]{8}'
+New = '[GENERATION_ID]'
+
+# The fake workspace assigns object IDs from a shared counter.
+[[Repls]]
+Old = 'browse/folders/\d+'
+New = 'browse/folders/[FOLDER_ID]'
+
+# The wrap reads the user's AI Runtime experiments and their 2026 runs from
+# MLflow experiments/search and runs/search, which the testserver does not
+# model, so both are stubbed. The run had two attempts: a 13-hour retry and a
+# failed first try. The testserver's workspace tree has no creation times, so
+# no saved run config can be matched and the GPU cards are left out; unit
+# tests cover the matching.
+[[Server]]
+Pattern = "POST /api/2.0/mlflow/experiments/search"
+Response.Body = '''
+{"experiments": [{"experiment_id": "11", "name": "/Users/tester@databricks.com/pretrain",
+  "tags": [{"key": "mlflow.ownerId", "value": "1000012345"}, {"key": "air-show-logs", "value": "true"}]}]}
+'''
+
+[[Server]]
+Pattern = "POST /api/2.0/mlflow/runs/search"
+Response.Body = '''
+{"runs": [
+  {"info": {"run_id": "a1", "run_name": "pretrain-7b", "experiment_id": "11", "status": "FAILED",
+            "start_time": 1772409600000, "end_time": 1772413200000},
+   "data": {"tags": [{"key": "mlflow.user", "value": "tester@databricks.com"},
+                     {"key": "mlflow.databricks.jobRunID", "value": "1"}, {"key": "mlflow.databricks.taskRunID", "value": "10"}]}},
+  {"info": {"run_id": "a2", "run_name": "pretrain-7b", "experiment_id": "11", "status": "FINISHED",
+            "start_time": 1772416800000, "end_time": 1772463600000},
+   "data": {"tags": [{"key": "mlflow.user", "value": "tester@databricks.com"},
+                     {"key": "mlflow.databricks.jobRunID", "value": "1"}, {"key": "mlflow.databricks.taskRunID", "value": "11"}]}}
+]}
+'''

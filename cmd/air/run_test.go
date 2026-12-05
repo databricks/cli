@@ -371,3 +371,97 @@ func TestRunDryRunRejectsEmptySnapshot(t *testing.T) {
 	assert.Contains(t, result.err.Error(), "ignored by git")
 	assert.NotContains(t, result.stderr, "Dry run: configuration")
 }
+
+const expectedWrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `databricks air run --wrap-up-2026`"
+
+func pinRunClock(t *testing.T, now time.Time) {
+	t.Helper()
+	orig := runClock
+	runClock = func() time.Time { return now }
+	t.Cleanup(func() { runClock = orig })
+}
+
+// runSubmitSplitStreams runs a non-watch `air run` and returns stdout and stderr
+// separately, so tests can tell which stream the hint went to.
+func runSubmitSplitStreams(t *testing.T, out flags.Output) (stdout, stderr string) {
+	t.Helper()
+	srv, _ := submitServer(t)
+	cmd := withOutput(newRunCommand(true), out)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "run.yaml", minimalConfig)))
+
+	var outBuf, errBuf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &outBuf, &errBuf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+	cmd.SetContext(ctx)
+	cmd.SetOut(&outBuf)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	return outBuf.String(), errBuf.String()
+}
+
+func TestRunPrintsWrapUpHint(t *testing.T) {
+	inWindow := time.Date(2026, 12, 15, 9, 0, 0, 0, time.Local)
+	afterWindow := time.Date(2027, 2, 1, 9, 0, 0, 0, time.Local)
+
+	tests := []struct {
+		name     string
+		output   flags.Output
+		now      time.Time
+		wantHint bool
+	}{
+		{"text in window", flags.OutputText, inWindow, true},
+		{"text after window", flags.OutputText, afterWindow, false},
+		{"json in window", flags.OutputJSON, inWindow, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pinRunClock(t, tc.now)
+			stdout, stderr := runSubmitSplitStreams(t, tc.output)
+
+			assert.NotContains(t, stdout, expectedWrapUpHint, "the hint must never reach stdout")
+			if tc.wantHint {
+				assert.Contains(t, stderr, expectedWrapUpHint)
+			} else {
+				assert.NotContains(t, stderr, expectedWrapUpHint)
+			}
+		})
+	}
+}
+
+func TestRunDryRunWithFilePassesPreRun(t *testing.T) {
+	cmd := newRunCommand(true)
+	require.NoError(t, cmd.Flags().Set("file", "run.yaml"))
+	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
+	assert.NoError(t, cmd.PreRunE(cmd, nil))
+}
+
+func TestWrapIncompatibleFlagsExistOnRun(t *testing.T) {
+	cmd := newRunCommand(true)
+	for _, name := range []string{"file", "watch", "override", "dry-run", "idempotency-key"} {
+		assert.NotNil(t, cmd.Flags().Lookup(name), name)
+	}
+}
+
+func TestRunWrapUpFlagValidation(t *testing.T) {
+	tests := []struct {
+		name   string
+		flags  map[string]string
+		errMsg string
+	}{
+		{"wrap with file", map[string]string{"wrap-up-2026": "true", "file": "run.yaml"}, "--wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file"},
+		{"wrap with watch and dry-run", map[string]string{"wrap-up-2026": "true", "watch": "true", "dry-run": "true"}, "can't be combined with --watch, --dry-run"},
+		{"wrap with override", map[string]string{"wrap-up-2026": "true", "override": "compute.num_accelerators=8"}, "can't be combined with --override"},
+		{"wrap with idempotency key", map[string]string{"wrap-up-2026": "true", "idempotency-key": "k"}, "can't be combined with --idempotency-key"},
+		{"stats file without wrap", map[string]string{"wrap-stats-file": "stats.json", "file": "run.yaml", "dry-run": "true"}, "--wrap-stats-file only applies with --wrap-up-2026"},
+		{"normal run still requires file", map[string]string{"dry-run": "true"}, `required flag(s) "file" not set`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := newRunCommand(true)
+			for name, value := range tc.flags {
+				require.NoError(t, cmd.Flags().Set(name, value))
+			}
+			cmd.SetContext(cmdio.MockDiscard(t.Context()))
+			assert.ErrorContains(t, cmd.PreRunE(cmd, nil), tc.errMsg)
+		})
+	}
+}
