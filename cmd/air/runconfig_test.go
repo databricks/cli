@@ -1260,13 +1260,31 @@ func TestGroupFieldsRequiredFirst(t *testing.T) {
 }
 
 func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
-	var out strings.Builder
-	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
-	help := out.String()
-	assert.Contains(t, help, "  Docs:\n"+
-		"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md\n"+
-		"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown\n")
-	assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
+	for _, tt := range []struct {
+		path string
+		docs string
+	}{
+		{
+			path: "config.environment.version",
+			docs: "  Docs:\n" +
+				"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md\n" +
+				"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown\n",
+		},
+		{
+			path: "config.environment.dependencies",
+			docs: "  Docs:\n" +
+				"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment\n" +
+				"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment\n",
+		},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			var out strings.Builder
+			require.NoError(t, writeConfigFieldHelp(&out, tt.path))
+			help := out.String()
+			assert.Contains(t, help, tt.docs)
+			assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
+		})
+	}
 
 	// Inline links would only cover one cloud, so docs links live in the Docs section.
 	for _, f := range configSchema().children {
