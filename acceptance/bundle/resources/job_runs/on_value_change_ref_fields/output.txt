@@ -26,8 +26,11 @@ Created jobs.other
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID]: SUCCESS
 Created job_runs.my_run
+Output from job_runs.chained: id=[CHAINED_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[CHAINED_ID]?o=[WORKSPACE_ID]
+Output from job_runs.chained: id=[CHAINED_ID]: SUCCESS
+Created job_runs.chained
 Files: 1 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //jobs/run-now
 {
@@ -35,6 +38,14 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.2/jobs/run-now",
   "body": {
     "idempotency_token": "[UUID][0]",
+    "job_id": [MY_JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/run-now",
+  "body": {
+    "idempotency_token": "[UUID][1]",
     "job_id": [MY_JOB_ID]
   }
 }
@@ -50,9 +61,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === redeploy with nothing changed plans nothing
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
-=== updating an unwatched field of the referenced job re-fires through the remote-only field
+=== updating an unwatched field of the referenced job does not re-fire
 
 >>> changes
 {
@@ -70,21 +81,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change-ref-fields/default/files...
 Updated jobs.other
-Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_2]?o=[WORKSPACE_ID]
-Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
-Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> print_requests.py //jobs/run-now
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/run-now",
-  "body": {
-    "idempotency_token": "[UUID][1]",
-    "job_id": [MY_JOB_ID]
-  }
-}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 === changing the watched config field re-fires
 
@@ -113,8 +116,11 @@ Updated jobs.other
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_3]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: SUCCESS
 Recreated job_runs.my_run
+Output from job_runs.chained: id=[CHAINED_ID_3]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[CHAINED_ID_3]?o=[WORKSPACE_ID]
+Output from job_runs.chained: id=[CHAINED_ID_3]: SUCCESS
+Recreated job_runs.chained
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
+Resources: 2 created, 1 changed, 2 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
 {
@@ -122,6 +128,14 @@ Resources: 1 created, 1 changed, 1 deleted, 1 unchanged
   "path": "/api/2.2/jobs/run-now",
   "body": {
     "idempotency_token": "[UUID][2]",
+    "job_id": [MY_JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/run-now",
+  "body": {
+    "idempotency_token": "[UUID][3]",
     "job_id": [MY_JOB_ID]
   }
 }
