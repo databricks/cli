@@ -13,9 +13,14 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -792,11 +797,17 @@ func TestRequestPageRetriesThenFallsBack(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	w := newTestWorkspaceClient(t, srv.URL)
-	apiClient, err := client.New(w.Config)
+	// The root command installs RetryReads on every workspace client; build this
+	// one the same way so a retry under requestPage's own would show in calls.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cfg := &config.Config{Host: srv.URL, Token: "token"}
+	httptransport.RetryReads(cfg)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+	require.NoError(t, err)
+	apiClient, err := newBricklensClient(w)
 	require.NoError(t, err)
 	st := &bricklensStreamer{
-		ctx:       t.Context(),
+		ctx:       ctx,
 		w:         w,
 		apiClient: apiClient,
 		req:       logRequest{runID: 1, node: 0, attempt: -1},
