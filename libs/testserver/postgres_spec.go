@@ -47,10 +47,10 @@ func echoedSpec[T any](stored *T, body []byte, mask string, oneofGroups map[stri
 		for path := range strings.SplitSeq(mask, ",") {
 			path = strings.TrimSpace(path)
 			if path == "spec" || path == "*" {
-				// The whole-spec mask replaces the echoed spec with the body, even though the
-				// fields it omits keep their value in status (probed against a real workspace
-				// for projects on 2026-11-19, and for roles, branches, endpoints and
-				// databases on 2026-12-02).
+				// The whole-spec mask replaces the echoed spec with the body, whatever status
+				// does with the fields it omits: projects, branches, endpoints, databases and
+				// role attributes keep them, role membership_roles is cleared (probed against
+				// a real workspace on 2026-11-19 and 2026-12-02).
 				result = maps.Clone(bodySpec)
 				continue
 			}
@@ -69,7 +69,7 @@ func echoedSpec[T any](stored *T, body []byte, mask string, oneofGroups map[stri
 			}
 			parts := strings.Split(rel, ".")
 			v, ok := specMapGet(bodySpec, parts)
-			if m, isMap := v.(map[string]any); isMap && len(m) == 0 && slices.Contains(postgresMapMaskPaths, path) {
+			if isEmptyMap(v) && slices.Contains(postgresMapMaskPaths, path) {
 				ok = false
 			}
 			switch {

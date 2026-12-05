@@ -17,6 +17,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove one of two default_endpoint_settings.pg_settings keys
 
+=== Remove the whole default_endpoint_settings.pg_settings map
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.postgres_projects.my_project

@@ -21,6 +21,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove one of two settings.pg_settings keys
 
+=== Remove the whole settings block
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.postgres_branches.main

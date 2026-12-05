@@ -7,6 +7,8 @@
   "body": {
     "spec": {
       "default_endpoint_settings": {
+        "autoscaling_limit_max_cu": 4,
+        "autoscaling_limit_min_cu": 0.5,
         "pg_settings": {
           "statement_timeout": "8000"
         }

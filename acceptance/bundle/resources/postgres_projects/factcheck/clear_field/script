@@ -8,7 +8,9 @@
 # "omitted" is the shape that matters. Scalars cannot be cleared that way under either
 # mask: the field mask is rejected, the spec mask leaves the value in place. Repeated
 # fields are cleared by the field mask, while under the spec mask project custom_tags
-# are kept but role membership_roles are cleared. Maps are kept under either mask.
+# are kept but role membership_roles are cleared. Maps are kept under either mask. A
+# database keeps an omitted postgres_database under spec, rejects it under * and under a
+# field mask, and needs a role in the body whenever the mask covers the role.
 #
 # Repeated fields and maps have no explicit-zero case: the SDK drops an empty list or
 # map from the body, so "custom_tags": [] sends the same request as omitting it.
@@ -23,6 +25,7 @@ project="projects/${pid}"
 branch="${project}/branches/production"
 endpoint="${branch}/endpoints/primary"
 role="${branch}/roles/factcheck-role"
+database="${branch}/databases/factcheck-db"
 
 cleanup() {
     $CLI postgres delete-project "$project" --purge --no-wait &> LOG.cleanup || true
@@ -37,6 +40,7 @@ update() {
 
 $CLI postgres create-project "$pid" --json '{"spec":{"display_name":"factcheck","pg_version":16}}' &> LOG.create
 $CLI postgres create-role "$branch" --role-id factcheck-role --json '{"spec":{"postgres_role":"factcheck_role"}}' &> LOG.create-role
+$CLI postgres create-database "$branch" --database-id factcheck-db --json '{"spec":{"postgres_database":"factcheck_db","role":"'"$role"'"}}' &> LOG.create-database
 
 # FIELD PATH: print the field from spec (what the API echoes back, which the bundle plan
 # compares with the config) and from status (what is in effect).
@@ -45,6 +49,7 @@ project_field() { $CLI postgres get-project "$project" | field "$1"; }
 branch_field() { $CLI postgres get-branch "$branch" | field "$1"; }
 endpoint_field() { $CLI postgres get-endpoint "$endpoint" | field "$1"; }
 role_field() { $CLI postgres get-role "$role" | field "$1"; }
+database_field() { $CLI postgres get-database "$database" | field "$1"; }
 
 title "project enable_pg_native_login (bool)"
 P='"display_name":"factcheck","pg_version":16'
@@ -105,10 +110,27 @@ for clear in "spec.attributes.createdb|{\"spec\":{\"attributes\":{}}}" "spec|{\"
     role_field .attributes.createdb
 done
 
+title "role attributes (message): a mask covering the whole message needs every attribute"
+for clear in "spec.attributes|{\"spec\":{\"attributes\":{\"createdb\":false}}}" "*|{\"spec\":{\"attributes\":{\"createdb\":false}}}" "spec.attributes|{\"spec\":{\"attributes\":{\"bypassrls\":false,\"createdb\":false,\"createrole\":false}}}"; do
+    update role "$role" spec.attributes.createdb '{"spec":{"attributes":{"createdb":true}}}'
+    role_field .attributes.createdb
+    update role "$role" "${clear%%|*}" "${clear#*|}"
+    role_field .attributes.createdb
+done
+
 title "role membership_roles (repeated)"
 for clear in "spec.membership_roles|{\"spec\":{}}" "spec|{\"spec\":{$R}}"; do
     update role "$role" spec.membership_roles '{"spec":{"membership_roles":["DATABRICKS_SUPERUSER"]}}'
     role_field .membership_roles
     update role "$role" "${clear%%|*}" "${clear#*|}"
     role_field .membership_roles
+done
+
+title "database postgres_database (scalar), role is required in the body whenever the mask covers it"
+O="\"role\":\"$role\""
+for clear in "spec.postgres_database|{\"spec\":{$O}}" "spec|{\"spec\":{$O}}" "*|{\"spec\":{$O}}"; do
+    update database "$database" spec.postgres_database '{"spec":{"postgres_database":"factcheck_db2"}}'
+    database_field .postgres_database
+    update database "$database" "${clear%%|*}" "${clear#*|}"
+    database_field .postgres_database
 done
