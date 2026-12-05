@@ -1,0 +1,1 @@
+* Add `air logs --follow --exit-on-success` to stop once every node has a settled success summary, with a completion message in text or JSON while preserving retries and failure handling. ([#8326](https://github.com/databricks/cli/pull/8326))

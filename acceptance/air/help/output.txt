@@ -205,7 +205,12 @@ Print a run's logs and exit, or follow an active run with --follow.
 
 JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
 prints the logs available now: the last 10000 lines, or --tail N lines. With
---follow it prints them and then streams new lines until the run completes.
+--follow it streams new lines across retries until the run completes.
+
+Add --exit-on-success to exit 0 once every node in the current attempt has a
+complete, settled success summary, before Jobs finishes finalizing the run.
+Failures and missing summaries keep waiting for the run's final result.
+Use "databricks air get JOB_RUN_ID" to check its final status.
 
 Usage:
   databricks air logs JOB_RUN_ID [flags]
@@ -214,17 +219,19 @@ Examples:
   databricks air logs 123456789
   databricks air logs 123456789 --tail 50
   databricks air logs 123456789 --follow
+  databricks air logs 123456789 --follow --exit-on-success
   databricks air logs 123456789 --node 1 --retry 0
   databricks air logs 123456789 --download-to ./run-123456789
 
 Flags:
-      --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
-  -f, --follow[=true|false]   Stream new lines until the run completes
-  -h, --help[=true|false]     help for logs
-      --minutes int           Fetch only logs from the last N minutes
-      --node int              Fetch logs from this node
-      --retry int             View logs from a specific retry attempt; -1 means latest (default -1)
-      --tail int              Print the last N lines (default 10000); with --follow, before streaming new ones
+      --download-to DIR                Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
+      --exit-on-success[=true|false]   With --follow, exit once all nodes' success summaries settle, before the job run finalizes
+  -f, --follow[=true|false]            Stream new lines until the run completes
+  -h, --help[=true|false]              help for logs
+      --minutes int                    Fetch only logs from the last N minutes
+      --node int                       Fetch logs from this node
+      --retry int                      View logs from a specific retry attempt; -1 means latest (default -1)
+      --tail int                       Print the last N lines (default 10000); with --follow, before streaming new ones
 
 Global Flags:
       --debug[=true|false]   enable debug logging

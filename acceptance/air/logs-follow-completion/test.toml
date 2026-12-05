@@ -1,0 +1,16 @@
+[[Server]]
+Pattern = "HEAD /"
+Response.Body = ''
+
+# Jobs stays active after all nodes' commands succeed.
+[[Server]]
+Pattern = "GET /api/2.2/jobs/runs/get"
+Response.Body = '''
+{"run_id":123,"start_time":1700000000000,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":456,"attempt_number":0,"ai_runtime_task":{"deployments":[{"compute":{"accelerator_type":"GPU_1xA10","accelerator_count":1}}]}}]}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/workflows/by-run-id/123/logs"
+Response.Body = '''
+{"log_records":[{"record_id":"7","time_unix_nano":"1700000001000000007","body":"================================","node_index":0},{"record_id":"6","time_unix_nano":"1700000001000000006","body":"Completed at Tue Dec 1 12:00:00 UTC 2026","node_index":0},{"record_id":"5","time_unix_nano":"1700000001000000005","body":"Time in container: 3.0s","node_index":0},{"record_id":"4","time_unix_nano":"1700000001000000004","body":"User code: 2.0s","node_index":0},{"record_id":"3","time_unix_nano":"1700000001000000003","body":"Environment setup: 1.0s","node_index":0},{"record_id":"2","time_unix_nano":"1700000001000000002","body":"================================","node_index":0},{"record_id":"1","time_unix_nano":"1700000001000000001","body":"Execution Summary","node_index":0},{"record_id":"0","time_unix_nano":"1700000001000000000","body":"================================","node_index":0}]}
+'''
