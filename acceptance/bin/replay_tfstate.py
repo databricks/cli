@@ -73,6 +73,8 @@ def api(method, path, body):
     req.add_header("Authorization", "Bearer " + TOKEN)
     # Stable UA so tests that record the replayed requests don't pin the Python version.
     req.add_header("User-Agent", "replay_tfstate.py")
+    # Setup, not the CLI under test: keep it out of fault injection (testserver.NoFaultHeader).
+    req.add_header("X-Databricks-Test-No-Fault", "1")
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:

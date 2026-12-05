@@ -1,2 +1,5 @@
+# Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
+FaultInjection = false
+
 # CLI v1.8.0 ignores feature flags in version 2 state.
 EnvMatrix.STATE_FILE = ["resources.v2.json", "resources.v2.future_feature.json", "resources.v2.deployment_history.json", "resources.v3.json"]

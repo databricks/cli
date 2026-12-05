@@ -1,3 +1,7 @@
+# Fault mode: these tests print --debug output, which shows every attempt, so a retried fault adds
+# lines to it.
+FaultInjection = false
+
 IncludeRequestHeaders = ["Authorization", "X-Databricks-Workspace-Id"]
 RecordRequests = true
 

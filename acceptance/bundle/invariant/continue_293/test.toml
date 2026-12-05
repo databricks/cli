@@ -1,3 +1,6 @@
+# Fault mode: a fault on a request of a pinned released CLI fails the test whatever this CLI does.
+FaultInjection = false
+
 # The seed deploy runs an old CLI unaware of DMS, so resources aren't recorded.
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
