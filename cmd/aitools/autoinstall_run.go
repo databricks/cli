@@ -381,6 +381,13 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 			// the signal is returned for the CLI to end by.
 			sigCtx, stop := notifyInterrupt(qctx, process.InterruptSignals()...)
 			sp := cmdio.NewSpinner(ctx)
+			// The spinner hides the cursor until it is closed. A signal that
+			// arrives while an agent CLI runs is raised again once the CLI
+			// stops (see process.BackgroundInGroup), which ends this process
+			// before the install returns, so the spinner is closed as soon as
+			// the signal arrives. Close may be called more than once.
+			context.AfterFunc(sigCtx, sp.Close)
+			defer sp.Close()
 			sp.Update(tools.installingNotice())
 			result, err = tools.install(sigCtx)
 			sp.Close()

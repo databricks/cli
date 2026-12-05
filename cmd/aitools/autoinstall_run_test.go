@@ -735,6 +735,45 @@ func TestAutoInstallAfterAYesStopsWhenInterrupted(t *testing.T) {
 	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, ID: "treatment-machine"}, state)
 }
 
+// Ctrl+C while an agent CLI runs closes the progress spinner at once, before
+// the install returns: the signal is raised again once the agent CLI stops,
+// which ends the CLI with the cursor hidden unless the spinner showed it again.
+func TestAutoInstallAfterAYesClosesTheSpinnerWhenInterrupted(t *testing.T) {
+	claudeAndCursorHome(t)
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	var interrupt context.CancelFunc
+	calls := 0
+	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
+		calls++
+		if calls == 1 {
+			// The gate lookup.
+			return ctx, func() os.Signal { return nil }
+		}
+		ctx, interrupt = context.WithCancel(ctx)
+		return ctx, func() os.Signal { return os.Interrupt }
+	}
+	var stderr lockedBuffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &bytes.Buffer{}, &stderr, cmdio.TestOptions{
+		StdinTTY:  true,
+		StdoutTTY: true,
+		StderrTTY: true,
+	}))
+	ctx = telemetry.WithNewLogger(dbr.MockRuntime(ctx, dbr.Environment{}))
+	installPlugin := installPluginForAgentFn
+	t.Cleanup(func() { installPluginForAgentFn = installPlugin })
+	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		// Ctrl+C arrives while the agent CLI runs.
+		interrupt()
+		assert.Eventually(t, func() bool { return strings.Contains(stderr.String(), ansi.ShowCursor) }, 10*time.Second, time.Millisecond, "the spinner is closed while the agent CLI runs")
+		return installPlugin(ctx, a, scope, ref)
+	}
+
+	sig, _, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Equal(t, os.Interrupt, sig)
+}
+
 // Ctrl+C during the plugin install, after Cursor got its skills, still leaves
 // the install unfinished: the version is not settled. A later run, one without
 // the question, finishes it within installTimeout and runs no agent CLI: it
