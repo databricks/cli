@@ -224,7 +224,7 @@ func testPlanner() *modularPlanner {
 			"size":        {},
 			"kind":        {Ref: "compute.Kind"},
 			"expire_time": {},
-			"parts":       {},
+			"parts":       {ItemsRef: "compute.Part"},
 		}},
 		"compute.Kind": {Enum: []string{"SMALL"}},
 		"compute.Part": {Fields: map[string]*clijson.SchemaFieldJSON{"label": {}}},
@@ -233,7 +233,7 @@ func testPlanner() *modularPlanner {
 			"name": {},
 		}},
 		"compute.ListWidgetsResponse": {Fields: map[string]*clijson.SchemaFieldJSON{
-			"widgets": {},
+			"widgets": {ItemsRef: "compute.Widget"},
 		}},
 	}
 	return newModularPlanner(doc, classic, nil)
@@ -245,7 +245,11 @@ func testService(methods ...*MethodJSON) *ServiceJSON {
 		Package: &PackageRef{Name: "compute"},
 		List: &ServiceListRefJSON{
 			NamedIdMap: &NamedIdMapJSON{PascalName: "WidgetNameToIdMap"},
-			Request:    &PascalRef{PascalName: "ListWidgetsRequest"},
+			NamedIDFields: &NamedIDFieldsJSON{
+				NamePath: []string{"name"},
+				IDPath:   []string{"id"},
+			},
+			Request: &PascalRef{PascalName: "ListWidgetsRequest"},
 		},
 		Methods: methods,
 	}
@@ -398,8 +402,6 @@ func TestPlanUsesTheIterator(t *testing.T) {
 }
 
 func TestPlanListsNamesForThePrompt(t *testing.T) {
-	namedIDFields["WidgetNameToIdMap"] = struct{ name, id string }{name: "name", id: "id"}
-	t.Cleanup(func() { delete(namedIDFields, "WidgetNameToIdMap") })
 	get := getWidget()
 	s := testService(listWidgets(), get)
 	require.True(t, s.hasNamePrompt(get))
@@ -417,16 +419,32 @@ func TestPlanListsNamesForThePrompt(t *testing.T) {
 	assert.Equal(t, "Id", plan.Prompt.ID.Go)
 }
 
-func TestPlanNeedsThePromptFields(t *testing.T) {
+func TestPlanNeedsTopLevelPromptFields(t *testing.T) {
 	get := getWidget()
-	_, reason := testPlanner().plan(testService(listWidgets(), get), get)
-	assert.Equal(
-		t,
-		classicOnly(
-			"cli.json gives no name and id fields of the WidgetNameToIdMap prompt",
-		),
-		reason,
-	)
+	s := testService(listWidgets(), get)
+	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+	_, reason := testPlanner().plan(s, get)
+	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt reads settings.name "+
+		"from a nested message, which the modular path doesn't do yet"), reason)
+}
+
+func TestPlanNeedsStringPromptFields(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
+	get := getWidget()
+	_, reason := p.plan(testService(listWidgets(), get), get)
+	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
+		"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+}
+
+// The classic item type has another name than sdk-go's, so only items_ref pairs them.
+func TestPlanPairsListItemsByItemsRef(t *testing.T) {
+	p := testPlanner()
+	p.classic["compute.WidgetPart"] = p.classic["compute.Part"]
+	delete(p.classic, "compute.Part")
+	p.classic["compute.CreateWidget"].Fields["parts"].ItemsRef = "compute.WidgetPart"
+	_, reason := p.plan(testService(), createWidget())
+	assert.Empty(t, reason)
 }
 
 func TestPlanSkipsTheRequestBodyField(t *testing.T) {
@@ -518,13 +536,21 @@ func TestPlanReasons(t *testing.T) {
 			classic: "request field parts[*].weight isn't in sdk-go's widgets/v1.Part",
 		},
 		{
-			name: "a list item without a classic schema of sdk-go's name",
+			name: "a list item that cli.json names no schema for",
 			change: func(p *modularPlanner, _ *MethodJSON) {
-				p.classic["compute.WidgetPart"] = p.classic["compute.Part"]
-				delete(p.classic, "compute.Part")
+				p.classic["compute.CreateWidget"].Fields["parts"].ItemsRef = ""
 			},
-			classic: "the items of request field parts pair with no classic schema, " +
-				"since cli.json names none and has no compute.Part",
+			classic: "cli.json names no schema for the items of request field parts",
+		},
+		{
+			name: "a list of messages that sdk-go holds as a list of strings",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				parts := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["parts"]
+				parts.Items = sdkgo.JSONTypeString
+				parts.Ref = ""
+			},
+			classic: "the items of request field parts are messages in the classic SDK " +
+				"and not in sdk-go",
 		},
 		{
 			name: "a flag's enum that climod lacks",
@@ -699,8 +725,6 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 }
 
 func TestPlanChecksThePromptsListMethod(t *testing.T) {
-	namedIDFields["WidgetNameToIdMap"] = struct{ name, id string }{name: "name", id: "id"}
-	t.Cleanup(func() { delete(namedIDFields, "WidgetNameToIdMap") })
 	p := testPlanner()
 	p.climod.Methods["widgets/v1.ListWidgets"].ResponseJSON = false
 	get := getWidget()
