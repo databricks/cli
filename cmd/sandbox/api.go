@@ -79,7 +79,7 @@ func formatDurationSecs(secs int64) string {
 const listPageSize = 100
 
 // Keep the established CLI inactivity policy; the public API otherwise
-// defaults to no auto-stop. Persistence stays omitted for server defaults.
+// defaults to no auto-stop.
 const defaultAutoStopSecs = 600
 
 // newSandboxAPI returns a sandboxAPI bound to the workspace client's config.
@@ -103,14 +103,22 @@ func (a *sandboxAPI) headers() map[string]string {
 	return map[string]string{orgIDHeader: wsID}
 }
 
-func (a *sandboxAPI) create(ctx context.Context, name string, compute sdk.ComputeSpec) (*sdk.Sandbox, error) {
+// Only send persistence when the flag is provided.
+func (a *sandboxAPI) create(ctx context.Context, name string, compute sdk.ComputeSpec, persistenceEnabled *bool) (*sdk.Sandbox, error) {
 	compute.InactivityTimeout = duration.New(defaultAutoStopSecs * time.Second)
+	spec := &sdk.SandboxSpec{Compute: &compute}
+	if persistenceEnabled != nil {
+		spec.Storage = &sdk.StorageSpec{
+			PersistenceEnabled: *persistenceEnabled,
+			ForceSendFields:    []string{"PersistenceEnabled"},
+		}
+	}
 	id := generateSandboxID()
 	sb, err := a.w.Sandbox.CreateSandbox(ctx, sdk.CreateSandboxRequest{
 		SandboxId: id,
 		Sandbox: sdk.Sandbox{
 			DisplayName: name,
-			Spec:        &sdk.SandboxSpec{Compute: &compute},
+			Spec:        spec,
 		},
 	})
 	if err != nil {

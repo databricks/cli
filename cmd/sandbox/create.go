@@ -19,6 +19,7 @@ func newCreateCommand() *cobra.Command {
 	var name string
 	var outputJSON bool
 	var compute sdk.ComputeSpec
+	var persistenceEnabled bool
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -33,6 +34,8 @@ Examples:
   databricks sandbox create --name my-project
   databricks sandbox create --cpu 8
   databricks sandbox create --memory-mib 32768
+  databricks sandbox create --persistence-enabled
+  databricks sandbox create --persistence-enabled=false
   databricks sandbox create --json`,
 		PreRunE: root.MustWorkspaceClient,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -54,20 +57,24 @@ Examples:
 			}
 
 			wantJSON := jsonOutput(cmd, outputJSON)
+			var persistence *bool
+			if cmd.Flags().Changed("persistence-enabled") {
+				persistence = &persistenceEnabled
+			}
 
 			// In JSON mode, suppress the spinner+ok lines so the only thing
 			// on stdout/stderr that a scripted caller has to parse is the
 			// JSON body itself.
 			var result *sdk.Sandbox
 			if wantJSON {
-				result, err = createAndWait(ctx, api, name, compute, nil)
+				result, err = createAndWait(ctx, api, name, compute, persistence, nil)
 				if err != nil {
 					return fmt.Errorf("failed to create sandbox: %w", err)
 				}
 			} else {
 				s := spin(ctx, "Provisioning your sandbox…")
 				defer s.Close()
-				result, err = createAndWait(ctx, api, name, compute, s)
+				result, err = createAndWait(ctx, api, name, compute, persistence, s)
 				if err != nil {
 					s.fail("Failed to create sandbox")
 					return fmt.Errorf("failed to create sandbox: %w", err)
@@ -115,11 +122,13 @@ Examples:
 	cmd.Flags().Float64Var(&compute.Cpu, "cpu", 0, "Requested vCPUs (requires sizing preview)")
 	cmd.Flags().IntVar(&compute.MemoryMib, "memory-mib", 0, "Requested memory in MiB (requires sizing preview)")
 
+	cmd.Flags().BoolVar(&persistenceEnabled, "persistence-enabled", false, "Persist sandbox files across stop/start")
+
 	return cmd
 }
 
-func createAndWait(ctx context.Context, api *sandboxAPI, name string, compute sdk.ComputeSpec, s *spinner) (*sdk.Sandbox, error) {
-	result, err := api.create(ctx, name, compute)
+func createAndWait(ctx context.Context, api *sandboxAPI, name string, compute sdk.ComputeSpec, persistenceEnabled *bool, s *spinner) (*sdk.Sandbox, error) {
+	result, err := api.create(ctx, name, compute, persistenceEnabled)
 	// A retry can hide an accepted create. Preserve its ID, but keep failures
 	// out of the default and do not adopt a potentially unrelated collision.
 	if result != nil {

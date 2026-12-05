@@ -62,6 +62,44 @@
     }
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "spec": {
+      "compute": {
+        "cpu": 2,
+        "inactivity_timeout": "600s",
+        "memory_mib": 8192
+      },
+      "storage": {
+        "persistence_enabled": true
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "spec": {
+      "compute": {
+        "cpu": 2,
+        "inactivity_timeout": "600s",
+        "memory_mib": 8192
+      },
+      "storage": {
+        "persistence_enabled": false
+      }
+    }
+  }
+}
 Error: --cpu must be a positive finite number
 Error: --cpu must be a positive finite number
 Error: --cpu must be a positive finite number
