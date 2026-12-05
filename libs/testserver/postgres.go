@@ -1450,8 +1450,10 @@ func validateDatabaseUpdate(req Request) *Response {
 
 // applyDatabaseSpecMask applies the fields named in paths (the update_mask) from
 // desired onto existing. Paths are relative to the Database and "spec."-prefixed. The
-// whole-spec mask, the wildcard and an empty mask apply the fields the body carries and
-// keep the rest, as the real API does (probed 2026-12-05).
+// whole-spec mask and the wildcard apply the fields the body carries and keep the rest, as
+// the real API does (probed 2026-12-05). An empty mask does the same only so that
+// dresources' TestAll, which sends no mask, keeps working; the real API rejects it (see
+// maskApplies).
 func applyDatabaseSpecMask(existing, desired *postgres.DatabaseDatabaseStatus, paths []string, body map[string]any) *postgres.DatabaseDatabaseStatus {
 	if existing == nil {
 		return desired
