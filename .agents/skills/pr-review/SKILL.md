@@ -228,12 +228,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - When the change adds several branches, guards or wrapped returns, or a
      new mechanism (batching, a lookup by index), break each one in turn in
      a scratch copy and rerun the package and the nearest acceptance
-     directory. If the Coverage comment's PR commit is the head under
-     review and it lists a changed line of CLI code that runs on Linux as
-     no test ran, ask for a test there instead of a mutation. The comment
-     measures only the unit tests and the CLI binary, on Linux, so it also
-     lists harness lines that only `TestAccept` reaches and lines only
-     another OS runs: break those as above. A mutation that stays green has
+     directory. The Coverage comment's changed lines that no test ran say
+     where to look first: break each of them too, and ask for a test only
+     when that mutation stays green. Its line numbers are those of GitHub's
+     merge of its PR commit into main, so they can be off when that commit
+     is not the head under review or main changed the file above the hunk.
+     For a branch that only Windows or macOS runs, check whether a test in
+     that OS's cell reaches it instead of mutating it on Linux, which never
+     runs the branch, so the mutation passes. A mutation that stays green has
      three causes: the test that catches it was not in the rerun, no test
      reaches the branch, or no output shows its effect. Rule out the first
      before asking for a test: grep for tests that assert the affected
