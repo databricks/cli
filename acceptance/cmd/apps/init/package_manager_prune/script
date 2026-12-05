@@ -18,3 +18,11 @@ diff.py shrinkwrap-template/npm-shrinkwrap.json shrinkwrap-app/npm-shrinkwrap.js
 test ! -e shrinkwrap-app/pnpm-lock.yaml
 test ! -e shrinkwrap-app/package-lock.json
 ls -1 shrinkwrap-app/ | grep -E "lock|shrinkwrap|workspace"
+
+title "A packageManager declaration selects npm over the default pnpm"
+trace $CLI apps init --name declared-npm-app --template declared-npm-template --skip-install
+ls -1 declared-npm-app/ | grep -E "lock|shrinkwrap|workspace"
+
+title "A packageManager declaration without its lockfile is rejected"
+musterr $CLI apps init --name declared-npm-pnpm-lock-app --template declared-npm-pnpm-lock-template --skip-install
+test ! -e declared-npm-pnpm-lock-app
