@@ -344,13 +344,18 @@ func serveVersion(ctx context.Context, w *databricks.WorkspaceClient, name strin
 		return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, nil)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Serving version %s of %s on endpoint %s", entity.EntityVersion, entity.EntityName, name))
-	sp := cmdio.NewSpinner(ctx)
+	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 	defer sp.Close()
 	return serveOnEndpoint(ctx, w, name, entity, watch, beforeUpdate, func(endpoint *servingEndpoint) {
 		if endpoint.State != nil {
-			sp.Update(fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, endpoint.State.Ready, endpoint.State.ConfigUpdate))
+			sp.Update(serveWaitingText(name, endpoint))
 		}
 	})
+}
+
+// serveWaitingText describes the endpoint's state while air serve waits for it.
+func serveWaitingText(name string, endpoint *servingEndpoint) string {
+	return fmt.Sprintf("Waiting for endpoint %s (%s, %s)…", name, endpoint.State.Ready, endpoint.State.ConfigUpdate)
 }
 
 // replaceWarning says that updating endpoint, which serves what current reports,

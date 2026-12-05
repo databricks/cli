@@ -493,3 +493,14 @@ func TestStoppedBeforeServing(t *testing.T) {
 func TestServeIsHidden(t *testing.T) {
 	assert.True(t, newServeCommand().Hidden)
 }
+
+func TestServeWaitingText(t *testing.T) {
+	endpoint := &servingEndpoint{
+		Name: "qwen3-30b",
+		State: &serving.EndpointState{
+			Ready:        serving.EndpointStateReadyReady,
+			ConfigUpdate: serving.EndpointStateConfigUpdateInProgress,
+		},
+	}
+	assert.Equal(t, "Waiting for endpoint qwen3-30b (READY, IN_PROGRESS)…", serveWaitingText("qwen3-30b", endpoint))
+}
