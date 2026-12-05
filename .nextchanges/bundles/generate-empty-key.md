@@ -1,0 +1,1 @@
+* `bundle generate` now fails and asks for `--key` when the resource's name has no letters or digits, instead of writing a configuration with an empty resource key that the bundle cannot load ([#PR_NUMBER](https://github.com/databricks/cli/pull/PR_NUMBER)).
