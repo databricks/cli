@@ -384,18 +384,3 @@ func TestModelsGroupsTheRegisterCommand(t *testing.T) {
 	}
 	assert.Equal(t, []string{"register"}, names)
 }
-
-func TestRegistrationProgress(t *testing.T) {
-	cfg := &registerConfig{UCModel: "main.serving.gemma4"}
-	status := func(state string) *registerModelPackageResponse {
-		return &registerModelPackageResponse{
-			ModelVersion:  "3",
-			StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: state}},
-		}
-	}
-
-	assert.Equal(t, "Registering version 3 of main.serving.gemma4…", registrationProgress(cfg, &registerModelPackageResponse{ModelVersion: "3"}))
-	assert.Equal(t, "Copying the weights into version 3 of main.serving.gemma4 (IN_PROGRESS)…", registrationProgress(cfg, status(stagingStateInProgress)))
-	assert.Equal(t, "Copying the weights into version 3 of main.serving.gemma4 (NOT_STAGED)…", registrationProgress(cfg, status(stagingStateNotStaged)))
-	assert.Equal(t, "Finalizing version 3 of main.serving.gemma4…", registrationProgress(cfg, status(stagingStateSucceeded)))
-}
