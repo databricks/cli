@@ -39,10 +39,11 @@ type View struct {
 	// Locations of the value.
 	loc *Locations
 
-	// Path of the value and the references of the whole value the view was created for.
-	// The path is only tracked if there are references.
-	path *structpath.PathNode
+	// The references of the whole value the view was created for, and the part of them
+	// at this value and below (nil if none), so that walking down a view costs no path
+	// strings.
 	refs map[string]string
+	rt   *refTrie
 
 	opts  option
 	valid bool
@@ -56,7 +57,82 @@ type View struct {
 // NewView returns the view of the typed value v (typically a pointer to a struct)
 // with references refs (keyed by path string) and locations.
 func NewView(v any, refs map[string]string, locs *Locations) View {
-	return View{v: reflect.ValueOf(v), loc: locs, refs: refs, valid: true}
+	return View{v: reflect.ValueOf(v), loc: locs, refs: refs, rt: newRefTrie(refs), valid: true}
+}
+
+// refTrie holds the references of a value by the components of their paths.
+type refTrie struct {
+	ref   string
+	keys  map[string]*refTrie
+	elems map[int]*refTrie
+}
+
+// newRefTrie returns the trie of refs (keyed by path string), or nil if there are none.
+func newRefTrie(refs map[string]string) *refTrie {
+	if len(refs) == 0 {
+		return nil
+	}
+	root := &refTrie{}
+	for k, ref := range refs {
+		n := root
+		if k != "" {
+			p, err := structpath.ParsePath(k)
+			if err != nil {
+				continue
+			}
+			cs, _ := components(p)
+			for _, c := range cs {
+				n = n.insert(c)
+			}
+		}
+		n.ref = ref
+	}
+	return root
+}
+
+func (t *refTrie) insert(c pathComponent) *refTrie {
+	var m *refTrie
+	if c.isKey {
+		if t.keys == nil {
+			t.keys = map[string]*refTrie{}
+		}
+		if m = t.keys[c.key]; m == nil {
+			m = &refTrie{}
+			t.keys[c.key] = m
+		}
+		return m
+	}
+	if t.elems == nil {
+		t.elems = map[int]*refTrie{}
+	}
+	if m = t.elems[c.index]; m == nil {
+		m = &refTrie{}
+		t.elems[c.index] = m
+	}
+	return m
+}
+
+// key returns the references at key k and below; the nil trie has none.
+func (t *refTrie) key(k string) *refTrie {
+	if t == nil {
+		return nil
+	}
+	return t.keys[k]
+}
+
+func (t *refTrie) index(i int) *refTrie {
+	if t == nil {
+		return nil
+	}
+	return t.elems[i]
+}
+
+// at returns the reference held at this value, if any.
+func (t *refTrie) at() string {
+	if t == nil {
+		return ""
+	}
+	return t.ref
 }
 
 // Written returns a view of the same value where a zero value that was written in the
@@ -110,28 +186,17 @@ func (sv *StructVar) View() View {
 
 // ref returns the pure reference held by the value, if its type cannot hold a string.
 func (x View) ref() string {
-	if len(x.refs) == 0 {
-		return ""
-	}
-	return x.refs[x.path.String()]
+	return x.rt.at()
 }
 
 // childKey returns a view of the child value v at key k.
 func (x View) childKey(v reflect.Value, k string, opts option) View {
-	c := View{v: v, loc: x.loc.Key(k), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
-	if len(x.refs) > 0 {
-		c.path = structpath.NewStringKey(x.path, k)
-	}
-	return c
+	return View{v: v, loc: x.loc.Key(k), refs: x.refs, rt: x.rt.key(k), opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
 }
 
 // childIndex returns a view of the child value v at index i.
 func (x View) childIndex(v reflect.Value, i int, opts option) View {
-	c := View{v: v, loc: x.loc.Index(i), refs: x.refs, opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
-	if len(x.refs) > 0 {
-		c.path = structpath.NewIndex(x.path, i)
-	}
-	return c
+	return View{v: v, loc: x.loc.Index(i), refs: x.refs, rt: x.rt.index(i), opts: opts, valid: true, written: x.written, writtenAll: x.writtenAll}
 }
 
 // IsValid reports whether the value is present.
@@ -411,7 +476,7 @@ func (x View) isAbsentZeroField(fv reflect.Value, k string) bool {
 		return false
 	default:
 	}
-	return len(x.refs) == 0 || x.refs[structpath.NewStringKey(x.path, k).String()] == ""
+	return x.rt.key(k).at() == ""
 }
 
 // eachMapItem calls fn for the entries of a map value (struct fields in declaration
