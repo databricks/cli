@@ -47,6 +47,8 @@ Note: no resources recorded in deployment history, reading resources.json
   }
  }
 }
+
+>>> read_id.py foo
 Note: no resources recorded in deployment history, reading resources.json
 job_id is set: yes
 
