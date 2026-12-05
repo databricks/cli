@@ -59,6 +59,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1","q":null}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations","q":null}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
@@ -87,6 +88,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --get --dms //versions --oneline
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"3"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3","q":null}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations","q":null}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete","q":null}
 
@@ -140,5 +142,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"6"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"6"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6","q":null}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations","q":null}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete","q":null}

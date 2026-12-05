@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -408,6 +410,7 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	version.Name = "deployments/" + deploymentID + "/versions/" + versionID
 	version.VersionId = versionID
 	version.Status = bundledeployments.VersionStatusVersionStatusInProgress
+	version.CreateTime = sdktime.New(time.Unix(0, nowNano()).UTC())
 	d.Versions[versionID] = &version
 
 	// The deployment's git provenance is derived from the version that carried it; the rest of

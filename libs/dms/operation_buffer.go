@@ -3,6 +3,7 @@ package dms
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -113,6 +115,10 @@ type OperationBuffer struct {
 	// status and message onto this so a failure keeps the state the last write recorded (which
 	// the service may already hold), not the pre-deploy state, which would overwrite it.
 	latestState map[string]OperationUpdate
+
+	// retrying is open while a write that failed has not resolved: it is between attempts, or
+	// its error is not recorded yet. WaitErr waits on it.
+	retrying chan struct{}
 
 	err error
 }
@@ -251,6 +257,8 @@ func (b *OperationBuffer) run(ctx context.Context) {
 		if err := b.write(ctx, resourceKey, entry); err != nil {
 			b.setErr(fmt.Errorf("recording operation for %s: %w", resourceKey, err))
 		}
+		// After setErr, so WaitErr sees the error of a write that ran out of attempts.
+		b.settleRetry()
 	}
 }
 
@@ -263,9 +271,14 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 	w := cmdctx.WorkspaceClient(ctx)
 	name := OperationName(b.deploymentID, b.versionNum, key)
 	sequenceID := b.sequenceIDs[key]
-	check := retry.IsTransient
+	check, readCheck := retry.IsTransient, retry.IsTransientRead
 	if b.gaveUp {
 		check = neverRetry
+	}
+	if b.bestEffort {
+		// The pause between attempts outlasts Drain's budget per operation, so a retry would
+		// never be sent: Drain would cancel it and report its deadline instead of the API error.
+		check, readCheck = neverRetry, neverRetry
 	}
 	result, err := retry.With(ctx, check, func() (*bundledeployments.Operation, error) {
 		operation, err := w.BundleDeployments.UpdateOperation(ctx, bundledeployments.UpdateOperationRequest{
@@ -273,13 +286,14 @@ func (b *OperationBuffer) write(ctx context.Context, key string, entry *buffered
 			Operation:  entry.update.operation(sequenceID),
 			UpdateMask: entry.update.Fields.Mask(),
 		})
-		// Read back before the pause between attempts: an update that was applied needs no retry,
-		// and in best-effort mode Drain may cancel the writer before the pause ends. Any error,
-		// since the SDK retries a reset connection without saying so.
-		if err != nil && !b.failedKeys[key] {
-			if recovered := recoverAppliedUpdate(ctx, w, name, sequenceID, entry.update); recovered != nil {
+		// Read back before the pause between attempts: an update that was applied needs no retry.
+		if err != nil && !b.failedKeys[key] && mayHaveApplied(ctx, err) {
+			if recovered := recoverAppliedUpdate(ctx, w, readCheck, name, sequenceID, entry.update); recovered != nil {
 				return recovered, nil
 			}
+		}
+		if err != nil {
+			b.markRetrying()
 		}
 		return operation, err
 	})
@@ -312,14 +326,24 @@ func neverRetry(context.Context, error) bool {
 	return false
 }
 
+// mayHaveApplied reports whether a failed update may still have been applied: its response was
+// lost (a transient error), or the SDK resent it without saying so after a reset connection and
+// the resend was rejected as outdated (ABORTED). Other rejections such as 400, 403 and 404 mean
+// the update was not applied.
+func mayHaveApplied(ctx context.Context, err error) bool {
+	return retry.IsTransientRead(ctx, err) || errors.Is(err, apierr.ErrAborted)
+}
+
 // recoverAppliedUpdate returns the operation if the failed update sent at sequenceID was applied
 // anyway, or nil. The server can apply an update and lose the response; the retry then carries a
 // sequence id the server already moved past and is rejected as outdated. This buffer is the only
 // writer of the version's operations, so while no earlier write for the resource failed, an
-// operation one past sequenceID with the status sent holds this update. One attempt: the caller's
-// retry loop reads again after its next attempt.
-func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
-	operation, err := w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
+// operation one past sequenceID with the status sent holds this update. The read retries while
+// check allows: after an outdated rejection the caller's loop makes no further attempt.
+func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
+	operation, err := retry.With(ctx, check, func() (*bundledeployments.Operation, error) {
+		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
+	})
 	if err != nil {
 		log.Debugf(ctx, "Could not look up %s after a failed update: %s", name, err)
 		return nil
@@ -402,6 +426,38 @@ func (b *OperationBuffer) setErr(err error) {
 	if b.err == nil {
 		b.err = err
 	}
+}
+
+// markRetrying records that a write failed and has not resolved yet.
+func (b *OperationBuffer) markRetrying() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.retrying == nil {
+		b.retrying = make(chan struct{})
+	}
+}
+
+// settleRetry releases WaitErr once the failed write succeeded on a retry or its error is recorded.
+func (b *OperationBuffer) settleRetry() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.retrying != nil {
+		close(b.retrying)
+		b.retrying = nil
+	}
+}
+
+// WaitErr is Err, but first waits for a failed write that is being retried to resolve. A caller
+// about to change a resource uses it: if the retries run out, a change made meanwhile would be
+// recorded nowhere.
+func (b *OperationBuffer) WaitErr() error {
+	b.mu.Lock()
+	retrying := b.retrying
+	b.mu.Unlock()
+	if retrying != nil {
+		<-retrying
+	}
+	return b.Err()
 }
 
 // Err returns the first recording error, or nil.
