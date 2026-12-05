@@ -269,6 +269,11 @@ func DrawFaults(t *testing.T, config TestConfig, clean *FaultRun, count int) ([]
 	if pattern, set := config.SuppressLines["warn_retry"]; set && pattern == "" {
 		return nil, fmt.Errorf("%w: SuppressLines.warn_retry is off", ErrNoFaults)
 	}
+	for _, entry := range config.FaultSkip {
+		if err := checkFaultSkip(entry); err != nil {
+			return nil, err
+		}
+	}
 	var requests []string
 	if clean != nil && clean.faults != nil {
 		if clean.faults.SelfFaulted() {
@@ -315,17 +320,41 @@ func drawFaults(seed, test string, requests, skip []string, count int) []testser
 	return faults
 }
 
+// requestPattern matches a request key or pattern: a method, then a path.
+var requestPattern = regexp.MustCompile(`^\S+ /`)
+
+// splitFaultSkip splits a FaultSkip entry into its request pattern and its kind pattern, "" for
+// every kind. The last word is a kind pattern if it matches a kind and the rest is still a
+// request pattern; otherwise it is part of the path, which can contain spaces.
+func splitFaultSkip(entry string) (request, kind string) {
+	if i := strings.LastIndex(entry, " "); i >= 0 && isKindPattern(entry[i+1:]) && requestPattern.MatchString(entry[:i]) {
+		return entry[:i], entry[i+1:]
+	}
+	return entry, ""
+}
+
+// checkFaultSkip returns an error for a FaultSkip entry that can match no request.
+func checkFaultSkip(entry string) error {
+	if request, _ := splitFaultSkip(entry); !requestPattern.MatchString(request) {
+		return fmt.Errorf("FaultSkip entry %q must be \"METHOD /path\", optionally followed by a fault kind or a pattern of kinds", entry)
+	}
+	return nil
+}
+
 // skipsFault reports whether a FaultSkip entry covers the fault of kind on the request with key.
 // The entry is a request pattern, optionally followed by a kind or a pattern of kinds, as in
 // "POST /api/2.2/jobs/runs/submit *-after": a write the CLI must not repeat blindly can still get
-// the faults it should survive.
+// the faults it should survive. A request pattern without a query matches the request with any
+// query (see RequestKey), so "GET /api/2.0/workspace/get-status" covers every path it reads.
 func skipsFault(entry, key, kind string) bool {
-	pattern := entry
-	if i := strings.LastIndex(entry, " "); i >= 0 && isKindPattern(entry[i+1:]) {
-		pattern = entry[:i]
-		if matched, _ := path.Match(entry[i+1:], kind); !matched {
+	pattern, kindPattern := splitFaultSkip(entry)
+	if kindPattern != "" {
+		if matched, _ := path.Match(kindPattern, kind); !matched {
 			return false
 		}
+	}
+	if !strings.Contains(pattern, "?") {
+		key, _, _ = strings.Cut(key, "?")
 	}
 	return testserver.MatchesRequestPattern(pattern, key)
 }

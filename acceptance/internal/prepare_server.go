@@ -250,16 +250,17 @@ type requestRecorder struct {
 	mu sync.Mutex
 	// entries holds what was written for requests still waiting for a response; nil unless
 	// failed attempts are dropped.
-	entries map[*testserver.Request]string
-	// failed counts the entries answered with a transient error and not repeated yet.
-	failed map[string]int
+	entries map[*testserver.Request]recordedEntry
+	// failed holds, per attempt key (see attemptKey), the entries answered with a transient error
+	// and not repeated yet.
+	failed map[string][]string
 	// createLookups maps the path of a resource that a create request answered with a transient
 	// error names (the request path plus one of its query values, e.g. /api/2.0/postgres/projects
-	// with project_id=p names /api/2.0/postgres/projects/p) to that request's entry.
+	// with project_id=p names /api/2.0/postgres/projects/p) to that request's attempt key.
 	createLookups map[string]string
-	// lookups holds, per failed create entry, the GETs of its resource answered with 404 since. The
-	// CLI makes them to check whether the failed request created the resource before it repeats
-	// the request, so they go together with the failed attempt.
+	// lookups holds, per attempt key of a failed create, the GETs of its resource answered with 404
+	// since. The CLI makes them to check whether the failed request created the resource before it
+	// repeats the request, so they go together with the failed attempt.
 	lookups map[string][]recordedLookup
 	// waits holds the branch paths whose reads stand in for the create operation of a resource a
 	// failed create did create: the CLI reads a recovered branch, or a recovered project's default
@@ -270,8 +271,52 @@ type requestRecorder struct {
 	// operations maps the name of a long-running operation a request started to that request's
 	// entry, and pollFailed the operations whose last poll was answered with a transient error.
 	// After such a poll the CLI may repeat the whole request, so its entry counts as failed.
-	operations map[string]string
+	operations map[string]recordedEntry
 	pollFailed map[string]bool
+}
+
+// recordedEntry is what was written to out.requests.txt for a request, and its attempt key.
+type recordedEntry struct {
+	text string
+	key  string
+}
+
+// attemptFields are top-level body fields that a client sets afresh on each attempt of the same
+// request, such as the upload time of a telemetry upload (libs/telemetry), which retries 5xx
+// answers itself. A repeat is paired with its failed attempt without them.
+var attemptFields = []string{"uploadTime"}
+
+// attemptKey returns entry, the JSON of a logged request, with attemptFields left out of its body,
+// so that a repeat of a request has the same key as the attempt it repeats.
+func attemptKey(req LoggedRequest, entry string) string {
+	raw, ok := req.Body.(json.RawMessage)
+	if !ok {
+		return entry
+	}
+	var body map[string]json.RawMessage
+	if json.Unmarshal(raw, &body) != nil {
+		return entry
+	}
+	found := false
+	for _, field := range attemptFields {
+		if _, ok := body[field]; ok {
+			delete(body, field)
+			found = true
+		}
+	}
+	if !found {
+		return entry
+	}
+	stripped, err := json.Marshal(body)
+	if err != nil {
+		return entry
+	}
+	req.Body = json.RawMessage(stripped)
+	keyJSON, err := json.Marshal(req)
+	if err != nil {
+		return entry
+	}
+	return string(keyJSON)
 }
 
 // recordedLookup is a GET answered with 404 that a repeated create makes redundant.
@@ -287,12 +332,12 @@ func newRequestRecorder(t *testing.T, includeHeaders []string, outputDir string,
 		outputDir:      outputDir,
 	}
 	if dropRetried {
-		r.entries = map[*testserver.Request]string{}
-		r.failed = map[string]int{}
+		r.entries = map[*testserver.Request]recordedEntry{}
+		r.failed = map[string][]string{}
 		r.createLookups = map[string]string{}
 		r.lookups = map[string][]recordedLookup{}
 		r.waits = map[string]bool{}
-		r.operations = map[string]string{}
+		r.operations = map[string]recordedEntry{}
 		r.pollFailed = map[string]bool{}
 	}
 	return r
@@ -310,18 +355,24 @@ func (r *requestRecorder) record(request *testserver.Request) {
 	reqJson, err := json.MarshalIndent(req, "", "  ")
 	assert.NoErrorf(r.t, err, "Failed to json-encode: %#v", req)
 	entry := string(reqJson) + "\n"
+	key := entry
+	if r.entries != nil {
+		key = attemptKey(req, entry)
+	}
 
 	if request.Method != http.MethodGet {
 		clear(r.waits)
 	}
 
-	if r.failed[entry] > 0 {
-		r.failed[entry]--
-		lookups := r.lookups[entry]
-		delete(r.lookups, entry)
-		r.forgetCreateLookups(entry)
-		r.forgetOperations(entry)
-		entries := []string{entry}
+	if failed := r.failed[key]; len(failed) > 0 {
+		// The repeat stands for the failed attempt, which may differ from it in attemptFields.
+		failedEntry := failed[len(failed)-1]
+		r.failed[key] = failed[:len(failed)-1]
+		lookups := r.lookups[key]
+		delete(r.lookups, key)
+		r.forgetCreateLookups(key)
+		r.forgetOperations(key)
+		entries := []string{failedEntry}
 		for _, lookup := range lookups {
 			entries = append(entries, lookup.entry)
 		}
@@ -343,7 +394,7 @@ func (r *requestRecorder) record(request *testserver.Request) {
 	_, err = f.WriteString(entry)
 	assert.NoError(r.t, err)
 	if r.entries != nil {
-		r.entries[request] = entry
+		r.entries[request] = recordedEntry{text: entry, key: key}
 	}
 }
 
@@ -372,8 +423,8 @@ func (r *requestRecorder) dropEntries(entries []string) []bool {
 	return dropped
 }
 
-// forgetCreateLookups stops treating reads as lookups for the failed create entry: the CLI
-// repeated the create or found the resource, so its recovery is over.
+// forgetCreateLookups stops treating reads as lookups for the failed create with attempt key
+// create: the CLI repeated the create or found the resource, so its recovery is over.
 func (r *requestRecorder) forgetCreateLookups(create string) {
 	for path, entry := range r.createLookups {
 		if entry == create {
@@ -409,18 +460,19 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	entry, ok := r.entries[request]
+	recorded, ok := r.entries[request]
 	delete(r.entries, request)
 	if !ok {
 		return
 	}
 	path := request.URL.Path
+	entry, attempt := recorded.text, recorded.key
 	failed := isTransientStatus(response.StatusCode)
 	if r.onlyInjected {
 		failed = request.InjectedFault != ""
 	}
 	if failed {
-		r.failed[entry]++
+		r.failed[attempt] = append(r.failed[attempt], entry)
 		if request.Method == http.MethodGet {
 			r.notePoll(path, false, false)
 		}
@@ -432,7 +484,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 				}
 				for _, value := range values {
 					if value != "" && !strings.Contains(value, "/") {
-						r.createLookups[path+"/"+value] = entry
+						r.createLookups[path+"/"+value] = attempt
 					}
 				}
 			}
@@ -442,7 +494,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	body := parseRecordedResource(response.Body)
 	if request.Method != http.MethodGet {
 		if response.StatusCode < 300 && strings.Contains(body.Name, "/operations/") {
-			r.operations[body.Name] = entry
+			r.operations[body.Name] = recorded
 		}
 		return
 	}
@@ -460,7 +512,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 		return
 	}
 	create, found := r.createLookups[path]
-	if !found || r.failed[create] == 0 {
+	if !found || len(r.failed[create]) == 0 {
 		return
 	}
 	if response.StatusCode == http.StatusNotFound {
@@ -469,7 +521,7 @@ func (r *requestRecorder) noteResponse(request *testserver.Request, response *te
 	}
 	// The failed create did create the resource, so the CLI uses it and does not repeat the create:
 	// the failed attempt stands for the create, and later reads of the resource are not lookups.
-	r.failed[create]--
+	r.failed[create] = r.failed[create][:len(r.failed[create])-1]
 	delete(r.lookups, create)
 	r.forgetCreateLookups(create)
 	if response.StatusCode >= 300 {
@@ -520,16 +572,16 @@ func (r *requestRecorder) dropRead(entry, reason, path string) {
 // notePoll updates the operation a GET of path polls, if any: a failed poll makes the request that
 // started the operation count as failed until a later poll succeeds, and a done one ends tracking.
 func (r *requestRecorder) notePoll(path string, succeeded, done bool) {
-	for name, entry := range r.operations {
+	for name, started := range r.operations {
 		if !strings.HasSuffix(path, "/"+name) {
 			continue
 		}
 		switch {
 		case !succeeded && !r.pollFailed[name]:
-			r.failed[entry]++
+			r.failed[started.key] = append(r.failed[started.key], started.text)
 			r.pollFailed[name] = true
 		case succeeded && r.pollFailed[name]:
-			r.failed[entry]--
+			r.failed[started.key] = removeLast(r.failed[started.key], started.text)
 			delete(r.pollFailed, name)
 		}
 		if done {
@@ -538,10 +590,21 @@ func (r *requestRecorder) notePoll(path string, succeeded, done bool) {
 	}
 }
 
-// forgetOperations stops tracking the operations a request started: the CLI repeated the request.
-func (r *requestRecorder) forgetOperations(entry string) {
+// removeLast returns entries without the last occurrence of entry.
+func removeLast(entries []string, entry string) []string {
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i] == entry {
+			return append(entries[:i:i], entries[i+1:]...)
+		}
+	}
+	return entries
+}
+
+// forgetOperations stops tracking the operations a request started: the CLI repeated the request,
+// which has attempt key key.
+func (r *requestRecorder) forgetOperations(key string) {
 	for name, started := range r.operations {
-		if started == entry {
+		if started.key == key {
 			delete(r.operations, name)
 			delete(r.pollFailed, name)
 		}
