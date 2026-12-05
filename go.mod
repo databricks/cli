@@ -12,7 +12,7 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.10 // MIT
 	github.com/charmbracelet/huh v1.0.0 // MIT
 	github.com/charmbracelet/lipgloss v1.1.0 // MIT
-	github.com/charmbracelet/x/ansi v0.11.9 // MIT
+	github.com/charmbracelet/x/ansi v0.11.10 // MIT
 	github.com/databricks/databricks-sdk-go v0.207.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.12.0 // Apache-2.0
