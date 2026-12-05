@@ -3,8 +3,10 @@ package dresources
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/marshal"
@@ -77,7 +79,63 @@ func (r *ResourceMlflowModel) DoCreate(ctx context.Context, config *ml.CreateMod
 	return response.RegisteredModel.Name, nil, nil
 }
 
+func (*ResourceMlflowModel) KeyedSlices() map[string]any {
+	return map[string]any{"tags": modelTagKey}
+}
+
+func modelTagKey(tag ml.ModelTag) (string, string) {
+	return "key", tag.Key
+}
+
+// OverrideChangeDesc leaves alone the tags the config doesn't declare.
+func (*ResourceMlflowModel) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, _ *MlflowModelRemote) error {
+	skipUnmanagedTag(path, change)
+	return nil
+}
+
+// updateTags sets every config tag whose value differs from the remote one, and deletes the tags
+// the plan removes from the config that are still on the model.
+func (r *ResourceMlflowModel) updateTags(ctx context.Context, name string, desired []ml.ModelTag, entry *PlanEntry) error {
+	remote := entry.RemoteState.(*MlflowModelRemote).Tags
+	for _, tag := range changedTags(desired, remote) {
+		err := r.client.ModelRegistry.SetModelTag(ctx, ml.SetModelTagRequest{Name: name, Key: tag.Key, Value: tag.Value})
+		if err != nil {
+			return err
+		}
+	}
+
+	removed, err := removedTagKeys(entry.Changes)
+	if err != nil {
+		return err
+	}
+	for _, key := range removed {
+		// A key the plan saw as removed can still be in the config once references are
+		// resolved at apply time.
+		inConfig := slices.ContainsFunc(desired, func(tag ml.ModelTag) bool { return tag.Key == key })
+		onModel := slices.ContainsFunc(remote, func(tag ml.ModelTag) bool { return tag.Key == key })
+		if inConfig || !onModel {
+			continue
+		}
+		err := r.client.ModelRegistry.DeleteModelTag(ctx, ml.DeleteModelTagRequest{Name: name, Key: key})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *ResourceMlflowModel) DoUpdate(ctx context.Context, id string, config *ml.CreateModelRequest, entry *PlanEntry) (*MlflowModelRemote, error) {
+	// Tags go first, so the UpdateModel response below already carries them.
+	if hasTagChange(entry.Changes) {
+		err := r.updateTags(ctx, id, config.Tags, entry)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !hasNonTagChange(entry.Changes) {
+		return nil, nil
+	}
+
 	updateRequest := ml.UpdateModelRequest{
 		Name:            id,
 		Description:     config.Description,

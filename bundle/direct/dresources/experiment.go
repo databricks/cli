@@ -60,14 +60,37 @@ func (r *ResourceExperiment) DoCreate(ctx context.Context, config *ml.CreateExpe
 	return result.ExperimentId, nil, nil
 }
 
-func (r *ResourceExperiment) DoUpdate(ctx context.Context, id string, config *ml.CreateExperiment, _ *PlanEntry) (*ml.Experiment, error) {
-	updateReq := ml.UpdateExperiment{
-		ExperimentId:    id,
-		NewName:         config.Name,
-		ForceSendFields: utils.FilterFields[ml.UpdateExperiment](config.ForceSendFields),
+func (*ResourceExperiment) KeyedSlices() map[string]any {
+	return map[string]any{"tags": experimentTagKey}
+}
+
+func experimentTagKey(tag ml.ExperimentTag) (string, string) {
+	return "key", tag.Key
+}
+
+func (r *ResourceExperiment) DoUpdate(ctx context.Context, id string, config *ml.CreateExperiment, entry *PlanEntry) (*ml.Experiment, error) {
+	if hasNonTagChange(entry.Changes) {
+		updateReq := ml.UpdateExperiment{
+			ExperimentId:    id,
+			NewName:         config.Name,
+			ForceSendFields: utils.FilterFields[ml.UpdateExperiment](config.ForceSendFields),
+		}
+		err := r.client.Experiments.UpdateExperiment(ctx, updateReq)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	return nil, r.client.Experiments.UpdateExperiment(ctx, updateReq)
+	if hasTagChange(entry.Changes) {
+		for _, tag := range changedTags(config.Tags, entry.RemoteState.(*ml.Experiment).Tags) {
+			err := r.client.Experiments.SetExperimentTag(ctx, ml.SetExperimentTag{ExperimentId: id, Key: tag.Key, Value: tag.Value})
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return nil, nil
 }
 
 func (r *ResourceExperiment) DoDelete(ctx context.Context, id string, _ *ml.CreateExperiment) error {
@@ -83,8 +106,8 @@ func (r *ResourceExperiment) DoDelete(ctx context.Context, id string, _ *ml.Crea
 //
 // This matches the Terraform provider's experimentNameSuppressDiff behavior.
 // https://github.com/databricks/terraform-provider-databricks/blob/8945a7b2328659b1fc976d04e32457305860131f/mlflow/resource_mlflow_experiment.go#L13
-func (*ResourceExperiment) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, _ *ml.Experiment) error {
-	if change.Action == deployplan.Skip {
+func (*ResourceExperiment) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.Experiment) error {
+	if change.Action == deployplan.Skip || skipUnmanagedTag(path, change) || skipTagRemoval(ctx, path, change, func() string { return "experiment " + remote.Name }) {
 		return nil
 	}
 
