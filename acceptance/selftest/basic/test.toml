@@ -1,3 +1,6 @@
+# TestInprocessMode requires this test to run, Litebox or not.
+Litebox = true
+
 # Badness = "Brief description of what's wrong with the test output, if anything"
 
 Ignore = ['ignore*']

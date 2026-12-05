@@ -1,4 +1,6 @@
 Cloud = true
+# Deploys as a second identity (as-test-sp), and Litebox has one fixed user identity.
+Litebox = false
 RecordRequests = false
 # The Azure test env does not provide TEST_SP_TOKEN:
 #   script: line 163: TEST_SP_TOKEN: unbound variable

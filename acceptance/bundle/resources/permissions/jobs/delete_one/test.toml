@@ -1,2 +1,4 @@
 Cloud = true
+# Runs as a service principal (IsServicePrincipal), and Litebox has one fixed user identity.
+Litebox = false
 IsServicePrincipal = true

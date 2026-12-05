@@ -709,6 +709,13 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				}
 				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL)
 			} else {
+				// The variants that will run, so a plain variant is left out on Litebox only when
+				// its DMS=true sibling really runs in its place.
+				runnable := slices.DeleteFunc(slices.Clone(expanded), func(envset []string) bool {
+					return (selectChanged && !isSelectedVariant(changedTests, namedTests, dir, envset)) ||
+						subset.skipReason(dir, envset) != "" ||
+						!selection.MatchesFilters(buildTestEnv(config.Env, envset), envFilters)
+				})
 				matched := false
 				for ind, envset := range expanded {
 					// Under selection.EnvVar, an invariant dir re-enabled by a
@@ -724,6 +731,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						}
 						if reason := subset.skipReason(dir, envset); reason != "" {
 							t.Skip(reason)
+						}
+						if liteboxConfigured && !Forcerun && hasDMSSibling(runnable, envset) {
+							t.Skip("Disabled on Litebox, which runs the DMS=true variant of this test instead")
 						}
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)
 					})
@@ -785,6 +795,20 @@ func validateTestPhase(phase int) error {
 	return fmt.Errorf("Phase must be 0 or 1, got %d", phase)
 }
 
+// hasDMSSibling reports whether envset is a plain DMS= variant whose DMS=true counterpart is also
+// in runnable. On Litebox that counterpart covers the same script with recording on, which is
+// what Litebox is there to test. A test that has only the plain variant still runs it: some turn
+// recording on in their own script.
+func hasDMSSibling(runnable [][]string, envset []string) bool {
+	i := slices.Index(envset, "DMS=")
+	if i < 0 {
+		return false
+	}
+	sibling := slices.Clone(envset)
+	sibling[i] = "DMS=true"
+	return slices.ContainsFunc(runnable, func(other []string) bool { return slices.Equal(other, sibling) })
+}
+
 // isSelectedVariant reports whether the variant envset of dir is selected, either as a changed
 // test or as one named in the last commit message.
 func isSelectedVariant(changedTests map[string][]string, namedTests selection.Named, dir string, envset []string) bool {
@@ -819,8 +843,15 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 		return fmt.Sprintf("Disabled via GOOS.%s setting in %s", runtime.GOOS, configPath)
 	}
 
-	if liteboxConfigured && config.Litebox != nil && !*config.Litebox {
-		return "Disabled via Litebox setting in " + configPath
+	if liteboxConfigured {
+		if config.Litebox != nil && !*config.Litebox {
+			return "Disabled via Litebox setting in " + configPath
+		}
+		// Litebox serves every test from one shared workspace, so it runs only the tests that are
+		// already written to run in a real one, unless a test opts in or out itself.
+		if config.Litebox == nil && !isTruePtr(config.Cloud) {
+			return "Disabled because Litebox follows Cloud, which is not true in " + configPath
+		}
 	}
 
 	if isRunningOnCloud {
