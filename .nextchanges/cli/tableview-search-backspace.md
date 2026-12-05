@@ -1,0 +1,1 @@
+* Backspace in the table view's search removes a whole character. It used to remove one byte, which left a broken character behind after `é` or other multi-byte input. ([#7741](https://github.com/databricks/cli/pull/7741))

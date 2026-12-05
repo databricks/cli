@@ -207,7 +207,7 @@ func TestPagerModelBatchErrorTerminates(t *testing.T) {
 
 func TestPagerModelSpaceFetchesNext(t *testing.T) {
 	// " " is Space arriving as a rune rather than as the Space key.
-	for _, key := range []string{"space", " ", "alt+space"} {
+	for _, key := range []string{"space", " "} {
 		t.Run(key, func(t *testing.T) {
 			m := newTestPager(t, &numberIterator{n: 100}, 5)
 			m.hasPrinted = true
@@ -216,6 +216,13 @@ func TestPagerModelSpaceFetchesNext(t *testing.T) {
 			assert.True(t, ok, "space should fire a fetch")
 		})
 	}
+}
+
+func TestPagerModelAltSpaceIsInert(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 5)
+	m.hasPrinted = true
+	_, cmd := m.Update(teainput.Press("alt+space"))
+	assert.Nil(t, cmd, "Alt+Space is an Alt key, not Space")
 }
 
 func TestPagerModelIgnoresPaste(t *testing.T) {
@@ -270,7 +277,7 @@ func TestPagerModelEnterDuringFetchDefersFetch(t *testing.T) {
 }
 
 func TestPagerModelQuitKeys(t *testing.T) {
-	for _, key := range []string{"q", "Q", "esc", "ctrl+c"} {
+	for _, key := range []string{"q", "Q", "esc", "alt+esc", "ctrl+c"} {
 		t.Run(key, func(t *testing.T) {
 			m := newTestPager(t, &numberIterator{n: 100}, 5)
 			m.hasPrinted = true
