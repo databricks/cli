@@ -227,6 +227,26 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.Empty(t, fake.finalizeRequests)
 }
 
+// A request sent after the deadline, before ctx is done, fails in the SDK's rate
+// limiter with its own error. It's still the timeout.
+func TestRegisterTimesOutBeforeTheContextIsDone(t *testing.T) {
+	srv, fake := registerServer(t, stagingInProgress)
+
+	var buf bytes.Buffer
+	cmd := withOutput(newRegisterCommand(), flags.OutputJSON)
+	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "register.yaml", commandRegisterConfig)))
+	require.NoError(t, cmd.Flags().Set("idempotency-key", "key-1"))
+	ctx := cmdio.InContext(pastDeadlineContext{t.Context()}, cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &buf, io.Discard, "", ""))
+	cmd.SetContext(cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL)))
+	require.ErrorIs(t, cmd.RunE(cmd, nil), root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.qwen.")
+	assert.Empty(t, fake.requests())
+}
+
 func TestRegisterFinalizeFailureSaysHowToRetry(t *testing.T) {
 	srv, fake := registerServer(t, stagingSucceeded)
 	fake.finalizations = []string{notFinalizableResponse}

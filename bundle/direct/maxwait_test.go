@@ -3,13 +3,19 @@ package direct
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,6 +74,60 @@ func TestWaitCappedAbandonsPoll(t *testing.T) {
 // directly when the cap lands while it sleeps between transient-error retries.
 func TestWaitCappedAbandonsBareContextError(t *testing.T) {
 	_, err := waitCapped(t.Context(), 20*time.Millisecond, "test resource", waitForCtx)
+	require.NoError(t, err)
+}
+
+// The SDK's rate limiter, which the deployment's resources share, fails a request that would
+// wait for it past a deadline at once. The cap cuts the request off before it is sent instead.
+func TestWaitCappedAbandonsRateLimitedRequest(t *testing.T) {
+	server := testserver.New(t)
+	var calls atomic.Int32
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
+		calls.Add(1)
+		return iam.User{UserName: "tester"}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "testtoken",
+		// After the first request, the next one waits a second for the limiter.
+		RateLimitPerSecond: 1,
+	})
+	require.NoError(t, err)
+	_, err = w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+	require.NoError(t, err)
+
+	_, err = waitCapped(t.Context(), 50*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
+		return w.CurrentUser.Me(ctx, iam.MeRequest{})
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), calls.Load())
+}
+
+// The HTTP client reports the cap's cause, not context.Canceled, for a request the cap cuts
+// off.
+func TestWaitCappedAbandonsRequestInFlight(t *testing.T) {
+	// Not testserver: its cleanup must not run while a handler that is still finishing after
+	// the client gave up uses the server's state. httptest's Close waits for handlers.
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" && calls.Add(1) > 1 {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(server.Close)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	_, err = w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+	require.NoError(t, err)
+	// A cap that doesn't cut the request off fails the test instead of hanging it.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	_, err = waitCapped(ctx, 200*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
+		return w.CurrentUser.Me(ctx, iam.MeRequest{})
+	})
 	require.NoError(t, err)
 }
 

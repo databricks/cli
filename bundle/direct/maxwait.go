@@ -68,14 +68,18 @@ func waitCapped[T any](ctx context.Context, maxWait time.Duration, description s
 		return zero, nil
 	}
 
-	waitCtx, cancel := context.WithTimeout(ctx, maxWait)
-	defer cancel()
+	// A timer, not a context deadline: the SDK's rate limiter fails a request that would wait
+	// past a deadline, or that starts after it, with an error that hides the timeout.
+	waitCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	timer := time.AfterFunc(maxWait, func() { cancel(errMaxWaitReached) })
+	defer timer.Stop()
 
 	result, err := wait(waitCtx)
 
-	// waitCtx expired but ctx did not: the cap fired rather than the whole deployment being
-	// canceled, which must keep failing so an interrupt is not swallowed.
-	if err != nil && waitCtx.Err() != nil && ctx.Err() == nil && isWaitTimeout(err) {
+	// The cap fired but ctx is not done: the whole deployment being canceled must keep failing,
+	// so an interrupt is not swallowed.
+	if err != nil && ctx.Err() == nil && errors.Is(context.Cause(waitCtx), errMaxWaitReached) && isWaitTimeout(err) {
 		log.Warnf(ctx, "Stopped waiting for %s after %s (%s); it may still be in progress", description, maxWait, bundleenv.ResourceMaxWaitVariable)
 		var zero T
 		return zero, nil
@@ -84,13 +88,17 @@ func waitCapped[T any](ctx context.Context, maxWait time.Duration, description s
 	return result, err
 }
 
+// errMaxWaitReached is the cause waitCapped cancels a wait with when its cap passes.
+var errMaxWaitReached = errors.New("resource max wait reached")
+
 // isWaitTimeout reports whether err is a wait that ran out of time rather than a resource
-// that failed. Two shapes reach here: retries.Poll reports a deadline as ErrTimedOut wrapping
-// the last poll message, while retry.With returns a bare context error when the deadline lands
-// while it sleeps between transient-error retries.
+// that failed. Three shapes reach here: retries.Poll reports the cap as ErrTimedOut wrapping
+// the last poll message, retry.With returns a bare context error when the cap lands while it
+// sleeps between transient-error retries (the SDK wraps the one its rate limiter returns), and
+// the HTTP client reports the cause of a request the cap cuts off.
 func isWaitTimeout(err error) bool {
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
 		return true
 	}
-	return errors.Is(err, context.DeadlineExceeded)
+	return errors.Is(err, context.Canceled) || errors.Is(err, errMaxWaitReached)
 }

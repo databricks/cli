@@ -1,0 +1,7 @@
+RecordRequests = false
+# Local-only: exercises the DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT cap on destroy's delete-wait.
+# INJECT_STALE_ON_DIRECT makes the testserver's synced table deletion never complete (it stays
+# DELETING), so the cap is what ends the wait. Not run on cloud: it would need a real source
+# table and a deletion that never completes.
+Cloud = false
+Env.INJECT_STALE_ON_DIRECT = "1"

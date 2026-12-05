@@ -27,6 +27,17 @@ func TestStoppedWaiting(t *testing.T) {
 	defer cancelExpired()
 	assert.ErrorIs(t, stoppedWaiting(expired, context.DeadlineExceeded), errTimedOut)
 	assert.ErrorIs(t, stoppedWaiting(t.Context(), &retries.ErrTimedOut{}), errTimedOut)
+	assert.ErrorIs(t, stoppedWaiting(pastDeadlineContext{t.Context()}, errors.New("failed in rate limiter")), errTimedOut)
+}
+
+// pastDeadlineContext is past its deadline but not done, as a context is until the
+// timer that closes its Done channel fires.
+type pastDeadlineContext struct {
+	context.Context
+}
+
+func (pastDeadlineContext) Deadline() (time.Time, bool) {
+	return time.Now().Add(-time.Second), true
 }
 
 func TestModelErrorCode(t *testing.T) {
