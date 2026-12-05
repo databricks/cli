@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -49,6 +50,11 @@ func evaluateTemplate(state TFStateAttrs, template string) (string, error) {
 	return result, nil
 }
 
+// ErrFieldNotDeployed is returned by ResolveFieldRef when the source field is in a list element that
+// is not in the terraform state (e.g. a task added since the last deploy) and a referenced field is
+// missing from it too.
+var ErrFieldNotDeployed = errors.New("field is not in the terraform state")
+
 // ResolveFieldRef resolves a single reference for a field in resource (srcGroup, srcName).
 // fieldPath is the path of the field within the source resource (in DABs naming, from sv.Refs key).
 // refTemplate is the template string for that field, e.g. "${resources.pipelines.bar.cluster[0].label}".
@@ -57,7 +63,8 @@ func evaluateTemplate(state TFStateAttrs, template string) (string, error) {
 //   - Method A: read the field from the source resource's own TF state.
 //   - Method B: evaluate the template by reading each referenced field from TF state.
 //
-// Returns the reconciled value or an error if both methods fail. The bool return
+// Returns the reconciled value or an error if both methods fail (ErrFieldNotDeployed when the field
+// is not deployed yet). The bool return
 // reports whether a warning was logged (methods disagreed); warnPrefix is
 // prepended to that warning so background callers (the post-deploy dry-run) can
 // attribute it.
@@ -88,6 +95,13 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 	case errB == nil:
 		return valueB, false, nil
 	default:
+		// Only a missing list element proves the source field is not deployed. Requiring a
+		// missing referenced field too keeps invalid references (e.g. terraform-style) errors.
+		missingA, okA := errors.AsType[*missingFieldError](errA)
+		_, okB := errors.AsType[*missingFieldError](errB)
+		if okA && missingA.listElement && okB {
+			return nil, false, fmt.Errorf("%s.%s field %s: %w", srcGroup, srcName, fieldPath, ErrFieldNotDeployed)
+		}
 		return nil, false, fmt.Errorf("%s.%s field %s: method A: %w; method B: %w",
 			srcGroup, srcName, fieldPath, errA, errB)
 	}
