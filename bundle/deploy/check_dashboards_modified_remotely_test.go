@@ -118,11 +118,12 @@ func TestCheckDashboardsModifiedRemotely_ExistingStateFailureToGet(t *testing.T)
 	writeFakeDashboardState(t, b)
 
 	// Mock the call to the API.
+	cause := errors.New("failure")
 	m := mocks.NewMockWorkspaceClient(t)
 	dashboardsAPI := m.GetMockLakeviewAPI()
 	dashboardsAPI.EXPECT().
 		GetByDashboardId(mock.Anything, "id1").
-		Return(nil, errors.New("failure")).
+		Return(nil, cause).
 		Once()
 	b.SetWorkpaceClient(m.WorkspaceClient)
 
@@ -131,6 +132,7 @@ func TestCheckDashboardsModifiedRemotely_ExistingStateFailureToGet(t *testing.T)
 	if assert.Len(t, diags, 1) {
 		assert.Equal(t, diag.Error, diags[0].Severity)
 		assert.Equal(t, `failed to get dashboard "dash1"`, diags[0].Summary)
+		assert.ErrorIs(t, diags[0].Cause, cause)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
@@ -93,10 +94,10 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 			// our request would have failed with "already exists" only if it reached that check.
 			created, ok := rc.createTime(found)
 			if !ok {
-				return zero, &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
+				return zero, logdiag.UserError{Err: &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}}
 			}
 			if created.Before(rc.start.Add(-createTimeSkew)) {
-				return zero, &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
+				return zero, logdiag.UserError{Err: &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}}
 			}
 			if rc.createdByCaller != nil {
 				ours, err := rc.createdByCaller(ctx, found)
@@ -105,7 +106,7 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 					return zero, createErr
 				}
 				if !ours {
-					return zero, &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}
+					return zero, logdiag.UserError{Err: &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}}
 				}
 			}
 			result, err := rc.use(ctx, found)
