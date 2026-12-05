@@ -211,10 +211,7 @@ func TestWrapUpTextOutput(t *testing.T) {
 	assert.Contains(t, stdout, "You are a Marathon Trainer")
 	assert.Contains(t, stdout, "Saved 7 cards to your workspace folder "+wrapHome(t, w)+"/")
 	assert.Contains(t, stdout, "  07-persona.png")
-	assert.Contains(t, stdout, "Open the folder: "+w.Config.Host+"/browse/folders/")
-	assert.Contains(t, stdout, "https://twitter.com/intent/tweet?text=")
-	assert.Contains(t, stdout, "https://www.linkedin.com/feed/?shareActive=true&text=")
-	assert.Contains(t, stdout, "Download a card from the folder")
+	assert.Regexp(t, regexp.QuoteMeta("Open the folder: "+w.Config.Host+"/browse/folders/")+`\d+\?o=`+fakeWorkspaceID+`\n$`, stdout)
 	assert.NotContains(t, stdout, "Submitted workload", "wrap-up mode must not submit")
 }
 

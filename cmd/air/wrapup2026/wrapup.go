@@ -46,7 +46,7 @@ const (
 	linkedInShareURL = "https://www.linkedin.com/feed/"
 )
 
-// wrapShareURLs are the prefilled share links printed after the cards.
+// wrapShareURLs are the prefilled share links returned in JSON output.
 type wrapShareURLs struct {
 	X        string `json:"x"`
 	LinkedIn string `json:"linkedin"`
@@ -238,8 +238,7 @@ func plural(n int64, one, many string) string {
 	return many
 }
 
-// printWrapSummary writes the text-mode recap: stats, persona, card paths, and
-// share links.
+// printWrapSummary writes the recap and the workspace location of its cards.
 func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 	renderer, colorOn := cmdio.NewRenderer(ctx, out)
 	p := airio.NewPalette(renderer)
@@ -280,15 +279,4 @@ func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
 		fmt.Fprintln(out, "  "+c.Name)
 	}
 	fmt.Fprintln(out, "Open the folder: "+airio.Link(colorOn, p.Blue, r.WorkspaceFolder.URL, r.WorkspaceFolder.URL))
-
-	fmt.Fprintln(out)
-	fmt.Fprintln(out, "Share text:")
-	fmt.Fprintln(out, "  "+r.ShareText)
-	fmt.Fprintln(out)
-	fmt.Fprintln(out, "Share on X:")
-	fmt.Fprintln(out, "  "+r.ShareURLs.X)
-	fmt.Fprintln(out, "Share on LinkedIn:")
-	fmt.Fprintln(out, "  "+r.ShareURLs.LinkedIn)
-	fmt.Fprintln(out)
-	fmt.Fprintln(out, "The links prefill the post text only. Download a card from the folder and attach it before posting.")
 }

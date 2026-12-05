@@ -20,16 +20,6 @@ Saved 4 cards to your workspace folder /Workspace/Users/[USERNAME]/air-wrap-2026
   04-persona.png
 Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 
-Share text:
-  I'm a Marathon Trainer on Databricks AI Runtime: 1 run in 2026 ✨ #DatabricksAIRuntime
-
-Share on X:
-  https://twitter.com/intent/tweet?text=I%27m%20a%20Marathon%20Trainer%20on%20Databricks%20AI%20Runtime%3A%201%20run%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
-Share on LinkedIn:
-  https://www.linkedin.com/feed/?shareActive=true&text=I%27m%20a%20Marathon%20Trainer%20on%20Databricks%20AI%20Runtime%3A%201%20run%20in%202026%20%E2%9C%A8%20%23DatabricksAIRuntime
-
-The links prefill the post text only. Download a card from the folder and attach it before posting.
-
 === the default mode searches MLflow and calls no Jobs or AI Training API
 
 >>> print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
