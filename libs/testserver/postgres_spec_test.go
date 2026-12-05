@@ -1,7 +1,9 @@
 package testserver
 
 import (
+	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/postgres"
@@ -42,10 +44,10 @@ func TestEchoedSpecUpdateWholeSpecReplacesEcho(t *testing.T) {
 
 func TestEchoedSpecUpdateMaskedButAbsentKeepsPrevious(t *testing.T) {
 	stored := echoedSpec[postgres.ProjectSpec](nil, []byte(`{"spec":{"display_name":"a","history_retention_duration":"604800s"}}`), "", projectOneofGroups)
-	spec := echoedSpec(stored, []byte(`{"spec":{"display_name":"b"}}`), "spec.display_name,spec.history_retention_duration", projectOneofGroups)
+	spec := echoedSpec(stored, []byte(`{"spec":{"display_name":"b"}}`), "spec.display_name", projectOneofGroups)
 	require.NotNil(t, spec)
 	assert.Equal(t, "b", spec.DisplayName)
-	require.NotNil(t, spec.HistoryRetentionDuration)
+	require.NotNil(t, spec.HistoryRetentionDuration, "a field outside the mask keeps its stored value")
 }
 
 func TestEchoedSpecUpdateKeepsOneofOutsideMask(t *testing.T) {
@@ -72,12 +74,19 @@ func TestApplyRoleSpecMaskWildcardIsWholeSpec(t *testing.T) {
 	assert.False(t, status.Attributes.Createdb, "* applies every attribute, which it requires in the body")
 }
 
-func TestApplyDatabaseSpecMaskWildcardIsWholeSpec(t *testing.T) {
+func TestApplyDatabaseSpecMaskPatchesFromBody(t *testing.T) {
 	existing := &postgres.DatabaseDatabaseStatus{PostgresDatabase: "a", Role: "r1"}
-	desired := &postgres.DatabaseDatabaseStatus{PostgresDatabase: "b", Role: "r2"}
-	status := applyDatabaseSpecMask(existing, desired, []string{"*"})
-	assert.Equal(t, "b", status.PostgresDatabase)
-	assert.Equal(t, "r2", status.Role)
+	desired := &postgres.DatabaseDatabaseStatus{Role: "r2"}
+	roleOnly := map[string]any{"spec": map[string]any{"role": "r2"}}
+	for _, mask := range []string{"spec", "*", ""} {
+		paths := strings.Split(mask, ",")
+		if mask == "" {
+			paths = nil
+		}
+		status := applyDatabaseSpecMask(existing, desired, paths, roleOnly)
+		assert.Equal(t, "r2", status.Role, mask)
+		assert.Equal(t, "a", status.PostgresDatabase, "an omitted field keeps its status, mask %q", mask)
+	}
 }
 
 func maskedRequest(mask, body string) Request {
@@ -93,6 +102,7 @@ func TestMaskAppliesEmptyMaskIsWholeBody(t *testing.T) {
 func TestMissingRoleAttribute(t *testing.T) {
 	assert.Equal(t, "spec.attributes.bypassrls", missingRoleAttribute(maskedRequest("*", `{"spec":{"attributes":{"createrole":true}}}`)))
 	assert.Equal(t, "spec.attributes.bypassrls", missingRoleAttribute(maskedRequest("spec.attributes", `{"spec":{"attributes":{"createdb":true,"createrole":true}}}`)))
+	assert.Equal(t, "spec.attributes.createrole", missingRoleAttribute(maskedRequest("spec.attributes", `{"spec":{"attributes":{"createdb":true}}}`)), "createrole is reported first")
 	assert.Equal(t, "spec.attributes.createdb", missingRoleAttribute(maskedRequest("spec.attributes.createdb", `{"spec":{}}`)))
 	assert.Empty(t, missingRoleAttribute(maskedRequest("spec.attributes", `{"spec":{"attributes":{"bypassrls":false,"createdb":false,"createrole":true}}}`)))
 	assert.Empty(t, missingRoleAttribute(maskedRequest("spec", `{"spec":{"attributes":{"createrole":true}}}`)), "spec keeps an omitted attribute")
@@ -108,7 +118,7 @@ func TestMaskAppliesEmptyMapKeepsStored(t *testing.T) {
 func TestApplyDatabaseSpecMaskMatchesWholeToken(t *testing.T) {
 	existing := &postgres.DatabaseDatabaseStatus{PostgresDatabase: "a", Role: "r1"}
 	desired := &postgres.DatabaseDatabaseStatus{PostgresDatabase: "b"}
-	status := applyDatabaseSpecMask(existing, desired, []string{"*.typo"})
+	status := applyDatabaseSpecMask(existing, desired, []string{"*.typo"}, nil)
 	assert.Equal(t, "r1", status.Role, "a malformed path is not the wildcard")
 }
 
@@ -120,4 +130,43 @@ func TestEchoedSpecMaskedMapOmittedLeavesEcho(t *testing.T) {
 		assert.Empty(t, spec.Settings.PgSettings, body)
 		assert.Equal(t, postgres.EndpointType("ENDPOINT_TYPE_READ_WRITE"), spec.EndpointType, "fields outside the mask stay")
 	}
+}
+
+func TestValidateDatabaseUpdate(t *testing.T) {
+	roleOnly := `{"spec":{"role":"r"}}`
+	dbOnly := `{"spec":{"postgres_database":"d"}}`
+	both := `{"spec":{"postgres_database":"d","role":"r"}}`
+	for _, tc := range []struct {
+		mask, body string
+		wantErr    string
+	}{
+		{"spec", roleOnly, ""},
+		{"spec", dbOnly, "Field 'spec.role' is required"},
+		{"*", dbOnly, "Field 'spec.role' is required"},
+		{"*", roleOnly, "Field 'spec.postgres_database' is in update_mask but not provided"},
+		{"*", both, ""},
+		{"spec.postgres_database", roleOnly, "Field 'spec.postgres_database' is in update_mask but not provided"},
+		{"spec.postgres_database", dbOnly, ""},
+		{"spec.role", dbOnly, "Field 'spec.role' is required"},
+	} {
+		resp := validateDatabaseUpdate(maskedRequest(tc.mask, tc.body))
+		if tc.wantErr == "" {
+			assert.Nil(t, resp, "%s %s", tc.mask, tc.body)
+			continue
+		}
+		require.NotNil(t, resp, "%s %s", tc.mask, tc.body)
+		assert.Contains(t, fmt.Sprint(resp.Body), tc.wantErr, "%s %s", tc.mask, tc.body)
+	}
+}
+
+func TestMissingMaskedFieldMessageNamesRequiredChild(t *testing.T) {
+	for _, body := range []string{`{"spec":{"endpoint_type":"ENDPOINT_TYPE_READ_WRITE"}}`, `{"spec":{"settings":{}}}`} {
+		assert.Equal(t, "spec.settings.pg_settings", missingMaskedField(maskedRequest("spec.settings", body), nil), body)
+	}
+	assert.Empty(t, missingMaskedField(maskedRequest("spec.settings", `{"spec":{"settings":{"pg_settings":{"a":"1"}}}}`), nil))
+}
+
+func TestMaskPathsTrimsAndDropsEmpty(t *testing.T) {
+	assert.Equal(t, []string{"spec.a", "spec.b"}, maskPaths("spec.a, spec.b,"))
+	assert.Empty(t, maskPaths(""))
 }

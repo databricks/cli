@@ -6,7 +6,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# default_endpoint_settings.pg_settings is a map: remove one of its two keys.
+# default_endpoint_settings.pg_settings is a map: remove one of its two keys, then the whole map.
 # Each step records whether the change reaches the backend: the planned changes, the
 # deploy outcome, the PATCH it sent, the resource read back, and the plan that follows.
 step() {
@@ -26,3 +26,7 @@ trace $CLI postgres get-project "projects/test-pg-proj-${UNIQUE_NAME}" | jq '.st
 title "Remove one of two default_endpoint_settings.pg_settings keys"
 update_file.py databricks.yml "$(printf '          lock_timeout: "5000"\n')" ""
 step remove
+
+title "Remove the whole default_endpoint_settings.pg_settings map"
+update_file.py databricks.yml "$(printf '        pg_settings:\n          statement_timeout: "8000"\n')" ""
+step remove_map
