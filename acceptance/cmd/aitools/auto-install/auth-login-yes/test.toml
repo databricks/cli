@@ -1,0 +1,4 @@
+Ignore = ["fail-home"]
+# pty_run.py gives the CLI a terminal with Python's pty module, which Windows
+# lacks; the install after a yes runs no agent CLI there either.
+GOOS.windows = false
