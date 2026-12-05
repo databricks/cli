@@ -1,10 +1,12 @@
 package acceptance_test
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -147,7 +149,7 @@ func uploadRunner(ctx context.Context, t *testing.T, w *databricks.WorkspaceClie
 }
 
 // buildBaseParams builds the common parameters for test tasks.
-func buildBaseParams(testDir, archiveName, debugLogPath string) map[string]string {
+func buildBaseParams(testDir, archiveName, debugLogPath, testOutputPath string) map[string]string {
 	return map[string]string{
 		"archive_path":              path.Join(testDir, archiveName),
 		"cloud_env":                 os.Getenv("CLOUD_ENV"),
@@ -158,6 +160,7 @@ func buildBaseParams(testDir, archiveName, debugLogPath string) map[string]strin
 		"test_user_email":           os.Getenv("TEST_USER_EMAIL"),
 		"test_sp_application_id":    os.Getenv("TEST_SP_APPLICATION_ID"),
 		"debug_log_path":            debugLogPath,
+		"test_output_path":          testOutputPath,
 	}
 }
 
@@ -184,6 +187,73 @@ func createDebugLog(ctx context.Context, t *testing.T, w *databricks.WorkspaceCl
 	return debugLogPath, debugLogStatus.ObjectId
 }
 
+// dbrPollInterval is how often waitForRun asks for the state of the run.
+const dbrPollInterval = 10 * time.Second
+
+// dbrMaxPollErrors is how many failed polls in a row waitForRun tolerates. A single jobs/runs/get call
+// sometimes fails (unexpected EOF, a request with no response for a minute) while the run goes on;
+// the SDK's waiter gives up on the first one.
+const dbrMaxPollErrors = 10
+
+// waitForRun polls getRun until the run reaches TERMINATED or SKIPPED, as the SDK's waiter does,
+// but retries failed polls up to dbrMaxPollErrors in a row. It returns the last run it got.
+func waitForRun(ctx context.Context, getRun func(context.Context) (*jobs.Run, error), timeout, interval time.Duration, logf func(string, ...any)) (*jobs.Run, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var run *jobs.Run
+	failedPolls := 0
+	for {
+		got, err := getRun(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return run, fmt.Errorf("timed out after %v waiting for the run: %w", timeout, err)
+			}
+			failedPolls++
+			if failedPolls >= dbrMaxPollErrors {
+				return run, fmt.Errorf("%d polls of the run failed in a row, the last one: %w", failedPolls, err)
+			}
+			logf("Polling the run failed (%d in a row), retrying: %v", failedPolls, err)
+		} else {
+			run = got
+			failedPolls = 0
+			switch run.State.LifeCycleState {
+			case jobs.RunLifeCycleStateTerminated, jobs.RunLifeCycleStateSkipped:
+				return run, nil
+			case jobs.RunLifeCycleStateInternalError:
+				return run, fmt.Errorf("failed to reach %s or %s, got %s: %s",
+					jobs.RunLifeCycleStateTerminated, jobs.RunLifeCycleStateSkipped, run.State.LifeCycleState, run.State.StateMessage)
+			default:
+				// Not finished yet.
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return run, fmt.Errorf("timed out after %v waiting for the run", timeout)
+		case <-time.After(interval):
+		}
+	}
+}
+
+// appendTestOutput appends the gzipped `go test -json` output that a task of the job uploaded to
+// workspacePath to the file at localPath, so CI gets the results of the tests that ran on the cluster.
+func appendTestOutput(ctx context.Context, w *databricks.WorkspaceClient, workspacePath, localPath string) error {
+	body, err := w.Workspace.Download(ctx, workspacePath)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	gz, err := gzip.NewReader(body)
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(localPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, gz)
+	return errors.Join(err, out.Close())
+}
+
 // runDbrTests creates a job and runs it to execute cloud and local acceptance tests on DBR.
 func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClient, testDir, archiveName, runnerName string, config dbrTestConfig) {
 	cloudEnv := os.Getenv("CLOUD_ENV")
@@ -201,6 +271,11 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 
 	cloudLogPath, cloudLogID := createDebugLog(ctx, t, w, debugLogsDir, "cloud")
 
+	// Each task uploads its gzipped `go test -json` output here; they are appended to the local file
+	// DBR_TEST_OUTPUT names, if set.
+	testOutputPaths := []string{path.Join(testDir, "test-output-cloud.json.gz")}
+	testOutputFile := os.Getenv("DBR_TEST_OUTPUT")
+
 	// Parent of the test directories both tasks create. Deleted here once the job is done:
 	// deleting them from the job while FUSE still uploads files fails it with AsyncFlushFailedException.
 	tmpRoot := path.Join("/Users", currentUser.UserName, "acceptance", time.Now().Format("2006-01-02T15-04-05")+"-"+uuid.New().String()[:8])
@@ -217,7 +292,7 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	})
 
 	// Build cloud test parameters (Cloud=true tests, run with CLOUD_ENV set)
-	cloudParams := buildBaseParams(testDir, archiveName, cloudLogPath)
+	cloudParams := buildBaseParams(testDir, archiveName, cloudLogPath, testOutputPaths[0])
 	cloudParams["test_type"] = "cloud"
 	cloudParams["test_filter"] = config.cloudTestFilter
 	cloudParams["workspace_tmp_root"] = "/Workspace" + tmpRoot
@@ -262,6 +337,8 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	if config.localTestFilter != "" {
 		var localLogPath string
 		localLogPath, localLogID = createDebugLog(ctx, t, w, debugLogsDir, "local")
+		localOutputPath := path.Join(testDir, "test-output-local.json.gz")
+		testOutputPaths = append(testOutputPaths, localOutputPath)
 
 		// The CLI under test talks to the fake server, so local tests get no CLOUD_ENV or workspace
 		// resource IDs; the harness still uses the notebook's credentials for the workspace temp dir.
@@ -278,6 +355,7 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 					"test_type":          "local",
 					"test_filter":        config.localTestFilter,
 					"workspace_tmp_root": "/Workspace" + tmpRoot,
+					"test_output_path":   localOutputPath,
 				},
 				Source: jobs.SourceWorkspace,
 			},
@@ -313,6 +391,18 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	require.NoError(t, err)
 	runMayBeWriting = true
 
+	// A cleanup, so it also runs when the test fails below. A task that has not finished has uploaded nothing.
+	if testOutputFile != "" {
+		t.Cleanup(func() {
+			for _, p := range testOutputPaths {
+				err := appendTestOutput(context.WithoutCancel(ctx), w, p, testOutputFile)
+				if err != nil {
+					t.Logf("No test output from %s: %v", p, err)
+				}
+			}
+		})
+	}
+
 	// Fetch run details immediately to get the URL so users can follow along
 	runDetails, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
 	require.NoError(t, err)
@@ -327,7 +417,10 @@ func runDbrTests(ctx context.Context, t *testing.T, w *databricks.WorkspaceClien
 	t.Log("")
 	t.Logf("Waiting for completion (timeout: %v)...", config.timeout)
 
-	run, err := wait.GetWithTimeout(config.timeout)
+	getRun := func(ctx context.Context) (*jobs.Run, error) {
+		return w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})
+	}
+	run, err := waitForRun(ctx, getRun, config.timeout, dbrPollInterval, t.Logf)
 	if err != nil {
 		// Try to fetch the run details for the URL and task output
 		runDetails, fetchErr := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: wait.RunId})

@@ -14,9 +14,12 @@
 # - test_metastore_id: Unity Catalog metastore ID
 # - test_sp_application_id: Service principal application ID
 # - debug_log_path: Workspace path for the debug log file (pre-created by the test runner)
+# - test_output_path: Workspace path for the gzipped `go test -json` output, which the test runner downloads for CI
 # - workspace_tmp_root: FUSE path for test directories (deleted by the test runner after the job)
 
+import gzip
 import io
+import json
 import os
 import platform
 import subprocess
@@ -49,18 +52,39 @@ def get_workspace_url():
     return url
 
 
-def upload_debug_log(local_log_path: Path, debug_log_path: str):
-    """Upload the debug log once via the workspace API."""
+def upload_file(data: bytes, workspace_path: str, what: str):
+    """Upload a file once via the workspace API."""
     # Streaming it through FUSE line by line made multi-MB logs fail the task with AsyncFlushFailedException.
     from databricks.sdk.service.workspace import ImportFormat
 
-    # The workspace import API rejects content over 10 MB, so keep the log's tail.
-    data = io.BytesIO(local_log_path.read_bytes()[-9 * 1024 * 1024 :])
     # The tests' return code must decide the task, so a failed upload only warns.
     try:
-        get_workspace_client().workspace.upload(debug_log_path, data, format=ImportFormat.AUTO, overwrite=True)
+        get_workspace_client().workspace.upload(
+            workspace_path, io.BytesIO(data), format=ImportFormat.AUTO, overwrite=True
+        )
     except Exception as e:
-        print(f"WARNING: failed to upload the debug log to {debug_log_path}: {e}")
+        print(f"WARNING: failed to upload the {what} to {workspace_path}: {e}")
+
+
+def upload_debug_log(local_log_path: Path, debug_log_path: str):
+    # The workspace import API rejects content over 10 MB, so keep the log's tail.
+    upload_file(local_log_path.read_bytes()[-9 * 1024 * 1024 :], debug_log_path, "debug log")
+
+
+def upload_test_output(local_json_path: Path, test_output_path: str):
+    # Compressed, since the workspace import API rejects content over 10 MB and the json is several times the log.
+    upload_file(gzip.compress(local_json_path.read_bytes()), test_output_path, "test output")
+
+
+def output_text(line: str):
+    """The text a `go test -json` line stands for, and whether it is a json event to keep."""
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return line, False
+    if not isinstance(event, dict):
+        return line, False
+    return event.get("Output", ""), True
 
 
 # COMMAND ----------
@@ -185,11 +209,13 @@ def run_tests(
     test_user_email: str = "",
     test_sp_application_id: str = "",
     debug_log_path: str = "",
+    test_output_path: str = "",
 ) -> TestResult:
     """Run CLI acceptance tests."""
     cli_dir = extract_dir / "cli"
 
     local_log_path = extract_dir / "debug.log"
+    local_json_path = extract_dir / "test-output.json"
 
     cmd = [
         "go",
@@ -197,7 +223,7 @@ def run_tests(
         "./acceptance",
         "-timeout",
         "14400s",
-        "-v",
+        "-json",
         "-workspace-tmp-dir",
         "-workspace-tmp-root",
         workspace_tmp_root,
@@ -269,14 +295,17 @@ def run_tests(
         bufsize=1,  # Line buffered
     )
 
-    # Collect output while streaming it and write to debug log
+    # Collect output while streaming it as text and write to debug log; keep the json events for CI.
     output_lines = []
     try:
-        with open(local_log_path, "a") as log_file:
+        with open(local_log_path, "a") as log_file, open(local_json_path, "w") as json_file:
             for line in process.stdout:
-                print(line, end="", flush=True)
-                output_lines.append(line)
-                log_file.write(line)
+                text, is_event = output_text(line)
+                if is_event:
+                    json_file.write(line)
+                print(text, end="", flush=True)
+                output_lines.append(text)
+                log_file.write(text)
 
         process.wait()
 
@@ -286,8 +315,10 @@ def run_tests(
             log_file.write(f"Tests finished with return code: {process.returncode}\n")
             log_file.write("=" * 60 + "\n")
     finally:
-        # Upload even if streaming failed, so a crashed run still leaves its partial log.
+        # Upload even if streaming failed, so a crashed run still leaves its partial log and test output.
         upload_debug_log(local_log_path, debug_log_path)
+        if local_json_path.exists():
+            upload_test_output(local_json_path, test_output_path)
     stdout = "".join(output_lines)
 
     print("\n" + "=" * 60)
@@ -315,6 +346,7 @@ def main():
     dbutils.widgets.text("test_sp_application_id", "")
     dbutils.widgets.text("debug_log_path", "")
     dbutils.widgets.text("workspace_tmp_root", "")
+    dbutils.widgets.text("test_output_path", "")
 
     archive_path = dbutils.widgets.get("archive_path")
     test_type = dbutils.widgets.get("test_type")
@@ -328,6 +360,7 @@ def main():
     test_sp_application_id = dbutils.widgets.get("test_sp_application_id")
     debug_log_path = dbutils.widgets.get("debug_log_path")
     workspace_tmp_root = dbutils.widgets.get("workspace_tmp_root")
+    test_output_path = dbutils.widgets.get("test_output_path")
 
     if not archive_path:
         raise ValueError("archive_path parameter is required")
@@ -339,6 +372,8 @@ def main():
         raise ValueError("debug_log_path parameter is required")
     if not workspace_tmp_root:
         raise ValueError("workspace_tmp_root parameter is required")
+    if not test_output_path:
+        raise ValueError("test_output_path parameter is required")
 
     print("=" * 60)
     print(f"DBR Test Runner ({test_type})")
@@ -369,6 +404,7 @@ def main():
         test_sp_application_id=test_sp_application_id,
         debug_log_path=debug_log_path,
         workspace_tmp_root=workspace_tmp_root,
+        test_output_path=test_output_path,
     )
 
     print("=" * 60)
