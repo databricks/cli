@@ -266,6 +266,10 @@ func appendTestOutput(ctx context.Context, w *databricks.WorkspaceClient, worksp
 	if err != nil {
 		return err
 	}
+	// go test killed mid-line leaves its last event unfinished; end it so the next file starts on a line of its own.
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		data = append(data, '\n')
+	}
 	out, err := os.OpenFile(localPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
