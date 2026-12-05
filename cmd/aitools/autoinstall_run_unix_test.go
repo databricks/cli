@@ -3,7 +3,6 @@
 package aitools
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -136,27 +135,28 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	stdin, err := helper.StdinPipe()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = stdin.Close() })
-	stderr, err := helper.StderrPipe()
-	require.NoError(t, err)
+	var stderr lockedBuffer
+	helper.Stderr = &stderr
 	require.NoError(t, helper.Start())
 
-	output := waitForOutput(t, stderr, cursorQuestion)
+	// The card and the line that takes the answer are two writes, and the
+	// debug logs of the config that resolves meanwhile can come between them.
+	output := waitForOutput(t, &stderr, installQuestion)
+	card := strings.Index(output, cursorCard)
+	require.True(t, card >= 0 && card < strings.Index(output, installQuestion), "the card is not above the question:\n%s", output)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
-	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {
-		output += waitForOutput(t, stderr, resolved)
-	}
+	waitForOutput(t, &stderr, "finished resolving profile test to upload with")
 	require.NoError(t, helper.Process.Signal(syscall.SIGINT))
-	rest := waitForOutput(t, stderr, "logs uploaded successfully")
-	assert.Contains(t, rest, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
-	output += rest
+	output = waitForOutput(t, &stderr, "logs uploaded successfully")
+	assert.Contains(t, output, "consent event: AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN")
 
 	waitErr := make(chan error, 1)
 	go func() { waitErr <- helper.Wait() }()
 	select {
 	case err := <-waitErr:
 		exitErr, ok := errors.AsType[*exec.ExitError](err)
-		require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, output)
+		require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, stderr.String())
 		status := exitErr.Sys().(syscall.WaitStatus)
 		assert.True(t, status.Signaled(), "the helper must end by the signal, got %v", err)
 		assert.Equal(t, syscall.SIGINT, status.Signal())
@@ -187,11 +187,11 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 			t.Setenv("TERM", "xterm")
 			helper := exec.Command(os.Args[0])
 			helper.Env = append(os.Environ(), autoInstallSignalHelperEnv+"=1")
-			stderr, err := helper.StderrPipe()
-			require.NoError(t, err)
+			var stderr lockedBuffer
+			helper.Stderr = &stderr
 			require.NoError(t, helper.Start())
 
-			output := waitForOutput(t, stderr, gateLookupStarted)
+			waitForOutput(t, &stderr, gateLookupStarted)
 			require.NoError(t, helper.Process.Signal(sig))
 
 			waitErr := make(chan error, 1)
@@ -199,7 +199,7 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 			select {
 			case err := <-waitErr:
 				exitErr, ok := errors.AsType[*exec.ExitError](err)
-				require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, output)
+				require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, stderr.String())
 				status := exitErr.Sys().(syscall.WaitStatus)
 				assert.True(t, status.Signaled(), "the helper must end by the signal, got %v", err)
 				assert.Equal(t, sig, status.Signal())
@@ -215,30 +215,12 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 	}
 }
 
-// waitForOutput reads r until it has printed want, and returns what it read.
-func waitForOutput(t *testing.T, r io.Reader, want string) string {
+// waitForOutput waits until the helper has printed want to out, its
+// cmd.Stderr, and returns all that it printed so far.
+func waitForOutput(t *testing.T, out *lockedBuffer, want string) string {
 	t.Helper()
-	found := make(chan struct{})
-	var out bytes.Buffer
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := r.Read(buf)
-			out.Write(buf[:n])
-			if bytes.Contains(out.Bytes(), []byte(want)) {
-				close(found)
-				return
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	select {
-	case <-found:
-		return out.String()
-	case <-time.After(10 * time.Second):
-		t.Fatalf("the helper did not print %q", want)
-		return ""
+	if !assert.Eventually(t, func() bool { return strings.Contains(out.String(), want) }, 10*time.Second, 10*time.Millisecond) {
+		t.Fatalf("the helper did not print %q; it printed:\n%s", want, out.String())
 	}
+	return out.String()
 }
