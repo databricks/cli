@@ -240,6 +240,14 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    - One long script that walks many failure modes is hard to review:
      suggest splitting it by category, unless its sections share setup that
      is expensive to repeat in a cloud run (a deploy, a break-glass call).
+   - A test that calls its output a bug or known gap in its description or
+     script comment needs a `Badness` line in `test.toml` when neighbouring
+     tests have one, so the known bug is recorded. Minor: first round only.
+   - A `Badness` must name every wrong line in the golden, not only the first,
+     so a second cause does not stay unexplained. Check each one.
+   - When a PR adds a `Badness`, grep other tests of the same field or rule
+     for goldens that pin the same wrong value with no note. A scratch fix to
+     the rule, reverted afterwards, shows which goldens it would change.
 10. **User-facing text.** Read every new or changed changelog fragment
     (`.nextchanges/`), error message, warning and help text. It should be
     short, accurate and written for users, follow `.nextchanges/README.md`
