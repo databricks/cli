@@ -1,0 +1,34 @@
+{
+  "action": "update",
+  "new_state": {
+    "value": {
+      "display_name": "Test Project for Custom Tags Removal",
+      "history_retention_duration": "604800s",
+      "pg_version": 16,
+      "project_id": "test-pg-proj-[UNIQUE_NAME]"
+    }
+  },
+  "changes": {
+    "custom_tags": {
+      "action": "update",
+      "old": [
+        {
+          "key": "env",
+          "value": "test"
+        }
+      ],
+      "remote": [
+        {
+          "key": "env",
+          "value": "test"
+        }
+      ]
+    },
+    "pg_version": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": 16,
+      "new": 16
+    }
+  }
+}
