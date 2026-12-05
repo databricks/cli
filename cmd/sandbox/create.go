@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -17,6 +18,7 @@ import (
 func newCreateCommand() *cobra.Command {
 	var name string
 	var outputJSON bool
+	var compute sdk.ComputeSpec
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -29,11 +31,19 @@ Blocks until the sandbox is running and prints the sandbox ID.
 Examples:
   databricks sandbox create
   databricks sandbox create --name my-project
+  databricks sandbox create --cpu 8
+  databricks sandbox create --memory-mib 32768
   databricks sandbox create --json`,
 		PreRunE: root.MustWorkspaceClient,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateName(name); err != nil {
 				return err
+			}
+			if cmd.Flags().Changed("cpu") && (compute.Cpu <= 0 || math.IsNaN(compute.Cpu) || math.IsInf(compute.Cpu, 0)) {
+				return errors.New("--cpu must be a positive finite number")
+			}
+			if cmd.Flags().Changed("memory-mib") && compute.MemoryMib <= 0 {
+				return errors.New("--memory-mib must be a positive integer")
 			}
 
 			ctx := cmd.Context()
@@ -50,14 +60,14 @@ Examples:
 			// JSON body itself.
 			var result *sdk.Sandbox
 			if wantJSON {
-				result, err = createAndWait(ctx, api, name, nil)
+				result, err = createAndWait(ctx, api, name, compute, nil)
 				if err != nil {
 					return fmt.Errorf("failed to create sandbox: %w", err)
 				}
 			} else {
 				s := spin(ctx, "Provisioning your sandbox…")
 				defer s.Close()
-				result, err = createAndWait(ctx, api, name, s)
+				result, err = createAndWait(ctx, api, name, compute, s)
 				if err != nil {
 					s.fail("Failed to create sandbox")
 					return fmt.Errorf("failed to create sandbox: %w", err)
@@ -102,12 +112,14 @@ Examples:
 
 	cmd.Flags().StringVar(&name, "name", "", "Display label for the sandbox (max 256 bytes)")
 	cmd.Flags().BoolVar(&outputJSON, "json", false, "Output as JSON")
+	cmd.Flags().Float64Var(&compute.Cpu, "cpu", 0, "Requested vCPUs (requires sizing preview)")
+	cmd.Flags().IntVar(&compute.MemoryMib, "memory-mib", 0, "Requested memory in MiB (requires sizing preview)")
 
 	return cmd
 }
 
-func createAndWait(ctx context.Context, api *sandboxAPI, name string, s *spinner) (*sdk.Sandbox, error) {
-	result, err := api.create(ctx, name)
+func createAndWait(ctx context.Context, api *sandboxAPI, name string, compute sdk.ComputeSpec, s *spinner) (*sdk.Sandbox, error) {
+	result, err := api.create(ctx, name, compute)
 	// A retry can hide an accepted create. Preserve its ID, but keep failures
 	// out of the default and do not adopt a potentially unrelated collision.
 	if result != nil {
