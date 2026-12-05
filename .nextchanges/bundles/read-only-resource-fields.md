@@ -1,1 +1,1 @@
-* Warn when a bundle sets a resource field that the CLI sets itself, such as `id` or `url`; such values were silently ignored.
+* Warn about and ignore resource fields that the CLI sets itself, such as `id` or `url`, in bundle configuration; `bundle run` and `bundle summary` used a user-set `id` before the resource was deployed.

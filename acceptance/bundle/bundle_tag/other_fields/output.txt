@@ -2,28 +2,41 @@
 >>> [CLI] bundle validate -t dev
 Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.pipelines.p.id
-  in databricks.yml:8:11
+  in databricks.yml:14:11
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind p abc
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev p abc
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Warning: url cannot be set in bundle configuration; the value is ignored
   at resources.schemas.s.url
-  in databricks.yml:13:12
+  in databricks.yml:19:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.apps.app.url
+  in databricks.yml:25:12
 
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Warning: modified_status cannot be set in bundle configuration; the value is ignored
   at resources.jobs.j.modified_status
-  in databricks.yml:16:24
+  in databricks.yml:30:24
 
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Warning: id cannot be set in bundle configuration; the value is ignored
   at resources.jobs.j.id
-  in databricks.yml:29:15
+  in databricks.yml:43:15
 
-To deploy to an existing resource instead of creating a new one, bind it: databricks bundle deployment bind j 456
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev j 456
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.k.id
+  in databricks.yml:45:15
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t dev k RESOURCE_ID
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
 Name: test-bundle
@@ -32,4 +45,4 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev
 
-Found 4 warnings
+Found 6 warnings

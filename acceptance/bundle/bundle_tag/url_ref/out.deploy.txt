@@ -4,12 +4,6 @@ Warning: url cannot be set in bundle configuration; the value is ignored
 
 This field is set by the CLI. A future release will reject it in bundle configuration.
 
-Warning: url cannot be set in bundle configuration; the value is ignored
-  at resources.jobs.bar.url
-  in databricks.yml:11:12
-
-This field is set by the CLI. A future release will reject it in bundle configuration.
-
 Error: "resources.jobs.foo.url": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine
-  in databricks.yml:11:12
+  in databricks.yml:11:20
 
