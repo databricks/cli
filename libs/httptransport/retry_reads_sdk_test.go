@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -194,4 +195,38 @@ func TestRetryReadsLeavesTheSDKItsRetries(t *testing.T) {
 			assert.Equal(t, int32(2), received.Load())
 		})
 	}
+}
+
+func TestRetryReadsHandsOverASlowBodyToTheSDK(t *testing.T) {
+	// The JSON body trickles in over 2s, past the SDK's 1s inactivity timeout, though every byte
+	// comes quickly. The SDK extends the timeout only while it reads the body itself, so reading
+	// ahead for too long ends in "context canceled" instead of the response.
+	body := `{"v": "` + strings.Repeat("x", 12) + `"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		for i := range len(body) {
+			time.Sleep(2 * time.Second / time.Duration(len(body)))
+			_, _ = w.Write([]byte{body[i]})
+			w.(http.Flusher).Flush()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	cfg := &config.Config{
+		Host:               srv.URL,
+		Token:              "token",
+		HTTPTimeoutSeconds: 1,
+		HTTPTransport:      http.DefaultTransport.(*http.Transport).Clone(),
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		},
+	}
+	RetryReads(cfg)
+	c, err := client.New(cfg)
+	require.NoError(t, err)
+
+	var out map[string]any
+	require.NoError(t, c.Do(t.Context(), http.MethodGet, "/api/2.0/x", nil, nil, nil, &out))
+	assert.Equal(t, strings.Repeat("x", 12), out["v"])
 }
