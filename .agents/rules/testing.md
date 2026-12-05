@@ -34,6 +34,15 @@ Build the cmdio context with `cmdio.NewTestIO`, `cmdio.NewTestIOWith` or `cmdio.
 
 Assert on plain text. When color is the point, compare against the helper's own output on the same context, for example `cmdio.Bold(ctx, "x")`, after requiring that it differs from `"x"`. Do not guard with `cmdio.SupportsColor(ctx, w)`: it asks whether `w` is a terminal, which a test buffer never is.
 
+## Unit test environment
+
+**RULE: A unit test that builds an SDK config must not inherit the developer's `DATABRICKS_*` or SDK credential variables.** An inherited `DATABRICKS_WORKSPACE_ID` can populate an otherwise-unset fixture workspace ID.
+
+- Package-wide: prefer `finish := hostenv.Isolate()` in `TestMain`. It isolates HOME/cache and reports non-loopback HTTP or files left in HOME. Exit with `os.Exit(finish(m.Run()))` so isolation checks can fail an otherwise passing suite. See `cmd/aitools/main_test.go`.
+- SDK-only fallback: for packages whose tests still reach other hosts or write to HOME, call `hostenv.UnsetSDKEnv()` before `m.Run()`. This does not isolate HOME or network and is safe with `t.Parallel`. See `cmd/root/main_test.go`.
+- If `TestMain` dispatches a re-exec helper, do that before isolation so it keeps the environment supplied by the parent test. See the local `runTestHelper` in `cmd/aitools/main_test.go`.
+- Per test: `testutil.CleanupEnvironment(t)` resets the whole process environment and sets HOME to PWD, so it cannot be used with `t.Parallel`. A package can rely on this instead of `TestMain` only if every test that builds an SDK config calls it.
+
 ## Acceptance tests
 
 Tests live in `acceptance/`, one directory per test, with sources (`script`, `test.toml`, `databricks.yml`, inputs) and generated outputs (`output.txt` and anything starting with `out`). `test.toml` options are documented in `acceptance/internal/config.go` and inherited from parent directories; the effective values are dumped to `out.test.toml`. `script.prepare` files from parent directories are prepended to the script.
