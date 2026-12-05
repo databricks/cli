@@ -40,8 +40,6 @@ import sys
 # Directories to exclude entirely. Each entry is matched as a substring
 # of the file path in deadcode output.
 EXCLUDED_DIRS = [
-    # Unused since the bundle configuration is typed structs; deleted in the next PR.
-    "libs/dyn/",
     "libs/gorules/",  # Lint rule definitions loaded by golangci-lint's ruleguard
 ]
 

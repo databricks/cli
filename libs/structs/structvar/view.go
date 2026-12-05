@@ -349,7 +349,8 @@ func sdkNativeString(v reflect.Value, opts option) (string, bool) {
 	return s, true
 }
 
-// isZero mirrors [dyn.Value.IsZero] for the value.
+// isZero reports whether the value is zero: nil, an empty map or sequence, or a zero
+// scalar.
 func (x View) isZero() bool {
 	switch x.Kind() {
 	case KindInvalid, KindNil:
@@ -651,7 +652,7 @@ func (x View) AsFloat() (float64, bool) {
 }
 
 // AsAny returns the value as a generic Go value (map[string]any, []any, string,
-// bool, int64 or int, float64, or nil), like [dyn.Value.AsAny].
+// bool, int64 or int, float64, or nil).
 func (x View) AsAny() any {
 	switch x.Kind() {
 	case KindMap:
