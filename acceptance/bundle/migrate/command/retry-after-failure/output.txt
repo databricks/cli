@@ -5,11 +5,23 @@
 Error: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
 
 >>> find .databricks/bundle/default -name resources.json*
-.databricks/bundle/default/resources.json.temp-migration.wal
 
 === Retry the migration after reverting the change
 
->>> [CLI] bundle deployment migrate
-Error: upgrading state for apply: failed to open WAL file [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.temp-migration.wal: open [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.temp-migration.wal: file exists
+=== A WAL left by an interrupted migration is reported
 
-Exit code: 1
+>>> musterr [CLI] bundle deployment migrate
+Error: temporary state file [TEST_TMP_DIR]/.databricks/bundle/default/resources.json.temp-migration.wal already exists, another migration is in progress or was interrupted. In the latter case, delete the file
+
+>>> [CLI] bundle deployment migrate
+Success! Migrated 2 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
+
+Validate the migration by running "databricks bundle plan", there should be no actions planned.
+
+The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy".
+
+To undo the migration, remove [TEST_TMP_DIR]/.databricks/bundle/default/resources.json and rename [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate.backup to [TEST_TMP_DIR]/.databricks/bundle/default/terraform/terraform.tfstate
+
+
+>>> find .databricks/bundle/default -name resources.json*
+.databricks/bundle/default/resources.json
