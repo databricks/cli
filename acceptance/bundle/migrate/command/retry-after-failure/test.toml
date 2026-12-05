@@ -1,0 +1,6 @@
+Badness = "A migration that fails after the state is opened for write leaves resources.json.temp-migration.wal behind, so every later bundle deployment migrate fails with \"failed to open WAL file ...: file exists\", even after the cause is fixed. A failed migration should remove its temporary files so that a retry works."
+
+# Windows spells the OS error differently.
+[[Repls]]
+Old = "The file exists\\."
+New = "file exists"
