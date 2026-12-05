@@ -3,11 +3,15 @@
 
 >>> [CLI] fs ls dbfs:/tmp/fs-retry-504-[UNIQUE_NAME]
 Warn: retrying after 504 Gateway Timeout from GET /api/2.0/dbfs/list
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/dbfs/list
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/dbfs/list
 hello.txt
 
 === A 504 on get-status is retried
 
 >>> [CLI] fs cat dbfs:/tmp/fs-retry-504-[UNIQUE_NAME]/hello.txt
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/dbfs/get-status
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/dbfs/get-status
 Warn: retrying after 504 Gateway Timeout from GET /api/2.0/dbfs/get-status: dbfs open: Fault injected by test.
 hello
 
