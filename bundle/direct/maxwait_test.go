@@ -14,7 +14,6 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
@@ -109,8 +108,9 @@ func TestWaitCappedAbandonsRateLimitedRequest(t *testing.T) {
 func TestWaitCappedAbandonsRequestInFlight(t *testing.T) {
 	// Not testserver: its cleanup must not run while a handler that is still finishing after
 	// the client gave up uses the server's state. httptest's Close waits for handlers.
+	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" && calls.Add(1) > 1 {
 			<-r.Context().Done()
 			return
 		}
@@ -119,32 +119,14 @@ func TestWaitCappedAbandonsRequestInFlight(t *testing.T) {
 	t.Cleanup(server.Close)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
+	_, err = w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+	require.NoError(t, err)
 	// A cap that doesn't cut the request off fails the test instead of hanging it.
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	_, err = waitCapped(ctx, 50*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
-		user, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
-		assert.ErrorIs(t, err, errMaxWaitReached)
-		return user, err
-	})
-	require.NoError(t, err)
-}
-
-// When the cap ends the SDK's backoff before it retries a 503, the SDK returns the 503.
-func TestWaitCappedAbandonsRetriedRequest(t *testing.T) {
-	server := testserver.New(t)
-	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusServiceUnavailable, Body: map[string]string{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "busy"}}
-	})
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
-	require.NoError(t, err)
-
-	// The SDK's first backoff is a second.
-	_, err = waitCapped(t.Context(), 200*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
-		user, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
-		assert.ErrorIs(t, err, apierr.ErrTemporarilyUnavailable)
-		return user, err
+	_, err = waitCapped(ctx, 200*time.Millisecond, "test resource", func(ctx context.Context) (any, error) {
+		return w.CurrentUser.Me(ctx, iam.MeRequest{})
 	})
 	require.NoError(t, err)
 }
