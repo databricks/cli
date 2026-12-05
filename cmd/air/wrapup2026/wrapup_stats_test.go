@@ -36,8 +36,8 @@ func defaultWrapStatsFixture() wrapStats {
 
 func TestWrapStatsClientForDefaultsToTheJobsHistory(t *testing.T) {
 	w := newTestWorkspaceClient(t, "https://ws.test")
-	assert.Equal(t, mlflowWrapStatsClient{w: w}, wrapStatsClientFor(w, ""))
-	assert.Equal(t, fileWrapStatsClient{path: "stats.json"}, wrapStatsClientFor(w, "stats.json"))
+	assert.Equal(t, mlflowWrapStatsClient{w: w}, wrapStatsClientFor(w, "", wrapProgress{}))
+	assert.Equal(t, fileWrapStatsClient{path: "stats.json"}, wrapStatsClientFor(w, "stats.json", wrapProgress{}))
 }
 
 func TestFileWrapStatsClientPersonaFixtures(t *testing.T) {

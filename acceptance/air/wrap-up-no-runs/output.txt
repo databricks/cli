@@ -2,6 +2,7 @@
 === no runs: text output shows how to get started
 
 >>> [CLI] air run --wrap-up-2026
+Finding your AI Runtime experiments in MLflow...
 No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!
 See our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook
 

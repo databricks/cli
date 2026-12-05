@@ -824,9 +824,12 @@ type wrapCardImage struct {
 }
 
 // renderWrapCards renders the deck to PNGs named NN-<slug>.png, in deck order.
-func renderWrapCards(cards []wrapCard) ([]wrapCardImage, error) {
+func renderWrapCards(cards []wrapCard, progress wrapProgress) ([]wrapCardImage, error) {
+	const stage = "Rendering your recap cards"
+	progress.stage(stage)
 	images := make([]wrapCardImage, 0, len(cards))
 	for i, card := range cards {
+		progress.card(stage, i+1, len(cards))
 		c, err := renderWrapCard(card, i+1, len(cards))
 		if err != nil {
 			return nil, fmt.Errorf("failed to render %s card: %w", card.slug, err)

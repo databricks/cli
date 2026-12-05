@@ -40,7 +40,9 @@ func wrapGenerationID(now time.Time) string {
 // returns the folder and the saved cards. The folder and workspace ID are
 // resolved before any upload. An upload failure reports how many cards were
 // saved and leaves them in place.
-func saveWrapCards(ctx context.Context, w *databricks.WorkspaceClient, images []wrapCardImage, generationID string) (wrapWorkspaceFolder, []wrapSavedCard, error) {
+func saveWrapCards(ctx context.Context, w *databricks.WorkspaceClient, images []wrapCardImage, generationID string, progress wrapProgress) (wrapWorkspaceFolder, []wrapSavedCard, error) {
+	const stage = "Saving cards to your workspace"
+	progress.stage(stage)
 	home, err := airio.UserWorkspaceDir(ctx, w)
 	if err != nil {
 		return wrapWorkspaceFolder{}, nil, err
@@ -63,7 +65,8 @@ func saveWrapCards(ctx context.Context, w *databricks.WorkspaceClient, images []
 		return wrapWorkspaceFolder{}, nil, fmt.Errorf("failed to create workspace files client: %w", err)
 	}
 	cards := make([]wrapSavedCard, 0, len(images))
-	for _, im := range images {
+	for i, im := range images {
+		progress.card(stage, i+1, len(images))
 		// No OverwriteIfExists: the folder is new, so an existing file would
 		// mean something else wrote there, and it must not be replaced.
 		if err := files.Write(ctx, im.name, bytes.NewReader(im.png)); err != nil {

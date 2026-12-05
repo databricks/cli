@@ -94,23 +94,18 @@ func RejectOnlyFlags(cmd *cobra.Command) error {
 
 // wrapStatsClientFor returns the stats source: the --wrap-stats-file fixture
 // when set, otherwise the signed-in user's MLflow runs.
-func wrapStatsClientFor(w *databricks.WorkspaceClient, statsFile string) wrapStatsClient {
+func wrapStatsClientFor(w *databricks.WorkspaceClient, statsFile string, progress wrapProgress) wrapStatsClient {
 	if statsFile != "" {
 		return fileWrapStatsClient{path: statsFile}
 	}
-	return mlflowWrapStatsClient{w: w}
+	return mlflowWrapStatsClient{w: w, progress: progress}
 }
 
 // Run renders and saves recap cards, or prints a getting-started message
 // when there are no runs. A nonempty recap succeeds only after every upload.
 func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient, statsFile string, now time.Time) error {
 	jsonOut := root.OutputType(cmd) == flags.OutputJSON
-	var result *wrapResult
-	err := airio.WithSpinner(ctx, !jsonOut, "Saving your 2026 wrap cards to your workspace…", func() error {
-		var err error
-		result, err = buildWrapResult(ctx, w, wrapStatsClientFor(w, statsFile), wrapGenerationID(now))
-		return err
-	})
+	result, err := buildWrapResult(ctx, w, statsFile, wrapGenerationID(now), !jsonOut)
 	if _, ok := errors.AsType[noWrapRunsError](err); ok {
 		if jsonOut {
 			return airio.RenderEnvelope(ctx, map[string]string{"message": err.Error()})
@@ -128,10 +123,38 @@ func Run(ctx context.Context, cmd *cobra.Command, w *databricks.WorkspaceClient,
 	return nil
 }
 
+// Per-card updates share the live terminal line. Redirected stderr gets one line per stage.
+type wrapProgress struct {
+	update      func(string)
+	interactive bool
+}
+
+func (p wrapProgress) stage(message string) {
+	if p.update != nil {
+		p.update(message + "...")
+	}
+}
+
+func (p wrapProgress) card(message string, current, total int) {
+	if p.interactive {
+		p.update(fmt.Sprintf("%s (%d of %d)...", message, current, total))
+	}
+}
+
 // buildWrapResult fetches the stats, classifies the persona, renders the cards,
 // and uploads them to a new generation folder.
-func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, client wrapStatsClient, generationID string) (*wrapResult, error) {
-	stats, err := client.GetWrapStats(ctx, wrapYear)
+func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, statsFile, generationID string, showProgress bool) (*wrapResult, error) {
+	var progress wrapProgress
+	if showProgress && !cmdio.IsQuiet(ctx) {
+		if cmdio.GetInteractiveMode(ctx) == cmdio.InteractiveModeNone {
+			progress.update = func(msg string) { cmdio.LogProgress(ctx, msg) }
+		} else {
+			sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+			defer sp.Close()
+			progress = wrapProgress{update: sp.Update, interactive: true}
+		}
+	}
+	stats, err := wrapStatsClientFor(w, statsFile, progress).GetWrapStats(ctx, wrapYear)
 	if err != nil {
 		return nil, err
 	}
@@ -145,11 +168,11 @@ func buildWrapResult(ctx context.Context, w *databricks.WorkspaceClient, client 
 	}
 
 	persona := classifyPersona(stats)
-	images, err := renderWrapCards(buildWrapCards(stats, persona))
+	images, err := renderWrapCards(buildWrapCards(stats, persona), progress)
 	if err != nil {
 		return nil, err
 	}
-	folder, cards, err := saveWrapCards(ctx, w, images, generationID)
+	folder, cards, err := saveWrapCards(ctx, w, images, generationID, progress)
 	if err != nil {
 		return nil, err
 	}

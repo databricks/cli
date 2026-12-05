@@ -27,7 +27,7 @@ var cardSafeArea = image.Rect(40, 40, cardSize-40, cardSize-40)
 
 func TestRenderWrapCards(t *testing.T) {
 	s := defaultWrapStatsFixture()
-	images, err := renderWrapCards(buildWrapCards(&s, classifyPersona(&s)))
+	images, err := renderWrapCards(buildWrapCards(&s, classifyPersona(&s)), wrapProgress{})
 	require.NoError(t, err)
 
 	var names []string

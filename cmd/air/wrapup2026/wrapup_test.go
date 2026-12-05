@@ -174,7 +174,7 @@ func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 
 	stats, err := fileWrapStatsClient{path: filepath.Join("testdata", "wrapup", "marathon-trainer.json")}.GetWrapStats(t.Context(), wrapYear)
 	require.NoError(t, err)
-	want, err := renderWrapCards(buildWrapCards(stats, classifyPersona(stats)))
+	want, err := renderWrapCards(buildWrapCards(stats, classifyPersona(stats)), wrapProgress{})
 	require.NoError(t, err)
 
 	require.Len(t, got.Cards, len(want))
@@ -197,8 +197,15 @@ func TestWrapUpSavesCardsToWorkspaceFolder(t *testing.T) {
 
 func TestWrapUpTextOutput(t *testing.T) {
 	w := wrapWorkspace(t, nil)
-	stdout, _, err := runWrapUpCmd(t, w, flags.OutputText, "")
+	stdout, stderr, err := runWrapUpCmd(t, w, flags.OutputText, "")
 	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"Finding your AI Runtime experiments in MLflow...",
+		"Reading your 2026 runs...",
+		"Estimating GPU hours from your saved run configs...",
+		"Rendering your recap cards...",
+		"Saving cards to your workspace...",
+	}, strings.Split(strings.TrimSuffix(stderr, "\n"), "\n"))
 
 	assert.Contains(t, stdout, "Your 2026 in a wrap, "+testserver.TestUser.UserName)
 	assert.Contains(t, stdout, "Workloads launched   4")
@@ -342,12 +349,12 @@ func TestWrapUpWithNoRunsSucceedsWithoutTouchingTheWorkspace(t *testing.T) {
 				})
 				stdout, stderr, err := runWrapUpCmd(t, w, out, tc.statsFile)
 				require.NoError(t, err)
-				assert.Empty(t, stderr)
 				assert.Zero(t, mkdirs.Load())
 				if out == flags.OutputText {
 					assert.Equal(t, noRunsMessage+"\n", stdout)
 					return
 				}
+				assert.Empty(t, stderr)
 				var env map[string]json.RawMessage
 				require.NoError(t, json.Unmarshal([]byte(stdout), &env))
 				assert.NotContains(t, env, "error")

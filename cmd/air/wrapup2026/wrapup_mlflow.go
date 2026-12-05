@@ -73,10 +73,12 @@ const (
 // which follow page tokens without checking that they advance: a repeated
 // token must fail the wrap, not loop or end it early.
 type mlflowWrapStatsClient struct {
-	w *databricks.WorkspaceClient
+	w        *databricks.WorkspaceClient
+	progress wrapProgress
 }
 
 func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wrapStats, error) {
+	c.progress.stage("Finding your AI Runtime experiments in MLflow")
 	me, err := c.w.CurrentUser.Me(ctx, iam.MeRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve current user: %w", err)
@@ -93,6 +95,9 @@ func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wra
 	}
 	yearStart := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
 	nextYearStart := time.Date(year+1, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	if len(experiments) > 0 {
+		c.progress.stage(fmt.Sprintf("Reading your %d runs", year))
+	}
 	runs, err := searchRunsStartedBetween(ctx, apiClient, headers, slices.Sorted(maps.Keys(experiments)), yearStart, nextYearStart)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list your %d MLflow runs: %w", year, err)
@@ -101,6 +106,9 @@ func (c mlflowWrapStatsClient) GetWrapStats(ctx context.Context, year int) (*wra
 	cov := wrapCoverage{DataSource: wrapDataSourceMLflow, ConfigMatchWindowSeconds: int(wrapConfigMatchWindow / time.Second)}
 	attempts, runExperiment := wrapAttemptsFromRuns(runs, me.UserName, yearStart, nextYearStart, &cov)
 
+	if len(attempts) > 0 {
+		c.progress.stage("Estimating GPU hours from your saved run configs")
+	}
 	home, err := airio.UserWorkspaceDir(ctx, c.w)
 	if err != nil {
 		return nil, err
