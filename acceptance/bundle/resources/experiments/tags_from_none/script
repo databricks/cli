@@ -1,0 +1,25 @@
+title "deploy without tags"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy -qq
+print_requests.py //mlflow > /dev/null
+replace_ids.py
+
+title "add a tag to the existing resource"
+envsubst < with_tags.yml.tmpl > databricks.yml
+trace $CLI bundle plan
+$CLI bundle plan -o json > tmp.plan.json 2> LOG.plan
+$CLI bundle deploy -qq $(readplanarg tmp.plan.json) 2> LOG.deploy
+trace print_requests.py //mlflow
+trace $CLI bundle plan
+
+title "remove all tags from the config"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle plan
+$CLI bundle plan -o json > tmp.plan.json 2> LOG.plan
+$CLI bundle deploy -qq $(readplanarg tmp.plan.json) 2> LOG.deploy
+trace print_requests.py //mlflow
+trace $CLI bundle plan
+
+title "an empty tags list plans no change"
+envsubst < empty_tags.yml.tmpl > databricks.yml
+trace $CLI bundle plan

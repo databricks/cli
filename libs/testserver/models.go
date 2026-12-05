@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -103,4 +104,57 @@ func (s *FakeWorkspace) ModelRegistryGetModel(req Request) any {
 			},
 		},
 	}
+}
+
+func (s *FakeWorkspace) ModelRegistrySetModelTag(req Request) any {
+	defer s.LockUnlock()()
+
+	var request ml.SetModelTagRequest
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       map[string]string{"message": fmt.Sprintf("Failed to parse request: %s", err)},
+		}
+	}
+
+	model, ok := s.ModelRegistryModels[request.Name]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Model not found: %v", request.Name)},
+		}
+	}
+
+	found := false
+	for i := range model.Tags {
+		if model.Tags[i].Key == request.Key {
+			model.Tags[i].Value = request.Value
+			found = true
+		}
+	}
+	if !found {
+		model.Tags = append(model.Tags, ml.ModelTag{Key: request.Key, Value: request.Value})
+	}
+	s.ModelRegistryModels[request.Name] = model
+	return Response{}
+}
+
+// ModelRegistryDeleteModelTag succeeds for a key the model doesn't have, as the real API does.
+func (s *FakeWorkspace) ModelRegistryDeleteModelTag(req Request) any {
+	defer s.LockUnlock()()
+
+	name := req.URL.Query().Get("name")
+	key := req.URL.Query().Get("key")
+
+	model, ok := s.ModelRegistryModels[name]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Model not found: %v", name)},
+		}
+	}
+
+	model.Tags = slices.DeleteFunc(model.Tags, func(tag ml.ModelTag) bool { return tag.Key == key })
+	s.ModelRegistryModels[name] = model
+	return Response{}
 }
