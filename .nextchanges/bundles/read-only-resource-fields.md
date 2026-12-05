@@ -1,0 +1,1 @@
+* Reject resource fields that the CLI sets itself, such as `id` or `url`, in bundle configuration; such values were ignored on deploy, and `bundle run` and `bundle summary` used a user-set `id` before the resource was deployed.

@@ -30,6 +30,10 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Warns and removes any internal resource fields set by the user.
 		mutator.RejectInternalResources(),
 
+		// Updates (dynamic): resources.*.*.{id,url,...} (fields tagged bundle:"readonly" or bundle:"internal")
+		// Rejects resource fields that the CLI sets itself.
+		mutator.DropReadOnlyResourceFields(),
+
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
 		validate.AllResourcesHaveValues(),
