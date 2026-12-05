@@ -131,12 +131,16 @@ func TestExistsInEveryTarget(t *testing.T) {
 		"variables", m(
 			"region", m("default", "us-west-1"),
 			"cfg", m("default", m("bucket", "shared")),
+			"from_file", m("type", "complex"),
 		),
 		"resources", m("jobs", m("shared", m("name", "job"))),
 		"artifacts", m("whl", m("path", ".")),
 		"targets", m(
 			"dev", m(
-				"variables", m("cfg", m("default", m("bucket", "dev", "dev_bucket", "dev-only"))),
+				"variables", m(
+					"cfg", m("default", m("bucket", "dev", "dev_bucket", "dev-only")),
+					"from_file", m("default", m("bucket", "dev")),
+				),
 				"resources", m("jobs", m("dev_only", job, "everywhere", job, "shared", m("tags", m("env", "dev")))),
 				"artifacts", m("dev_whl", m("path", ".")),
 			),
@@ -172,6 +176,18 @@ func TestExistsInEveryTarget(t *testing.T) {
 		},
 		{
 			reference: "variables.cfg.default.dev_bucket",
+		},
+		// Only dev has a value in the configuration; the others take theirs from the
+		// variable overrides file.
+		{
+			reference: "var.from_file.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.from_file.dev_bucket",
+		},
+		{
+			reference: "variables.from_file.default.bucket",
 		},
 		{
 			reference: "resources.jobs.shared.id",
