@@ -124,3 +124,9 @@ func TestServeEscapesControlCharactersInVersionStatus(t *testing.T) {
 func TestStripControlEscapes(t *testing.T) {
 	assert.Equal(t, controlEscaped, stripControl(controlPayload))
 }
+
+func TestMLflowRunLabelEscapesTheRunIDFallback(t *testing.T) {
+	// The name lookup found nothing, so the label is the run ID from get-output.
+	assert.Equal(t, controlEscaped, mlflowRunLabel("", controlPayload, 0))
+	assert.Equal(t, "…u001b[31mz\\rw", mlflowRunLabel("", controlPayload, 14))
+}
