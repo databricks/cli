@@ -7,16 +7,41 @@
 
 === Plan migrates the terraform state in memory
 
->>> musterr [CLI] bundle plan
-Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
+>>> [CLI] bundle plan
+Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+update jobs.job_a
+update jobs.job_b
 
-The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
-
+Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 
 === Deploy migrates to direct and updates both jobs
 
->>> musterr [CLI] bundle deploy
-Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
+>>> [CLI] bundle deploy
+Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default/files...
+Migrated 2 resources to direct deployment engine.
+Updated jobs.job_a
+Updated jobs.job_b
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
-The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
+=== job_a's new task carries job_b's task key
 
+>>> print_requests.py //api/2.2/jobs/reset
+json[0].body.new_settings.tasks[0].task_key = "b";
+json[1].body.new_settings.tasks[0].description = "b";
+json[1].body.new_settings.tasks[0].task_key = "a";
+
+=== Redeploy is a no-op
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_a
+  delete resources.jobs.job_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default
+
+Destroy: 2 deleted
