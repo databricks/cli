@@ -34,9 +34,12 @@ type SyncOptions struct {
 	Exclude      []string
 
 	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
-	// RemotePath, whose remote copies another writer owns (the bundle's
-	// deployment state and lock when they live under the synced directory).
-	// Sync never uploads or deletes them, or anything under them.
+	// RemotePath, whose remote copies another writer owns (for example, a
+	// deployment's state and lock under the synced directory). Sync never
+	// uploads or deletes them, or anything under them. New cleans them and
+	// rejects entries that name no path under the root: empty, ".", absolute,
+	// or leaving it through "..". On Windows it also rejects entries with a
+	// backslash or a drive letter.
 	ProtectedPaths []string
 
 	RemotePath string
@@ -84,6 +87,12 @@ type Sync struct {
 
 // New initializes and returns a new [Sync] instance.
 func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
+	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
+	if err != nil {
+		return nil, err
+	}
+	opts.ProtectedPaths = protected
+
 	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
 	if err != nil {
 		return nil, err
@@ -136,7 +145,6 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 
 	// A snapshot from an older CLI gets the ID when it is saved.
 	snapshot.RemoteObjectID = remoteObjectID
-	snapshot.protected = opts.ProtectedPaths
 
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
@@ -209,7 +217,7 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 		return files, err
 	}
 
-	change, err := s.snapshot.diff(ctx, files)
+	change, err := s.snapshot.diff(ctx, files, s.ProtectedPaths)
 	if err != nil {
 		return files, err
 	}

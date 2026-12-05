@@ -3,7 +3,10 @@ package skills
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -16,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/snapshot"
 	"golang.org/x/mod/semver"
 )
 
@@ -36,29 +38,37 @@ const (
 // the old bytes or the new ones. A nil Cache stores nothing.
 type Cache struct {
 	dir string
+	// pinned is set for a pinned source. Its catalogs are cached, but its files
+	// are not: a pinned branch or mirror can change a file without changing the
+	// version, so the file is read again.
+	pinned bool
 }
 
 // pinnedCacheEnv turns the cache on for a pinned source, so a test that pins the
-// source to a fake server has a cache to cover. Only tests set it.
-// Unset, a pinned source stores nothing. A pinned branch ref or mirror can serve
-// stale files until its version changes; see the chain's ReadFile.
+// source to a fake server has a cache to cover. Only tests set it. Unset, a
+// pinned source stores nothing.
 const pinnedCacheEnv = "DATABRICKS_SKILLS_TEST_PINNED_CACHE"
 
-// pinnedDir is the folder, beside the release folder, that holds the catalogs of
-// pinned sources. Each source has its own folder in it.
+// releaseLayoutCache is the value of pinnedCacheEnv that gives a source pinned
+// only by a base URL release-version folders with files cached. The source-keyed
+// parent keeps test mirrors separate from published releases. A pinned ref
+// still caches only catalogs.
+const releaseLayoutCache = "release"
+
+// pinnedDir is the folder, beside the release folder, with one folder in it for
+// each pinned source.
 const pinnedDir = "skills-pinned"
 
 // NewCache returns the skills cache under the CLI's cache folder, beside the
 // other caches of this CLI version (see libs/cache). It is off unless
 // DATABRICKS_SKILLS_PREVIEW is set. DATABRICKS_CACHE_ENABLED=false turns it off,
-// as it does for the other caches, and so does a cache folder that cannot be found.
-// A local folder, DATABRICKS_SKILLS_DIR, always turns it off, since its files are
-// not a release. A pinned source, DATABRICKS_SKILLS_REF or DATABRICKS_SKILLS_BASE_URL,
-// stores nothing unless pinnedCacheEnv is set. Then it stores in a folder keyed by
-// the source, never in the release folder, which is keyed by release version only.
-// The returned nil Cache stores nothing.
-//
-//deadcode:allow the skills commands call it once they are wired to the chain
+// as it does for the other caches, and so does a cache folder that cannot be
+// found. A local folder (DATABRICKS_SKILLS_DIR) always turns it off, since its
+// files are not a release. A pinned source (a pinned ref or a custom base URL)
+// stores nothing unless pinnedCacheEnv is set; then it stores catalogs in a
+// folder keyed by the source, never in the published release folder. The
+// returned nil Cache stores nothing. Tests that need file caching against a
+// fake server set pinnedCacheEnv to releaseLayoutCache without pinning a ref.
 func NewCache(ctx context.Context) *Cache {
 	if !Enabled(ctx) {
 		return nil
@@ -66,10 +76,13 @@ func NewCache(ctx context.Context) *Cache {
 	if enabled, ok := env.GetBool(ctx, "DATABRICKS_CACHE_ENABLED"); ok && !enabled {
 		return nil
 	}
-	ref := env.Get(ctx, "DATABRICKS_SKILLS_REF")
-	baseURL := env.Get(ctx, "DATABRICKS_SKILLS_BASE_URL")
-	pinned := ref != "" || baseURL != ""
-	if env.Get(ctx, dirEnv) != "" || (pinned && !envTrue(ctx, pinnedCacheEnv)) {
+	if env.Get(ctx, dirEnv) != "" {
+		return nil
+	}
+	pinned := pinnedSource(ctx)
+	testValue := env.Get(ctx, pinnedCacheEnv)
+	releaseLayout := testValue == releaseLayoutCache && env.Get(ctx, refEnv) == ""
+	if pinned && !envTrue(ctx, pinnedCacheEnv) && testValue != releaseLayoutCache {
 		return nil
 	}
 	base, err := cache.BaseDir(ctx)
@@ -79,15 +92,17 @@ func NewCache(ctx context.Context) *Cache {
 	}
 	version := build.GetInfo().GetSanitizedVersion()
 	if pinned {
-		return &Cache{dir: filepath.Join(base, version, pinnedDir, sourceKey(ref, baseURL))}
+		return &Cache{dir: filepath.Join(base, version, pinnedDir, sourceKey(ctx)), pinned: !releaseLayout}
 	}
 	return &Cache{dir: filepath.Join(base, version, "skills")}
 }
 
-// sourceKey names the folder of a pinned source: a hash of its ref and base URL,
-// so two pinned sources never share a folder.
-func sourceKey(ref, baseURL string) string {
-	return snapshot.HashFromContent([]byte("ref=" + ref + "\nbase_url=" + baseURL))
+// sourceKey names the folder of a pinned source: a hash of its ref and base
+// URL, so two pinned sources never share a folder.
+func sourceKey(ctx context.Context) string {
+	key, _ := json.Marshal([]string{env.Get(ctx, refEnv), GetSkillsBaseURL(ctx)})
+	sum := sha256.Sum256(key)
+	return hex.EncodeToString(sum[:])
 }
 
 // Latest returns the cached catalog fetched most recently. It reads the disk only.
@@ -116,6 +131,10 @@ func (c *Cache) putCatalog(cat *Catalog) error {
 	if !isName(cat.Version) {
 		return fmt.Errorf("cannot cache release version %q", cat.Version)
 	}
+	// A zero time sorts last, so the entry would never be the newest.
+	if cat.FetchedAt.IsZero() {
+		return errors.New("cannot cache a catalog with no fetch time")
+	}
 	data, err := json.Marshal(cat)
 	if err != nil {
 		return err
@@ -127,14 +146,16 @@ func (c *Cache) putCatalog(cat *Catalog) error {
 	// Keep the release just stored and the newest others with a readable
 	// catalog, until keptVersions are kept. The stored release may be older than
 	// others, so it is kept first, not counted among the newest ones.
+	// One folder listing decides both what to keep and what to remove, so a
+	// release another process stores meanwhile is not in it and is not removed.
+	entries, _ := os.ReadDir(c.dir)
 	keep := map[string]bool{cat.Version: true}
-	for _, old := range c.catalogs() {
+	for _, old := range readCatalogs(c.dir, entries) {
 		if len(keep) == keptVersions {
 			break
 		}
 		keep[old.Version] = true
 	}
-	entries, _ := os.ReadDir(c.dir)
 	for _, e := range entries {
 		if !keep[e.Name()] {
 			_ = os.RemoveAll(filepath.Join(c.dir, e.Name()))
@@ -149,9 +170,17 @@ func (c *Cache) putCatalog(cat *Catalog) error {
 // time are ordered by version, so the order does not depend on the folder scan.
 func (c *Cache) catalogs() []*Catalog {
 	entries, _ := os.ReadDir(c.dir)
+	return readCatalogs(c.dir, entries)
+}
+
+// readCatalogs reads the catalogs of the release folders in entries. The order
+// is by fetch time, not release version: a rollback to an older release must
+// stay the newest entry. A clock that moved back is handled where a catalog is
+// stored (storedCopy).
+func readCatalogs(dir string, entries []os.DirEntry) []*Catalog {
 	var cats []*Catalog
 	for _, e := range entries {
-		data, err := os.ReadFile(filepath.Join(c.dir, e.Name(), catalogFile))
+		data, err := os.ReadFile(filepath.Join(dir, e.Name(), catalogFile))
 		var cat Catalog
 		if err != nil || json.Unmarshal(data, &cat) != nil || !isName(cat.Version) || cat.Version != e.Name() {
 			continue
@@ -174,16 +203,20 @@ func compareVersions(a, b string) int {
 
 // readFile returns the cached bytes of a file of a release version.
 func (c *Cache) readFile(version, skill, file string) ([]byte, bool) {
-	if c == nil || !cacheable(version, skill, file) {
+	if c == nil || c.pinned || !cacheable(version, skill, file) {
 		return nil, false
 	}
+	// writeFile publishes a file with a rename, so a process crash cannot leave
+	// an empty file behind and an empty file is one the release ships (such as
+	// __init__.py). The rename is not fsynced: a power loss right after a write
+	// can still leave an empty file, which is then served for that release.
 	data, err := os.ReadFile(c.filePath(version, skill, file))
 	return data, err == nil
 }
 
 // writeFile stores the bytes of a file of a release version.
 func (c *Cache) writeFile(version, skill, file string, data []byte) error {
-	if c == nil {
+	if c == nil || c.pinned {
 		return nil
 	}
 	if !cacheable(version, skill, file) {

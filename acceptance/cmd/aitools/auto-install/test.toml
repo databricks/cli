@@ -47,3 +47,8 @@ name: databricks-test
 [[Server]]
 Pattern = "GET /broken-ref/manifest.json"
 Response.StatusCode = 500
+
+# The digest of the install state covers its last_updated time.
+[[Repls]]
+Old = '"install_state_digest": "[0-9a-f]{64}"'
+New = '"install_state_digest": "[INSTALL_STATE_DIGEST]"'

@@ -177,7 +177,7 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 
 		// Keep the installed copy of a skill this CLI cannot install portably,
 		// as for one that needs a newer CLI.
-		if reason := unportableSkill(name, meta.Files); reason != "" {
+		if reason := skills.UnportableSkill(name, meta.Files); reason != "" {
 			log.Warnf(ctx, "Skipping skill %q: %s", name, reason)
 			result.Skipped = append(result.Skipped, name)
 			continue
@@ -242,7 +242,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
 
-	fileRecords := map[string]FileRecord{}
+	if state.RepoDirs == nil {
+		state.RepoDirs = make(map[string]string, len(state.Skills)+len(allChanges))
+	}
+	if state.Files == nil {
+		state.Files = map[string]FileRecord{}
+	}
 	for _, change := range allChanges {
 		meta := manifest.Skills[change.Name]
 		sp.Update("Installing " + change.Name + "...")
@@ -257,28 +262,21 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		if err != nil {
 			return nil, err
 		}
-		maps.Copy(fileRecords, records)
+		// Each skill is recorded at its new version once it is in place, so an
+		// update that stops early keeps a record of the skills it updated, and
+		// the next update skips them. The release is recorded only once every
+		// skill is in: the skills not reached yet are still at the old one, and
+		// a pinned update compares the release to tell whether it is done.
+		recordInstalledSkill(state, change.Name, meta, records)
+		state.LastUpdated = time.Now()
+		if err := SaveState(baseDir, state); err != nil {
+			return nil, err
+		}
 	}
 	sp.Close()
 
-	// Update state.
 	state.Release = latestTag
 	state.LastUpdated = time.Now()
-	if state.RepoDirs == nil {
-		state.RepoDirs = make(map[string]string, len(state.Skills)+len(allChanges))
-	}
-	if state.Files == nil {
-		state.Files = make(map[string]FileRecord, len(fileRecords))
-	}
-	for _, change := range allChanges {
-		meta := manifest.Skills[change.Name]
-		state.Skills[change.Name] = change.NewVersion
-		state.RepoDirs[change.Name] = meta.RepoDir
-		// Drop stale provenance before recording the refetched files, so a file
-		// removed/renamed in the new version doesn't leave an orphaned record.
-		clearFileRecords(state.Files, change.Name)
-	}
-	maps.Copy(state.Files, fileRecords)
 
 	// Prune skills that vanished from the manifest (and that the user hasn't
 	// modified, as decided above). Removes our symlinks and unmodified copies
@@ -377,12 +375,16 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
-			return false
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			// A legacy directory is not read by the agent, so what is left there
+			// (a stale copy, someone else's skill) must not keep the skill. Its
+			// links into the store go with the skill, in removeSkillExposures.
+			if dir.legacy {
+				continue
+			}
+			if !dir.removable(filepath.Join(dir.path, skillName), canonicalDir, skillName, state) {
+				return false
+			}
 		}
 	}
 	return true
@@ -397,17 +399,15 @@ func removeSkillExposures(ctx context.Context, baseDir, skillName, scope, cwd st
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		entry := filepath.Join(agentDir, skillName)
-		if !exposureRemovable(entry, canonicalDir, skillName, state) {
-			continue
-		}
-		// RemoveAll on a symlink removes the link, not its target.
-		if err := os.RemoveAll(entry); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(dir.path, skillName)
+			if !dir.removable(entry, canonicalDir, skillName, state) {
+				continue
+			}
+			// RemoveAll on a symlink removes the link, not its target.
+			if err := os.RemoveAll(entry); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+			}
 		}
 	}
 	if err := os.RemoveAll(canonicalDir); err != nil {
@@ -430,6 +430,34 @@ func HasOwnSkillsIn(agentDir, baseDir string, state *InstallState) bool {
 			continue
 		}
 		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasLinkedSkillsIn reports whether agentDir holds a databricks skill that is a
+// link into baseDir whose target exists. It is the rule for a legacy skills
+// directory, where only such a link is ours and loads anything (see
+// agentSkillsDir): a copy there is stale, and a dangling link loads nothing.
+func HasLinkedSkillsIn(agentDir, baseDir string) bool {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		entry := filepath.Join(agentDir, name)
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if _, err := os.Stat(entry); err != nil {
+			continue
+		}
+		if exposureRemovable(entry, filepath.Join(baseDir, name), name, nil) {
 			return true
 		}
 	}

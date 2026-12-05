@@ -1,0 +1,28 @@
+
+=== get-permissions
+
+>>> [CLI] cluster-policies get-permissions [UUID]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "display_name": "[USERNAME]",
+      "user_name": "[USERNAME]"
+    }
+  ],
+  "object_id": "/cluster-policies/[UUID]",
+  "object_type": "cluster-policy"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/cluster-policies
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/cluster-policies/[UUID]"
+}

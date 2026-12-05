@@ -141,7 +141,7 @@ func retainedRequirements(p userPyprojectTOML, replacedPin string) []string {
 // [project.optional-dependencies], then each dependency group — all of them, not
 // just dev.
 //
-// Scanning every group is what makes the conflict warning match uv's behaviour:
+// Scanning every group is what makes the conflict warning match uv's behavior:
 // constraint-dependencies applies to the whole resolution, so a pin in any declared
 // group fails `uv sync` with "requirements are unsatisfiable" just as a [project]
 // one does. Restricting the scan to dev would stay silent on exactly that failure.

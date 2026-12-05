@@ -144,11 +144,31 @@ func dryRunSuccessNote(experimentName, file string, withOverrides bool) string {
 	return fmt.Sprintf("configuration for %q (%s) passed static and workspace validation; dependencies were not installed and code was not run.", experimentName, source)
 }
 
-func newRunCommand() *cobra.Command {
-	return newRunCommandWithValidationTimeout(dryRunValidationTimeout)
+// runLong is the run help text without the skill pointer. It is used alone when
+// agentSkill is false; otherwise runSkillLong is appended.
+const runLong = `Submit a workload to Databricks serverless GPU compute.
+
+The workload is described by a YAML file (see --file). To look up a YAML
+field, pass its path to -h as a separate argument:
+
+  databricks air run -h config                            all fields
+  databricks air run -h config.compute                    one section
+  databricks air run -h config.compute.accelerator_type   one field
+`
+
+const runSkillLong = `
+To have a coding agent write the YAML and follow the run, install the
+databricks-ai-runtime skill:
+
+  ` + skillInstallCommand
+
+// newRunCommand builds the run command. agentSkill adds the agent skill install
+// pointer to its help and to the config help.
+func newRunCommand(agentSkill bool) *cobra.Command {
+	return newRunCommandWithValidationTimeout(dryRunValidationTimeout, agentSkill)
 }
 
-func newRunCommandWithValidationTimeout(validationTimeout time.Duration) *cobra.Command {
+func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSkill bool) *cobra.Command {
 	var (
 		file           string
 		watch          bool
@@ -157,23 +177,16 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration) *cobra.
 		idempotencyKey string
 	)
 
+	long := runLong
+	if agentSkill {
+		long += runSkillLong
+	}
+
 	cmd := &cobra.Command{
 		Use:   "run",
 		Args:  root.NoArgs,
 		Short: "Submit a workload from a YAML config",
-		Long: `Submit a workload to Databricks serverless GPU compute.
-
-The workload is described by a YAML file (see --file). To look up a YAML
-field, pass its path to -h as a separate argument:
-
-  databricks air run -h config                            all fields
-  databricks air run -h config.compute                    one section
-  databricks air run -h config.compute.accelerator_type   one field
-
-To have a coding agent write the YAML and follow the run, install the
-databricks-ai-runtime skill:
-
-  ` + skillInstallCommand,
+		Long:  long,
 		Example: `  # Submit and stream logs until the run finishes
   databricks air run -f workload.yaml --watch
 
@@ -184,31 +197,12 @@ databricks-ai-runtime skill:
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
 
-	// cobra passes -h's positional args to the help func before Args/required-flag
-	// validation, so a config path documents a field without needing -f.
-	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
-		fields := c.Flags().Args()
-		if len(fields) == 0 {
-			// Parent() is nil for a detached command (unit tests).
-			if parent := c.Parent(); parent != nil {
-				parent.HelpFunc()(c, args)
-				return
-			}
-			_ = c.Usage()
-			return
+	cmd.SetHelpFunc(schemaHelp(configSchema, runCommandPath, agentSkill, func(c *cobra.Command, args []string, field configField) []computeOption {
+		if !fieldUsesComputeOptions(field.path) {
+			return nil
 		}
-		field, err := resolveConfigField(fields[0])
-		if err != nil {
-			c.PrintErrln("Error:", err)
-			return
-		}
-
-		var computeOptions []computeOption
-		if fieldUsesComputeOptions(field.path) {
-			computeOptions = loadComputeOptionsForHelp(c, args)
-		}
-		renderConfigField(c.OutOrStdout(), field, computeOptions)
-	})
+		return loadComputeOptionsForHelp(c, args)
+	}))
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -256,7 +250,7 @@ databricks-ai-runtime skill:
 				}
 				snapshotFileCount = &count
 			}
-			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg)
+			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 			ctx, validationErr := validateDryRunInWorkspace(ctx, cmd, args, cfg, idempotencyToken, validationTimeout)
 			if err := validateIdempotencyToken(idempotencyToken); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -427,7 +421,7 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 	fmt.Fprintln(out, "  "+airLogsCommand(profile, runID))
 }
 
-// notifyInterrupt returns a context cancelled on the first interrupt (Ctrl-C),
+// notifyInterrupt returns a context canceled on the first interrupt (Ctrl-C),
 // which lets the log stream unwind and print resume guidance via
 // handleWatchResult; the CLI root installs no signal handler of its own. The
 // caller must defer the returned stop.

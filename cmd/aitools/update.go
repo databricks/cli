@@ -83,7 +83,8 @@ type updateFlags struct {
 	// agents that have, or could get, the plugin, and refuses a downgrade
 	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
 	// recorded plugins are not updated: the run has to fit installTimeout,
-	// and one plugin update alone can take longer.
+	// and one plugin update alone can take longer. The login question says
+	// so, and points to `databricks aitools update` (see consentCard).
 	keepModified bool
 }
 

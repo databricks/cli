@@ -37,13 +37,20 @@ import (
 )
 
 // installTimeout bounds the install or update that follows a command the user
-// ran for something else. It only downloads skill files and runs no agent CLI
-// (see planTools): one plugin install alone takes longer than this. One that
-// runs out of time counts as a failed attempt and is retried on a later run.
-// The install after a yes at login has no such bound: the user asked for it
-// and watches it. A later run that finishes that install, when it did not
-// finish, has the bound: it runs no agent CLI either.
-const installTimeout = 10 * time.Second
+// ran for something else, which runs no agent CLI (see
+// updateFlags.keepModified). One that runs out of time counts as a failed attempt and is
+// retried on a later run, which skips the skills this one recorded. It is the
+// same for every caller (a terminal, a script, a coding agent's tool call), so
+// that a slow link gets the tools where nobody watches, and it bounds how long
+// a stalled source holds a finished command open. The install after a yes at
+// login has no such bound: the user asked for it and watches it. A later run
+// that finishes that install has the bound. Tests shorten it.
+var installTimeout = 60 * time.Second
+
+// installNoticeDelay is how long the install or update after a command runs
+// before it says so on stderr: a fast one stays as quiet as the command. Tests
+// shorten it.
+var installNoticeDelay = 2 * time.Second
 
 // gateTimeout bounds the gate lookup, one compatibility manifest fetch. Every
 // machine pays it once per version while the gate is off, and a machine that
@@ -120,9 +127,9 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 //
 // It returns the signal that stopped it, if one did: Ctrl+C, a request to
 // terminate or the terminal closing during the gate lookup or during the
-// install after a yes at login. It records what it must first. It also
-// returns the Ctrl+C that ended the question of the command (see AskAtLogin),
-// and then does nothing else. The root command then ends the CLI by the
+// install. It records what it must first: the install records the skills it
+// finished. It also returns the Ctrl+C that ended the question of the command
+// (see AskAtLogin), and then does nothing else. The root command then ends the CLI by the
 // signal, so that the shell stops the script, loop or command list that ran
 // the command, as it would have without auto-install.
 func AutoInstall(cmd *cobra.Command) os.Signal {
@@ -328,8 +335,8 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 }
 
 // attempt installs or updates the tools and reports the outcome. prior is the
-// state the run was decided on. It returns the signal that stopped the install
-// after a yes at login, if one did, and whether it installed or updated the
+// state the run was decided on. It returns the signal that stopped the
+// install, if one did, and whether it installed or updated the
 // tools for some agent.
 func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
 	attempt := autoinstall.NextAttempt(prior, r.version)
@@ -376,9 +383,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 				err = withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 			}
 		} else {
-			runCtx, cancel := context.WithTimeout(qctx, installTimeout)
-			result, err = tools.install(runCtx)
-			cancel()
+			result, sig, err = installAfterCommand(ctx, qctx, tools)
 		}
 		if tools.fresh() && (err != nil || result.unfinished) {
 			saveInstallStateDigest(ctx, tools.globalDir)
@@ -426,6 +431,60 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		}
 		return sig, false
 	}
+}
+
+// installAfterCommand carries out tools for a run that follows a command the
+// user ran for something else, within installTimeout. Once it has run for
+// installNoticeDelay it says on stderr (through ctx) what it does. qctx is the
+// quiet context the install runs in.
+//
+// Ctrl+C, a request to terminate or the terminal closing stops the install:
+// the installer records the skills it finished, and the attempt fails with the
+// interrupted category, so a later run retries it after the usual wait, and
+// the signal is returned for the CLI to end by (see AutoInstall).
+func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installResult, os.Signal, error) {
+	sigCtx, stop := notifyInterrupt(qctx, process.InterruptSignals()...)
+	runCtx, cancel := context.WithTimeout(sigCtx, installTimeout)
+	defer cancel()
+	stopNotice := noticeAfter(ctx, installNoticeDelay, tools.installingNotice())
+	result, err := tools.install(runCtx)
+	stopNotice()
+	if sig := stop(); sig != nil {
+		log.Debugf(ctx, "auto-install: stopped by %v", sig)
+		return installResult{}, sig, withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+	}
+	return result, nil, err
+}
+
+// noticeAfter prints line on stderr once delay has passed, unless the
+// returned function is called first. Once that function returns, the line is
+// either printed or never will be.
+func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func()) {
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		t := time.NewTimer(delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			cmdio.LogString(ctx, line)
+		case <-done:
+		}
+	}()
+	return func() {
+		close(done)
+		<-exited
+	}
+}
+
+// installingNotice is the line installAfterCommand prints when the install
+// takes a while.
+func (t toolsPlan) installingNotice() string {
+	if t.existing != nil {
+		return "Updating Databricks AI tools for your coding agents..."
+	}
+	return "Installing Databricks AI tools for " + strings.Join(t.newAgents(), ", ") + "..."
 }
 
 // installStateSaved reports whether the global directory has install state.
@@ -624,10 +683,9 @@ func (t toolsPlan) fresh() bool {
 // is what `databricks aitools install --scope=global --skills-only` runs,
 // except that it does not record the choice of skill files over the plugin:
 // an agent that has the plugin keeps it and gets no skill files next to it,
-// and every other agent gets skill files. No agent CLI runs, so no plugin
-// install uses up installTimeout, and a later `databricks aitools install` or
-// `databricks aitools update` still moves the agent to the plugin and removes
-// the skill files.
+// and every other agent gets skill files. A later `databricks aitools
+// install` or `databricks aitools update` still moves the agent to the plugin
+// and removes the skill files.
 //
 // An existing global installation is updated as `databricks aitools update
 // --scope=global` does instead, which keeps its downgrade guard, also keeps an
@@ -639,8 +697,7 @@ func (t toolsPlan) fresh() bool {
 // rewrote that state since (see autoinstall.State.InstallStateDigest): update
 // reinstalls only the skills whose version changed, so it would never give the
 // skills to an agent that did not get them. A later run finishes it without
-// plugins, as every run but the one after a yes does, so it runs no agent CLI
-// and stays within installTimeout. When it was the install after a yes, the
+// plugins, as every run but the one after a yes does. When it was the install after a yes, the
 // agents that install planned to give their plugin are left out (see
 // autoinstall.State.PluginAgents): they keep that choice, and get no skill
 // files in place of the plugin. Planning reads only local state; prior is the
@@ -771,7 +828,18 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// install stopped. A run that finishes an install that did not finish
 	// keeps the skills it wrote whose files the user modified since, and
 	// gives them as they are to an agent that did not get them.
-	opts := installer.InstallOptions{Scope: installer.ScopeGlobal, KeepHandPlacedSkills: true, KeepModified: true}
+	//
+	// The installer saves the install state after each skill, so the digest of
+	// that state is saved after each save too: a run killed partway through
+	// leaves install state that a later run still finishes as a first install,
+	// instead of updating it. An update of a pinned release would find the
+	// release up to date and never install the skills not reached.
+	opts := installer.InstallOptions{
+		Scope:                installer.ScopeGlobal,
+		KeepHandPlacedSkills: true,
+		KeepModified:         true,
+		AfterSave:            func() { saveInstallStateDigest(ctx, t.globalDir) },
+	}
 	// On Unix a signal caught while an agent CLI runs ends the CLI before
 	// executePlan returns (see process.BackgroundInGroup), so the caller never
 	// saves the digest of the install state the skills wrote. It is saved
@@ -832,9 +900,8 @@ func updateTools(ctx context.Context, globalDir string, before *installer.Instal
 }
 
 // changedAgents names the agents an update changed: those with skills when a
-// skill version changed. The update of auto-install updates no plugin (see
-// updateFlags.keepModified), so an agent with a plugin is not named. The
-// release is not compared: it advances even when every outdated skill was
+// skill version changed. An agent with a plugin is not named: auto-install
+// updates no plugin (see updateFlags.keepModified). The release is not compared: it advances even when every outdated skill was
 // kept.
 func changedAgents(ctx context.Context, before, after *installer.InstallState) []string {
 	if maps.Equal(before.Skills, after.Skills) {

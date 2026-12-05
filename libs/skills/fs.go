@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/databricks/cli/libs/log"
@@ -22,6 +23,40 @@ type fsSource struct {
 	// source cannot stat its files, as for a release fetched over HTTP.
 	stat  func(name string) (fs.FileInfo, error)
 	label string
+
+	// memo keeps manifests validated by catalog or file reads, so file reads
+	// can reuse each release's repo_dir mappings. Local and bundled sources
+	// leave it nil.
+	memo *manifestMemo
+}
+
+// manifestMemo holds the validated manifest of each release a command has read,
+// by release label. It lives as long as the command's source.
+type manifestMemo struct {
+	mu        sync.Mutex
+	manifests map[string]*Manifest
+}
+
+func (m *manifestMemo) get(label string) (*Manifest, bool) {
+	if m == nil {
+		return nil, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, ok := m.manifests[label]
+	return manifest, ok
+}
+
+func (m *manifestMemo) put(label string, manifest *Manifest) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.manifests == nil {
+		m.manifests = map[string]*Manifest{}
+	}
+	m.manifests[label] = manifest
 }
 
 // NewFSSource returns a Source over fsys, laid out like a skills release:
@@ -41,6 +76,7 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.memo.put(s.label, m)
 	catalog := &Catalog{Version: m.Version, Label: s.label, FetchedAt: time.Now()}
 	if m.CatalogRules != "" {
 		data, err := s.read(ctx, m.CatalogRules)
@@ -99,16 +135,18 @@ func (s *fsSource) FileSize(ctx context.Context, skill, file string) (int64, err
 // filePath returns the path of a skill file in the release. The manifest must
 // list the file for the skill.
 func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, error) {
-	m, err := s.manifest(ctx)
-	if err != nil {
-		return "", err
+	m, ok := s.memo.get(s.label)
+	if !ok {
+		var err error
+		m, err = s.manifest(ctx)
+		if err != nil {
+			return "", err
+		}
+		s.memo.put(s.label, m)
 	}
 	meta, ok := m.Skills[skill]
 	if !ok {
-		if !IsSkillName(skill) {
-			return "", InvalidSkillNameError(skill)
-		}
-		return "", fmt.Errorf("%w: %q", ErrUnknownSkill, skill)
+		return "", UnknownSkillError(skill)
 	}
 	if !slices.Contains(meta.Files, file) {
 		return "", fmt.Errorf("%w: %q in skill %q", ErrUnknownFile, file, skill)
@@ -118,8 +156,8 @@ func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, er
 
 // manifest reads and checks the release manifest. Every path it names, the
 // skill files, repo_dir and catalog_rules, must stay inside the release. It
-// drops the skills whose name is not in the Agent Skills name format (see
-// IsSkillName), so every reader sees the same skills.
+// drops the skills whose name SkillNameProblem rejects, so every reader sees the
+// same skills.
 func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 	data, err := s.read(ctx, manifestFile)
 	if errors.Is(err, ErrManifestTooLarge) || errors.Is(err, errReleaseNotFound) {
@@ -137,8 +175,8 @@ func (s *fsSource) manifest(ctx context.Context) (*Manifest, error) {
 		return nil, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.Skills)) {
-		if !IsSkillName(name) {
-			log.Debugf(ctx, "skills catalog: skipping skill %q: the name is not a valid skill name", name)
+		if problem := SkillNameProblem(name); problem != "" {
+			log.Debugf(ctx, "skills catalog: skipping skill %q: %s", name, problem)
 			delete(m.Skills, name)
 		}
 	}

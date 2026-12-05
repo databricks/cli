@@ -54,9 +54,6 @@ type Snapshot struct {
 	// in snapshots saved by older CLI versions.
 	RemoteObjectID int64 `json:"remote_object_id,omitempty"`
 
-	// See [SyncOptions.ProtectedPaths].
-	protected []string
-
 	*SnapshotState
 }
 
@@ -208,7 +205,7 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions, remoteObjectID in
 	return snapshot, nil
 }
 
-func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
+func (s *Snapshot) diff(ctx context.Context, all []fileset.File, protected []string) (diff, error) {
 	currentState := s.SnapshotState
 	if err := currentState.validate(); err != nil {
 		return diff{}, fmt.Errorf("error parsing existing sync state. Please delete your existing sync snapshot file (%s) and retry: %w", s.snapshotPath, err)
@@ -223,8 +220,8 @@ func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
 	// deleting their remote copies. The file list already leaves them out, but
 	// a notebook whose type cannot be read keeps its previous remote name, so
 	// the target state is filtered too, which keeps it from being uploaded.
-	currentState.forget(s.protected)
-	targetState.forget(s.protected)
+	currentState.forget(protected)
+	targetState.forget(protected)
 
 	// Compute diff to apply to get from current state to new target state.
 	diff := computeDiff(targetState, currentState)

@@ -240,7 +240,7 @@ func TestMaybeHint_UnreadableAgentConfigFallsBackToRecord(t *testing.T) {
 			if recordedPlugin {
 				assert.Empty(t, stderr.String())
 			} else {
-				assert.NotEmpty(t, stderr.String())
+				assert.Equal(t, agentInstallHint(ByName(NameCodex), noPluginRecorded).text+"\n", stderr.String())
 			}
 		})
 	}

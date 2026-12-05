@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 
@@ -14,6 +15,12 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 )
+
+// telemetryAuthBudget favors prompt skills calls over telemetry from slow auth.
+// Cold host-metadata lookups or credential helpers that exceed it lose their
+// event; a canceled lookup also leaves the metadata cache cold for the next run.
+// It bounds only auth, not the subsequent telemetry upload.
+const telemetryAuthBudget = 500 * time.Millisecond
 
 // recordRuns logs one SkillsCommandEvent per run of each command in the group, and resolves the upload's auth in the
 // background, as aitools does. It is best effort: it never fails, prompts or changes output or exit codes.
@@ -37,6 +44,7 @@ func recordRuns(group *cobra.Command) {
 		}
 		// Wrapped last, so its wrapper runs outside ours and sees WaitAtExit after the run.
 		auth = root.WithTelemetryAuth(c)
+		auth.Budget = telemetryAuthBudget
 	}
 }
 
@@ -105,7 +113,7 @@ func errorCategory(err error) protos.SkillsErrorCategory {
 		return protos.SkillsErrorCategoryFileNotFound
 	case errors.Is(err, fs.ErrPermission):
 		return protos.SkillsErrorCategoryPermissionDenied
-	case errors.Is(err, libskills.ErrNoSource), errors.Is(err, libskills.ErrSourceUnreachable):
+	case errors.Is(err, libskills.ErrSourceUnreachable):
 		return protos.SkillsErrorCategorySourceUnavailable
 	case errors.Is(err, libskills.ErrUnsafeManifestPath), errors.Is(err, libskills.ErrManifestTooLarge), syntax, typed:
 		return protos.SkillsErrorCategoryCatalogInvalid
