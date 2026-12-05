@@ -355,7 +355,7 @@ func validateSecretRefs(secrets map[string]string) error {
 // environmentConfig is the `environment` block: dependencies and runtime image
 // settings.
 type environmentConfig struct {
-	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image."`
+	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image." docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#environment"`
 	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists." docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
 	UnityCatalogImage string       `yaml:"unity_catalog_image" help:"Unity Catalog custom image to run the workload on, as <catalog>.<schema>.<image>:<tag>. Not allowed alongside dependencies or version."`
 }
@@ -403,9 +403,7 @@ type dependencies struct {
 
 func (d *dependencies) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See:\n" +
-			"  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment\n" +
-			"  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment")
+		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See: databricks air run -h config.environment.dependencies")
 	}
 	d.set = true
 	return node.Decode(&d.list)

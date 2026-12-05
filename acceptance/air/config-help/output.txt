@@ -150,6 +150,10 @@ config.compute.priority_class
 config.environment.dependencies
   Inline list of packages to install. Not allowed alongside unity_catalog_image.
 
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment
+
   Type:     list of strings
   Required: no
 

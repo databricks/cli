@@ -1,1 +1,1 @@
-* Include Azure documentation alongside AWS documentation in invalid environment dependency errors. ([#8451](https://github.com/databricks/cli/pull/8451))
+* Add AWS and Azure documentation to environment dependency configuration help and link validation errors to it. ([#8451](https://github.com/databricks/cli/pull/8451))
