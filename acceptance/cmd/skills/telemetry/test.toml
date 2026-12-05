@@ -1,6 +1,5 @@
 RecordRequests = true
 
-# Fault mode: skills telemetry waits at most 500ms for auth, host metadata included, and a retried
-# upload is recorded twice (each attempt has a fresh upload time). So any retried fault drops or
-# repeats an event in the output.
+# Fault mode: skills telemetry waits at most 500ms for auth, host metadata included, so a retried
+# request before the upload drops an event from the output.
 FaultInjection = false
