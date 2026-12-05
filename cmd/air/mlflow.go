@@ -162,11 +162,13 @@ func fetchMLflowRunName(ctx context.Context, w *databricks.WorkspaceClient, mlfl
 // behind a leading "…", because run names often share a prefix and differ at
 // the end. A width of 0 or less means no limit.
 func mlflowRunLabel(name, mlflowRunID string, width int) string {
-	// Escaped before it is shortened, so that the width is that of the text shown.
-	label := textutil.EscapeControlOneLine(name)
+	label := name
 	if label == "" {
 		label = mlflowRunID
 	}
+	// Both come from the server. Escaped before it is shortened, so that the width
+	// is that of the text shown.
+	label = textutil.EscapeControlOneLine(label)
 	if width <= 0 {
 		return label
 	}
