@@ -1,0 +1,1 @@
+* Add `--cpu`, `--memory-mib`, and `--persistence-enabled` to `databricks sandbox create` to request compute resources and configure persistence. ([#8462](https://github.com/databricks/cli/pull/8462))
