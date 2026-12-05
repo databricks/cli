@@ -4,16 +4,8 @@ Timeout = '120s'
 EnvMatrix.DMS = ['true']
 Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = '0'
 Ignore = ['work']
-# Operation uploads run in the background, so their retries interleave with the actions; one
-# pattern keeps both in a single sorted run.
-SortLines.deploy_actions = '^  ((Created|Updated|Deleted|Recreated|Resized) \S+|Warn: retrying after .* from PATCH /api/2\.0/bundle/deployments/\S+/operations/\S+)$'
+SortLines.deploy_actions = '^  (Created|Updated|Deleted|Recreated|Resized) \S+$'
 
 [[Repls]]
 Old = 'recording operation for resources\.[^:]+:'
 New = 'recording operation for [RESOURCE_KEY]:'
-
-# After one upload runs out of retries, the rest get a single attempt; which resource the writer
-# takes first is not fixed.
-[[Repls]]
-Old = '(from PATCH /api/2\.0/bundle/deployments/\S+/operations/)\S+'
-New = '${1}[RESOURCE_KEY]'
