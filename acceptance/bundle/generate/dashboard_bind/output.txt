@@ -10,8 +10,6 @@ Writing configuration to resources/d.dashboard.yml
 >>> musterr [CLI] bundle generate dashboard --existing-id [SECOND_ID] --key d --bind
 Error: src/d.lvdash.json already exists. Use --force to overwrite
 
-Error: AlreadyPrinted
-
 
 === Local files still hold the first dashboard
 
@@ -29,7 +27,6 @@ null
 Writing dashboard to src/d.lvdash.json
 Writing configuration to resources/d.dashboard.yml
 Successfully bound dashboard with an id '[SECOND_ID]'
-Successfully bound dashboard with an id '[SECOND_ID]'
 
 >>> [CLI] bundle summary -o json
 [SECOND_ID]
@@ -43,6 +40,4 @@ Error: Resource already managed
 
 The bundle is already managing a resource for resources.dashboards.d with ID '[SECOND_ID]'.
 To bind to a different resource with ID '[FIRST_ID]', you must first unbind the existing resource.
-
-Error: AlreadyPrinted
 
