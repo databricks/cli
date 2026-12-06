@@ -1,4 +1,6 @@
 Cloud = true
+# Runs as a service principal (IsServicePrincipal), and Litebox has one fixed user identity.
+Litebox = false
 RecordRequests = true
 
 # Cloud goldens were recorded under a service principal, so the deployer's

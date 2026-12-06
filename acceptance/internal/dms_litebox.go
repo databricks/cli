@@ -154,9 +154,15 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 			local := h
 			h = func(req testserver.Request) any {
 				var input struct {
-					Path string `json:"path"`
+					Path      string `json:"path"`
+					Recursive bool   `json:"recursive"`
 				}
 				if json.Unmarshal(req.Body, &input) == nil && req.Workspace.FileExists(input.Path) {
+					return local(req)
+				}
+				// Litebox holds only the folders, so a folder whose files live in testserver
+				// looks empty to it. testserver refuses that delete without changing anything.
+				if !input.Recursive && req.Workspace.DirectoryHasChildren(input.Path) {
 					return local(req)
 				}
 				response := handler(req).(testserver.Response)
