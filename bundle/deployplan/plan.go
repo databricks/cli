@@ -148,6 +148,9 @@ type PlanEntry struct {
 	//   - an Update of an otherwise unchanged resource whose state lacks its internal ID (recorded
 	//     before the ID was, or by bind): applying it records the ID from the remote state. It is
 	//     likewise left out of the textual plan and counted as unchanged.
+	//   - set at apply, not plan: an Update or Recreate lowered to a skip once delayed references
+	//     resolved to the deployed values. Applying it writes the saved state again with the
+	//     current dependencies, and it is not reported as applied.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
@@ -207,6 +210,10 @@ const (
 	// place. The backend moves the resource along with its parent, so it is re-keyed rather
 	// than recreated.
 	ReasonParentRenamed = "parent_renamed"
+
+	// ReasonResolvedUnchanged: set at deploy, not plan. The field references a field of another
+	// resource that was unknown at plan time, and it resolved to the value already deployed.
+	ReasonResolvedUnchanged = "resolved_unchanged"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
