@@ -42,7 +42,7 @@ func TestBackupThirdPartySkillWindowsNotSameDeviceFallback(t *testing.T) {
 		return os.Rename(oldpath, newpath)
 	}
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", skillName, "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", skillName, "Test Agent", true)
 	require.NoError(t, err)
 	assert.True(t, renameCalled)
 
