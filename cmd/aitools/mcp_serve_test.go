@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,8 +29,13 @@ import (
 	"github.com/databricks/cli/libs/aitools/mcpconfig"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -67,16 +73,16 @@ func TestServeParsesArgvThatAddWrites(t *testing.T) {
 }
 
 func TestRefreshGuardPassesThroughWhileTokensRefresh(t *testing.T) {
-	cancelled := false
+	canceled := false
 	g := &refreshGuard{
 		authenticate: func(*http.Request) error { return nil },
 		profile:      testProfile,
-		cancel:       func() { cancelled = true },
+		cancel:       func() { canceled = true },
 	}
 
 	require.NoError(t, g.authenticateRequest(&http.Request{Header: http.Header{}}))
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 }
 
 func TestRefreshGuardStopsProxyOnFirstFailure(t *testing.T) {
@@ -177,7 +183,7 @@ func TestRefreshGuardAuthErrorNamesPinnedConfigFile(t *testing.T) {
 // request with the "try again" message and no login command. The proxy keeps running, and the next request asks for a
 // token again.
 func TestRefreshGuardTransientFailureFailsOnlyThatRequest(t *testing.T) {
-	cancelled := false
+	canceled := false
 	asked := 0
 	transient := errors.New("dial tcp: i/o timeout")
 	g := &refreshGuard{
@@ -189,7 +195,7 @@ func TestRefreshGuardTransientFailureFailsOnlyThatRequest(t *testing.T) {
 			return nil
 		},
 		profile: "logfood",
-		cancel:  func() { cancelled = true },
+		cancel:  func() { canceled = true },
 	}
 
 	err := g.authenticateRequest(&http.Request{Header: http.Header{}})
@@ -200,7 +206,7 @@ func TestRefreshGuardTransientFailureFailsOnlyThatRequest(t *testing.T) {
 	assert.NotContains(t, err.Error(), "auth login", "a login does not fix a transient failure")
 	assert.NotContains(t, err.Error(), "restart")
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 	assert.NoError(t, g.authenticateRequest(&http.Request{Header: http.Header{}}))
 	assert.Equal(t, 2, asked)
 }
@@ -495,8 +501,14 @@ func TestServeBindFailureTokenStatus(t *testing.T) {
 // profile written before auth login set one, with no cached token. The chain drops each strategy's error and returns
 // config.ErrCannotConfigureDefault, which a login fixes, so serve exits 2 with the login hint.
 func TestServeBindHostOnlyProfileNeedsLogin(t *testing.T) {
+	// The workspace is a local server that knows no endpoint, so the host-metadata lookup and the OAuth discovery of
+	// the chain stay in the test binary.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
 	home := withHome(t)
-	writeHomeConfig(t, home, "[legacy]\nhost = https://legacy.test\n")
+	writeHomeConfig(t, home, "[legacy]\nhost = "+server.URL+"\n")
 
 	_, _, err := mcp.Bind(t.Context(), mcp.BindOptions{
 		Profile: "legacy",
@@ -551,14 +563,14 @@ func TestServeTransportKeepsHTTP2WhenSkippingVerification(t *testing.T) {
 	assert.Equal(t, 2, resp.ProtoMajor)
 }
 
-// TestRefreshGuardIgnoresRequestThatEnded checks that a request whose own context ended (the client cancelled it, or
+// TestRefreshGuardIgnoresRequestThatEnded checks that a request whose own context ended (the client canceled it, or
 // shutdown began) fails that request only: the token was not shown to be unusable.
 func TestRefreshGuardIgnoresRequestThatEnded(t *testing.T) {
-	cancelled := false
+	canceled := false
 	g := &refreshGuard{
 		authenticate: func(r *http.Request) error { return r.Context().Err() },
 		profile:      testProfile,
-		cancel:       func() { cancelled = true },
+		cancel:       func() { canceled = true },
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -567,17 +579,17 @@ func TestRefreshGuardIgnoresRequestThatEnded(t *testing.T) {
 
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 }
 
 // TestRefreshGuardIgnoresSessionDelete checks that the session DELETE at shutdown is best effort. Its auth failure is
 // logged by the bridge, and a normal shutdown exits 0.
 func TestRefreshGuardIgnoresSessionDelete(t *testing.T) {
-	cancelled := false
+	canceled := false
 	g := &refreshGuard{
 		authenticate: func(*http.Request) error { return refreshRejected },
 		profile:      testProfile,
-		cancel:       func() { cancelled = true },
+		cancel:       func() { canceled = true },
 	}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, "https://workspace.test/mcp", nil)
 	require.NoError(t, err)
@@ -585,7 +597,7 @@ func TestRefreshGuardIgnoresSessionDelete(t *testing.T) {
 	require.Error(t, g.authenticateRequest(req))
 
 	assert.NoError(t, g.failure())
-	assert.False(t, cancelled)
+	assert.False(t, canceled)
 }
 
 // TestServeAgentKeepsOnlyKnownAgents checks that an unknown agent is left out of the User-Agent and reported once on
@@ -616,6 +628,167 @@ func TestMcpServeRejectsServiceWithoutThreeParts(t *testing.T) {
 			assert.Equal(t, 1, root.ExitStatus(err))
 		})
 	}
+}
+
+// TestMcpServeFailedStartLogsNothing checks that a start that fails its binding checks logs no PROXY_STARTED, so nothing
+// uploads.
+func TestMcpServeFailedStartLogsNothing(t *testing.T) {
+	withHome(t)
+	parent := newMCPTestRoot()
+	parent.SetErr(&bytes.Buffer{})
+	parent.SetArgs([]string{"mcp", "serve", "--profile", testProfile, "--service", testService})
+	ctx := env.Set(telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())), "DATABRICKS_CLI_DISABLE_TELEMETRY", "")
+	err := parent.ExecuteContext(ctx)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Equal(t, serveBindStatus, root.ExitStatus(err))
+	serve, _, findErr := parent.Find([]string{"mcp", "serve"})
+	require.NoError(t, findErr)
+	assert.Empty(t, telemetry.BufferedEvents(serve.Context()))
+}
+
+// TestMcpServeRejectedStartLogsNothing checks that a start whose startup read is rejected by the profile's credential logs
+// no PROXY_STARTED, so the run has nothing to upload, and sets no upload config.
+func TestMcpServeRejectedStartLogsNothing(t *testing.T) {
+	home := withHome(t)
+	server := serviceServer(t, http.StatusUnauthorized, `{"error_code":"UNAUTHENTICATED","message":"Invalid access token."}`)
+	writeHomeConfig(t, home, "[logfood]\nhost = "+server.URL+"\nauth_type = pat\ntoken = dapi-expired\n")
+
+	parent := newMCPTestRoot()
+	parent.SetErr(&bytes.Buffer{})
+	parent.SetArgs([]string{"mcp", "serve", "--profile", testProfile, "--service", testService})
+	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	err := parent.ExecuteContext(ctx)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	assert.Equal(t, serveBindStatus, root.ExitStatus(err))
+	serve, _, findErr := parent.Find([]string{"mcp", "serve"})
+	require.NoError(t, findErr)
+	assert.Empty(t, telemetry.BufferedEvents(serve.Context()))
+	_, uploads := telemetry.UploadConfig(serve.Context())
+	assert.False(t, uploads)
+}
+
+// TestMcpServeUploadUsesProfileBoundAtStart checks that the exit upload of a serving run authenticates with the profile as
+// it was bound at start, so a token that the config file gets during the session does not change the upload.
+func TestMcpServeUploadUsesProfileBoundAtStart(t *testing.T) {
+	home := withHome(t)
+	server := newEchoMCPServer(t)
+	writeHomeConfig(t, home, "[logfood]\nhost = "+server.URL+"\nworkspace_id = 222\nauth_type = pat\ntoken = dapi-bound\n")
+
+	parent := newMCPTestRoot()
+	parent.SetErr(&bytes.Buffer{})
+	var stdout lockedBuffer
+	parent.SetOut(&stdout)
+	in, stdin := io.Pipe()
+	parent.SetIn(in)
+	parent.SetArgs([]string{"mcp", "serve", "--profile", testProfile, "--service", testService})
+	ctx := serveRunContext(t)
+	done := make(chan error, 1)
+	go func() { done <- parent.ExecuteContext(ctx) }()
+
+	_, err := io.WriteString(stdin, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`+"\n")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return strings.Contains(stdout.String(), `"id":1`) }, 10*time.Second, time.Millisecond)
+	writeHomeConfig(t, home, "[logfood]\nhost = "+server.URL+"\nworkspace_id = 222\nauth_type = pat\ntoken = dapi-rotated\n")
+	require.NoError(t, stdin.Close())
+	require.NoError(t, <-done)
+
+	serve, _, findErr := parent.Find([]string{"mcp", "serve"})
+	require.NoError(t, findErr)
+	cfg, uploads := telemetry.UploadConfig(serve.Context())
+	require.True(t, uploads)
+	assert.Equal(t, "dapi-bound", cfg.Token)
+}
+
+// serveRunContext returns the context of a serve run whose telemetry uploads: enabled, with the exec ID and runtime that
+// cmd/root sets on a run.
+func serveRunContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx := env.Set(telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())), "DATABRICKS_CLI_DISABLE_TELEMETRY", "")
+	return cmdctx.GenerateExecId(dbr.DetectRuntime(ctx))
+}
+
+// TestMcpServeUploadsProxyStartedAtStart checks that serve uploads its PROXY_STARTED while it still serves, so a serve that
+// is killed, or whose token expires while it idles, has sent it. The exit upload does not send it again.
+func TestMcpServeUploadsProxyStartedAtStart(t *testing.T) {
+	for _, authType := range []string{"pat", "databricks-cli"} {
+		t.Run(authType, func(t *testing.T) {
+			testMcpServeUploadsProxyStartedAtStart(t, authType)
+		})
+	}
+}
+
+func testMcpServeUploadsProxyStartedAtStart(t *testing.T, authType string) {
+	t.Helper()
+	home := withHome(t)
+	const token = "test-bound-token"
+	server, uploaded := newEchoMCPServerWithUploads(t, "Bearer "+token)
+	profile := "[logfood]\nhost = " + server.URL + "\nworkspace_id = 222\nauth_type = " + authType + "\n"
+	if authType == "databricks-cli" {
+		t.Setenv(storage.EnvVar, string(storage.StorageModePlaintext))
+		store, err := storage.NewFileStore(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, store.Put(testProfile, storage.Entry{
+			Token: &oauth2.Token{AccessToken: token, Expiry: time.Now().Add(time.Hour)},
+		}))
+	} else {
+		profile += "token = " + token + "\n"
+	}
+	writeHomeConfig(t, home, profile)
+
+	parent := newMCPTestRoot()
+	parent.SetErr(&bytes.Buffer{})
+	var stdout lockedBuffer
+	parent.SetOut(&stdout)
+	in, stdin := io.Pipe()
+	t.Cleanup(func() { stdin.Close() })
+	parent.SetIn(in)
+	parent.SetArgs([]string{"mcp", "serve", "--profile", testProfile, "--service", testService})
+	ctx := serveRunContext(t)
+	done := make(chan error, 1)
+	go func() { done <- parent.ExecuteContext(ctx) }()
+
+	_, err := io.WriteString(stdin, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`+"\n")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return strings.Contains(stdout.String(), `"id":1`) }, 10*time.Second, time.Millisecond)
+	assert.Equal(t, []protos.AitoolsMcpOperation{protos.AitoolsMcpOperationProxyStarted}, uploaded(), "serve is still running")
+
+	require.NoError(t, stdin.Close())
+	require.NoError(t, <-done)
+	serve, _, findErr := parent.Find([]string{"mcp", "serve"})
+	require.NoError(t, findErr)
+	require.NoError(t, telemetry.Upload(serve.Context(), protos.ExecutionContext{}))
+	assert.Equal(t, []protos.AitoolsMcpOperation{protos.AitoolsMcpOperationProxyStarted}, uploaded(), "the exit upload does not resend it")
+}
+
+// TestMcpServeDropsUploadAfterRepoint checks that a profile re-pointed at another host during the session leaves serve
+// with no upload config at exit, even when no request ran after the re-point.
+func TestMcpServeDropsUploadAfterRepoint(t *testing.T) {
+	home := withHome(t)
+	server := newEchoMCPServer(t)
+	writeHomeConfig(t, home, "[logfood]\nhost = "+server.URL+"\nworkspace_id = 222\nauth_type = pat\ntoken = dapi-bound\n")
+
+	parent := newMCPTestRoot()
+	parent.SetErr(&bytes.Buffer{})
+	var stdout lockedBuffer
+	parent.SetOut(&stdout)
+	in, stdin := io.Pipe()
+	parent.SetIn(in)
+	parent.SetArgs([]string{"mcp", "serve", "--profile", testProfile, "--service", testService})
+	ctx := serveRunContext(t)
+	done := make(chan error, 1)
+	go func() { done <- parent.ExecuteContext(ctx) }()
+
+	_, err := io.WriteString(stdin, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`+"\n")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return strings.Contains(stdout.String(), `"id":1`) }, 10*time.Second, time.Millisecond)
+	writeHomeConfig(t, home, "[logfood]\nhost = https://other.test\nworkspace_id = 222\nauth_type = pat\ntoken = dapi-other\n")
+	require.NoError(t, stdin.Close())
+	require.NoError(t, <-done)
+
+	serve, _, findErr := parent.Find([]string{"mcp", "serve"})
+	require.NoError(t, findErr)
+	_, uploads := telemetry.UploadConfig(serve.Context())
+	assert.False(t, uploads)
 }
 
 // TestMcpServeStateReadFailureExitsTwo checks that a state file that cannot be read stops the binding checks, so it
@@ -670,11 +843,16 @@ func TestProxyResultRefreshFailureWinsOverStdinError(t *testing.T) {
 	}
 	require.Error(t, g.authenticateRequest(&http.Request{Header: http.Header{}}))
 	cmd := NewMcpServeCmd()
+	cmd.SetContext(telemetry.WithNewLogger(t.Context()))
+	telemetry.SetUploadConfig(cmd.Context(), &config.Config{Host: "https://adb-1.test"})
 	var stderr bytes.Buffer
 	cmd.SetErr(&stderr)
 
 	err := proxyResult(cmd, g, errors.New("read stdin: input/output error"))
 
+	// The run uploads like any other: its upload config is the profile bound at start, which never refreshes a token.
+	_, uploads := telemetry.UploadConfig(cmd.Context())
+	assert.True(t, uploads)
 	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	assert.Equal(t, serveBindStatus, root.ExitStatus(err))
 	assert.ErrorIs(t, err, cause)
@@ -758,29 +936,71 @@ func failsToolsListOnce(err error) func(*http.Request) error {
 // so the session DELETE at shutdown is sent.
 func newEchoMCPServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(echoMCP))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// echoMCP answers an MCP request as newEchoMCPServer does.
+func echoMCP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	var msg struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Mcp-Session-Id", "session-1")
+	result := `{"tools":[]}`
+	if msg.Method == "initialize" {
+		result = `{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"fake","version":"1"}}`
+	}
+	fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, msg.ID, result)
+}
+
+// newEchoMCPServerWithUploads is newEchoMCPServer that also takes telemetry uploads. The function it returns gives the
+// operation of each AitoolsMcpEvent the uploads carried so far, in order.
+func newEchoMCPServerWithUploads(t *testing.T, wantAuthorization string) (*httptest.Server, func() []protos.AitoolsMcpOperation) {
+	t.Helper()
+	var mu sync.Mutex
+	var operations []protos.AitoolsMcpOperation
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
-			w.WriteHeader(http.StatusOK)
+		if r.URL.Path != "/telemetry-ext" {
+			echoMCP(w, r)
 			return
 		}
-		var msg struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&msg); err != nil {
+		assert.Equal(t, wantAuthorization, r.Header.Get("Authorization"))
+		var body telemetry.RequestBody
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Mcp-Session-Id", "session-1")
-		result := `{"tools":[]}`
-		if msg.Method == "initialize" {
-			result = `{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"fake","version":"1"}}`
+		mu.Lock()
+		defer mu.Unlock()
+		for _, p := range body.ProtoLogs {
+			var entry protos.FrontendLog
+			if err := json.Unmarshal([]byte(p), &entry); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if e := entry.Entry.DatabricksCliLog.AitoolsMcpEvent; e != nil {
+				operations = append(operations, e.Operation)
+			}
 		}
-		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, msg.ID, result)
+		fmt.Fprintf(w, `{"numProtoSuccess":%d}`, len(body.ProtoLogs))
 	}))
 	t.Cleanup(server.Close)
-	return server
+	return server, func() []protos.AitoolsMcpOperation {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(operations)
+	}
 }
 
 // TestServeProxyTransientRefreshFailureKeepsServing checks that a token failure which is not a rejection fails only the
@@ -1080,7 +1300,7 @@ func TestServeSignalHelper(t *testing.T) {
 	defer cancel()
 	fmt.Println("ready")
 	<-ctx.Done()
-	fmt.Println("cancelled")
+	fmt.Println("canceled")
 	time.Sleep(time.Minute)
 }
 
@@ -1110,7 +1330,7 @@ func TestServeSecondSignalEndsProcess(t *testing.T) {
 	}()
 	waitForChildLine(t, lines, "ready")
 	require.NoError(t, cmd.Process.Signal(os.Interrupt))
-	waitForChildLine(t, lines, "cancelled")
+	waitForChildLine(t, lines, "canceled")
 	require.NoError(t, cmd.Process.Signal(os.Interrupt))
 
 	exited := make(chan error, 1)
@@ -1298,10 +1518,15 @@ func TestServeChallengeFollowsStateOrServiceLookup(t *testing.T) {
 	assert.Equal(t, int32(1), lookups.Load(), "without a record the service is read once")
 }
 
+// noHostMetadata answers a host-metadata lookup with no metadata, so a client for a .test host does not try to reach it.
+func noHostMetadata(context.Context, string) (*config.HostMetadata, error) {
+	return nil, nil
+}
+
 // TestServeChallengeNamesTheRecordedWorkspace checks that the challenge of a server with an install record names the
 // workspace the record holds, which is the workspace the binding check keeps the profile on.
 func TestServeChallengeNamesTheRecordedWorkspace(t *testing.T) {
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://workspace.test", Token: "test-token"})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://workspace.test", Token: "test-token", HostMetadataResolver: noHostMetadata})
 	require.NoError(t, err)
 
 	challenge, err := serveChallenge(t.Context(), serveTarget{w: w, entry: &mcp.Entry{SignInRequired: true, WorkspaceID: "42"}, profile: testProfile, service: testService}, io.Discard)
@@ -1313,7 +1538,7 @@ func TestServeChallengeNamesTheRecordedWorkspace(t *testing.T) {
 // TestServeChallengeHintNamesPinnedFileAndQuotesProfile checks that a server pinned to a config file names that file in
 // the login command its hints print, and that a profile name with a space is quoted for a shell.
 func TestServeChallengeHintNamesPinnedFileAndQuotesProfile(t *testing.T) {
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://workspace.test", Token: "test-token"})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://workspace.test", Token: "test-token", HostMetadataResolver: noHostMetadata})
 	require.NoError(t, err)
 	const pinned = "/work/cfg/my file.cfg"
 
@@ -1734,10 +1959,10 @@ func TestServeSignInProgressNamesThePage(t *testing.T) {
 	}
 }
 
-// TestServeSignInPageIsNotCancelledWithTheRequest checks that the page of a sign-in whose request is cancelled is opened with
+// TestServeSignInPageIsNotCanceledWithTheRequest checks that the page of a sign-in whose request is canceled is opened with
 // a context that the cancellation does not reach. A browser command the request's context started would be killed with the
 // request, and the page the user is on with it.
-func TestServeSignInPageIsNotCancelledWithTheRequest(t *testing.T) {
+func TestServeSignInPageIsNotCanceledWithTheRequest(t *testing.T) {
 	prevPoll, prevWait := signInPollInterval, signInWaitTimeout
 	t.Cleanup(func() { signInPollInterval, signInWaitTimeout = prevPoll, prevWait })
 	signInPollInterval, signInWaitTimeout = time.Millisecond, 10*time.Second
@@ -1753,7 +1978,7 @@ func TestServeSignInPageIsNotCancelledWithTheRequest(t *testing.T) {
 		return nil
 	}
 
-	// The credential is never signed in, so the sign-in waits until its request is cancelled.
+	// The credential is never signed in, so the sign-in waits until its request is canceled.
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
 		rw.WriteHeader(http.StatusNotFound)

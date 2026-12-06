@@ -209,7 +209,7 @@ func collectPointerOnlyMarshalers(t reflect.Type, seen, found map[reflect.Type]b
 // itself. Both matter, for different reasons: an embedded member's pointer
 // receiver is promoted to *T only, which makes T itself asymmetric unless T
 // declares its own marshaler -- and if it does, the member's asymmetry is hidden
-// from a top-level check while still applying wherever that member is marshalled
+// from a top-level check while still applying wherever that member is marshaled
 // directly. A named field is stronger still: marshal's structAsMap stores every
 // field into a map via .Interface(), and a map value is not addressable, so the
 // pointer receiver is unreachable there. (Slice elements, by contrast, stay
@@ -243,7 +243,7 @@ func TestMarshalerValueReceiver(t *testing.T) {
 			}
 			slices.Sort(names)
 			require.Empty(t, names,
-				"reachable from %s: these types declare MarshalJSON on a pointer receiver only; give each a value receiver so marshalling by value and by pointer agree:\n  %s",
+				"reachable from %s: these types declare MarshalJSON on a pointer receiver only; give each a value receiver so marshaling by value and by pointer agree:\n  %s",
 				resourceType, strings.Join(names, "\n  "))
 		})
 	}

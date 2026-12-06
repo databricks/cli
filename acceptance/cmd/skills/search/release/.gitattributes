@@ -1,0 +1,3 @@
+# Search prints RULES.md in the JSON rules field. strings.TrimSpace keeps an inner
+# \r\n, so a Windows checkout that turns RULES.md into CRLF would change the golden.
+* text eol=lf

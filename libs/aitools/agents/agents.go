@@ -56,11 +56,14 @@ type Agent struct {
 	ConfigDir func(ctx context.Context) (string, error)
 	// SkillsSubdir is the subdirectory within ConfigDir for skills (default: "skills").
 	SkillsSubdir string
-	// SupportsProjectScope indicates whether this agent supports project-scoped skills.
-	// When true, skills can be installed relative to the project root.
-	SupportsProjectScope bool
+	// SupportsProjectPlugin indicates whether the agent's plugin CLI can install the
+	// databricks plugin in project scope. Only meaningful when Plugin != nil.
+	SupportsProjectPlugin bool
+	// SupportsProjectSkills indicates whether the agent reads raw skill files from a
+	// project-relative directory (ProjectConfigDir/<skills subdir>).
+	SupportsProjectSkills bool
 	// ProjectConfigDir is the config directory name relative to a project root
-	// (e.g., ".claude"). Only used when SupportsProjectScope is true.
+	// (e.g., ".claude"). Only used when SupportsProjectSkills is true.
 	ProjectConfigDir string
 	// Binary is the agent's CLI binary name on PATH, used by exec.LookPath for
 	// plugin-capability detection and as the program for the plugin probe.
@@ -83,14 +86,24 @@ type Agent struct {
 	// CLAUDE_CONFIG_DIR for Claude Code, GEMINI_CLI_HOME for Gemini CLI, and XDG_CONFIG_HOME for OpenCode. Empty when
 	// the file lives at a fixed path.
 	mcpHomeEnvs []string
+	// defaultConfigDir is the config directory the agent used before ConfigDir
+	// followed a home variable (CODEX_HOME, COPILOT_HOME). Earlier CLI versions
+	// installed skills under it whatever the variable said. Nil for other agents.
+	defaultConfigDir func(ctx context.Context) (string, error)
 	// pluginInstalls reads the databricks plugin's install records from the
 	// agent's own plugin manifest. Each agent's manifest format differs, so it is
 	// set per agent (only for formats we have verified); when nil,
-	// DatabricksPluginVersion reports no version and DatabricksTooling falls
-	// back to the CLI install state. New agents extend support by providing
-	// their own reader here. found is false when the manifest has no databricks
+	// DatabricksPluginVersion reports no version, and for an agent with a Plugin
+	// DatabricksTooling uses the agent's config (see pluginConfigMarketplaces),
+	// then the CLI install state only when that config cannot be read. New agents
+	// extend support by providing their own reader here. found is false when the manifest has no databricks
 	// entry or does not exist; an error means it exists but could not be read.
 	pluginInstalls func(ctx context.Context, a *Agent) (installs []pluginInstall, found bool, err error)
+	// pluginConfigMarketplaces reads the marketplaces the agent's own
+	// records show the databricks plugin as installed from (Codex, Copilot),
+	// for agents without a pluginInstalls reader. See
+	// DatabricksPluginConfigured.
+	pluginConfigMarketplaces func(ctx context.Context) ([]string, error)
 }
 
 // Detected reports whether the agent is installed: its config directory exists,
@@ -190,6 +203,34 @@ func (a *Agent) SkillsDir(ctx context.Context) (string, error) {
 	return filepath.Join(configDir, subdir), nil
 }
 
+// LegacySkillsDirs returns the skills directories where earlier CLI versions
+// installed skills for this agent and that SkillsDir no longer names: the
+// default home's skills directory when CODEX_HOME or COPILOT_HOME moves the
+// agent's home elsewhere. Callers that list, update or remove skills look in
+// them too, and must touch only what the CLI installed.
+func (a *Agent) LegacySkillsDirs(ctx context.Context) []string {
+	if a.defaultConfigDir == nil {
+		return nil
+	}
+	current, err := a.SkillsDir(ctx)
+	if err != nil {
+		return nil
+	}
+	configDir, err := a.defaultConfigDir(ctx)
+	if err != nil {
+		return nil
+	}
+	subdir := a.SkillsSubdir
+	if subdir == "" {
+		subdir = "skills"
+	}
+	legacy := filepath.Join(configDir, subdir)
+	if legacy == current {
+		return nil
+	}
+	return []string{legacy}
+}
+
 // homeSubdir returns a function that computes ~/subpath.
 func homeSubdir(subpath ...string) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
@@ -203,7 +244,7 @@ func homeSubdir(subpath ...string) func(ctx context.Context) (string, error) {
 }
 
 // ProjectSkillsDir returns the project-scoped skills directory for this agent.
-// Only valid for agents where SupportsProjectScope is true.
+// Only valid for agents where SupportsProjectSkills is true.
 func (a *Agent) ProjectSkillsDir(cwd string) string {
 	subdir := a.SkillsSubdir
 	if subdir == "" {
@@ -235,7 +276,7 @@ const (
 	// localServerType is the "type" of a local stdio server in Copilot and
 	// OpenCode. Claude Code writes "stdio" instead.
 	localServerType = "local"
-	// codexHomeEnv and copilotHomeEnv move the MCP config files of Codex and Copilot CLI.
+	// codexHomeEnv and copilotHomeEnv move the config and skills of Codex and Copilot CLI.
 	codexHomeEnv   = "CODEX_HOME"
 	copilotHomeEnv = "COPILOT_HOME"
 )
@@ -277,14 +318,15 @@ func claudePlugin() *PluginSpec {
 // an *Agent without the &Registry[i] dance and call its pointer-receiver methods.
 var Registry = []*Agent{
 	{
-		Name:                 NameClaudeCode,
-		DisplayName:          "Claude Code",
-		ConfigDir:            claudeConfigDir,
-		SupportsProjectScope: true,
-		ProjectConfigDir:     ".claude",
-		Binary:               "claude",
-		Plugin:               claudePlugin(),
-		pluginInstalls:       claudePluginInstalls,
+		Name:                  NameClaudeCode,
+		DisplayName:           "Claude Code",
+		ConfigDir:             claudeConfigDir,
+		SupportsProjectPlugin: true,
+		SupportsProjectSkills: true,
+		ProjectConfigDir:      ".claude",
+		Binary:                "claude",
+		Plugin:                claudePlugin(),
+		pluginInstalls:        claudePluginInstalls,
 		MCP: &mcpconfig.Spec{
 			Path:       claudeMCPPath,
 			Format:     mcpconfig.FormatJSON,
@@ -318,9 +360,23 @@ var Registry = []*Agent{
 	{
 		Name:        NameCodex,
 		DisplayName: "Codex CLI",
-		ConfigDir:   homeSubdir(".codex"),
-		Binary:      "codex",
-		Plugin:      databricksPlugin(),
+		ConfigDir:   codexConfigDir,
+		// Skills installed before CODEX_HOME was honored are under ~/.codex.
+		defaultConfigDir: homeSubdir(".codex"),
+		// Codex reads repository skills from .agents/skills and follows
+		// symlinked skill folders, but its plugin (`codex plugin add`) has no
+		// scope option, so the plugin is user-only.
+		// See https://learn.chatgpt.com/docs/build-skills.
+		// Pi and Gemini CLI also read .agents/skills next to their own project
+		// dirs, so a project install for Codex and one of them exposes each
+		// skill to that agent twice (both links point at the same canonical
+		// copy). See https://docs.pi.dev/latest/skills and
+		// https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/using-agent-skills.md.
+		SupportsProjectSkills:    true,
+		ProjectConfigDir:         ".agents",
+		Binary:                   "codex",
+		Plugin:                   databricksPlugin(),
+		pluginConfigMarketplaces: codexPluginMarketplaces,
 		MCP: &mcpconfig.Spec{
 			Path:   codexMCPPath,
 			Format: mcpconfig.FormatTOML,
@@ -349,11 +405,13 @@ var Registry = []*Agent{
 		mcpHomeEnvs: []string{"XDG_CONFIG_HOME"},
 	},
 	{
-		Name:        NameCopilot,
-		DisplayName: "GitHub Copilot",
-		ConfigDir:   homeSubdir(".copilot"),
-		Binary:      "copilot",
-		Plugin:      databricksPlugin(),
+		Name:                     NameCopilot,
+		DisplayName:              "GitHub Copilot",
+		ConfigDir:                copilotConfigDir,
+		defaultConfigDir:         homeSubdir(".copilot"),
+		Binary:                   "copilot",
+		Plugin:                   databricksPlugin(),
+		pluginConfigMarketplaces: copilotPluginMarketplaces,
 		MCP: &mcpconfig.Spec{
 			Path:       copilotMCPPath,
 			Format:     mcpconfig.FormatJSON,
@@ -379,22 +437,22 @@ var Registry = []*Agent{
 		},
 	},
 	{
-		Name:                 NamePi,
-		DisplayName:          "Pi",
-		ConfigDir:            piConfigDir,
-		SupportsProjectScope: true,
-		ProjectConfigDir:     ".pi",
-		Binary:               "pi",
+		Name:                  NamePi,
+		DisplayName:           "Pi",
+		ConfigDir:             piConfigDir,
+		SupportsProjectSkills: true,
+		ProjectConfigDir:      ".pi",
+		Binary:                "pi",
 		// Pi reads agent skills (SKILL.md) but has no databricks plugin, so it is
 		// skills-only (Plugin nil).
 	},
 	{
-		Name:                 NameGemini,
-		DisplayName:          "Gemini CLI",
-		ConfigDir:            geminiConfigDir,
-		SupportsProjectScope: true,
-		ProjectConfigDir:     ".gemini",
-		Binary:               "gemini",
+		Name:                  NameGemini,
+		DisplayName:           "Gemini CLI",
+		ConfigDir:             geminiConfigDir,
+		SupportsProjectSkills: true,
+		ProjectConfigDir:      ".gemini",
+		Binary:                "gemini",
 		// Gemini CLI reads agent skills (SKILL.md) but has no databricks plugin, so
 		// it is skills-only (Plugin nil).
 		// Gemini writes projects.json after real use. Antigravity shares ~/.gemini,
@@ -412,22 +470,22 @@ var Registry = []*Agent{
 		mcpHomeEnvs: []string{geminiHomeEnv},
 	},
 	{
-		Name:                 NameGoose,
-		DisplayName:          "Goose",
-		ConfigDir:            gooseConfigDir,
-		SupportsProjectScope: true,
-		ProjectConfigDir:     ".goose",
-		Binary:               "goose",
+		Name:                  NameGoose,
+		DisplayName:           "Goose",
+		ConfigDir:             gooseConfigDir,
+		SupportsProjectSkills: true,
+		ProjectConfigDir:      ".goose",
+		Binary:                "goose",
 		// Goose reads agent skills (SKILL.md) but has no databricks plugin, so it is
 		// skills-only (Plugin nil).
 	},
 	{
-		Name:                 NameKiro,
-		DisplayName:          "Kiro",
-		ConfigDir:            homeSubdir(".kiro"),
-		SupportsProjectScope: true,
-		ProjectConfigDir:     ".kiro",
-		Binary:               "kiro",
+		Name:                  NameKiro,
+		DisplayName:           "Kiro",
+		ConfigDir:             homeSubdir(".kiro"),
+		SupportsProjectSkills: true,
+		ProjectConfigDir:      ".kiro",
+		Binary:                "kiro",
 		// Kiro reads agent skills (SKILL.md) but has no databricks plugin, so it is
 		// skills-only (Plugin nil). Kiro's own picker text documents both scopes:
 		// "Skills can be added to ~/.kiro/skills/ (user-level) or .kiro/skills/
@@ -443,6 +501,26 @@ func claudeConfigDir(ctx context.Context) (string, error) {
 		return dir, nil
 	}
 	return homeSubdir(".claude")(ctx)
+}
+
+// codexConfigDir returns Codex's home, which CODEX_HOME replaces, so skill
+// files are written to the home whose plugin config is read.
+// See https://learn.chatgpt.com/docs/config-file/config-advanced.
+func codexConfigDir(ctx context.Context) (string, error) {
+	if dir := env.Get(ctx, codexHomeEnv); dir != "" {
+		return dir, nil
+	}
+	return homeSubdir(".codex")(ctx)
+}
+
+// copilotConfigDir returns Copilot CLI's config directory, which COPILOT_HOME
+// replaces, so skill files are written to the home whose plugin config is read.
+// See https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference.
+func copilotConfigDir(ctx context.Context) (string, error) {
+	if dir := env.Get(ctx, copilotHomeEnv); dir != "" {
+		return dir, nil
+	}
+	return homeSubdir(".copilot")(ctx)
 }
 
 // piConfigDir returns Pi's agent config directory: PI_CODING_AGENT_DIR when set,
@@ -674,10 +752,11 @@ const (
 // codexMCPPath returns Codex's config.toml, which honors CODEX_HOME.
 // See https://learn.chatgpt.com/docs/config-file/config-advanced.
 func codexMCPPath(ctx context.Context) (string, error) {
-	if home := env.Get(ctx, codexHomeEnv); home != "" {
-		return filepath.Join(home, "config.toml"), nil
+	dir, err := codexConfigDir(ctx)
+	if err != nil {
+		return "", err
 	}
-	return homeSubdir(".codex", "config.toml")(ctx)
+	return filepath.Join(dir, "config.toml"), nil
 }
 
 // openCodeMCPPath returns OpenCode's config file: opencode.jsonc when it exists,
@@ -741,10 +820,22 @@ func openCodeMCPEntry(cmd string, args []string, vars map[string]string) map[str
 // copilotMCPPath returns Copilot CLI's user config. COPILOT_HOME replaces ~/.copilot.
 // See https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference.
 func copilotMCPPath(ctx context.Context) (string, error) {
-	if home := env.Get(ctx, copilotHomeEnv); home != "" {
-		return filepath.Join(home, "mcp-config.json"), nil
+	dir, err := copilotConfigDir(ctx)
+	if err != nil {
+		return "", err
 	}
-	return homeSubdir(".copilot", "mcp-config.json")(ctx)
+	return filepath.Join(dir, "mcp-config.json"), nil
+}
+
+// copilotConfigPath returns Copilot CLI's config.json, where it records the
+// installed plugins. COPILOT_HOME replaces ~/.copilot.
+// See https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference.
+func copilotConfigPath(ctx context.Context) (string, error) {
+	dir, err := copilotConfigDir(ctx)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "config.json"), nil
 }
 
 // copilotMCPEntry is the stdio entry Copilot CLI documents, with all tools enabled.
@@ -829,7 +920,7 @@ func DetectInstalled(ctx context.Context) []*Agent {
 func DetectProjectInstalled(cwd string) []*Agent {
 	var installed []*Agent
 	for _, a := range Registry {
-		if a.SupportsProjectScope && HasDatabricksSkillsIn(a.ProjectSkillsDir(cwd)) {
+		if a.SupportsProjectSkills && HasDatabricksSkillsIn(a.ProjectSkillsDir(cwd)) {
 			installed = append(installed, a)
 		}
 	}

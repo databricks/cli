@@ -497,7 +497,7 @@ func TestRunAnswersStreamsThatEndWithoutResponse(t *testing.T) {
 }
 
 // TestRunHookOutlivesIdleTimeout: the hook for the idle error keeps its context after the idle timeout, so it
-// is cancelled only by shutdown (or the client), and a hook that waits for its context does not hold Run.
+// is canceled only by shutdown (or the client), and a hook that waits for its context does not hold Run.
 func TestRunHookOutlivesIdleTimeout(t *testing.T) {
 	setIdleTimeout(t, 100*time.Millisecond)
 	setShutdownGrace(t, 100*time.Millisecond)
@@ -508,15 +508,15 @@ func TestRunHookOutlivesIdleTimeout(t *testing.T) {
 		}
 	})
 	entered := make(chan struct{})
-	cancelled := make(chan bool, 1)
+	canceled := make(chan bool, 1)
 	b := bridgeFor(srv.URL)
 	b.Hooks = hookFunc(func(ctx context.Context, _ []byte, _ int, msg []byte) ([][]byte, error) {
 		close(entered)
 		select {
 		case <-ctx.Done():
-			cancelled <- true
+			canceled <- true
 		case <-time.After(10 * time.Second):
-			cancelled <- false
+			canceled <- false
 		}
 		return [][]byte{msg}, nil
 	})
@@ -526,7 +526,7 @@ func TestRunHookOutlivesIdleTimeout(t *testing.T) {
 	waitClosed(t, entered, "the hook")
 	require.NoError(t, p.finish(t))
 
-	assert.True(t, <-cancelled, "the hook's context was cancelled by shutdown, not by the idle timeout")
+	assert.True(t, <-canceled, "the hook's context was canceled by shutdown, not by the idle timeout")
 	out := outLines(p.out.String())
 	require.Len(t, out, 1)
 	reply := parseReply(t, out[0])
@@ -723,10 +723,10 @@ func TestRunHandlesRequestsConcurrently(t *testing.T) {
 }
 
 func TestRunCancelsUpstreamRequestOnNotification(t *testing.T) {
-	cancelled := make(chan struct{})
+	canceled := make(chan struct{})
 	started := make(chan struct{})
 	markStarted := sync.OnceFunc(func() { close(started) })
-	markCancelled := sync.OnceFunc(func() { close(cancelled) })
+	markCanceled := sync.OnceFunc(func() { close(canceled) })
 	srv, _ := newFakeEndpoint(t, func(w http.ResponseWriter, r *http.Request) {
 		// The notification is also POSTed upstream, so only the first request blocks.
 		body, _ := io.ReadAll(r.Body)
@@ -735,21 +735,21 @@ func TestRunCancelsUpstreamRequestOnNotification(t *testing.T) {
 		}
 		markStarted()
 		<-r.Context().Done()
-		markCancelled()
+		markCanceled()
 	})
 	p := startPiped(t, t.Context(), bridgeFor(srv.URL))
 
 	p.send(t, `{"jsonrpc":"2.0","id":7,"method":"tools/call"}`)
 	<-started
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7,"reason":"user"}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":7,"reason":"user"}}`)
 
 	select {
-	case <-cancelled:
+	case <-canceled:
 	case <-time.After(10 * time.Second):
-		t.Fatal("upstream request was not cancelled")
+		t.Fatal("upstream request was not canceled")
 	}
 	require.NoError(t, p.finish(t))
-	assert.Empty(t, outLines(p.out.String()), "a cancelled request gets no response")
+	assert.Empty(t, outLines(p.out.String()), "a canceled request gets no response")
 	assert.NotContains(t, p.err.String(), "upstream", "a cancellation the client asked for is not an error")
 }
 
@@ -800,12 +800,12 @@ func TestRunShutsDownOnContextCancelAndDeletesSession(t *testing.T) {
 
 func TestRunCancelsInFlightRequestsAfterShutdownGrace(t *testing.T) {
 	setShutdownGrace(t, 100*time.Millisecond)
-	cancelled := make(chan struct{})
+	canceled := make(chan struct{})
 	started := make(chan struct{})
 	srv, _ := newFakeEndpoint(t, func(w http.ResponseWriter, r *http.Request) {
 		close(started)
 		<-r.Context().Done()
-		close(cancelled)
+		close(canceled)
 	})
 	p := startPiped(t, t.Context(), bridgeFor(srv.URL))
 
@@ -814,9 +814,9 @@ func TestRunCancelsInFlightRequestsAfterShutdownGrace(t *testing.T) {
 	require.NoError(t, p.finish(t))
 
 	select {
-	case <-cancelled:
+	case <-canceled:
 	case <-time.After(10 * time.Second):
-		t.Fatal("in-flight request was not cancelled")
+		t.Fatal("in-flight request was not canceled")
 	}
 	assert.Empty(t, outLines(p.out.String()))
 }
@@ -985,9 +985,9 @@ func TestRunRecoversAfterFailedReplay(t *testing.T) {
 	assert.Equal(t, []string{"s1", "s3"}, sessionsSent(fake, `"id":3,`), "the request first hits the ended session, then the new one")
 }
 
-// TestRunRecoversWhenReplayIsCancelled: the client cancels the request that started a replay. The replay stops
+// TestRunRecoversWhenReplayIsCanceled: the client cancels the request that started a replay. The replay stops
 // without an answer for that request, and the next request starts a new session.
-func TestRunRecoversWhenReplayIsCancelled(t *testing.T) {
+func TestRunRecoversWhenReplayIsCanceled(t *testing.T) {
 	replaying := make(chan struct{})
 	srv, _ := newEndingServer(t, endingServer{beforeStart: func(n int, r *http.Request) bool {
 		if n == 2 {
@@ -1004,13 +1004,13 @@ func TestRunRecoversWhenReplayIsCancelled(t *testing.T) {
 	p.send(t, initializedLine)
 	p.send(t, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	waitClosed(t, replaying, "the replayed initialize")
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":2}}`)
 	p.send(t, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)
 	p.waitLines(t, 2)
 	require.NoError(t, p.finish(t))
 
 	out := outLines(p.out.String())
-	require.Len(t, out, 2, "the cancelled request gets no answer")
+	require.Len(t, out, 2, "the canceled request gets no answer")
 	reply := parseReply(t, out[1])
 	assert.JSONEq(t, `3`, string(reply.ID))
 	assert.Nil(t, reply.Error)
@@ -1254,8 +1254,8 @@ func TestRunAnswersJSONBodyThatIsNotItsResponse(t *testing.T) {
 	}
 }
 
-// TestRunStopsReadingWhenContextIsCancelled: a line that is ready when ctx is cancelled is not sent upstream.
-func TestRunStopsReadingWhenContextIsCancelled(t *testing.T) {
+// TestRunStopsReadingWhenContextIsCanceled: a line that is ready when ctx is canceled is not sent upstream.
+func TestRunStopsReadingWhenContextIsCanceled(t *testing.T) {
 	srv, fake := newFakeEndpoint(t, answer)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -1618,13 +1618,13 @@ func TestRunStartsNewSessionWhen404CarriesError(t *testing.T) {
 	assert.Equal(t, []string{"s1", "s2"}, sessionsSent(fake, `"id":2,`))
 }
 
-// TestRunCancelsRequestByExactID: request ids that differ only above 2^53 are distinct, so cancelling one does not
+// TestRunCancelsRequestByExactID: request ids that differ only above 2^53 are distinct, so canceling one does not
 // cancel the other.
 func TestRunCancelsRequestByExactID(t *testing.T) {
 	const idA = "9007199254740993" // 2^53 + 1
 	const idB = "9007199254740992" // 2^53
 	started := make(chan struct{})
-	cancelled := make(chan struct{})
+	canceled := make(chan struct{})
 	srv, _ := newFakeEndpoint(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		m, _ := parseMessage(body)
@@ -1636,7 +1636,7 @@ func TestRunCancelsRequestByExactID(t *testing.T) {
 		if string(m.ID) == idA {
 			close(started)
 			<-r.Context().Done()
-			close(cancelled)
+			close(canceled)
 			return
 		}
 		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{}}`, m.ID)
@@ -1647,8 +1647,8 @@ func TestRunCancelsRequestByExactID(t *testing.T) {
 	waitClosed(t, started, "request A to reach the endpoint")
 	p.send(t, `{"jsonrpc":"2.0","id":`+idB+`,"method":"tools/call"}`)
 	out := p.waitLines(t, 1)
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":`+idA+`}}`)
-	waitClosed(t, cancelled, "request A to be cancelled")
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":`+idA+`}}`)
+	waitClosed(t, canceled, "request A to be canceled")
 	require.NoError(t, p.finish(t))
 
 	require.Len(t, out, 1)
@@ -1765,7 +1765,7 @@ func TestRunUsesConfiguredTransport(t *testing.T) {
 }
 
 // TestLockRejoinHonorsContext: a request queued behind a rejoin that is still running returns when its context is
-// cancelled, rather than waiting for the rejoin.
+// canceled, rather than waiting for the rejoin.
 func TestLockRejoinHonorsContext(t *testing.T) {
 	c := &conn{rejoinSlot: make(chan struct{}, 1)}
 	c.rejoinSlot <- struct{}{} // a rejoin is running
@@ -1778,7 +1778,7 @@ func TestLockRejoinHonorsContext(t *testing.T) {
 	case err := <-locked:
 		require.ErrorIs(t, err, context.Canceled)
 	case <-time.After(10 * time.Second):
-		t.Fatal("lockRejoin did not return after the context was cancelled")
+		t.Fatal("lockRejoin did not return after the context was canceled")
 	}
 }
 
@@ -2425,7 +2425,7 @@ func TestSignInWritesShareTheBridgeStderr(t *testing.T) {
 			Config:       &config.Config{Host: testHost},
 			Authenticate: func(*http.Request) error { return nil },
 			Profile:      "logfood",
-			Challenge:    &Challenge{Service: testService, Profile: "logfood", Host: testHost, Label: "GitHub", LoginCommand: loginCommand, SignIn: signIn},
+			Challenge:    &Challenge{Service: testService, Profile: "logfood", Host: testHost, Label: "GitHub", LoginCommand: loginCommand, SignIn: signIn, Recorder: &promptRecorder{}},
 		})
 	}()
 

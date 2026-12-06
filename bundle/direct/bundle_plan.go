@@ -718,7 +718,7 @@ func classifyIDField(cfg *dresources.ResourceLifecycleConfig, path *structpath.P
 		return deployplan.Undefined, "", false
 	}
 	localChange := !structdiff.IsEqual(ch.Old, ch.New)
-	if reason, ok := findMatchingRule(path, cfg.ProvidedIDFields); ok {
+	if reason, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
 		if localChange {
 			return deployplan.Recreate, reason, true
 		}
@@ -1066,7 +1066,7 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 			return true
 		}
 		for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-			if _, ok := findMatchingRule(path, cfg.ProvidedIDFields); ok {
+			if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
 				return true
 			}
 			if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
@@ -1714,10 +1714,10 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			Refs:  refs,
 		})
 
-		// Redact sensitive fields before serialising. Sensitive values always come
+		// Redact sensitive fields before serializing. Sensitive values always come
 		// from bundle variables (enforced by ValidateSecretValueIsVariable), which
 		// are resolved before plan time, so SyncToJSON (called when cross-resource
-		// refs are resolved during planNode) will never re-serialise these fields.
+		// refs are resolved during planNode) will never re-serialize these fields.
 		if err := redactStruct(adapter, newStateConfig); err != nil {
 			return nil, fmt.Errorf("%s: cannot redact state: %w", node, err)
 		}

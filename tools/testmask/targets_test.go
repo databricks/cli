@@ -39,6 +39,13 @@ func TestGetTargets(t *testing.T) {
 			targets: []string{"test-exp-aitools"},
 		},
 		{
+			name: "hostenv_triggers_test",
+			files: []string{
+				"internal/testutil/hostenv/hostenv.go",
+			},
+			targets: []string{"test"},
+		},
+		{
 			name: "sandbox",
 			files: []string{
 				"cmd/sandbox/create.go",
@@ -108,7 +115,6 @@ func TestGetTargets(t *testing.T) {
 			files: []string{
 				".agents/rules/testing.md",
 				".claude/settings.json",
-				".cursor/rules/testing.mdc",
 				".github/PULL_REQUEST_TEMPLATE.md",
 				".nextchanges/cli/7483.md",
 				"AGENTS.md",

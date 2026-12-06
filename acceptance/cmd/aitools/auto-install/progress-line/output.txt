@@ -1,0 +1,23 @@
+
+=== a slow install: one line on stderr while it runs, stdout unchanged
+
+>>> cat LOG.stdout-slow
+{
+  "id": "[USERID]",
+  "userName": "[USERNAME]"
+}
+
+>>> cat LOG.stderr-slow
+Installing Databricks AI tools for Cursor...
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+=== a fast install: no line while it runs
+
+>>> cat LOG.stdout-fast
+{
+  "id": "[USERID]",
+  "userName": "[USERNAME]"
+}
+
+>>> cat LOG.stderr-fast
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall

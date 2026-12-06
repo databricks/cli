@@ -41,11 +41,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 from lintdiff import changed_go_dirs, go_dirs
 
-PACKAGES = ["./cmd/aitools/...", "./libs/aitools/...", "./experimental/aitools/..."]
+# hostenv's tests check that every aitools test package calls hostenv.Isolate.
+PACKAGES = ["./cmd/aitools/...", "./libs/aitools/...", "./experimental/aitools/...", "./internal/testutil/hostenv/..."]
 
 # Packages outside aitools that import it. cmd/root calls aitools from the root
 # command's pre-run, so a change there can break every command. The fake agent
-# CLIs of the acceptance tests write agent config through aitools.
+# CLIs of the acceptance tests write agent config through aitools. The
+# test-exp-aitools task in Taskfile.yml runs a subset of IMPORTERS and ACCEPTANCE
+# in CI. A new aitools importer goes in both places.
 IMPORTERS = [
     ".",
     "./acceptance/internal/fakeagent",
@@ -54,6 +57,7 @@ IMPORTERS = [
     "./cmd/apps",
     "./cmd/experimental",
     "./cmd/root",
+    "./cmd/skills",
     "./cmd/version",
 ]
 
@@ -62,6 +66,7 @@ IMPORTERS = [
 ACCEPTANCE = [
     "TestAccept/apps",
     "TestAccept/cmd/aitools",
+    "TestAccept/cmd/skills",
     "TestAccept/experimental/aitools",
     "TestAccept/help$",
     "TestAccept/cmd/version",
@@ -72,12 +77,14 @@ ACCEPTANCE = [
 
 # The agent variables aitools reads beyond the detection list in
 # acceptance/acceptance_test.go: Claude Code's child-session marker, which gates
-# the native hint, and the agent config-dir overrides.
+# the native hint, the agent session ids that scope the hint throttle, and the
+# agent config-dir overrides.
 AGENT_EXTRA_ENV = {
     "CLAUDE_CODE_CHILD_SESSION",
     "CLAUDE_CODE_SESSION_ID",
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
+    "CODEX_THREAD_ID",
     "COPILOT_HOME",
     "GEMINI_CLI_HOME",
     "GOOSE_PATH_ROOT",
@@ -208,17 +215,17 @@ def test_failures(output):
 def select_packages(dirs):
     """Return the ./dir package patterns among dirs outside PACKAGES.
 
-    The acceptance package runs the whole acceptance suite and integration tests
-    need a workspace, so both are left to aitools-full; tools/ is its own module.
+    The acceptance package runs the whole acceptance suite, so it is left to
+    aitools-full; tools/ is its own module.
 
     >>> select_packages(["./libs/telemetry", "./cmd/aitools", "./acceptance", "./acceptance/internal",
-    ...                  "./integration/cmd", "./tools/testmask"])
+    ...                  "./tools/testmask"])
     ['./libs/telemetry']
     """
     return sorted(
         d
         for d in dirs
-        if d.removeprefix("./").split("/")[0] not in ("acceptance", "integration", "tools")
+        if d.removeprefix("./").split("/")[0] not in ("acceptance", "tools")
         and not any((d + "/").startswith(p.removesuffix("...")) for p in PACKAGES)
     )
 

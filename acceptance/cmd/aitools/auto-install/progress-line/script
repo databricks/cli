@@ -1,0 +1,17 @@
+use_home home
+gate true
+$CLI aitools auto-install enable > /dev/null 2>&1
+
+title "a slow install: one line on stderr while it runs, stdout unchanged"
+DATABRICKS_SKILLS_REF=slow-ref $CLI current-user me > LOG.stdout-slow 2> LOG.stderr-slow
+trace cat LOG.stdout-slow
+trace cat LOG.stderr-slow
+
+use_home fast-home
+gate true
+$CLI aitools auto-install enable > /dev/null 2>&1
+
+title "a fast install: no line while it runs"
+$CLI current-user me > LOG.stdout-fast 2> LOG.stderr-fast
+trace cat LOG.stdout-fast
+trace cat LOG.stderr-fast

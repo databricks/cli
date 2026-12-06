@@ -664,8 +664,8 @@ func TestAgentShimOutcomeCategory(t *testing.T) {
 			want:    protos.SshAgentShimErrorCategoryUnknown,
 		},
 		{
-			// A cancelled context means the user gave up, and wins over the failure site's category.
-			name:    "cancelled context reports user aborted",
+			// A canceled context means the user gave up, and wins over the failure site's category.
+			name:    "canceled context reports user aborted",
 			outcome: agentShimOutcome{err: categorize(protos.SshAgentShimErrorCategoryToolchainSetupFailed, errFailed), ctxErr: context.Canceled},
 			want:    protos.SshAgentShimErrorCategoryUserAborted,
 		},

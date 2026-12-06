@@ -29,30 +29,22 @@ func parseGPUType(value string) (gpuType, error) {
 	return "", fmt.Errorf("%q is not a recognized accelerator type", value)
 }
 
-// priorityClass is the AI Runtime scheduling priority a run is given within its
-// reservation. The values match the AiRuntimeTask.PriorityClass proto enum and
-// AICM's PriorityClassValidator (the server-side contract).
+// priorityClass is the Jobs API scheduling priority within a GPU Pool.
 type priorityClass string
 
 const (
-	priorityClassBestEffort priorityClass = "BEST_EFFORT"
-	priorityClassNormal     priorityClass = "NORMAL"
+	priorityClassNormal      priorityClass = "NORMAL"
+	priorityClassHigh        priorityClass = "HIGH"
+	priorityClassPreemptable priorityClass = "PREEMPTABLE"
 )
 
-func validPriorityClassesHint() string {
-	// BEST_EFFORT remains accepted for compatibility with existing YAML.
-	return "valid values are: " + string(priorityClassNormal)
-}
-
-// parsePriorityClass normalizes a YAML priority_class to the enum's contract
-// value. Unlike accelerator_type, the match is case-insensitive: the input is
-// trimmed and upper-cased, so `normal` and `NORMAL` both resolve.
+// parsePriorityClass trims and normalizes case.
 func parsePriorityClass(value string) (priorityClass, error) {
 	switch p := priorityClass(strings.ToUpper(strings.TrimSpace(value))); p {
-	case priorityClassBestEffort, priorityClassNormal:
+	case priorityClassNormal, priorityClassHigh, priorityClassPreemptable:
 		return p, nil
 	}
-	return "", fmt.Errorf("invalid priority_class %q: %s", value, validPriorityClassesHint())
+	return "", fmt.Errorf("invalid priority_class %q: valid values are: NORMAL, HIGH, PREEMPTABLE", value)
 }
 
 // gpusPerNode returns the per-node GPU count, which is the partition count from
@@ -73,10 +65,10 @@ func gpusPerNode(g gpuType) (int, error) {
 // computeConfig is the `compute` block of the run YAML: which accelerators to
 // use and how many.
 type computeConfig struct {
-	NumAccelerators   int     `yaml:"num_accelerators" help:"Total number of GPUs to allocate. Must be a positive multiple of the accelerator type's per-node GPU count. See Docs below for GPUs per node." required:"yes" docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types"`
+	NumAccelerators   int     `yaml:"num_accelerators" help:"Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count." required:"yes" docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types"`
 	AcceleratorType   string  `yaml:"accelerator_type" help:"Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively." required:"yes" docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types"`
 	AcceleratorPoolID *string `yaml:"accelerator_pool_id" help:"GPU Pool to run on, by ID. Must be 1-255 characters. List available pools with 'databricks air pools list'." group:"GPU Pools (optional)"`
-	PriorityClass     *string `yaml:"priority_class" help:"Scheduling priority within the GPU Pool: NORMAL. Requires accelerator_pool_id." group:"GPU Pools (optional)"`
+	PriorityClass     *string `yaml:"priority_class" help:"Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id." group:"GPU Pools (optional)"`
 }
 
 // validate checks the compute block against the backend's constraints.

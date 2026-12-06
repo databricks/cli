@@ -89,6 +89,10 @@ var EnumFields = map[string][]string{
 	"resources.features.*.source.request_source.flat_schema.fields[*].data_type": {"BINARY", "BOOLEAN", "DATE", "DECIMAL", "DOUBLE", "FLOAT", "INTEGER", "LONG", "SHORT", "STRING", "TIMESTAMP"},
 	"resources.features.*.source.sdp_source.pipeline_state":                      {"ERROR", "PENDING", "RESOLVED"},
 
+	"resources.genie_agents.*.definition.benchmarks.questions[*].answer[*].format":     {"GENIE_AGENT_BENCHMARK_ANSWER_FORMAT_SQL"},
+	"resources.genie_agents.*.definition.instructions.join_specs[*].relationship_type": {"GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_MANY", "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_ONE", "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_MANY", "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_ONE"},
+	"resources.genie_agents.*.permissions[*].level":                                    {"CAN_ATTACH_TO", "CAN_BIND", "CAN_CREATE", "CAN_CREATE_APP", "CAN_EDIT", "CAN_EDIT_METADATA", "CAN_MANAGE", "CAN_MANAGE_PRODUCTION_VERSIONS", "CAN_MANAGE_RUN", "CAN_MANAGE_STAGING_VERSIONS", "CAN_MONITOR", "CAN_MONITOR_ONLY", "CAN_QUERY", "CAN_READ", "CAN_RESTART", "CAN_RUN", "CAN_USE", "CAN_VIEW", "CAN_VIEW_METADATA", "IS_OWNER"},
+
 	"resources.genie_spaces.*.permissions[*].level": {"CAN_ATTACH_TO", "CAN_BIND", "CAN_CREATE", "CAN_CREATE_APP", "CAN_EDIT", "CAN_EDIT_METADATA", "CAN_MANAGE", "CAN_MANAGE_PRODUCTION_VERSIONS", "CAN_MANAGE_RUN", "CAN_MANAGE_STAGING_VERSIONS", "CAN_MONITOR", "CAN_MONITOR_ONLY", "CAN_QUERY", "CAN_READ", "CAN_RESTART", "CAN_RUN", "CAN_USE", "CAN_VIEW", "CAN_VIEW_METADATA", "IS_OWNER"},
 
 	"resources.instance_pools.*.aws_attributes.availability":                {"ON_DEMAND", "SPOT"},
@@ -125,8 +129,8 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.schedule.sql_condition.trigger_mode":                                                               {"QUERY_RETURNS_ROWS", "RESULT_VALUE_CHANGES"},
 	"resources.jobs.*.tasks[*].ai_function_task.ai_extract.mode":                                                         {"MODE_PRECISION"},
 	"resources.jobs.*.tasks[*].ai_function_task.ai_parse_document.description_element_types[*]":                          {"DESCRIPTION_ELEMENT_TYPE_ALL", "DESCRIPTION_ELEMENT_TYPE_FIGURE"},
-	"resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.accelerator_type":                                  {"GPU_1xA10", "GPU_1xH100", "GPU_8xB300", "GPU_8xH100"},
-	"resources.jobs.*.tasks[*].ai_runtime_task.priority_class":                                                           {"BEST_EFFORT", "NORMAL"},
+	"resources.jobs.*.tasks[*].ai_runtime_task.deployments[*].compute.accelerator_type":                                  {"GPU_1xA10", "GPU_1xH100", "GPU_1xRTX6000", "GPU_8xB300", "GPU_8xH100"},
+	"resources.jobs.*.tasks[*].ai_runtime_task.priority_class":                                                           {"HIGH", "NORMAL", "PREEMPTABLE"},
 	"resources.jobs.*.tasks[*].compute.hardware_accelerator":                                                             {"GPU_1xA10", "GPU_1xH100", "GPU_8xB300", "GPU_8xH100"},
 	"resources.jobs.*.tasks[*].condition_task.op":                                                                        {"EQUAL_TO", "GREATER_THAN", "GREATER_THAN_OR_EQUAL", "LESS_THAN", "LESS_THAN_OR_EQUAL", "NOT_EQUAL"},
 	"resources.jobs.*.tasks[*].dashboard_task.subscription.attachment.data_attachment.file_format":                       {"FILE_FORMAT_CSV", "FILE_FORMAT_EXCEL", "FILE_FORMAT_TSV"},
@@ -134,8 +138,8 @@ var EnumFields = map[string][]string{
 	"resources.jobs.*.tasks[*].dbt_task.source":                                                                          {"GIT", "WORKSPACE"},
 	"resources.jobs.*.tasks[*].for_each_task.task.ai_function_task.ai_extract.mode":                                      {"MODE_PRECISION"},
 	"resources.jobs.*.tasks[*].for_each_task.task.ai_function_task.ai_parse_document.description_element_types[*]":       {"DESCRIPTION_ELEMENT_TYPE_ALL", "DESCRIPTION_ELEMENT_TYPE_FIGURE"},
-	"resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.accelerator_type":               {"GPU_1xA10", "GPU_1xH100", "GPU_8xB300", "GPU_8xH100"},
-	"resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.priority_class":                                        {"BEST_EFFORT", "NORMAL"},
+	"resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.deployments[*].compute.accelerator_type":               {"GPU_1xA10", "GPU_1xH100", "GPU_1xRTX6000", "GPU_8xB300", "GPU_8xH100"},
+	"resources.jobs.*.tasks[*].for_each_task.task.ai_runtime_task.priority_class":                                        {"HIGH", "NORMAL", "PREEMPTABLE"},
 	"resources.jobs.*.tasks[*].for_each_task.task.compute.hardware_accelerator":                                          {"GPU_1xA10", "GPU_1xH100", "GPU_8xB300", "GPU_8xH100"},
 	"resources.jobs.*.tasks[*].for_each_task.task.condition_task.op":                                                     {"EQUAL_TO", "GREATER_THAN", "GREATER_THAN_OR_EQUAL", "LESS_THAN", "LESS_THAN_OR_EQUAL", "NOT_EQUAL"},
 	"resources.jobs.*.tasks[*].for_each_task.task.dashboard_task.subscription.attachment.data_attachment.file_format":    {"FILE_FORMAT_CSV", "FILE_FORMAT_EXCEL", "FILE_FORMAT_TSV"},
