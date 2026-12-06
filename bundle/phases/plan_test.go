@@ -187,6 +187,61 @@ func TestCheckPreventDestroyNoError(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestCheckPreventDestroyRemovedFromConfig(t *testing.T) {
+	// resources.schemas.kept is still declared, without the flag. The other schemas are only in
+	// the state, which records the flag their last deployment had.
+	b := &bundle.Bundle{}
+	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
+		return dyn.Set(v, "resources", dyn.NewValue(map[string]dyn.Value{
+			"schemas": dyn.NewValue(map[string]dyn.Value{
+				"kept": dyn.NewValue(map[string]dyn.Value{}, nil),
+			}, nil),
+		}, nil))
+	})
+	require.NoError(t, err)
+
+	data := dstate.NewDatabase("lineage", 1)
+	data.State["resources.schemas.kept"] = dstate.ResourceEntry{ID: "main.kept", PreventDestroy: true}
+	data.State["resources.schemas.protected"] = dstate.ResourceEntry{ID: "main.protected", PreventDestroy: true}
+	data.State["resources.schemas.unprotected"] = dstate.ResourceEntry{ID: "main.unprotected"}
+	b.DeploymentBundle.StateDB.OpenWithData(filepath.Join(t.TempDir(), "resources.json"), data)
+
+	tests := []struct {
+		name        string
+		resourceKey string
+		wantErr     string
+	}{
+		{
+			name:        "removed resource recorded as protected",
+			resourceKey: "resources.schemas.protected",
+			wantErr:     "resources.schemas.protected was removed from the configuration, but its last deployment has lifecycle.prevent_destroy set. To delete it, add it back with lifecycle.prevent_destroy: false and deploy, then remove it again",
+		},
+		{
+			name:        "removed resource recorded as unprotected",
+			resourceKey: "resources.schemas.unprotected",
+		},
+		{
+			// bundle destroy plans every resource as a delete. For a resource still declared the
+			// configuration decides, as before.
+			name:        "declared resource is governed by the configuration",
+			resourceKey: "resources.schemas.kept",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// The action carries no flag, as in a plan saved by an older CLI: only the state decides.
+			action := deployplan.Action{ResourceKey: tt.resourceKey, ActionType: deployplan.Delete}
+			err := checkForPreventDestroy(b, []deployplan.Action{action})
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestCheckForPreventDestroyWhenFirstHasNoPreventDestroy(t *testing.T) {
 	b := &bundle.Bundle{}
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {

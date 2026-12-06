@@ -203,7 +203,7 @@ func recordBindHistory(ctx context.Context, b *bundle.Bundle, resourceKey string
 		return nil, nil
 	}
 	entry := metadata.ResourceState
-	state, err := json.Marshal(dstate.RecordedState{State: entry.State, DependsOn: entry.DependsOn})
+	state, err := json.Marshal(dstate.RecordedState{State: entry.State, DependsOn: entry.DependsOn, PreventDestroy: entry.PreventDestroy})
 	if err != nil {
 		return nil, err
 	}
