@@ -31,6 +31,16 @@ For a stacked PR (`gh pr view --json baseRefName` is not `main`), fetch that
 branch and take `BASE` from `git merge-base "$TARGET" origin/<baseRefName>`
 instead, so the parent PR's hunks are not reviewed again here.
 
+A PR based on `main` can carry a commit cherry-picked from another open PR.
+Review the combined diff against `BASE` once, and don't ask for a split: the
+description names the source PR. Check its threads before commenting, and
+skip asks that belong only to it.
+If the description names a stacked follow-up PR, read its diff of the same
+files. It shows what the new code is for, which settles whether a
+duplicate-looking body or a test that passes for the old function was meant.
+Before building a scratch check, read the parent branch's tests for a
+harness, such as a real SDK client over `httptest`, that already runs it.
+
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
 hunks the description does not explain: a fix riding along with the main
