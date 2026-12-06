@@ -1,0 +1,516 @@
+
+=== plain deploy
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== bundle destroy, then a saved plan
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> jq -S .plan | map_values(.new_state) .databricks/plan.json
+{
+  "resources.catalogs.source_catalog": {
+    "value": {
+      "name": "dummy-catalog-name"
+    }
+  },
+  "resources.secrets.escaped_secret": {
+    "value": {
+      "catalog_name": "main",
+      "name": "escaped_secret",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
+  },
+  "resources.secrets.ref_secret": {
+    "value": {
+      "catalog_name": "main",
+      "name": "ref_secret",
+      "schema_name": "default",
+      "value": "[redacted]"
+    }
+  }
+}
+
+=== deploy from the saved plan
+
+>>> [CLI] bundle deploy --plan .databricks/plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== create requests of the plain deploy and the saved plan match
+{"name":"escaped_secret","value":"escaped-${x}"}
+{"name":"ref_secret","value":"dummy-catalog-name"}
+
+=== a reference that becomes a literal after planning: the literal is sent
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> jq -S .plan["resources.secrets.ref_secret"].new_state .databricks/plan-ref.json
+{
+  "value": {
+    "catalog_name": "main",
+    "name": "ref_secret",
+    "schema_name": "default",
+    "value": "[redacted]"
+  }
+}
+
+>>> [CLI] bundle deploy --plan .databricks/plan-ref.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.escaped_secret
+Created secrets.ref_secret
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"escaped_secret","value":"escaped-${x}"}
+{"name":"ref_secret","value":"escaped-${x}"}
+
+=== a literal that becomes a reference after planning: the saved plan is refused
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.escaped_secret
+  delete resources.secrets.ref_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy --plan .databricks/plan-literal.json
+Error: resource resources.secrets.ref_secret: sensitive field value now references resources.catalogs.source_catalog, which the saved plan does not depend on; run 'bundle plan' again
+
+
+=== a sensitive value with an unresolved reference: the plan shows neither the template nor its reference
+
+>>> env BUNDLE_VAR_api_header=dummy-credential-${resources.catalogs.source_catalog.id} [CLI] bundle plan -o json
+{
+  "value": {
+    "catalog_name": "main",
+    "name": "escaped_secret",
+    "schema_name": "default",
+    "value": "[redacted]"
+  }
+}
+
+=== an unchanged schema: a reference to its name sends the name a plain deploy sends
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-schema.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.sec
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+{"name":"sec","value":"MySchema"}
+
+=== a reference that changes to a missing field after planning: refused before any upload or create
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.sec
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy --plan .databricks/plan-bad.json
+Error: resource resources.secrets.ref_secret: cannot resolve "${resources.catalogs.source_catalog.nonexistent}": schema mismatch: nonexistent: field "nonexistent" not found in dresources.CatalogState; nonexistent: field "nonexistent" not found in catalog.CatalogInfo
+
+
+=== a reference in a sensitive field becomes a literal after planning: the comment of a dependent secret matches a plain deploy
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+>>> [CLI] bundle deploy --plan .databricks/plan-comment.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.sec_a
+Created secrets.sec_b
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.sec_a
+  delete resources.secrets.sec_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created catalogs.source_catalog
+Created secrets.sec_a
+Created secrets.sec_b
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+comment and value: same as a plain deploy
+false
+
+=== a chained reference to an unchanged schema: a saved plan sends the name a plain deploy sends
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.source_catalog
+  delete resources.secrets.sec_a
+  delete resources.secrets.sec_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created schemas.s2
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-chain.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_c
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.schemas.s2
+  delete resources.secrets.sec_c
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+  delete resources.schemas.s2
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created schemas.s2
+Created secrets.sec_c
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"sec_c","value":"MySchemaTwo"}
+
+=== a map key that is missing after planning: deploy --plan fails before any upload or create, as bundle plan does
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.schemas.s2
+  delete resources.secrets.sec_c
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+  delete resources.schemas.s2
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 3 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.sec_other
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Error: cannot plan resources.secrets.sec_d: cannot resolve "${resources.schemas.s.properties.missing}": properties.missing: key "missing" not found in map
+
+Error: planning failed
+
+
+>>> [CLI] bundle deploy --plan .databricks/plan-props.json
+Error: resource resources.secrets.sec_d: cannot resolve "${resources.schemas.s.properties.missing}": properties.missing: key "missing" not found in map
+
+
+=== a schema that an unchanged secret references is removed after planning: refused before any upload or create
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.sec_other
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.sec_e
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Error: cannot plan resources.secrets.sec_e: cannot resolve "${resources.schemas.s.name}": internal error: resources.schemas.s: action is "delete" missing new_state
+
+Error: planning failed
+
+
+>>> [CLI] bundle deploy --plan .databricks/plan-ref-schema.json
+Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.name}": resources.schemas.s is not in the config; run 'bundle plan' again
+
+
+=== a reference to the effective value of an unchanged secret: the saved plan sends the value a plain deploy sends
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.sec_e
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_a
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-eff.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_b
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.secrets.sec_a
+  delete resources.secrets.sec_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created secrets.sec_a
+Created secrets.sec_b
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"sec_b","value":"escaped-${x}"}
+
+=== the id of a schema is removed after planning: refused before any upload or create
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.secrets.sec_a
+  delete resources.secrets.sec_b
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.sec_e
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-id-schema.json
+Error: resource resources.secrets.sec_e: cannot resolve "${resources.schemas.s.id}": resources.schemas.s is not in the config; run 'bundle plan' again
+
+
+=== a sensitive secret value referenced from the comment of another secret: refused before anything is planned
+
+>>> [CLI] bundle validate
+Error: Sensitive resource field "resources.secrets.sec_a.value" is used in a non-sensitive field
+  at resources.secrets.sec_b.comment
+  in databricks.yml:24:16
+
+The field "resources.secrets.sec_a.value" is sensitive, so its value must not appear in plain text, but "resources.secrets.sec_b.comment" refers to it.
+A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.
+
+Name: sensitive-variables
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Found 1 error
+
+>>> [CLI] bundle plan -o json
+Error: Sensitive resource field "resources.secrets.sec_a.value" is used in a non-sensitive field
+  at resources.secrets.sec_b.comment
+  in databricks.yml:24:16
+
+The field "resources.secrets.sec_a.value" is sensitive, so its value must not appear in plain text, but "resources.secrets.sec_b.comment" refers to it.
+A sensitive resource field can only be referenced from a sensitive resource field or from the definition of a sensitive variable.
+
+
+=== a dependent of a secret whose restore fails: only the failure of the secret is reported
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.sec_e
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> env BUNDLE_VAR_a=val-a [CLI] bundle plan -o json
+
+>>> env BUNDLE_VAR_a= [CLI] bundle deploy --plan .databricks/plan-restore-fail.json
+Error: resource resources.secrets.sec_a: the config has no value for sensitive field value; set the variable it uses with --var or BUNDLE_VAR_<name>
+
+
+=== a reference added to an unchanged secret after planning: refused before any upload
+
+>>> [CLI] bundle destroy --auto-approve
+No active deployment found to destroy!
+
+>>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created schemas.s
+Created secrets.u
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-dep.json
+Error: resource resources.secrets.u: sensitive field value now references resources.secrets.c, which the saved plan does not depend on; run 'bundle plan' again
+
+
+=== a reference to a library path of an unchanged job: deploy --plan is refused before any upload or create
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.s
+  delete resources.secrets.u
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.s
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created jobs.wheel_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-wheel.json
+Error: resource resources.secrets.wheel_secret: field value references resources.jobs.wheel_job.tasks[0].libraries[0].whl, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan
+
+
+=== a plain deploy sends the uploaded path
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.wheel_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 1 deleted
+
+>>> [CLI] bundle deploy
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created jobs.wheel_job
+Created secrets.wheel_secret
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"name":"wheel_secret","value":"/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl"}

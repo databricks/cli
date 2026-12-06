@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/patchwheel"
@@ -138,121 +139,45 @@ type expandPattern struct {
 	fn      func(ctx context.Context, b *bundle.Bundle, p dyn.Path, v dyn.Value) (diag.Diagnostics, []dyn.Value)
 }
 
-var taskLibrariesPattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("jobs"),
-	dyn.AnyKey(),
-	dyn.Key("tasks"),
-	dyn.AnyIndex(),
-	dyn.Key("libraries"),
-)
-
-var forEachTaskLibrariesPattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("jobs"),
-	dyn.AnyKey(),
-	dyn.Key("tasks"),
-	dyn.AnyIndex(),
-	dyn.Key("for_each_task"),
-	dyn.Key("task"),
-	dyn.Key("libraries"),
-)
-
-var aiRuntimeCodeSourcePattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("jobs"),
-	dyn.AnyKey(),
-	dyn.Key("tasks"),
-	dyn.AnyIndex(),
-	dyn.Key("ai_runtime_task"),
-	dyn.Key("code_source_path"),
-)
-
-var forEachAiRuntimeCodeSourcePattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("jobs"),
-	dyn.AnyKey(),
-	dyn.Key("tasks"),
-	dyn.AnyIndex(),
-	dyn.Key("for_each_task"),
-	dyn.Key("task"),
-	dyn.Key("ai_runtime_task"),
-	dyn.Key("code_source_path"),
-)
-
-var envDepsPattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("jobs"),
-	dyn.AnyKey(),
-	dyn.Key("environments"),
-	dyn.AnyIndex(),
-	dyn.Key("spec"),
-	dyn.Key("dependencies"),
-)
-
-var pipelineEnvDepsPattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("pipelines"),
-	dyn.AnyKey(),
-	dyn.Key("environment"),
-	dyn.Key("dependencies"),
-)
-
-var pipelineTestingEnvDepsPattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("pipelines"),
-	dyn.AnyKey(),
-	dyn.Key("testing"),
-	dyn.Key("environment"),
-	dyn.Key("dependencies"),
-)
-
-var clusterLibrariesPattern = dyn.NewPattern(
-	dyn.Key("resources"),
-	dyn.Key("clusters"),
-	dyn.AnyKey(),
-	dyn.Key("libraries"),
-)
-
 // FieldPatterns returns the fields that hold library paths, which the build points at
 // the uploaded libraries.
 func FieldPatterns() []dyn.Pattern {
 	return []dyn.Pattern{
-		taskLibrariesPattern,
-		forEachTaskLibrariesPattern,
-		aiRuntimeCodeSourcePattern,
-		forEachAiRuntimeCodeSourcePattern,
-		envDepsPattern,
-		pipelineEnvDepsPattern,
-		pipelineTestingEnvDepsPattern,
-		clusterLibrariesPattern,
+		config.TaskLibrariesPattern,
+		config.ForEachTaskLibrariesPattern,
+		config.AiRuntimeCodeSourcePattern,
+		config.ForEachAiRuntimeCodeSourcePattern,
+		config.EnvDepsPattern,
+		config.PipelineEnvDepsPattern,
+		config.PipelineTestingEnvDepsPattern,
+		config.ClusterLibrariesPattern,
 	}
 }
 
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{
 		{
-			pattern: taskLibrariesPattern,
+			pattern: config.TaskLibrariesPattern,
 			fn:      expandLibraries,
 		},
 		{
-			pattern: forEachTaskLibrariesPattern,
+			pattern: config.ForEachTaskLibrariesPattern,
 			fn:      expandLibraries,
 		},
 		{
-			pattern: envDepsPattern,
+			pattern: config.EnvDepsPattern,
 			fn:      expandEnvironmentDeps,
 		},
 		{
-			pattern: pipelineEnvDepsPattern,
+			pattern: config.PipelineEnvDepsPattern,
 			fn:      expandEnvironmentDeps,
 		},
 		{
-			pattern: pipelineTestingEnvDepsPattern,
+			pattern: config.PipelineTestingEnvDepsPattern,
 			fn:      expandEnvironmentDeps,
 		},
 		{
-			pattern: clusterLibrariesPattern,
+			pattern: config.ClusterLibrariesPattern,
 			fn:      expandLibraries,
 		},
 	}

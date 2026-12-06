@@ -1,0 +1,1 @@
+* A reference to a sensitive resource field, such as a secret value, from a field that is not sensitive is now a validation error, as a sensitive variable is. ([#7713](https://github.com/databricks/cli/pull/7713))
