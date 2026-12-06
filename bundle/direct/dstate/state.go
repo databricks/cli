@@ -122,19 +122,6 @@ type DeploymentState struct {
 	VersionID int
 }
 
-// OpenDmsArgs identifies the recorded deployment Open reads from. The zero value means the
-// bundle does not record deployment history, or no deployment exists for it yet.
-type OpenDmsArgs struct {
-	// DeploymentID is the deployment's server-minted id.
-	DeploymentID string
-
-	// LastVersionID is the most recent version the service has recorded, zero when it has none.
-	// Open takes the state's version from it: the service owns the number.
-	//
-	// Equivalent to serial for a file based deployment that uses resources.json to track state,
-	LastVersionID int
-}
-
 type Header struct {
 	StateVersion int `json:"state_version"`
 
@@ -545,7 +532,28 @@ type WithRecovery bool
 //
 // DMS reads require a workspace client on ctx. DMS writes and history recording
 // start after a version exists and InitializeOperationBuffer is called.
-func (db *DeploymentState) Open(ctx context.Context, path string, mode Mode, withRecovery WithRecovery, dmsDeployment OpenDmsArgs) error {
+//
+// WritingDeploymentHistoryOnly needs the recorded deployment's ids, so it is opened with
+// OpenDeploymentHistory instead.
+func (db *DeploymentState) Open(ctx context.Context, path string, mode Mode, withRecovery WithRecovery) error {
+	if mode == WritingDeploymentHistoryOnly {
+		panic("internal error: open a deployment that records history with OpenDeploymentHistory")
+	}
+	return db.open(ctx, path, mode, withRecovery, "", 0)
+}
+
+// OpenDeploymentHistory opens the state in WritingDeploymentHistoryOnly mode, reading the resources
+// of the recorded deployment from the service.
+//
+// deploymentID is the deployment's server-minted id, empty when no deployment exists for the bundle
+// yet. lastVersionID is the most recent version the service has recorded, zero when it has none.
+// The state takes its version from it: the service owns the number. It is the equivalent of serial
+// for a file based deployment that uses resources.json to track state.
+func (db *DeploymentState) OpenDeploymentHistory(ctx context.Context, path, deploymentID string, lastVersionID int) error {
+	return db.open(ctx, path, WritingDeploymentHistoryOnly, WithRecovery(false), deploymentID, lastVersionID)
+}
+
+func (db *DeploymentState) open(ctx context.Context, path string, mode Mode, withRecovery WithRecovery, deploymentID string, lastVersionID int) error {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -553,7 +561,7 @@ func (db *DeploymentState) Open(ctx context.Context, path string, mode Mode, wit
 		panic(fmt.Sprintf("state already opened: %v, cannot open %v", db.Path, path))
 	}
 
-	err := db.unlockedOpen(ctx, path, mode, withRecovery, dmsDeployment)
+	err := db.unlockedOpen(ctx, path, mode, withRecovery, deploymentID, lastVersionID)
 	if err != nil {
 		// A failed open must leave the receiver closed. unlockedOpen assigns
 		// db.Path before every fallible step, so without this the receiver stays
@@ -584,12 +592,14 @@ func (db *DeploymentState) reset() {
 	}
 }
 
-func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode Mode, withRecovery WithRecovery, dmsDeployment OpenDmsArgs) error {
+func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode Mode, withRecovery WithRecovery, deploymentID string, lastVersionID int) error {
 	db.Path = path
 	db.operationBufferStats = nil
 	db.mode = mode
-	db.DeploymentID = dmsDeployment.DeploymentID
-	db.VersionID = dmsDeployment.LastVersionID
+	db.DeploymentID = deploymentID
+	// The service owns the version number; the state file stores a copy.
+	// No deployment yet means no versions, hence zero.
+	db.VersionID = lastVersionID
 
 	// The state file is the source of truth for whether this deployment records history: read it
 	// first.
@@ -644,8 +654,8 @@ func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode M
 	// the config can neither start recording one that was not (its resources would be created a
 	// second time) nor stop recording one that is (the service still holds it).
 	_, recorded := db.Data.Features[FeatureDeploymentHistory]
-	if mode == WritingDeploymentHistoryOnly && recorded && db.Data.Serial > dmsDeployment.LastVersionID {
-		return fmt.Errorf("inconsistent deployment state: resource state serial (%d) is ahead of deployment history version (%d)", db.Data.Serial, dmsDeployment.LastVersionID)
+	if mode == WritingDeploymentHistoryOnly && recorded && db.Data.Serial > lastVersionID {
+		return fmt.Errorf("inconsistent deployment state: resource state serial (%d) is ahead of deployment history version (%d)", db.Data.Serial, lastVersionID)
 	}
 	switch {
 	case mode == WritingDeploymentHistoryOnly && !recorded && len(db.Data.State) == 0:
@@ -665,13 +675,11 @@ Run "databricks bundle destroy" first, then deploy again with deployment history
 	if recorded {
 		// The service is the source of truth for a recorded deployment; the file is a tombstone
 		// carrying only the marker, and applyDMSState loads the resources the service holds.
-		db.DeploymentID = dmsDeployment.DeploymentID
-
-		if dmsDeployment.DeploymentID != "" {
+		if deploymentID != "" {
 			w := cmdctx.WorkspaceClient(ctx)
 			recorded, err := retry.With(ctx, retry.IsTransientRead, func() ([]bundledeployments.Resource, error) {
 				return w.BundleDeployments.ListResourcesAll(ctx, bundledeployments.ListResourcesRequest{
-					Parent: dms.DeploymentName(dmsDeployment.DeploymentID),
+					Parent: dms.DeploymentName(deploymentID),
 				})
 			})
 			if err != nil {
@@ -690,10 +698,6 @@ Run "databricks bundle destroy" first, then deploy again with deployment history
 				return err
 			}
 		}
-
-		// The service owns the version number; the state file stores a copy.
-		// No deployment yet means no versions, hence zero.
-		db.VersionID = dmsDeployment.LastVersionID
 	}
 
 	switch mode {

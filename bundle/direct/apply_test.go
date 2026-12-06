@@ -54,7 +54,7 @@ func newEmptyIDDeploymentState(t *testing.T) *dstate.DeploymentState {
 	t.Helper()
 	db := &dstate.DeploymentState{}
 	path := filepath.Join(t.TempDir(), "resources.json")
-	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}))
+	require.NoError(t, db.Open(t.Context(), path, dstate.WritingFile, dstate.WithRecovery(true)))
 	return db
 }
 
