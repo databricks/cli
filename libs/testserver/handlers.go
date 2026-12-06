@@ -240,18 +240,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/instance-pools/list", func(req Request) any {
-		return compute.ListInstancePools{
-			InstancePools: []compute.InstancePoolAndStats{
-				{
-					InstancePoolName: "DEFAULT Test Instance Pool",
-					InstancePoolId:   TestDefaultInstancePoolId,
-				},
-				{
-					InstancePoolName: "some-test-instance-pool",
-					InstancePoolId:   "1234",
-				},
-			},
-		}
+		return req.Workspace.InstancePoolsList(req)
 	})
 	server.Handle("POST", "/api/2.0/instance-pools/create", func(req Request) any { return req.Workspace.InstancePoolsCreate(req) })
 	server.Handle("POST", "/api/2.0/instance-pools/edit", func(req Request) any { return req.Workspace.InstancePoolsEdit(req) })
@@ -1302,7 +1291,7 @@ func AddDefaultHandlers(server *Server) {
 	// SQL Warehouses:
 
 	server.Handle("GET", "/api/2.0/sql/warehouses/{warehouse_id}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.SqlWarehouses, req.Vars["warehouse_id"])
+		return req.Workspace.SqlWarehousesGet(req, req.Vars["warehouse_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/sql/warehouses", func(req Request) any {

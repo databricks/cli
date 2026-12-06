@@ -1,0 +1,43 @@
+
+>>> [CLI] instance-pools list
+[TEST_INSTANCE_POOL_ID]                     DEFAULT Test Instance Pool             
+1234                                  some-test-instance-pool                
+[UUID]  created                     r5d.large  ACTIVE
+
+>>> [CLI] instance-pools list -o json
+[
+  {
+    "instance_pool_id": "[TEST_INSTANCE_POOL_ID]",
+    "instance_pool_name": "DEFAULT Test Instance Pool"
+  },
+  {
+    "instance_pool_id": "1234",
+    "instance_pool_name": "some-test-instance-pool"
+  },
+  {
+    "instance_pool_id": "[UUID]",
+    "instance_pool_name": "created",
+    "node_type_id": "r5d.large",
+    "state": "ACTIVE"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-pools
+{
+  "method": "POST",
+  "path": "/api/2.0/instance-pools/create",
+  "body": {
+    "instance_pool_name": "created",
+    "node_type_id": "r5d.large"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/instance-pools/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/instance-pools/list"
+}

@@ -1,0 +1,15 @@
+# Besides the default warehouse, which sets no size, one warehouse runs, one is stopped
+# and one is starting, so the template renders each of its state branches.
+$CLI warehouses create --name running --cluster-size Small --max-num-clusters 1 --no-wait > /dev/null
+$CLI warehouses create --name stopped --cluster-size Medium --max-num-clusters 1 --no-wait > LOG.stopped
+$CLI warehouses stop $(jq -r .id LOG.stopped) --no-wait
+$CLI warehouses create --name starting --cluster-size Large --max-num-clusters 1 --no-wait > LOG.starting
+STARTING_ID=$(jq -r .id LOG.starting)
+$CLI warehouses stop $STARTING_ID --no-wait
+$CLI warehouses start $STARTING_ID --no-wait
+
+trace $CLI warehouses list --page-size 3
+trace $CLI warehouses list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses --method GET

@@ -1,0 +1,11 @@
+[[Server]]
+Pattern = "GET /api/2.0/sql/config/warehouses"
+Response.Body = '''
+{
+  "security_policy": "DATA_ACCESS_CONTROL",
+  "instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/warehouses",
+  "enable_serverless_compute": true,
+  "data_access_config": [{"key": "spark.sql.a", "value": "1"}],
+  "sql_configuration_parameters": {"configuration_pairs": [{"key": "ANSI_MODE", "value": "true"}]}
+}
+'''
