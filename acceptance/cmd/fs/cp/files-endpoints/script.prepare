@@ -1,0 +1,29 @@
+VOLUME="fs-cp-endpoints-${UNIQUE_NAME}"
+DIR="dbfs:/Volumes/main/default/${VOLUME}"
+$CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
+
+# 60 MiB is over the 50 MiB at which the upload engine switches to multipart.
+# Bytes 0xff are not valid UTF-8, so the recorded bodies print as their size.
+head -c $((60 * 1024 * 1024)) /dev/zero | tr '\0' '\377' > big.bin
+print_requests.py --get > LOG.setup-requests
+
+# transfers uploads and downloads a large and a small file, once the script
+# has set the endpoints the workspace lists.
+transfers() {
+	title "A large file"
+	trace $CLI fs cp big.bin ${DIR}/big.bin
+	trace print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
+	$CLI fs cat ${DIR}/big.bin | cmp - big.bin
+	print_requests.py --get > LOG.cat-requests
+
+	title "A small file"
+	trace $CLI fs cp small.txt ${DIR}/small.txt
+	trace print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-upload-part-urls //testserver/presigned-upload --oneline
+
+	title "Downloads read the file in one request to the workspace"
+	trace $CLI fs cat ${DIR}/small.txt
+	mkdir -p local
+	trace $CLI fs cp ${DIR}/big.bin local/big.bin
+	cmp local/big.bin big.bin
+	trace print_requests.py --get --sort //api/2.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
+}

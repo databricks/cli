@@ -22,6 +22,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // maxPartNumber is the highest part number, as in S3 multipart uploads.
@@ -31,7 +32,11 @@ const maxPartNumber = 10000
 type fakeMultipartUpload struct {
 	path      string
 	overwrite bool
-	parts     map[int]fakeUploadPart
+	// protocol is the param of the sessionProtocol that opened the session. The
+	// other protocol doesn't know it: a 3.0 upload_id is not a 2.0
+	// session_token, so a client that mixes them fails as on a workspace.
+	protocol string
+	parts    map[int]fakeUploadPart
 }
 
 type fakeUploadPart struct {
@@ -39,16 +44,40 @@ type fakeUploadPart struct {
 	etag string
 }
 
+// sessionProtocol is how an endpoint names a multipart session: Files API 2.0
+// calls it a session_token, 3.0 an upload_id.
+type sessionProtocol struct {
+	// param is the query parameter that names the session.
+	param string
+	// initiated is the answer to initiate-upload for the session token.
+	initiated func(token string) map[string]any
+}
+
+var (
+	files2Sessions = sessionProtocol{
+		param: "session_token",
+		initiated: func(token string) map[string]any {
+			return map[string]any{"multipart_upload": map[string]string{"session_token": token}}
+		},
+	}
+	files3Sessions = sessionProtocol{
+		param: "upload_id",
+		initiated: func(token string) map[string]any {
+			return map[string]any{"upload_id": token}
+		},
+	}
+)
+
 // filesUploadAction dispatches POST /api/2.0/fs/files/{path} on its action.
-func filesUploadAction(s Store, filePath string, query url.Values, body []byte) Response {
+func filesUploadAction(s Store, filePath string, query url.Values, body []byte, sessions sessionProtocol) Response {
 	filePath = cleanFilesPath(filePath)
 	switch action := query.Get("action"); action {
 	case "initiate-upload":
-		return initiateUpload(s, filePath, query.Get("overwrite") == "true")
+		return initiateUpload(s, filePath, query.Get("overwrite") == "true", sessions)
 	case "complete-upload":
-		return completeUpload(s, filePath, query.Get("session_token"), body)
+		return completeUpload(s, filePath, query.Get(sessions.param), body, sessions)
 	case "abort-upload":
-		return abortUpload(s, filePath, query.Get("session_token"))
+		return abortUpload(s, filePath, query.Get(sessions.param), sessions)
 	default:
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("unsupported action %q", action))
 	}
@@ -56,7 +85,7 @@ func filesUploadAction(s Store, filePath string, query url.Values, body []byte) 
 
 // initiateUpload opens a session. Like the Files API, it does not check whether
 // the file exists: that is reported when the upload completes.
-func initiateUpload(s Store, filePath string, overwrite bool) Response {
+func initiateUpload(s Store, filePath string, overwrite bool, sessions sessionProtocol) Response {
 	defer s.LockUnlock()()
 	uploads := s.FilesAPIState()
 	if uploads.sessions == nil {
@@ -64,15 +93,15 @@ func initiateUpload(s Store, filePath string, overwrite bool) Response {
 	}
 	uploads.next++
 	token := "session-" + strconv.Itoa(uploads.next)
-	uploads.sessions[token] = &fakeMultipartUpload{path: filePath, overwrite: overwrite, parts: map[int]fakeUploadPart{}}
-	return Response{Body: map[string]any{"multipart_upload": map[string]string{"session_token": token}}}
+	uploads.sessions[token] = &fakeMultipartUpload{path: filePath, overwrite: overwrite, protocol: sessions.param, parts: map[int]fakeUploadPart{}}
+	return Response{Body: sessions.initiated(token)}
 }
 
-// session returns the open session named token for filePath. The caller must
-// hold the lock.
-func session(s Store, filePath, token string) (*fakeMultipartUpload, Response, bool) {
+// session returns the open session named token for filePath that sessions
+// opened. The caller must hold the lock.
+func session(s Store, filePath, token string, sessions sessionProtocol) (*fakeMultipartUpload, Response, bool) {
 	upload, ok := s.FilesAPIState().sessions[token]
-	if !ok || upload.path != filePath {
+	if !ok || upload.path != filePath || upload.protocol != sessions.param {
 		return nil, filesAPIError(http.StatusNotFound, "NOT_FOUND", "upload session not found"), false
 	}
 	return upload, Response{}, true
@@ -83,14 +112,14 @@ type createPartURLsRequest struct {
 	SessionToken    string `json:"session_token"`
 	StartPartNumber int    `json:"start_part_number"`
 	Count           int    `json:"count"`
+	ExpireTime      string `json:"expire_time"`
 }
 
 // filesCreateUploadPartURLs implements POST /api/2.0/fs/create-upload-part-urls.
 // The URLs point back at this server and, as on AWS, come without headers. Real
 // ones authenticate with a signature in their query; the fake's name the
-// workspace by key in their path instead (see PresignKeys). Kill rules, which
-// match requests before routing, don't see a part's token.
-func filesCreateUploadPartURLs(s Store, key string, body []byte) Response {
+// workspace by key in their path instead (see PresignKeys).
+func filesCreateUploadPartURLs(s Store, storageURL, key string, body []byte) Response {
 	var req createPartURLsRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return filesAPIError(http.StatusBadRequest, "MALFORMED_REQUEST", err.Error())
@@ -99,15 +128,21 @@ func filesCreateUploadPartURLs(s Store, key string, body []byte) Response {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("parts must be numbered 1 to %d", maxPartNumber))
 	}
 	req.Path = cleanFilesPath(req.Path)
+	expires, ok := parseExpireTime(req.ExpireTime, time.Now())
+	if !ok {
+		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")
+	}
 
 	defer s.LockUnlock()()
-	if _, resp, ok := session(s, req.Path, req.SessionToken); !ok {
+	if _, resp, ok := session(s, req.Path, req.SessionToken, files2Sessions); !ok {
 		return resp
 	}
 	urls := make([]map[string]any, 0, req.Count)
 	for n := req.StartPartNumber; n < req.StartPartNumber+req.Count; n++ {
+		partPath := fmt.Sprintf("%s/%s/%s/%d", presignedUploadPath, key, req.SessionToken, n)
+		escapedPath := fmt.Sprintf("%s/%s/%s/%d", presignedUploadPath, key, url.PathEscape(req.SessionToken), n)
 		urls = append(urls, map[string]any{
-			"url":         fmt.Sprintf("%s%s/%s/%s/%d", s.URL(), presignedUploadPath, key, url.PathEscape(req.SessionToken), n),
+			"url":         mintURL(s.FilesAPIState(), storageURL, partPath, escapedPath, expires),
 			"part_number": n,
 		})
 	}
@@ -149,14 +184,14 @@ type completeUploadRequest struct {
 // existing file the way a single-shot PUT does, and then leaves the session open
 // to be aborted. It holds the lock throughout, so a concurrent complete or abort
 // of the session sees it either open or gone.
-func completeUpload(s Store, filePath, token string, body []byte) Response {
+func completeUpload(s Store, filePath, token string, body []byte, sessions sessionProtocol) Response {
 	var req completeUploadRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		return filesAPIError(http.StatusBadRequest, "MALFORMED_REQUEST", err.Error())
 	}
 
 	defer s.LockUnlock()()
-	upload, resp, ok := session(s, filePath, token)
+	upload, resp, ok := session(s, filePath, token, sessions)
 	if !ok {
 		return resp
 	}
@@ -204,9 +239,9 @@ func (u *fakeMultipartUpload) join(req completeUploadRequest) ([]byte, Response,
 	return data, Response{}, true
 }
 
-func abortUpload(s Store, filePath, token string) Response {
+func abortUpload(s Store, filePath, token string, sessions sessionProtocol) Response {
 	defer s.LockUnlock()()
-	if _, resp, ok := session(s, filePath, token); !ok {
+	if _, resp, ok := session(s, filePath, token, sessions); !ok {
 		return resp
 	}
 	delete(s.FilesAPIState().sessions, token)

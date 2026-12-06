@@ -23,6 +23,10 @@ type FaultRule struct {
 	times        int
 	pattern      *regexp.Regexp
 
+	// host, if non-empty, limits the rule to requests to the named host (see
+	// Server.AddHost). An empty host matches requests to every host.
+	host string
+
 	// bodyContains, if non-empty, additionally requires the request body to
 	// contain this substring for the rule to fire. /workspace/import routes
 	// every upload through the same method+path, so the only way to target a
@@ -43,12 +47,12 @@ func NewFaultRules() *FaultRules {
 
 // Set registers or replaces a fault rule for the given token and pattern.
 func (fr *FaultRules) Set(token, pattern string, statusCode int, body string, offset, times int, bodyContains string) {
-	fr.set(token, pattern, statusCode, body, offset, times, false, bodyContains)
+	fr.set(token, "", pattern, statusCode, body, offset, times, false, bodyContains)
 }
 
 // SetAfterHandler is like Set, but the handler runs first so its effect is kept.
 func (fr *FaultRules) SetAfterHandler(token, pattern string, statusCode int, body string, offset, times int, bodyContains string) {
-	fr.set(token, pattern, statusCode, body, offset, times, true, bodyContains)
+	fr.set(token, "", pattern, statusCode, body, offset, times, true, bodyContains)
 }
 
 // compileRequestPattern turns a "METHOD /path" pattern, in which "*" matches within a path segment
@@ -67,11 +71,12 @@ func compileRequestPattern(pattern string) *regexp.Regexp {
 	return regexp.MustCompile("^" + wildcards.Replace(escapedPattern) + "$")
 }
 
-func (fr *FaultRules) set(token, pattern string, statusCode int, body string, offset, times int, afterHandler bool, bodyContains string) {
+func (fr *FaultRules) set(token, host, pattern string, statusCode int, body string, offset, times int, afterHandler bool, bodyContains string) {
 	matcher := compileRequestPattern(pattern)
 
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
+	// A rule replaces the one for the same pattern, whichever host each names.
 	fr.rules[faultRuleKey{token: token, pattern: pattern}] = &FaultRule{
 		StatusCode:   statusCode,
 		Body:         body,
@@ -79,6 +84,7 @@ func (fr *FaultRules) set(token, pattern string, statusCode int, body string, of
 		offset:       offset,
 		times:        times,
 		pattern:      matcher,
+		host:         host,
 		bodyContains: bodyContains,
 	}
 }
@@ -88,13 +94,18 @@ func (fr *FaultRules) set(token, pattern string, statusCode int, body string, of
 // Both wildcards match zero or more characters.
 // A rule with a non-empty bodyContains only matches when body contains that substring.
 func (fr *FaultRules) Check(method, path, token string, body []byte) *FaultRule {
+	return fr.CheckHost(WorkspaceHost, method, path, token, body)
+}
+
+// CheckHost is Check for a request to the named host.
+func (fr *FaultRules) CheckHost(host, method, path, token string, body []byte) *FaultRule {
 	requestPattern := method + " " + path
 
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
 
 	for key, rule := range fr.rules {
-		if key.token != token {
+		if key.token != token || (rule.host != "" && rule.host != host) {
 			continue
 		}
 		if !rule.pattern.MatchString(requestPattern) {
@@ -124,8 +135,9 @@ func (fr *FaultRules) Check(method, path, token string, body []byte) *FaultRule 
 	return nil
 }
 
-// faultEndpointHandler handles POST /__testserver/fault.
-func faultEndpointHandler(fr *FaultRules) HandlerFunc {
+// faultEndpointHandler handles POST /__testserver/fault. knownHost reports
+// whether a rule's host is one of the server's.
+func faultEndpointHandler(fr *FaultRules, knownHost func(string) bool) HandlerFunc {
 	return func(req Request) any {
 		var body struct {
 			Pattern      string `json:"pattern"`
@@ -135,15 +147,15 @@ func faultEndpointHandler(fr *FaultRules) HandlerFunc {
 			Times        int    `json:"times"`
 			AfterHandler bool   `json:"after_handler"`
 			BodyContains string `json:"body_contains"`
+			Host         string `json:"host"`
 		}
 		if err := json.Unmarshal(req.Body, &body); err != nil {
 			return Response{StatusCode: 400, Body: map[string]string{"error": err.Error()}}
 		}
-		if body.AfterHandler {
-			fr.SetAfterHandler(req.Token, body.Pattern, body.StatusCode, body.Body, body.Offset, body.Times, body.BodyContains)
-		} else {
-			fr.Set(req.Token, body.Pattern, body.StatusCode, body.Body, body.Offset, body.Times, body.BodyContains)
+		if body.Host != "" && !knownHost(body.Host) {
+			return Response{StatusCode: 400, Body: map[string]string{"error": "unknown host " + body.Host}}
 		}
+		fr.set(req.Token, body.Host, body.Pattern, body.StatusCode, body.Body, body.Offset, body.Times, body.AfterHandler, body.BodyContains)
 		return Response{StatusCode: 200}
 	}
 }

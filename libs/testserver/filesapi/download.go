@@ -25,13 +25,19 @@ import (
 // filesCreateDownloadURL implements POST /api/2.0/fs/create-download-url. Like
 // the Files API, it does not check that the file exists: a GET of the URL
 // reports a missing file.
-func filesCreateDownloadURL(s Store, key string, query url.Values) Response {
+func filesCreateDownloadURL(s Store, storageURL, key string, query url.Values) Response {
 	filePath := query.Get("path")
 	if !strings.HasPrefix(filePath, "/") {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "path must be absolute")
 	}
+	expires, ok := parseExpireTime(query.Get("expire_time"), time.Now())
+	if !ok {
+		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")
+	}
+	prefix := presignedDownloadPath + "/" + key
+	defer s.LockUnlock()()
 	return Response{Body: map[string]any{
-		"url": fmt.Sprintf("%s%s/%s%s", s.URL(), presignedDownloadPath, key, (&url.URL{Path: filePath}).EscapedPath()),
+		"url": mintURL(s.FilesAPIState(), storageURL, prefix+filePath, prefix+(&url.URL{Path: filePath}).EscapedPath(), expires),
 	}}
 }
 
