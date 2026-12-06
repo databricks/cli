@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
@@ -392,6 +393,41 @@ func TestOptionsTimeOutOtherHosts(t *testing.T) {
 	t.Cleanup(other.Close)
 
 	resp, err := httpClient.Get(other.URL + "/presigned")
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+// wrappingTransport stands in for httptransport.RetriedDelete without a transport of its own.
+type wrappingTransport struct{}
+
+func (wrappingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func (wrappingTransport) Unwrap() http.RoundTripper {
+	return nil
+}
+
+func TestOptionsTimeOutOtherHostsBeneathWrapper(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1, HTTPTransport: wrappingTransport{}})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	// Bounds the test if the header timeout is missing.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL+"/presigned", nil)
+	require.NoError(t, err)
+	resp, err := httpClient.Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()
 	}

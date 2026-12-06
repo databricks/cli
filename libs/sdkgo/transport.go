@@ -51,9 +51,20 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 	}
 	clientCfg.Transport = sendTransport{base: base}
 	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
+	otherHostBase := base
+	// The CLI wraps the config's transport to rewrite responses to retried API DELETEs
+	// (httptransport.RetriedDelete); requests to other hosts skip it, so that an *http.Transport
+	// beneath it gets the response header timeout. This is httptransport.Unwrap, which this
+	// package can't import for the reason newDefaultTransport gives.
+	if wrapper, ok := base.(interface{ Unwrap() http.RoundTripper }); ok {
+		otherHostBase = wrapper.Unwrap()
+		if otherHostBase == nil {
+			otherHostBase = newDefaultTransport(cfg.InsecureSkipVerify)
+		}
+	}
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
-		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
+		otherHosts:        otherHostTransport(otherHostBase, clientCfg.HTTPTimeout),
 		host:              host,
 		maskAuthorization: cfg.DebugHeaders,
 	}}, nil

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +37,21 @@ func TestNewLogStreamDialerConfiguresProxyAndTLS(t *testing.T) {
 		require.NotNil(t, dialer.TLSClientConfig)
 		assert.NotSame(t, transport.TLSClientConfig, dialer.TLSClientConfig, "TLS config should be cloned")
 		assert.Equal(t, transport.TLSClientConfig.MinVersion, dialer.TLSClientConfig.MinVersion)
+	})
+
+	t.Run("clones HTTP transport beneath the retried DELETE wrapper", func(t *testing.T) {
+		proxyURL, err := url.Parse("http://localhost:8080")
+		require.NoError(t, err)
+
+		cfg := &config.Config{
+			HTTPTransport: httptransport.RetriedDelete(&http.Transport{Proxy: http.ProxyURL(proxyURL)}, nil),
+		}
+
+		dialer := newLogStreamDialer(cfg)
+		req := &http.Request{URL: &url.URL{Scheme: "https", Host: "example.com"}}
+		actualProxy, err := dialer.Proxy(req)
+		require.NoError(t, err)
+		assert.Equal(t, proxyURL.String(), actualProxy.String())
 	})
 
 	t.Run("honors insecure skip verify when no transport is supplied", func(t *testing.T) {
