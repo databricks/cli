@@ -42,6 +42,22 @@ PR, that thread is part of the intent. Still form your own view first, then
 read it and check the new text answers the ask made there; if it answers a
 different question, say which.
 
+If you reviewed an earlier commit of this PR, this is a re-review. Read only
+the commit ids of your own earlier reviews first, not their comments, so the
+passes stay your own view. If you reviewed more than once, use the latest
+commit. Review what changed since then:
+`git diff <reviewed-sha> "$TARGET"`. If `git merge-base <reviewed-sha>
+origin/<baseRefName>` is not `$BASE`, the base moved, by a rebase or by a
+merge of the base, and that diff holds the base's changes too. Then take the
+PR-only diff, which replays the reviewed commit onto `$BASE` and shows only
+what the author changed (a fix commit, a squash, a conflict resolution):
+`git diff "$(git merge-tree --write-tree <reviewed-sha> "$BASE" | head -1)"
+"$TARGET"`. Empty output means only the base moved. This needs git 2.38 or
+later. If the reviewed commit is gone after a force-push, run
+`git fetch origin <reviewed-sha>` first. After the passes, check each
+earlier ask was answered or addressed, as step 5 under Before printing says.
+Re-check the description against the new commits.
+
 Judge the code at `TARGET`. Separately, check what a merge into the PR's
 base branch would hit: `git rev-list --count "$BASE"..origin/main` and
 `git merge-tree --write-tree "$TARGET" origin/main`, with
@@ -255,13 +271,22 @@ and questions about defensive checks.
 
 ## 4. Write the comments
 
-**Coverage.** Every problem you confirmed gets a comment. There is no target
-count: a small change may need one comment and a large one fifteen or more.
-Never drop a real finding to keep the review short, and never pad a review
-with weak ones to look thorough. A problem row in the worksheet is dropped
-only if re-checking the code shows it is wrong, already handled, or
-documented as intended (in a comment, a test, or the description); say which
+**Coverage.** Every problem you confirmed gets a comment, unless the drop
+rule below applies. There is no target count: a small change may need one
+comment and a large one fifteen or more. Never drop a real finding to keep
+the review short, and never pad a review with weak ones to look thorough. A
+problem row in the worksheet is dropped only if re-checking the code shows it
+is wrong, already handled, or documented as intended (in a comment, a test,
+or the description), or, on a re-review, below the re-review bar; say which
 in the Evidence section.
+
+On a re-review the bar is higher. Comment only on what users can hit, data
+loss, a security or compatibility problem, or an earlier ask of another
+reviewer's left unanswered. An earlier ask of yours that the new commits leave
+unanswered or incomplete gets one follow-up across all rounds, then its open
+thread goes in the review body. List the rest, and that ask once it has had
+its follow-up, under Evidence as not raised. If nothing remains, leave Inline
+comments empty.
 
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
@@ -295,7 +320,8 @@ short list if there are several.
 
 **Before printing:**
 1. Check coverage: every problem row in the worksheet appears either as a
-   comment or under "Not raised" in the Evidence section with the reason.
+   comment or under "Not raised" in the Evidence section, with a reason from
+   Coverage.
 2. Re-check each comment against the code once more; fix or drop any that
    misread it.
 3. Edit each comment: cut what doesn't help the author act, remove praise
@@ -304,11 +330,13 @@ short list if there are several.
    comment on the first and list the other locations in that comment. The
    review body doesn't repeat inline comments; use it for cross-cutting asks
    (missing tests, a design question that spans files).
-5. If the PR already has review threads, yours or another reviewer's, read
-   them now. Drop a comment that repeats a point already raised there or
-   that the author already answered (verification evidence often lives in a
-   thread, not in the description), and add a short one where an earlier
-   ask was not addressed.
+5. If the PR already has reviews, review threads or conversation comments,
+   yours or another reviewer's, read the review bodies, the threads and the
+   conversation comments (`gh pr view --comments`) now. Drop a comment that
+   repeats a point already raised there or that the author already answered
+   (verification evidence often lives in a thread, not in the description),
+   and add a short one where another reviewer's earlier ask was not addressed.
+   Your own earlier asks follow the limit in Coverage.
 
 ## 5. Output
 
@@ -327,7 +355,7 @@ Print, do not post:
 - path/to/file.go:LINE: <what in the code backs each comment>
 
 Not raised:
-- <worksheet row>: <why: wrong on re-check, already handled, or documented as intended>
+- <worksheet row>: <why: wrong on re-check, already handled, documented as intended, or below the re-review bar>
 
 ## Worksheet (not for posting)
 <the tables from the passes>
