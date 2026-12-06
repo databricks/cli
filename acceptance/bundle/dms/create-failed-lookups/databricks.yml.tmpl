@@ -7,3 +7,8 @@ resources:
   jobs:
     foo:
       name: foo-$UNIQUE_NAME
+
+# Not "default": read_state.py must read the resources.json of the only target, not .databricks/bundle/default.
+targets:
+  dev:
+    default: true
