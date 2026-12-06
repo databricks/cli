@@ -1,0 +1,49 @@
+
+=== Deploy a schema
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Out of band, rename the schema away, and create another one under its name
+
+>>> [CLI] schemas update main.test-schema-[UNIQUE_NAME] --new-name test-schema-moved-[UNIQUE_NAME]
+{
+  "full_name": "main.test-schema-moved-[UNIQUE_NAME]",
+  "schema_id": "[SCHEMA_ID]"
+}
+
+=== Destroy sends no delete for the other schema: it warns and only drops the bundle's entry from the state
+
+>>> [CLI] bundle destroy --auto-approve
+Warning: resources.schemas.schema1: id="main.test-schema-[UNIQUE_NAME]" holds another object: its schema_id is "[FOREIGN_SCHEMA_ID]", not "[SCHEMA_ID]" as recorded, so no delete is sent for it, and its entry is dropped from the deployment state. If the bundle's was renamed outside the bundle, it is left in place under its new name: delete it outside the bundle. If this object is the bundle's (deleted and created again outside the bundle), delete it outside the bundle.
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted
+
+>>> print_requests.py //unity-catalog
+
+>>> [CLI] bundle summary --output json
+{
+  "id": null,
+  "modified_status": "created"
+}
+
+=== The other schema is left alone
+
+>>> [CLI] schemas get main.test-schema-[UNIQUE_NAME]
+{
+  "full_name": "main.test-schema-[UNIQUE_NAME]",
+  "schema_id": "[FOREIGN_SCHEMA_ID]"
+}
+
+=== The bundle's renamed schema is left behind
+
+>>> [CLI] schemas get main.test-schema-moved-[UNIQUE_NAME]
+{
+  "full_name": "main.test-schema-moved-[UNIQUE_NAME]",
+  "schema_id": "[SCHEMA_ID]"
+}
