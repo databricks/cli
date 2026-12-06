@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
@@ -76,7 +77,7 @@ func StateFiler(ctx context.Context, b *bundle.Bundle) (filer.Filer, error) {
 	}
 
 	return stateFiler{
-		filer:           retry.Filer(f),
+		filer:           retryfiler.New(f),
 		root:            filer.NewWorkspaceRootPath(b.Config.Workspace.StatePath),
 		workspaceClient: w,
 	}, nil
