@@ -1,0 +1,1 @@
+* The table view no longer reads text that arrives in one read, such as fast typing over a slow link, as a key: typing `down` quickly no longer moves the cursor or scrolls. In a selection list's search, a paste whose first line is empty no longer resets the cursor to the first match. ([#7741](https://github.com/databricks/cli/pull/7741))
