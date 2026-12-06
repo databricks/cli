@@ -1,0 +1,31 @@
+# Two different workspace notebooks with the same name must not be saved to one local file.
+import_notebook() {
+  MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "$(dirname "$1")"
+  MSYS_NO_PATHCONV=1 $CLI workspace import "$1" --format SOURCE --language PYTHON --file "$2.py"
+}
+
+title "job: notebook paths with no common directory"
+# The paths have no /Workspace prefix on purpose: with it, the common directory is /Workspace and the files do not collide.
+import_notebook "/Users/$CURRENT_USER_NAME/etl/main" users
+import_notebook /Shared/etl/main shared
+JOB_ID=$($CLI jobs create --json "{\"name\": \"j\", \"tasks\": [
+  {\"task_key\": \"a\", \"existing_cluster_id\": \"c\", \"notebook_task\": {\"notebook_path\": \"/Users/$CURRENT_USER_NAME/etl/main\"}},
+  {\"task_key\": \"b\", \"existing_cluster_id\": \"c\", \"notebook_task\": {\"notebook_path\": \"/Shared/etl/main\"}}]}" | jq -r .job_id)
+add_repl "$JOB_ID" JOB_ID
+trace $CLI bundle generate job --existing-job-id $JOB_ID --key j
+trace find.py '^src/'
+trace cat src/main.py
+trace grep notebook_path resources/j.job.yml
+rm -rf src resources
+
+title "pipeline: libraries with the same name in different directories"
+import_notebook "/Workspace/Users/$CURRENT_USER_NAME/pl/bronze/load" bronze
+import_notebook "/Workspace/Users/$CURRENT_USER_NAME/pl/silver/load" silver
+PIPELINE_ID=$($CLI pipelines create --json "{\"name\": \"p\", \"libraries\": [
+  {\"notebook\": {\"path\": \"/Workspace/Users/$CURRENT_USER_NAME/pl/bronze/load\"}},
+  {\"notebook\": {\"path\": \"/Workspace/Users/$CURRENT_USER_NAME/pl/silver/load\"}}]}" | jq -r .pipeline_id)
+trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID --key p
+trace find.py '^src/'
+trace cat src/load.py
+trace grep path: resources/p.pipeline.yml
+rm -rf src resources
