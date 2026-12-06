@@ -14,10 +14,11 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// This file defines the `air models register` YAML schema and its validation. engine
-// selects what serves the checkpoint: the user's command when it's set, dedicated
-// inference when it isn't. The server validates what needs the workspace, such as
-// task names, runtimes and dependencies.
+// This file defines the `air models register` YAML schema and its validation. A
+// logged model is served as it was logged. For a checkpoint, engine selects what
+// serves it: the user's command when it's set, dedicated inference when it isn't.
+// The server validates what needs the workspace, such as task names, runtimes and
+// dependencies.
 
 // registerCommandPath is the command whose -h documents registerConfig.
 const registerCommandPath = "databricks air models register"
@@ -28,6 +29,8 @@ const (
 	variantCommand = "command"
 	// variantDedicated: Databricks, with dedicated inference.
 	variantDedicated = "dedicated"
+	// variantLoggedModel: a logged model, as its own MLmodel says.
+	variantLoggedModel = "logged_model"
 )
 
 // Prefixes of model_source: a volume directory holding a checkpoint, or a logged
@@ -47,10 +50,14 @@ const (
 // registrationKeyRe matches the registration keys the server records.
 var registrationKeyRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`) })
 
+// loggedModelSourceRe matches a logged model named by its ID, as the server accepts
+// it; models:/<name>/<version> names a version instead.
+var loggedModelSourceRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^models:/m-[0-9a-f]{1,64}$`) })
+
 // registerConfig is the `air models register` YAML schema: a checkpoint to register
 // as a new version of a Unity Catalog model.
 type registerConfig struct {
-	ModelSource string                `yaml:"model_source" help:"Unity Catalog volume directory holding a checkpoint's weights, as /Volumes/<catalog>/<schema>/<volume>/<path>. Model Serving copies it, with its subdirectories, into the new version." required:"yes"`
+	ModelSource string                `yaml:"model_source" help:"Unity Catalog volume directory holding a checkpoint's weights, as /Volumes/<catalog>/<schema>/<volume>/<path>, or a logged model, as models:/m-<id>. Model Serving copies the directory, with its subdirectories, or the logged model's files as they were logged, into the new version." required:"yes"`
 	UCModel     string                `yaml:"uc_model" help:"Unity Catalog model, as <catalog>.<schema>.<model>. The checkpoint is registered as a new version of it, creating the model if it doesn't exist." required:"yes"`
 	Engine      *registerEngineConfig `yaml:"engine" help:"Your own model server for the checkpoint: the command that starts it and the serverless environment it runs on. Without engine, Databricks serves the checkpoint with dedicated inference."`
 }
@@ -68,9 +75,12 @@ type registerEnvironmentConfig struct {
 	Dependencies []string     `yaml:"dependencies" help:"pip requirement lines to install, e.g. einops==0.8.0, at most 1,000."`
 }
 
-// variant is what serves the checkpoint: its command when engine is set, else
-// dedicated inference.
+// variant is what serves the model: a logged model's own MLmodel, a checkpoint's
+// command when engine is set, else dedicated inference.
 func (c *registerConfig) variant() string {
+	if c.isLoggedModel() {
+		return variantLoggedModel
+	}
 	if c.Engine != nil {
 		return variantCommand
 	}
@@ -80,12 +90,11 @@ func (c *registerConfig) variant() string {
 // validate checks the whole config, returning the first failure. Fields are checked
 // in declaration order to keep errors stable.
 func (c *registerConfig) validate() error {
-	// TODO: register a logged model (models:/m-<id>), which needs the server to copy
-	// the logged model's files into the version.
-	if strings.HasPrefix(c.ModelSource, loggedModelSourcePrefix) {
-		return fmt.Errorf("model_source can't be a logged model yet, got %q: register it with MLflow's register_model, then serve the version with %s", c.ModelSource, serveCommandPath)
-	}
-	if err := validateVolumeDirectory("model_source", c.ModelSource); err != nil {
+	if c.isLoggedModel() {
+		if !loggedModelSourceRe().MatchString(c.ModelSource) {
+			return fmt.Errorf("model_source must name a logged model by its ID, as models:/m-<id>, got %q", c.ModelSource)
+		}
+	} else if err := validateVolumeDirectory("model_source", c.ModelSource); err != nil {
 		return err
 	}
 	if err := validateUCModelName(c.UCModel, "uc_model"); err != nil {
@@ -94,7 +103,17 @@ func (c *registerConfig) validate() error {
 	if c.Engine == nil {
 		return nil
 	}
+	// The logged model's MLmodel already says how it is served.
+	if c.isLoggedModel() {
+		return errors.New("a logged model is served as it was logged, with its own environment: remove engine")
+	}
 	return c.Engine.validate()
+}
+
+// isLoggedModel reports whether model_source names a logged model rather than a
+// checkpoint in a volume.
+func (c *registerConfig) isLoggedModel() bool {
+	return strings.HasPrefix(c.ModelSource, loggedModelSourcePrefix)
 }
 
 // validate checks the engine of a checkpoint served by command.
@@ -213,7 +232,11 @@ func registerSchema() configField {
 
   A checkpoint served with dedicated inference:
     model_source: /Volumes/main/weights/gemma4_e4b
-    uc_model: main.serving.gemma4`,
+    uc_model: main.serving.gemma4
+
+  A logged model, such as one a training run logged, served as it was logged:
+    model_source: models:/m-0123456789abcdef0123456789abcdef
+    uc_model: main.serving.fraud_scorer`,
 		children: describeStruct(reflect.TypeFor[registerConfig](), configHelpRoot),
 	}
 }
