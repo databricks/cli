@@ -58,6 +58,8 @@
 /cmd/sync/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/filer/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/sync/                             @databricks/eng-deco-cli @databricks/eng-deco-platform
+/libs/testserver/filesapi/              @databricks/eng-deco-cli @databricks/osp
+/libs/testserver/filesapi_*             @databricks/eng-deco-cli @databricks/osp
 
 # Core CLI infrastructure
 /cmd/root/                              @databricks/eng-deco-cli @databricks/eng-deco-platform

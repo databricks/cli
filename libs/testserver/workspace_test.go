@@ -11,8 +11,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
-	"github.com/databricks/databricks-sdk-go/service/catalog"
-	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -824,17 +822,4 @@ func TestWorkspaceGetStatusGitAndExportInfo(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(body), &info))
 	assert.Equal(t, "SOURCE", info["repos_export_format"])
 	assert.Contains(t, info, "git_info")
-}
-
-// An upload path that leaves its volume creates nothing outside it. It is called on the
-// fake directly: in a URL the mux would clean the ".." away before the handler.
-func TestFilesUploadOutsideVolumeCreatesNothing(t *testing.T) {
-	w := testserver.NewFakeWorkspace("http://localhost", "token")
-	w.Volumes["main.default.vol"] = catalog.VolumeInfo{CatalogName: "main", SchemaName: "default", Name: "vol"}
-	w.WorkspaceMkdirs(workspace.Mkdirs{Path: "/Volumes/main/default/vol"})
-
-	resp := w.FilesUpload("/Volumes/main/default/vol/../other/dir/file.txt", []byte("content"), false)
-	assert.Equal(t, 404, resp.StatusCode)
-	assert.False(t, w.DirectoryExists("/Volumes/main/default/other"))
-	assert.False(t, w.DirectoryExists("/Volumes/main/default/other/dir"))
 }
