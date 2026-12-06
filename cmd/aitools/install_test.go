@@ -1089,7 +1089,7 @@ func TestExecutePlanPluginWithUnresolvedSkillsRelease(t *testing.T) {
 	t.Setenv("DATABRICKS_FORCE_EMBEDDED_COMPAT", "false")
 	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
 	t.Setenv("DATABRICKS_CACHE_DIR", tmp)
-	require.NoError(t, os.WriteFile(filepath.Join(tmp, "compat-manifest.json"), []byte(`{"0.0.0":{"appkit":"0.84.0","skills":"latest"}}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, "compat-manifest.v2.json"), []byte(`{"0.0.0":{"appkit":"0.84.0","skills":"latest"}}`), 0o600))
 	lookups := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		lookups++

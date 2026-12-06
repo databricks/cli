@@ -45,8 +45,12 @@ const (
 	// cacheTTL is how long a locally cached manifest is considered fresh.
 	cacheTTL = 1 * time.Hour
 
-	// localManifestFile is the filename for the locally cached manifest.
-	localManifestFile = "compat-manifest.json"
+	// localManifestFile is the filename for the locally cached manifest. CLIs up
+	// to 1.30.0 cache compat-manifest.json in the same directory, and those up to
+	// 1.28.0 rewrite it without the fields they don't know, such as use_latest. A
+	// CLI that read that file would follow the range's fallback pin and install
+	// skills that are many releases old, so newer CLIs cache under their own name.
+	localManifestFile = "compat-manifest.v2.json"
 
 	maxFetchAttempts  = 3
 	fetchRetryBackoff = 300 * time.Millisecond
@@ -80,10 +84,11 @@ type Entry struct {
 	// AllowDowngrade lets the range's AgentSkills pin replace a newer installed
 	// release, to roll back a bad skills release remotely. Without it, a pin
 	// older than the installed release keeps the installed one: CLIs up to
-	// 1.28.0 share the manifest cache and drop use_latest when they rewrite it,
-	// so an older pin can be the fallback of a range that tracks latest. Those
-	// CLIs drop this field the same way, so a rewritten cache keeps the safe
-	// default. CLIs that predate the field ignore it.
+	// 1.28.0 drop use_latest when they rewrite the compat-manifest.json cache
+	// that CLIs up to 1.30.0 read, so for those an older pin can be the fallback
+	// of a range that tracks latest. They drop this field the same way, so a
+	// rewritten cache keeps the safe default. CLIs that predate the field ignore
+	// it.
 	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
 }
 
@@ -473,10 +478,11 @@ func readLocalManifest(path string) (cachedManifest, error) {
 }
 
 // writeLocalManifest writes the manifest as fetched to the local cache path
-// atomically. Every CLI version on a machine shares the cache, so the bytes are
-// kept as they are: a field this CLI does not know survives for a newer CLI
-// that reads the cache. CLIs up to 1.28.0 re-encoded the manifest and dropped
-// such fields; see internal/build/README.md.
+// atomically. Every later CLI version on a machine shares this cache, so the
+// bytes are kept as they are: a field this CLI does not know survives for a
+// newer CLI that reads the cache. CLIs up to 1.28.0 re-encoded the manifest and
+// dropped such fields, which is why this cache has its own filename; see
+// internal/build/README.md.
 func writeLocalManifest(ctx context.Context, path string, data []byte) {
 	if path == "" {
 		return

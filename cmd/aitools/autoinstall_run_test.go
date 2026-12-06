@@ -1326,7 +1326,7 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 	require.NoError(t, os.MkdirAll(stateDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(stateDir, "auto-install.json"), []byte(state), 0o600))
 	gate := `{"0.0.0": {"appkit": "0.84.0", "skills": "0.2.30", "auto_install": true}}`
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(gate), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.v2.json"), []byte(gate), 0o600))
 	return home
 }
 
