@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/run/progress"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
@@ -175,7 +176,7 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 		return nil, nil
 	}
 
-	run, err := waiter.OnProgress(monitor.onProgress).GetWithTimeout(jobRunTimeout)
+	run, err := waitForRun(ctx, waiter.OnProgress(monitor.onProgress))
 	if err != nil {
 		r.logFailedTasks(ctx, waiter.RunId)
 	}
@@ -213,6 +214,16 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 	}
 
 	return nil, err
+}
+
+// waitForRun waits for the run to terminate or be skipped. The SDK waiter gives up on the first
+// failed GET jobs/runs/get, so a dropped connection (unexpected EOF, http2: client connection lost)
+// would fail the command while the run goes on. Polling again only reads the run, so it is safe to
+// restart the wait on the errors IsTransientRead accepts; the SDK does not retry those itself.
+func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R]) (*jobs.Run, error) {
+	return retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
+		return waiter.GetWithTimeout(jobRunTimeout)
+	})
 }
 
 func (r *jobRunner) convertPythonParams(opts *Options) error {
@@ -284,7 +295,7 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 				return err
 			}
 			// Waits for the Terminated or Skipped state
-			_, err = wait.GetWithTimeout(jobRunTimeout)
+			_, err = waitForRun(errCtx, wait)
 			return err
 		})
 	}

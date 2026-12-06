@@ -2,6 +2,8 @@ package run
 
 import (
 	"errors"
+	"io"
+	"net/url"
 	"testing"
 	"time"
 
@@ -9,8 +11,11 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -286,4 +291,54 @@ func TestJobRunnerRestartForContinuousUnpausedJobs(t *testing.T) {
 
 	_, err := runner.Restart(ctx, &Options{})
 	require.NoError(t, err)
+}
+
+func TestWaitForRunRetriesDroppedConnection(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	runsGetURL := "https://example.test/api/2.2/jobs/runs/get?run_id=1"
+	for _, tc := range []struct {
+		name      string
+		err       error
+		wantPolls int
+		wantErr   bool
+	}{
+		{
+			name:      "unexpected EOF",
+			err:       &url.Error{Op: "Get", URL: runsGetURL, Err: io.ErrUnexpectedEOF},
+			wantPolls: 2,
+		},
+		{
+			name:      "http2 connection lost",
+			err:       &url.Error{Op: "Get", URL: runsGetURL, Err: errors.New("http2: client connection lost")},
+			wantPolls: 2,
+		},
+		{
+			// INTERNAL_ERROR life cycle state: the SDK halts with a plain error, which must not be retried.
+			name:      "run failed",
+			err:       errors.New("failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR"),
+			wantPolls: 1,
+			wantErr:   true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			polls := 0
+			waiter := &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
+				Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
+					polls++
+					if polls == 1 {
+						return nil, tc.err
+					}
+					return &jobs.Run{RunId: 1}, nil
+				},
+			}
+			run, err := waitForRun(ctx, waiter)
+			assert.Equal(t, tc.wantPolls, polls)
+			if tc.wantErr {
+				assert.ErrorIs(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), run.RunId)
+		})
+	}
 }
