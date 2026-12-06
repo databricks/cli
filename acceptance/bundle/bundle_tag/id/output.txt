@@ -1,14 +1,28 @@
 
 >>> [CLI] bundle validate
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 1 warning
 
 >>> [CLI] bundle validate -o json
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 {
   "jobs": {
     "foo": {
@@ -18,7 +32,6 @@ Validation OK!
       },
       "edit_mode": "UI_LOCKED",
       "format": "MULTI_TASK",
-      "id": "123",
       "max_concurrent_runs": 1,
       "name": "Untitled",
       "queue": {
@@ -29,11 +42,25 @@ Validation OK!
 }
 
 >>> [CLI] bundle plan
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.foo
 Files: 1 uploaded, 0 deleted
@@ -59,6 +86,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle summary
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Name: test-bundle
 Target: default
 Workspace:
@@ -71,6 +105,13 @@ Resources:
       URL:  [DATABRICKS_URL]/jobs/[FOO_ID]?w=[WORKSPACE_ID]
 
 >>> [CLI] bundle destroy --auto-approve
+Warning: id cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.id
+  in databricks.yml:8:11
+
+To deploy to an existing resource instead of creating a new one, remove id and bind the resource: databricks bundle deployment bind -t default foo 123
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 The following resources will be deleted:
   delete resources.jobs.foo
 

@@ -1,5 +1,11 @@
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Error: "resources.jobs.foo.url": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine
-  in databricks.yml:11:12
+  in databricks.yml:11:20
 
 Name: test-bundle
 Target: default
@@ -7,27 +13,32 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Found 1 error
+Found 1 error and 1 warning
+Warning: url cannot be set in bundle configuration; the value is ignored
+  at resources.jobs.foo.url
+  in databricks.yml:8:12
+
+This field is set by the CLI. A future release will reject it in bundle configuration.
+
 Error: "resources.jobs.foo.url": Terraform-only field; cross-resource references to Terraform-only fields are not supported by the direct engine
-  in databricks.yml:11:12
+  in databricks.yml:11:20
 
 {
   "jobs": {
     "bar": {
+      "description": "${resources.jobs.foo.url}",
       "max_concurrent_runs": 1,
       "name": "Untitled",
       "queue": {
         "enabled": true
-      },
-      "url": "${resources.jobs.foo.url}"
+      }
     },
     "foo": {
       "max_concurrent_runs": 1,
       "name": "Untitled",
       "queue": {
         "enabled": true
-      },
-      "url": "my_job_url"
+      }
     }
   }
 }
