@@ -1,6 +1,6 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created pipelines.my_pipeline
-Files: 3 uploaded, 0 deleted
+Files: 5 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify pipeline fields remotely
@@ -22,10 +22,10 @@ Resource: resources.pipelines.my_pipeline
 
 === Configuration changes
 
->>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -5,20 +5,27 @@
+>>> diff.py resources/my_pipeline.pipeline.yml.backup resources/my_pipeline.pipeline.yml
+--- resources/my_pipeline.pipeline.yml.backup
++++ resources/my_pipeline.pipeline.yml
+@@ -2,19 +2,26 @@
    pipelines:
      my_pipeline:
 -      name: test-pipeline-[UNIQUE_NAME]
@@ -45,6 +45,7 @@ Resource: resources.pipelines.my_pipeline
 +            - on-update-failure
        environment:
          dependencies:
+           - -e ..
            - --editable /Workspace/foo
 +          - --editable /Workspace/bar
        libraries:
@@ -52,9 +53,7 @@ Resource: resources.pipelines.my_pipeline
              path: /Users/{{workspace_user_name}}/notebook
 +      tags:
 +        foo: bar
-+      root_path: ./pipeline_root
-
- targets:
++      root_path: ../pipeline_root
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

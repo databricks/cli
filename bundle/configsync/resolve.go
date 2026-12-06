@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -447,13 +448,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					log.Debugf(ctx, "Field %s has no location, using %s", fullPath, filePath)
 				}
 
-				if (destChange.Operation == OperationAdd || destChange.Operation == OperationReplace) && b.SyncRootPath != "" {
-					destChange = &ConfigChangeDesc{
-						Operation: destChange.Operation,
-						Value:     translateWorkspacePaths(destChange.Value, b.SyncRootPath, b.SyncRoot, filepath.Dir(filePath)),
-					}
-				}
-
 				result = append(result, FieldChange{
 					FilePath:     filePath,
 					Change:       destChange,
@@ -584,37 +578,72 @@ func writtenDestinations(docs sourceDocs, blocks *blockResolver, target string, 
 	return addPaths, ""
 }
 
-// translateWorkspacePaths recursively converts absolute workspace paths to relative
-// paths when they fall within the bundle's sync root. Paths are made relative to
-// targetDir (the directory of the YAML file being patched). For notebook paths
-// where the extension was stripped by translate_paths, it restores the extension
-// by checking the local filesystem.
-func translateWorkspacePaths(value any, syncRootPath string, syncRoot fs.FS, targetDir string) any {
+// TranslateWorkspacePaths maps deployed file paths back to paths relative to each
+// destination YAML file. Call it after variable restoration to preserve references.
+func TranslateWorkspacePaths(b *bundle.Bundle, fieldChanges []FieldChange) {
+	if b.SyncRootPath == "" {
+		return
+	}
+	for i := range fieldChanges {
+		fc := &fieldChanges[i]
+		if fc.Change.Operation == OperationAdd || fc.Change.Operation == OperationReplace {
+			fc.Change.Value = translateWorkspacePaths(fc.Change.Value, b.RemoteFilePath(), b.SyncRootPath, b.SyncRoot, filepath.Dir(fc.FilePath))
+		}
+	}
+}
+
+// translateWorkspacePaths recursively converts paths beneath the deployed root
+// or local sync root to paths relative to targetDir.
+func translateWorkspacePaths(value any, remoteRoot, syncRootPath string, syncRoot fs.FS, targetDir string) any {
 	switch v := value.(type) {
 	case string:
-		after, ok := strings.CutPrefix(v, syncRootPath+"/")
-		if !ok {
-			return v
+		flag := ""
+		for _, candidate := range libraries.PipFlagsWithLocalPaths {
+			if path, ok := strings.CutPrefix(v, candidate+" "); ok {
+				flag, v = candidate+" ", path
+				break
+			}
 		}
-		after = resolveNotebookExtension(syncRoot, after)
-		fullPath := filepath.Join(syncRootPath, after)
-		relPath, err := filepath.Rel(targetDir, fullPath)
-		if err != nil {
-			return "./" + after
+		extras := ""
+		if flag == "-e " || flag == "--editable " {
+			if i := strings.LastIndex(v, "["); i > 0 && strings.HasSuffix(v, "]") {
+				v, extras = v[:i], v[i:]
+			}
 		}
-		relPathSlash := filepath.ToSlash(relPath)
-		if !strings.HasPrefix(relPathSlash, "..") {
-			relPathSlash = "./" + relPathSlash
+		for i, root := range []string{remoteRoot, filepath.ToSlash(syncRootPath)} {
+			if root == "" || i == 0 && flag == "" {
+				continue
+			}
+			after, matches := strings.CutPrefix(v, root+"/")
+			if v != root && !matches {
+				continue
+			}
+			if v == root {
+				after = ""
+			}
+			if after != "" {
+				after = resolveNotebookExtension(syncRoot, after)
+			}
+			fullPath := filepath.Join(syncRootPath, filepath.FromSlash(after))
+			relPath, err := filepath.Rel(targetDir, fullPath)
+			if err != nil {
+				return flag + "./" + after + extras
+			}
+			relPathSlash := filepath.ToSlash(relPath)
+			if relPathSlash != "." && !strings.HasPrefix(relPathSlash, "..") {
+				relPathSlash = "./" + relPathSlash
+			}
+			return flag + relPathSlash + extras
 		}
-		return relPathSlash
+		return flag + v + extras
 	case map[string]any:
 		for key, val := range v {
-			v[key] = translateWorkspacePaths(val, syncRootPath, syncRoot, targetDir)
+			v[key] = translateWorkspacePaths(val, remoteRoot, syncRootPath, syncRoot, targetDir)
 		}
 		return v
 	case []any:
 		for i, val := range v {
-			v[i] = translateWorkspacePaths(val, syncRootPath, syncRoot, targetDir)
+			v[i] = translateWorkspacePaths(val, remoteRoot, syncRootPath, syncRoot, targetDir)
 		}
 		return v
 	default:

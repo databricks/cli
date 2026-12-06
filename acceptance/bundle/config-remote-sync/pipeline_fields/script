@@ -1,6 +1,7 @@
 #!/bin/bash
 
 envsubst < databricks.yml.tmpl > databricks.yml
+envsubst < resources/my_pipeline.pipeline.yml.tmpl > resources/my_pipeline.pipeline.yml
 
 cleanup() {
   trace $CLI bundle destroy --auto-approve
@@ -27,9 +28,9 @@ r.setdefault("environment", {}).setdefault("dependencies", []).append("--editabl
 EOF
 
 title "Detect and save changes"
-cp databricks.yml databricks.yml.backup
+cp resources/my_pipeline.pipeline.yml resources/my_pipeline.pipeline.yml.backup
 $CLI bundle config-remote-sync --save
 
 title "Configuration changes"
-trace diff.py databricks.yml.backup databricks.yml
-rm databricks.yml.backup
+trace diff.py resources/my_pipeline.pipeline.yml.backup resources/my_pipeline.pipeline.yml
+rm resources/my_pipeline.pipeline.yml.backup

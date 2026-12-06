@@ -38,6 +38,78 @@ func TestResolveSelectors_NoSelectors(t *testing.T) {
 	assert.Equal(t, "resources.jobs.test_job.name", result.path.String())
 }
 
+func TestTranslateWorkspacePaths(t *testing.T) {
+	localRoot := t.TempDir()
+	remoteRoot := "/Workspace/Users/test/.bundle/project/default/files"
+	tests := []struct {
+		name      string
+		value     string
+		targetDir string
+		want      string
+	}{
+		{
+			name:      "editable remote root from root config",
+			value:     "-e " + remoteRoot,
+			targetDir: localRoot,
+			want:      "-e .",
+		},
+		{
+			name:      "editable remote root from resource config",
+			value:     "--editable " + remoteRoot,
+			targetDir: filepath.Join(localRoot, "resources"),
+			want:      "--editable ..",
+		},
+		{
+			name:      "editable remote root with extras",
+			value:     "-e " + remoteRoot + "[test]",
+			targetDir: filepath.Join(localRoot, "resources"),
+			want:      "-e ..[test]",
+		},
+		{
+			name:      "requirements file under remote root",
+			value:     "-r " + remoteRoot + "/requirements.txt",
+			targetDir: localRoot,
+			want:      "-r ./requirements.txt",
+		},
+		{
+			name:      "plain remote value is not a path field",
+			value:     remoteRoot + "/data",
+			targetDir: filepath.Join(localRoot, "resources"),
+			want:      remoteRoot + "/data",
+		},
+		{
+			name:      "local sync root",
+			value:     "-e " + filepath.ToSlash(localRoot),
+			targetDir: localRoot,
+			want:      "-e .",
+		},
+		{
+			name:      "existing local path translation",
+			value:     filepath.ToSlash(filepath.Join(localRoot, "pipeline_root")),
+			targetDir: filepath.Join(localRoot, "resources"),
+			want:      "../pipeline_root",
+		},
+		{
+			name:      "outside remote root",
+			value:     "-e " + remoteRoot + "-other",
+			targetDir: localRoot,
+			want:      "-e " + remoteRoot + "-other",
+		},
+		{
+			name:      "variable reference",
+			value:     "-e ${workspace.file_path}",
+			targetDir: localRoot,
+			want:      "-e ${workspace.file_path}",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := translateWorkspacePaths(tc.value, remoteRoot, localRoot, nil, tc.targetDir)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestResolveSelectors_NumericIndices(t *testing.T) {
 	ctx := logdiag.InitContext(t.Context())
 	tmpDir := t.TempDir()
