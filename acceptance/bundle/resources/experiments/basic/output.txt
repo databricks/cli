@@ -136,7 +136,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
   ]
 }
 
-=== adding a new tag should be a no-op
+=== adding a new tag sets it on the existing experiment
 
 >>> envsubst
 
@@ -145,36 +145,54 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 >>> [CLI] bundle deploy -qq
 
 >>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
+[
+  {
+    "key": "k1",
+    "value": "v1"
+  },
+  {
+    "key": "k2",
+    "value": "v2"
+  }
+]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== removing a tag leaves it on the experiment
+
+>>> envsubst
+
+>>> [CLI] bundle plan
+Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: deploy does not delete tags
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: deploy does not delete tags
+
 {
-  "name": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]",
-  "artifact_location": "s3://new-[UNIQUE_NAME]",
-  "tags": [
-    {
-      "key": "k1",
-      "value": "v1"
-    },
-    {
-      "key": "mlflow.ownerId",
-      "value": "[USERID]"
-    },
-    {
-      "key": "mlflow.experiment.sourceName",
-      "value": "/Users/[USERNAME]/new-name-[UNIQUE_NAME]"
-    },
-    {
-      "key": "mlflow.ownerId",
-      "value": "[USERID]"
-    },
-    {
-      "key": "mlflow.ownerEmail",
-      "value": "[USERNAME]"
-    },
-    {
-      "key": "mlflow.experimentType",
-      "value": "MLFLOW_EXPERIMENT"
-    }
-  ]
+  "tags[key='k2']": {
+    "action": "skip",
+    "reason": "kept_on_resource"
+  }
 }
+
+>>> [CLI] bundle deploy -qq
+Warning: Tag "k2" was removed from the config but stays on experiment /Users/[USERNAME]/new-name-[UNIQUE_NAME]: deploy does not delete tags
+
+
+>>> [CLI] experiments get-experiment [MY_EXPERIMENT_ID_3]
+[
+  {
+    "key": "k1",
+    "value": "v1"
+  },
+  {
+    "key": "k2",
+    "value": "v2"
+  }
+]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
