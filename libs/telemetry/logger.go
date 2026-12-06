@@ -504,7 +504,7 @@ func attempt(ctx context.Context, apiClient *client.DatabricksClient, protoLogs 
 		ProtoLogs: protoLogs,
 	}, resp)
 	if err != nil {
-		return nil, err
+		return nil, deadlineError(ctx, err)
 	}
 
 	if len(resp.Errors) > 0 {
@@ -512,6 +512,19 @@ func attempt(ctx context.Context, apiClient *client.DatabricksClient, protoLogs 
 	}
 
 	return resp, nil
+}
+
+// deadlineError adds context.DeadlineExceeded to the chain of err once ctx's
+// deadline has passed, since the SDK then returns errors that do not wrap it:
+// its rate limiter fails when it runs after the deadline but before the timer
+// that closes ctx.Done() fires, and its retrier returns the last attempt's
+// error when ctx ends during a backoff.
+func deadlineError(ctx context.Context, err error) error {
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Now().Before(deadline) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
 }
 
 // BufferedEvents returns the events logged on ctx and not yet uploaded, or nil

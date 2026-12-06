@@ -1,0 +1,9 @@
+[[Server]]
+Pattern = "POST /telemetry-ext"
+Response.Body = '''
+{
+    "error_code": "TEMPORARILY_UNAVAILABLE",
+    "message": "Service is temporarily unavailable."
+}
+'''
+Response.StatusCode = 503
