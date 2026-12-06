@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -90,6 +91,7 @@ func newAiTrainingIndexClient(w *databricks.WorkspaceClient) (*client.Databricks
 	}
 	clientCfg.HTTPTimeout = aiTrainingIndexRequestTimeout
 	clientCfg.RetryTimeout = aiTrainingIndexRetryTimeout
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 
