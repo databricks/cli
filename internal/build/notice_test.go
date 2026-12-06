@@ -28,12 +28,19 @@ func isNoticeExcluded(modPath string) bool {
 		strings.HasPrefix(modPath, "github.com/databricks/sdk-go/")
 }
 
+// Entries required in the NOTICE file that are not go.mod dependencies.
+var noticeExtra = map[string][]string{
+	// Fonts embedded by cmd/air for the wrap-up cards.
+	"itfoundry/Poppins": {"OFL-1.1"},
+}
+
 // Expected order of license sections in the NOTICE file.
 var expectedSectionOrder = []string{
 	"Apache-2.0",
 	"BSD-2-Clause",
 	"BSD-3-Clause",
 	"MIT",
+	"OFL-1.1",
 }
 
 var headerToSPDX = map[string]string{
@@ -42,6 +49,7 @@ var headerToSPDX = map[string]string{
 	"bsd (2-clause)": "BSD-2-Clause",
 	"bsd (3-clause)": "BSD-3-Clause",
 	"mit":            "MIT",
+	"sil ofl 1.1":    "OFL-1.1",
 }
 
 var (
@@ -144,6 +152,11 @@ func TestNoticeFileCompleteness(t *testing.T) {
 		}
 		ids, _ := parseSPDXExpression(license)
 		for _, id := range ids {
+			expected[id] = append(expected[id], slug)
+		}
+	}
+	for slug, licenses := range noticeExtra {
+		for _, id := range licenses {
 			expected[id] = append(expected[id], slug)
 		}
 	}

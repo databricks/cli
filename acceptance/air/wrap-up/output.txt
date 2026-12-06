@@ -1,0 +1,114 @@
+
+=== recap cards are built from your MLflow runs and saved to a new folder in the workspace home
+
+>>> [CLI] air run --wrap-up-2026
+Finding your AI Runtime experiments in MLflow...
+Reading your 2026 runs...
+Estimating GPU hours from your saved run configs...
+Rendering your recap cards...
+Saving cards to your workspace...
+Your 2026 in a wrap, [USERNAME]
+
+  Workloads launched   1
+  Longest run          14h, pretrain-7b
+  Busiest month        March (1 run)
+
+GPU hours are estimated from run duration × GPU count for 0 of 2 task attempts. Durations come from MLflow run start and end times, so they include AI Runtime setup time. GPU types and counts are inferred from the run config saved at most 60 seconds before each run started. 1 run has no matching run config.
+
+You are a Marathon Trainer
+  You're in it for the long run. Building great models takes dedication.
+
+Saved 4 cards to your workspace folder /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]
+  01-title.png
+  02-runs.png
+  03-longest-run.png
+  04-persona.png
+Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
+
+=== the default mode searches MLflow and calls no Jobs or AI Training API
+
+>>> print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
+{"method": "POST", "path": "/api/2.0/mlflow/experiments/search", "body": {"filter": "tags.`mlflow.ownerId` = '[USERID]'", "max_results": 1000, "view_type": "ALL"}}
+{"method": "POST", "path": "/api/2.0/mlflow/runs/search", "body": {"experiment_ids": ["11"], "filter": "attributes.start_time >= [UNIX_TIME_MILLIS][0] AND attributes.start_time < [UNIX_TIME_MILLIS][1]", "max_results": 1000, "run_view_type": "ALL"}}
+
+=== dev stats file, JSON output
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file explorer.json -o json
+{
+  "persona": "ai-frontier-explorer",
+  "workspace_folder": {
+    "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]",
+    "url": "[DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]"
+  },
+  "cards": [
+    {
+      "name": "01-title.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png"
+    },
+    {
+      "name": "02-runs.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png"
+    },
+    {
+      "name": "03-gpu-hours.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png"
+    },
+    {
+      "name": "04-favorite-gpu.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png"
+    },
+    {
+      "name": "05-longest-run.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png"
+    },
+    {
+      "name": "06-peak-gpus.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png"
+    },
+    {
+      "name": "07-persona.png",
+      "path": "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png"
+    }
+  ],
+  "share_text": "I'm an AI Frontier Explorer on Databricks AI Runtime: 342 runs in 2026 ✨ #DatabricksAIRuntime"
+}
+
+=== a stats file reads no runs
+
+>>> print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
+
+=== the folder holds the uploaded cards
+
+>>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID] -o json
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png
+/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png
+
+=== every run gets its own folder
+
+distinct folders
+
+=== workload flags are rejected in wrap-up mode
+
+>>> [CLI] air run --wrap-up-2026 -f run.yaml
+Error: --wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file
+
+>>> [CLI] air run --wrap-up-2026 --watch --dry-run
+Error: --wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --watch, --dry-run
+
+=== the wrap-up dev flag is rejected in a normal run
+
+>>> [CLI] air run -f run.yaml --dry-run --wrap-stats-file explorer.json
+Error: --wrap-stats-file only applies with --wrap-up-2026
+
+=== invalid stats file
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file bad-year.json
+Error: invalid wrap stats: year: expected 2026, got 2025
+
+Tip: use the --debug flag to see more details and a trace of this error:
+  databricks --debug air run …
