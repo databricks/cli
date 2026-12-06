@@ -1,0 +1,39 @@
+
+=== Deploy everything with my_test_code 0.0.1
+
+>>> [CLI] bundle deploy
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/files...
+Created jobs.a
+Created jobs.b
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> grep -h %pip install .databricks/bundle/default/.internal/notebook_1_b_main.py
+%pip install --force-reinstall /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl
+
+=== Build 0.0.2, change job a, and deploy only job a
+
+>>> [CLI] bundle deploy --select jobs.a
+Uploading dist/my_test_code-0.0.2-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/files...
+Updated jobs.a
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> print_requests.py //workspace/delete //.internal/my_test_code //.internal/notebook_1_b_main
+["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/artifacts/.internal"]
+["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl",null]
+["POST","/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/files/.databricks/bundle/default/.internal/notebook_1_b_main.py",null]
+["POST","/api/2.0/workspace/delete","/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/state/deploy.lock"]
+
+=== Job b was not selected, but its wrapper notebook now installs 0.0.2, which is uploaded
+
+>>> [CLI] jobs get [B_ID]
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/files/.databricks/bundle/default/.internal/notebook_1_b_main
+
+>>> grep -h %pip install .databricks/bundle/default/.internal/notebook_1_b_main.py
+%pip install --force-reinstall /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/artifacts/.internal -o json
+/Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel-wrapper/default/artifacts/.internal/my_test_code-0.0.2-py3-none-any.whl
