@@ -828,8 +828,10 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 	b := &bundle.Bundle{}
 	b.DeploymentBundle.Adapters = adapters
 
+	remoteRunAs := &deployplan.ChangeDesc{Remote: &jobs.JobRunAs{UserName: "other@example.com"}}
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
 		"resources.jobs.unmanaged":                {Action: deployplan.Skip},
+		"resources.jobs.remote_run_as":            {Action: deployplan.Skip, RemoteState: &dresources.JobRemote{}, Changes: deployplan.Changes{"run_as": remoteRunAs}},
 		"resources.jobs.declared":                 {Action: deployplan.Skip},
 		"resources.jobs.declared.permissions":     {Action: deployplan.Skip},
 		"resources.jobs.removed":                  {Action: deployplan.Update},
@@ -845,7 +847,7 @@ func TestUnreadPermissionsAdapters(t *testing.T) {
 	}}
 
 	assert.ElementsMatch(t,
-		[]string{"resources.jobs.unmanaged", "resources.jobs.removed", "resources.jobs.undeployed", "resources.pipelines.unmanaged"},
+		[]string{"resources.jobs.remote_run_as", "resources.jobs.undeployed"},
 		slices.Collect(maps.Keys(unreadPermissionsAdapters(b, plan))),
 	)
 }
