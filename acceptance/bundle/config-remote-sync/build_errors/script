@@ -61,3 +61,19 @@ $CLI bundle config-remote-sync --save -o json | sync_result
 title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
+
+title "Delete the wheel task remotely and sync while the build fails"
+write_build 'echo "build tool is not installed"; exit 1'
+edit_resource.py jobs $job_id <<EOF2
+r["tasks"] = [t for t in r["tasks"] if t["task_key"] == "after"]
+r["tasks"][0].pop("depends_on", None)
+r["environments"][0]["spec"]["dependencies"] = [
+    d for d in r["environments"][0]["spec"]["dependencies"] if d != "requests==2.32.0"
+]
+EOF2
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save -o json | jq '{status, skippedChanges, changes: (.changes["resources.jobs.my_job"] | map_values(.operation))}'
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

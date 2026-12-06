@@ -265,6 +265,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		renames := matchRenamingPairs(b, blocks, resourcePath.String(), resourceChanges, unresolvedLibraries)
 
 		indices := newIndexTracker()
+		var removedPaths []*structpath.PathNode
+		var removedInheritedRunAs []string
+		wroteRunAs := false
 
 		for _, fieldPath := range fieldPaths {
 			configChange := resourceChanges[fieldPath]
@@ -377,6 +380,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			wroteRemoval := false
 			removesDefault := false
 			for i, destination := range destinations {
 				block := destination.block
@@ -459,6 +463,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					}
 				}
 
+				if destChange.Operation == OperationRemove {
+					wroteRemoval = true
+				} else if isInheritedRunAsPath(resourceKey, fieldPath) {
+					wroteRunAs = true
+				}
 				result = append(result, FieldChange{
 					FilePath:     filePath,
 					Change:       destChange,
@@ -467,10 +476,27 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					originalPath: mergedIndexPath.String(),
 				})
 			}
-			// The next deploy sets the field again, so the remote removal is lost. A run_as key is the
-			// exception: the key the remote switched to replaces it, and that one is added.
-			if removesDefault && !isJobRunAsPath(fullPath) {
-				leaveUnapplied(ctx, configChange, fullPath, "the field is not written in the configuration")
+			if wroteRemoval {
+				if parsed, err := structpath.ParsePath(fieldPath); err == nil {
+					removedPaths = append(removedPaths, parsed)
+				}
+			}
+			// The next deploy sets the field again, so the remote removal is lost. An inherited
+			// run_as key on a job or alert is the exception, checked below once we know whether a
+			// replacement run_as key was written.
+			if removesDefault {
+				if isInheritedRunAsPath(resourceKey, fieldPath) {
+					removedInheritedRunAs = append(removedInheritedRunAs, fieldPath)
+				} else {
+					leaveUnapplied(ctx, configChange, fullPath, "the field is not written in the configuration")
+					skipped++
+				}
+			}
+		}
+
+		if !wroteRunAs {
+			for _, fieldPath := range removedInheritedRunAs {
+				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, "the field is not written in the configuration")
 				skipped++
 			}
 		}
@@ -484,7 +510,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		if leavesRemoteEditUnapplied(resourceChanges) {
+		if leavesRemoteEditUnapplied(resourceChanges, removedPaths) {
 			skippedResources = append(skippedResources, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonUnappliedChanges})
 		}
 	}
@@ -492,15 +518,41 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	return result, skippedResources, skipped, nil
 }
 
-// leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that ExtractChanges does not
-// already report as config-only fields.
-func leavesRemoteEditUnapplied(changes ResourceChanges) bool {
-	for _, change := range changes {
-		if change.Operation == OperationSkip && !change.dropsConfigOnlyFields && !change.remoteUnchanged {
-			return true
+// isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
+// that inherits bundle-level run_as (jobs and alerts; pipelines ignore remote run_as changes).
+func isInheritedRunAsPath(resourceKey, fieldPath string) bool {
+	parts := strings.SplitN(resourceKey, ".", 3)
+	if len(parts) != 3 || parts[0] != "resources" || (parts[1] != "jobs" && parts[1] != "alerts") {
+		return false
+	}
+	return fieldPath == runAsField || strings.HasPrefix(fieldPath, runAsField+".")
+}
+
+// leavesRemoteEditUnapplied reports whether a change left unapplied loses a remote edit that
+// ExtractChanges does not already report as config-only fields. A skipped change under a path
+// whose removal was written is deleted with its ancestor, so it does not count.
+func leavesRemoteEditUnapplied(changes ResourceChanges, removedPaths []*structpath.PathNode) bool {
+	for fieldPath, change := range changes {
+		if change.Operation != OperationSkip || change.dropsConfigOnlyFields || change.remoteUnchanged {
+			continue
 		}
+		if hasAncestor(fieldPath, removedPaths) {
+			continue
+		}
+		return true
 	}
 	return false
+}
+
+func hasAncestor(fieldPath string, ancestors []*structpath.PathNode) bool {
+	if len(ancestors) == 0 {
+		return false
+	}
+	parsed, err := structpath.ParsePath(fieldPath)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(ancestors, parsed.HasPrefix)
 }
 
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"

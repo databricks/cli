@@ -145,6 +145,53 @@ Warning: file doesn't exist ./lib/helper.whl
 
 >>> diff.py databricks.yml.backup databricks.yml
 
+=== Delete the wheel task remotely and sync while the build fails
+Warning: lib/helper.whl: no matching files
+  at artifacts.helper.files[0].source
+  in databricks.yml:11:17
+
+Building my_wheel...
+Warning: build failed my_wheel, error: exit status 1, output: build tool is not installed
+
+
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "environments[environment_key='default'].spec.dependencies[0]": "skip",
+    "max_concurrent_runs": "replace",
+    "tasks[task_key='after'].depends_on": "remove",
+    "tasks[task_key='main']": "remove",
+    "tasks[task_key='main'].libraries[0].whl": "skip"
+  }
+}
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -14,18 +14,7 @@
+   jobs:
+     my_job:
+-      max_concurrent_runs: 5
++      max_concurrent_runs: 3
+       tasks:
+-        - task_key: main
+-          notebook_task:
+-            notebook_path: /Users/{{workspace_user_name}}/notebook
+-          new_cluster:
+-            spark_version: 13.3.x-snapshot-scala2.12
+-            node_type_id: [NODE_TYPE_ID]
+-            num_workers: 1
+-          libraries:
+-            - whl: ./dist/my_pkg-*.whl
+         - task_key: after
+-          depends_on:
+-            - task_key: main
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/notebook
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job
