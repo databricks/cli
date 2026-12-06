@@ -428,6 +428,95 @@ func TestInstallSkillToDirFetchFailureKeepsExistingSkill(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
+// failRenames makes renamePathFn fail permanently with a permission error for
+// the renames fail selects and rename everything else.
+func failRenames(t *testing.T, fail func(oldpath, newpath string) bool) {
+	orig := renamePathFn
+	t.Cleanup(func() { renamePathFn = orig })
+	renamePathFn = func(oldpath, newpath string) error {
+		if fail(oldpath, newpath) {
+			return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: fs.ErrPermission}
+		}
+		return os.Rename(oldpath, newpath)
+	}
+}
+
+func TestInstallSkillToDirMoveIntoPlaceFailureIsTyped(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	parent := filepath.Join(t.TempDir(), "skills")
+	destDir := filepath.Join(parent, "databricks-test")
+	require.NoError(t, os.MkdirAll(destDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(destDir, "old.md"), []byte("old"), 0o644))
+
+	// Only the rename of the temporary directory, which sits next to destDir,
+	// fails; restoring the backup from its own directory works.
+	failRenames(t, func(oldpath, newpath string) bool {
+		return newpath == destDir && filepath.Dir(oldpath) == parent
+	})
+
+	_, err := installSkillToDir(ctx, testSkillsRef, stableSkillsRepoPath, "databricks-test", destDir, []string{"one.md"})
+	require.Error(t, err)
+	_, ok := errors.AsType[*MoveIntoPlaceError](err)
+	assert.True(t, ok, "want a MoveIntoPlaceError, got %T", err)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.True(t, strings.HasPrefix(err.Error(), "failed to move skill into place: "), err.Error())
+
+	content, err := os.ReadFile(filepath.Join(destDir, "old.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(content))
+	matches, err := filepath.Glob(filepath.Join(parent, ".*.tmp"))
+	require.NoError(t, err)
+	assert.Empty(t, matches)
+}
+
+func TestInstallSkillToDirMoveAsideFailureIsTyped(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	parent := filepath.Join(t.TempDir(), "skills")
+	destDir := filepath.Join(parent, "databricks-test")
+	require.NoError(t, os.MkdirAll(destDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(destDir, "old.md"), []byte("old"), 0o644))
+
+	failRenames(t, func(oldpath, _ string) bool { return oldpath == destDir })
+
+	_, err := installSkillToDir(ctx, testSkillsRef, stableSkillsRepoPath, "databricks-test", destDir, []string{"one.md"})
+	require.Error(t, err)
+	_, ok := errors.AsType[*MoveIntoPlaceError](err)
+	assert.True(t, ok, "want a MoveIntoPlaceError, got %T", err)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.True(t, strings.HasPrefix(err.Error(), "failed to move existing skill aside: "), err.Error())
+	assert.FileExists(t, filepath.Join(destDir, "old.md"))
+}
+
+func TestReplaceDirWarnsWhenBackupRemovalFails(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	ctx = log.NewContext(ctx, logger)
+
+	parent := filepath.Join(t.TempDir(), "skills")
+	destDir := filepath.Join(parent, "databricks-test")
+	require.NoError(t, os.MkdirAll(destDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(destDir, "old.md"), []byte("old"), 0o644))
+
+	orig := removeAllFn
+	t.Cleanup(func() { removeAllFn = orig })
+	removeAllFn = func(path string) error {
+		if strings.Contains(filepath.Base(path), "-backup-") {
+			return &fs.PathError{Op: "unlinkat", Path: path, Err: fs.ErrPermission}
+		}
+		return os.RemoveAll(path)
+	}
+
+	_, err := installSkillToDir(ctx, testSkillsRef, stableSkillsRepoPath, "databricks-test", destDir, []string{"one.md"})
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(destDir, "one.md"))
+	assert.NoFileExists(t, filepath.Join(destDir, "old.md"))
+	assert.Contains(t, logBuf.String(), "Failed to remove the previous version of the skill")
+}
+
 // --- InstallSkillsForAgents tests ---
 
 func TestInstallSkillsForAgentsWritesState(t *testing.T) {
