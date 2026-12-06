@@ -220,7 +220,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 	// Schemas: Prefix
 	for _, s := range r.Schemas {
-		if b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.SkipNamePrefixForSchema) {
+		if skipNamePrefixForSchema(b) {
 			break
 		}
 
@@ -293,7 +293,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		if genieAgent == nil {
 			continue
 		}
-		genieAgent.DisplayName = prefix + genieAgent.DisplayName
+		genieAgent.DisplayName = addPrefix(b, prefix, genieAgent.DisplayName)
 	}
 
 	// Apps: No presets
@@ -399,7 +399,8 @@ func toTagArray(tags map[string]string) []Tag {
 	return tagArray
 }
 
-// prefixedNameFields maps a resource type to the name field that ApplyPresets prefixes.
+// prefixedNameFields maps a resource type to the name field that ApplyPresets prefixes. Keep it in
+// sync with the loops in Apply: TestPrefixedNameFieldsMatchApply checks every resource type.
 var prefixedNameFields = map[string]string{
 	"jobs":                    "name",
 	"pipelines":               "name",
@@ -412,6 +413,7 @@ var prefixedNameFields = map[string]string{
 	"instance_pools":          "instance_pool_name",
 	"dashboards":              "display_name",
 	"genie_spaces":            "title",
+	"genie_agents":            "display_name",
 	"alerts":                  "display_name",
 	"sql_warehouses":          "name",
 	"cluster_policies":        "name",
@@ -434,11 +436,15 @@ func refersToPrefixedName(b *bundle.Bundle, name string) bool {
 	if !ok || len(p) != 4 || p[0].Key() != "resources" {
 		return false
 	}
-	if p[1].Key() == "schemas" && b.Config.Experimental != nil && b.Config.Experimental.SkipNamePrefixForSchema {
+	if p[1].Key() == "schemas" && skipNamePrefixForSchema(b) {
 		return false
 	}
 	field, ok := prefixedNameFields[p[1].Key()]
 	return ok && p[3].Key() == field
+}
+
+func skipNamePrefixForSchema(b *bundle.Bundle) bool {
+	return b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.SkipNamePrefixForSchema)
 }
 
 // normalizePrefix prefixes strings like '[dev lennart] ' to 'dev_lennart_'.

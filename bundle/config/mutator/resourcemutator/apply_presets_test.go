@@ -1,11 +1,16 @@
 package resourcemutator
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structwalk"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -49,7 +54,7 @@ func TestApplyPresetsNamePrefixReferenceToName(t *testing.T) {
 				NamePrefix: "pre-",
 			},
 			Experimental: &config.Experimental{
-				SkipNamePrefixForSchema: true,
+				SkipNamePrefixForSchema: new(true),
 			},
 			Resources: config.Resources{
 				Jobs: map[string]*resources.Job{
@@ -85,4 +90,69 @@ func TestApplyPresetsNamePrefixReferenceToName(t *testing.T) {
 	assert.Equal(t, "${resources.jobs.base.name}", r.Pipelines["to_job"].Name)
 	assert.Equal(t, "${resources.experiments.e.name}", r.Experiments["to_experiment"].Name)
 	assert.Equal(t, "${resources.registered_models.m.name}", r.RegisteredModels["to_model"].Name)
+}
+
+// TestPrefixedNameFieldsMatchApply checks that prefixedNameFields names exactly the field that Apply
+// prefixes for every resource type, so a reference to that field is not prefixed twice.
+func TestPrefixedNameFieldsMatchApply(t *testing.T) {
+	b := &bundle.Bundle{Config: config.Root{Presets: config.Presets{NamePrefix: "p_"}}}
+	resourcesValue := reflect.ValueOf(&b.Config.Resources).Elem()
+
+	// One resource of each type, with every top-level string field set to "v_<field>".
+	setFields := map[string][]string{}
+	for i := range resourcesValue.NumField() {
+		group, _, _ := strings.Cut(resourcesValue.Type().Field(i).Tag.Get("json"), ",")
+		mapValue := resourcesValue.Field(i)
+		if mapValue.Kind() != reflect.Map || group == "" {
+			continue
+		}
+		elem := reflect.New(mapValue.Type().Elem().Elem())
+		require.NoError(t, structwalk.WalkType(elem.Type().Elem(), func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
+			if path == nil {
+				return true
+			}
+			field := strings.TrimPrefix(path.String(), ".")
+			// Internal and read-only fields are not user config.
+			userField := sf != nil && sf.Tag.Get("bundle") != "internal" && sf.Tag.Get("bundle") != "readonly"
+			if userField && typ.Kind() == reflect.String && !strings.Contains(field, ".") {
+				require.NoError(t, structaccess.SetByString(elem.Interface(), field, "v_"+field))
+				setFields[group] = append(setFields[group], field)
+			}
+			return path.String() == ""
+		}))
+		mapValue.Set(reflect.MakeMap(mapValue.Type()))
+		mapValue.SetMapIndex(reflect.ValueOf("r"), elem)
+	}
+
+	diags := bundle.Apply(t.Context(), b, ApplyPresets())
+	require.NoError(t, diags.Error())
+
+	for group, fields := range setFields {
+		elem := resourcesValue.FieldByIndex(fieldIndexByJSONName(t, resourcesValue.Type(), group)).MapIndex(reflect.ValueOf("r")).Interface()
+		var prefixed []string
+		for _, field := range fields {
+			value, err := structaccess.GetByString(elem, field)
+			require.NoError(t, err)
+			// Other presets rewrite enums and defaults; only a value that kept the old one at its end
+			// was prefixed.
+			if str, _ := value.(string); str != "v_"+field && strings.HasSuffix(str, "v_"+field) {
+				prefixed = append(prefixed, field)
+			}
+		}
+		var want []string
+		if field, ok := prefixedNameFields[group]; ok {
+			want = []string{field}
+		}
+		assert.Equal(t, want, prefixed, "fields Apply prefixes for %s", group)
+	}
+}
+
+func fieldIndexByJSONName(t *testing.T, typ reflect.Type, name string) []int {
+	for field := range typ.Fields() {
+		if strings.Split(field.Tag.Get("json"), ",")[0] == name {
+			return field.Index
+		}
+	}
+	t.Fatalf("no field %s in %s", name, typ)
+	return nil
 }
