@@ -285,7 +285,7 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 
 	progress := func(*registerModelPackageResponse) {}
 	if show {
-		sp := cmdio.NewSpinner(ctx)
+		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
 		progress = func(resp *registerModelPackageResponse) {
 			sp.Update(registrationProgress(cfg, resp))

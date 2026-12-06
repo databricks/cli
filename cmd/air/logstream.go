@@ -506,7 +506,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 	if st.req.jsonOutput {
 		st.updateSpinner = st.printWaitingEvent
 	} else {
-		sp := cmdio.NewSpinner(st.ctx)
+		sp := cmdio.NewSpinner(st.ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
 		st.onFirstLog = sp.Close
 		st.updateSpinner = sp.Update
