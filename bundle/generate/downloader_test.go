@@ -581,3 +581,16 @@ func TestDownloader_CleanupOldFiles(t *testing.T) {
 	assert.NoFileExists(t, oldDashboard)
 	assert.FileExists(t, unrelated)
 }
+
+func TestDownloader_AddFile(t *testing.T) {
+	downloader := NewDownloader(nil, "src", ".")
+	target := filepath.Join("src", "main.py")
+
+	require.NoError(t, downloader.addFile(target, exportFile{path: "/Users/me/etl/main"}))
+	// The same notebook, named with and without the /Workspace alias.
+	require.NoError(t, downloader.addFile(target, exportFile{path: "/Workspace/Users/me/etl/main"}))
+	require.NoError(t, downloader.addFile(target, exportFile{path: "/Users/me/etl/main"}))
+
+	err := downloader.addFile(target, exportFile{path: "/Shared/etl/main"})
+	assert.EqualError(t, err, "/Users/me/etl/main and /Shared/etl/main would both be saved as src/main.py")
+}

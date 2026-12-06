@@ -57,11 +57,17 @@ func WithSparkPythonFiles() DownloaderOption {
 // same local path (same name in different directories); keeping one would point every reference at
 // the wrong code, so that is an error.
 func (n *Downloader) addFile(targetPath string, f exportFile) error {
-	if existing, ok := n.files[targetPath]; ok && existing.path != f.path {
+	if existing, ok := n.files[targetPath]; ok && !sameWorkspaceObject(existing.path, f.path) {
 		return fmt.Errorf("%s and %s would both be saved as %s", existing.path, f.path, filepath.ToSlash(targetPath))
 	}
 	n.files[targetPath] = f
 	return nil
+}
+
+// sameWorkspaceObject reports whether two workspace paths name the same object: "/Workspace/Users/x"
+// and "/Users/x" are aliases, and a job or pipeline may use both forms for one notebook.
+func sameWorkspaceObject(a, b string) bool {
+	return ensureWorkspacePrefix(a) == ensureWorkspacePrefix(b)
 }
 
 func (n *Downloader) MarkTaskForDownload(ctx context.Context, task *jobs.Task) error {
