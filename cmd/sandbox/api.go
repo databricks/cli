@@ -103,13 +103,14 @@ func (a *sandboxAPI) headers() map[string]string {
 	return map[string]string{orgIDHeader: wsID}
 }
 
-func (a *sandboxAPI) create(ctx context.Context, name string) (*sdk.Sandbox, error) {
+func (a *sandboxAPI) create(ctx context.Context, name string, compute sdk.ComputeSpec) (*sdk.Sandbox, error) {
+	compute.InactivityTimeout = duration.New(defaultAutoStopSecs * time.Second)
 	id := generateSandboxID()
 	sb, err := a.w.Sandbox.CreateSandbox(ctx, sdk.CreateSandboxRequest{
 		SandboxId: id,
 		Sandbox: sdk.Sandbox{
 			DisplayName: name,
-			Spec:        &sdk.SandboxSpec{Compute: &sdk.ComputeSpec{InactivityTimeout: duration.New(defaultAutoStopSecs * time.Second)}},
+			Spec:        &sdk.SandboxSpec{Compute: &compute},
 		},
 	})
 	if err != nil {

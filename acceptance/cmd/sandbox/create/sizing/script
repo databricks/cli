@@ -1,0 +1,10 @@
+for sizing in "" "--cpu 8" "--memory-mib 32768" "--cpu 4 --memory-mib 16384"; do
+  $CLI sandbox create --name my-project $sizing --json > LOG.created
+  print_requests.py //api/2.0/sandboxes --method POST --del-field headers
+done
+
+for invalid in "--cpu 0" "--cpu -1" "--cpu NaN" "--cpu +Inf" "--memory-mib 0" "--memory-mib -1"; do
+  musterr $CLI sandbox create $invalid > LOG.invalid 2>&1
+  head -n 1 LOG.invalid
+  test ! -e out.requests.txt
+done
