@@ -1,19 +1,6 @@
 {
-  "action": "update",
-  "new_state": {
-    "value": {
-      "display_name": "Test Project for Native Login Removal",
-      "history_retention_duration": "604800s",
-      "pg_version": 16,
-      "project_id": "test-pg-proj-[UNIQUE_NAME]"
-    }
-  },
+  "action": "skip",
   "changes": {
-    "enable_pg_native_login": {
-      "action": "update",
-      "old": true,
-      "remote": true
-    },
     "pg_version": {
       "action": "skip",
       "reason": "spec:input_only",
