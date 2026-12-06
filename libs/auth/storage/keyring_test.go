@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +41,10 @@ type fakeBackend struct {
 	// afterGet, when set, runs after each Get has read the item, so that a
 	// test can change the items between two reads as another process would.
 	afterGet func(account string)
+
+	// afterDelete, when set, runs after each successful Delete, so that a
+	// test can bring back an item as Windows Credential Manager does.
+	afterDelete func(account string)
 }
 
 func newFakeBackend() *fakeBackend {
@@ -107,6 +112,9 @@ func (f *fakeBackend) Delete(service, account string) error {
 		return keyring.ErrNotFound
 	}
 	delete(f.items, k)
+	if f.afterDelete != nil {
+		f.afterDelete(account)
+	}
 	return nil
 }
 
@@ -770,15 +778,49 @@ func TestKeyringStore_Lookup_SplitEntryPropagatesAccessTokenErrors(t *testing.T)
 	assert.Contains(t, err.Error(), "OS keyring unreachable")
 }
 
+// forEachDeletePath runs f on a fresh fake-backend store for each of
+// Delete's paths: the one macOS and Linux use, and the rechecking one that
+// Windows uses.
+func forEachDeletePath(t *testing.T, f func(t *testing.T, c *keyringStore, backend *fakeBackend)) {
+	for _, recheck := range []bool{false, true} {
+		t.Run("recheck="+strconv.FormatBool(recheck), func(t *testing.T) {
+			c, backend := newLimitedTestStore()
+			c.recheckDeletes = recheck
+			f(t, c, backend)
+		})
+	}
+}
+
 func TestKeyringStore_Delete_PropagatesAccessTokenPartErrors(t *testing.T) {
 	boom := errors.New("backend boom")
-	c, backend := newLimitedTestStore()
-	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(issue7707LargeAccessTokenBytes)}))
-	backend.deleteErr = boom
-	backend.errAccount = AccessTokenPartMarker
+	forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+		require.NoError(t, c.Put("my-profile", Entry{Token: testToken(issue7707LargeAccessTokenBytes)}))
+		backend.deleteErr = boom
+		backend.errAccount = AccessTokenPartMarker
 
-	err := c.Delete("my-profile")
-	assert.ErrorIs(t, err, boom)
+		err := c.Delete("my-profile")
+		assert.ErrorIs(t, err, boom)
+		assert.NotContains(t, backend.accounts(), "my-profile", "the entry, with its refresh token, is left")
+	})
+}
+
+// A part that cannot be read, or whose read times out, ends Delete with the
+// error, but only after the entry, which holds the refresh token, is gone.
+// The parts stay for the next Delete to find. The timeout is injected as
+// the error withTimeout returns, so no call races a short deadline.
+func TestKeyringStore_Delete_PartReadErrorStillRemovesEntry(t *testing.T) {
+	for _, readErr := range []error{errors.New("backend boom"), &TimeoutError{Op: "get"}} {
+		t.Run(readErr.Error(), func(t *testing.T) {
+			forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+				require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+				backend.errAccount = AccessTokenPartMarker
+				backend.getErr = readErr
+
+				assert.ErrorIs(t, c.Delete("my-profile"), readErr)
+				assert.Equal(t, itemsOf("my-profile", 3)[1:], backend.accounts())
+			})
+		})
+	}
 }
 
 // Every access token part is read, written and deleted under the timeout of
@@ -808,6 +850,14 @@ func TestKeyringStore_AccessTokenPartTimesOut(t *testing.T) {
 			name:  "delete",
 			block: func(b *fakeBackend) { b.deleteBlock = true },
 			run: func(c *keyringStore) error {
+				return c.Delete("my-profile")
+			},
+		},
+		{
+			name:  "rechecking delete",
+			block: func(b *fakeBackend) { b.deleteBlock = true },
+			run: func(c *keyringStore) error {
+				c.recheckDeletes = true
 				return c.Delete("my-profile")
 			},
 		},
@@ -874,33 +924,134 @@ func TestKeyringStore_TokenSizeTransitions(t *testing.T) {
 // An older CLI version that logs out deletes only the entry, so Delete also
 // removes access token parts without one.
 func TestKeyringStore_Delete_RemovesPartsWithoutEntry(t *testing.T) {
-	c, backend := newLimitedTestStore()
-	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
-	delete(backend.items, itemKey(keyringServiceName, "my-profile"))
+	forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+		require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+		delete(backend.items, itemKey(keyringServiceName, "my-profile"))
 
-	require.NoError(t, c.Delete("my-profile"))
-	assert.Empty(t, backend.items)
+		require.NoError(t, c.Delete("my-profile"))
+		assert.Empty(t, backend.items)
+	})
 }
 
 func TestKeyringStore_Delete_MissingEntryIsNoOp(t *testing.T) {
-	c, backend := newLimitedTestStore()
-	require.NoError(t, c.Put("other-profile", Entry{Token: testToken(5000)}))
+	forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+		require.NoError(t, c.Put("other-profile", Entry{Token: testToken(5000)}))
 
-	require.NoError(t, c.Delete("my-profile"))
-	assert.Equal(t, itemsOf("other-profile", 3), backend.accounts())
+		require.NoError(t, c.Delete("my-profile"))
+		assert.Equal(t, itemsOf("other-profile", 3), backend.accounts())
+	})
 }
 
 // A Delete that fails part way, here on the second of three parts, leaves
 // parts that the next Delete still finds, so a retried logout removes them.
 func TestKeyringStore_Delete_RetryAfterFailedPartDelete(t *testing.T) {
 	boom := errors.New("backend boom")
+	forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+		require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+		backend.deleteErr = boom
+		backend.errAccount = accessTokenPartKey("my-profile", 1)
+		require.ErrorIs(t, c.Delete("my-profile"), boom)
+
+		backend.deleteErr = nil
+		require.NoError(t, c.Delete("my-profile"))
+		assert.Empty(t, backend.items)
+	})
+}
+
+// restoreOnNextDelete makes backend bring back the item that was deleted
+// before, each time another item is deleted, at most times times. Windows
+// Credential Manager did this on CI runners, and the item stayed.
+func restoreOnNextDelete(backend *fakeBackend, times int) {
+	saved := maps.Clone(backend.items)
+	previous := ""
+	backend.afterDelete = func(account string) {
+		if previous != "" && times > 0 {
+			times--
+			k := itemKey(keyringServiceName, previous)
+			backend.items[k] = saved[k]
+		}
+		previous = account
+	}
+}
+
+// newRecheckingTestStore returns a store that rechecks deletes as on
+// Windows, on a fake backend that holds a split token under my-profile.
+func newRecheckingTestStore(t *testing.T) (*keyringStore, *fakeBackend) {
+	c, backend := newLimitedTestStore()
+	c.recheckDeletes = true
+	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+	return c, backend
+}
+
+// Delete checks that the items of a split token are gone, so a logout on
+// Windows removes the entry, with its refresh token, and every part.
+func TestKeyringStore_Delete_RemovesItemsThatCameBack(t *testing.T) {
+	for _, times := range []int{1, 2, 4} {
+		t.Run(strconv.Itoa(times), func(t *testing.T) {
+			c, backend := newRecheckingTestStore(t)
+			restoreOnNextDelete(backend, times)
+
+			require.NoError(t, c.Delete("my-profile"))
+			assert.Empty(t, backend.items)
+		})
+	}
+}
+
+// When items keep coming back, Delete says which ones are left rather than
+// report a logout that did not happen.
+func TestKeyringStore_Delete_ReportsItemsThatKeepComingBack(t *testing.T) {
+	c, backend := newRecheckingTestStore(t)
+	restoreOnNextDelete(backend, 1000)
+
+	err := c.Delete("my-profile")
+	require.ErrorContains(t, err, "the token for my-profile came back in Windows Credential Manager")
+	require.ErrorContains(t, err, `"databricks-cli:my-profile#access-token-1"`)
+	assert.NotEmpty(t, backend.items)
+}
+
+// A login or refresh in another process that writes the profile again while
+// Delete runs keeps its token: only items that hold the deleted secrets are
+// deleted again.
+func TestKeyringStore_Delete_KeepsItemsWrittenSinceDeleted(t *testing.T) {
+	c, backend := newRecheckingTestStore(t)
+	backend.afterDelete = func(account string) {
+		if account == accessTokenPartKey("my-profile", 0) {
+			backend.items[itemKey(keyringServiceName, "my-profile")] = "fresh login"
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Equal(t, map[string]string{itemKey(keyringServiceName, "my-profile"): "fresh login"}, backend.items)
+}
+
+// The recheck is best effort: once every delete succeeded, a read error
+// while checking does not fail the logout.
+func TestKeyringStore_Delete_IgnoresReadErrorsWhileChecking(t *testing.T) {
+	boom := errors.New("backend boom")
+	c, backend := newRecheckingTestStore(t)
+	backend.afterDelete = func(account string) {
+		if account == accessTokenPartKey("my-profile", 0) {
+			backend.getErr = boom
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
+}
+
+// Without the recheck (macOS, Linux), Delete reads nothing back after its
+// last delete.
+func TestKeyringStore_Delete_ChecksOnlyWhenRechecking(t *testing.T) {
 	c, backend := newLimitedTestStore()
 	require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
-	backend.deleteErr = boom
-	backend.errAccount = accessTokenPartKey("my-profile", 1)
-	require.ErrorIs(t, c.Delete("my-profile"), boom)
+	lastDeleted := false
+	backend.afterDelete = func(account string) {
+		lastDeleted = account == accessTokenPartKey("my-profile", 0)
+	}
+	backend.afterGet = func(account string) {
+		assert.False(t, lastDeleted, "Delete read %q after its last delete", account)
+	}
 
-	backend.deleteErr = nil
 	require.NoError(t, c.Delete("my-profile"))
 	assert.Empty(t, backend.items)
 }
@@ -1017,6 +1168,127 @@ func TestProbeKeyringRead(t *testing.T) {
 				require.NoError(t, err)
 				assert.Empty(t, backend.items, "read probe must not write to the keyring")
 			}
+		})
+	}
+}
+
+// The entry holds the refresh token, so a failed read of it before the
+// recheck must not stop Delete from removing it.
+func TestKeyringStore_Delete_RemovesEntryItCannotRead(t *testing.T) {
+	boom := errors.New("backend boom")
+	c, backend := newRecheckingTestStore(t)
+	backend.errAccount = "my-profile"
+	// The parts are counted first; the read of the entry that follows fails.
+	backend.afterGet = func(account string) {
+		if account == accessTokenPartKey("my-profile", 3) {
+			backend.getErr = boom
+		}
+	}
+	backend.afterDelete = func(account string) {
+		if account == "my-profile" {
+			backend.getErr = nil
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
+}
+
+// The recheck deletes in the order of the first pass, the parts from the
+// last, so a recheck that fails part way leaves parts that the next Delete
+// still finds.
+func TestKeyringStore_Delete_RecheckDeletesPartsFromTheLast(t *testing.T) {
+	boom := errors.New("backend boom")
+	c, backend := newRecheckingTestStore(t)
+	saved := maps.Clone(backend.items)
+	backend.afterDelete = func(account string) {
+		if account == accessTokenPartKey("my-profile", 0) && backend.deleteErr == nil {
+			for _, i := range []int{0, 1} {
+				k := itemKey(keyringServiceName, accessTokenPartKey("my-profile", i))
+				backend.items[k] = saved[k]
+			}
+			backend.deleteErr = boom
+			backend.errAccount = accessTokenPartKey("my-profile", 1)
+		}
+	}
+	require.ErrorIs(t, c.Delete("my-profile"), boom)
+
+	backend.afterDelete = nil
+	backend.deleteErr = nil
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
+}
+
+// A token that fits in one item, or a missing one, costs the same keyring
+// calls with the recheck as without: one read of part 0 and one delete.
+func TestKeyringStore_Delete_RecheckCostsNothingForOneItem(t *testing.T) {
+	for _, put := range []bool{true, false} {
+		t.Run(strconv.FormatBool(put), func(t *testing.T) {
+			c, backend := newLimitedTestStore()
+			c.recheckDeletes = true
+			if put {
+				require.NoError(t, c.Put("my-profile", Entry{Token: testToken(issue7707SmallAccessTokenBytes)}))
+			}
+			var calls []string
+			backend.afterGet = func(account string) { calls = append(calls, "get "+account) }
+			backend.afterDelete = func(account string) { calls = append(calls, "delete "+account) }
+
+			require.NoError(t, c.Delete("my-profile"))
+			want := []string{"get " + accessTokenPartKey("my-profile", 0)}
+			if put {
+				want = append(want, "delete my-profile")
+			}
+			assert.Equal(t, want, calls)
+			assert.Empty(t, backend.items)
+		})
+	}
+}
+
+// A part that cannot be read while checking does not keep Delete from
+// deleting again an entry that came back.
+func TestKeyringStore_Delete_RecheckSkipsOnlyUnreadableItems(t *testing.T) {
+	boom := errors.New("backend boom")
+	c, backend := newRecheckingTestStore(t)
+	restoreOnNextDelete(backend, 1)
+	backend.errAccount = accessTokenPartKey("my-profile", 2)
+	previous := backend.afterDelete
+	backend.afterDelete = func(account string) {
+		previous(account)
+		if account == accessTokenPartKey("my-profile", 0) {
+			backend.getErr = boom
+		}
+	}
+
+	require.NoError(t, c.Delete("my-profile"))
+	assert.Empty(t, backend.items)
+}
+
+// When the entry, which holds the refresh token, cannot be deleted, Delete
+// fails rather than report a logout that did not happen. That error wins over
+// a part read error, because it is the one that leaves the refresh token.
+func TestKeyringStore_Delete_EntryDeleteErrorFails(t *testing.T) {
+	readErr := errors.New("read boom")
+	for _, deleteErr := range []error{errors.New("delete boom"), &TimeoutError{Op: "delete"}} {
+		t.Run(deleteErr.Error(), func(t *testing.T) {
+			forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+				require.NoError(t, c.Put("my-profile", Entry{Token: testToken(issue7707SmallAccessTokenBytes)}))
+				backend.errAccount = "my-profile"
+				backend.deleteErr = deleteErr
+
+				assert.ErrorIs(t, c.Delete("my-profile"), deleteErr)
+				assert.Equal(t, []string{"my-profile"}, backend.accounts())
+			})
+			t.Run("and a part read error", func(t *testing.T) {
+				forEachDeletePath(t, func(t *testing.T, c *keyringStore, backend *fakeBackend) {
+					require.NoError(t, c.Put("my-profile", Entry{Token: testToken(5000)}))
+					backend.errAccount = "my-profile"
+					backend.deleteErr = deleteErr
+					backend.getErr = readErr
+
+					assert.ErrorIs(t, c.Delete("my-profile"), deleteErr)
+					assert.Equal(t, itemsOf("my-profile", 3), backend.accounts())
+				})
+			})
 		})
 	}
 }
