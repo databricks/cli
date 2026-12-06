@@ -53,7 +53,7 @@ type UpdateResult struct {
 	Removed   []SkillUpdate // skills pruned because they vanished from the manifest
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
-	// SkippedHandPlaced lists the skills to add or update that were left out
+	// SkippedHandPlaced lists the skills to add that were left out
 	// because an agent's skills directory has an entry of that name the CLI
 	// did not install (see UpdateSkills).
 	SkippedHandPlaced []HandPlacedSkill
