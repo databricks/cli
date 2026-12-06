@@ -293,56 +293,99 @@ func TestJobRunnerRestartForContinuousUnpausedJobs(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestWaitForRunRetriesDroppedConnection(t *testing.T) {
+// fakeWaiter returns a waiter whose polls return errs in order, then a finished run. A poll
+// listed in progressBeforeFailure reports progress before failing, as a wait does when its
+// connection drops after earlier polls succeeded.
+func fakeWaiter(errs []error, progressBeforeFailure map[int]bool, timeouts *[]time.Duration) *jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse] {
+	return &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
+		RunId: 1,
+		Poll: func(timeout time.Duration, onProgress func(*jobs.Run)) (*jobs.Run, error) {
+			poll := len(*timeouts)
+			*timeouts = append(*timeouts, timeout)
+			run := &jobs.Run{RunId: 1}
+			if poll < len(errs) {
+				if progressBeforeFailure[poll] {
+					onProgress(run)
+				}
+				return nil, errs[poll]
+			}
+			onProgress(run)
+			return run, nil
+		},
+	}
+}
+
+func TestWaitForRunRetries(t *testing.T) {
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	runsGetURL := "https://example.test/api/2.2/jobs/runs/get?run_id=1"
+	eof := &url.Error{Op: "Get", URL: runsGetURL, Err: io.ErrUnexpectedEOF}
+	connLost := &url.Error{Op: "Get", URL: runsGetURL, Err: errors.New("http2: client connection lost")}
+	// The SDK halts with a plain error on the INTERNAL_ERROR life cycle state.
+	runFailed := errors.New("failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR")
 	for _, tc := range []struct {
-		name      string
-		err       error
-		wantPolls int
-		wantErr   bool
+		name                  string
+		errs                  []error
+		progressBeforeFailure map[int]bool
+		wantPolls             int
+		wantErr               error
 	}{
 		{
 			name:      "unexpected EOF",
-			err:       &url.Error{Op: "Get", URL: runsGetURL, Err: io.ErrUnexpectedEOF},
+			errs:      []error{eof},
 			wantPolls: 2,
 		},
 		{
 			name:      "http2 connection lost",
-			err:       &url.Error{Op: "Get", URL: runsGetURL, Err: errors.New("http2: client connection lost")},
+			errs:      []error{connLost},
 			wantPolls: 2,
 		},
 		{
-			// INTERNAL_ERROR life cycle state: the SDK halts with a plain error, which must not be retried.
-			name:      "run failed",
-			err:       errors.New("failed to reach TERMINATED or SKIPPED, got INTERNAL_ERROR"),
+			name:      "not transient",
+			errs:      []error{runFailed},
 			wantPolls: 1,
-			wantErr:   true,
+			wantErr:   runFailed,
+		},
+		{
+			name:      "consecutive failures exhaust the budget",
+			errs:      []error{eof, eof, eof},
+			wantPolls: 3,
+			wantErr:   eof,
+		},
+		{
+			name:                  "a successful poll starts the budget over",
+			errs:                  []error{eof, eof, eof, eof},
+			progressBeforeFailure: map[int]bool{2: true},
+			wantPolls:             5,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var timeouts []time.Duration
-			waiter := &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
-				Poll: func(timeout time.Duration, _ func(*jobs.Run)) (*jobs.Run, error) {
-					timeouts = append(timeouts, timeout)
-					if len(timeouts) == 1 {
-						return nil, tc.err
-					}
-					return &jobs.Run{RunId: 1}, nil
-				},
-			}
-			run, err := waitForRun(ctx, waiter)
+			progress := 0
+			run, err := waitForRun(ctx, fakeWaiter(tc.errs, tc.progressBeforeFailure, &timeouts), func(*jobs.Run) { progress++ })
 			require.Len(t, timeouts, tc.wantPolls)
-			if tc.wantErr {
-				assert.ErrorIs(t, err, tc.err)
+			// Restarted waits get only what is left of the first one's timeout.
+			for i := 1; i < len(timeouts); i++ {
+				assert.Less(t, timeouts[i], timeouts[i-1])
+			}
+			if tc.wantErr != nil {
+				assert.ErrorIs(t, err, tc.wantErr)
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, int64(1), run.RunId)
-			// The restarted wait gets only what is left of the first one's timeout.
-			assert.Less(t, timeouts[1], timeouts[0])
+			assert.Equal(t, 1+len(tc.progressBeforeFailure), progress)
 		})
 	}
+}
+
+func TestWaitForRunWithoutProgressCallback(t *testing.T) {
+	// The cancel wait of --restart has no progress callback.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	var timeouts []time.Duration
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof}, map[int]bool{0: true}, &timeouts), nil)
+	require.NoError(t, err)
+	assert.Len(t, timeouts, 2)
 }
 
 func TestWaitForRunStopsAtDeadline(t *testing.T) {
@@ -352,15 +395,9 @@ func TestWaitForRunStopsAtDeadline(t *testing.T) {
 	jobRunTimeout = 10 * time.Millisecond
 	t.Cleanup(func() { jobRunTimeout = saved })
 
-	polls := 0
-	waiter := &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
-		RunId: 1,
-		Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
-			polls++
-			return nil, &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
-		},
-	}
-	_, err := waitForRun(ctx, waiter)
-	assert.Equal(t, 1, polls)
+	var timeouts []time.Duration
+	eof := &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+	_, err := waitForRun(ctx, fakeWaiter([]error{eof, eof}, nil, &timeouts), nil)
+	assert.Len(t, timeouts, 1)
 	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
 }

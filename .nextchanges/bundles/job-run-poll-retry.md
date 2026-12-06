@@ -1,1 +1,1 @@
-* Fix `bundle run` failing when a poll of the job run hits a dropped connection (`unexpected EOF`, `http2: client connection lost`) or a 5xx error the SDK does not retry; the poll is now retried. ([#8484](https://github.com/databricks/cli/pull/8484))
+* Fix `bundle run` failing when a read of the job run (polling it or fetching its output) hits a dropped connection (`unexpected EOF`, `http2: client connection lost`) or a 5xx error the SDK does not retry; the read is now retried. ([#8484](https://github.com/databricks/cli/pull/8484))
