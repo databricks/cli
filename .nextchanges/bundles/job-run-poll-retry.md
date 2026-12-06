@@ -1,0 +1,1 @@
+* Fix `bundle run` failing when a poll of the job run hits a dropped connection (`unexpected EOF`, `http2: client connection lost`); the poll is now retried. ([#8484](https://github.com/databricks/cli/pull/8484))
