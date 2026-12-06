@@ -161,9 +161,63 @@ type ClientOptions struct {
 	UsagePolicyID string
 	// Whether detached processes prevent idle shutdown of the SSH server. Bounded by --server-timeout.
 	KeepDetachedProcesses bool
+	// ExternalServerCheck, when set, means something other than this client starts the SSH
+	// server, for example an AIR interactive run. The client then never submits a server job:
+	// it waits for that server's metadata, calling ExternalServerCheck before each poll. A
+	// non-nil error means the server will never come up (say, its run ended) and stops the wait.
+	// The first metadata found under the connection name is accepted, so the caller must use a
+	// connection name no earlier server used, or it could reach that server instead. The server
+	// must write its metadata under this client's version and the current user, as one running
+	// the binaries this client uploaded does; otherwise the wait runs out its timeout.
+	// Serverless only, since the compute ID comes from the server's metadata.
+	ExternalServerCheck func(ctx context.Context) error
+	// How long to wait for an externally started server, including any time its run waits for
+	// compute. Required with ExternalServerCheck.
+	ExternalServerTimeout time.Duration
+}
+
+// validateExternalServer rejects the options that only shape the server job this client would
+// submit: an externally started server was launched without them, so they would be ignored. The
+// server-job settings that have defaults (MaxClients, ServerTimeout, ShutdownDelay,
+// TaskStartupTimeout) don't apply either; Validate skips their checks, and the server's own
+// flags decide them. ExternalServerCheck is set only by code, never by an `ssh connect` flag, so
+// no flag the user passed is dropped.
+func (o *ClientOptions) validateExternalServer() error {
+	if o.ClusterID != "" {
+		return errors.New("--cluster cannot be used with an externally started SSH server, use --name")
+	}
+	if o.ConnectionName == "" {
+		return errors.New("an externally started SSH server needs --name")
+	}
+	if o.ExternalServerTimeout <= 0 {
+		return errors.New("an externally started SSH server needs a positive ExternalServerTimeout")
+	}
+	ignored := []struct {
+		flag string
+		set  bool
+	}{
+		{"--accelerator", o.Accelerator != ""},
+		{"--usage-policy-id", o.UsagePolicyID != ""},
+		{"--keep-detached-processes", o.KeepDetachedProcesses},
+		{"--environment-version", o.EnvironmentVersion != 0},
+		{"--base-environment", o.BaseEnvironment != ""},
+	}
+	for _, opt := range ignored {
+		if opt.set {
+			return fmt.Errorf("%s cannot be used with an externally started SSH server", opt.flag)
+		}
+	}
+	return nil
 }
 
 func (o *ClientOptions) Validate() error {
+	// First, so an external server's own rules give the answer (say, "needs --name") before the
+	// generic ones, which would suggest --cluster.
+	if o.ExternalServerCheck != nil {
+		if err := o.validateExternalServer(); err != nil {
+			return err
+		}
+	}
 	if !o.ProxyMode && o.ClusterID == "" && o.ConnectionName == "" {
 		return errors.New("please provide --cluster flag with the cluster ID, or --name flag with the connection name (for serverless compute)")
 	}
@@ -198,6 +252,11 @@ func (o *ClientOptions) Validate() error {
 	}
 	if o.EnvironmentVersion > 0 && o.ClusterID != "" {
 		return errors.New("--environment-version can only be used with serverless compute")
+	}
+	// The checks below are for the server job this client submits, which an externally started
+	// server has none of.
+	if o.ExternalServerCheck != nil {
+		return nil
 	}
 	// A server started with fewer than one client slot rejects every connection with an
 	// opaque websocket handshake failure, so catch it here instead.
@@ -1460,10 +1519,64 @@ func keepDetachedMatches(stored, requested bool) bool {
 	return !requested || stored
 }
 
+// waitForExternalServer polls fetch until it returns the server's metadata, for a server this
+// client did not start. Like the post-submit wait, it retries every fetch error except
+// errDriverProxyForbidden, since a transient network failure during a long wait for compute says
+// nothing about the server. An error from check, cancellation or the timeout ends the wait.
+func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
+	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var lastErr error
+	for waitCtx.Err() == nil {
+		if err := check(waitCtx); err != nil {
+			if waitCtx.Err() != nil {
+				break
+			}
+			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
+		}
+		meta, err := fetch(waitCtx)
+		if err == nil || errors.Is(err, errDriverProxyForbidden) {
+			return meta, err
+		}
+		// A fetch cut off by the deadline says nothing about the server; keep the cause an
+		// earlier poll saw, such as "metadata.json not found".
+		if waitCtx.Err() == nil || lastErr == nil {
+			lastErr = err
+		}
+		select {
+		case <-waitCtx.Done():
+		case <-time.After(interval):
+		}
+	}
+	if ctx.Err() != nil {
+		return serverMetadata{}, ctx.Err()
+	}
+	if lastErr == nil {
+		lastErr = context.DeadlineExceeded
+	}
+	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
+}
+
 func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName string, opts ClientOptions) (string, int, string, error) {
 	sessionID := opts.SessionIdentifier()
 	// For dedicated clusters, use clusterID; for serverless, it will be read from metadata
 	clusterID := opts.ClusterID
+
+	if opts.ExternalServerCheck != nil {
+		fetch := func(ctx context.Context) (serverMetadata, error) {
+			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
+		}
+		// The wait can last as long as the run waits for compute, so show that time passes.
+		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+		sp.Update("Waiting for the SSH server to start...")
+		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, opts.ExternalServerTimeout, serverMetadataPollInterval)
+		sp.Close()
+		if err != nil {
+			return "", 0, "", err
+		}
+		return meta.UserName, meta.Port, meta.ClusterID, nil
+	}
 
 	meta, err := getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 	// This includes errDriverProxyForbidden: a new server would be refused the same way.
