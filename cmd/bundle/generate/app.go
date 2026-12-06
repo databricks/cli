@@ -77,6 +77,14 @@ per target environment.`,
 			return err
 		}
 
+		appKey := cmd.Flag("key").Value.String()
+		if appKey == "" {
+			appKey, err = resourceKeyFromName(app.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		downloader := generate.NewDownloader(w, sourceDir, configDir)
 
 		sourceCodePath := app.DefaultSourceCodePath
@@ -100,14 +108,6 @@ per target environment.`,
 		v, err := generate.ConvertAppToValue(app, filepath.ToSlash(rel))
 		if err != nil {
 			return err
-		}
-
-		appKey := cmd.Flag("key").Value.String()
-		if appKey == "" {
-			appKey, err = resourceKeyFromName(app.Name)
-			if err != nil {
-				return err
-			}
 		}
 
 		result := map[string]dyn.Value{

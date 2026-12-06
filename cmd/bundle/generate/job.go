@@ -82,6 +82,14 @@ After generation, you can deploy this job to other targets using:
 			return err
 		}
 
+		jobKey := cmd.Flag("key").Value.String()
+		if jobKey == "" {
+			jobKey, err = resourceKeyFromName(job.Settings.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		var opts []generate.DownloaderOption
 		if downloadSparkPythonFiles {
 			opts = append(opts, generate.WithSparkPythonFiles())
@@ -107,14 +115,6 @@ After generation, you can deploy this job to other targets using:
 		v, err := generate.ConvertJobToValue(job)
 		if err != nil {
 			return err
-		}
-
-		jobKey := cmd.Flag("key").Value.String()
-		if jobKey == "" {
-			jobKey, err = resourceKeyFromName(job.Settings.Name)
-			if err != nil {
-				return err
-			}
 		}
 
 		result := map[string]dyn.Value{

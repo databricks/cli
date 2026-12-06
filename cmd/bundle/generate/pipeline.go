@@ -78,6 +78,14 @@ like catalogs, schemas, and compute configurations per target.`,
 			return err
 		}
 
+		pipelineKey := cmd.Flag("key").Value.String()
+		if pipelineKey == "" {
+			pipelineKey, err = resourceKeyFromName(pipeline.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		downloader := generate.NewDownloader(w, sourceDir, configDir)
 		for _, lib := range pipeline.Spec.Libraries {
 			err := downloader.MarkPipelineLibraryForDownload(ctx, &lib)
@@ -104,14 +112,6 @@ like catalogs, schemas, and compute configurations per target.`,
 		v, err := generate.ConvertPipelineToValue(pipeline.Spec, filepath.ToSlash(rel), remoteRootPath)
 		if err != nil {
 			return err
-		}
-
-		pipelineKey := cmd.Flag("key").Value.String()
-		if pipelineKey == "" {
-			pipelineKey, err = resourceKeyFromName(pipeline.Name)
-			if err != nil {
-				return err
-			}
 		}
 
 		result := map[string]dyn.Value{
