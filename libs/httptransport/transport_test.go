@@ -6,12 +6,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/retry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -147,13 +149,16 @@ func TestHealthCheckedTransportReplacesDeadConnection(t *testing.T) {
 	transport.HTTP2.PingTimeout = time.Second
 	proxy, get := setupDeadConnection(t, transport)
 
-	// A request sent on the dead connection fails once the health check closes it, with an error
-	// libs/retry retries. If the health check closed the connection before the request was sent,
-	// the request already goes out on a new connection.
+	// A request sent on the dead connection fails once the health check closes it, with the error
+	// libs/retry retries (isConnectionLost). This package's tests can't import libs/retry, which
+	// imports libs/filer, which imports libs/sdkgo, which imports this package. If the health check
+	// closed the connection before the request was sent, the request already goes out on a new
+	// connection.
 	_, err := get(10 * time.Second)
 	if err != nil {
-		require.ErrorContains(t, err, "http2: client connection lost")
-		assert.True(t, retry.IsTransient(t.Context(), err))
+		var urlErr *url.Error
+		require.ErrorAs(t, err, &urlErr)
+		assert.EqualError(t, urlErr.Err, "http2: client connection lost")
 	}
 
 	proto, err := get(10 * time.Second)
@@ -185,4 +190,36 @@ func TestHealthCheckedIsShared(t *testing.T) {
 	assert.NotSame(t, secure, insecure)
 	assert.Nil(t, secure.TLSClientConfig)
 	assert.True(t, insecure.TLSClientConfig.InsecureSkipVerify)
+}
+
+// assertSDKDefaultSettings asserts the settings of the SDK's default transport
+// (httpclient.makeDefaultTransport). The dialer's timeouts aren't visible on the transport.
+func assertSDKDefaultSettings(t *testing.T, transport *http.Transport) {
+	assert.Equal(t, reflect.ValueOf(http.ProxyFromEnvironment).Pointer(), reflect.ValueOf(transport.Proxy).Pointer())
+	assert.NotNil(t, transport.DialContext)
+	assert.True(t, transport.ForceAttemptHTTP2)
+	assert.Equal(t, 100, transport.MaxIdleConns)
+	assert.Equal(t, runtime.GOMAXPROCS(0)+1, transport.MaxIdleConnsPerHost)
+	assert.Equal(t, 180*time.Second, transport.IdleConnTimeout)
+	assert.Equal(t, 30*time.Second, transport.TLSHandshakeTimeout)
+	assert.Equal(t, time.Second, transport.ExpectContinueTimeout)
+}
+
+func TestNewDefault(t *testing.T) {
+	secure := NewDefault(false)
+	assertSDKDefaultSettings(t, secure)
+	assert.Nil(t, secure.TLSClientConfig)
+	assert.Nil(t, secure.HTTP2)
+	assert.NotSame(t, secure, NewDefault(false))
+
+	insecure := NewDefault(true)
+	assertSDKDefaultSettings(t, insecure)
+	assert.True(t, insecure.TLSClientConfig.InsecureSkipVerify)
+	assert.Nil(t, insecure.HTTP2)
+}
+
+func TestHealthCheckedTransportAddsHealthCheckToDefault(t *testing.T) {
+	transport := newHealthCheckedTransport(false)
+	assertSDKDefaultSettings(t, transport)
+	assert.Equal(t, &http.HTTP2Config{SendPingTimeout: http2SendPingTimeout, PingTimeout: http2PingTimeout}, transport.HTTP2)
 }
