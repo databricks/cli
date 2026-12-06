@@ -175,7 +175,11 @@ func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, en
 		return
 	}
 
+	var history *bindingHistory
+	var historyErr error
 	defer func() {
+		// Same rule as bind: a failed history upload fails the version, not the unbind.
+		completeBindingHistory(ctx, b, history, historyErr == nil && !logdiag.HasError(ctx))
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalUnbind))
 	}()
 
@@ -188,13 +192,43 @@ func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, en
 
 	fullResourceKey := fmt.Sprintf("resources.%s.%s", group, resourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
-	err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey)
+	metadata, err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
 	}
 
+	history, historyErr = recordUnbindHistory(ctx, b, metadata)
+	if historyErr != nil {
+		log.Warnf(ctx, "Failed to record deployment history for unbind: %s", historyErr)
+	}
+
 	statemgmt.PushResourcesState(ctx, b)
+}
+
+// recordUnbindHistory publishes a committed unbinding when DMS metadata was requested: one
+// operation per removed entry, recorded without state, which is how the service learns the
+// resource left the deployment. The workspace resources themselves are untouched.
+func recordUnbindHistory(ctx context.Context, b *bundle.Bundle, metadata *direct.DMSUnbindMetadata) (*bindingHistory, error) {
+	if metadata == nil {
+		return nil, nil
+	}
+	staged := make([]bundledeployments.StagedOperation, 0, len(metadata.Removed))
+	for _, key := range metadata.Removed {
+		staged = append(staged, bundledeployments.StagedOperation{
+			ResourceKey: strings.TrimPrefix(key, dms.StatePrefix),
+			ActionType:  bundledeployments.OperationActionTypeOperationActionTypeUpdate,
+		})
+	}
+	history, err := createBindingVersion(ctx, b, metadata.Serial, staged)
+	if err != nil {
+		return nil, err
+	}
+	// No state means the resource left the deployment, and the update then carries no id.
+	for _, key := range metadata.Removed {
+		history.buffer.RecordOperation(ctx, key, false, "", nil)
+	}
+	return history, history.buffer.Drain(ctx)
 }
 
 // recordBindHistory publishes a committed binding when DMS metadata was requested.
