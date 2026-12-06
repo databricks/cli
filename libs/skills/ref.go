@@ -114,12 +114,12 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	if !sel.TrackLatest {
 		pin := "v" + sel.Version
 		// A compatibility pin older than the installed release keeps the
-		// installed one unless the entry sets allow_downgrade. CLIs up to
-		// 1.28.0 share the manifest cache and drop use_latest when they rewrite
-		// it, so a pin there can be the fallback of a range that tracks latest,
-		// and following it would downgrade the skills each time an older CLI
-		// refreshes the cache. Those CLIs drop allow_downgrade too, so a
-		// rewritten cache keeps the installed release.
+		// installed one unless the entry sets allow_downgrade. A pin can be the
+		// fallback of a range that tracks latest, for example in the embedded
+		// manifest of an older build or in the compat-manifest.json cache that
+		// CLIs up to 1.28.0 rewrite without use_latest (CLIs up to 1.30.0 read
+		// it). Following it would downgrade the skills. Those CLIs drop
+		// allow_downgrade too, so a rewritten cache keeps the installed release.
 		if !sel.AllowDowngrade && semver.IsValid(installedRef) && semver.Compare(pin, installedRef) < 0 {
 			log.Debugf(ctx, "keeping the installed skills %s, which are newer than the compatibility pin %s", installedRef, pin)
 			return Release{Ref: installedRef}, nil

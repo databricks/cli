@@ -531,8 +531,8 @@ func TestReadWriteLocalManifest(t *testing.T) {
 	assert.Equal(t, "0.50.0", cached.manifest["0.300.0"].AppKit)
 	assert.True(t, cached.manifest["0.300.0"].SkillsHints)
 	assert.True(t, cached.isFresh(cacheTTL), "just-written file should be fresh")
-	// Every CLI version on a machine shares the cache, so a field this CLI
-	// does not know must survive for a newer CLI that reads it.
+	// Every later CLI version on a machine shares this cache, so a field this
+	// CLI does not know must survive for a newer CLI that reads it.
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, data, raw, "the cache keeps the manifest as fetched")
@@ -782,8 +782,8 @@ func TestManifestLeavesSkillsHintsOff(t *testing.T) {
 	}
 }
 
-// CLIs up to 1.28.0 cache the manifest as compat-manifest.json and rewrite it
-// without use_latest. A fresh file of theirs must not stand in for this CLI's
+// CLIs up to 1.30.0 cache the manifest as compat-manifest.json, and those up to
+// 1.28.0 rewrite it without use_latest. A fresh file of theirs must not stand in for this CLI's
 // cache, or a range that tracks the latest skills release would follow its pin.
 func TestFetchManifest_IgnoresLegacyCache(t *testing.T) {
 	ctx := testContext(t)

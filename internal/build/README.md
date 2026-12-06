@@ -30,7 +30,7 @@ A pin older than the installed release does not downgrade it: the CLI keeps the 
 "1.23.0": { "appkit": "0.84.0", "skills": "0.2.56", "allow_downgrade": true }
 ```
 
-`aitools version` then reports the pin as the update, and `aitools update` and `aitools install` install it. Automatic installation still never downgrades, so machines that only run auto-install keep their release until the user runs `aitools update`. CLIs up to `1.28.0` ignore the field, and they drop it when they rewrite the shared cache, which then falls back to keeping the installed release. The rollback drops `use_latest` from the newest range, and the manifest test accepts that while the entry sets `allow_downgrade`. Remove the field and restore `use_latest` once the fix has rolled out, so a later pin bump does not downgrade anyone by accident.
+`aitools version` then reports the pin as the update, and `aitools update` and `aitools install` install it. Automatic installation still never downgrades, so machines that only run auto-install keep their release until the user runs `aitools update`. CLIs up to `1.28.0` ignore the field, and they drop it when they rewrite their cache, which then falls back to keeping the installed release. The rollback drops `use_latest` from the newest range, and the manifest test accepts that while the entry sets `allow_downgrade`. Remove the field and restore `use_latest` once the fix has rolled out, so a later pin bump does not downgrade anyone by accident.
 
 ### How the latest release is resolved
 
@@ -40,7 +40,7 @@ When that lookup fails, the command does not fail. It uses the newest of four re
 
 The release known at build time can be injected with `-ldflags -X` into `internal/build/clicompat.go`. A build that injects nothing, and every development build, knows no such release; the fallback is then the manifest pin.
 
-Every CLI version on a machine shares the local cache. CLIs up to `1.28.0` re-encode the manifest when they refresh the cache and drop the fields they do not know, `use_latest` included, so a newer CLI that reads such a cache sees a pin until it refreshes the cache itself, at most an hour later. It does not install a pin older than the installed release unless the entry sets `allow_downgrade` (see above), and a rewritten cache never carries that field. Newer CLIs write the manifest as fetched, so the field survives.
+CLIs up to `1.30.0` share the local cache `compat-manifest.json`. CLIs up to `1.28.0` re-encode the manifest when they refresh it and drop the fields they do not know, `use_latest` included, so a CLI from `1.29.0` or `1.30.0` that reads such a cache sees a pin until it refreshes the cache itself, at most an hour later. It does not install a pin older than the installed release unless the entry sets `allow_downgrade` (see above), and a rewritten cache never carries that field. Later CLIs cache the manifest as fetched in `compat-manifest.v2.json`, which older CLIs never read or write, so the field survives and the problem goes away for them.
 
 An entry can also set `"auto_install": true` to turn on the automatic installation of Databricks AI tools on the first run of a new CLI version in its range (`aitools auto-install`). It is off when absent. A change reaches a machine on its first run of a CLI version after the change; machines that resolve to a cached or embedded manifest keep the value they have.
 
@@ -109,11 +109,11 @@ Every CLI that fetches the manifest parses the whole file, so a value form that 
 git worktree add --detach /tmp/cli-v1.0.0 v1.0.0 && (cd /tmp/cli-v1.0.0 && go build -o /tmp/databricks-v1.0.0 .)
 export DATABRICKS_CACHE_DIR=$(mktemp -d) HOME=$(mktemp -d)
 mkdir -p "$HOME/.cursor"
-cp internal/build/cli-compat.json "$DATABRICKS_CACHE_DIR/compat-manifest.v2.json"
+cp internal/build/cli-compat.json "$DATABRICKS_CACHE_DIR/compat-manifest.json"
 DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:1 /tmp/databricks-v1.0.0 aitools install --scope=global --agents=cursor --debug 2>&1 | grep -E 'manifest|skills version'
 ```
 
-`Using cached manifest` followed by the expected `Using skills version` means the old parser accepted the file. `Fetching compatibility manifest` followed by `Using embedded manifest` means it rejected it. A manifest with `"skills": "latest"` shows the rejection on v1.0.0 and is a good control.
+Released CLIs up to `1.30.0` read the cache as `compat-manifest.json`; to run the same check on a later build, plant `compat-manifest.v2.json` instead. `Using cached manifest` followed by the expected `Using skills version` means the old parser accepted the file. `Fetching compatibility manifest` followed by `Using embedded manifest` means it rejected it. A manifest with `"skills": "latest"` shows the rejection on v1.0.0 and is a good control.
 
 ## Pruning policy
 
