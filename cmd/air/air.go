@@ -22,8 +22,8 @@ const (
 const airHelpLinks = `
 Learn more:
   YAML fields and example  databricks air run -h config
-  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart
-  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart
+  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
+  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
 `
 
 // airSkillLine is the hard-coded pointer to the air skill. It is printed for air
@@ -60,7 +60,7 @@ see your active runs with "databricks air list".`
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
 	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand())
-	addToGroup(cmd, packageGroupID, newConvertToDabsCommand(), newImagesCommand())
+	addToGroup(cmd, packageGroupID, newModelsCommand(), newServeCommand(), newConvertToDabsCommand(), newImagesCommand())
 	addToGroup(cmd, capacityGroupID, newPoolsCommand())
 
 	// Subcommands inherit this help func. The links and the hard-coded skill line

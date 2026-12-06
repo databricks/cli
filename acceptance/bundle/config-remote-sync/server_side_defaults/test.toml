@@ -1,0 +1,7 @@
+Badness = '''The saved for_each task 'loop' keeps the values the backend fills in for its cluster (data_security_mode: SINGLE_USER, enable_elastic_disk: true, single_user_name), which the same sync drops for the top-level cluster_task. bundle/configsync/defaults.yml has these rules for tasks[*].new_cluster but none for tasks[*].for_each_task.task.new_cluster, and the case 'for_each task and pipeline task added in the UI' in bundle/configsync/diff_test.go expects the same values kept. The fix needs rules for tasks[*].for_each_task.task.new_cluster: single_user_name under ignore_remote_changes, data_security_mode (values: [SINGLE_USER]) and enable_elastic_disk (values: [true]) under backend_defaults, so a value set in the UI, such as enable_elastic_disk: false in ../server_side_defaults_round_trip, stays.'''
+
+# Local only: the remote edits fill in by hand the values the backend sets on its own.
+RecordRequests = false
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

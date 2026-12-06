@@ -113,7 +113,7 @@ Examples:
 					return fmt.Errorf("failed to detect changes: %w", err)
 				}
 
-				detected, permissionsSkipped, err := configsync.ExtractChanges(ctx, b, plan)
+				detected, extractSkipped, err := configsync.ExtractChanges(ctx, b, plan)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
@@ -150,7 +150,7 @@ Examples:
 						return fmt.Errorf("deployed resources missing from the bundle configuration (renamed or removed since the last deploy): %s", strings.Join(missing, ", "))
 					}
 					detected = configsync.FilterChanges(detected, selected)
-					permissionsSkipped = slices.DeleteFunc(permissionsSkipped, func(skip configsync.SkippedChange) bool {
+					extractSkipped = slices.DeleteFunc(extractSkipped, func(skip configsync.SkippedChange) bool {
 						return !slices.Contains(selected, skip.ResourceKey)
 					})
 				}
@@ -195,7 +195,7 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = append(policySkipped, permissionsSkipped...)
+				skippedChanges = append(policySkipped, extractSkipped...)
 				return nil
 			},
 		})
