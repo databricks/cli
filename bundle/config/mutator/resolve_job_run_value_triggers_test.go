@@ -7,7 +7,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,16 +48,14 @@ resources:
 	resolveResourceVariables(t, b)
 
 	// Python reorders the already resolved triggers; its resources are resolved again.
-	require.NoError(t, b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-		path := dyn.MustPathFromString("resources.job_runs.run.lifecycle.triggers")
-		triggers, err := dyn.GetByPath(v, path)
-		if err != nil {
-			return v, err
-		}
-		reversed := slices.Clone(triggers.MustSequence())
-		slices.Reverse(reversed)
-		return dyn.SetByPath(v, path, dyn.V(reversed))
-	}))
+	triggers := b.Config.Resources.JobRuns["run"].Lifecycle.Triggers
+	slices.Reverse(triggers)
+	n := len(triggers)
+	sources := make([][]int, n)
+	for i := range sources {
+		sources[i] = []int{n - 1 - i}
+	}
+	b.Config.UpdateSequence(structpath.MustParsePath("resources.job_runs.run.lifecycle.triggers"), sources)
 	resolveResourceVariables(t, b)
 
 	require.NoError(t, bundle.Apply(t.Context(), b, mutator.ResolveJobRunValueTriggers()).Error())

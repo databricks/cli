@@ -1,32 +1,37 @@
 package paths
 
 import (
-	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-func VisitAppPaths(value dyn.Value, fn VisitFunc) (dyn.Value, error) {
-	sourceCodePattern := dyn.NewPattern(
-		dyn.Key("resources"),
-		dyn.Key("apps"),
-		dyn.AnyKey(),
-		dyn.Key("source_code_path"),
-	)
-
-	value, err := dyn.MapByPattern(value, sourceCodePattern, func(path dyn.Path, value dyn.Value) (dyn.Value, error) {
-		return fn(path, TranslateModeDirectory, value)
-	})
-	if err != nil {
-		return dyn.InvalidValue, err
+func VisitAppPaths(root *config.Root, fn VisitFunc) error {
+	names := sortedKeys(root.Resources.Apps)
+	for _, name := range names {
+		if a := root.Resources.Apps[name]; a != nil {
+			if err := visit(fn, visitArgs{
+				owner: a,
+				field: "source_code_path",
+				value: &a.SourceCodePath,
+				mode:  TranslateModeDirectory,
+				path:  structpath.NewPath(resourcePath("apps", name), "source_code_path"),
+			}); err != nil {
+				return err
+			}
+		}
 	}
-
-	thumbnailPattern := dyn.NewPattern(
-		dyn.Key("resources"),
-		dyn.Key("apps"),
-		dyn.AnyKey(),
-		dyn.Key("thumbnail_path"),
-	)
-
-	return dyn.MapByPattern(value, thumbnailPattern, func(path dyn.Path, value dyn.Value) (dyn.Value, error) {
-		return fn(path, TranslateModeLocalRelative, value)
-	})
+	for _, name := range names {
+		if a := root.Resources.Apps[name]; a != nil {
+			if err := visit(fn, visitArgs{
+				owner: a,
+				field: "thumbnail_path",
+				value: &a.ThumbnailPath,
+				mode:  TranslateModeLocalRelative,
+				path:  structpath.NewPath(resourcePath("apps", name), "thumbnail_path"),
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

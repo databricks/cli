@@ -59,7 +59,7 @@ func showSummary(cmd *cobra.Command, b *bundle.Bundle) error {
 		return render.RenderSummary(cmd.Context(), cmd.OutOrStdout(), b)
 	}
 	if root.OutputType(cmd) == flags.OutputJSON {
-		return renderJsonOutput(cmd, b)
+		return renderConfigJSON(cmd, b, true)
 	}
 	return nil
 }

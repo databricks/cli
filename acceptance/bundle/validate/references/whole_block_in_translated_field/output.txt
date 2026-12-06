@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle validate
+Name: whole-block-reference
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default
+
+Validation OK!
+{"notebook_path":"/Workspace/Users/[USERNAME]/.bundle/whole-block-reference/default/files/notebook"}

@@ -243,10 +243,7 @@ func (f *clusterPolicyFilter) matchesAuthored(path *structpath.PathNode, value a
 	if err != nil {
 		return false, err
 	}
-	normalized, err := normalizeValue(authored)
-	if err != nil {
-		return false, err
-	}
+	normalized := normalizeValue(authored)
 	return reflect.DeepEqual(normalized, value), nil
 }
 
