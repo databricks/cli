@@ -147,6 +147,33 @@ func TestPrefixedNameFieldsMatchApply(t *testing.T) {
 	}
 }
 
+// TestPrefixedNameFieldsReferencesAreNotPrefixed checks that every loop in Apply goes through
+// addPrefix, so a name that is a reference to a prefixed name is left as it is.
+func TestPrefixedNameFieldsReferencesAreNotPrefixed(t *testing.T) {
+	b := &bundle.Bundle{Config: config.Root{Presets: config.Presets{NamePrefix: "p_"}}}
+	resourcesValue := reflect.ValueOf(&b.Config.Resources).Elem()
+
+	references := map[string]string{}
+	for group, field := range prefixedNameFields {
+		mapValue := resourcesValue.FieldByIndex(fieldIndexByJSONName(t, resourcesValue.Type(), group))
+		elem := reflect.New(mapValue.Type().Elem().Elem())
+		references[group] = "${resources." + group + ".other." + field + "}"
+		require.NoError(t, structaccess.SetByString(elem.Interface(), field, references[group]))
+		mapValue.Set(reflect.MakeMap(mapValue.Type()))
+		mapValue.SetMapIndex(reflect.ValueOf("r"), elem)
+	}
+
+	diags := bundle.Apply(t.Context(), b, ApplyPresets())
+	require.NoError(t, diags.Error())
+
+	for group, field := range prefixedNameFields {
+		elem := resourcesValue.FieldByIndex(fieldIndexByJSONName(t, resourcesValue.Type(), group)).MapIndex(reflect.ValueOf("r")).Interface()
+		value, err := structaccess.GetByString(elem, field)
+		require.NoError(t, err)
+		assert.Equal(t, references[group], value, "reference in %s.%s", group, field)
+	}
+}
+
 func fieldIndexByJSONName(t *testing.T, typ reflect.Type, name string) []int {
 	for field := range typ.Fields() {
 		if strings.Split(field.Tag.Get("json"), ",")[0] == name {
