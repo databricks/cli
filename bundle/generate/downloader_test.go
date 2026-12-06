@@ -592,7 +592,7 @@ func TestDownloader_AddFile(t *testing.T) {
 	require.NoError(t, downloader.addFile(target, exportFile{path: "/Users/me/etl/main"}))
 
 	err := downloader.addFile(target, exportFile{path: "/Shared/etl/main"})
-	assert.EqualError(t, err, "/Users/me/etl/main and /Shared/etl/main would both be saved as src/main.py; rename one of them in the workspace")
+	assert.EqualError(t, err, "/Users/me/etl/main and /Shared/etl/main would both be saved as src/main.py; rename one of them in the workspace and update the task or library that refers to it")
 }
 
 func TestDownloader_MarkFileForDownload_Collision(t *testing.T) {
@@ -608,5 +608,5 @@ func TestDownloader_MarkFileForDownload_Collision(t *testing.T) {
 	require.NoError(t, downloader.markFileForDownload(ctx, &bronze))
 	silver := "/p/silver/t.py"
 	err := downloader.markFileForDownload(ctx, &silver)
-	assert.EqualError(t, err, "/p/bronze/t.py and /p/silver/t.py would both be saved as src/t.py; rename one of them in the workspace")
+	assert.EqualError(t, err, "/p/bronze/t.py and /p/silver/t.py would both be saved as src/t.py; rename one of them in the workspace and update the task or library that refers to it")
 }
