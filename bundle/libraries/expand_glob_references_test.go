@@ -291,3 +291,61 @@ func TestExpandGlobReferencesPreservesLocations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, loc.File, deps.Location().File)
 }
+
+func TestRootLevelExtensionlessGlobsAndCodeSourcePath(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Touch(t, dir, "my_pkg-1.0-py3-none-any.whl")
+	testutil.Touch(t, dir, "acme-1.0-py3-none-any.whl")
+	testutil.Touch(t, dir, "snapshot.gz")
+
+	b := &bundle.Bundle{
+		SyncRootPath: dir,
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					"job": {
+						JobSettings: jobs.JobSettings{
+							Tasks: []jobs.Task{
+								{
+									TaskKey: "t1",
+									Libraries: []compute.Library{
+										{Whl: "my_pkg-*"},
+									},
+								},
+								{
+									TaskKey: "air",
+									AiRuntimeTask: &jobs.AiRuntimeTask{
+										CodeSourcePath: "snapshot.gz",
+									},
+								},
+							},
+							Environments: []jobs.JobEnvironment{
+								{
+									EnvironmentKey: "env",
+									Spec: &compute.Environment{
+										Dependencies: []string{"./acme-*", "my_pkg-*"},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	bundletest.SetLocation(b, ".", []diag.Location{{File: filepath.Join(dir, "databricks.yml")}})
+
+	diags := bundle.Apply(t.Context(), b, ExpandGlobReferences())
+	require.Empty(t, diags)
+
+	job := b.Config.Resources.Jobs["job"]
+	require.Equal(t, []compute.Library{{Whl: "my_pkg-1.0-py3-none-any.whl"}}, job.Tasks[0].Libraries)
+	require.Equal(t, []string{"acme-1.0-py3-none-any.whl", "my_pkg-1.0-py3-none-any.whl"}, job.Environments[0].Spec.Dependencies)
+
+	libs, err := collectLocalLibraries(b)
+	require.NoError(t, err)
+	assert.Contains(t, libs, filepath.Join(dir, "my_pkg-1.0-py3-none-any.whl"))
+	assert.Contains(t, libs, filepath.Join(dir, "acme-1.0-py3-none-any.whl"))
+	assert.Contains(t, libs, filepath.Join(dir, "snapshot.gz"))
+}

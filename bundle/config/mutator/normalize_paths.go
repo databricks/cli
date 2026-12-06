@@ -59,6 +59,11 @@ func (a normalizePaths) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnost
 				return dyn.InvalidValue, err
 			}
 
+			if kind == paths.TranslateModeLocalRelativeWithPrefix &&
+				libraries.IsLocalPath(newValue) && !filepath.IsAbs(newValue) && !strings.HasPrefix(newValue, ".") {
+				newValue = "./" + newValue
+			}
+
 			return dyn.NewValue(newValue, v.Locations()), nil
 		})
 	})

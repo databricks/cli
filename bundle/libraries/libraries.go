@@ -36,7 +36,7 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 			continue
 		}
 
-		if slices.ContainsFunc(e.Spec.Dependencies, IsLibraryLocal) {
+		if slices.ContainsFunc(e.Spec.Dependencies, IsEnvironmentDependencyLocal) {
 			return true
 		}
 	}
