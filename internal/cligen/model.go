@@ -64,12 +64,20 @@ type EnumEntryJSON struct {
 	Content string `json:"content,omitempty"`
 }
 
+// NamedIDFieldsJSON gives the JSON field names to follow from a listed item to its name
+// and to its ID, for the name prompt of the modular Go SDK.
+type NamedIDFieldsJSON struct {
+	NamePath []string `json:"name_path,omitempty"`
+	IDPath   []string `json:"id_path,omitempty"`
+}
+
 // ServiceListRefJSON is the slimmed view of a service's List method that the
 // template reads via $.List (NamedIdMap, IsLegacyEmptyRequest, Request).
 type ServiceListRefJSON struct {
-	NamedIdMap           *NamedIdMapJSON `json:"named_id_map,omitempty"`
-	IsLegacyEmptyRequest bool            `json:"is_legacy_empty_request,omitempty"`
-	Request              *PascalRef      `json:"request,omitempty"`
+	NamedIdMap           *NamedIdMapJSON    `json:"named_id_map,omitempty"`
+	NamedIDFields        *NamedIDFieldsJSON `json:"named_id_fields,omitempty"`
+	IsLegacyEmptyRequest bool               `json:"is_legacy_empty_request,omitempty"`
+	Request              *PascalRef         `json:"request,omitempty"`
 }
 
 // ServiceJSON is the render context for service.go.tmpl.
@@ -330,6 +338,11 @@ func (c *CommandsBlock) Resolve() error {
 			if s.ParentService == nil {
 				return fmt.Errorf("service %s: unknown parent service id %q", s.Name, s.ParentServiceID)
 			}
+		}
+		// genkit sets named_id_fields exactly when it sets named_id_map, and the
+		// modular name prompt reads it.
+		if l := s.List; l != nil && l.NamedIdMap != nil && l.NamedIDFields == nil {
+			return fmt.Errorf("service %s: named_id_map %s has no named_id_fields", s.Name, l.NamedIdMap.PascalName)
 		}
 		s.Subservices = s.Subservices[:0]
 		for _, id := range s.SubserviceIDs {
