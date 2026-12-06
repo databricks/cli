@@ -118,7 +118,6 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
-				stats.CollectChangeStats(ctx, detected)
 
 				// Record the ids present in state and the ids requested: on failure
 				// they are what classifies the miss.
@@ -154,6 +153,9 @@ Examples:
 						return !slices.Contains(selected, skip.ResourceKey)
 					})
 				}
+
+				// Counted after the selector filter, like the file and skip counters.
+				stats.CollectChangeStats(ctx, detected)
 
 				detected, policySkipped, err := configsync.FilterClusterPolicyValues(ctx, b, plan, detected)
 				if err != nil {
