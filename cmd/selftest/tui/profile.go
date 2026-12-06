@@ -49,9 +49,9 @@ waits for the answer.`,
 				{"stderr", cmd.ErrOrStderr()},
 			} {
 				r, color := cmdio.NewRenderer(ctx, s.out)
-				line := fmt.Sprintf("%s: supports_color=%t profile=%s", s.name, color, r.ColorProfile().Name())
+				line := fmt.Sprintf("%s: supports_color=%t profile=%s", s.name, color, r.Profile())
 				if queryBackground {
-					line += fmt.Sprintf(" dark_background=%t", r.HasDarkBackground())
+					line += fmt.Sprintf(" dark_background=%t", cmdio.HasDarkBackground())
 				}
 				fmt.Fprintln(w, line)
 			}
