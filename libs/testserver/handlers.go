@@ -289,6 +289,20 @@ func AddDefaultHandlers(server *Server) {
 		}
 	})
 
+	server.Handle("GET", "/api/2.0/identity/me", func(req Request) any {
+		if strings.HasPrefix(req.Token, IdentityMeNotEnabledTokenPrefix) {
+			return identityMeNotEnabledResponse()
+		}
+		return req.Workspace.IdentityMe(req.Token)
+	})
+
+	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(req Request) any {
+		if strings.HasPrefix(req.Token, IdentityMeNotEnabledTokenPrefix) {
+			return identityMeNotEnabledResponse()
+		}
+		return req.Workspace.IdentityMeTransitiveParentGroups(req.Token)
+	})
+
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
@@ -2006,4 +2020,10 @@ func AddDefaultHandlers(server *Server) {
 			},
 		}
 	})
+}
+
+// identityMeNotEnabledResponse is the answer of a workspace whose account does not enable
+// identity/me: HTTP 501 with NOT_IMPLEMENTED, as the service returns it.
+func identityMeNotEnabledResponse() Response {
+	return Response{StatusCode: http.StatusNotImplemented, Body: map[string]any{"error_code": "NOT_IMPLEMENTED", "message": "Me API is not enabled."}}
 }

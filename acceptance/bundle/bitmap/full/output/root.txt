@@ -331,3 +331,9 @@
 5271 telemetry.has_classic_interactive_compute=true
 5272 telemetry.has_classic_interactive_compute=false
 5413 telemetry.yaml_duplicate_keys
+5444 telemetry.current_user_from_scim_fallback
+5445 telemetry.current_user_from_scim_fallback=true
+5446 telemetry.current_user_from_scim_fallback=false
+5447 telemetry.current_user_groups_from_scim_fallback
+5448 telemetry.current_user_groups_from_scim_fallback=true
+5449 telemetry.current_user_groups_from_scim_fallback=false
