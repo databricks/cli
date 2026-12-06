@@ -14,6 +14,16 @@ resources:
             package_name: "test_package"
             entry_point: "main"
           environment_key: "test_env"
+        - task_key: "classic"
+          new_cluster:
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: "i3.xlarge"
+            num_workers: 1
+          python_wheel_task:
+            package_name: "my_pkg"
+            entry_point: "main"
+          libraries:
+            - whl: "./my_pkg-*"
 
       environments:
         - environment_key: "test_env"
@@ -36,6 +46,7 @@ resources:
               - "com.databricks:spark-xml_2.12:0.17.0"
               - "org.example:lib:[1.0,2.0)"
               - "dist/*.whl"
+              - "./acme-*"
               - "/Workspace/Users/test@databricks.com/test-package.whl"
               - "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0"
               - "beautifulsoup4[security, tests] ~= 4.12.3"

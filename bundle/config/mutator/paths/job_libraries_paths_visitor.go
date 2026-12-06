@@ -45,7 +45,7 @@ func jobLibrariesRewritePatterns() []jobRewritePattern {
 			),
 			TranslateModeLocalRelativeWithPrefix,
 			func(s string) bool {
-				return !libraries.IsLibraryLocal(s)
+				return !libraries.IsEnvironmentDependencyLocal(s)
 			},
 		},
 	}

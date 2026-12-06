@@ -9,11 +9,13 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle deploy
+Uploading acme-1.0-py3-none-any.whl...
 Uploading dist/test.whl...
+Uploading my_pkg-1.0-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files...
 Created jobs.test_job
 Created pipelines.test_pipeline
-Files: 6 uploaded, 0 deleted
+Files: 8 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.environments [OUTPUT_DIR]/out.requests.txt
@@ -39,6 +41,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "com.databricks:spark-xml_2.12:0.17.0",
         "org.example:lib:[1.0,2.0)",
         "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/test.whl",
+        "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/acme-1.0-py3-none-any.whl",
         "/Workspace/Users/test@databricks.com/test-package.whl",
         "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0",
         "beautifulsoup4[security, tests] ~= 4.12.3",
@@ -55,6 +58,35 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "-r /Workspace/Users/[USERNAME]/.bundle/dependencies/default/files/requirements.txt"
       ]
     }
+  }
+]
+
+>>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt
+[
+  {
+    "libraries": [
+      {
+        "whl": "/Workspace/Users/[USERNAME]/.bundle/dependencies/default/artifacts/.internal/my_pkg-1.0-py3-none-any.whl"
+      }
+    ],
+    "new_cluster": {
+      "node_type_id": "[NODE_TYPE_ID]",
+      "num_workers": 1,
+      "spark_version": "15.4.x-scala2.12"
+    },
+    "python_wheel_task": {
+      "entry_point": "main",
+      "package_name": "my_pkg"
+    },
+    "task_key": "classic"
+  },
+  {
+    "environment_key": "test_env",
+    "python_wheel_task": {
+      "entry_point": "main",
+      "package_name": "test_package"
+    },
+    "task_key": "main"
   }
 ]
 
@@ -115,6 +147,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "com.databricks:spark-xml_2.12:0.17.0",
         "org.example:lib:[1.0,2.0)",
         "./dist/*.whl",
+        "./acme-*",
         "/Workspace/Users/test@databricks.com/test-package.whl",
         "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0",
         "beautifulsoup4[security, tests] ~= 4.12.3",
