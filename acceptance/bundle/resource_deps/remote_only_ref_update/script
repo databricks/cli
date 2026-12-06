@@ -1,0 +1,43 @@
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS" plan.json
+}
+trap cleanup EXIT
+
+actions() {
+    $CLI bundle plan -o json | jq -c '.plan | to_entries | map({(.key): .value.action}) | add'
+}
+
+# The deploy is not traced: readplanarg varies its command line between the READPLAN
+# variants, which must produce the same output.
+deploy() {
+    $CLI bundle plan -o json > plan.json
+    $CLI bundle deploy --auto-approve $(readplanarg plan.json)
+}
+
+# The write requests the last deploy sent, by resource.
+writes() {
+    print_requests.py --summary --sort //jobs/reset //jobs/create //jobs/delete //jobs/run-now //pipelines //unity-catalog/schemas
+}
+
+title "Initial deployment"
+# The resources are created in parallel, so their lines come in any order.
+deploy 2>&1 | sort_lines.py
+read_id.py params_ref > /dev/null
+read_id.py my_job > /dev/null
+rm -f "$OUT_REQUESTS"
+
+title "Updating other leaves creator_user_name the same; the pipeline's name changes for real"
+update_file.py databricks.yml "description: first" "description: second"
+update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
+trace actions
+deploy
+trace writes
+trace actions
+
+title "Updating the schema changes updated_at"
+update_file.py databricks.yml "comment: first" "comment: second"
+trace actions
+deploy
+trace writes
+trace actions

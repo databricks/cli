@@ -16,7 +16,6 @@ trace update_file.py databricks.yml "pg_version: 16" "pg_version: 17"
 title "Plan"
 trace $CLI bundle plan
 
-# Deploy stdout goes to LOG.deploy: parallel completion order is nondeterministic.
 title "Deploy and record the requests (see out.requests.txt): the catalog is recreated"
-$CLI bundle deploy --auto-approve &> LOG.deploy
+trace $CLI bundle deploy --auto-approve
 trace print_requests.py --sort '//postgres' > out.requests.txt
