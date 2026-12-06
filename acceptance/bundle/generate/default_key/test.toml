@@ -1,1 +1,1 @@
-Badness = "Without --key, a job or pipeline whose name has no letters or digits gets the empty key: generate writes resources/.job.yml and exits 0, then every bundle command fails with 'can't parse resource key'. Generate should fail and ask for --key."
+Badness = "Without --key, a job or pipeline whose name has no letters or digits gets the empty key: generate writes resources/.job.yml (or .pipeline.yml) and exits 0, then bundle validate and deploy fail with 'can't parse resource key'. Generate should fail and ask for --key."
