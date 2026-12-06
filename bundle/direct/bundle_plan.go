@@ -85,10 +85,12 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 	//   adapter's StateType to recover the correct typed struct so that type
 	//   assertions in resource adapters (e.g. entry.RemoteState.(*GrantsState))
 	//   work identically whether the plan came from a file or from memory.
+	// - Change values are decoded JSON too (json.Number, maps); convert each to its field's
+	//   type, so apply compares them with resolved values as it does for a plan in memory.
 	for resourceKey, entry := range plan.Plan {
 		hasNewState := entry.NewState != nil && len(entry.NewState.Value) > 0
 		hasRemoteState := entry.RemoteState != nil
-		if !hasNewState && !hasRemoteState {
+		if !hasNewState && !hasRemoteState && len(entry.Changes) == 0 {
 			continue
 		}
 
@@ -118,10 +120,47 @@ func (b *DeploymentBundle) InitForApply(ctx context.Context, client *databricks.
 			}
 			entry.RemoteState = typed
 		}
+
+		for pathString, ch := range entry.Changes {
+			retypeChange(adapter.StateType(), pathString, ch)
+		}
 	}
 
 	b.Plan = plan
 	return nil
+}
+
+// retypeChange converts the values of a change read from a plan file to the type of the field at
+// path in stateType, so apply compares them as it does for a plan in memory. A value it cannot
+// convert stays as decoded, and apply keeps that change's action:
+//   - the root change of a resource with an embedded slice (permissions, grants) holds the state
+//     in old but only the slice in new, and has no remote value, so apply sees the remote differ
+//     from old, as for a fresh plan;
+//   - a plan saved by another CLI version (accepted with a warning) can name a field this
+//     version's state type does not have, such as a permissions path from before __embed__.
+func retypeChange(stateType reflect.Type, pathString string, ch *deployplan.ChangeDesc) {
+	path, err := structpath.ParsePath(pathString)
+	if err != nil {
+		return
+	}
+	fieldType, err := structaccess.TypeAt(stateType, path)
+	if err != nil {
+		return
+	}
+	for _, v := range []*any{&ch.Old, &ch.New, &ch.Remote} {
+		if *v == nil {
+			continue
+		}
+		data, err := json.Marshal(*v)
+		if err != nil {
+			continue
+		}
+		typed := reflect.New(fieldType)
+		if json.Unmarshal(data, typed.Interface()) != nil {
+			continue
+		}
+		*v = typed.Elem().Interface()
+	}
 }
 
 // StampDeploymentIdForFirstVersion fills deploymentID into the plan's jobs and pipelines that still lack one, in
