@@ -158,7 +158,7 @@ Uploading .databricks/bundle/dev/patched_wheels/python_artifact_my_default_pytho
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files...
 Updated jobs.sample_job
 Updated pipelines.my_default_python_etl
-Files: 19 uploaded, 0 deleted
+Files: [N] uploaded, 0 deleted
 Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> print_state.py
