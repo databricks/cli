@@ -12,6 +12,8 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -142,47 +144,51 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			return true
 		}
 
-		// We don't keep NewState around for 'skip' nodes
+		if action == deployplan.Skip {
+			// A skipped node changes nothing. Its dependents read the remote state planning made, without
+			// another request; for a field it lacks, they read the configured value (see resolveSkippedReferences).
+			b.RemoteStateCache.Store(resourceKey, entry.RemoteState)
+			b.resolveSkippedReferences(ctx, resourceKey)
+			return true
+		}
 
-		if action != deployplan.Skip {
-			if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
-				return false
-			}
+		if !b.resolveReferences(ctx, resourceKey, entry, errorPrefix, false) {
+			return false
+		}
 
-			// Get the cached StructVar to check for unresolved refs and get value
-			sv, ok := b.StateCache.Load(resourceKey)
-			if !ok {
-				logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
-				return false
-			}
+		// Get the cached StructVar to check for unresolved refs and get value
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: missing cached StructVar", errorPrefix))
+			return false
+		}
 
-			if len(sv.Refs) > 0 {
-				logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
-				return false
-			}
+		if len(sv.Refs) > 0 {
+			logdiag.LogError(ctx, fmt.Errorf("%s: unresolved references: %s", errorPrefix, jsonDump(sv.Refs)))
+			return false
+		}
 
-			// TODO: redo calcDiff to downgrade planned action if possible (?)
-			//
-			// Success is recorded by the state writes inside Deploy, so a recreate reports
-			// each of its steps.
-			start := time.Now()
-			err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
-			if err != nil {
-				// Empty for a create that never got an ID, and for a recreate whose delete
-				// step already dropped it.
-				failedID := b.StateDB.GetResourceID(resourceKey)
-				b.StateDB.RecordFailure(resourceKey, failedID, err)
-				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
-				return false
-			}
-			b.DeployDurations.Store(resourceKey, time.Since(start))
+		// TODO: redo calcDiff to downgrade planned action if possible (?)
+		//
+		// Success is recorded by the state writes inside Deploy, so a recreate reports
+		// each of its steps.
+		start := time.Now()
+		err = d.Deploy(ctx, &b.StateDB, sv.Value, action, entry)
+		if err != nil {
+			// Empty for a create that never got an ID, and for a recreate whose delete
+			// step already dropped it.
+			failedID := b.StateDB.GetResourceID(resourceKey)
+			b.StateDB.RecordFailure(resourceKey, failedID, err)
+			logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+			return false
+		}
+		b.DeployDurations.Store(resourceKey, time.Since(start))
 
-			// Reported before the remote-state refresh below: the resource is already
-			// deployed at this point, so the line is accurate even if the refresh fails.
-			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-			if reportApplied && !entry.StateOnly {
-				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
-			}
+		// Reported before the remote-state refresh below: the resource is already
+		// deployed at this point, so the line is accurate even if the refresh fails.
+		// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
+		if reportApplied && !entry.StateOnly {
+			cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 		}
 
 		// TODO: Note, we only really need remote state if there are remote references.
@@ -248,7 +254,64 @@ func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *
 		return nil, fmt.Errorf("internal error: %s: missing remote state", targetResourceKey)
 	}
 
-	return structaccess.Get(remoteState, fieldPath)
+	sv, ok := b.StateCache.Load(targetResourceKey)
+	if !ok {
+		// A saved plan has no configuration for a skipped resource without unresolved references (only a
+		// plan saved by an earlier CLI delays a reference to one), so list elements keep their index.
+		return structaccess.Get(remoteState, fieldPath)
+	}
+
+	adapter, err := b.getAdapterForKey(targetResourceKey)
+	if err != nil {
+		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+	keepsConfigured := targetAction == deployplan.Skip || ignoresLocalChanges(adapter, fieldPath)
+
+	remotePath, matched := remoteListPath(sv, fieldPath)
+	if matched {
+		value, err := structaccess.Get(remoteState, remotePath)
+		if (err == nil && value != nil) || !keepsConfigured {
+			return value, err
+		}
+	} else if !keepsConfigured {
+		return nil, fmt.Errorf("%s: the key of a list element in %s is still a reference", targetResourceKey, fieldPathS)
+	}
+
+	// The remote state lacks the field of a resource that does not send it (a skipped one, or a field whose
+	// local changes it ignores, such as a tag added only in the config): the configured value applies, as at
+	// plan time.
+	if _, isUnresolved := sv.Refs[fieldPathS]; isUnresolved {
+		return nil, fmt.Errorf("%s: %s is not in the remote state and its configured value is still a reference", targetResourceKey, fieldPathS)
+	}
+	return structaccess.Get(sv.Value, fieldPath)
+}
+
+// resolveSkippedReferences resolves the references a skipped node still holds, now that the resources they
+// point at are deployed, so a dependent reading a field the node's remote state lacks gets the configured
+// value (see LookupReferencePostDeploy), as it does at plan time once the reference resolves. A reference
+// that cannot be resolved is left: the node is not deployed, and a dependent that needs it reports it.
+func (b *DeploymentBundle) resolveSkippedReferences(ctx context.Context, resourceKey string) {
+	sv, ok := b.StateCache.Load(resourceKey)
+	if !ok {
+		return
+	}
+	for _, refString := range sv.Refs {
+		refs, ok := dynvar.NewRef(dyn.V(refString))
+		if !ok {
+			continue
+		}
+		for _, pathString := range refs.References() {
+			targetPath, err := structpath.ParsePath(pathString)
+			if err != nil {
+				continue
+			}
+			value, err := b.LookupReferencePostDeploy(ctx, targetPath)
+			if err != nil {
+				continue
+			}
+			_ = sv.ResolveRef("${"+pathString+"}", value)
+		}
+	}
 }
 
 func jsonDump(obj any) string {

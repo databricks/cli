@@ -1,0 +1,25 @@
+
+=== Deploy an experiment and a model named after its tag
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/updated-tag-reference/default/files...
+Created experiments.e
+Created models.m
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Rename the experiment: its tag holds the configured value, so the model's name is known at plan time and the model is unchanged
+
+>>> [CLI] bundle plan
+update experiments.e
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/updated-tag-reference/default/files...
+Updated experiments.e
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

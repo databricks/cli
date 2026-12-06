@@ -129,7 +129,8 @@ func planUploadReferences(plan *deployplan.Plan, uploadPath string, requireUncha
 		}
 		var raw []byte
 		fromRemote := false
-		if entry.NewState != nil && len(entry.NewState.Value) > 0 {
+		// A skipped entry can keep new_state for apply's reference resolution, but nothing of it is written.
+		if entry.Action != deployplan.Skip && entry.NewState != nil && len(entry.NewState.Value) > 0 {
 			raw = entry.NewState.Value
 		} else if entry.RemoteState != nil {
 			b, err := json.Marshal(entry.RemoteState)

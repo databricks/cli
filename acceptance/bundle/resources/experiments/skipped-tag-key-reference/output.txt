@@ -1,0 +1,34 @@
+
+=== Deploy an experiment with one tag and a job that reads it
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-key-reference/default/files...
+Created experiments.e
+Created jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is initial
+
+=== Add a tag in front whose key and value reference a new job, and apply it from a saved plan: experiment tag changes are ignored, so the experiment has no such tag, and the reader gets the configured value
+
+>>> [CLI] bundle deploy --plan plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-key-reference/default/files...
+Created jobs.new_job
+Updated jobs.reader
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is v-[NEW_JOB_ID]
+
+=== Deploy again: nothing changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-tag-key-reference/default/files...
+Files: 0 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 3 unchanged

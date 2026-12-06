@@ -1,0 +1,8 @@
+title "Deploy an experiment and a model named after its tag"
+trace $CLI bundle deploy
+
+title "Rename the experiment: its tag holds the configured value, so the model's name is known at plan time and the model is unchanged"
+update_file.py databricks.yml "userName}/updated-tag-reference" "userName}/updated-tag-reference-renamed"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan

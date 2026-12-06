@@ -453,7 +453,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	}
 
 	for _, entry := range plan.Plan {
-		if entry.Action == deployplan.Skip {
+		// A skipped entry keeps new_state only while it holds an unresolved reference: apply resolves it
+		// for a dependent whose field its remote state lacks (see resolveSkippedReferences).
+		if entry.Action == deployplan.Skip && len(entry.NewState.Refs) == 0 {
 			entry.NewState = nil
 		}
 	}
@@ -1401,18 +1403,45 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 		return nil, fmt.Errorf("internal error: %s: missing state cache entry", targetResourceKey)
 	}
 
+	adapter, err := b.getAdapterForKey(targetResourceKey)
+	if err != nil {
+		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
+	}
+
 	_, isUnresolved := sv.Refs[fieldPathS]
-	if isUnresolved {
+	isIgnored := ignoresLocalChanges(adapter, fieldPath)
+	switch {
+	case targetAction == deployplan.Skip && (isUnresolved || isIgnored):
+		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
+		// still a reference, or one whose local changes the resource ignores (its configured value may be
+		// a reference that now resolves, or point at another skipped resource, and never reaches it).
+		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
+		if !ok {
+			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
+		}
+		remotePath, ok := remoteListPath(sv, fieldPath)
+		if !ok {
+			// A list element's key is still a reference, so which remote element it is known only at
+			// apply (see resolveSkippedReferences).
+			return nil, errDelayed
+		}
+		value, err := structaccess.Get(remoteState, remotePath)
+		if err == nil && value != nil {
+			return value, nil
+		}
+		if isUnresolved {
+			// The remote state lacks the field (e.g. a model with no tags, or a tag added only in the
+			// config), so the configured value applies, as for a resolved one below; it is known only once
+			// the reference resolves at apply (see resolveSkippedReferences).
+			return nil, errDelayed
+		}
+		// The configured value applies below.
+	case isUnresolved:
 		// The value that is requested is itself a reference; this means it will be resolved after apply
 		return nil, errDelayed
 	}
 
 	localConfig := sv.Value
-
-	adapter, err := b.getAdapterForKey(targetResourceKey)
-	if err != nil {
-		return nil, fmt.Errorf("internal error: %s: %w", targetResourceKey, err)
-	}
 
 	configValidErr := structaccess.ValidatePath(reflect.TypeOf(localConfig), fieldPath)
 	remoteValidErr := structaccess.ValidatePath(adapter.RemoteType(), fieldPath)
@@ -1462,19 +1491,96 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	value, err := structaccess.Get(localConfig, fieldPath)
 
 	if err == nil && value != nil {
+		if isIgnored && targetAction != deployplan.Skip && targetAction.KeepsID() {
+			// The target is updated in place, which may leave an ignored field as it is (experiment and
+			// model tags are not sent) or change it (a job's deployment version_id). When the remote value
+			// differs from the configured one, only the read after the update knows which.
+			changed, err := b.remoteDiffers(targetResourceKey, sv, fieldPath, value)
+			if err != nil {
+				return nil, err
+			}
+			if changed {
+				return nil, errDelayed
+			}
+		}
 		return value, nil
 	}
 
 	if canReadRemoteCache {
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
-		if ok {
-			return structaccess.Get(remoteState, fieldPath)
-		} else {
+		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
 		}
+		remotePath, ok := remoteListPath(sv, fieldPath)
+		if !ok {
+			return nil, errDelayed
+		}
+		return structaccess.Get(remoteState, remotePath)
 	}
 
 	return nil, errDelayed
+}
+
+// remoteListPath returns path with each list index replaced by a [key='...'] selector holding the key of
+// the configured element at that index, so the remote element is found by key: the remote list can hold
+// elements the config does not (such as an experiment's system tags) or lack ones it does (a tag added only
+// in the config). An index into an element without a key is kept. ok is false when a key is itself an
+// unresolved reference, so the remote element cannot be identified yet.
+func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*structpath.PathNode, bool) {
+	var configPrefix, remotePath *structpath.PathNode
+	for _, node := range path.AsSlice() {
+		if index, ok := node.Index(); ok {
+			configPrefix = structpath.NewIndex(configPrefix, index)
+			keyPath := structpath.NewDotString(configPrefix, "key")
+			if _, isUnresolved := sv.Refs[keyPath.String()]; isUnresolved {
+				return nil, false
+			}
+			key, err := structaccess.Get(sv.Value, keyPath)
+			if keyString, isString := key.(string); err == nil && isString && keyString != "" {
+				remotePath = structpath.NewKeyValue(remotePath, "key", keyString)
+			} else {
+				remotePath = structpath.NewIndex(remotePath, index)
+			}
+			continue
+		}
+		field, ok := node.StringKey()
+		if !ok {
+			return nil, false
+		}
+		configPrefix = structpath.NewStringKey(configPrefix, field)
+		remotePath = structpath.NewStringKey(remotePath, field)
+	}
+	return remotePath, true
+}
+
+// remoteDiffers reports whether the target's remote state holds a value other than configured for the
+// field, matching list elements by key. A field the remote state lacks does not differ: the configured
+// value applies then, before and after an update (see LookupReferencePostDeploy).
+func (b *DeploymentBundle) remoteDiffers(targetResourceKey string, sv *structvar.StructVar, fieldPath *structpath.PathNode, configured any) (bool, error) {
+	remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
+	if !ok {
+		return false, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
+	}
+	remotePath, ok := remoteListPath(sv, fieldPath)
+	if !ok {
+		return true, nil
+	}
+	remote, err := structaccess.Get(remoteState, remotePath)
+	return err == nil && remote != nil && !structdiff.IsEqual(remote, configured), nil
+}
+
+// ignoresLocalChanges reports whether the adapter's resource type ignores local changes to the field,
+// so a deployed resource keeps its remote value whatever the config says.
+func ignoresLocalChanges(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		if _, ok := findMatchingRule(path, cfg.IgnoreLocalChanges); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveReferences processes all references in entry.NewState.Refs.
