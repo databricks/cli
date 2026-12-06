@@ -29,9 +29,17 @@ trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
 trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
 
-title "adding a new tag should be a no-op"
+title "adding a new tag sets it on the existing experiment"
 trace envsubst < templates/two_tag.tmpl > databricks.yml
 trace $CLI bundle plan > out.plan.txt
 trace $CLI bundle deploy -qq
 experiment_id=$(read_id.py my_experiment)
-trace $CLI experiments get-experiment $experiment_id | jq '.experiment | {name, artifact_location, tags}'
+trace $CLI experiments get-experiment $experiment_id | jq '[.experiment.tags[] | select(.key | startswith("k"))]'
+trace $CLI bundle plan
+
+title "removing a tag leaves it on the experiment: the API has no call to delete an experiment tag"
+trace envsubst < templates/one_tag.tmpl > databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq '.plan[].changes | with_entries(select(.key | test("^tags\\[key=.k"))) | map_values({action, reason})'
+trace $CLI bundle deploy -qq
+trace $CLI experiments get-experiment $experiment_id | jq '[.experiment.tags[] | select(.key | startswith("k"))]'
