@@ -118,6 +118,9 @@ type logRequest struct {
 	printOnce bool
 	// boundInitialLogs limits existing output before following an active run.
 	boundInitialLogs bool
+	// stopAfterSuccess allows logs --follow to finish after every node succeeds.
+	stopAfterSuccess bool
+	completion       *runLogCompletion
 	jsonOutput       bool
 	maxRetries       *int
 	// onStatusChange, when set, is called on each lifecycle transition while
@@ -138,6 +141,8 @@ type logRunStatus struct {
 	endTimeMs                int64
 	// latestAttempt is the highest attempt_number across the run's tasks.
 	latestAttempt int
+	// nodeCount is zero when the current attempt's compute config is unavailable.
+	nodeCount int
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
 	// attemptOutcomes maps each finished attempt_number to its task's result.
@@ -231,6 +236,14 @@ func (s logRunStatus) succeeded() bool {
 	return s.resultState == "SUCCESS"
 }
 
+func (s logRunStatus) canCompleteFromLogs() bool {
+	outcome, known := s.attemptOutcomes[s.latestAttempt]
+	return s.lifeCycleState != string(jobs.RunLifeCycleStateWaitingForRetry) &&
+		s.latestTaskLifeCycleState != string(jobs.RunLifeCycleStateWaitingForRetry) &&
+		(!known || outcome.resultState == "SUCCESS") &&
+		(!s.terminal() || s.succeeded())
+}
+
 func (s logRunStatus) appearsPending() bool {
 	if s.resultState != "" {
 		return false
@@ -303,7 +316,7 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		} else {
 			delete(s.attemptOutcomes, task.AttemptNumber)
 		}
-		if i > 0 && task.AttemptNumber <= s.latestAttempt {
+		if i > 0 && task.AttemptNumber < s.latestAttempt {
 			continue
 		}
 		s.latestAttempt = task.AttemptNumber
@@ -312,6 +325,7 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 			s.latestTaskLifeCycleState = string(task.State.LifeCycleState)
 		}
 	}
+	s.nodeCount, _ = nodeCountForRetry(run, s.latestAttempt)
 	return s
 }
 
@@ -374,7 +388,8 @@ func (req logRequest) toSeconds(status logRunStatus) int64 {
 
 // streamBricklensLogs fetches and prints a run's logs: a bounded tail for a
 // completed run, or a poll-and-drain loop that follows an active run to
-// completion. It returns whether the run finished with SUCCESS;
+// completion. It returns success when every node has a settled success summary
+// (if enabled), or when the run finishes with SUCCESS;
 // errBricklensFeatureDisabled means the caller should fall back to MLflow.
 func streamBricklensLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer, req logRequest, status logRunStatus) (bool, error) {
 	success, _, err := streamBricklensLogsWithLatestStatus(ctx, w, out, req, status)
@@ -419,6 +434,9 @@ type bricklensStreamer struct {
 	lastNano       int64
 	firstLogSeen   bool
 	seen           *seenSet
+	completion     logCompletion
+	completionSeen bool
+	attempt        int
 	// previousState is the last display state reported to onStatusChange.
 	previousState string
 	// onFirstLog, when set, is called once just before the first log line is
@@ -549,6 +567,18 @@ func (st *bricklensStreamer) run() (bool, error) {
 			st.status = status
 		}
 
+		if st.req.completion != nil {
+			attempt := st.req.attempt
+			if attempt < 0 {
+				attempt = st.status.latestAttempt
+			}
+			if st.attempt != attempt {
+				st.attempt = attempt
+				st.completion = logCompletion{}
+				st.completionSeen = false
+				st.req.completion.reset()
+			}
+		}
 		st.reportStatusChange()
 		st.req.reportRetry(st.ctx, st.out, st.status, st.onFirstLog)
 
@@ -570,7 +600,6 @@ func (st *bricklensStreamer) run() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-
 		if terminal {
 			if !firstIteration {
 				if emitted == 0 {
@@ -594,6 +623,17 @@ func (st *bricklensStreamer) run() (bool, error) {
 			}
 			log.Infof(st.ctx, "air logs: run %d finished in state %s", st.req.runID, st.status.displayState())
 			return st.status.succeeded(), nil
+		}
+		if st.req.completion != nil {
+			st.req.completion.nodes = st.status.nodeCount
+			if !st.completionSeen || !st.status.canCompleteFromLogs() {
+				st.req.completion.reset()
+			} else if st.req.completion.check(st.ctx, st.attempt, st.readCompletionTail) {
+				if latest, ok := st.req.completionIsCurrent(st.ctx, st.w, st.attempt); ok {
+					st.req.reportLogCompletion(st.ctx, st.out, latest, st.attempt)
+					return true, nil
+				}
+			}
 		}
 		if !st.firstLogSeen {
 			// The fetch above found no logs for this still-active run, so refresh the
@@ -682,8 +722,13 @@ func (st *bricklensStreamer) drainTail(toSec int64, remember bool) error {
 	}
 
 	// collected is newest first; print oldest -> newest.
-	for _, c := range slices.Backward(collected) {
-		st.emit(c.Body)
+	for i, c := range slices.Backward(collected) {
+		if st.req.completion != nil {
+			st.observeCompletion(c.Body)
+		}
+		if i < st.req.tailTarget() {
+			st.emit(c.Body)
+		}
 		if remember {
 			st.seen.add(c)
 			st.lastNano = max(st.lastNano, c.nano())
@@ -719,6 +764,9 @@ func (st *bricklensStreamer) settleTail(toSec int64, collected []logRecord) ([]l
 // fetchTail returns up to the tail target's newest records, newest first.
 func (st *bricklensStreamer) fetchTail(toSec int64) ([]logRecord, error) {
 	target := st.req.tailTarget()
+	if st.req.completion != nil {
+		target = max(target, logCompletionContextLines)
+	}
 	if target <= 0 {
 		return nil, nil
 	}
@@ -742,6 +790,33 @@ func (st *bricklensStreamer) fetchTail(toSec int64) ([]logRecord, error) {
 	return collected, nil
 }
 
+func (st *bricklensStreamer) readCompletionTail(ctx context.Context, node, attempt int) ([]string, error) {
+	var records []logRecord
+	var token string
+	for len(records) < logCompletionContextLines {
+		page, err := getBricklensLogs(ctx, st.apiClient, st.headers, st.req.runID, bricklensLogsQuery{
+			attemptNumber: attempt,
+			nodeIndex:     node,
+			pageSize:      logCompletionContextLines,
+			pageToken:     token,
+		})
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, page.LogRecords...)
+		token = page.NextPageToken
+		if token == "" {
+			break
+		}
+	}
+	records = records[:min(len(records), logCompletionContextLines)]
+	lines := make([]string, len(records))
+	for i, rec := range slices.Backward(records) {
+		lines[len(records)-1-i] = rec.Body
+	}
+	return lines, nil
+}
+
 // drainPages exhausts all pages from the current from-second in ascending order.
 // Live polls retain a bounded overlap so late records remain visible. The
 // initial baseline suppresses omitted history through the tail's watermark.
@@ -762,6 +837,9 @@ func (st *bricklensStreamer) drainPages(toSec int64, suppressInitialHistory bool
 				continue
 			}
 			if !suppressInitialHistory || (nano != 0 && nano > initialTailNano) {
+				if st.req.completion != nil {
+					st.observeCompletion(rec.Body)
+				}
 				st.emit(rec.Body)
 				emitted++
 			}
@@ -801,6 +879,9 @@ func (st *bricklensStreamer) requestPage(pageToken string, toSec int64, pageSize
 		ascending:     ascending,
 	}
 
+	if st.req.completion != nil {
+		q.attemptNumber = st.attempt
+	}
 	transientFailures := 0
 	for {
 		resp, err := getBricklensLogs(st.ctx, st.apiClient, st.headers, st.req.runID, q)
@@ -836,6 +917,14 @@ func (st *bricklensStreamer) emit(body string) {
 	}
 	st.firstLogSeen = true
 	emitLogLine(st.out, st.req, body)
+}
+
+// Once a summary has appeared, tail probes can recover from older records indexed later.
+func (st *bricklensStreamer) observeCompletion(body string) {
+	st.completion.observe(body)
+	if st.completion.succeeded() {
+		st.completionSeen = true
+	}
 }
 
 // displayState is the result state, else the lifecycle state, else "UNKNOWN".
