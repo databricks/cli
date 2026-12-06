@@ -1,0 +1,33 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    title "Destroy"
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# "*" in the name part of a qualified selector: prefix, suffix, infix and several stars.
+trace $CLI bundle plan --select 'jobs.etl_*'
+trace $CLI bundle plan --select 'jobs.*_etl'
+trace $CLI bundle plan --select 'jobs.*etl*'
+trace $CLI bundle plan --select 'jobs.r*p*t'
+
+# Without a type, the pattern matches names across all resource types.
+trace $CLI bundle plan --select 'etl_*'
+trace $CLI bundle plan --select 'e*l*a*'
+trace $CLI bundle plan --select '*'
+
+# The type may be a pattern too.
+trace $CLI bundle plan --select '*.etl_*'
+trace $CLI bundle plan --select 'p*.*'
+
+# Patterns combine with each other and with names.
+trace $CLI bundle plan --select 'etl_*,report' --select 'pipelines.in*'
+
+# Patterns that match nothing are rejected.
+musterr trace $CLI bundle plan --select 'jobs.etl_*x'
+musterr trace $CLI bundle plan --select 'x*'
+
+title "bundle deploy --select 'etl_*'"
+trace $CLI bundle deploy --select 'etl_*'
+trace $CLI bundle plan
