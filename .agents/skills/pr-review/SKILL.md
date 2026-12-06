@@ -196,7 +196,19 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      another Go version, so run the changed acceptance tests under one
      (`GOTOOLCHAIN=goX.Y.Z` downloads it): a golden whose values change
      across toolchains asserts the standard library, not the CLI, and would
-     fail only on the next `Bump Go toolchain` PR.
+     fail only on the next `Bump Go toolchain` PR. If `gh pr checks` reports
+     no checks for the head, say so in Evidence and run the changed tests
+     locally; missing checks are not a green build. For a change to the
+     acceptance harness or to CI test selection, a green cell shows the
+     suite passed, not that the new path ran: grep the job log
+     (`gh run view --job <id> --log`) for output only that path produces,
+     such as a test name it should now select or skip, the harness's
+     `Selected N changed tests` line and the names it lists, the counts in
+     its `Summary (dirs)` line, or a message it prints. A line the change
+     adds to a workflow or `Taskfile.yml` is in the log either way, since
+     Actions echoes each step's script and `env:` and Task echoes each
+     command. If the new path prints nothing, ask in the review body how it
+     was verified.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
@@ -230,6 +242,20 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      template or helper; for that one, or when there is no cloud run and the
      description does not mention a real workspace, ask whether it was
      verified against one.
+   - The eng-dev-ecosystem-bot "Integration test report" comment counts, per
+     cloud, the acceptance tests that passed or were skipped, and names in
+     its per-test table only those with another result: a changed test
+     missing from that table is not proof it ran. Use the report when the
+     PR cloud run itself is not readable. In it, flaky means fail-then-pass
+     on rerun, RECOVERED means the test is listed in `known_failures.txt`
+     on the `ciconfig` branch and passed, and KNOWN means it is listed and
+     failed. A listed failure does not fail the job, so a green Integration
+     Tests check does not show that a listed changed test passed. On a
+     flake-fix PR, compare the error in a flaky changed test's failed
+     attempt (`tools/gh_report.py --output --filter <test>`) with the one
+     the PR fixes before treating the mark as evidence the fix did not
+     work; if the test is listed in `known_failures.txt`, its entry names
+     the error it was listed for.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
