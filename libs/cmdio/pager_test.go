@@ -8,6 +8,7 @@ import (
 	"text/template"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -158,9 +159,9 @@ func TestPagerModelKeysWaitForPagePrint(t *testing.T) {
 	m.fetching = true
 	_, _ = m.Update(batchMsg{lines: []string{"1", "2"}, done: false})
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	_, cmd := m.Update(teainput.Press("space"))
 	assert.Nil(t, cmd, "SPACE before the page is printed must not fetch")
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = m.Update(teainput.Press("enter"))
 	assert.Nil(t, cmd, "ENTER before the page is printed must not fetch")
 	assert.True(t, m.drainAll)
 
@@ -174,7 +175,7 @@ func TestPagerModelQuitWaitsForPagePrint(t *testing.T) {
 	m.fetching = true
 	_, _ = m.Update(batchMsg{lines: []string{"1", "2"}, done: false})
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	_, cmd := m.Update(teainput.Press("q"))
 	assert.Nil(t, cmd, "q before the page is printed must not quit yet")
 
 	_, cmd = m.Update(pagePrintedMsg{})
@@ -205,20 +206,28 @@ func TestPagerModelBatchErrorTerminates(t *testing.T) {
 }
 
 func TestPagerModelSpaceFetchesNext(t *testing.T) {
-	cases := []struct {
-		name string
-		key  tea.KeyMsg
-	}{
-		{"KeySpace", tea.KeyMsg{Type: tea.KeySpace}},
-		{"KeyRunes space", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	// " " is Space arriving as a rune rather than as the Space key.
+	for _, key := range []string{"space", " ", "alt+space"} {
+		t.Run(key, func(t *testing.T) {
 			m := newTestPager(t, &numberIterator{n: 100}, 5)
 			m.hasPrinted = true
-			_, cmd := m.Update(tc.key)
+			_, cmd := m.Update(teainput.Press(key))
 			_, ok := runCmd(t, cmd).(batchMsg)
 			assert.True(t, ok, "space should fire a fetch")
+		})
+	}
+}
+
+func TestPagerModelIgnoresPaste(t *testing.T) {
+	// Pasted text must not act as the keys it spells.
+	for _, text := range []string{"q", " ", "enter"} {
+		t.Run(text, func(t *testing.T) {
+			m := newTestPager(t, &numberIterator{n: 100}, 5)
+			m.hasPrinted = true
+			_, cmd := m.Update(teainput.Paste(text))
+			assert.Nil(t, cmd, "a paste must not fetch or quit")
+			assert.False(t, m.drainAll)
+			assert.Equal(t, pagerPromptText, m.View())
 		})
 	}
 }
@@ -226,7 +235,7 @@ func TestPagerModelSpaceFetchesNext(t *testing.T) {
 func TestPagerModelEnterSetsDrainAll(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.hasPrinted = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(teainput.Press("enter"))
 	assert.True(t, m.drainAll)
 	assert.NotContains(t, m.View(), pagerPromptText, "no prompt while draining")
 	_, ok := runCmd(t, cmd).(batchMsg)
@@ -237,7 +246,7 @@ func TestPagerModelEnterIsNoOpWhileAlreadyDraining(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.hasPrinted = true
 	m.drainAll = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(teainput.Press("enter"))
 	assert.Nil(t, cmd, "re-entering drain shouldn't stack another fetch")
 }
 
@@ -246,7 +255,7 @@ func TestPagerModelSpaceIgnoredDuringFetch(t *testing.T) {
 	// fetch: doing so would run the iterator from two goroutines at once.
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.fetching = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	_, cmd := m.Update(teainput.Press("space"))
 	assert.Nil(t, cmd, "SPACE while fetching must not dispatch another fetch")
 }
 
@@ -255,26 +264,17 @@ func TestPagerModelEnterDuringFetchDefersFetch(t *testing.T) {
 	// fetch; the pagePrintedMsg after the pending batch chains one.
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.fetching = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(teainput.Press("enter"))
 	assert.True(t, m.drainAll)
 	assert.Nil(t, cmd, "ENTER during fetch must defer to pagePrintedMsg chaining")
 }
 
 func TestPagerModelQuitKeys(t *testing.T) {
-	cases := []struct {
-		name string
-		key  tea.KeyMsg
-	}{
-		{"q", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}},
-		{"Q", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Q'}}},
-		{"esc", tea.KeyMsg{Type: tea.KeyEsc}},
-		{"ctrl+c", tea.KeyMsg{Type: tea.KeyCtrlC}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, key := range []string{"q", "Q", "esc", "ctrl+c"} {
+		t.Run(key, func(t *testing.T) {
 			m := newTestPager(t, &numberIterator{n: 100}, 5)
 			m.hasPrinted = true
-			_, cmd := m.Update(tc.key)
+			_, cmd := m.Update(teainput.Press(key))
 			_, ok := runCmd(t, cmd).(tea.QuitMsg)
 			assert.True(t, ok)
 		})
@@ -282,15 +282,11 @@ func TestPagerModelQuitKeys(t *testing.T) {
 }
 
 func TestPagerModelQuitKeysInterruptDrain(t *testing.T) {
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune{'q'}},
-		{Type: tea.KeyEsc},
-		{Type: tea.KeyCtrlC},
-	} {
+	for _, key := range []string{"q", "esc", "ctrl+c"} {
 		m := newTestPager(t, &numberIterator{n: 100}, 5)
 		m.hasPrinted = true
 		m.drainAll = true
-		_, cmd := m.Update(key)
+		_, cmd := m.Update(teainput.Press(key))
 		_, ok := runCmd(t, cmd).(tea.QuitMsg)
 		assert.True(t, ok, "quit keys must interrupt a drain")
 	}
@@ -299,7 +295,7 @@ func TestPagerModelQuitKeysInterruptDrain(t *testing.T) {
 func TestPagerModelIgnoresKeysAfterDone(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 0}, 5)
 	m.iterDone = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	_, cmd := m.Update(teainput.Press("ctrl+c"))
 	assert.Nil(t, cmd, "keys after completion should be no-ops")
 }
 
