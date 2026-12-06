@@ -58,7 +58,7 @@ func WithSparkPythonFiles() DownloaderOption {
 // the wrong code, so that is an error.
 func (n *Downloader) addFile(targetPath string, f exportFile) error {
 	if existing, ok := n.files[targetPath]; ok && !sameWorkspaceObject(existing.path, f.path) {
-		return fmt.Errorf("%s and %s would both be saved as %s", existing.path, f.path, filepath.ToSlash(targetPath))
+		return fmt.Errorf("%s and %s would both be saved as %s; rename one of them in the workspace", existing.path, f.path, filepath.ToSlash(targetPath))
 	}
 	n.files[targetPath] = f
 	return nil
