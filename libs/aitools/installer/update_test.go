@@ -989,7 +989,7 @@ func TestUpdateKeepsHandPlacedSkill(t *testing.T) {
 				Name: "databricks-notebooks", NewVersion: "0.1.0",
 				Agent: "Test Agent",
 			}}, result.SkippedHandPlaced)
-			assert.Contains(t, warnings.String(), "kept the databricks-notebooks skill in the skills directory of Test Agent, which an update would move aside; run 'databricks aitools update --force --skills databricks-notebooks' to replace it")
+			assert.Contains(t, warnings.String(), "kept the databricks-notebooks skill in the skills directory of Test Agent, which an update would move aside; run 'databricks aitools update --scope=global --force --skills databricks-notebooks' to replace it")
 			data, err := os.ReadFile(filepath.Join(userDir, "SKILL.md"))
 			require.NoError(t, err)
 			assert.Equal(t, "the user's own", string(data))
@@ -1033,8 +1033,89 @@ func TestUpdateForceReplacesHandPlacedSkill(t *testing.T) {
 }
 
 func TestForceUpdateCommand(t *testing.T) {
-	assert.Equal(t, "databricks aitools update --force --skills alpha", forceUpdateCommand("alpha", ScopeGlobal))
-	assert.Equal(t, "databricks aitools update --force --skills alpha --project", forceUpdateCommand("alpha", ScopeProject))
+	assert.Equal(t, "databricks aitools update --scope=global --force --skills alpha", forceUpdateCommand("alpha", ScopeGlobal))
+	assert.Equal(t, "databricks aitools update --scope=project --force --skills alpha", forceUpdateCommand("alpha", ScopeProject))
+}
+
+// An agent's entry of a skill the state records is the CLI's own, even a
+// stale copy that no longer matches the canonical files, so the update
+// replaces it instead of skipping the skill.
+func TestUpdateReplacesStaleCopyOfRecordedSkill(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx, warnings := captureWarnings(cmdio.MockDiscard(t.Context()))
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	agent := testAgent(tmp)
+	require.NoError(t, InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{agent}, InstallOptions{}))
+
+	// The agent's entry is a copy of an earlier version of the skill.
+	agentDir := filepath.Join(tmp, ".test-agent", "skills", "databricks-sql")
+	require.NoError(t, os.RemoveAll(agentDir))
+	require.NoError(t, os.MkdirAll(agentDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(agentDir, "SKILL.md"), []byte("an earlier databricks-sql"), 0o644))
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
+	m := testManifest()
+	m.Skills["databricks-sql"] = SkillMeta{Version: "0.2.0", Files: []string{"SKILL.md"}}
+	result, err := UpdateSkills(ctx, &mockManifestSource{manifest: m}, []*agents.Agent{agent}, UpdateOptions{})
+	require.NoError(t, err)
+
+	assert.Empty(t, result.SkippedHandPlaced)
+	assert.Equal(t, []SkillUpdate{{Name: "databricks-sql", OldVersion: "0.1.0", NewVersion: "0.2.0"}}, result.Updated)
+	assert.NotContains(t, warnings.String(), "kept the")
+	data, err := os.ReadFile(filepath.Join(agentDir, "SKILL.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "# databricks-sql/SKILL.md", string(data))
+}
+
+// A pinned update that skips a skill keeps the previous release recorded, so
+// once the user's entry is gone the next pinned update adds the skill instead
+// of reporting that it is already up to date.
+func TestUpdateAddsSkippedSkillOnceHandPlacedIsGone(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	agent := testAgent(tmp)
+	userDir, src := installThenAddHandPlaced(t, ctx, tmp, agent)
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	result, err := UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{})
+	require.NoError(t, err)
+	require.Len(t, result.SkippedHandPlaced, 1)
+	state, err := LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, testSkillsRef, state.Release)
+
+	require.NoError(t, os.RemoveAll(userDir))
+	result, err = UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, result.SkippedHandPlaced)
+	assert.Equal(t, []SkillUpdate{{Name: "databricks-notebooks", NewVersion: "0.1.0"}}, result.Added)
+	state, err = LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", state.Release)
+	assert.Contains(t, state.Skills, "databricks-notebooks")
+}
+
+// A release that drops every installed skill and adds one an agent has its own
+// entry of keeps the installed skills, so the state still has skills to update
+// and the skipped one can be added later.
+func TestUpdateKeepsLastSkillsWhileHandPlacedSkipped(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	agent := testAgent(tmp)
+	_, _ = installThenAddHandPlaced(t, ctx, tmp, agent)
+	m := &Manifest{Version: "1", UpdatedAt: "2024-02-01", Skills: map[string]SkillMeta{
+		"databricks-notebooks": {Version: "0.1.0", Files: []string{"SKILL.md"}},
+	}}
+
+	result, err := UpdateSkills(ctx, &mockManifestSource{manifest: m}, []*agents.Agent{agent}, UpdateOptions{})
+	require.NoError(t, err)
+	require.Len(t, result.SkippedHandPlaced, 1)
+	assert.Empty(t, result.Removed)
+	assert.ElementsMatch(t, []string{"databricks-jobs", "databricks-sql"}, result.Unchanged)
+	state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+	require.NoError(t, err)
+	assert.Len(t, state.Skills, 2)
 }
 
 func TestFormatUpdateResultHandPlaced(t *testing.T) {

@@ -28,7 +28,7 @@ Response.Body = '''
 Pattern = "GET /test-ref/skills/alpha/SKILL.md"
 Response.Body = "alpha v1"
 
-# Next release: alpha is bumped, gamma is new.
+# Next release: alpha is bumped, gamma and delta are new.
 [[Server]]
 Pattern = "GET /v2-ref/manifest.json"
 Response.Body = '''
@@ -37,7 +37,8 @@ Response.Body = '''
   "updated_at": "2026-02-01T00:00:00Z",
   "skills": {
     "alpha": {"version": "2.0.0", "files": ["SKILL.md"], "repo_dir": "skills"},
-    "gamma": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}
+    "gamma": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"},
+    "delta": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}
   }
 }
 '''
@@ -49,3 +50,7 @@ Response.Body = "alpha v2"
 [[Server]]
 Pattern = "GET /v2-ref/skills/gamma/SKILL.md"
 Response.Body = "gamma v1"
+
+[[Server]]
+Pattern = "GET /v2-ref/skills/delta/SKILL.md"
+Response.Body = "delta v1"

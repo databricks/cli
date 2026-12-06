@@ -239,7 +239,10 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		// put in an agent's skills directory aside, and the agent would load
 		// this skill instead. The skill is left out for every agent, as the
 		// state records one version for all of them; --force replaces it.
-		if !opts.Force {
+		// Only a skill the state does not record is checked: an agent's entry
+		// of a recorded skill is the CLI's own, even when it is a stale copy
+		// of an earlier version or the user edited it.
+		if !wasInstalled && !opts.Force {
 			if agent, _, found := handPlacedSkill(ctx, targetAgents, []string{name}, params, nil, nil); found {
 				log.Warnf(ctx, "kept the %s skill in the skills directory of %s, which an update would move aside; run '%s' to replace it", name, agent.DisplayName, forceUpdateCommand(name, scope))
 				result.SkippedHandPlaced = append(result.SkippedHandPlaced, HandPlacedSkill{SkillUpdate: update, Agent: agent.DisplayName})
@@ -252,6 +255,18 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		} else {
 			result.Added = append(result.Added, update)
 		}
+	}
+
+	// Pruning every recorded skill would leave a state that reads as a
+	// pure-plugin install, which update does not reconcile (see runUpdate in
+	// cmd/aitools), so a skipped skill could not be added later. The skills
+	// are kept until the skipped ones are in.
+	if len(result.SkippedHandPlaced) > 0 && len(result.Removed) > 0 && len(result.Removed) == len(state.Skills) {
+		for _, rem := range result.Removed {
+			log.Warnf(ctx, "Warning: keeping %q, which is not in manifest %s, until the skipped skills are installed.", rem.Name, latestTag)
+			result.Unchanged = append(result.Unchanged, rem.Name)
+		}
+		result.Removed = nil
 	}
 
 	if opts.Check {
@@ -299,7 +314,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 	sp.Close()
 
-	state.Release = latestTag
+	// While a skill of the release is skipped, the release is not done: the
+	// previous one stays recorded, so a pinned update does not short-circuit
+	// and adds the skill once the user's entry is gone.
+	if len(result.SkippedHandPlaced) == 0 {
+		state.Release = latestTag
+	}
 	state.LastUpdated = time.Now()
 
 	// Prune skills that vanished from the manifest (and that the user hasn't
@@ -326,11 +346,7 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 // forceUpdateCommand returns the command that replaces an agent's entry of
 // skillName with the skill, in the scope the update ran in.
 func forceUpdateCommand(skillName, scope string) string {
-	cmd := "databricks aitools update --force --skills " + skillName
-	if scope == ScopeProject {
-		cmd += " --project"
-	}
-	return cmd
+	return "databricks aitools update --scope=" + scope + " --force --skills " + skillName
 }
 
 // buildUpdateSkillSet determines which skills to consider for update.

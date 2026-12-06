@@ -8,19 +8,30 @@ mkdir -p "$HOME/.cursor"
 title "install alpha"
 trace $CLI aitools install --skills-only --scope global
 
-title "the user puts their own gamma in Cursor's skills directory"
-mkdir -p "$HOME/.cursor/skills/gamma"
-echo "the user's gamma" > "$HOME/.cursor/skills/gamma/SKILL.md"
+title "the user puts their own gamma and delta in Cursor's skills directory"
+for s in gamma delta; do
+  mkdir -p "$HOME/.cursor/skills/$s"
+  echo "the user's $s" > "$HOME/.cursor/skills/$s/SKILL.md"
+done
 
-title "a release that bumps alpha and adds gamma: the check reports gamma as skipped"
+title "a release that bumps alpha and adds gamma and delta: the check reports both as skipped"
 trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global --check
 
-title "the update keeps the user's gamma and updates alpha"
+title "the update keeps the user's gamma and delta and updates alpha"
 trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global
 trace cat "$HOME/.cursor/skills/gamma/SKILL.md"
-trace jq -S .skills "$HOME/.databricks/aitools/skills/.state.json"
+trace jq -S '{release, skills}' "$HOME/.databricks/aitools/skills/.state.json"
 
-title "--force replaces it, moving the user's gamma aside"
+title "an update with nothing else to change still reports the skipped skills"
+trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global
+
+title "once the user removes their delta, a plain update adds it"
+rm -r "$HOME/.cursor/skills/delta"
+trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global
+trace cat "$HOME/.cursor/skills/delta/SKILL.md"
+trace jq -S '{release, skills}' "$HOME/.databricks/aitools/skills/.state.json"
+
+title "--force replaces gamma, moving the user's gamma aside"
 trace DATABRICKS_SKILLS_REF=v2-ref $CLI aitools update --scope global --force --skills gamma
 trace cat "$HOME/.cursor/skills/gamma/SKILL.md"
 trace jq -S .skills "$HOME/.databricks/aitools/skills/.state.json"

@@ -7,33 +7,67 @@ Using skills version test-ref
 Fetching skills manifest...
 Installed 1 skill in [TEST_TMP_DIR]/home/.databricks/aitools/skills.
 
-=== the user puts their own gamma in Cursor's skills directory
+=== the user puts their own gamma and delta in Cursor's skills directory
 
-=== a release that bumps alpha and adds gamma: the check reports gamma as skipped
+=== a release that bumps alpha and adds gamma and delta: the check reports both as skipped
 
 >>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global --check
-Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --force --skills gamma' to replace it
+Warn: kept the delta skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills delta' to replace it
+Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills gamma' to replace it
   would update alpha v1.0.0 -> v2.0.0
+  would skip delta v1.0.0 (Cursor has its own delta)
   would skip gamma v1.0.0 (Cursor has its own gamma)
 Would update 1 skill.
 
-=== the update keeps the user's gamma and updates alpha
+=== the update keeps the user's gamma and delta and updates alpha
 
 >>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global
-Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --force --skills gamma' to replace it
+Warn: kept the delta skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills delta' to replace it
+Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills gamma' to replace it
   updated alpha v1.0.0 -> v2.0.0
+  skipped delta v1.0.0 (Cursor has its own delta)
   skipped gamma v1.0.0 (Cursor has its own gamma)
 Updated 1 skill.
 
 >>> cat [TEST_TMP_DIR]/home/.cursor/skills/gamma/SKILL.md
 the user's gamma
 
->>> jq -S .skills [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+>>> jq -S {release, skills} [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
 {
-  "alpha": "2.0.0"
+  "release": "test-ref",
+  "skills": {
+    "alpha": "2.0.0"
+  }
 }
 
-=== --force replaces it, moving the user's gamma aside
+=== an update with nothing else to change still reports the skipped skills
+
+>>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global
+Warn: kept the delta skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills delta' to replace it
+Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills gamma' to replace it
+  skipped delta v1.0.0 (Cursor has its own delta)
+  skipped gamma v1.0.0 (Cursor has its own gamma)
+
+=== once the user removes their delta, a plain update adds it
+
+>>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global
+Warn: kept the gamma skill in the skills directory of Cursor, which an update would move aside; run 'databricks aitools update --scope=global --force --skills gamma' to replace it
+  added delta v1.0.0
+  skipped gamma v1.0.0 (Cursor has its own gamma)
+Updated 1 skill.
+
+>>> cat [TEST_TMP_DIR]/home/.cursor/skills/delta/SKILL.md
+delta v1
+>>> jq -S {release, skills} [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
+{
+  "release": "test-ref",
+  "skills": {
+    "alpha": "2.0.0",
+    "delta": "1.0.0"
+  }
+}
+
+=== --force replaces gamma, moving the user's gamma aside
 
 >>> DATABRICKS_SKILLS_REF=v2-ref [CLI] aitools update --scope global --force --skills gamma
 Warn: Existing "gamma" for Cursor moved to [BACKUP_DIR]/gamma
@@ -45,5 +79,6 @@ gamma v1
 >>> jq -S .skills [TEST_TMP_DIR]/home/.databricks/aitools/skills/.state.json
 {
   "alpha": "2.0.0",
+  "delta": "1.0.0",
   "gamma": "1.0.0"
 }
