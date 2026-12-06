@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/sdkerr"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -174,7 +175,9 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	// The classic client turns an error status into an error, which sdk-go makes from the
 	// response itself.
-	if _, ok := errors.AsType[*apierr.APIError](err); ok && ex.response != nil && ex.response.StatusCode >= http.StatusBadRequest {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && ex.response != nil && ex.response.StatusCode >= http.StatusBadRequest {
+		// sdk-go's error keeps no request, so the CLI renders it with the classic one.
+		sdkerr.Record(apiErr)
 		// The classic client reads an error body it streams without closing it.
 		_ = ex.response.Body.Close()
 		ex.response.Body = io.NopCloser(bytes.NewReader(ex.errorBody.Bytes()))

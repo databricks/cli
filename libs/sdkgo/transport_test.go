@@ -15,8 +15,10 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/sdkerr"
 	"github.com/databricks/databricks-sdk-go"
 	classicapierr "github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	classicfiles "github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/databricks/sdk-go/core/apierr"
@@ -27,14 +29,18 @@ import (
 
 const createPath = "/api/2.0/dbfs/create"
 
-// recordedRequest is a request the test server received at createPath.
+// clustersGetPath is the path of a GET whose "does not exist" 400 the classic SDK makes a
+// missing resource.
+const clustersGetPath = "/api/2.1/clusters/get"
+
+// recordedRequest is a request the test server received at createPath or clustersGetPath.
 type recordedRequest struct {
 	header http.Header
 	body   []byte
 }
 
-// testServer answers the n-th request at createPath with the n-th of its handlers, and every
-// later one with the last handler.
+// testServer answers the n-th request at createPath or clustersGetPath with the n-th of its
+// handlers, and every later one with the last handler.
 type testServer struct {
 	*httptest.Server
 
@@ -52,7 +58,7 @@ func newTestServer(t *testing.T) *testServer {
 
 func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case createPath:
+	case createPath, clustersGetPath:
 	case "/.well-known/databricks-config":
 		// Config resolution asks for the host's metadata, which these tests don't count.
 		_, _ = w.Write([]byte(`{}`))
@@ -377,6 +383,42 @@ func TestOptionsMaskAuthorizationInDebugHeaders(t *testing.T) {
 	assert.Contains(t, modularLogs.String(), "> * Authorization: REDACTED")
 	assert.NotContains(t, modularLogs.String(), "test-token")
 	assert.Contains(t, modularLogs.String(), "> * X-Databricks-Workspace-Id: 1234")
+}
+
+func TestOptionsGiveErrorsTheirClassicRequest(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+	// The classic SDK makes this 400 of clusters/get a missing resource.
+	notFound := respond(http.StatusBadRequest, nil, `{"error_code": "INVALID_PARAMETER_VALUE", "message": "Cluster abc does not exist"}`)
+
+	var classic error
+	server.record(func() {
+		_, classic = w.Clusters.Get(t.Context(), compute.GetClusterRequest{ClusterId: "abc"})
+	}, notFound)
+	var modular error
+	server.record(func() {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+clustersGetPath+"?cluster_id=abc", nil)
+		require.NoError(t, err)
+		resp, err := httpClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		// sdk-go makes its error of the response as this does.
+		modular = apierr.FromHTTPError(resp.StatusCode, resp.Header, body)
+	}, notFound)
+
+	require.True(t, classicapierr.IsMissing(classic))
+	assert.True(t, sdkerr.IsMissing(modular))
+	classicErr, _ := sdkerr.APIError(classic)
+	modularErr, ok := sdkerr.APIError(modular)
+	require.True(t, ok)
+	classicReq, modularReq := classicErr.ResponseWrapper.Response.Request, modularErr.ResponseWrapper.Response.Request
+	assert.Equal(t, classicReq.Method, modularReq.Method)
+	assert.Equal(t, classicReq.URL.String(), modularReq.URL.String())
+	assert.Equal(t, classic.Error(), sdkerr.Classic(modular).Error())
 }
 
 func TestOptionsTimeOutOtherHosts(t *testing.T) {

@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle deploy
+Uploading whl/source.whl...
+Error: unable to import source.whl: User does not have WRITE VOLUME on Volume 'foo.bar.artifacts'. (403 PERMISSION_DENIED)
+
+Endpoint: n/a
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: User does not have WRITE VOLUME on Volume 'foo.bar.artifacts'.
+
