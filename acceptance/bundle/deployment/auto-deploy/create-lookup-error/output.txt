@@ -1,0 +1,10 @@
+
+>>> musterr [CLI] bundle deployment auto-deploy create
+Error: Internal error.
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\" AND trigger_config.dabs_deploy.deployment_mode = \"default\""
+  }
+}
