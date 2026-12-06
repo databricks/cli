@@ -18,11 +18,10 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --select jobs.a
 trace print_requests.py //workspace/delete //.internal/my_test_code //.internal/notebook_1_b_main | jq -c '[.method, .path, .body.path]'
 
-title "Job b was not selected, but its wrapper notebook now installs 0.0.2, which is uploaded"
+title "Job b was not selected, but its wrapper notebook now installs 0.0.2; both wheels are uploaded"
 trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].notebook_task.notebook_path'
 trace grep -h '%pip install' .databricks/bundle/default/.internal/notebook_1_b_main.py
 trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort
 # Undefined: whether a resource that --select leaves out may change what it runs. Job b
 # runs 0.0.2 after this deploy although it was not deployed, because the file sync is
-# always complete. Without the wrapper (../unselected_libraries) it keeps naming the
-# deleted 0.0.1.
+# always complete. Without the wrapper (../unselected_libraries) it keeps running 0.0.1.
