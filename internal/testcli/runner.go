@@ -19,7 +19,7 @@ import (
 
 // Helper for running the root command in the background.
 // It ensures that the background goroutine terminates upon
-// test completion through cancelling the command context.
+// test completion through canceling the command context.
 type Runner struct {
 	testutil.TestingT
 
@@ -296,20 +296,4 @@ func NewRunner(t testutil.TestingT, ctx context.Context, args ...string) *Runner
 		args:    args,
 		Verbose: true,
 	}
-}
-
-func RequireSuccessfulRun(t testutil.TestingT, ctx context.Context, args ...string) (bytes.Buffer, bytes.Buffer) {
-	t.Helper()
-	r := NewRunner(t, ctx, args...)
-	stdout, stderr, err := r.Run()
-	require.NoError(t, err)
-	return stdout, stderr
-}
-
-func RequireErrorRun(t testutil.TestingT, ctx context.Context, args ...string) (bytes.Buffer, bytes.Buffer, error) {
-	t.Helper()
-	r := NewRunner(t, ctx, args...)
-	stdout, stderr, err := r.Run()
-	require.Error(t, err)
-	return stdout, stderr, err
 }

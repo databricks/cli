@@ -5,9 +5,31 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
+
+// MaxSkillNameLength is the Agent Skills limit on the length of a skill name.
+const MaxSkillNameLength = 64
+
+// skillNamePattern is the Agent Skills name format
+// (https://agentskills.io/specification#name-field): lowercase letters, digits
+// and single hyphens. Every name is a directory under the skills dir, next to
+// the installer's state file, so the format also keeps names from aliasing each
+// other on case-insensitive filesystems or through Windows trailing dots and
+// spaces.
+var skillNamePattern = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+})
+
+// IsSkillName reports whether name has the Agent Skills name format: at most
+// MaxSkillNameLength lowercase letters, digits and single hyphens. It does not
+// check Windows device names such as "con"; SkillNameProblem does.
+func IsSkillName(name string) bool {
+	return len(name) <= MaxSkillNameLength && skillNamePattern().MatchString(name)
+}
 
 const (
 	// StableRepoDir is the release directory of stable skills (the repo_dir default).
@@ -51,7 +73,7 @@ type SkillMeta struct {
 
 	// Commands lists the CLI command groups the skill covers (manifest field
 	// commands). Each entry is a group's path below the root command, such as
-	// "fs" or "bundle deployment"; the match is exact.
+	// "fs" or "bundle deployment". Subcommands inherit it (see CommandSkills).
 	Commands []string `json:"commands,omitempty"`
 
 	// SourceName is the upstream skill directory name within RepoDir.
@@ -152,4 +174,47 @@ func escapesDir(file string) bool {
 		}
 	}
 	return false
+}
+
+// SkillNameProblem returns why the catalog and the installer both reject a skill
+// name, or "" if they accept it. It is the one place that decides which names
+// those are, so a rule added here reaches the list, the lookups and install.
+func SkillNameProblem(name string) string {
+	if !IsSkillName(name) {
+		return fmt.Sprintf("the name must be at most %d lowercase letters and digits, with single hyphens only between them", MaxSkillNameLength)
+	}
+	if IsWindowsDeviceName(name) {
+		return "the name is a reserved Windows device name"
+	}
+	return ""
+}
+
+// IsWindowsDeviceName reports whether s, in any case, is a name Windows
+// resolves to a device in every directory, as in Go's internal isReservedName.
+func IsWindowsDeviceName(s string) bool {
+	s = strings.ToLower(s)
+	switch s {
+	case "con", "prn", "aux", "nul", "conin$", "conout$":
+		return true
+	}
+	rest, ok := strings.CutPrefix(s, "com")
+	if !ok {
+		rest, ok = strings.CutPrefix(s, "lpt")
+	}
+	if !ok {
+		return false
+	}
+	switch rest {
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u00b2", "\u00b3":
+		return true
+	}
+	return false
+}
+
+// IsWindowsDeviceFile reports whether a file or folder name resolves to a
+// Windows device: the name before its first dot, without trailing spaces, is a
+// device name, so "con.txt" is one too.
+func IsWindowsDeviceFile(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	return IsWindowsDeviceName(strings.TrimRight(stem, " "))
 }

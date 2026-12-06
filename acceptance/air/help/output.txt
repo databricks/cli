@@ -40,8 +40,8 @@ Use "databricks air [command] --help" for more information about a command.
 
 Learn more:
   YAML fields and example  databricks air run -h config
-  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart
-  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart
+  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
+  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
 
 === list help
@@ -168,8 +168,8 @@ Use "databricks air images [command] --help" for more information about a comman
 
 >>> [CLI] air images push --help
 For feature status and requirements, see:
-  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images
-  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images.md
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images?accept=text/markdown
 
 Push a container image to Databricks Artifact Registry under the specified Unity Catalog catalog and schema.
 
@@ -215,10 +215,10 @@ Examples:
   databricks air logs 123456789 --tail 50
   databricks air logs 123456789 --follow
   databricks air logs 123456789 --node 1 --retry 0
-  databricks air logs 123456789 --download-to ./logs
+  databricks air logs 123456789 --download-to ./run-123456789
 
 Flags:
-      --download-to string    Download all logs to this directory instead of printing; not combinable with --tail, --minutes, or --follow
+      --download-to DIR       Download all logs to DIR/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow
   -f, --follow[=true|false]   Stream new lines until the run completes
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
@@ -238,10 +238,13 @@ Global Flags:
 Cancel one or more runs by job run ID, or use --all to cancel
 all active runs submitted by the current user.
 
-Cancelling a run stops all of its tasks: every AI Runtime task in the job, and
+Canceling a run stops all of its tasks: every AI Runtime task in the job, and
 any other task such as a notebook that prepares data.
 
---all prompts for confirmation. Use --yes to skip the prompt.
+--all matches every active run of the user, including runs started from other
+terminals, scripts and agents. It lists the runs it matches and prompts for
+confirmation; use --yes to skip the prompt. To cancel only specific runs, pass
+their IDs.
 
 Usage:
   databricks air cancel [JOB_RUN_ID...] [flags]

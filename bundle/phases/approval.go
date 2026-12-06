@@ -28,6 +28,15 @@ type approvalEntry struct {
 // Deploy asks for approval only when the plan deletes or recreates a resource in one of
 // these groups. Destroy asks whatever it deletes, and first prints the message of each
 // group it deletes resources from. Messages print in table order.
+//
+// secret_scopes and secrets are not listed on purpose: deploy deletes or recreates them
+// without asking.
+//   - secrets: the value comes from a bundle variable, so a recreated secret gets it back.
+//   - secret_scopes: deleting a Databricks-backed scope deletes its keys, which are added
+//     outside the bundle (secrets put-secret) and live only in the workspace. They are not
+//     protected anyway, because secret values are usually copies of credentials kept
+//     elsewhere and cheap to put again. An Azure Key Vault-backed scope keeps its values
+//     in the vault.
 var approvalTable = []approvalEntry{
 	{group: "schemas", deployMessage: deleteOrRecreateSchemaMessage, deploySkipChildren: true, destroyMessage: deleteSchemaMessage},
 	// Destroy prints the pipeline messages in logPipelineDeleteApproval, which picks one
@@ -44,6 +53,7 @@ var approvalTable = []approvalEntry{
 	{group: "postgres_databases", deployMessage: deleteOrRecreatePostgresDatabaseMessage, destroyMessage: deletePostgresDatabaseMessage},
 	{group: "vector_search_indexes", deployMessage: deleteOrRecreateVectorSearchIndexMessage, destroyMessage: deleteVectorSearchIndexMessage},
 	{group: "genie_spaces", deployMessage: deleteOrRecreateGenieSpaceMessage, destroyMessage: deleteGenieSpaceMessage},
+	{group: "genie_agents", deployMessage: deleteOrRecreateGenieAgentMessage, destroyMessage: deleteGenieAgentMessage},
 	// No destroy message: the deploy message warns that a recreated set recomputes every
 	// member, and destroy recreates nothing.
 	{group: "materialization_sets", deployMessage: deleteOrRecreateMaterializationSetMessage},

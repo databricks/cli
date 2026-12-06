@@ -5,6 +5,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -19,9 +20,12 @@ import (
 // install gives tools to the agents its plan names; an update gives skills to
 // every agent with a config directory when a skill changed, which is only
 // known after the manifest is fetched, so it counts as installing for each of
-// them.
+// them. It reports false while DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set, as AutoInstall does.
 func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
 	ctx := cmd.Context()
+	if skills.AgentFeaturesDisabled(ctx) {
+		return false
+	}
 	in := autoInstallInputs(ctx, skipsAutoInstall(cmd))
 	if slices.Contains(stateFreeSkips, autoinstall.Decide(in)) {
 		return false
@@ -40,7 +44,7 @@ func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
 	if in.State.ID != "" && autoinstall.InHoldout(autoinstall.Bucket(in.State.ID)) {
 		return false
 	}
-	tools, err := planTools(quietContext(ctx), in.State)
+	tools, err := planTools(quietContext(ctx), in.State, false)
 	if err != nil || tools.skip != "" {
 		return false
 	}

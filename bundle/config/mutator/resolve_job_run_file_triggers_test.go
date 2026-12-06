@@ -52,7 +52,7 @@ func TestResolveJobRunFileTriggersHashesThroughSyncRoot(t *testing.T) {
 }
 
 // Rooted patterns must be rejected the same way on every host: filepath.IsAbs
-// alone only knows the local flavour, so a Windows-rooted pattern used to pass
+// alone only knows the local flavor, so a Windows-rooted pattern used to pass
 // validation on POSIX and fail on Windows.
 func TestResolveJobRunFileTriggersRejectsRootedPatterns(t *testing.T) {
 	// Only genuinely absolute paths on this OS are rejected. A string that is

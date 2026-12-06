@@ -1,6 +1,6 @@
 # An existing keys scope for a serverless connection that also grants access to another
 # principal and already holds a client key pair. The fake workspace grants MANAGE on create to
-# the current user only, so the other principal is modelled by an extra ACL entry. The CLI
+# the current user only, so the other principal is modeled by an extra ACL entry. The CLI
 # reuses a scope only if the current user exclusively owns it, so ssh connect must fail without
 # reading the stored keys or starting a server.
 SCOPE="$CURRENT_USER_NAME-scope-not-owned-ssh-tunnel-keys"

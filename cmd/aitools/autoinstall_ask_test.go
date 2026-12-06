@@ -13,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -30,32 +32,62 @@ import (
 // answered and was never asked.
 const unaskedState = `{"id": "treatment-machine"}`
 
+// cursorCard is the card shown above the question for a machine where only
+// Cursor would get the tools.
+const cursorCard = "\n" +
+	"  \x1b[36m✦\x1b[0m \x1b[1mMake your coding agents work better with Databricks\x1b[0m\n" +
+	"\n" +
+	"  Install Databricks AI tools for Cursor.\n" +
+	"\n" +
+	"  Skills update automatically with each new CLI version. To update plugins, run: \x1b[1mdatabricks aitools update\x1b[0m\n" +
+	"  To turn off automatic installs and updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
+	"\n"
+
+// installQuestion is the line below the card that takes the answer. It is
+// the only line asked again.
+const installQuestion = "  Install? [y/n]: "
+
 // cursorQuestion is the question for a machine where only Cursor would get
-// the tools.
-const cursorQuestion = "Install Databricks AI tools for Cursor and keep them up to date? [y/n]: "
+// the tools, as it is shown first: the card and the line that takes the
+// answer.
+const cursorQuestion = cursorCard + installQuestion
+
+// plainCursorQuestion is cursorQuestion without styling.
+const plainCursorQuestion = "\n" +
+	"  ✦ Make your coding agents work better with Databricks\n" +
+	"\n" +
+	"  Install Databricks AI tools for Cursor.\n" +
+	"\n" +
+	"  Skills update automatically with each new CLI version. To update plugins, run: databricks aitools update\n" +
+	"  To turn off automatic installs and updates: databricks aitools auto-install disable\n" +
+	"\n" +
+	installQuestion
 
 // loginTerminal says which streams of a login are not terminals.
 type loginTerminal struct {
 	stdinPiped       bool
 	stdoutRedirected bool
 	stderrRedirected bool
+	// dumb is TERM=dumb, which TestOptions cannot express.
+	dumb bool
 }
 
 // loginContext returns the context of a login whose stdin reads in, and its
 // stdout and stderr.
 func loginContext(t *testing.T, in io.Reader, term loginTerminal) (ctx context.Context, stdout, stderr *bytes.Buffer) {
 	stdout, stderr = &bytes.Buffer{}, &bytes.Buffer{}
-	outW, errW := cmdio.FakeTTY(stdout), cmdio.FakeTTY(stderr)
-	if term.stdoutRedirected {
-		outW = stdout
+	if term.dumb {
+		// Only NewIO reads TERM=dumb, from the environment the case sets. It
+		// is the one case that keeps the FakeTTY writers, which mark the
+		// streams as terminals so that TERM is the only reason not to ask.
+		ctx = cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(in), cmdio.FakeTTY(stdout), cmdio.FakeTTY(stderr), "", ""))
+	} else {
+		ctx = cmdio.InContext(t.Context(), cmdio.NewTestIOWith(in, stdout, stderr, cmdio.TestOptions{
+			StdinTTY:  !term.stdinPiped,
+			StdoutTTY: !term.stdoutRedirected,
+			StderrTTY: !term.stderrRedirected,
+		}))
 	}
-	if term.stderrRedirected {
-		errW = stderr
-	}
-	if !term.stdinPiped {
-		in = cmdio.FakeTTYReader(in)
-	}
-	ctx = cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, in, outW, errW, "", ""))
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	return telemetry.WithNewLogger(ctx), stdout, stderr
 }
@@ -123,10 +155,13 @@ func TestAskAtLogin(t *testing.T) {
 			wantLookups: 1,
 		},
 		{
-			name:        "Enter asks again",
-			input:       "\n\ny\n",
-			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
+			name:       "Enter asks again",
+			input:      "\n\ny\n",
+			wantState:  &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantAnswer: autoinstall.ConsentGiven,
+			// The card is shown once; only the line that takes the answer
+			// is asked again.
+			wantStderr:  cursorQuestion + installQuestion + installQuestion,
 			wantLookups: 1,
 		},
 		{
@@ -141,7 +176,7 @@ func TestAskAtLogin(t *testing.T) {
 			input:       "no\n",
 			wantState:   &autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentOptedOut,
-			wantStderr:  "Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install",
+			wantStderr:  "  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install",
 			wantLookups: 1,
 		},
 		{
@@ -156,16 +191,16 @@ func TestAskAtLogin(t *testing.T) {
 			input:       "git status\n",
 			wantState:   &autoinstall.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  autoinstall.ConsentUnknown,
-			wantStderr:  "Skipped. To install Databricks AI tools later, run: databricks aitools install",
+			wantStderr:  "  Skipped. To install Databricks AI tools later, run: databricks aitools install",
 			wantLookups: 1,
 		},
 		{
-			name:        "stdout need not be a terminal",
-			input:       "y\n",
-			term:        loginTerminal{stdoutRedirected: true},
-			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
-			wantLookups: 1,
+			// A login with stdout redirected or piped is not watched at a
+			// terminal: nothing is asked or recorded, so a later login from a
+			// terminal still asks.
+			name:  "stdout must be a terminal",
+			input: "y\n",
+			term:  loginTerminal{stdoutRedirected: true},
 		},
 		{
 			// The version history does not matter: a "yes" installs on the
@@ -179,8 +214,10 @@ func TestAskAtLogin(t *testing.T) {
 		},
 		{name: "piped stdin does not ask", input: "\n", term: loginTerminal{stdinPiped: true}},
 		{name: "redirected stderr does not ask", input: "\n", term: loginTerminal{stderrRedirected: true}},
-		{name: "TERM=dumb does not ask", input: "\n", env: []string{"TERM", "dumb"}},
+		{name: "TERM=dumb does not ask", input: "\n", term: loginTerminal{dumb: true}, env: []string{"TERM", "dumb"}},
 		{name: "a coding agent does not ask", input: "\n", env: []string{"CLAUDECODE", "1"}},
+		{name: "the agent features switch does not ask", input: "\n", env: []string{skills.AgentFeaturesDisabledEnv, "1"}},
+		{name: "DATABRICKS_NOT_AN_AGENT does not ask", input: "\n", env: []string{"DATABRICKS_NOT_AN_AGENT", "1"}},
 		{name: "CI does not ask", input: "\n", env: []string{"CI", "true"}},
 		{name: "the environment opt-out does not ask", input: "\n", env: []string{autoinstall.EnvVar, "false"}},
 		{name: "a development build does not ask", input: "\n", env: []string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0-dev+abcdef123456"}},
@@ -383,7 +420,7 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	// can write while the login ends the question's line (see lockedBuffer in
 	// mcp_serve_test.go).
 	var stderr lockedBuffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(stdin), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(stdin, io.Discard, &stderr))
 	ctx = telemetry.WithNewLogger(dbr.MockRuntime(ctx, dbr.Environment{}))
 
 	got := askAtLogin(ctx, false, "test")
@@ -396,7 +433,12 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the question was never printed")
 	}
-	assert.Contains(t, stderr.String(), cursorQuestion)
+	// The login then ends the question's line: after the question, or before
+	// it when the timeout ended the wait before that goroutine printed.
+	assert.Contains(t, []string{
+		cursorQuestion + "\n",
+		cursorCard + "\n" + installQuestion,
+	}, stderr.String())
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
@@ -415,7 +457,23 @@ func TestAskAtLoginAsksOnce(t *testing.T) {
 	require.True(t, marked)
 
 	assert.False(t, askConsent(ctx, []string{"Cursor"}, "test").asked)
-	assert.NotContains(t, stderr.String(), "Install Databricks AI tools")
+	assert.NotContains(t, stderr.String(), "Databricks AI tools for")
+}
+
+// With mixed agents detected, the card names them all in one line.
+func TestAskAtLoginNamesMixedAgents(t *testing.T) {
+	home := setupAutoInstallHome(t, unaskedState)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	fakeBinsOnPath(t, "claude")
+	setAgentCLIsStoppable(t, true)
+	stubGate(t, true, nil)
+	ctx, _, stderr := loginContext(t, strings.NewReader("no\n"), loginTerminal{})
+	t.Cleanup(autoinstall.ResetDeclined)
+
+	got := askAtLogin(ctx, false, "test")
+
+	assert.True(t, got.asked)
+	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor.\n")
 }
 
 // newLoginStandIn returns a stand-in for `databricks auth login` that saves
@@ -564,12 +622,15 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Empty(t, stdout.String())
-			out := stderr.String()
+			// The root command builds its own cmdio from these writers, so the
+			// card's styling follows the environment; the assertions compare
+			// the plain text. TestAskAtLogin checks the styling.
+			out := ansi.Strip(stderr.String())
 			saved := strings.Index(out, "Profile test was successfully saved")
-			question := strings.Index(out, cursorQuestion)
+			question := strings.Index(out, plainCursorQuestion)
 			require.NotEqual(t, -1, saved)
 			assert.Greater(t, question, saved, "the question follows the saved profile; stderr: %q", out)
-			notice := strings.Index(out, "Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall")
+			notice := strings.Index(out, "  ✓ Cursor  1 skill\n  Remove anytime: databricks aitools uninstall\n")
 			if tc.wantInstall {
 				assert.Greater(t, notice, question, "the notice follows the question; stderr: %q", out)
 			} else {
@@ -695,14 +756,15 @@ func TestParseConsentAnswer(t *testing.T) {
 	}
 }
 
-// slowQuestionWriter is stderr that takes delay to write the question.
+// slowQuestionWriter is stderr that takes delay to write the line that takes
+// the answer.
 type slowQuestionWriter struct {
 	lockedBuffer
 	delay time.Duration
 }
 
 func (w *slowQuestionWriter) Write(p []byte) (int, error) {
-	if strings.Contains(string(p), cursorQuestion) {
+	if strings.Contains(string(p), installQuestion) {
 		time.Sleep(w.delay)
 	}
 	return w.lockedBuffer.Write(p)
@@ -715,16 +777,23 @@ func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	typedAheadWindow = 100 * time.Millisecond
 	stderr := &slowQuestionWriter{delay: 3 * typedAheadWindow}
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(strings.NewReader("y\n")), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(stderr), "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader("y\n"), io.Discard, stderr))
 
 	got := askConsent(ctx, []string{"Cursor"}, "test")
 
 	require.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
 	assert.False(t, got.stored)
-	// The "y" is discarded, and stdin ends at the question asked again.
-	assert.Equal(t, cursorQuestion+"\n"+cursorQuestion+"\n", stderr.String())
+	// The "y" is discarded, and stdin ends at the question asked again. The
+	// card is shown once; only the line that takes the answer is asked again.
+	assert.Equal(t, cursorQuestion+"\n"+installQuestion+"\n", stderr.String())
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
+}
+
+func TestJoinWithAnd(t *testing.T) {
+	assert.Equal(t, "Cursor", joinWithAnd([]string{"Cursor"}))
+	assert.Equal(t, "Claude Code and Cursor", joinWithAnd([]string{"Claude Code", "Cursor"}))
+	assert.Equal(t, "Claude Code, Cursor, and Codex CLI", joinWithAnd([]string{"Claude Code", "Cursor", "Codex CLI"}))
 }

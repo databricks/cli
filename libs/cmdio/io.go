@@ -68,6 +68,13 @@ type cmdIO struct {
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Styled output written outside a Bubble Tea program needs VT processing
+	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
+	for _, w := range []io.Writer{out, err} {
+		if f, ok := w.(*os.File); ok {
+			enableVirtualTerminalProcessing(f)
+		}
+	}
 	return &cmdIO{
 		capabilities:   newCapabilities(ctx, in, out, err),
 		outputFormat:   outputFormat,
@@ -122,7 +129,6 @@ func HasTerminal(ctx context.Context) bool {
 }
 
 // SupportsColor returns true if the given writer supports colored output.
-// This checks both TTY status and environment variables (NO_COLOR, TERM=dumb).
 func SupportsColor(ctx context.Context, w io.Writer) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsColor(w)

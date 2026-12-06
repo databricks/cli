@@ -1,9 +1,33 @@
 
 >>> [CLI] bundle bitmap bitmap -o text
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> [CLI] bundle bitmap bitmap -o json
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> [CLI] bundle bitmap bitmap
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> [CLI] bundle bitmap decode
 
@@ -17,15 +41,23 @@
 
 >>> diff.py out.bitmap.b64 recoded.b64
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap
 
 >>> diff.py out.bitmap.txt decoded-python.txt
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap -o json
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap -o json
 
 >>> diff.py out.bitmap.json decoded-python.json
 
 >>> [CLI] bundle bitmap bitmap -o text --var off_flag=false
+Warning: run_as identity "sp-1234" is not in bundle top-level permissions
+  in databricks.yml:35:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: sp-1234
+      level: CAN_VIEW
+
 
 >>> diff.py out.bitmap.txt var-flag.txt
 
@@ -36,9 +68,9 @@
 
 >>> [CLI] bundle bitmap decode -o json
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap -o json
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap -o json
 
 >>> diff.py LOG.future.txt LOG.future-python.txt
 

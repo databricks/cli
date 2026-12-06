@@ -909,3 +909,40 @@ func TestUpdateAfterPruningEverySkillAddsNewSkills(t *testing.T) {
 	require.NotNil(t, state)
 	assert.Contains(t, state.Skills, "databricks-sql")
 }
+
+// A pinned first install that stops partway records no release, so the next
+// pinned update installs the skills it did not reach instead of reporting
+// that it is already up to date.
+func TestUpdateFinishesAPinnedFirstInstallThatStopped(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+
+	// Skills install in name order: databricks-jobs, then databricks-sql.
+	fetch := fetchFileFn
+	fetchFileFn = func(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) {
+		if skillName == "databricks-sql" {
+			return nil, errors.New("connection reset")
+		}
+		return fetch(ctx, ref, repoDir, skillName, filePath)
+	}
+	src := &mockManifestSource{manifest: testManifest()}
+	agent := testAgent(tmp)
+	require.Error(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{agent}, InstallOptions{}))
+
+	state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"databricks-jobs": "0.1.0"}, state.Skills)
+	assert.Empty(t, state.Release)
+
+	fetchFileFn = fetch
+	result, err := UpdateSkills(ctx, src, []*agents.Agent{agent}, UpdateOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []SkillUpdate{{Name: "databricks-sql", NewVersion: "0.1.0"}}, result.Added)
+
+	state, err = LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+	require.NoError(t, err)
+	assert.Equal(t, testSkillsRef, state.Release)
+	assert.Len(t, state.Skills, 2)
+}

@@ -16,10 +16,11 @@ def kill_processes_on_port(port):
 
     try:
         if system in ["linux", "darwin"]:  # Linux or macOS
-            # Try lsof first (most reliable)
+            # Try lsof first (most reliable). Only listeners: ":{port}" alone also matches
+            # connections whose remote port is {port}, such as a client of a local database.
             try:
                 result = subprocess.run(
-                    ["lsof", "-ti", f":{port}"],
+                    ["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"],
                     capture_output=True,
                     text=True,
                     check=False,

@@ -67,6 +67,10 @@ type BundleDeployEvent struct {
 	// names are recorded as "*". Omitted when the configuration did not load.
 	BundleBitmap string `json:"bundle_bitmap,omitempty"`
 
+	// Coarse size of the local git repository the bundle was deployed from.
+	// Nil outside a local `.git` checkout or when it could not be read.
+	GitRepoSize *BundleGitRepoSize `json:"git_repo_size,omitempty"`
+
 	Experimental *BundleDeployExperimental `json:"experimental,omitempty"`
 }
 
@@ -83,6 +87,16 @@ type BundleGitInfo struct {
 
 	// Full SHA of the HEAD commit deployed.
 	Commit string `json:"commit,omitempty"`
+}
+
+// BundleGitRepoSize mirrors the universe proto. Only buckets are sent, never
+// exact values. A bucket is empty when the repository does not have it yet.
+type BundleGitRepoSize struct {
+	// Bucketed entry count from the git index header.
+	TrackedFileCount GitTrackedFileCountBucket `json:"tracked_file_count,omitempty"`
+
+	// Bucketed total size of the git object store: pack files plus loose objects.
+	PackSize GitPackSizeBucket `json:"pack_size,omitempty"`
 }
 
 // BundleDeploymentHistory measures history recording for one deployment version.

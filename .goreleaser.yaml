@@ -16,7 +16,7 @@ builds:
       # a frozen version rather than an alias: only v1.0.0 carries a CMVP
       # certificate, "latest" tracks the in-tree source with no fixed artifact to
       # cite, and "certified" is resolved by the toolchain so it moves on upgrade.
-      # Callers who need the previous behaviour can start the binary with
+      # Callers who need the previous behavior can start the binary with
       # GODEBUG=fips140=off.
       - GOFIPS140=v1.0.0
     mod_timestamp: '{{ .CommitTimestamp }}'

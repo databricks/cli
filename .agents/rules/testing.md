@@ -3,7 +3,6 @@ description: Rules for the testing strategy of this repo
 paths:
   - "**/*_test.go"
   - "acceptance/**"
-  - "integration/**"
 ---
 
 # Rules for the testing strategy of this repo
@@ -12,9 +11,28 @@ paths:
 
 **RULE: For user-visible CLI output and changes to the bundle mutator pipeline, reach for acceptance tests first.** They exercise the full pipeline and capture the exact output the user sees. When the coverage overlaps with an existing test, extend the existing acceptance directory instead of creating a new one. Unit tests are the right tool for pure functions and helpers you can test without mocking the whole world; don't add a unit test that only duplicates what an acceptance test already covers.
 
-**RULE: Do not add new tests under `integration/`. That tree is deprecated.** When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.
+**RULE: When coverage needs a real workspace, write an acceptance test and set `Cloud = true` in its `test.toml`.**
 
 In unit tests, use `require` for preconditions that make the rest of the test meaningless and `assert` for the rest.
+
+**RULE: In table-driven tests, write each case as a keyed struct literal with one field per line.** With positional fields on one line, a reader has to count columns to tell which value is which, and adding a field means editing every case. Leave out fields that keep their zero value.
+
+```go
+{
+	name:     "GET succeeds on retry",
+	method:   http.MethodGet,
+	statuses: []int{500, 200},
+	want:     200,
+},
+```
+
+### Tests that use cmdio
+
+Build the cmdio context with `cmdio.NewTestIO`, `cmdio.NewTestIOWith` or `cmdio.SetupTest`, and declare the streams through `cmdio.TestOptions`.
+
+**RULE: Do not build `cmdio.NewIO` with `FakeTTY` or `FakeTTYReader` in tests outside `libs/cmdio`.** NewIO reads the process environment (NO_COLOR, TERM), so results differ between a laptop and a CI runner.
+
+Assert on plain text. When color is the point, compare against the helper's own output on the same context, for example `cmdio.Bold(ctx, "x")`, after requiring that it differs from `"x"`. Do not guard with `cmdio.SupportsColor(ctx, w)`: it asks whether `w` is a terminal, which a test buffer never is.
 
 ## Acceptance tests
 
@@ -24,7 +42,7 @@ Tests live in `acceptance/`, one directory per test, with sources (`script`, `te
 - Useful flags: `-v`, `-tail` (follow output, needs `-v`), `-logrequests` (log HTTP traffic, needs `-v`).
 - Run on cloud: `deco env run -i -n aws-prod-ucws -- <go test command>`.
 
-**RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr` and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
+**RULE: `Cloud = true` adds a cloud run; it never removes the local run.** Every test under `acceptance/` runs locally against the fake server in `libs/testserver`. The `Cloud*` settings (`CloudSlow`, `CloudEnvs`) only narrow the cloud run. What skips a test *locally* is `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found) and `DATABRICKS_TEST_SELECT_CHANGED`. Since `Cloud` is inherited, read `out.test.toml`, not the leaf `test.toml`, for a test's effective settings.
 
 **RULE: Never edit generated output files directly; regenerate them with `-update` (or `./task test-update`).** Exception: a predictable mass string replacement that is much cheaper than re-running the suite. After regenerating, run `./task fmt` and `./task lint`; if they modify files in `acceptance/`, fix the source and regenerate.
 

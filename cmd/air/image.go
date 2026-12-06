@@ -130,8 +130,8 @@ func newImagePushCommandWithDeps(deps imagePushDeps) *cobra.Command {
 		Use:   "push",
 		Short: "Push a container image to Databricks Artifact Registry",
 		Long: `For feature status and requirements, see:
-  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images
-  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images.md
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images?accept=text/markdown
 
 Push a container image to Databricks Artifact Registry under the specified Unity Catalog catalog and schema.
 
@@ -244,11 +244,11 @@ func compressedImageSize(output []byte, platform string) (int64, int, error) {
 func darLimitationsURL(cfg *config.Config) string {
 	switch {
 	case cfg.IsAzure():
-		return "https://learn.microsoft.com/azure/databricks/artifact-registry/#limitations"
+		return "https://learn.microsoft.com/azure/databricks/artifact-registry/?accept=text/markdown#limitations"
 	case cfg.IsGcp():
-		return "https://docs.databricks.com/gcp/en/artifact-registry/#limitations"
+		return "https://docs.databricks.com/gcp/en/artifact-registry/index.md#limitations"
 	default:
-		return "https://docs.databricks.com/aws/en/artifact-registry/#limitations"
+		return "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations"
 	}
 }
 
@@ -315,8 +315,8 @@ func runImagePush(cmd *cobra.Command, opts *imagePushOptions, deps imagePushDeps
 	// With no WORKDIR or WORKDIR /, relative paths don't depend on a directory the image chose.
 	if workingDir != "" && workingDir != "/" {
 		cmdio.LogString(ctx, fmt.Sprintf("Warning: source image %s sets WORKDIR %s. Use absolute paths in your command and scripts. See how AI Runtime command paths work:\n"+
-			"  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#command\n"+
-			"  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#command", resolved.source, workingDir))
+			"  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#command\n"+
+			"  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#command", resolved.source, workingDir))
 	}
 
 	cmdio.LogProgress(ctx, "Tagging image as "+target)
