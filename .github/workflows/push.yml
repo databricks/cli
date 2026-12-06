@@ -189,6 +189,13 @@ jobs:
           # new commit reshuffles it.
           TESTS_SELECT_SUBSET_SEED: ${{ github.event.pull_request.head.sha }}
           TESTS_SELECT_SUBSET_PCT: ${{ github.event_name == 'pull_request' && (matrix.os.name == 'windows' && '10' || matrix.os.name == 'macos' && '60') || '' }}
+          # Fault mode (see "Fault injection" in acceptance/README.md), on Linux: each test passes
+          # again with one request failed, once per test on a push to main and ten times for the
+          # tests a pull request changes (up to 50 of them, see subsetChangedLimit). Each failing
+          # fault run prints the command that reruns it.
+          TESTS_FAULT_COUNT: ${{ matrix.os.name == 'linux' && github.event_name == 'push' && '1' || '' }}
+          TESTS_FAULT_COUNT_CHANGED: ${{ matrix.os.name == 'linux' && github.event_name == 'pull_request' && '10' || '' }}
+          TESTS_FAULT_SEED: ${{ matrix.os.name == 'linux' && (github.event_name == 'push' || github.event_name == 'pull_request') && (github.event.pull_request.head.sha || github.sha) || '' }}
         run: go tool -modfile=tools/task/go.mod task test
 
       - name: Upload gotestsum JSON output
