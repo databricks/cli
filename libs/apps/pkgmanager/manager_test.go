@@ -121,27 +121,148 @@ func TestDefault(t *testing.T) {
 }
 
 func TestDetect(t *testing.T) {
+	npm, err := pkgmanager.Resolve("npm")
+	require.NoError(t, err)
+	pnpm := pkgmanager.Default()
+
 	for _, tt := range []struct {
-		name  string
-		files []string
-		want  string
+		name        string
+		manifest    string
+		files       []string
+		fallback    pkgmanager.Manager
+		want        string
+		source      string
+		ignored     []string
+		unsupported []string
+		declaration string
+		invalid     bool
 	}{
-		{"lockless", nil, "pnpm"},
-		{"npm", []string{"package-lock.json"}, "npm"},
-		{"shrinkwrap", []string{"npm-shrinkwrap.json"}, "npm"},
-		{"pnpm", []string{"pnpm-lock.yaml"}, "pnpm"},
-		{"both", []string{"package-lock.json", "pnpm-lock.yaml"}, "pnpm"},
+		{
+			name:     "neither uses the fallback",
+			fallback: pnpm,
+			want:     "pnpm",
+		},
+		{
+			name:     "neither uses the npm fallback",
+			fallback: npm,
+			want:     "npm",
+		},
+		{
+			name:     "npm lockfile",
+			files:    []string{"package-lock.json"},
+			fallback: pnpm,
+			want:     "npm",
+			source:   "package-lock.json",
+		},
+		{
+			name:     "shrinkwrap wins over package-lock",
+			files:    []string{"package-lock.json", "npm-shrinkwrap.json"},
+			fallback: pnpm,
+			want:     "npm",
+			source:   "npm-shrinkwrap.json",
+		},
+		{
+			name:     "pnpm lockfile",
+			files:    []string{"pnpm-lock.yaml"},
+			fallback: npm,
+			want:     "pnpm",
+			source:   "pnpm-lock.yaml",
+		},
+		{
+			name:     "both lockfiles use the pnpm fallback",
+			files:    []string{"package-lock.json", "pnpm-lock.yaml"},
+			fallback: pnpm,
+			want:     "pnpm",
+			source:   "pnpm-lock.yaml",
+			ignored:  []string{"package-lock.json"},
+		},
+		{
+			name:     "both lockfiles use the npm fallback",
+			files:    []string{"package-lock.json", "pnpm-lock.yaml"},
+			fallback: npm,
+			want:     "npm",
+			source:   "package-lock.json",
+			ignored:  []string{"pnpm-lock.yaml"},
+		},
+		{
+			name:     "npm declaration wins over a pnpm lockfile",
+			manifest: `{"packageManager":"npm@10.9.2"}`,
+			files:    []string{"pnpm-lock.yaml"},
+			fallback: pnpm,
+			want:     "npm",
+			source:   "package.json",
+			ignored:  []string{"pnpm-lock.yaml"},
+		},
+		{
+			name:     "npm declaration wins over both lockfiles",
+			manifest: `{"packageManager":"npm@10.9.2"}`,
+			files:    []string{"package-lock.json", "pnpm-lock.yaml"},
+			fallback: pnpm,
+			want:     "npm",
+			source:   "package.json",
+			ignored:  []string{"pnpm-lock.yaml"},
+		},
+		{
+			name:     "pnpm declaration wins over an npm lockfile",
+			manifest: `{"packageManager":"pnpm@11.0.8"}`,
+			files:    []string{"package-lock.json"},
+			fallback: npm,
+			want:     "pnpm",
+			source:   "package.json",
+			ignored:  []string{"package-lock.json"},
+		},
+		{
+			name:        "unsupported declaration uses lockfiles",
+			manifest:    `{"packageManager":"yarn@4.0.0"}`,
+			files:       []string{"package-lock.json"},
+			fallback:    pnpm,
+			want:        "npm",
+			source:      "package-lock.json",
+			declaration: "yarn@4.0.0",
+		},
+		{
+			name:     "non-string declaration uses lockfiles",
+			manifest: `{"packageManager":{"name":"npm"}}`,
+			files:    []string{"pnpm-lock.yaml"},
+			fallback: npm,
+			want:     "pnpm",
+			source:   "pnpm-lock.yaml",
+			invalid:  true,
+		},
+		{
+			name:        "unsupported lockfiles are reported",
+			files:       []string{"yarn.lock", "bun.lockb", "pnpm-lock.yaml"},
+			fallback:    npm,
+			want:        "pnpm",
+			source:      "pnpm-lock.yaml",
+			unsupported: []string{"yarn.lock", "bun.lockb"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
+			if tt.manifest != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(tt.manifest), 0o644))
+			}
 			for _, name := range tt.files {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
 			}
-			m, err := pkgmanager.Detect(dir)
+			d, err := pkgmanager.Detect(t.Context(), dir, tt.fallback)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, m.Name)
+			assert.Equal(t, tt.want, d.Manager.Name)
+			assert.Equal(t, tt.source, d.Source)
+			assert.Equal(t, tt.ignored, d.Ignored)
+			assert.Equal(t, tt.unsupported, d.Unsupported)
+			assert.Equal(t, tt.declaration, d.UnsupportedDeclaration)
+			assert.Equal(t, tt.invalid, d.InvalidDeclaration)
 		})
 	}
+}
+
+func TestDetectLockfileDirectory(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "pnpm-lock.yaml"), 0o755))
+	_, err := pkgmanager.Detect(t.Context(), dir, pkgmanager.Default())
+	assert.EqualError(t, err, "lockfile pnpm-lock.yaml must be a regular file")
 }
 
 func TestIsNodeTemplate(t *testing.T) {

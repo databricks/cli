@@ -1,0 +1,1 @@
+* `databricks apps init` now honors the `packageManager` field in a template's `package.json` when `--package-manager` is not set, matching `databricks apps validate`. ([#8412](https://github.com/databricks/cli/pull/8412))

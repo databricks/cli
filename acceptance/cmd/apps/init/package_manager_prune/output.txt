@@ -49,3 +49,23 @@ package-lock.json
     npm ci && npm run dev
 
 npm-shrinkwrap.json
+
+=== A packageManager declaration selects npm over the default pnpm
+
+>>> [CLI] apps init --name declared-npm-app --template declared-npm-template --skip-install
+✔ Creating project
+
+✔ Project created successfully!
+
+  Location: [TEST_TMP_DIR]/declared-npm-app
+  Files: 3
+
+  Next steps:
+
+    cd declared-npm-app
+    npm ci && npm run dev
+
+package-lock.json
+
+=== A packageManager declaration without its lockfile is rejected
+Error: template has pnpm-lock.yaml but no npm-shrinkwrap.json or package-lock.json required by "npm ci"; use --package-manager pnpm or add npm-shrinkwrap.json or package-lock.json to the template
