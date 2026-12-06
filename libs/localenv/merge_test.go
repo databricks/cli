@@ -1398,22 +1398,23 @@ func TestMergeToolUvBlockReportsReplacedPins(t *testing.T) {
 	}
 }
 
-func TestMergeManagedConstraintsAtWorkspaceRootRemovesUnmarkedPins(t *testing.T) {
-	// A run before the managed markers wrote a plain [tool.uv] table with only
-	// constraint-dependencies; the standalone merge treats it as its own, so the
-	// member merge removes it too. Other [tool.uv] keys stay.
+func TestMergeManagedConstraintsAtWorkspaceRootKeepsUnmarkedPins(t *testing.T) {
+	// Every released version writes its pins inside the managed markers, so
+	// constraint-dependencies outside them are the user's. The member merge keeps
+	// them; the pipeline warns that uv ignores them (W_UV_MEMBER_CONSTRAINTS_IGNORED).
 	c := Constraints{RequiresPython: ">=3.12"}
 	opts := MergeOptions{ConstraintsAtWorkspaceRoot: true, SkipDBConnect: true}
 	head := "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
 
-	out, regions, err := MergeManaged([]byte(head+"\n[tool.uv]\nconstraint-dependencies = [\"x==1\"]\n"), c, opts)
-	require.NoError(t, err)
-	assert.Equal(t, head, string(out))
-	assert.Contains(t, regions, regionToolUv)
-
-	out, _, err = MergeManaged([]byte(head+"\n[tool.uv]\npackage = false\nconstraint-dependencies = [\"x==1\"]\n"), c, opts)
-	require.NoError(t, err)
-	assert.Equal(t, head+"\n[tool.uv]\npackage = false\n", string(out))
+	for _, in := range []string{
+		head + "\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n",
+		head + "\n[tool.uv]\npackage = false\nconstraint-dependencies = [\"foo==1\"]\n",
+	} {
+		out, regions, err := MergeManaged([]byte(in), c, opts)
+		require.NoError(t, err)
+		assert.Equal(t, in, string(out))
+		assert.NotContains(t, regions, regionToolUv)
+	}
 }
 
 func TestMergeManagedConstraintsAtWorkspaceRootKeepsUserBlankLine(t *testing.T) {
