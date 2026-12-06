@@ -8,12 +8,10 @@ import (
 // The generated help for the provisioned-throughput commands only lists
 // --json and scalar flags, and their request bodies have no flags at all, so
 // users and agents had to guess the JSON shape or read the SDK source. The
-// examples were each checked against the API; provisioned_model_units must be
-// a multiple of the model's model_unit_chunk_size from
-// serving-endpoints get-model-optimization-info.
-//
-// This file is separate from help_examples.go so it can merge independently of
-// the PR that curates the non-provisioned-throughput commands.
+// examples follow the request shapes of serving.CreatePtEndpointRequest and
+// serving.UpdateProvisionedThroughputEndpointConfigRequest;
+// provisioned_model_units must be a multiple of the model's
+// model_unit_chunk_size from serving-endpoints get-model-optimization-info.
 
 const createPtEndpointExamples = `
 
