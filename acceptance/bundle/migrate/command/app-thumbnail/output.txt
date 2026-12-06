@@ -1,0 +1,23 @@
+
+>>> [CLI] apps get app-[UNIQUE_NAME]
+false
+
+=== Migrate the terraform deployment, which has no thumbnail
+
+>>> jq .state["resources.apps.foo"].state.thumbnail .databricks/bundle/default/resources.json
+"sha256:[HASH]"
+
+=== Deploy after migrate
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py --oneline //apps/app-[UNIQUE_NAME]/thumbnail
+
+>>> [CLI] apps get app-[UNIQUE_NAME]
+false
