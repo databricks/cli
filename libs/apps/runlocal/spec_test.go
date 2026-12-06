@@ -2,6 +2,8 @@ package runlocal
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/libs/env"
@@ -146,6 +148,36 @@ func TestAppSpecLoadEnvVars(t *testing.T) {
 				require.NoError(t, err)
 				tt.checkEnv(t, env)
 			}
+		})
+	}
+}
+
+func TestReadAppSpecFileEntryPointPath(t *testing.T) {
+	appDir := t.TempDir()
+	specDir := t.TempDir()
+	content := []byte("command: [\"python\", \"main.py\"]\n")
+	require.NoError(t, os.WriteFile(filepath.Join(appDir, "relative.yml"), content, 0o644))
+	absPath := filepath.Join(specDir, "app.yml")
+	require.NoError(t, os.WriteFile(absPath, content, 0o644))
+
+	tests := []struct {
+		name     string
+		file     string
+		wantName string
+		wantCmd  []string
+	}{
+		{name: "relative path", file: "relative.yml", wantName: "relative.yml", wantCmd: []string{"python", "main.py"}},
+		{name: "absolute path", file: absPath, wantName: absPath, wantCmd: []string{"python", "main.py"}},
+		{name: "missing file", file: filepath.Join(specDir, "missing.yml"), wantName: "", wantCmd: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := &Config{AppPath: appDir, AppSpecFiles: []string{tt.file}}
+			spec, err := ReadAppSpecFile(config)
+			require.NoError(t, err)
+			require.Equal(t, tt.wantName, spec.GetFileName())
+			require.Equal(t, tt.wantCmd, spec.Command)
 		})
 	}
 }
