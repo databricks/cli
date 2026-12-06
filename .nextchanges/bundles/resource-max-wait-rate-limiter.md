@@ -1,0 +1,1 @@
+* Fix a deployment with `DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT` set failing with a rate limiter error when the cap ends, instead of warning that it stopped waiting. ([#8457](https://github.com/databricks/cli/pull/8457))
