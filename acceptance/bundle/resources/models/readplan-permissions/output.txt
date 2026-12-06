@@ -30,7 +30,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== Remove manager permission and description, deploy from plan
+=== Remove manager permission and change description, deploy from plan
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Updated models.mymodel
 Updated models.mymodel.permissions
