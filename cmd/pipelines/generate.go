@@ -90,6 +90,7 @@ Use --existing-pipeline-dir to generate pipeline configuration from spark-pipeli
 		}
 
 		cmdio.LogString(ctx, fmt.Sprintf("Generated pipeline configuration: %s\n", outputFile))
+		cmdio.LogString(ctx, "Deploying the generated pipeline requires Databricks CLI v1.27.0 or later.\n")
 		return nil
 	}
 
