@@ -17,6 +17,7 @@ import (
 func newCreateCommand() *cobra.Command {
 	var name string
 	var outputJSON bool
+	var persistenceEnabled bool
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -29,6 +30,8 @@ Blocks until the sandbox is running and prints the sandbox ID.
 Examples:
   databricks sandbox create
   databricks sandbox create --name my-project
+  databricks sandbox create --persistence-enabled
+  databricks sandbox create --persistence-enabled=false
   databricks sandbox create --json`,
 		PreRunE: root.MustWorkspaceClient,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -44,20 +47,24 @@ Examples:
 			}
 
 			wantJSON := jsonOutput(cmd, outputJSON)
+			var persistence *bool
+			if cmd.Flags().Changed("persistence-enabled") {
+				persistence = &persistenceEnabled
+			}
 
 			// In JSON mode, suppress the spinner+ok lines so the only thing
 			// on stdout/stderr that a scripted caller has to parse is the
 			// JSON body itself.
 			var result *sdk.Sandbox
 			if wantJSON {
-				result, err = createAndWait(ctx, api, name, nil)
+				result, err = createAndWait(ctx, api, name, persistence, nil)
 				if err != nil {
 					return fmt.Errorf("failed to create sandbox: %w", err)
 				}
 			} else {
 				s := spin(ctx, "Provisioning your sandbox…")
 				defer s.Close()
-				result, err = createAndWait(ctx, api, name, s)
+				result, err = createAndWait(ctx, api, name, persistence, s)
 				if err != nil {
 					s.fail("Failed to create sandbox")
 					return fmt.Errorf("failed to create sandbox: %w", err)
@@ -102,12 +109,13 @@ Examples:
 
 	cmd.Flags().StringVar(&name, "name", "", "Display label for the sandbox (max 256 bytes)")
 	cmd.Flags().BoolVar(&outputJSON, "json", false, "Output as JSON")
+	cmd.Flags().BoolVar(&persistenceEnabled, "persistence-enabled", false, "Persist sandbox files across stop/start")
 
 	return cmd
 }
 
-func createAndWait(ctx context.Context, api *sandboxAPI, name string, s *spinner) (*sdk.Sandbox, error) {
-	result, err := api.create(ctx, name)
+func createAndWait(ctx context.Context, api *sandboxAPI, name string, persistenceEnabled *bool, s *spinner) (*sdk.Sandbox, error) {
+	result, err := api.create(ctx, name, persistenceEnabled)
 	// A retry can hide an accepted create. Preserve its ID, but keep failures
 	// out of the default and do not adopt a potentially unrelated collision.
 	if result != nil {
