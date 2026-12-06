@@ -1,12 +1,11 @@
 # Two different workspace notebooks with the same name must not be saved to one local file.
 import_notebook() {
-  printf '# Databricks notebook source\nprint("%s")\n' "$2" > nb.py
   MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "$(dirname "$1")"
-  MSYS_NO_PATHCONV=1 $CLI workspace import "$1" --format SOURCE --language PYTHON --file nb.py
-  rm nb.py
+  MSYS_NO_PATHCONV=1 $CLI workspace import "$1" --format SOURCE --language PYTHON --file "$2.py"
 }
 
 title "job: notebook paths with no common directory"
+# The paths have no /Workspace prefix on purpose: with it, the common directory is /Workspace and the files do not collide.
 import_notebook "/Users/$CURRENT_USER_NAME/etl/main" users
 import_notebook /Shared/etl/main shared
 JOB_ID=$($CLI jobs create --json "{\"name\": \"j\", \"tasks\": [
