@@ -3,7 +3,6 @@ package dresources
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -47,32 +46,21 @@ func (r *ResourceExternalLocation) DoRead(ctx context.Context, id string) (*cata
 }
 
 func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog.CreateExternalLocation) (string, *catalog.ExternalLocationInfo, error) {
-	create := func(ctx context.Context) (*catalog.ExternalLocationInfo, error) {
-		return r.client.ExternalLocations.Create(ctx, *config)
-	}
-	start := time.Now()
-	response, err := create(ctx)
+	response, err := r.client.ExternalLocations.Create(ctx, *config)
 	if err != nil {
-		// The name is chosen by the bundle and unique in the metastore.
-		response, err = recoverCreate(ctx, createRecovery[catalog.ExternalLocationInfo, *catalog.ExternalLocationInfo]{
-			name:  "external location " + config.Name,
-			start: start,
-			get: func(ctx context.Context) (*catalog.ExternalLocationInfo, error) {
-				return r.client.ExternalLocations.GetByName(ctx, config.Name)
-			},
-			createTime:    func(found *catalog.ExternalLocationInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.ExternalLocationInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.ExternalLocationInfo],
-			create: repeatCreate(create),
-		}, err)
-	}
-	if err != nil || response == nil {
 		return "", nil, err
 	}
 	return response.Name, response, nil
+}
+
+// IDFromState returns the name, which is the ID and unique in the metastore.
+func (*ResourceExternalLocation) IDFromState(config *catalog.CreateExternalLocation) string {
+	return config.Name
+}
+
+// Creation reads the create time and creator from the external location.
+func (*ResourceExternalLocation) Creation(remote *catalog.ExternalLocationInfo) Creation {
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}
 }
 
 // See schemaForceSend. Unlike the other four this one is not probed: an external

@@ -3,7 +3,6 @@ package dresources
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -74,39 +73,19 @@ func (r *ResourceSecret) DoRead(ctx context.Context, id string) (*catalog.Secret
 
 // DoCreate creates a new UC secret.
 func (r *ResourceSecret) DoCreate(ctx context.Context, state *catalog.Secret) (string, *catalog.Secret, error) {
-	create := func(ctx context.Context) (*catalog.Secret, error) {
-		return r.client.SecretsUc.CreateSecret(ctx, catalog.CreateSecretRequest{
-			Secret: *state,
-		})
-	}
-	start := time.Now()
-	response, err := create(ctx)
+	response, err := r.client.SecretsUc.CreateSecret(ctx, catalog.CreateSecretRequest{
+		Secret: *state,
+	})
 	if err != nil {
-		// The full name is chosen by the bundle and unique in the metastore.
-		fullName := state.CatalogName + "." + state.SchemaName + "." + state.Name
-		response, err = recoverCreate(ctx, createRecovery[catalog.Secret, *catalog.Secret]{
-			name:  "secret " + fullName,
-			start: start,
-			get: func(ctx context.Context) (*catalog.Secret, error) {
-				return r.client.SecretsUc.GetSecret(ctx, catalog.GetSecretRequest{
-					FullName:        fullName,
-					IncludeValue:    true,
-					ForceSendFields: nil,
-				})
-			},
-			createTime:    func(found *catalog.Secret) (time.Time, bool) { return sdkTime(found.CreateTime) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.Secret) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.Secret],
-			create: repeatCreate(create),
-		}, err)
-	}
-	if err != nil || response == nil {
 		return "", nil, err
 	}
 	return response.FullName, remapSecretRemote(response), nil
+}
+
+// Creation reads the create time and creator from the secret; its full name is unique in the
+// metastore.
+func (*ResourceSecret) Creation(remote *catalog.Secret) Creation {
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: true, By: remote.CreatedBy}
 }
 
 // comment is force-sent on update so that clearing it in config clears it on the secret. The

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -74,34 +73,17 @@ func (*ResourceRegisteredModel) KeyedSlices() map[string]any {
 }
 
 func (r *ResourceRegisteredModel) DoCreate(ctx context.Context, config *catalog.CreateRegisteredModelRequest) (string, *catalog.RegisteredModelInfo, error) {
-	create := func(ctx context.Context) (*catalog.RegisteredModelInfo, error) {
-		return r.client.RegisteredModels.Create(ctx, *config)
-	}
-	start := time.Now()
-	response, err := create(ctx)
+	response, err := r.client.RegisteredModels.Create(ctx, *config)
 	if err != nil {
-		// The full name is chosen by the bundle and unique in the metastore.
-		fullName := config.CatalogName + "." + config.SchemaName + "." + config.Name
-		response, err = recoverCreate(ctx, createRecovery[catalog.RegisteredModelInfo, *catalog.RegisteredModelInfo]{
-			name:  "registered model " + fullName,
-			start: start,
-			get: func(ctx context.Context) (*catalog.RegisteredModelInfo, error) {
-				return r.client.RegisteredModels.GetByFullName(ctx, fullName)
-			},
-			createTime:    func(found *catalog.RegisteredModelInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
-			alreadyExists: isAlreadyExists,
-			createdByCaller: func(ctx context.Context, found *catalog.RegisteredModelInfo) (bool, error) {
-				return createdByCurrentUser(ctx, found.CreatedBy)
-			},
-			use:    useFound[catalog.RegisteredModelInfo],
-			create: repeatCreate(create),
-		}, err)
-		if err != nil {
-			return "", nil, err
-		}
+		return "", nil, err
 	}
-
 	return response.FullName, response, nil
+}
+
+// Creation reads the create time and creator from the model; its full name is unique in the
+// metastore.
+func (*ResourceRegisteredModel) Creation(remote *catalog.RegisteredModelInfo) Creation {
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}
 }
 
 // WaitAfterCreate sets the configured aliases through the alias API. It is not a wait, but unlike

@@ -93,13 +93,12 @@ func testProject(created time.Time) postgres.Project {
 	return postgres.Project{Name: testProjectName, ProjectId: "p", CreateTime: sdktime.New(created)}
 }
 
-// createTestProject runs DoCreate with fast retries.
+// createTestProject creates a project as the deploy does, with fast retries.
 func createTestProject(t *testing.T, s *projectCreateScript, projectID string) (string, *PostgresProjectRemote, error) {
 	t.Helper()
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	setForTest(t, &branchReadyPollInterval, time.Millisecond)
-	r := (&ResourcePostgresProject{}).New(s.client())
-	return r.DoCreate(ctx, &PostgresProjectState{ProjectId: projectID})
+	return createLikeDeploy[PostgresProjectRemote](t, ctx, "postgres_projects", s.client(), &PostgresProjectState{ProjectId: projectID})
 }
 
 func TestPostgresProjectCreateUsesProjectCreatedDespiteTimeout(t *testing.T) {
@@ -161,7 +160,7 @@ func TestPostgresProjectCreateDoesNotUseProjectThatPredatesRequest(t *testing.T)
 	_, _, err := createTestProject(t, s, "p")
 
 	require.ErrorContains(t, err, testBranchTimeoutMessage)
-	require.ErrorContains(t, err, "project "+testProjectName+" exists but was not created by this deployment")
+	require.ErrorContains(t, err, testProjectName+" exists but was not created by this deployment")
 	assert.Equal(t, 1, s.createCount)
 }
 

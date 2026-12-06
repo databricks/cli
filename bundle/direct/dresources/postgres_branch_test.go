@@ -34,6 +34,9 @@ type branchCreateScript struct {
 	// onGet runs when a get request arrives, before its response is sent.
 	onGet func()
 
+	// operationError, if set, answers every poll of the create operation.
+	operationError any
+
 	createCount int
 	getCount    int
 	operation   *postgres.Operation
@@ -56,6 +59,9 @@ func (s *branchCreateScript) client() *databricks.WorkspaceClient {
 	// The SDK polls the operation even when the create response says it is done.
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}/operations/{operation_id}", func(req testserver.Request) any {
 		require.NotNil(s.t, s.operation, "unexpected operation request")
+		if s.operationError != nil {
+			return s.operationError
+		}
 		return s.operation
 	})
 	server.Handle("GET", "/api/2.0/postgres/projects/{project_id}/branches/{branch_id}", func(req testserver.Request) any {
@@ -93,13 +99,12 @@ func testBranch(state postgres.BranchStatusState, created time.Time) postgres.Br
 	}
 }
 
-// createTestBranch runs DoCreate with fast retries and polling.
+// createTestBranch creates a branch as the deploy does, with fast retries and polling.
 func createTestBranch(t *testing.T, s *branchCreateScript, ctx context.Context, replaceExisting bool) (string, *PostgresBranchRemote, error) {
 	t.Helper()
 	ctx = env.Set(ctx, retry.IntervalMsVariable, "1")
 	setForTest(t, &branchReadyPollInterval, time.Millisecond)
-	r := (&ResourcePostgresBranch{}).New(s.client())
-	return r.DoCreate(ctx, &PostgresBranchState{BranchId: "dev", Parent: testBranchParent, ReplaceExisting: &replaceExisting})
+	return createLikeDeploy[PostgresBranchRemote](t, ctx, "postgres_branches", s.client(), &PostgresBranchState{BranchId: "dev", Parent: testBranchParent, ReplaceExisting: &replaceExisting})
 }
 
 func setForTest[T any](t *testing.T, v *T, value T) {
@@ -196,7 +201,7 @@ func TestPostgresBranchCreateDoesNotUseBranchThatPredatesRequest(t *testing.T) {
 	_, _, err := createTestBranch(t, s, t.Context(), false)
 
 	require.ErrorContains(t, err, testBranchTimeoutMessage)
-	require.ErrorContains(t, err, "branch "+testBranchName+" exists but was not created by this deployment")
+	require.ErrorContains(t, err, testBranchName+" exists but was not created by this deployment")
 	assert.Equal(t, 1, s.createCount)
 }
 
@@ -243,14 +248,14 @@ func TestPostgresBranchCreateReturnsCancellationDuringRead(t *testing.T) {
 	assert.Equal(t, 1, s.createCount)
 }
 
-func TestPostgresBranchCreateLeavesReplaceToCallerRetry(t *testing.T) {
-	s := &branchCreateScript{t: t, creates: []any{branchTimeout}}
+func TestPostgresBranchCreateRepeatsReplaceWithoutReadingBranch(t *testing.T) {
+	s := &branchCreateScript{t: t, creates: []any{branchTimeout, testBranch(postgres.BranchStatusStateReady, time.Now())}}
 
 	_, _, err := createTestBranch(t, s, t.Context(), true)
 
-	// Marked safe to retry for DeploymentUnit.Create, without reading the branch.
-	_, ok := errors.AsType[*RetrySafeError](err)
-	assert.True(t, ok, "want a RetrySafeError, got %v", err)
+	// A replace is safe to repeat, and a branch found after one may predate it, so it is not read.
+	require.NoError(t, err)
+	assert.Equal(t, 2, s.createCount)
 	assert.Equal(t, 0, s.getCount)
 }
 
@@ -263,4 +268,38 @@ func TestPostgresBranchCreateDoesNotRecoverFromNonTransientError(t *testing.T) {
 	_, ok := errors.AsType[*RetrySafeError](err)
 	assert.False(t, ok)
 	assert.Equal(t, 0, s.getCount)
+}
+
+// The create request succeeded, so a timeout while waiting for its operation says nothing about
+// whether the branch was created: it is returned as is, without looking the branch up or creating
+// it again.
+func TestPostgresBranchCreateReturnsOperationWaitErrorWithoutRecovery(t *testing.T) {
+	s := &branchCreateScript{
+		t:              t,
+		creates:        []any{testBranch(postgres.BranchStatusStateReady, time.Now())},
+		operationError: branchTimeout,
+	}
+
+	_, _, err := createTestBranch(t, s, t.Context(), false)
+
+	require.ErrorContains(t, err, testBranchTimeoutMessage)
+	assert.Equal(t, 1, s.createCount)
+	assert.Equal(t, 0, s.getCount)
+}
+
+// The same holds for the create that recovery repeats while the branch is missing: a timeout while
+// waiting for its operation ends recovery, without another lookup or create.
+func TestPostgresBranchCreateReturnsOperationWaitErrorOfRepeatedCreate(t *testing.T) {
+	s := &branchCreateScript{
+		t:              t,
+		creates:        []any{branchTimeout, testBranch(postgres.BranchStatusStateReady, time.Now())},
+		gets:           []any{branchNotFound},
+		operationError: branchTimeout,
+	}
+
+	_, _, err := createTestBranch(t, s, t.Context(), false)
+
+	require.ErrorContains(t, err, testBranchTimeoutMessage)
+	assert.Equal(t, 2, s.createCount)
+	assert.Equal(t, 1, s.getCount)
 }
