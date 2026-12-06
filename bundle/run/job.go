@@ -166,8 +166,12 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 	}
 
 	if opts.NoWait {
-		details, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{
-			RunId: waiter.RunId,
+		// The run has started, so failing here would leave the user without its URL and a rerun
+		// would start a second run.
+		details, err := retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
+			return w.Jobs.GetRun(ctx, jobs.GetRunRequest{
+				RunId: waiter.RunId,
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -220,9 +224,16 @@ func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options)
 // failed GET jobs/runs/get, so a dropped connection (unexpected EOF, http2: client connection lost)
 // would fail the command while the run goes on. Polling again only reads the run, so it is safe to
 // restart the wait on the errors IsTransientRead accepts; the SDK does not retry those itself.
+// A restart gets only the time left until the deadline of the first wait.
 func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R]) (*jobs.Run, error) {
+	deadline := time.Now().Add(jobRunTimeout)
 	return retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
-		return waiter.GetWithTimeout(jobRunTimeout)
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
+			return nil, fmt.Errorf("timed out after %s waiting for run %d", jobRunTimeout, waiter.RunId)
+		}
+		return waiter.GetWithTimeout(remaining)
 	})
 }
 

@@ -321,24 +321,46 @@ func TestWaitForRunRetriesDroppedConnection(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			polls := 0
+			var timeouts []time.Duration
 			waiter := &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
-				Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
-					polls++
-					if polls == 1 {
+				Poll: func(timeout time.Duration, _ func(*jobs.Run)) (*jobs.Run, error) {
+					timeouts = append(timeouts, timeout)
+					if len(timeouts) == 1 {
 						return nil, tc.err
 					}
 					return &jobs.Run{RunId: 1}, nil
 				},
 			}
 			run, err := waitForRun(ctx, waiter)
-			assert.Equal(t, tc.wantPolls, polls)
+			require.Len(t, timeouts, tc.wantPolls)
 			if tc.wantErr {
 				assert.ErrorIs(t, err, tc.err)
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, int64(1), run.RunId)
+			// The restarted wait gets only what is left of the first one's timeout.
+			assert.Less(t, timeouts[1], timeouts[0])
 		})
 	}
+}
+
+func TestWaitForRunStopsAtDeadline(t *testing.T) {
+	// The retry pause outlasts the whole timeout, so no time is left for a second wait.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "20")
+	saved := jobRunTimeout
+	jobRunTimeout = 10 * time.Millisecond
+	t.Cleanup(func() { jobRunTimeout = saved })
+
+	polls := 0
+	waiter := &jobs.WaitGetRunJobTerminatedOrSkipped[jobs.RunNowResponse]{
+		RunId: 1,
+		Poll: func(time.Duration, func(*jobs.Run)) (*jobs.Run, error) {
+			polls++
+			return nil, &url.Error{Op: "Get", URL: "https://example.test/api/2.2/jobs/runs/get?run_id=1", Err: io.ErrUnexpectedEOF}
+		},
+	}
+	_, err := waitForRun(ctx, waiter)
+	assert.Equal(t, 1, polls)
+	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
 }

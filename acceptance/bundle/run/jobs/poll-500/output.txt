@@ -14,3 +14,17 @@ Run URL: [DATABRICKS_URL]/jobs/[FOO_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 [TIMESTAMP] "foo" RUNNING
 [TIMESTAMP] "foo" TERMINATED SUCCESS
 1
+
+=== --no-wait: a 500 from GET jobs/runs/get after the run started is retried
+
+>>> [CLI] bundle run foo --no-wait
+Warn: retrying after 500 Internal Server Error from GET /api/2.2/jobs/runs/get
+Run URL: [DATABRICKS_URL]/jobs/[FOO_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+
+=== --restart: a 500 while waiting for the canceled run is retried, then the new run starts
+
+>>> [CLI] bundle run foo --restart --no-wait
+Warn: retrying after 500 Internal Server Error from GET /api/2.2/jobs/runs/get
+Run URL: [DATABRICKS_URL]/jobs/[FOO_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
