@@ -44,7 +44,7 @@ func interval(ctx context.Context) time.Duration {
 // The SDK retries 504s matching its allTransientErrors patterns (e.g. "deadline exceeded");
 // this covers the remaining 504s like TEMPORARILY_UNAVAILABLE.
 func IsTransient(ctx context.Context, err error) bool {
-	if isInactivityTimeout(err) || isConnectionLost(err) {
+	if IsInactivityTimeout(err) || IsConnectionLost(err) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
@@ -58,14 +58,14 @@ func IsTransient(ctx context.Context, err error) bool {
 	return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout
 }
 
-// isInactivityTimeout reports whether the SDK gave up on a request because the server sent nothing
+// IsInactivityTimeout reports whether the SDK gave up on a request because the server sent nothing
 // for HTTPTimeout ("request timed out after 1m30s of inactivity"). The SDK does not retry it. The
 // workspace files API stalls like this for a few minutes at a time; the server may or may not have
 // applied the request, which is the same uncertainty as a 504.
 //
 // We match the message because the SDK builds it with fmt.Errorf in httpclient/api_client.go
 // and exports no sentinel error or type for it.
-func isInactivityTimeout(err error) bool {
+func IsInactivityTimeout(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
 	if !ok {
 		return false
@@ -74,14 +74,14 @@ func isInactivityTimeout(err error) bool {
 	return strings.HasPrefix(msg, "request timed out after ") && strings.HasSuffix(msg, " of inactivity")
 }
 
-// isConnectionLost reports whether the HTTP/2 health check closed the connection because a ping went
+// IsConnectionLost reports whether the HTTP/2 health check closed the connection because a ping went
 // unanswered (see libs/httptransport). It replaces the inactivity timeout for a request on
 // a dead connection, with the same uncertainty about whether the server applied it, and the retry
 // goes out on a new connection.
 //
 // We match the message because net/http builds it with errors.New in closeForLostPing and exports
 // no sentinel error or type for it.
-func isConnectionLost(err error) bool {
+func IsConnectionLost(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
 	return ok && urlErr.Err.Error() == "http2: client connection lost"
 }
@@ -111,6 +111,21 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	return slices.ContainsFunc(transientReadMessages, func(m string) bool {
 		return strings.Contains(err.Error(), m)
 	})
+}
+
+// oauthTokenStatuses are the transient statuses the SDK's refresh client reports as an apierr
+// sentinel instead of an HTTP error.
+var oauthTokenStatuses = []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
+
+// OAuthTokenStatus returns the HTTP status of a transient OAuth token failure that the SDK reports as
+// an apierr sentinel (see tokenError in the SDK's config package), not as an HTTP error.
+func OAuthTokenStatus(err error) (int, bool) {
+	for _, status := range oauthTokenStatuses {
+		if sentinel, ok := apierr.ByStatusCode(status); ok && errors.Is(err, sentinel) {
+			return status, true
+		}
+	}
+	return 0, false
 }
 
 // With retries fn while check returns true for the error, up to MaxRetries times.

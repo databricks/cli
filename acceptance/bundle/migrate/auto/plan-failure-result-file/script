@@ -1,0 +1,12 @@
+export DATABRICKS_BUNDLE_ENGINE=
+
+title "Replay a prior terraform deployment (captured from a real terraform run)"
+trace replay_tfstate.py terraform-requests.json terraform.tfstate
+replace_ids.py
+rm -f "$OUT_REQUESTS"
+
+title "A service error from the migration plan check is SERVICE"
+# Enough faults to outlast the plan check's retries. The migration leaves the bundle on its terraform state.
+fault.py "GET /api/2.2/jobs/get*" 500 0 3 INTERNAL_ERROR
+trace DATABRICKS_BUNDLE_ENGINE=direct musterr $CLI bundle deploy
+trace jq -c . result.json

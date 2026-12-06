@@ -1,0 +1,5 @@
+Cloud = false
+EnvMatrix.DMS = [""]
+Env.DATABRICKS_AUTO_DEPLOY_RESULT_FILE = "result.json"
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+Ignore = ['result.json']

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -139,6 +140,8 @@ func TestSchemaCreateRecoveryRejectsSchemaOfAnotherUser(t *testing.T) {
 	_, err := s.createSchema(t)
 	require.EqualError(t, err, "schema main.s exists but was created by another user")
 	requireStatus(t, err, 504)
+	_, ok := errors.AsType[logdiag.UserError](err)
+	assert.True(t, ok)
 	assert.Equal(t, 1, s.createCount)
 }
 
