@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/databricks/sdk-go/auth"
 	files "github.com/databricks/sdk-go/files/v2"
@@ -37,7 +38,7 @@ func (c multipartClient) put(path string, data []byte) {
 
 // downloadURL mints a presigned download URL for path.
 func (c multipartClient) downloadURL(path string) string {
-	status, _, out := c.do("POST", c.url+"/api/2.0/fs/create-download-url?path="+url.QueryEscape(path)+"&expire_time=2030-01-01T00:00:00Z", nil)
+	status, _, out := c.do("POST", c.url+"/api/2.0/fs/create-download-url?path="+url.QueryEscape(path)+"&expire_time="+url.QueryEscape(time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), nil)
 	require.Equal(c.t, http.StatusOK, status, string(out))
 	var resp struct {
 		URL string `json:"url"`
@@ -134,6 +135,19 @@ func TestFilesDownloadSendsContentLength(t *testing.T) {
 			assert.Equal(t, "50000", header.Get("Content-Length"))
 			assert.Len(t, body, 50000)
 		})
+	}
+}
+
+// A download URL minted for an unclean path, as the SDK passes the caller's
+// path through as given, reads the file at the cleaned path.
+func TestFilesDownloadURLOfUncleanPath(t *testing.T) {
+	c := newDownloadClient(t)
+	c.put(downloadDir+"/f", []byte("data"))
+
+	for _, path := range []string{downloadDir + "//f", downloadDir + "/./f"} {
+		status, _, body := c.send("GET", c.downloadURL(path), http.Header{}, nil)
+		require.Equal(t, http.StatusOK, status, path+": "+string(body))
+		assert.Equal(t, "data", string(body))
 	}
 }
 

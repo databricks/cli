@@ -30,6 +30,10 @@ func filesCreateDownloadURL(s Store, storageURL, key string, query url.Values) R
 	if !strings.HasPrefix(filePath, "/") {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "path must be absolute")
 	}
+	// The URL is for the cleaned path, as every other Files path is: an
+	// unclean one, such as //, would be redirected by the mux to the cleaned
+	// path, which no URL was recorded for.
+	filePath = CleanFilesPath(filePath)
 	expires, ok := parseExpireTime(query.Get("expire_time"), time.Now())
 	if !ok {
 		return filesAPIError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "expire_time must be an RFC 3339 time")

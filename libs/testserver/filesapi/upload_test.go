@@ -49,8 +49,6 @@ func (c multipartClient) action(path, query string, body []byte) (int, []byte) {
 	return status, out
 }
 
-// upload opens a session for path and sends one part, returning the session
-// token and the part's ETag.
 // partURL opens an upload of path and mints the URL of its first part.
 func (c multipartClient) partURL(path string) (string, string) {
 	status, out := c.action(path, "action=initiate-upload&overwrite=false", nil)

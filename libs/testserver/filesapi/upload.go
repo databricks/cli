@@ -130,7 +130,7 @@ type createPartURLsRequest struct {
 }
 
 // filesCreateUploadPartURLs implements POST /api/2.0/fs/create-upload-part-urls.
-// The URLs point back at this server and, as on AWS, come without headers, but
+// The URLs point at the storage host and, as on AWS, come without headers, but
 // for one minted again after its path's last URL expired (see mintURL). Real
 // ones authenticate with a signature in their query; the fake's name the
 // workspace by key in their path instead (see PresignKeys).
