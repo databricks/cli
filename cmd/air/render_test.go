@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // asciiPalette returns a palette for a color-less target and a function that
@@ -20,12 +21,28 @@ import (
 // lipgloss v2 styles always render full color and are stripped at write time,
 // so tests assert on what reaches the target.
 func asciiPalette(t *testing.T) (palette, func(string) string) {
-	r, _ := cmdio.NewRenderer(cmdio.MockDiscard(t.Context()), io.Discard)
-	return newPalette(r), func(s string) string {
-		var b strings.Builder
-		_, _ = r.Writer(&b).Write([]byte(s))
+	var b strings.Builder
+	p, w, _ := newPalette(cmdio.MockDiscard(t.Context()), &b)
+	return p, func(s string) string {
+		b.Reset()
+		_, _ = io.WriteString(w, s)
 		return b.String()
 	}
+}
+
+// Covers the contract callers rely on: styled text written through the
+// helper's writer reaches a color-less target (NO_COLOR, pipe) without escapes.
+func TestNewPaletteWriterStripsColor(t *testing.T) {
+	var b strings.Builder
+	p, w, colorOn := newPalette(cmdio.MockDiscard(t.Context()), &b)
+	assert.False(t, colorOn)
+
+	styled := p.green.Render("Submitted workload")
+	require.Contains(t, styled, "\x1b", "lipgloss v2 styles emit SGR regardless of target")
+
+	_, err := io.WriteString(w, styled+"\n")
+	require.NoError(t, err)
+	assert.Equal(t, "Submitted workload\n", b.String())
 }
 
 // A local HTTP server exercises the SDK export path without a live workspace.
