@@ -196,7 +196,7 @@ func TestUnmarshalJSONFlagMatchesClassic(t *testing.T) {
 	}
 }
 
-// TestUnmarshalJSONFlagKeepsFields checks that, as with Unmarshal, the
+// TestUnmarshalJSONFlagKeepsFields checks that, as with Unmarshal, the message
 // fields set before the --json input are kept unless the input sets them.
 func TestUnmarshalJSONFlagKeepsFields(t *testing.T) {
 	m := loadClimod(t)

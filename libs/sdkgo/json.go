@@ -20,8 +20,8 @@ type Message interface {
 // UnmarshalJSONFlag is flags.JsonFlag.Unmarshal for a request of sdk-go. It normalizes
 // the flag's JSON against schema, v's key in m.Schemas, with the same conversions and
 // diagnostics, and decodes it with v's UnmarshalJSON. Like Unmarshal, it keeps the
-// fields of v's messages that the input doesn't set, but it takes a list or a map from
-// the input whole.
+// fields of v's messages that the input doesn't set, but it takes a list, a map or a
+// Struct from the input whole.
 func UnmarshalJSONFlag(f *flags.JsonFlag, v Message, m *Mapping, schema string) diag.Diagnostics {
 	raw, err := f.Raw()
 	if err != nil {
