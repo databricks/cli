@@ -1144,15 +1144,7 @@ func runTest(t *testing.T,
 	// One JSON object per line, because scripts append their own replacements to this file.
 	// It is written after the environment, which adds the EnvRepl and EnvMatrix
 	// replacements, so a ptytest run sees them before layout, and before the script starts.
-	var replsLines strings.Builder
-	for _, repl := range repls.Repls {
-		line, err := json.Marshal(repl)
-		require.NoError(t, err)
-		replsLines.Write(line)
-		replsLines.WriteByte('\n')
-	}
-	testutil.WriteFile(t, replsPath, replsLines.String())
-	replsWritten := len(repls.Repls)
+	replsWritten := writeReplsFile(t, replsPath, repls.Repls, NoRepl)
 
 	absDir, err := filepath.Abs(dir)
 	require.NoError(t, err)
@@ -2219,6 +2211,27 @@ func prepareWheelBuildDirectory(t *testing.T, dir string) string {
 
 func BuildYamlfmt(t *testing.T) {
 	RunCommand(t, []string{"go", "tool", "-modfile=tools/task/go.mod", "task", "build-yamlfmt"}, "..", []string{})
+}
+
+// writeReplsFile writes repls to replsPath, one JSON object per line, and returns
+// how many it wrote. Under -norepl it writes none. The file is still written,
+// because the scripts read it, and an empty file is what stops ptytest from
+// applying a replacement to the screen.
+func writeReplsFile(t *testing.T, replsPath string, repls []testdiff.Replacement, noRepl bool) int {
+	t.Helper()
+	if noRepl {
+		testutil.WriteFile(t, replsPath, "")
+		return 0
+	}
+	var lines strings.Builder
+	for _, repl := range repls {
+		line, err := json.Marshal(repl)
+		require.NoError(t, err)
+		lines.Write(line)
+		lines.WriteByte('\n')
+	}
+	testutil.WriteFile(t, replsPath, lines.String())
+	return len(repls)
 }
 
 // loadScriptReplacements adds the replacements appended to replsPath by the scripts.
