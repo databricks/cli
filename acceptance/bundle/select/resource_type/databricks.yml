@@ -1,10 +1,10 @@
 bundle:
-  name: select-type-$UNIQUE_NAME
+  name: select-type
 
 resources:
   jobs:
     alpha:
-      name: alpha-$UNIQUE_NAME
+      name: alpha
       permissions:
         - level: CAN_VIEW
           user_name: viewer@example.com
@@ -13,17 +13,20 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.etl.id}
 
+    beta:
+      name: beta
+
   pipelines:
     etl:
-      name: etl-$UNIQUE_NAME
+      name: etl
 
     adhoc:
-      name: adhoc-$UNIQUE_NAME
+      name: adhoc
 
   schemas:
     bronze:
       catalog_name: main
-      name: bronze_$UNIQUE_NAME
+      name: bronze
       grants:
         - principal: deco-test-user@databricks.com
           privileges:

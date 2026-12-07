@@ -1,5 +1,3 @@
-envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
-
 cleanup() {
     title "Destroy"
     trace $CLI bundle destroy --auto-approve
@@ -19,7 +17,10 @@ trace $CLI bundle deploy --select 'jobs.*'
 
 # Remove beta from config. It now lives only in state and is planned for deletion; the
 # type selector still covers it, next to the unchanged alpha.
-envsubst '$UNIQUE_NAME' < databricks.yml.after.tmpl > databricks.yml
+update_file.py databricks.yml '    beta:
+      name: beta
+
+' ''
 trace $CLI bundle plan --select 'jobs.*'
 
 title "bundle deploy --select 'jobs.*' deletes beta"
