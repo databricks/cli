@@ -2,6 +2,8 @@ package cmdio
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -9,34 +11,82 @@ import (
 
 // RunHuhField runs one huh field the way field.Run does, but with the context's
 // input and stderr and the color profile of stderr, so a form matches the other
-// TUIs. huh's WithProgramOptions replaces its program defaults, and accessible
-// mode runs without a program, reading the form's own input and output, so
-// both are set on the form too. huh decides accessible mode from the process's
-// TERM; cmdio decides TERM=dumb from the context, so the form is told.
+// TUIs. The form runs in a program built by NewTeaProgram rather than its own
+// (see huhModel), so it is under the reply guard like cmdio's other programs
+// and learns the terminal's background. Accessible mode runs without a
+// program, reading the form's own input and output, so both are set on the
+// form. huh decides accessible mode from the process's TERM; cmdio decides
+// TERM=dumb from the context, so the form is told.
 //
 // Shift+Enter, Shift+Backspace and Shift+Delete are reported as the plain key
 // for these fields (see ShiftKeysAsPlain), which assumes they are single-line:
 // a multi-line Text field must not be routed through it.
-//
-// The reply guard is not installed. It has to inject a message when the
-// terminal's answer times out, and a huh program's Send is not reachable from
-// a program filter, so a missed answer would hang the quit.
 func RunHuhField(ctx context.Context, field huh.Field) error {
 	c := fromContext(ctx)
-	form := huh.NewForm(huh.NewGroup(field)).WithShowHelp(false).WithInput(c.in).WithOutput(c.err).WithAccessible(c.capabilities.dumb)
-	return form.WithProgramOptions(huhProgramOptions(ctx)...).Run()
+	form := huh.NewForm(huh.NewGroup(field)).WithShowHelp(false).WithInput(c.in).WithOutput(c.err)
+	if c.capabilities.dumb {
+		return form.WithAccessible(true).Run()
+	}
+	return runHuhForm(ctx, form)
 }
 
+// runHuhForm is huh's Form.run (charm.land/huh/v2 form.go) with cmdio's
+// program in place of the one huh builds: the quit on submit, the interrupt on
+// cancel and the errors the result maps to are huh's own. Form.run also maps
+// tea.ErrProgramKilled to huh.ErrTimeout; that is for the form's timeout,
+// which RunHuhField does not set, so here a killed program is an error.
+func runHuhForm(ctx context.Context, form *huh.Form) error {
+	c := fromContext(ctx)
+	form.SubmitCmd = tea.Quit
+	form.CancelCmd = tea.Interrupt
+	p := NewTeaProgram(huhModel{form: form}, c.in, c.err, ShiftKeysAsPlain, huhProgramOptions(ctx)...)
+	_, err := p.Run()
+	if form.State == huh.StateAborted || errors.Is(err, tea.ErrInterrupted) {
+		return huh.ErrUserAborted
+	}
+	if err != nil {
+		return fmt.Errorf("huh: %w", err)
+	}
+	return nil
+}
+
+// huhModel runs a *huh.Form as a tea.Model. huh v2 applies the terminal's
+// background to its themes when it receives tea.BackgroundColorMsg, but its
+// Init never asks for it and Bubble Tea v2 queries the background only on
+// request, so a form run through Form.Run styles itself for a light terminal.
+// Init asks. The View is what huh's own program shows: the form's text, with
+// focus reporting on, and no cursor, as Form.View returns a string.
+type huhModel struct {
+	form *huh.Form
+}
+
+func (m huhModel) Init() tea.Cmd {
+	return tea.Batch(m.form.Init(), tea.RequestBackgroundColor)
+}
+
+func (m huhModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.form.Update(msg)
+	if f, ok := next.(*huh.Form); ok {
+		m.form = f
+	}
+	return m, cmd
+}
+
+func (m huhModel) View() tea.View {
+	var v tea.View
+	v.ReportFocus = true
+	v.SetContent(m.form.View())
+	return v
+}
+
+// huhProgramOptions returns the options for a form's program beyond the
+// streams and the filter, which NewTeaProgram owns.
 func huhProgramOptions(ctx context.Context) []tea.ProgramOption {
 	c := fromContext(ctx)
-	in, errW := c.in, c.err
 	opts := []tea.ProgramOption{
-		tea.WithInput(in),
-		tea.WithOutput(errW),
-		tea.WithColorProfile(teaColorProfile(fromContext(ctx).capabilities, SupportsColor(ctx, errW))),
-		tea.WithFilter(ShiftKeysAsPlain),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, SupportsColor(ctx, c.err))),
 	}
-	return append(opts, teaContextOptions(ctx, errW, nil)...)
+	return append(opts, teaContextOptions(ctx, c.err, nil)...)
 }
 
 // ShiftKeysAsPlain is a program filter (tea.WithFilter) that reports
