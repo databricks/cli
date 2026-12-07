@@ -1,0 +1,28 @@
+
+=== Python sees thumbnail_path, and both apps get the image after the Python mutators
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
+{"key":"my_app_1","description":"updated by a mutator","thumbnail_path":"thumbnail.png","thumbnail":"iVBORw0KGgoA"}
+{"key":"my_app_2","description":"updated by a mutator","thumbnail_path":"thumbnail.png","thumbnail":"iVBORw0KGgoA"}
+
+=== Deploy uploads the thumbnail of each app
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
+Created apps.my_app_1
+Created apps.my_app_2
+Files: 7 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --oneline --sort //thumbnail ^//workspace-files
+{"method":"PATCH","path":"/api/2.0/apps/my-app-1/thumbnail","thumbnail":"iVBORw0KGgoA"}
+{"method":"PATCH","path":"/api/2.0/apps/my-app-2/thumbnail","thumbnail":"iVBORw0KGgoA"}
+
+>>> uv run [UV_ARGS] -q [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.my_app_1
+  delete resources.apps.my_app_2
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/my_project/default
+
+Destroy: 2 deleted

@@ -1,0 +1,15 @@
+bundle:
+  name: my_project
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_app"
+
+resources:
+  apps:
+    my_app_1:
+      name: "my-app-1"
+      source_code_path: ./app1
+      thumbnail_path: ./thumbnail.png

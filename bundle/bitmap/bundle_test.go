@@ -68,8 +68,10 @@ func TestEmbeddedSchemaIsCompleteAndUnique(t *testing.T) {
 	fresh, renames, err := bitmap.WalkSchema(reflect.TypeFor[bundle.Telemetry]())
 	require.NoError(t, err)
 
-	_, added := bitmap.Merge(schema, fresh, renames)
+	merged, added := bitmap.Merge(schema, fresh, renames)
 	assert.Empty(t, added, "run 'task generate-bitmap-schema'")
+	// A pending rename adds nothing but changes merged; the Builder would never set its bit.
+	assert.Equal(t, schema, merged, "run 'task generate-bitmap-schema'")
 
 	// The app thumbnail was thumbnail_content in v1.28.0 to v1.30.0 and keeps its bit.
 	assert.Equal(t, "resources.apps.*.thumbnail_content", renames["resources.apps.*.thumbnail"])

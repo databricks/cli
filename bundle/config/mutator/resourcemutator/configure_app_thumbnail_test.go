@@ -44,8 +44,13 @@ func TestConfigureAppThumbnail(t *testing.T) {
 			thumbnail: "./logo.png",
 			wantErr:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
 		},
-		// Normalization runs again on resources a Python mutator changes, with thumbnail set by the first pass.
-		{name: "thumbnail_path replaces thumbnail", contents: padTo(pngHeader, 100), thumbnailPath: "thumbnail.png", thumbnail: "stale"},
+		{
+			name:          "thumbnail with thumbnail_path",
+			contents:      padTo(pngHeader, 100),
+			thumbnailPath: "thumbnail.png",
+			thumbnail:     "./logo.png",
+			wantErr:       "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
+		},
 		{
 			name:          "png over the size limit",
 			contents:      padTo(pngHeader, 250_001),

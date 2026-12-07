@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -70,6 +71,11 @@ fields are kept so that bit positions stay stable.`,
 		if validate {
 			if len(added) > 0 {
 				return fmt.Errorf("embedded schema is out of date, %d field(s) missing:\n%s\nrun 'task generate-bitmap-schema' to update", len(added), strings.Join(added, "\n"))
+			}
+			// A rename takes over an existing bit, so it adds nothing; the Builder still only knows
+			// the old path until the schema is regenerated.
+			if !slices.Equal(merged, embedded) {
+				return errors.New("embedded schema is out of date: a renamed field still has its old path\nrun 'task generate-bitmap-schema' to update")
 			}
 			if base != "" {
 				compressed, err := os.ReadFile(base)

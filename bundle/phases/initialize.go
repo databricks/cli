@@ -171,6 +171,13 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// model, so exposing it to Python would fail resource loading.
 		mutator.ResolveJobRunValueTriggers(),
 
+		// Reads (dynamic): resources.apps.*.thumbnail_path
+		// Updates (dynamic): resources.apps.*.thumbnail
+		// Must run after PythonMutator: thumbnail is internal and not declared by the PyDABs App
+		// model, so exposing it to Python would fail resource loading. Runs once, for the apps of
+		// YAML and Python alike.
+		resourcemutator.ConfigureAppThumbnail(),
+
 		// Compute resources.volumes.*.volume_path and resolve references to it. Must run after
 		// PythonMutator: volume_path is computed and read-only, not declared by the PyDABs Volume
 		// model, so exposing it to Python would fail resource loading (like "deployment" below).
