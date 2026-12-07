@@ -281,6 +281,9 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 	if req.attempt >= 0 && req.attempt < status.latestAttempt {
 		if outcome, ok := status.attemptOutcomes[req.attempt]; ok {
 			msg := fmt.Sprintf("No logs available for %s, retry %d. That retry ended in state %s", subject, req.attempt, outcome.resultState)
+			if outcome.resultState == string(resultStatePreempted) {
+				msg = fmt.Sprintf("No logs available for %s, attempt %d. That attempt was preempted and requeued as a new attempt", subject, req.attempt)
+			}
 			if outcome.message != "" {
 				msg = fmt.Sprintf("%s: %s", msg, outcome.message)
 			}
@@ -316,7 +319,11 @@ func emitNoLogs(out io.Writer, req logRequest, status logRunStatus) {
 		if status.latestAttempt > 1 {
 			retry = fmt.Sprintf("N (0 through %d)", status.latestAttempt-1)
 		}
-		msg = fmt.Sprintf("%s. Earlier retries may have logs; pass --retry %s to see them", strings.TrimRight(msg, "."), retry)
+		label := "Earlier retries"
+		if status.preemptions > 0 {
+			label = "Earlier attempts"
+		}
+		msg = fmt.Sprintf("%s. %s may have logs; pass --retry %s to see them", strings.TrimRight(msg, "."), label, retry)
 	}
 	emitLogMessage(out, req, msg)
 }

@@ -73,23 +73,19 @@ type aiTrainingWorkflowsResponse struct {
 	NextPageToken     string               `json:"next_page_token"`
 }
 
-// The index is an optimization with a Jobs-scan fallback, so a slow or hung
-// index page should fail fast rather than ride the SDK defaults (a 60s request
-// timeout retried for up to 5 minutes). These bound each page request.
+// Optional metadata reads should not wait for the SDK's five-minute retry window.
 const (
-	aiTrainingIndexRequestTimeout = 15 * time.Second
-	aiTrainingIndexRetryTimeout   = 15 * time.Second
+	airMetadataRequestTimeout = 15 * time.Second
+	airMetadataRetryTimeout   = 15 * time.Second
 )
 
-// newAiTrainingIndexClient returns an API client for the index with the shorter
-// per-request timeout and retry window. It leaves w.Config untouched.
-func newAiTrainingIndexClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
+func newBoundedAirClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
 	if err != nil {
 		return nil, err
 	}
-	clientCfg.HTTPTimeout = aiTrainingIndexRequestTimeout
-	clientCfg.RetryTimeout = aiTrainingIndexRetryTimeout
+	clientCfg.HTTPTimeout = airMetadataRequestTimeout
+	clientCfg.RetryTimeout = airMetadataRetryTimeout
 	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 
@@ -97,7 +93,7 @@ func newAiTrainingIndexClient(w *databricks.WorkspaceClient) (*client.Databricks
 // caller owns. Pagination stops at the end or when a page token repeats, which
 // guards against a stuck or cycling cursor without an arbitrary page cap.
 func listAiTrainingWorkflows(ctx context.Context, w *databricks.WorkspaceClient, activeOnly bool) ([]workflowRef, error) {
-	apiClient, err := newAiTrainingIndexClient(w)
+	apiClient, err := newBoundedAirClient(w)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}

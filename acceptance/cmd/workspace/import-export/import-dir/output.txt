@@ -1,0 +1,88 @@
+
+=== import-dir imports files and notebooks of every language
+import-dir --log-level=debug: stdout below, stderr is empty
+Importing files from ./import_dir
+a/b/c/file-b -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/a/b/c/file-b
+file-a -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/file-a
+jupyterNotebook.ipynb -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/jupyterNotebook
+pyNotebook.py -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/pyNotebook
+rNotebook.r -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/rNotebook
+scalaNotebook.scala -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/scalaNotebook
+sqlNotebook.sql -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/sqlNotebook
+Import complete
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/file-a
+{"object_type":"FILE","language":null}
+hello, world
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/a/b/c/file-b
+{"object_type":"FILE","language":null}
+file-in-dir
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/pyNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("python")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/sqlNotebook
+{"object_type":"NOTEBOOK","language":"SQL"}
+-- Databricks notebook source
+SELECT "sql"
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/rNotebook
+{"object_type":"NOTEBOOK","language":"R"}
+# Databricks notebook source
+print("r")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/scalaNotebook
+{"object_type":"NOTEBOOK","language":"SCALA"}
+// Databricks notebook source
+println("scala")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/jupyterNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("jupyter")
+
+=== export-dir exports files and notebooks with their source extension
+export-dir: stdout below, stderr is empty
+Exporting files from /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/a/b/c/file-b -> [TEST_TMP_DIR]/export/all/a/b/c/file-b
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/file-a -> [TEST_TMP_DIR]/export/all/file-a
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/jupyterNotebook -> [TEST_TMP_DIR]/export/all/jupyterNotebook.py
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/pyNotebook -> [TEST_TMP_DIR]/export/all/pyNotebook.py
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/rNotebook -> [TEST_TMP_DIR]/export/all/rNotebook.r
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/scalaNotebook -> [TEST_TMP_DIR]/export/all/scalaNotebook.scala
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir/sqlNotebook -> [TEST_TMP_DIR]/export/all/sqlNotebook.sql
+Export complete
+--- file-a
+hello, world
+
+--- a/b/c/file-b
+file-in-dir
+
+--- pyNotebook.py
+# Databricks notebook source
+print("python")
+
+--- sqlNotebook.sql
+-- Databricks notebook source
+SELECT "sql"
+
+--- rNotebook.r
+# Databricks notebook source
+print("r")
+
+--- scalaNotebook.scala
+// Databricks notebook source
+println("scala")
+
+--- jupyterNotebook.py
+# Databricks notebook source
+print("jupyter")
+
+=== delete removes the test directory
+
+>>> [CLI] workspace delete --recursive /Users/[USERNAME]/import-export-[UNIQUE_NAME]
+
+>>> musterr [CLI] workspace get-status /Users/[USERNAME]/import-export-[UNIQUE_NAME]
+Error: Path (/Users/[USERNAME]/import-export-[UNIQUE_NAME]) doesn't exist.
