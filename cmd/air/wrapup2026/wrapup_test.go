@@ -210,10 +210,8 @@ func TestWrapUpTextOutput(t *testing.T) {
 	assert.Contains(t, stdout, "Your 2026 in a wrap, "+testserver.TestUser.UserName)
 	assert.Contains(t, stdout, "Workloads launched   4")
 	assert.Contains(t, stdout, "GPU hours (est.)     209")
-	assert.Contains(t, stdout, "GPU hours are estimated from run duration × GPU count for 2 of 4 task attempts.")
-	assert.Contains(t, stdout, "Durations come from MLflow run start and end times")
-	assert.Contains(t, stdout, "inferred from the run config saved at most 60 seconds before each run started.")
-	assert.Contains(t, stdout, "1 attempt still in progress is not counted yet. 1 run has no matching run config.")
+	assert.Contains(t, strings.Split(stdout, "\n"), "GPU hours are estimated from run duration × GPU count for 2 task attempts, not billed GPU hours."+
+		" Durations are estimated from MLflow run start and end times. 1 attempt still in progress is not counted.")
 	assert.NotContains(t, stdout, "60 days")
 	assert.Contains(t, stdout, "You are a Marathon Trainer")
 	assert.Contains(t, stdout, "Saved 7 cards to your workspace folder "+wrapHome(t, w)+"/")

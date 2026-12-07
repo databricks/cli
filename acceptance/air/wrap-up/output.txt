@@ -13,7 +13,7 @@ Your 2026 in a wrap, [USERNAME]
   Longest run          14h, pretrain-7b
   Busiest month        March (1 run)
 
-GPU hours are estimated from run duration × GPU count for 0 of 2 task attempts. Durations come from MLflow run start and end times, so they include AI Runtime setup time. GPU types and counts are inferred from the run config saved at most 60 seconds before each run started. 1 run has no matching run config.
+GPU hours are estimated from run duration × GPU count for 0 task attempts, not billed GPU hours. Durations are estimated from MLflow run start and end times.
 
 You are a Marathon Trainer
   You're in it for the long run. Building great models takes dedication.

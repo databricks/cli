@@ -223,33 +223,19 @@ func linkedInShareLink(text string) string {
 	return linkedInShareURL + "?" + encodeShareQuery(url.Values{"shareActive": {"true"}, "text": {text}})
 }
 
-// coverageNote explains what the GPU figures cover, so a run left out for
-// being in progress or having unknown hardware is never silently dropped.
+// coverageNote explains how many attempts contributed to the GPU-hour estimate.
 func coverageNote(c wrapCoverage) string {
 	if c.DataSource == "" && c.TaskAttempts == 0 {
 		return "These stats come from a stats file."
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "GPU hours are estimated from run duration × GPU count for %s of %s task %s.",
-		formatCount(c.MeasuredAttempts), formatCount(c.TaskAttempts), plural(c.TaskAttempts, "attempt", "attempts"))
+	fmt.Fprintf(&b, "GPU hours are estimated from run duration × GPU count for %s task %s, not billed GPU hours.",
+		formatCount(c.MeasuredAttempts), plural(c.MeasuredAttempts, "attempt", "attempts"))
 	if c.DataSource == wrapDataSourceMLflow {
-		fmt.Fprintf(&b, " Durations come from MLflow run start and end times, so they include AI Runtime setup time."+
-			" GPU types and counts are inferred from the run config saved at most %d seconds before each run started.", c.ConfigMatchWindowSeconds)
+		b.WriteString(" Durations are estimated from MLflow run start and end times.")
 	}
-	notes := []struct {
-		n         int64
-		one, many string
-	}{
-		{c.InProgressAttempts, "attempt still in progress is not counted yet.", "attempts still in progress are not counted yet."},
-		{c.AttemptsWithoutDuration, "finished attempt has no end time.", "finished attempts have no end time."},
-		{c.RunsWithoutHardware, "run has no matching run config.", "runs have no matching run config."},
-		{c.RunsWithAmbiguousHardware, "run has conflicting run configs.", "runs have conflicting run configs."},
-		{c.RunsWithInvalidHardware, "run has an unrecognized GPU type or count.", "runs have an unrecognized GPU type or count."},
-	}
-	for _, n := range notes {
-		if n.n > 0 {
-			fmt.Fprintf(&b, " %s %s", formatCount(n.n), plural(n.n, n.one, n.many))
-		}
+	if n := c.InProgressAttempts; n > 0 {
+		fmt.Fprintf(&b, " %s %s.", formatCount(n), plural(n, "attempt still in progress is not counted", "attempts still in progress are not counted"))
 	}
 	return b.String()
 }
