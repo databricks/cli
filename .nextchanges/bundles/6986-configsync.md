@@ -1,1 +1,1 @@
-* Stop `bundle config-remote-sync` from saving backend-default map entries with plain-word keys, such as a schema's `owner: root` property or a cluster's `ResourceClass: SingleNode` tag. ([#8506](https://github.com/databricks/cli/pull/8506))
+* Stop `bundle config-remote-sync` from saving backend-default values, such as a schema's `owner: root` property or a cluster's `ResourceClass: SingleNode` tag, into the config. ([#8506](https://github.com/databricks/cli/pull/8506))
