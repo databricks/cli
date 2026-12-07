@@ -170,9 +170,9 @@ func newForwardTransport(cfg *config.Config) (http.RoundTripper, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure forward transport: %w", err)
 	}
-	if clientCfg.Transport != nil {
-		// The sandbox app's own client decides whether to retry its failing reads.
-		return httptransport.WithoutReadRetries(clientCfg.Transport), nil
+	// The sandbox app's own client decides whether to retry its failing reads.
+	if configured := httptransport.ConfiguredTransport(clientCfg.Transport); configured != nil {
+		return configured, nil
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Use HTTP/1.1 only: over HTTP/2, concurrent forwarded requests share one

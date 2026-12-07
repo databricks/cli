@@ -51,6 +51,16 @@ func WithoutReadRetries(rt http.RoundTripper) http.RoundTripper {
 	return rt
 }
 
+// ConfiguredTransport returns the transport the config's owner set, without the retries added by
+// RetryReads: nil if RetryReads wrapped none and picks the default per request. It is for clients
+// that build a transport of their own when the config sets none.
+func ConfiguredTransport(rt http.RoundTripper) http.RoundTripper {
+	if r, ok := rt.(*readRetrier); ok {
+		return r.base
+	}
+	return rt
+}
+
 type readRetrier struct {
 	cfg  *config.Config
 	base http.RoundTripper
