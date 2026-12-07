@@ -5,7 +5,7 @@
 
 === Add a task to each job, one referencing the other
 
-=== Plan migrates the terraform state in memory
+=== Plan hard-errors instead of migrating the terraform state in memory
 
 >>> musterr [CLI] bundle plan
 Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
@@ -13,10 +13,14 @@ Error: migrating Terraform state to the direct engine: converting terraform stat
 The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
 
 
-=== Deploy migrates to direct and updates both jobs
+=== Deploy hard-errors instead of migrating to direct and updating both jobs
 
 >>> musterr [CLI] bundle deploy
 Error: migrating Terraform state to the direct engine: converting terraform state to the direct engine: resources.jobs.job_a: cannot resolve field "tasks[0].description" (template "${resources.jobs.job_b.tasks[0].task_key}"): jobs.job_a field tasks[0].description: method A: index 0 out of range (len 0); method B: cannot look up "resources.jobs.job_b.tasks[0].task_key": index 0 out of range (len 0)
 
 The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migration of your bundle failed. Install Databricks CLI v1.19.x to deploy on Terraform, and please report this to dabs-feedback@databricks.com
 
+
+=== No job is updated
+
+>>> print_requests.py //api/2.2/jobs/reset
