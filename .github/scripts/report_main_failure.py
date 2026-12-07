@@ -25,6 +25,7 @@ WORKFLOWS = {
     "conftest.yml": "conftest",
     "release-build.yml": "release-build",
 }
+PYTHON_CHECKS = {"tests", "lint", "docs"}
 FAILURES = {"failure", "timed_out", "action_required", "startup_failure", "stale"}
 INCONCLUSIVE = {"cancelled", "skipped", "neutral"}
 
@@ -56,6 +57,15 @@ class Health:
     status: str
     run: dict | None = None
     failed_since: datetime | None = None
+
+
+def python_checks_succeeded(run, api):
+    """Require an executed Python check before accepting the workflow's success."""
+    # Change detection alone can succeed while every Python check is skipped.
+    # An attempt may also rerun just one previously failed check.
+    # https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt
+    jobs = paginate(f"{ROOT}/actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", api, "jobs")
+    return any(job["name"].split(" (", 1)[0] in PYTHON_CHECKS and job["conclusion"] == "success" for job in jobs)
 
 
 def definitive_attempts(run, api):
@@ -98,6 +108,8 @@ def workflow_health(workflow, name, now, api):
                 pending = run
         for attempt in definitive_attempts(run, api):
             if attempt["conclusion"] == "success":
+                if workflow == "python_push.yml" and not python_checks_succeeded(attempt, api):
+                    continue
                 if latest_failure is None:
                     return Health(name, "success", attempt)
                 return Health(name, "failure", latest_failure, failed_since)
@@ -165,12 +177,13 @@ def issue_body(health, issue, recovered):
     lines += [
         "",
         "Only main pushes and scheduled runs are monitored; cross-repository integration tests are excluded.",
+        "Python runs that skip every check leave health unchanged; recovery requires an executed Python check.",
         "",
     ]
     return "\n".join(lines)
 
 
-def reconcile(now, api=github_api, apply=False):
+def reconcile(now, api=github_api, *, apply):
     """Read the entire health snapshot before making an idempotent issue update."""
     health = [workflow_health(workflow, name, now, api) for workflow, name in WORKFLOWS.items()]
     issue = tracking_issue(api)

@@ -5,6 +5,7 @@ import copy
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -35,10 +36,17 @@ def run(number=100, conclusion="success", age=30, **changes):
     return result | changes
 
 
+def python_jobs(conclusion):
+    return [{"name": "changes", "conclusion": "success"}] + [
+        {"name": name, "conclusion": conclusion} for name in ["tests (3.13)", "lint", "docs"]
+    ]
+
+
 class FakeGitHub:
     def __init__(self):
         self.runs = {workflow: [run()] for workflow in alert.WORKFLOWS}
         self.attempts = {}
+        self.jobs = {(99, 1): python_jobs("success"), (100, 1): python_jobs("success")}
         self.issues = []
         self.labels = []
         self.writes = []
@@ -52,12 +60,15 @@ class FakeGitHub:
         if method == "GET":
             if self.fail_read and self.fail_read in route:
                 raise subprocess.CalledProcessError(1, ["gh", "api", path])
-            if route.startswith("/actions/runs/"):
+            if route.startswith("/actions/runs/") and not route.endswith("/jobs"):
                 parts = route.split("/")
                 return copy.deepcopy(self.attempts[int(parts[3]), int(parts[5])])
             page = int(query["page"][0])
             size = int(query["per_page"][0])
             start = (page - 1) * size
+            if route.endswith("/jobs"):
+                parts = route.split("/")
+                return {"jobs": copy.deepcopy(self.jobs[int(parts[3]), int(parts[5])][start : start + size])}
             if route.startswith("/actions/workflows/"):
                 assert query["branch"] == ["main"]
                 return {"workflow_runs": copy.deepcopy(self.runs[route.split("/")[3]][start : start + size])}
@@ -220,6 +231,43 @@ class MainHealthTest(unittest.TestCase):
         self.reconcile()
         self.assertEqual(self.api.issues[0]["state"], "closed")
 
+    def test_python_success_without_executed_checks_cannot_close_incident(self):
+        for jobs in [[], [{"name": "changes", "conclusion": "success"}], python_jobs("skipped")]:
+            with self.subTest(jobs=jobs):
+                self.api = FakeGitHub()
+                self.fail_workflow("python_push.yml")
+                self.reconcile()
+                self.api.writes.clear()
+                self.api.runs["python_push.yml"] = [run(101), run(100, "failure"), run(99)]
+                self.api.jobs[101, 1] = jobs
+                self.reconcile()
+                self.assertEqual(self.api.issues[0]["state"], "open")
+                self.assertEqual(self.api.writes, [])
+
+    def test_skipped_python_success_does_not_reset_grace(self):
+        self.api.runs["python_push.yml"] = [run(101), run(100, "failure", age=14), run(99)]
+        self.api.jobs[101, 1] = python_jobs("skipped")
+        self.reconcile()
+        self.assertEqual(self.api.writes, [])
+        self.reconcile(now=NOW + timedelta(minutes=1))
+        self.assertEqual(len(self.api.issues), 1)
+
+    def test_successful_partial_python_retry_closes_incident(self):
+        self.fail_workflow("python_push.yml")
+        self.reconcile()
+        self.api.runs["python_push.yml"] = [run(100, run_attempt=2)]
+        self.api.jobs[100, 2] = [{"name": "lint", "conclusion": "success"}]
+        self.reconcile()
+        self.assertEqual(self.api.issues[0]["state"], "closed")
+
+    def test_skipped_python_retry_preserves_failed_attempt(self):
+        self.api.runs["python_push.yml"] = [run(100, run_attempt=2), run(99)]
+        self.api.jobs[100, 2] = python_jobs("skipped")
+        self.api.attempts[100, 1] = run(100, "failure")
+        self.reconcile()
+        self.assertEqual(len(self.api.issues), 1)
+        self.assertIn("run 100, attempt 1", self.api.issues[0]["body"])
+
     def test_pending_or_cancelled_retry_cannot_erase_failure(self):
         for status, conclusion in [("queued", None), ("in_progress", None), ("completed", "cancelled")]:
             with self.subTest(status=status, conclusion=conclusion):
@@ -305,9 +353,13 @@ class MainHealthTest(unittest.TestCase):
             {"number": i, "user": {"login": "human"}, "body": alert.MARKER, "state": "open"} for i in range(1, 101)
         ]
         self.api.labels = [{"name": f"other-{i}"} for i in range(100)] + [{"name": alert.LABEL}]
+        self.api.jobs[100, 1] = [{"name": "changes", "conclusion": "success"}] * 100 + [
+            {"name": "docs", "conclusion": "success"}
+        ]
         self.reconcile()
         self.assertEqual(len(self.api.issues), 101)
         self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("POST", "/issues")])
+        self.assertIn("| python build | success |", self.api.issues[-1]["body"])
         self.api.issues[-1]["state"] = "closed"
         self.api.writes.clear()
         self.reconcile()
@@ -324,7 +376,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(len(self.api.issues), 3)
 
     def test_all_read_errors_stop_before_writes(self):
-        for route in ["/actions/workflows/release-build.yml", "/issues", "/labels"]:
+        for route in ["/actions/workflows/release-build.yml", "/attempts/1/jobs", "/issues", "/labels"]:
             with self.subTest(route=route):
                 self.api = FakeGitHub()
                 self.fail_workflow()
@@ -367,6 +419,25 @@ class MainHealthTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.reconcile()
         self.assertEqual(self.api.writes, [])
+
+
+class WorkflowConfigurationTest(unittest.TestCase):
+    workflows = Path(__file__).resolve().parents[1] / "workflows"
+
+    def test_monitored_workflow_paths_and_names_match(self):
+        for filename, name in alert.WORKFLOWS.items():
+            with self.subTest(workflow=filename):
+                source = (self.workflows / filename).read_text()
+                self.assertEqual(re.search(r"(?m)^name: (.+)$", source)[1], name)
+
+    def test_completion_triggers_match_monitored_names(self):
+        source = (self.workflows / "report-main-failure.yml").read_text()
+        triggers = re.search(r"(?m)^    workflows:\n((?:      - .+\n)+)", source)[1]
+        self.assertCountEqual(re.findall(r"(?m)^      - (.+)$", triggers), alert.WORKFLOWS.values())
+
+    def test_python_signal_job_names_match(self):
+        source = (self.workflows / "python_push.yml").read_text()
+        self.assertCountEqual(re.findall(r"(?m)^    name: (.+)$", source), alert.PYTHON_CHECKS)
 
 
 class ApiTest(unittest.TestCase):
