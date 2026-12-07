@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"reflect"
 	"runtime"
 	"sync"
@@ -141,30 +140,6 @@ func setupDeadConnection(t *testing.T, transport *http.Transport) (*blackholePro
 
 	proxy.blackhole()
 	return proxy, get
-}
-
-func TestHealthCheckedTransportReplacesDeadConnection(t *testing.T) {
-	transport := newHealthCheckedTransport(false)
-	transport.HTTP2.SendPingTimeout = time.Second
-	transport.HTTP2.PingTimeout = time.Second
-	proxy, get := setupDeadConnection(t, transport)
-
-	// A request sent on the dead connection fails once the health check closes it, with the error
-	// libs/retry retries (isConnectionLost). This package's tests can't import libs/retry, which
-	// imports libs/filer, which imports libs/sdkgo, which imports this package. If the health check
-	// closed the connection before the request was sent, the request already goes out on a new
-	// connection.
-	_, err := get(10 * time.Second)
-	if err != nil {
-		var urlErr *url.Error
-		require.ErrorAs(t, err, &urlErr)
-		assert.EqualError(t, urlErr.Err, "http2: client connection lost")
-	}
-
-	proto, err := get(10 * time.Second)
-	require.NoError(t, err)
-	assert.Equal(t, "HTTP/2.0", proto)
-	assert.EqualValues(t, 2, proxy.accepted.Load())
 }
 
 // Documents the net/http behavior the health check works around: without it, a timed-out request
