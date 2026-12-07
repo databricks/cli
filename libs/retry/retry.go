@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -106,9 +107,10 @@ var transientReadMessages = []string{"REFUSED_STREAM", "unexpected EOF"}
 // (connection reset/refused, i/o timeout, TLS handshake) for its full RetryTimeout, so retrying
 // every *url.Error would restart that multi-minute loop; these are the gaps it leaves. net/http
 // bundles unexported http2 types, so we match the message, as the SDK does for its own transient
-// url errors.
+// url errors. It also covers a response body cut off mid-read, which the SDK returns as
+// "response body: unexpected EOF" outside any *url.Error.
 func IsTransientRead(ctx context.Context, err error) bool {
-	if IsTransient(ctx, err) {
+	if IsTransient(ctx, err) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
 	if _, ok := errors.AsType[*url.Error](err); !ok {

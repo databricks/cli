@@ -182,3 +182,9 @@ func TestWithMarksTheContextItGivesFn(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+func TestIsTransientReadCoversACutOffBody(t *testing.T) {
+	// The SDK wraps the error from reading the body this way (common/response.go).
+	assert.True(t, IsTransientRead(t.Context(), fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
+	assert.False(t, IsTransient(t.Context(), fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
+}
