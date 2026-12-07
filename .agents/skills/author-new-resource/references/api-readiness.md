@@ -54,8 +54,13 @@ later; it does not replace `ID`. A proto `name` annotated `IDENTIFIER` is not a 
 requesting an annotation change that would contradict its role.
 
 **Verdicts.**
-- One field, returned on GET: **NOTE**. Declare it in `provided_id_fields` (recreate when the user
-  changes it) or `updatable_id_fields` (rename in place, needs `DoUpdateWithID`).
+- One client-settable identity field, returned on GET: **NOTE**. Declare that state field in
+  `provided_id_fields` (recreate on user edits) or `updatable_id_fields` (rename in place, needs
+  `DoUpdateWithID`).
+- A stable server-assigned id returned by Create or its operation and accepted by the resource
+  methods: **NOTE**. Return it from `DoCreate`; the framework persists the engine id separately
+  from state fields and exposes the bundle id as read-only. Do not add an identity rule for a
+  backend-only field absent from state. Check 2.7 separately if the id arrives only at completion.
 - Parent plus leaf id on the Create request, with the resource carrying only the server-derived
   `name` (the AIP-133 shape): **NOTE**. The config type wraps `parent` and `<resource>_id` around
   the embedded resource, both go in `provided_id_fields`, and the engine id is the returned `name`.
@@ -76,7 +81,7 @@ requesting an annotation change that would contradict its role.
   If there is neither a genuine updatable identity field nor an independently justified override,
   record this CLI limitation and resolve it in a separate design/PR before implementing.
   Do not add a dummy rule or unrelated override to pass validation.
-- No field the client can predict and the server returns: **STOP**.
+- No usable stable identifier can be obtained for subsequent resource operations: **STOP**.
 
 ### 2.2 Repeated fields of resource-like elements
 
@@ -116,8 +121,10 @@ or is annotated `INPUT_ONLY` with a reason (write-only secrets are the legitimat
 **Verify.** Compare the Create body with the GET response in the proto or API docs. In `cli.json`
 look for `INPUT_ONLY`. Quote the annotation line for every field you classify; a doc comment that
 says "not returned" or "input only" on a field annotated `OPTIONAL` is an ASK, not a NOTE, because
-the generator reads annotations, not prose. After generation, `configs/<plural>.generated.yml` must
-list each non-echoed field under `ignore_remote_changes` with `spec:input_only`.
+the generator reads annotations, not prose. After generation, `configs/<plural>.generated.yml`
+lists annotated non-echoed fields under `ignore_remote_changes` with `spec:input_only`.
+Verified non-echoed settings awaiting that annotation need the commented hand-written bridge
+described below until the generated rule covers them.
 
 For secret values, also declare `sensitive_fields` in `configs/<plural>.yml`, including any
 readable effective-value field. `INPUT_ONLY` does not enable redaction. Follow
@@ -282,7 +289,8 @@ safe recovery if the wait is interrupted after state was saved.
 ### 2.10 Launch stage
 
 **Check.** New fields carry a `stage` in the proto; it reaches `cli.json` as `launch_stage` on the
-field and renders as a `[Private Preview]` or `[Public Preview]` tag on the field in the schema.
+field and renders as `[Private Preview]` for `PRIVATE_PREVIEW`, `[Public Preview]` for
+`PUBLIC_PREVIEW`, or `[Beta]` for `PUBLIC_BETA` in the schema. GA has no tag.
 The resource itself has no stage in `cli.json`. Its `x-databricks-launch-stage` in
 `bundle/schema/jsonschema.json` comes only from `launchStageOverrides` in
 `bundle/internal/annotation/preview.go`, which is a CLI-side decision: PyDABs generates a Python

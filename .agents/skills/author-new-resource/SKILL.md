@@ -5,10 +5,9 @@ description: Add a new resource type to Declarative Automation Bundles (the reso
 
 # Author a new bundle resource
 
-One resource per PR, roughly 250 to 400 hand-written Go lines, an adapter of 60 to 130 lines with
-no plan overrides, a fake of 70 to 100 lines, three to five acceptance directories. That is what the
-last several resources looked like and what review expects. If your resource needs more, the API
-is usually the reason, and the API is where to fix it.
+One resource per PR, with a thin SDK adapter and the canonical acceptance set below. Compare the
+implementation with an applicable existing resource. Extra code calls for inspection of the API
+shape and scope; line counts alone do not show that a design is wrong.
 
 Work in phases. Each phase ends with a check. Do not start the next phase until the check passes.
 
@@ -41,7 +40,10 @@ description does not repeat them):
 
 1. **Names.** Bundle plural and singular (`resources.<plural>`, snake_case, matching the API's
    collection name), Go type, SDK service and types: the resource message, the create request, the
-   get response. Confirm the SDK in `go.mod` has them: `grep -n "<Resource> struct" $(go env GOMODCACHE)/github.com/databricks/databricks-sdk-go@*/service/<pkg>/model.go`.
+   get response. Resolve the SDK selected by this checkout with
+   `go list -m -f '{{.Dir}}' github.com/databricks/databricks-sdk-go`, then inspect
+   `service/<pkg>/model.go` under that directory for the types. A match in another cached SDK
+   version is not proof of availability; resolve a missing selected module before proceeding.
    If the SDK lacks the API, that is a separate SDK bump PR first; see `.agents/skills/bump-sdk`.
    Embed the message GET returns in the config type, so state and remote share one type and
    `RemapState` is not needed; server-only fields on it are covered by the generated output-only
@@ -51,8 +53,10 @@ description does not repeat them):
    generated rules still describe the read shape, and for the second case ASK for `OUTPUT_ONLY`
    upstream.
 2. **Identity.** Which field or fields the engine stores as the id, how `DoRead` gets from id to a
-   Get request, and whether changing an identity field recreates (`provided_id_fields`) or renames
-   (`updatable_id_fields`). If the API moves a child when its catalog or schema is renamed,
+   Get request, and whether changing a client-settable identity field recreates
+   (`provided_id_fields`) or renames (`updatable_id_fields`). A backend-only id returned by Create
+   needs neither rule; return it and let the framework persist it separately from state fields.
+   If the API moves a child when its catalog or schema is renamed,
    following that rename requires `parent_id_fields`, `IDFromState`, and `DoUpdateWithID`.
    First check the constructor constraint in readiness check 2.1: parent fields alone do not
    permit `DoUpdateWithID`. Do not invent an updatable field or an override to bypass it.
@@ -76,9 +80,10 @@ description does not repeat them):
      `configs/data_quality_monitors.yml`;
    - asynchronous create with the id available at once: `database_instance.go` (returns the id
      from the create response and polls in `WaitAfterCreate`).
-   If one of these does not exist at your base commit, take the newest resource that passes the
-   phase 2 rules: no `OverrideChangeDesc`, no inline wait loop, a static or `*` mask, a fake under
-   150 lines. Never copy an adapter because it is recent; copy it because it is clean.
+   If one of these does not exist at your base commit, choose another applicable resource that
+   follows the phase 2 contract: wait hooks when possible, a static or `*` mask, and a focused fake.
+   Prefer YAML classification; a documented etag comparison is the established override exception.
+   Never copy an adapter because it is recent; copy it because its shape fits.
    These are precedents for the named parts, not exceptions to the contract. The instance-pool
    config embeds a create request rather than the GET message and uses `RemapState`; choose the
    SDK embedding or documented exception in item 1 for your API. Its `Exists` returns missing-resource
@@ -150,7 +155,10 @@ go test ./bundle/direct/dresources -run '^(TestAll|TestNoUpdateResourcesCoverAll
 go test ./bundle/direct/dresources -run '^(TestResourceConfig|TestGeneratedResourceConfig|TestConfigFiles|TestResourcesYML.*|TestInputSubset|TestRemoteSuperset|TestNameStableOrOptedOut|TestCreateRecoveryCoverage)$' -v -count=1
 ```
 
-plus: the reproducibility diff is clean, the placeholder count in
+Require `--- PASS: TestAll/<plural>` in the verbose output; a parent `TestAll` PASS can hide a
+missing registration. Require `--- PASS: TestNoUpdateResourcesCoverAllFields/<plural>` only when
+the adapter has neither `DoUpdate` nor an override; otherwise record why that check is inapplicable.
+Also require: the reproducibility diff is clean, the placeholder count in
 `bundle/internal/schema/annotations.yml` did not grow, and both
 `acceptance/bundle/refschema/output/<plural>.txt` and
 `acceptance/bundle/bitmap/full/output/<plural>.txt` exist (the first `generate-refschema` run
@@ -172,7 +180,8 @@ Then prove the tests ran, with the commands in testing reference section 4. `Clo
 can select changed cloud tests once the PR is open. Section 6 says how to run it locally first
 when you have access and want a faster loop.
 
-Check: every proof command lists passing tests, not `[no tests to run]`; `./task test` passes
+Check: every applicable proof command lists the named test or resource-subtest PASS, not just a
+parent PASS or the absence of `[no tests to run]`; `./task test` passes
 locally; once the PR is open, its Integration Tests logs show your cloud lifecycle test passing
 at the reviewed head. A green aggregate check alone does not prove it was selected or ran.
 
@@ -203,8 +212,8 @@ Check: the completeness tests named in that section pass.
     them here.
 - Read `references/pitfalls.md` once more against your diff.
 
-Check: the diff touches only the files in the wiring reference plus your acceptance directories, and
-the hand-written Go line count is in the expected range. If it is not, say why in the description.
+Check: the diff touches only the files in the wiring reference plus your acceptance directories.
+Compare scope with the exemplar; explain necessary extra mechanisms rather than targeting a line budget.
 
 ## When the API changes under you
 

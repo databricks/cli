@@ -17,8 +17,8 @@ element, in the API. Not a composite key, not an engine change.
 **`OverrideChangeDesc` in a new resource.** It exists for the rare case the yml rules cannot
 express. In a new resource it almost always means one of: the key problem above, an update endpoint
 that supports only part of the resource, or a rule that belongs in the proto. Each of those is an API
-conversation. If you still need it, the comment on the override must say which yml rule it replaces
-and why that rule could not be written. Comparing a persisted etag against the remote etag, as
+conversation. If you still need it, explain why YAML alone cannot express the behavior and name
+the replaced rule when one exists. Comparing a persisted etag against the remote etag, as
 dashboards do, is an established exception; YAML ignore rules alone do not implement that check.
 
 **`DoUpdate` that promises more than the API supports.** A partial update is valid when every

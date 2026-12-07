@@ -71,9 +71,9 @@ type IResource interface {
 	DoDelete(ctx context.Context, id string, state any) error
 
 	// [Optional] OverrideChangeDesc can implement custom logic to update a given ChangeDesc; it is run last after built-in classifiers and field triggers.
-	// It is a last resort for behavior the rules in configs/<type>.yml cannot express. A new resource
-	// should not need it: when it seems to, the cause is usually a missing proto annotation (IMMUTABLE,
-	// OUTPUT_ONLY, INPUT_ONLY) or an API shape the engine cannot diff, and the fix belongs upstream.
+	// It is a last resort for behavior the rules in configs/<type>.yml cannot express. Comparing a
+	// persisted etag with the remote etag is a documented exception. Other needs usually point to
+	// missing proto annotations or an API shape that needs an upstream fix; see README.md.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.

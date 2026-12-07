@@ -5,11 +5,10 @@ description: Review a branch or PR that adds a new bundle resource type to the d
 
 # Review a new resource PR
 
-A new resource should be one PR, about 250 to 400 hand-written Go lines, an adapter of 60 to 130
-lines with no plan overrides, a fake of 70 to 100 lines, and three to five acceptance directories.
-Deviations are where review time goes. Judge the change against the repo's precedents and the API
-readiness gate, not against the author's design; a gap in the API is fixed in the API, not in the
-resource and never in the engine.
+A new resource should be one focused PR, with a thin SDK adapter and the canonical acceptance set.
+Compare its scope with applicable existing resources; extra code is a prompt to inspect the cause,
+not a finding by itself. Judge the change against the repo's precedents and the API readiness gate,
+not against the author's design; an API-shape gap belongs in the API.
 
 Read the author skill's [API readiness gate](../author-new-resource/references/api-readiness.md),
 [wiring checklist](../author-new-resource/references/wiring.md),
@@ -81,13 +80,14 @@ Table: `file | belongs to the new resource? | if not, what it changes`
 
 Apply the readiness gate to the result. For each row, cite the file and line.
 
-- Identity: how the engine id is formed; `provided_id_fields` or `updatable_id_fields` present
-  and matching; a composed id has a composer and a parser on the config type.
+- Identity: how the engine id is obtained. Client-settable identity fields have matching
+  `provided_id_fields` or `updatable_id_fields`; a backend-only id returned by Create needs neither.
+  A composed id has a composer and a parser on the config type.
 - `KeyedSlices`: every key function returns a real field of the element. A key built from several
   fields or from a value the client does not send is a redesign comment, pointing at the gate.
-- `OverrideChangeDesc`: present? For each branch, which yml rule it stands in for and why that rule
-  could not be written. Default position: it should not exist in a new resource. Comparing a saved
-  etag with the remote etag, as dashboards do, is an existing justified exception.
+- `OverrideChangeDesc`: present? Each branch explains why YAML alone cannot express its behavior
+  and names the replaced rule when one exists. Comparing a saved etag with the remote etag, as
+  dashboards do, is an existing justified exception; other uses need the API-readiness discussion.
 - `configs/<plural>.yml`: every hand-written rule has a comment naming the API behavior; rules
   that mirror `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` are bridges, so the comment also names
   the annotation the proto lacks. Whether the upstream request was filed is a question to the
@@ -157,10 +157,12 @@ Table: `checklist row | present? (file:line) | if absent: justified?`
 Size against precedent; create, read, update, delete, server-assigned fields, and input validation
 and error contracts the CLI tests need in the stateful handler, including missing-parent and
 duplicate errors. JSON error bodies with `error_code`; no failure triggers in fixture data; a
-pending operation path if the API is asynchronous; redaction only of fields the proto marks
-input-only. Inspect additional field-combination, cascade, or error-aggregation policy for a CLI
-need and a server source reference or `Cloud = true` test that establishes its semantics. Do not
-reject necessary local validation merely because it goes beyond CRUD.
+pending operation path if the API is asynchronous. GET omits fields verified not to be returned by
+the API, including those awaiting an `INPUT_ONLY` annotation; check the evidence and temporary
+bridge. Generic CRUD comparisons filter ignored fields, so require a resource-specific plan/no-drift
+case and an applicable local-change case for that bridge. Inspect additional field-combination,
+cascade, or error-aggregation policy for a CLI need and a server source reference or `Cloud = true`
+test that establishes its semantics. Keep necessary local validation even when it goes beyond CRUD.
 Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/cloud for additional policy)`
 
 ### P6. Tests and whether they ran

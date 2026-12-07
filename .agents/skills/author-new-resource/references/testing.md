@@ -11,9 +11,9 @@ failure tells you which decision you have not made yet.
 
 | Test | What it enforces | Run alone |
 |---|---|---|
-| `TestAll` in `bundle/direct/dresources/all_test.go` | Create, read, update, delete through the adapter against the fake, round-trip of every field you set in `testConfig`. Add a `testConfig` entry with every field populated; a type without one runs with a zero config and proves nothing. Add `testDeps` if the fake needs a parent object first. | `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` |
+| `TestAll` in `bundle/direct/dresources/all_test.go` | Create, read, update, delete through the adapter against the fake, comparing populated fields except those filtered by ignore rules. Add a `testConfig` entry with every field populated and `testDeps` when needed. Require `--- PASS: TestAll/<plural>`; parent success does not prove registration. Ignored fields need resource-specific plan coverage. | `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` |
 | `TestCreateRecoveryCoverage` in `create_recovery_coverage_test.go` | A create recovers when a request fails before or after the backend creates the object, or has a documented reason in `createRecoveryOptOut`. Use `recoverCreate` or `retrySafe` when the API supports them. | `go test ./bundle/direct/dresources -run TestCreateRecoveryCoverage -v -count=1` |
-| `TestNoUpdateResourcesCoverAllFields` in `bundle/direct/dresources/all_test.go` | Skips adapters with `DoUpdate` or an override. Otherwise every settable field must have a `recreate_on_changes`, `provided_id_fields`, `ignore_local_changes`, or output-only `ignore_remote_changes` rule. Input-only ignores and parent-id rules are not counted by this test. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
+| `TestNoUpdateResourcesCoverAllFields` in `bundle/direct/dresources/all_test.go` | Skips adapters with `DoUpdate` or an override; record those as inapplicable. Otherwise require its `<plural>` subtest PASS: every settable field must have a `recreate_on_changes`, `provided_id_fields`, `ignore_local_changes`, or output-only `ignore_remote_changes` rule. Input-only ignores and parent-id rules are not counted. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
 | `TestNameStableOrOptedOut` in `bundle/direct/dresources/all_test.go` | A backend-assigned `name` on a type with `DoUpdate` is declared in `stable_output_fields`. | `go test ./bundle/direct/dresources -run TestNameStableOrOptedOut -v -count=1` |
 | `TestInputSubset`, `TestRemoteSuperset` in `type_test.go` | Config fields exist in the state type; state fields exist in the remote type. Exceptions are explicit lists in that file and must have a comment. | Type checks in the grouped commands below |
 | `TestResourceConfig`, `TestGeneratedResourceConfig`, `TestConfigFiles`, `TestResourcesYML*` in `all_test.go` and `config_test.go` | Every rule in `configs/<plural>.yml` resolves to a real field, no rule duplicates the generated file, the file name is a registered type. | Rule checks below |
@@ -29,8 +29,10 @@ failure tells you which decision you have not made yet.
 | `TestInvariantConfigsListed` (same file) | Every template is registered in `EnvMatrix.INPUT_CONFIG` unless explicitly exempted in `UnlistedInvariantConfigs`. A new exemption is not a substitute for running the template. | `go test ./acceptance -run '^TestInvariantConfigsListed$' -v -count=1` |
 | `test_python_support_coverage`, `test_has_all_test_cases`, `test_public_api` under `python/databricks_tests/core/` | PyDABs has a support fixture, a generated test case and an updated public API snapshot for the type (only when PyDABs generates it; see readiness check 2.10). | `cd python && uv run pytest databricks_tests/core -q` |
 
-Use `-count=1` so Go does not report a cached result as a run. Require the named tests in `PASS`
-lines; exit 0 with `[no tests to run]` proves no coverage.
+Use `-count=1` so Go does not report a cached result as a run. Require named test or resource-subtest
+PASS lines. `--- PASS: TestAll` alone does not prove `TestAll/<plural>` ran, even without a
+`[no tests to run]` warning. Require the no-update resource subtest only when it applies as described
+above; do not count an absent inapplicable subtest as a failure.
 
 Grouped proof commands use code blocks so the regexp alternation is copied literally. A
 backslash before a pipe makes it match a literal pipe and selects none of these test names.
@@ -84,8 +86,10 @@ with a comment that says why.
 Scope rule: model what the CLI's plan and apply depend on, and nothing else.
 
 - Create returns the object with server-assigned fields filled (id, timestamps, derived names).
-- Get returns the stored object; fields the real API never echoes are stripped only when the proto
-  marks them input-only.
+- Get omits fields verified not to be returned by the API, including those awaiting an
+  `INPUT_ONLY` annotation. Document that evidence and retain the appropriate temporary bridge.
+  Generic CRUD equality filters ignored fields; add a resource-specific deploy-then-plan case
+  for the intended no-drift behavior, and exercise a local field change where applicable.
 - Update applies the mask the adapter sends (`*` means replace the writable fields and keep the
   server-assigned ones).
 - If the API supports etag preconditions, Update rejects a supplied stale token before changing
@@ -103,10 +107,10 @@ completing, so the adapter's polling runs locally. The map helpers model success
 operations, but `MapGet` returns a missing-item body with only `message` and `MapDelete` returns
 no body. Use resource-specific handlers for the required JSON `error_code` contract; do not copy
 those missing-item responses. Input validation and error contracts needed by CLI tests belong in
-the stateful handler, as `.agents/rules/testing.md` requires. Expect 70 to 100 lines; a larger fake
-calls for inspection of unrelated service policy, not rejection by size. Keep necessary CLI test
-contracts local, and verify additional field-combination, cascade, or error-aggregation behavior
-against server source or a cloud test.
+the stateful handler, as `.agents/rules/testing.md` requires. Compare scope with an applicable
+exemplar; extra code calls for inspection of unrelated service policy, not rejection by size.
+Keep necessary CLI test contracts local, and verify additional field-combination, cascade, or
+error-aggregation behavior against server source or a cloud test.
 
 Do not encode failure triggers in fixture data. Transport and response faults come from
 `acceptance/bin/fault.py` and `kill_after.py`, which the harness already provides.

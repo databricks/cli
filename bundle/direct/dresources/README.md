@@ -138,7 +138,7 @@ in normal drift detection and is no longer subject to the `missing_in_remote` su
 
 Use `OverrideChangeDesc` only as a last resort when the `<resource_type>.yml` settings cannot express the needed logic. Skipping an action with `change.Action = deployplan.Skip` in `OverrideChangeDesc` creates a silent no-op: the plan shows no change even if the user's config differs from remote. Document the skip reason clearly in both the comment and `change.Reason`.
 
-A new resource should not need it. When one seems to, the cause is almost always upstream: a missing `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` annotation, an update endpoint that cannot replace the resource, or list elements without a key field. Raise those with the API team before writing an override, and if an override still lands, the comment on it must say which yml rule it replaces and why that rule could not be written.
+Comparing a persisted etag with the remote etag, as dashboards do, is a documented exception: YAML classification alone does not express that comparison. Other needs often point upstream to a missing `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` annotation, an update endpoint that cannot replace the resource, or list elements without a key field. Raise those with the API team before writing an override. Its comment must explain why YAML alone cannot express the behavior and name a replaced rule when one exists.
 
 ## Nice to have
  - Add link to corresponding API documentation before each method.
@@ -147,9 +147,9 @@ A new resource should not need it. When one seems to, the cause is almost always
 ## Testing
 
  - Make sure to implement CRUD for testserver in libs/testserver
-   - Model what the CLI's plan and apply depend on: create with server-assigned fields, get, update with the mask the adapter sends, delete, and JSON error bodies with `error_code`. Input validation and error contracts needed by CLI tests belong in the stateful handler, including missing-parent and duplicate errors. Avoid duplicating unrelated field-combination, cascade, or error-aggregation policy solely to test the service; verify additional service-policy behavior against server source or a cloud test. Recent resource fakes are 70 to 100 lines; size is a prompt to inspect scope.
+   - Model what the CLI's plan and apply depend on: create with server-assigned fields, get, update with the mask the adapter sends, delete, and JSON error bodies with `error_code`. Input validation and error contracts needed by CLI tests belong in the stateful handler, including missing-parent and duplicate errors. Avoid duplicating unrelated field-combination, cascade, or error-aggregation policy solely to test the service; verify additional service-policy behavior against server source or a cloud test. Compare size with an applicable exemplar as a prompt to inspect scope.
  - Test first with go test ./bundle/direct/dresources
-   - Add a `testConfig` fixture in all\_test.go with every field populated; without one the CRUD test runs with a zero config and proves nothing.
+   - Add a `testConfig` fixture in all\_test.go with every field populated; a CRUD pass with unset fields does not establish their round-trip behavior.
  - Implement acceptance tests in acceptance/bundle/resources/<resource>/<subtest>
    - Canonical set: `basic`, `lifecycle` (with `Cloud = true`), `remote-delete`, plus one directory per plan behavior the resource adds. Copy the applicable exemplar's directories and adapt them to the resource.
    - Make sure bundle deploy/plan/debug plan/summary/destroy are covered, and that an immutable change is deployed with `--auto-approve`, not only planned.
