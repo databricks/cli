@@ -265,4 +265,4 @@
 4271 resources.apps.*.permissions[*].user_name
 4272 resources.apps.*.permissions[*].service_principal_name
 4273 resources.apps.*.permissions[*].group_name
-5444 resources.apps.*.source_code_digest
+5445 resources.apps.*.source_code_digest

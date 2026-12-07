@@ -355,7 +355,7 @@ func validateSecretRefs(secrets map[string]string) error {
 // environmentConfig is the `environment` block: dependencies and runtime image
 // settings.
 type environmentConfig struct {
-	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image."`
+	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image." docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#environment"`
 	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists." docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
 	UnityCatalogImage string       `yaml:"unity_catalog_image" help:"Unity Catalog custom image to run the workload on, as <catalog>.<schema>.<image>:<tag>. Not allowed alongside dependencies or version."`
 }
@@ -403,7 +403,7 @@ type dependencies struct {
 
 func (d *dependencies) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#reference). A direct file reference is not supported")
+		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See: databricks air run -h config.environment.dependencies")
 	}
 	d.set = true
 	return node.Decode(&d.list)
@@ -956,9 +956,13 @@ func renderConfigField(w io.Writer, command string, f configField, computeOption
 	}
 
 	if showDocs && f.docs != "" {
+		page, fragment, hasFragment := strings.Cut(f.docs, "#")
+		if hasFragment {
+			fragment = "#" + fragment
+		}
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
-			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
+			fmt.Fprintf(w, "    %-6s %s%s%s%s\n", d.cloud+":", d.base, page, d.markdownSuffix, fragment)
 		}
 	}
 
@@ -1025,11 +1029,11 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-ai-runtime
 `
 
-// configDocsBases are the per-cloud docs roots; AI Runtime pages share their
-// path below these. GCP has no separate AI Runtime docs, so AWS covers it.
-var configDocsBases = []struct{ cloud, base string }{
-	{"AWS", "https://docs.databricks.com/aws/en"},
-	{"Azure", "https://learn.microsoft.com/azure/databricks"},
+// configDocsBases are the per-cloud docs roots and Markdown selectors. GCP has
+// no separate AI Runtime docs, so AWS covers it.
+var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
+	{"AWS", "https://docs.databricks.com/aws/en", ".md"},
+	{"Azure", "https://learn.microsoft.com/azure/databricks", "?accept=text/markdown"},
 }
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
