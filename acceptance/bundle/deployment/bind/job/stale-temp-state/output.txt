@@ -1,0 +1,23 @@
+
+=== Create the job to bind
+
+=== Leave a temp state and its WAL behind, as a bind killed at the prompt would
+
+=== Bind ignores them
+
+>>> [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> jq {serial, lineage_left_behind: (.lineage == "left-behind"), keys: (.state | keys)} .databricks/bundle/default/resources.json
+{
+  "serial": 1,
+  "lineage_left_behind": false,
+  "keys": [
+    "resources.jobs.foo"
+  ]
+}
+
+>>> assert_not_exists.py .databricks/bundle/default/resources.json.temp-bind
+
+>>> assert_not_exists.py .databricks/bundle/default/resources.json.temp-bind.wal
