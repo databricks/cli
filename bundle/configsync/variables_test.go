@@ -1,10 +1,17 @@
 package configsync
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestRestoreOriginalRefs_HardcodedFieldNotRewritten fences the Replace safety
@@ -132,6 +139,20 @@ func TestExistsInEveryTarget(t *testing.T) {
 			"region", m("default", "us-west-1"),
 			"cfg", m("default", m("bucket", "shared")),
 			"from_file", m("type", "complex"),
+			"alias", m("type", "complex", "default", "${var.cfg}"),
+			"nested_alias", m("type", "complex", "default", m("storage", "${var.cfg}")),
+			"outer", m("type", "complex", "default", m("inner", "${var.cfg}")),
+			"sub_alias", m("type", "complex", "default", "${var.outer.inner}"),
+			"dev_src", m("type", "complex", "default", m("bucket", "dev", "dev_only", "x")),
+			"prod_src", m("type", "complex", "default", m("bucket", "prod")),
+			"per_target_alias", m("type", "complex", "default", "${var.dev_src}"),
+			"via_file", m("type", "complex", "default", "${var.from_file}"),
+			"via_file_default", m("type", "complex", "default", "${variables.from_file.default}"),
+			"lookup_var", m("default", m("bucket", "shared")),
+			"scalar_alias", m("default", "${workspace.host}"),
+			"cycle_a", m("type", "complex", "default", "${var.cycle_b}"),
+			"cycle_b", m("type", "complex", "default", "${var.cycle_a}"),
+			"undeclared_alias", m("type", "complex", "default", "${var.missing}"),
 		),
 		"resources", m("jobs", m("shared", m("name", "job"))),
 		"artifacts", m("whl", m("path", ".")),
@@ -140,15 +161,23 @@ func TestExistsInEveryTarget(t *testing.T) {
 				"variables", m(
 					"cfg", m("default", m("bucket", "dev", "dev_bucket", "dev-only")),
 					"from_file", m("default", m("bucket", "dev")),
+					"scalar_alias", m("default", m("foo", "dev")),
 				),
 				"resources", m("jobs", m("dev_only", job, "everywhere", job, "shared", m("tags", m("env", "dev")))),
 				"artifacts", m("dev_whl", m("path", ".")),
 			),
 			"prod", m(
-				"variables", m("cfg", m("default", m("bucket", "prod"))),
+				"variables", m(
+					"cfg", m("default", m("bucket", "prod")),
+					"per_target_alias", m("default", "${var.prod_src}"),
+					"lookup_var", m("lookup", m("cluster", "shared")),
+				),
 				"resources", m("jobs", m("everywhere", job)),
 			),
-			"staging", m("resources", m("jobs", m("everywhere", job))),
+			"staging", m(
+				"variables", m("per_target_alias", m("default", "${var.prod_src}")),
+				"resources", m("jobs", m("everywhere", job)),
+			),
 		),
 	)
 
@@ -187,7 +216,76 @@ func TestExistsInEveryTarget(t *testing.T) {
 			reference: "var.from_file.dev_bucket",
 		},
 		{
+			reference: "variables.cfg.default",
+			want:      true,
+		},
+		{
+			reference: "variables.from_file.default",
+		},
+		{
 			reference: "variables.from_file.default.bucket",
+		},
+		{
+			reference: "var.alias.bucket",
+			want:      true,
+		},
+		{
+			reference: "variables.alias.value.bucket",
+			want:      true,
+		},
+		{
+			reference: "variables.alias.default.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.alias.dev_bucket",
+		},
+		{
+			reference: "var.nested_alias.storage.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.nested_alias.storage.dev_bucket",
+		},
+		{
+			reference: "var.sub_alias.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.sub_alias.dev_bucket",
+		},
+		{
+			reference: "var.per_target_alias.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.per_target_alias.dev_only",
+		},
+		{
+			reference: "var.via_file.bucket",
+			want:      true,
+		},
+		{
+			reference: "variables.via_file.default.bucket",
+			want:      true,
+		},
+		{
+			reference: "var.via_file.dev_bucket",
+		},
+		{
+			reference: "var.via_file_default.bucket",
+		},
+		{
+			reference: "var.lookup_var.bucket",
+		},
+		{
+			reference: "var.scalar_alias.foo",
+		},
+		{
+			reference: "var.cycle_a.bucket",
+		},
+		{
+			reference: "var.undeclared_alias.bucket",
 		},
 		{
 			reference: "resources.jobs.shared.id",
@@ -278,4 +376,123 @@ func TestWithoutTargetScopedReferences(t *testing.T) {
 	assert.Equal(t, "dev-bucket/dev", result["scratch"])
 	// A resource defined outside the configuration, such as by Python code.
 	assert.Equal(t, "${resources.jobs.from_python.id}", result["job_id"])
+}
+
+func TestRestoreVariableReferences_TransitiveComplexVariable(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+
+	yamlContent := `bundle:
+  name: transitive-var-test
+
+variables:
+  source:
+    type: complex
+    default:
+      bucket: dev-bucket
+      dev_only: dev-scratch
+  cfg:
+    type: complex
+    default: ${var.source}
+
+resources:
+  jobs:
+    my_job:
+      name: test-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /notebook
+            base_parameters:
+              bucket: ${var.cfg.bucket}
+
+targets:
+  dev:
+    resources:
+      jobs:
+        my_job:
+          tasks:
+            - task_key: dev_task
+              notebook_task:
+                notebook_path: /notebook
+                base_parameters:
+                  scratch: ${var.cfg.dev_only}
+  prod:
+    variables:
+      source:
+        bucket: prod-bucket
+`
+	yamlPath := filepath.Join(tmpDir, "databricks.yml")
+	require.NoError(t, os.WriteFile(yamlPath, []byte(yamlContent), 0o644))
+
+	loadTarget := func(target string) *bundle.Bundle {
+		t.Helper()
+		tCtx := logdiag.InitContext(t.Context())
+		b, err := bundle.Load(tCtx, tmpDir)
+		require.NoError(t, err)
+		mutator.DefaultMutators(tCtx, b)
+		require.False(t, logdiag.HasError(tCtx), "DefaultMutators failed for target %s", target)
+		diags := bundle.ApplySeq(tCtx, b,
+			mutator.SelectTarget(target),
+			mutator.SetVariables(),
+			mutator.ResolveVariableReferencesWithoutResources(),
+			mutator.ResolveVariableReferencesOnlyResources(),
+		)
+		require.NoError(t, diags.Error(), "resolving target %s failed", target)
+		return b
+	}
+
+	devBundle := loadTarget("dev")
+	preResolved, unselected := LoadPreResolvedConfig(ctx, devBundle)
+
+	changes := Changes{
+		"resources.jobs.my_job": ResourceChanges{
+			"tasks[task_key='copy']": &ConfigChangeDesc{
+				Operation: OperationAdd,
+				Value: map[string]any{
+					"task_key": "copy",
+					"notebook_task": map[string]any{
+						"notebook_path": "/notebook",
+						"base_parameters": map[string]any{
+							"bucket":  "dev-bucket",
+							"scratch": "dev-scratch",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	fieldChanges, skipped, err := ResolveChanges(ctx, devBundle, changes, preResolved, nil)
+	require.NoError(t, err)
+	require.Empty(t, skipped)
+
+	require.NoError(t, RestoreVariableReferences(ctx, devBundle, fieldChanges, preResolved, unselected, nil))
+
+	fileChanges, err := ApplyChangesToYAML(ctx, devBundle, fieldChanges)
+	require.NoError(t, err)
+	require.Len(t, fileChanges, 1)
+	assert.Equal(t, 2, strings.Count(fileChanges[0].ModifiedContent, "bucket: ${var.cfg.bucket}"))
+	assert.Contains(t, fileChanges[0].ModifiedContent, "scratch: dev-scratch")
+	require.NoError(t, os.WriteFile(yamlPath, []byte(fileChanges[0].ModifiedContent), 0o644))
+
+	prodBundle := loadTarget("prod")
+	prodJob := prodBundle.Config.Resources.Jobs["my_job"]
+	require.NotNil(t, prodJob)
+
+	var foundCopy bool
+	var copyBucket, copyScratch string
+	for _, task := range prodJob.Tasks {
+		switch task.TaskKey {
+		case "main":
+			assert.Equal(t, "prod-bucket", task.NotebookTask.BaseParameters["bucket"])
+		case "copy":
+			foundCopy = true
+			copyBucket = task.NotebookTask.BaseParameters["bucket"]
+			copyScratch = task.NotebookTask.BaseParameters["scratch"]
+		}
+	}
+	require.True(t, foundCopy, "copy task not found in prod bundle")
+	assert.Equal(t, "prod-bucket", copyBucket)
+	assert.Equal(t, "dev-scratch", copyScratch)
 }

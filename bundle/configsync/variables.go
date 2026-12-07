@@ -671,15 +671,17 @@ func withoutTargetScopedReferences(siblings []dyn.Value, unselected dyn.Value) [
 // existsInEveryTarget reports whether every target of the unselected config defines
 // what reference points to. A target replaces a variable's value as a whole, so a
 // field of a complex variable must be in each target's own value, or in the root
-// default when the target assigns none. A target with neither takes its value from
-// outside the configuration, such as the variable overrides file, so it is not
-// checked, except for a ${variables.X.default...} reference, which that value never
-// sets. A resource or an artifact must be defined at the top level or by every
-// target, and so must a field of it that the configuration writes; one it does not
-// write, such as id, comes from the deployment. One that no part of the configuration
-// defines, such as a resource that Python code defines, is kept, since the
-// configuration cannot tell which targets have it. Every target assigns every declared
-// variable, so a plain ${var.X} always exists, as do the other roots.
+// default when the target assigns none, following transitive references through
+// other variables. A target with neither takes its value from outside the
+// configuration, such as the variable overrides file, so it is not checked, except
+// for a ${variables.X.default...} reference, which that value never sets, or a
+// lookup variable, which resolves to a scalar ID. A resource or an artifact must
+// be defined at the top level or by every target, and so must a field of it that
+// the configuration writes; one it does not write, such as id, comes from the
+// deployment. One that no part of the configuration defines, such as a resource
+// that Python code defines, is kept, since the configuration cannot tell which
+// targets have it. Every target assigns every declared variable, so a plain
+// ${var.X} always exists, as do the other roots.
 func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 	p, err := dyn.NewPathFromString(reference)
 	if err != nil {
@@ -691,15 +693,19 @@ func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 	}
 	targets, _ := unselected.Get("targets").AsMap()
 
-	var name string
-	var field dyn.Path
-	var fromDefault bool
-	switch {
-	case len(p) > 2 && p[0].Key() == "var":
-		name, field = p[1].Key(), p[2:]
-	case len(p) > 3 && p[0].Key() == "variables" && (p[2].Key() == "value" || p[2].Key() == "default"):
-		name, field, fromDefault = p[1].Key(), p[3:], p[2].Key() == "default"
-	case len(p) >= 3 && p[0].Key() == "resources", len(p) >= 2 && p[0].Key() == "artifacts":
+	if name, field, fromDefault, ok := parseVarReference(p); ok {
+		if len(field) == 0 && !fromDefault {
+			return true
+		}
+		for _, target := range targets.Pairs() {
+			if !varFieldExistsInTarget(name, field, fromDefault, target.Value, unselected, nil) {
+				return false
+			}
+		}
+		return true
+	}
+
+	if len(p) >= 3 && p[0].Key() == "resources" || len(p) >= 2 && p[0].Key() == "artifacts" {
 		resource := p[:2]
 		if p[0].Key() == "resources" {
 			resource = p[:3]
@@ -721,25 +727,65 @@ func existsInEveryTarget(reference string, unselected dyn.Value) bool {
 			}
 		}
 		return true
+	}
+
+	return true
+}
+
+func parseVarReference(p dyn.Path) (name string, field dyn.Path, fromDefault, ok bool) {
+	switch {
+	case len(p) >= 2 && p[0].Key() == "var" && p[1].Key() != "":
+		return p[1].Key(), p[2:], false, true
+	case len(p) >= 3 && p[0].Key() == "variables" && p[1].Key() != "" && (p[2].Key() == "value" || p[2].Key() == "default"):
+		return p[1].Key(), p[3:], p[2].Key() == "default", true
 	default:
+		return "", nil, false, false
+	}
+}
+
+func varFieldExistsInTarget(name string, field dyn.Path, fromDefault bool, target, unselected dyn.Value, seen []string) bool {
+	value := unselected.Get("variables").Get(name)
+	if assigned := target.Get("variables").Get(name); assigned.IsValid() && (assigned.Get("default").IsValid() || assigned.Get("lookup").IsValid()) {
+		value = assigned
+	}
+	if !value.IsValid() {
+		return false
+	}
+	def := value.Get("default")
+	if def.Kind() == dyn.KindInvalid || def.Kind() == dyn.KindNil {
+		if fromDefault {
+			return false
+		}
+		if lookup := value.Get("lookup"); lookup.IsValid() && lookup.Kind() != dyn.KindNil {
+			return len(field) == 0
+		}
 		return true
 	}
 
-	for _, target := range targets.Pairs() {
-		value := unselected.Get("variables").Get(name)
-		if assigned := target.Value.Get("variables").Get(name); assigned.IsValid() {
-			value = assigned
-		}
-		def := value.Get("default")
-		if def.Kind() == dyn.KindInvalid || def.Kind() == dyn.KindNil {
-			if fromDefault {
-				return false
+	cur := def
+	for len(field) > 0 {
+		if s, ok := cur.AsString(); ok {
+			if refPath, ok := dynvar.PureReferenceToPath(s); ok {
+				if refName, refField, refFromDefault, ok := parseVarReference(refPath); ok {
+					kind := "value"
+					if refFromDefault {
+						kind = "default"
+					}
+					key := dyn.NewPath(dyn.Key("variables"), dyn.Key(refName), dyn.Key(kind)).Append(refField...).String()
+					if slices.Contains(seen, key) {
+						return false
+					}
+					return varFieldExistsInTarget(refName, refField.Append(field...), refFromDefault, target, unselected, append(seen, key))
+				}
 			}
-			continue
-		}
-		if !has(def, field) {
 			return false
 		}
+		next, err := dyn.GetByPath(cur, field[:1])
+		if err != nil {
+			return false
+		}
+		cur = next
+		field = field[1:]
 	}
 	return true
 }
