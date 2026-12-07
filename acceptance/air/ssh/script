@@ -1,0 +1,20 @@
+title "an idempotency_token is rejected before anything starts"
+musterr trace $CLI air ssh -f idempotent.yaml
+
+title "retries are rejected: an interactive session is never retried"
+musterr trace $CLI air ssh -f retries.yaml
+
+title "json output is rejected: a session prints no JSON result"
+musterr trace $CLI air ssh -f valid.yaml -o json
+
+title "a run timeout is rejected: the session's length is --time-limit"
+musterr trace $CLI air ssh -f timeout.yaml
+
+title "ssh arguments are rejected with --ide, which runs no remote command"
+musterr trace $CLI air ssh -f valid.yaml --ide vscode -- echo hello
+
+title "--auto-approve is rejected without --ide, the only path with prompts to answer"
+musterr trace $CLI air ssh -f valid.yaml --auto-approve
+
+title "--skip-settings-check is rejected without --ide, the only path with settings to check"
+musterr trace $CLI air ssh -f valid.yaml --skip-settings-check

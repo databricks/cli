@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/cmd/psql"
 	sandboxssh "github.com/databricks/cli/experimental/ssh/sandbox"
 	ssh "github.com/databricks/cli/libs/ssh/cmd"
+	"github.com/databricks/databricks-sdk-go"
 
 	"github.com/databricks/cli/cmd/account"
 	"github.com/databricks/cli/cmd/api"
@@ -97,6 +98,43 @@ func New(ctx context.Context) *root.Tree {
 	return cli
 }
 
+// airSpec adds `air ssh`, whose SSH tunnel client lives in experimental/ssh.
+func airSpec() root.CommandSpec {
+	spec := aircmd.Spec
+	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
+		aircmd.Spec.Build(ctx, cmd)
+		cmd.AddCommand(aircmd.NewSSHCommand(aircmd.SSHTunnel{
+			Check: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) error {
+				return ssh.CheckAttach(ctx, w, attachOptions(s))
+			},
+			Upload: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) error {
+				return ssh.UploadServerBinaries(ctx, w, attachOptions(s), s.ReleasesDir)
+			},
+			CreateKeys: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) (string, error) {
+				return ssh.CreateSessionKeys(ctx, w, attachOptions(s))
+			},
+			Connect: func(ctx context.Context, w *databricks.WorkspaceClient, s aircmd.SSHServer) error {
+				return ssh.Attach(ctx, w, attachOptions(s))
+			},
+			DeleteScope:  ssh.DeleteSessionScope,
+			NotConnected: ssh.IsNotConnected,
+		}))
+	}
+	return spec
+}
+
+func attachOptions(s aircmd.SSHServer) ssh.AttachOptions {
+	return ssh.AttachOptions{
+		ConnectionName:    s.Session,
+		Check:             s.Check,
+		Timeout:           s.Timeout,
+		IDE:               s.IDE,
+		AdditionalArgs:    s.Args,
+		AutoApprove:       s.AutoApprove,
+		SkipSettingsCheck: s.SkipSettingsCheck,
+	}
+}
+
 func sandboxSpec() root.CommandSpec {
 	spec := sandbox.Spec
 	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
@@ -111,7 +149,7 @@ func sandboxSpec() root.CommandSpec {
 func topLevelSpecs() []root.CommandSpec {
 	specs := []root.CommandSpec{
 		withGroups(account.Spec, account.Groups()),
-		aircmd.Spec,
+		airSpec(),
 		aitoolscmd.Spec,
 		api.Spec,
 		auth.Spec,

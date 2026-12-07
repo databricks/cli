@@ -235,7 +235,7 @@ func TestSubmitRun(t *testing.T) {
 				require.NoError(t, compute.validate())
 				priority = *compute.PriorityClass
 			}
-			runID, err := submitRun(t.Context(), w, payload, tc.poolID, priority, tc.unityCatalogImagePath, nil)
+			runID, err := submitRun(t.Context(), w, payload, tc.poolID, priority, tc.unityCatalogImagePath, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, int64(42), runID)
 		})

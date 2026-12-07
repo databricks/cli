@@ -1,0 +1,44 @@
+
+=== an idempotency_token is rejected before anything starts
+
+>>> [CLI] air ssh -f idempotent.yaml
+Error: idempotency_token cannot be used with air ssh: each launch starts a new session
+
+=== retries are rejected: an interactive session is never retried
+
+>>> [CLI] air ssh -f retries.yaml
+Error: max_retries must be 0 with air ssh: an interactive session is never retried
+
+=== json output is rejected: a session prints no JSON result
+
+>>> [CLI] air ssh -f valid.yaml -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "error": {
+    "code": "INVALID_ARGS",
+    "kind": "PERMANENT",
+    "message": "air ssh does not support --output json: the session is an interactive terminal or IDE",
+    "retryable": false
+  }
+}
+
+=== a run timeout is rejected: the session's length is --time-limit
+
+>>> [CLI] air ssh -f timeout.yaml
+Error: timeout_minutes cannot be used with air ssh: use --time-limit
+
+=== ssh arguments are rejected with --ide, which runs no remote command
+
+>>> [CLI] air ssh -f valid.yaml --ide vscode -- echo hello
+Error: ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh
+
+=== --auto-approve is rejected without --ide, the only path with prompts to answer
+
+>>> [CLI] air ssh -f valid.yaml --auto-approve
+Error: --auto-approve can only be used with --ide
+
+=== --skip-settings-check is rejected without --ide, the only path with settings to check
+
+>>> [CLI] air ssh -f valid.yaml --skip-settings-check
+Error: --skip-settings-check can only be used with --ide

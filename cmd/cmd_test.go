@@ -3,8 +3,10 @@ package cmd
 import (
 	"testing"
 
+	"github.com/databricks/cli/cmd/root"
 	skillscmd "github.com/databricks/cli/cmd/skills"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRootCommandNamesAreUnique(t *testing.T) {
@@ -17,4 +19,15 @@ func TestRootCommandNamesAreUnique(t *testing.T) {
 		assert.False(t, seen[spec.Name()], "duplicate top-level command %q", spec.Name())
 		seen[spec.Name()] = true
 	}
+}
+
+func TestAirSSHIsRegisteredHidden(t *testing.T) {
+	air := root.NewCommand(t.Context(), airSpec())
+
+	ssh, _, err := air.Find([]string{"ssh"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "ssh", ssh.Name())
+	// Hidden until the backend that serves interactive runs is on.
+	assert.True(t, ssh.Hidden)
 }
