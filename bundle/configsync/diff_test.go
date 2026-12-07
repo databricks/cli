@@ -436,6 +436,50 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// Renaming A to C adds C, which has no value.
+			name:        "app env vars replaced in the UI by one with another name",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "C"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "C"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "app env var added in the UI while the config sets no env",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: []any{map[string]any{"name": "C"}}},
+			want: &ConfigChangeDesc{
+				Operation:             OperationAdd,
+				Value:                 []any{map[string]any{"name": "C"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "app config with an env var added in the UI",
+			resourceKey: "resources.apps.my_app",
+			path:        "config",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Remote: map[string]any{"command": []any{"python", "app.py"}, "env": []any{map[string]any{"name": "C"}}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationAdd,
+				Value:                 map[string]any{"command": []any{"python", "app.py"}, "env": []any{map[string]any{"name": "C"}}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
 			// Shifting every trigger up one would take fewer edits, and move each condition to
 			// another trigger.
 			name:        "first trigger removed in the UI while the config sets input-only conditions",

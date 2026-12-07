@@ -223,9 +223,31 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
-	change.dropsConfigOnlyFields = dropsConfigOnlyFields
+	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && writesAppEnvWithoutSource(fullPath, change.Value))
 	change.elements = elements
 	return change, nil
+}
+
+// writesAppEnvWithoutSource reports whether value, the normalized value written at fullPath,
+// holds an app env var with neither value nor value_from. The Apps API returns env vars with
+// their name only, so one added in the UI would be written so, and deploy rejects it.
+func writesAppEnvWithoutSource(fullPath string, value any) bool {
+	var env []any
+	switch {
+	case matchPattern("resources.apps.*.config", fullPath):
+		config, _ := value.(map[string]any)
+		env, _ = config["env"].([]any)
+	case matchPattern("resources.apps.*.config.env", fullPath):
+		env, _ = value.([]any)
+	case matchPattern("resources.apps.*.config.env[*]", fullPath):
+		env = []any{value}
+	}
+	for _, element := range env {
+		if m, _ := element.(map[string]any); m["value"] == nil && m["value_from"] == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // diffedByField reports whether config and remote are both set and the same struct, which the
