@@ -15,6 +15,7 @@ LABEL = "main-failure"
 MARKER = "<!-- main-ci-health -->"
 STATUS_MARKER = "<!-- main-ci-health-status -->"
 GRACE = timedelta(minutes=15)
+HISTORY_READ_LIMIT = 20
 ASSIGNEES = ["simonfaltum", "andrewnester", "anton-107", "denik", "janniklasrose", "pietern", "shreyas-goenka"]
 # Keep these names in sync with report-main-failure.yml's completion triggers.
 WORKFLOWS = {
@@ -39,7 +40,7 @@ def github_api(method, path, body=None):
 
 
 def paginate(path, api, key=None):
-    """Walk repository REST pages, including closed tracking issues."""
+    """Yield items from every page of a REST collection."""
     page = 1
     separator = "&" if "?" in path else "?"
     while True:
@@ -57,6 +58,10 @@ class Health:
     status: str
     run: dict | None = None
     failed_since: datetime | None = None
+
+
+class HistoryLimitReached(Exception):
+    """Stop a workflow's history scan without treating uncertainty as recovery."""
 
 
 def python_checks_succeeded(run, api):
@@ -84,43 +89,57 @@ def definitive_attempts(run, api):
 
 
 def workflow_health(workflow, name, now, api):
-    """Use the newest definitive main result and its uninterrupted failure streak."""
+    """Use bounded history to find main's newest definitive result and failure streak."""
     latest_failure = None
     pending = None
     failed_since = None
     previous_id = None
-    # The endpoint returns latest attempts, newest runs first. updated_at changes on
-    # old reruns, so it must not decide which revision supersedes another.
-    # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-    runs = paginate(f"{ROOT}/actions/workflows/{workflow}/runs?branch=main", api, "workflow_runs")
-    for run in runs:
-        if previous_id is not None and run["id"] > previous_id:
-            raise ValueError("Expected workflow runs in newest-first order")
-        previous_id = run["id"]
-        if (
-            run["event"] not in {"push", "schedule"}
-            or run["head_branch"] != "main"
-            or run["head_repository"]["full_name"] != REPOSITORY
-        ):
-            continue
-        if run["status"] != "completed":
-            if pending is None:
-                pending = run
-        for attempt in definitive_attempts(run, api):
-            if attempt["conclusion"] == "success":
-                if workflow == "python_push.yml" and not python_checks_succeeded(attempt, api):
-                    continue
+    reads_left = HISTORY_READ_LIMIT
+
+    def read_history(method, path):
+        nonlocal reads_left
+        # Attempts and job pages can grow too, so count API reads, not just runs.
+        if reads_left == 0:
+            raise HistoryLimitReached
+        reads_left -= 1
+        return api(method, path)
+
+    try:
+        # The endpoint returns latest attempts, newest runs first. updated_at changes on
+        # old reruns, so it must not decide which revision supersedes another.
+        # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+        runs = paginate(f"{ROOT}/actions/workflows/{workflow}/runs?branch=main", read_history, "workflow_runs")
+        for run in runs:
+            if previous_id is not None and run["id"] > previous_id:
+                raise ValueError("Expected workflow runs in newest-first order")
+            previous_id = run["id"]
+            if (
+                run["event"] not in {"push", "schedule"}
+                or run["head_branch"] != "main"
+                or run["head_repository"]["full_name"] != REPOSITORY
+            ):
+                continue
+            if run["status"] != "completed":
+                if pending is None:
+                    pending = run
+            for attempt in definitive_attempts(run, read_history):
+                if attempt["conclusion"] == "success":
+                    if workflow == "python_push.yml" and not python_checks_succeeded(attempt, read_history):
+                        continue
+                    if latest_failure is None:
+                        return Health(name, "success", attempt)
+                    return Health(name, "failure", latest_failure, failed_since)
                 if latest_failure is None:
-                    return Health(name, "success", attempt)
-                return Health(name, "failure", latest_failure, failed_since)
-            if latest_failure is None:
-                latest_failure = attempt
-            completed = datetime.fromisoformat(attempt["updated_at"].replace("Z", "+00:00"))
-            failed_since = min(failed_since, completed) if failed_since else completed
-            # Neither failing pushes nor retries should restart grace. Stop
-            # once the streak is old enough instead of reading all attempts.
-            if now - failed_since >= GRACE:
-                return Health(name, "failure", latest_failure, failed_since)
+                    latest_failure = attempt
+                completed = datetime.fromisoformat(attempt["updated_at"].replace("Z", "+00:00"))
+                failed_since = min(failed_since, completed) if failed_since else completed
+                # Neither failing pushes nor retries should restart grace. Stop
+                # once the streak is old enough instead of reading all attempts.
+                if now - failed_since >= GRACE:
+                    return Health(name, "failure", latest_failure, failed_since)
+    except HistoryLimitReached:
+        # Keep known failures; incomplete history must never prove recovery.
+        pass
     if latest_failure:
         return Health(name, "failure", latest_failure, failed_since)
     return Health(name, "pending", pending) if pending else Health(name, "unknown")
@@ -149,7 +168,10 @@ def issue_body(health, issue, recovered):
         initial = issue["body"].split(STATUS_MARKER, 1)[0]
     else:
         failures = "\n".join(f"- {h.name}: {run_link(h.run)}" for h in health if h.status == "failure")
-        initial = f"{MARKER}\n\nA main-branch CI failure persisted for at least 15 minutes.\n\n{failures}\n\n"
+        initial = (
+            f"{MARKER}\n\nA main-branch CI failure persisted for at least "
+            f"{GRACE / timedelta(minutes=1):g} minutes.\n\n{failures}\n\n"
+        )
     message = (
         "All monitored main-branch workflows have recovered."
         if recovered
@@ -173,7 +195,7 @@ def issue_body(health, issue, recovered):
                 f"[`{sha[:9]}`](https://github.com/{REPOSITORY}/commit/{sha}) |"
             )
         else:
-            lines.append(f"| {item.name} | {item.status} | No definitive main run found | |")
+            lines.append(f"| {item.name} | {item.status} | No definitive main result in the scanned history | |")
     lines += [
         "",
         "Only main pushes and scheduled runs are monitored; cross-repository integration tests are excluded.",

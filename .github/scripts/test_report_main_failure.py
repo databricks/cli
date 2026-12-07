@@ -50,6 +50,7 @@ class FakeGitHub:
         self.issues = []
         self.labels = []
         self.writes = []
+        self.reads = []
         self.fail_read = None
         self.lose_create_response = False
 
@@ -58,6 +59,7 @@ class FakeGitHub:
         route = parsed.path.removeprefix(alert.ROOT)
         query = parse_qs(parsed.query)
         if method == "GET":
+            self.reads.append(path)
             if self.fail_read and self.fail_read in route:
                 raise subprocess.CalledProcessError(1, ["gh", "api", path])
             if route.startswith("/actions/runs/") and not route.endswith("/jobs"):
@@ -267,6 +269,43 @@ class MainHealthTest(unittest.TestCase):
         self.reconcile()
         self.assertEqual(len(self.api.issues), 1)
         self.assertIn("run 100, attempt 1", self.api.issues[0]["body"])
+
+    def test_bounded_python_history_allows_alerts_but_cannot_prove_recovery(self):
+        self.api.runs["python_push.yml"] = [run(i) for i in range(130, 99, -1)]
+        self.api.jobs.update({(i, 1): python_jobs("skipped") for i in range(101, 131)})
+        with patch.object(alert, "HISTORY_READ_LIMIT", 5):
+            health = alert.workflow_health("python_push.yml", "python build", NOW, self.api)
+            self.assertEqual(health.status, "unknown")
+            self.assertEqual(len(self.api.reads), 5)
+            self.fail_workflow()
+            self.reconcile()
+            self.assertEqual(len(self.api.issues), 1)
+            self.api.runs["push.yml"] = [run(101)]
+            self.reconcile()
+            self.assertEqual(self.api.issues[0]["state"], "open")
+            self.assertIn("| python build | unknown |", self.api.issues[0]["body"])
+            self.api.runs["python_push.yml"] = [run(131)] + self.api.runs["python_push.yml"]
+            self.api.jobs[131, 1] = python_jobs("success")
+            self.reconcile()
+            self.assertEqual(self.api.issues[0]["state"], "closed")
+
+    def test_history_budget_includes_prior_attempts_and_retains_known_failure(self):
+        self.api.runs["push.yml"] = [run(100, "failure", age=2, run_attempt=10), run(99)]
+        self.api.attempts.update({(100, i): run(100, "cancelled", run_attempt=i) for i in range(1, 10)})
+        with patch.object(alert, "HISTORY_READ_LIMIT", 3):
+            health = alert.workflow_health("push.yml", "build", NOW, self.api)
+        self.assertEqual(health.status, "failure")
+        self.assertEqual(health.failed_since, NOW - timedelta(minutes=2))
+        self.assertEqual(len(self.api.reads), 3)
+
+    def test_history_budget_includes_job_pages(self):
+        self.api.jobs[100, 1] = [{"name": "changes", "conclusion": "success"}] * 300 + [
+            {"name": "docs", "conclusion": "success"}
+        ]
+        with patch.object(alert, "HISTORY_READ_LIMIT", 2):
+            health = alert.workflow_health("python_push.yml", "python build", NOW, self.api)
+        self.assertEqual(health.status, "unknown")
+        self.assertEqual(len(self.api.reads), 2)
 
     def test_pending_or_cancelled_retry_cannot_erase_failure(self):
         for status, conclusion in [("queued", None), ("in_progress", None), ("completed", "cancelled")]:
