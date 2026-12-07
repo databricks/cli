@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
@@ -470,6 +471,30 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// TestApplyLifecycleBracketIgnoreRuleOnPlainKey covers an ignore_remote_changes rule that names a
+// plain-name map key in bracket form. No rule in the resource configs or defaults.yml does that
+// today, so the test swaps in a synthetic one.
+func TestApplyLifecycleBracketIgnoreRuleOnPlainKey(t *testing.T) {
+	pattern, err := structpath.ParsePattern("custom_tags['team']")
+	require.NoError(t, err)
+	orig := loadSyncRules
+	t.Cleanup(func() { loadSyncRules = orig })
+	loadSyncRules = func() map[string]dresources.ResourceLifecycleConfig {
+		return map[string]dresources.ResourceLifecycleConfig{
+			"clusters": {IgnoreRemoteChanges: []dresources.FieldRule{{Field: pattern}}},
+		}
+	}
+
+	// Replacing the map with the remote one would drop the team tag, which only the config sets.
+	_, err = applyLifecycle("resources.clusters.my_cluster", "custom_tags", &deployplan.ChangeDesc{
+		Action: deployplan.Update,
+		Old:    map[string]any{"team": "data"},
+		New:    map[string]any{"team": "data"},
+		Remote: map[string]any{"cost_center": "42"},
+	}, false)
+	assert.ErrorIs(t, err, errConfigOnlyFields)
 }
 
 func TestDiffedByField(t *testing.T) {

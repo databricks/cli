@@ -134,7 +134,7 @@ func setsField(path *structpath.PathNode, value any, match func(*structpath.Path
 	case map[string]any:
 		for key, val := range v {
 			child := structpath.NewStringKey(path, key)
-			if match(child, val) || setsField(child, val, match) {
+			if matchesKey(path, key, val, match) || setsField(child, val, match) {
 				return true
 			}
 		}
@@ -146,6 +146,14 @@ func setsField(path *structpath.PathNode, value any, match func(*structpath.Path
 		}
 	}
 	return false
+}
+
+// matchesKey reports whether match returns true for val at key under path. A normalized value
+// holds struct fields and map keys alike. The rules name a map key in bracket form, as
+// properties['owner'], and NewStringKey only picks that form for a key that is not a valid field
+// name, so the bracket form is matched too.
+func matchesKey(path *structpath.PathNode, key string, val any, match func(*structpath.PathNode, any) bool) bool {
+	return match(structpath.NewStringKey(path, key), val) || match(structpath.NewBracketString(path, key), val)
 }
 
 // isNestedPattern reports whether pattern names a field inside the value at path.
@@ -175,10 +183,7 @@ func stripFields(path *structpath.PathNode, value any, drop func(*structpath.Pat
 		result := make(map[string]any, len(v))
 		for key, val := range v {
 			child := structpath.NewStringKey(path, key)
-			// A normalized value holds struct fields and map keys alike. The rules name a map key
-			// in bracket form, as properties['owner'], and NewStringKey only picks that form for
-			// a key that is not a valid field name, so match the bracket form too.
-			if drop(child, val) || drop(structpath.NewBracketString(path, key), val) {
+			if matchesKey(path, key, val, drop) {
 				continue
 			}
 			if s := stripFields(child, val, drop); s != nil || val == nil {
