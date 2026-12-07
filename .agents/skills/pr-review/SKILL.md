@@ -52,16 +52,17 @@ merge of the base, and that diff holds the base's changes too. Then take the
 PR-only diff, which replays the reviewed commit onto `$BASE` and shows only
 what the author changed (a fix commit, a squash, a conflict resolution):
 `git diff "$(git merge-tree --write-tree <reviewed-sha> "$BASE" | head -1)"
-"$TARGET"`. This needs git 2.38 or later. Empty output means only the base
-moved, unless the replay conflicts: then `git merge-tree --write-tree
---name-only <reviewed-sha> "$BASE"` exits 1 and lists the conflicted paths
-after the tree id. For those the tree holds conflict markers or one side's
-version, so compare each file at `<reviewed-sha>`, `$BASE` and `$TARGET`
-instead of trusting the diff. A hunk in a file outside `git diff --name-only
-"$BASE" "$TARGET"` is not a conflict resolution: the PR leaves that file as
-`$BASE` has it, so the hunk is a change the author dropped or, on a stacked
-PR, the parent's change. If the reviewed commit is gone after a force-push,
-run `git fetch origin <reviewed-sha>` first. After the passes, check each
+"$TARGET"`. This needs git 2.38 or later. The `head -1` hides a conflict, so
+also run `git merge-tree --write-tree --name-only <reviewed-sha> "$BASE"`. If
+it exits 1, the replay conflicted and the paths after the tree id are the
+conflicted files: the tree holds conflict markers or one side's version for
+them, so compare each at `<reviewed-sha>`, `$BASE` and `$TARGET` instead of
+trusting the diff. Without a conflict, empty output means only the base moved.
+A hunk in a file outside `git diff --name-only "$BASE" "$TARGET"` is not new
+code from the author: the PR leaves that file as `$BASE` has it, so the hunk
+is a change the author dropped or, on a stacked PR, the parent's change. If
+the reviewed commit is gone after a force-push, run
+`git fetch origin <reviewed-sha>` first. After the passes, check each
 earlier ask was answered or addressed, as step 5 under Before printing says.
 Re-check the description against the new commits.
 
