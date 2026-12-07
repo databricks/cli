@@ -332,25 +332,25 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
-			// Renaming A to C would give C the value only the config sets for A.
-			name:        "app env vars replaced in the UI by one with another name",
-			resourceKey: "resources.apps.my_app",
-			path:        "config.env",
+			// Renaming a to c would give c the input-only fields the config sets for a.
+			name:        "served entities replaced in the UI by one with another name",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
 			cd: &deployplan.ChangeDesc{
 				Action: deployplan.Update,
 				New: []any{
-					map[string]any{"name": "A", "value": "x"},
-					map[string]any{"name": "B", "value_from": "secret"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": true},
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
 				},
-				Remote: []any{map[string]any{"name": "C"}},
+				Remote: []any{map[string]any{"name": "c", "entity_name": "m", "workload_size": "Small"}},
 			},
 			want: &ConfigChangeDesc{
 				Operation: OperationReplace,
-				Value:     []any{map[string]any{"name": "C"}},
+				Value:     []any{map[string]any{"name": "c", "entity_name": "m", "workload_size": "Small"}},
 				elements: []elementChange{
-					{path: "config.env[0]", change: &ConfigChangeDesc{Operation: OperationRemove}},
-					{path: "config.env[1]", change: &ConfigChangeDesc{Operation: OperationRemove}},
-					{path: "config.env[2]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "C"}}},
+					{path: "config.served_entities[0]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "config.served_entities[1]", change: &ConfigChangeDesc{Operation: OperationRemove}},
+					{path: "config.served_entities[2]", change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "c", "entity_name": "m", "workload_size": "Small"}}},
 				},
 			},
 		},
@@ -417,6 +417,7 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// The Apps API does not return C's value, and deploy rejects an env var without one.
 			name:        "app env var added in the UI while the config sets input-only values",
 			resourceKey: "resources.apps.my_app",
 			path:        "config.env",
@@ -429,12 +430,9 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 				Remote: []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
 			},
 			want: &ConfigChangeDesc{
-				Operation: OperationReplace,
-				Value:     []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
-				elements: []elementChange{{
-					path:   "config.env[1]",
-					change: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"name": "C"}},
-				}},
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "A"}, map[string]any{"name": "C"}, map[string]any{"name": "B"}},
+				dropsConfigOnlyFields: true,
 			},
 		},
 		{

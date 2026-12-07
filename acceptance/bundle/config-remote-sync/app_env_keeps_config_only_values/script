@@ -38,7 +38,7 @@ $CLI bundle deploy
 title "Add NEW_VAR in the UI"
 deploy_in_ui '[{"name": "GREETING", "value": "hello"}, {"name": "API_TOKEN", "value_from": "my-secret"}, {"name": "NEW_VAR", "value": "secret-value"}]'
 
-title "Sync adds it with its name only, since the Apps API does not return the value"
+title "Sync leaves the env vars whole, since the Apps API does not return NEW_VAR's value and deploy rejects an env var without one"
 sync
 
 title "Deploy and plan again"

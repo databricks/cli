@@ -34,7 +34,7 @@ type elementEdits struct {
 // does for a list of the same length, when that takes fewer edits than removing it and adding
 // the new one and it keeps its name, and the rest are removed, or added before the config
 // element they precede. It reports false when the value is not a list, an element moved, or
-// the remote cannot tell which element was removed, added or changed.
+// the remote cannot tell which element was removed, added or changed, or an app env var was added.
 func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) ([]elementChange, bool, error) {
 	newValue, err := normalizeValue(cd.New)
 	if err != nil {
@@ -190,8 +190,19 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			}
 		}
 	}
+	// The Apps API returns env vars with their name only, so an env var added in the UI would be
+	// written with neither value nor value_from, which deploy rejects.
+	if matchPattern(appEnvPattern, resourceKey+"."+path) {
+		for _, j := range addedIndices {
+			if m, _ := remote[j].(map[string]any); m["value"] == nil && m["value_from"] == nil {
+				return nil, false, nil
+			}
+		}
+	}
 	return slices.Concat(fields, removed, added), true, nil
 }
+
+const appEnvPattern = "resources.apps.*.config.env"
 
 // sameElement reports whether config and remote, two normalized elements with edits between
 // them, are one element: equal, or with the same name.

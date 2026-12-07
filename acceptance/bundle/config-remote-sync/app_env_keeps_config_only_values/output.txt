@@ -35,33 +35,30 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === Add NEW_VAR in the UI
 
-=== Sync adds it with its name only, since the Apps API does not return the value
+=== Sync leaves the env vars whole, since the Apps API does not return NEW_VAR's value and deploy rejects an env var without one
 
 >>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
 {
-  "status": "success",
-  "skippedChanges": null,
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.apps.my_app",
+      "reason": "config_only_fields"
+    }
+  ],
   "changes": {
     "resources.apps.my_app": {
-      "config.env": "replace"
+      "config.env": "skip"
     }
   }
 }
 
 >>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -28,4 +28,5 @@
-           - name: API_TOKEN
-             value_from: my-secret
-+          - name: NEW_VAR
-       lifecycle:
-         started: true
 
 === Deploy and plan again
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Updated apps.my_app
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
