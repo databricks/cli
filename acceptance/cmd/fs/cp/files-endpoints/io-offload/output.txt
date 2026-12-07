@@ -3,6 +3,18 @@
 
 >>> [CLI] api post /__testserver/files/endpoints --json {"endpoints": ["IO_OFFLOAD"]}
 
+>>> [CLI] api get /api/2.0/fs/endpoints
+{
+  "endpoints": [
+    {
+      "api": "IO_OFFLOAD",
+      "hostname": "[DATABRICKS_HOST]",
+      "multipart_upload_supported": true,
+      "scheme": "http"
+    }
+  ]
+}
+
 === A large file
 
 >>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-endpoints-[UNIQUE_NAME]/big.bin

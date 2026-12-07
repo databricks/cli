@@ -1,5 +1,6 @@
 title "The workspace lists Files API 2.0 only"
 MSYS_NO_PATHCONV=1 trace $CLI api post /__testserver/files/endpoints --json '{"endpoints": ["FILES_API_2.0"]}' > /dev/null
+MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/fs/endpoints
 transfers
 
 title "Both files are in the Volume"

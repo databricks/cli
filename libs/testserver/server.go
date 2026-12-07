@@ -386,8 +386,9 @@ func withKillRules(t testutil.TestingT, kills *killRules, router *Router, tokenO
 	})
 }
 
-// requestToken is the token of a request to a named host: its bearer token or,
-// for a presigned URL, which carries none, the token its path names.
+// requestToken is the token of a request to any of the server's hosts: its
+// bearer token or, for a presigned URL, which carries none, the token its path
+// names. serve and the named hosts' kill rules find the workspace by it.
 func (s *Server) requestToken(r *http.Request) string {
 	if token := getToken(r); token != "" {
 		return token
@@ -470,10 +471,7 @@ func (s *Server) HandleOn(host, method, path string, handler HandlerFunc) {
 }
 
 func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
-	token := getToken(r)
-	if token == "" {
-		token = s.presignKeys.Token(r.URL.Path)
-	}
+	token := s.requestToken(r)
 
 	// Each test uses unique DATABRICKS_TOKEN, we simulate each token having
 	// it's own fake fakeWorkspace to avoid interference between tests.
