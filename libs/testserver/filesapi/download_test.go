@@ -109,6 +109,34 @@ func TestFilesDownloadRangesAndPreconditions(t *testing.T) {
 	}
 }
 
+// A GET carries the length of its body, as storage does, also for a file
+// large enough that the server would otherwise send it chunked.
+func TestFilesDownloadSendsContentLength(t *testing.T) {
+	c := newDownloadClient(t)
+	path := downloadDir + "/large"
+	c.put(path, bytes.Repeat([]byte("0123456789"), 10000))
+
+	for name, get := range map[string]func(http.Header) (int, http.Header, []byte){
+		"presigned": func(h http.Header) (int, http.Header, []byte) { return c.send("GET", c.downloadURL(path), h, nil) },
+		"workspace": func(h http.Header) (int, http.Header, []byte) {
+			h.Set("Authorization", "Bearer testtoken")
+			return c.send("GET", c.url+"/api/2.0/fs/files"+path, h, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			status, header, body := get(http.Header{})
+			require.Equal(t, http.StatusOK, status, string(body))
+			assert.Equal(t, "100000", header.Get("Content-Length"))
+			assert.Len(t, body, 100000)
+
+			status, header, body = get(http.Header{"Range": {"bytes=10-50009"}})
+			require.Equal(t, http.StatusPartialContent, status, string(body))
+			assert.Equal(t, "50000", header.Get("Content-Length"))
+			assert.Len(t, body, 50000)
+		})
+	}
+}
+
 func TestFilesDownloadOfChangedFileFailsPrecondition(t *testing.T) {
 	c := newDownloadClient(t)
 	path := downloadDir + "/f"

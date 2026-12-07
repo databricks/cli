@@ -71,6 +71,7 @@ func filesDownload(s Store, filePath string, header http.Header, presigned bool)
 	case !ok:
 		// No Range, or one the fake doesn't parse, which HTTP lets a server
 		// ignore: the whole file.
+		headers.Set("Content-Length", strconv.FormatInt(size, 10))
 		return Response{Headers: headers, Body: entry.Data}
 	case !satisfiable && presigned:
 		// A presigned URL answers a range past the end with a bare 500.
@@ -79,6 +80,7 @@ func filesDownload(s Store, filePath string, header http.Header, presigned bool)
 		return filesAPIErrorInfo(http.StatusRequestedRangeNotSatisfiable, "BAD_REQUEST", "The range requested is not satisfiable.", "FILES_API_RANGE_NOT_SATISFIABLE")
 	}
 	headers.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
+	headers.Set("Content-Length", strconv.FormatInt(end-start+1, 10))
 	return Response{StatusCode: http.StatusPartialContent, Headers: headers, Body: entry.Data[start : end+1]}
 }
 
