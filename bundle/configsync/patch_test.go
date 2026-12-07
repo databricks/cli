@@ -52,8 +52,9 @@ resources:
 		},
 	}
 
-	fieldChanges, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
+	fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, LoadPreResolvedConfig(ctx, b), nil)
 	require.NoError(t, err)
+	require.Empty(t, skippedResources)
 	require.Empty(t, skipped)
 
 	fileChanges, err := ApplyChangesToYAML(ctx, b, fieldChanges)

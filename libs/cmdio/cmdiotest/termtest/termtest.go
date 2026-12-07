@@ -220,6 +220,11 @@ type Options struct {
 	// Windows.
 	MapNewline bool
 
+	// StdinTTY makes stdin look like a terminal to cmdio, so the paths that
+	// need one run, such as NewTeaProgram's wait for the terminal's replies
+	// before quitting. Input still comes from the pipe.
+	StdinTTY bool
+
 	// ScreenRows, when positive, replaces the emulator's height of
 	// [cmdio.TestTerminalHeight] rows. LF on the last row scrolls the top
 	// line off the screen, so programs that print more lines than that (the
@@ -347,6 +352,12 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 		tt.term.mapNewline = true
 	}
 	ctx := t.Context()
+	// Bubble Tea decides its terminal queries from these, and its environment
+	// is the process's. Clear them so the goldens don't depend on the terminal
+	// the tests run in; opts.Env can still set them.
+	for _, k := range []string{"SSH_TTY", "WT_SESSION", "TERM_PROGRAM"} {
+		ctx = env.Set(ctx, k, "") //nolint:fatcontext // one value per variable, set once before the run
+	}
 	for k, v := range opts.Env {
 		ctx = env.Set(ctx, k, v) //nolint:fatcontext // one value per variable, set once before the run
 	}
@@ -359,7 +370,11 @@ func RunWith[T any](t *testing.T, opts Options, fn func(ctx context.Context) (T,
 	if opts.CaptureStdout {
 		stdout = terminalWriter(screen, !opts.StdoutNotTTY)
 	}
-	cio := cmdio.NewTestIOWith(inR, stdout, errW, cmdio.TestOptions{
+	var in io.Reader = inR
+	if opts.StdinTTY {
+		in = cmdio.FakeTTYReader(inR)
+	}
+	cio := cmdio.NewTestIOWith(in, stdout, errW, cmdio.TestOptions{
 		StdinTTY:       true,
 		StdoutTTY:      !opts.StdoutNotTTY,
 		StderrTTY:      !opts.StderrNotTTY,
@@ -554,15 +569,17 @@ func (tt *Term[T]) WaitForOrExit(substr string) bool {
 	}
 }
 
-// WaitFor blocks until substr appears in the raw output stream, or the
-// default timeout elapses. Returns the captured output for use in failure
-// messages.
+// WaitFor blocks until substr appears in the raw output stream or on the
+// screen, or the default timeout elapses. bubbletea v2 redraws only the cells
+// that change, so text shown on screen need not appear whole in the stream:
+// typed "ab" can arrive as "a", then "b" inserted before the cursor. Returns
+// the captured raw output.
 func (tt *Term[T]) WaitFor(substr string) string {
 	tt.t.Helper()
 	deadline := time.Now().Add(defaultTimeout)
 	for {
 		got := tt.Raw()
-		if strings.Contains(got, substr) {
+		if strings.Contains(got, substr) || strings.Contains(tt.Snapshot(), substr) {
 			return got
 		}
 		if time.Now().After(deadline) {

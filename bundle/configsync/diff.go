@@ -44,6 +44,11 @@ type ConfigChangeDesc struct {
 	// which ResolveChanges leaves unapplied.
 	dropsConfigOnlyFields bool
 
+	// remoteUnchanged marks a change whose remote value is still the deployed one, such as
+	// a local library path a failed build left in the config: leaving it unapplied loses no
+	// remote edit.
+	remoteUnchanged bool
+
 	// elements writes a list replace as changes to its elements, which ResolveChanges applies
 	// all together or not at all.
 	elements []elementChange
@@ -139,6 +144,8 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
 				if change != nil {
+					// Old is the deployed state here.
+					change.remoteUnchanged = structdiff.IsEqual(changeDesc.Old, changeDesc.Remote)
 					resourceChanges[path] = change
 					configOnlyFields = configOnlyFields || change.dropsConfigOnlyFields
 				}

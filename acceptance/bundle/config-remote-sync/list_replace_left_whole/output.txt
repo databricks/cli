@@ -17,7 +17,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
   "skippedChanges": [
     {
       "resourceKey": "resources.jobs.first_job",
-      "reason": "config_only_fields"
+      "reason": "unapplied_changes"
     }
   ],
   "changes": {
@@ -71,7 +71,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
     },
     {
       "resourceKey": "resources.jobs.third_job",
-      "reason": "config_only_fields"
+      "reason": "unapplied_changes"
     }
   ],
   "changes": {
@@ -106,11 +106,11 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
     },
     {
       "resourceKey": "resources.jobs.fifth_job",
-      "reason": "config_only_fields"
+      "reason": "unapplied_changes"
     },
     {
       "resourceKey": "resources.jobs.third_job",
-      "reason": "config_only_fields"
+      "reason": "unapplied_changes"
     }
   ],
   "changes": {

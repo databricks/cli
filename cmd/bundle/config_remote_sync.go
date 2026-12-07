@@ -168,7 +168,7 @@ Examples:
 				// RestoreVariableReferences to restore refs.
 				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
 
-				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
+				fieldChanges, resolveSkipped, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResolveFailed
 					return fmt.Errorf("failed to resolve field changes: %w", err)
@@ -197,7 +197,7 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = configsync.AddListsLeftWhole(append(policySkipped, extractSkipped...), detected)
+				skippedChanges = slices.Concat(policySkipped, extractSkipped, resolveSkipped)
 				return nil
 			},
 		})
