@@ -41,16 +41,20 @@ func TestHasJSONFlag(t *testing.T) {
 	}{
 		{
 			name:   "a method that can use JSON",
-			method: &MethodJSON{Name: "Create", CanUseJson: true},
+			method: &MethodJSON{Name: "Create", CanUseJson: true, Request: &EntityJSON{}},
 			want:   true,
 		},
 		{
 			name:   "a method that can't use JSON",
-			method: &MethodJSON{Name: "Create"},
+			method: &MethodJSON{Name: "Create", Request: &EntityJSON{}},
+		},
+		{
+			name:   "a method without a request",
+			method: &MethodJSON{Name: "Create", CanUseJson: true},
 		},
 		{
 			name:   "http-request",
-			method: &MethodJSON{Name: "HttpRequest", CanUseJson: true},
+			method: &MethodJSON{Name: "HttpRequest", CanUseJson: true, Request: &EntityJSON{}},
 		},
 	}
 	for _, tc := range testCases {

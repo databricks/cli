@@ -14,7 +14,7 @@ func (m *MethodJSON) HasCommand() bool {
 
 // HasJSONFlag reports whether m's command has a --json flag that sets its request body.
 func (m *MethodJSON) HasJSONFlag() bool {
-	return m.CanUseJson && m.KebabName() != "http-request"
+	return m.CanUseJson && m.flagRequest() != nil && m.KebabName() != "http-request"
 }
 
 // HasNamePrompt reports whether command m of s prompts for its one positional argument,
