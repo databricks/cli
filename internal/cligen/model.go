@@ -110,6 +110,10 @@ type ServiceJSON struct {
 	// Re-linked in Resolve().
 	ParentService *ServiceJSON   `json:"-"`
 	Subservices   []*ServiceJSON `json:"-"`
+
+	// ModularImports are the sdk-go packages that the service's modular constructors
+	// use, set by Generate for the groups in modularGroups.
+	ModularImports []ModularImport `json:"-"`
 }
 
 // Casing methods derive from Name via the ported genkit name functions
@@ -172,6 +176,12 @@ type MethodJSON struct {
 	Pagination           *PaginationJSON `json:"pagination,omitempty"`
 	Wait                 *WaitJSON       `json:"wait,omitempty"`
 	LongRunningOperation *LROJSON        `json:"long_running_operation,omitempty"`
+
+	// For the groups in modularGroups, set by Generate: Modular is the command's
+	// constructor on the modular Go SDK, when it has a plan, and ModularRequest is the
+	// sdk-go request type of its modular override hooks, when it joins an sdk-go method.
+	Modular        *ModularJSON `json:"-"`
+	ModularRequest string       `json:"-"`
 }
 
 func (m *MethodJSON) KebabName() string  { return kebabName(m.Name) }

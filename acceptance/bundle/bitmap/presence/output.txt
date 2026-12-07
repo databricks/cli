@@ -41,11 +41,11 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> diff.py out.bitmap.b64 recoded.b64
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap
 
 >>> diff.py out.bitmap.txt decoded-python.txt
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap -o json
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap -o json
 
 >>> diff.py out.bitmap.json decoded-python.json
 
@@ -68,9 +68,9 @@ Add a top-level permission so this identity can access deployed files and resour
 
 >>> [CLI] bundle bitmap decode -o json
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap
 
->>> uv run --isolated --no-project --reinstall-package databricks-bundles --with [DATABRICKS_BUNDLES_WHEEL] -q python -m databricks.bundles._bitmap -o json
+>>> env PYTHONPATH=[DATABRICKS_BUNDLES_WHEEL] uv run --no-project -q python -m databricks.bundles._bitmap -o json
 
 >>> diff.py LOG.future.txt LOG.future-python.txt
 

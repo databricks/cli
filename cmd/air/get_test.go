@@ -666,6 +666,49 @@ func TestBuildGetDataMetadata(t *testing.T) {
 	})
 }
 
+func TestGetDisplaysPriorityFromJobs(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		priority string
+	}{
+		{
+			name:     "normal",
+			priority: "NORMAL",
+		},
+		{
+			name:     "high",
+			priority: "HIGH",
+		},
+		{
+			name:     "preemptable",
+			priority: "PREEMPTABLE",
+		},
+		{name: "unset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := runGetServer(t, `{"run_id":5,"tasks":[{"ai_runtime_task":{"priority_class":"`+tc.priority+`"}}]}`)
+			w := newTestWorkspaceClient(t, srv.URL)
+			run, err := w.Jobs.GetRun(t.Context(), jobs.GetRunRequest{RunId: 5})
+			require.NoError(t, err)
+			data := buildGetData(run)
+			encoded, err := json.Marshal(data)
+			require.NoError(t, err)
+			var fields map[string]any
+			require.NoError(t, json.Unmarshal(encoded, &fields))
+			data.detailsResolved = true
+			var out bytes.Buffer
+			renderRunText(cmdio.MockDiscard(t.Context()), &out, w, run, &data, nil)
+			if tc.priority == "" {
+				assert.NotContains(t, fields, "priority_class")
+				assert.NotContains(t, out.String(), "Priority")
+			} else {
+				assert.Equal(t, tc.priority, fields["priority_class"])
+				assert.Contains(t, out.String(), "Priority      "+tc.priority)
+			}
+		})
+	}
+}
+
 func TestGetAcceleratorJSONMatchesListWhenCountMissing(t *testing.T) {
 	run := &jobs.Run{Tasks: []jobs.RunTask{{GenAiComputeTask: &jobs.GenAiComputeTask{Compute: &jobs.ComputeConfig{GpuType: "GPU_1xA10"}}}}}
 	data := buildGetData(run)

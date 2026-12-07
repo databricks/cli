@@ -167,6 +167,30 @@ func TestValidate(t *testing.T) {
 			name: "keep detached processes with cluster ID",
 			opts: client.ClientOptions{ClusterID: "abc-123", KeepDetachedProcesses: true},
 		},
+		{
+			name: "absolute folder",
+			opts: client.ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/Users/me@example.com/proj"},
+		},
+		{
+			name:    "relative folder",
+			opts:    client.ClientOptions{ConnectionName: "my-conn", Folder: "proj"},
+			wantErr: `--folder must be an absolute path on the remote compute, got "proj"`,
+		},
+		{
+			// The folder is a path on the Linux compute, so a Windows-style path is never absolute.
+			name:    "windows-style folder",
+			opts:    client.ClientOptions{ConnectionName: "my-conn", Folder: `C:\proj`},
+			wantErr: `--folder must be an absolute path on the remote compute, got "C:\\proj"`,
+		},
+		{
+			name:    "folder with a remote command",
+			opts:    client.ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/x", AdditionalArgs: []string{"ls"}},
+			wantErr: "--folder cannot be used with a remote command; it applies to the interactive shell and --ide",
+		},
+		{
+			name: "folder with --ide and extra args",
+			opts: client.ClientOptions{ConnectionName: "my-conn", Folder: "/Workspace/x", IDE: "vscode", AdditionalArgs: []string{"ls"}},
+		},
 	}
 
 	for _, tt := range tests {

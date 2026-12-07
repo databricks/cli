@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 
@@ -532,4 +533,25 @@ func TestPinnedRefRecoveryMentionsTheVariableOnlyWhenSet(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v9.9.9")
 	err := &installer.FetchError{Stage: installer.FetchStageManifest, StatusCode: http.StatusNotFound, Err: fmt.Errorf("skills manifest at x@v9.9.9: %w", clicompat.ErrNotFound)}
 	assert.Equal(t, "No skills release exists at the version DATABRICKS_SKILLS_REF names. Unset it, or set it to a release tag from https://github.com/databricks/databricks-agent-skills/releases, then re-run 'databricks aitools install'.", installRecovery(t.Context(), installInvocation{}, err))
+}
+
+func TestMoveRecovery(t *testing.T) {
+	dest := filepath.FromSlash("/home/u/.databricks/aitools/skills/x")
+	moveErr := func(err error) error {
+		return &installer.MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", err)}
+	}
+	permission := moveErr(&os.LinkError{Op: "rename", Old: filepath.FromSlash("/home/u/.tmp/x"), New: dest, Err: fs.ErrPermission})
+	busy := moveErr(&os.LinkError{Op: "rename", Old: filepath.FromSlash("/home/u/.tmp/x"), New: dest, Err: syscall.EBUSY})
+	inv := installInvocation{}
+
+	assert.Equal(t,
+		"Another program, such as antivirus or search indexing, may have had files in /home/u/.databricks/aitools/skills/x open. Wait a few seconds, then re-run "+rerunPhrase("windows", inv)+".",
+		moveRecovery("windows", inv, permission))
+	assert.Equal(t,
+		"Another program, such as antivirus or search indexing, may have had the skill files open. Wait a few seconds, then re-run "+rerunPhrase("windows", inv)+".",
+		moveRecovery("windows", inv, moveErr(errors.New("rename failed"))))
+	assert.Equal(t, permissionRecovery(inv, permission), moveRecovery("linux", inv, permission))
+	assert.Equal(t, filesystemRecovery(inv, busy), moveRecovery("linux", inv, busy))
+	assert.Equal(t, moveRecovery(runtime.GOOS, inv, permission), installRecovery(t.Context(), inv, permission))
+	assert.Equal(t, moveRecovery(runtime.GOOS, inv, busy), installRecovery(t.Context(), inv, busy))
 }

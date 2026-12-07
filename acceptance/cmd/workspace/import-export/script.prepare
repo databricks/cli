@@ -21,9 +21,9 @@ show() {
     echo
 }
 
-# Prints a captured stream only when it is not empty, so the golden shows it.
+# Fails, printing the captured stream, when it is not empty.
 assert_empty() {
-    test ! -s "$1" || { echo "unexpected output in $1:"; cat "$1"; }
+    test ! -s "$1" || { echo "unexpected output in $1:"; cat "$1"; return 1; }
 }
 
 b64() {

@@ -1,9 +1,11 @@
 package setup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	sshclient "github.com/databricks/cli/experimental/ssh/internal/client"
@@ -71,10 +73,17 @@ func generateHostConfig(ctx context.Context, opts SetupOptions, proxyCommand str
 // clusterSelectionPrompt is a package-level var so tests can replace it with a mock.
 var clusterSelectionPrompt = defaultClusterSelectionPrompt
 
+// defaultClusterSelectionPrompt asks the user to pick one of the workspace's
+// clusters and returns its ID.
+//
+// Cluster names need not be unique, so the items are a list rather than a map
+// keyed by name: two clusters with the same name must both stay selectable.
+// Colliding names get the cluster ID appended, so the rows differ and the
+// prompt's search (which matches names) finds each one by ID.
 func defaultClusterSelectionPrompt(ctx context.Context, client *databricks.WorkspaceClient) (string, error) {
 	sp := cmdio.NewSpinner(ctx)
 	sp.Update("Loading clusters.")
-	clusters, err := client.Clusters.ClusterDetailsClusterNameToClusterIdMap(ctx, compute.ListClustersRequest{
+	clusters, err := client.Clusters.ListAll(ctx, compute.ListClustersRequest{
 		FilterBy: &compute.ListClustersFilterBy{
 			ClusterSources: []compute.ClusterSource{compute.ClusterSourceApi, compute.ClusterSourceUi},
 		},
@@ -83,11 +92,23 @@ func defaultClusterSelectionPrompt(ctx context.Context, client *databricks.Works
 	if err != nil {
 		return "", fmt.Errorf("failed to load names for Clusters drop-down. Please manually specify cluster argument. Original error: %w", err)
 	}
-	id, err := cmdio.Select(ctx, clusters, "The cluster to connect to")
-	if err != nil {
-		return "", err
+
+	count := make(map[string]int, len(clusters))
+	for _, c := range clusters {
+		count[c.ClusterName]++
 	}
-	return id, nil
+	items := make([]cmdio.Tuple, 0, len(clusters))
+	for _, c := range clusters {
+		name := c.ClusterName
+		if count[name] > 1 {
+			name = fmt.Sprintf("%s (%s)", name, c.ClusterId)
+		}
+		items = append(items, cmdio.Tuple{Name: name, Id: c.ClusterId})
+	}
+	slices.SortFunc(items, func(a, b cmdio.Tuple) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Id, b.Id))
+	})
+	return cmdio.SelectOrdered(ctx, items, "The cluster to connect to")
 }
 
 func Setup(ctx context.Context, client *databricks.WorkspaceClient, opts SetupOptions) error {
