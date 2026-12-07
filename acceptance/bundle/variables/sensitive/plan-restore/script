@@ -711,3 +711,43 @@ before=$(wc -l < "$OUT_REQUESTS")
 trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$WHEEL_SECRETS"
 cp .databricks/base.yml databricks.yml
+
+# The same library path, spelled with the Terraform field names that the bundle resolves to the same field: the
+# reference is refused as well, so the saved plan cannot send the local path of the library.
+cat > .databricks/alias-ref.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+resources:
+  jobs:
+    wheel_job:
+      name: wheel-job
+      tasks:
+        - task_key: main
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: Standard_DS3_v2
+            num_workers: 1
+          python_wheel_task:
+            package_name: my_test_code
+            entry_point: run
+          libraries:
+            - whl: ./dist/*.whl
+  secrets:
+    alias_secret:
+      name: alias_secret
+      catalog_name: main
+      schema_name: default
+      value: ${resources.jobs.wheel_job.task[0].library[0].whl}
+EOF2
+
+title "a reference to a library path spelled with Terraform field names: deploy --plan is refused before any upload or create"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/wheel-job.yml databricks.yml
+trace $CLI bundle deploy | contains.py "${SECRETS[@]}"
+cp .databricks/alias-ref.yml databricks.yml
+$CLI bundle plan -o json | contains.py "${SECRETS[@]}" > .databricks/plan-alias.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace $CLI bundle deploy --plan .databricks/plan-alias.json
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+cp .databricks/base.yml databricks.yml

@@ -375,12 +375,22 @@ func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey str
 				// resolveStateRefs reports the reference.
 				continue
 			}
-			targetKey, _ := splitResourcePath(structPath)
+			// The field is compared in DABs naming, as the config holds it: a reference may spell it with
+			// Terraform names, and the lookup translates it the same way.
+			targetKey, fieldPath, err := dabsReference(structPath)
+			if err != nil {
+				// The lookup reports a field that has no DABs equivalent.
+				continue
+			}
 			entry, ok := plan.Plan[targetKey]
 			if !ok || entry.Action != deployplan.Skip || hasNewState(entry) {
 				continue
 			}
-			dynPath, err := dyn.NewPathFromString(target)
+			configPath := targetKey
+			if fieldPath != nil {
+				configPath += "." + fieldPath.String()
+			}
+			dynPath, err := dyn.NewPathFromString(configPath)
 			if err != nil {
 				continue
 			}
@@ -393,8 +403,16 @@ func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey str
 }
 
 // isUploadedPath reports whether the config path p of v is a local library that the build replaces with its
-// uploaded location.
+// uploaded location. The build rewrites a value only when config.IsLibraryLocal holds for it, so any other value
+// at such a path, such as a workspace path or a package name, is sent as it is.
 func isUploadedPath(v dyn.Value, p dyn.Path) bool {
+	value, err := dyn.GetByPath(v, p)
+	if err != nil {
+		return false
+	}
+	if s, ok := value.AsString(); !ok || !config.IsLibraryLocal(s) {
+		return false
+	}
 	for _, pattern := range config.LibraryUploadPatterns {
 		found := false
 		_, err := dyn.MapByPattern(v, pattern, func(q dyn.Path, x dyn.Value) (dyn.Value, error) {
@@ -406,6 +424,17 @@ func isUploadedPath(v dyn.Value, p dyn.Path) bool {
 		}
 	}
 	return false
+}
+
+// dabsReference splits a reference target into its resource key and its field path in DABs naming. A reference may
+// spell a field with its Terraform name, such as task[0].library[0].whl, while the config and the plan use the DABs
+// name, so every lookup and check of a reference goes through this translation.
+func dabsReference(path *structpath.PathNode) (string, *structpath.PathNode, error) {
+	targetResourceKey, fieldPath := splitResourcePath(path)
+	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
+	// Returns an error for a Terraform-only field with no DABs equivalent.
+	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	return targetResourceKey, fieldPath, err
 }
 
 // hasNewState reports whether a plan entry carries a new state. An unchanged resource has none.
@@ -1740,13 +1769,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 // lookupPreDeploy resolves a reference before deploy. fromPlan is set when the remote states are the ones a saved
 // plan carries: those are redacted, so a sensitive field is left for apply, which reads it after the refresh.
 func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath.PathNode, fromPlan bool) (any, error) {
-	targetResourceKey, fieldPath := splitResourcePath(path)
-	targetGroup := config.GetResourceTypeFromKey(targetResourceKey)
-
-	// Translate Terraform-style field paths to DABs naming (e.g. "task" → "tasks",
-	// "git_source.branch" → "git_source.git_branch"). No-op for already-DABs paths.
-	// Returns an error for paths that are Terraform-only with no DABs equivalent.
-	fieldPath, err := terraform_dabs_map.TerraformPathToDABs(targetGroup, fieldPath)
+	targetResourceKey, fieldPath, err := dabsReference(path)
 	if err != nil {
 		return nil, err
 	}

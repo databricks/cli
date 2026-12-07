@@ -546,6 +546,70 @@ func TestCheckSensitivePlanValuesRefusesUploadedLibraryPath(t *testing.T) {
 	assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan))
 }
 
+// TestCheckSensitivePlanValuesRefusesUploadedLibraryPathWithTerraformNames checks that a reference spelled with the
+// Terraform field names is refused like its DABs spelling: the restore resolves both to the same library field.
+func TestCheckSensitivePlanValuesRefusesUploadedLibraryPathWithTerraformNames(t *testing.T) {
+	job := &resources.Job{}
+	job.Name = "j"
+	job.Tasks = []jobs.Task{{
+		TaskKey:   "main",
+		Libraries: []compute.Library{{Whl: "./dist/my_test_code-0.0.1-py3-none-any.whl"}},
+	}}
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Jobs: map[string]*resources.Job{"j": job},
+		Secrets: map[string]*resources.Secret{
+			"s": {Secret: catalog.Secret{Name: "s", Value: "${resources.jobs.j.task[0].library[0].whl}"}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
+		Action:    deployplan.Create,
+		NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: "${resources.jobs.j.task[0].library[0].whl}"}},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.task[0].library[0].whl, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
+}
+
+// TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps checks that a reference to a library path the build
+// leaves as it is is not refused: a workspace path in a task library, and an environment dependency that is a
+// package name. Both are sent as the config holds them.
+func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
+	for _, value := range []string{
+		"${resources.jobs.j.tasks[0].libraries[0].whl}",
+		"${resources.jobs.j.environments[0].spec.dependencies[0]}",
+	} {
+		job := &resources.Job{}
+		job.Name = "j"
+		job.Tasks = []jobs.Task{{
+			TaskKey:   "main",
+			Libraries: []compute.Library{{Whl: "/Volumes/main/default/libs/my_test_code-0.0.1-py3-none-any.whl"}},
+		}}
+		job.Environments = []jobs.JobEnvironment{{
+			EnvironmentKey: "env",
+			Spec:           &compute.Environment{Dependencies: []string{"requests==2.31.0"}},
+		}}
+		root := syncedRoot(t, &config.Root{Resources: config.Resources{
+			Jobs: map[string]*resources.Job{"j": job},
+			Secrets: map[string]*resources.Secret{
+				"s": {Secret: catalog.Secret{Name: "s", Value: value}},
+			},
+		}})
+		plan := deployplan.NewPlanDirect()
+		plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+		plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
+			Action:    deployplan.Create,
+			NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
+			DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: value}},
+		}
+
+		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan), value)
+	}
+}
+
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
 // apply, and a resource the restore has no state for is reported as not in the config.
 func TestRestoredTarget(t *testing.T) {

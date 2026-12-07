@@ -514,3 +514,25 @@ Created secrets.wheel_secret
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 {"name":"wheel_secret","value":"/Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl"}
+
+=== a reference to a library path spelled with Terraform field names: deploy --plan is refused before any upload or create
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.wheel_job
+  delete resources.secrets.wheel_secret
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle deploy
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
+Created jobs.wheel_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy --plan .databricks/plan-alias.json
+Error: resource resources.secrets.alias_secret: field value references resources.jobs.wheel_job.task[0].library[0].whl, which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan
+
