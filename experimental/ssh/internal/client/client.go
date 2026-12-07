@@ -168,27 +168,16 @@ type ClientOptions struct {
 	UsagePolicyID string
 	// Whether detached processes prevent idle shutdown of the SSH server. Bounded by --server-timeout.
 	KeepDetachedProcesses bool
-	// ExternalServerCheck, when set, means something other than this client starts the SSH
-	// server, for example an AIR interactive run. The client then never submits a server job:
-	// it waits for that server's metadata, calling ExternalServerCheck before each poll. A
-	// non-nil error means the server will never come up (say, its run ended) and stops the wait.
-	// The first metadata found under the connection name is accepted, so the caller must use a
-	// connection name no earlier server used, or it could reach that server instead. The server
-	// must write its metadata under this client's version and the current user, as one running
-	// the binaries this client uploaded does; otherwise the wait runs out its timeout.
-	// Serverless only, since the compute ID comes from the server's metadata.
+	// ExternalServerCheck makes the client wait for a server it did not start (an AIR interactive
+	// run) instead of submitting one; an error means that server will never come up. The first
+	// metadata under the connection name is accepted, so the name must be new. Serverless only.
 	ExternalServerCheck func(ctx context.Context) error
-	// How long to wait for an externally started server, including any time its run waits for
-	// compute. Required with ExternalServerCheck.
+	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
 }
 
-// validateExternalServer rejects the options that only shape the server job this client would
-// submit: an externally started server was launched without them, so they would be ignored. The
-// server-job settings that have defaults (MaxClients, ServerTimeout, ShutdownDelay,
-// TaskStartupTimeout) don't apply either; Validate skips their checks, and the server's own
-// flags decide them. ExternalServerCheck is set only by code, never by an `ssh connect` flag, so
-// no flag the user passed is dropped.
+// validateExternalServer rejects the server-job options: an externally started server was
+// launched without them, so they would be silently ignored.
 func (o *ClientOptions) validateExternalServer() error {
 	if o.ClusterID != "" {
 		return errors.New("--cluster cannot be used with an externally started SSH server, use --name")
@@ -270,8 +259,7 @@ func (o *ClientOptions) Validate() error {
 	if o.EnvironmentVersion > 0 && o.ClusterID != "" {
 		return errors.New("--environment-version can only be used with serverless compute")
 	}
-	// The checks below are for the server job this client submits, which an externally started
-	// server has none of.
+	// The remaining checks are for the job this client submits; an external server has none.
 	if o.ExternalServerCheck != nil {
 		return nil
 	}
@@ -1761,10 +1749,9 @@ func needNewServerFor(meta serverMetadata, running bool, baseEnvironment string,
 	return false, nil
 }
 
-// waitForExternalServer polls fetch until it returns the server's metadata, for a server this
-// client did not start. Like the post-submit wait, it retries every fetch error except
-// errDriverProxyForbidden, since a transient network failure during a long wait for compute says
-// nothing about the server. An error from check, cancellation or the timeout ends the wait.
+// waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
+// fetch error but errDriverProxyForbidden is retried: a network blip during a long wait for
+// compute says nothing about the server.
 func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
