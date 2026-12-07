@@ -63,6 +63,9 @@ func buildSweepInfo(ctx context.Context, w *databricks.WorkspaceClient, task *jo
 		log.Debugf(ctx, "air get: could not fetch sweep iterations: %v", err)
 		return info
 	}
+	if len(iterated.Iterations) > 0 {
+		newPreemptionChecker(w).markPreempted(ctx, iterated, false)
+	}
 
 	for _, it := range iterated.Iterations {
 		row := sweepTask{

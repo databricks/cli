@@ -43,12 +43,15 @@ func (s rawErrorStatus) preempted() bool {
 	return info.Reason == preemptedErrorReason && info.Domain == jobsErrorDomain
 }
 
+type rawTaskErrorStatus struct {
+	RunId int64 `json:"run_id"`
+	rawErrorStatus
+}
+
 type rawRunErrorStatus struct {
 	rawErrorStatus
-	Tasks []struct {
-		RunId int64 `json:"run_id"`
-		rawErrorStatus
-	} `json:"tasks"`
+	Tasks        []rawTaskErrorStatus `json:"tasks"`
+	Iterations   []rawTaskErrorStatus `json:"iterations"`
 	Environments []struct {
 		EnvironmentKey string `json:"environment_key"`
 		Spec           struct {
@@ -92,6 +95,11 @@ func (c *preemptionChecker) markPreempted(ctx context.Context, run *jobs.Run, al
 					setPreempted(run.Tasks[i].State)
 				}
 			}
+			for i := range run.Iterations {
+				if preemptedTasks[run.Iterations[i].RunId] {
+					setPreempted(run.Iterations[i].State)
+				}
+			}
 			if (len(run.Tasks) == 0 && runPreempted) || endedOnPreemption(run) {
 				setPreempted(run.State)
 			}
@@ -122,8 +130,16 @@ func latestTaskAttempts(run *jobs.Run) map[string]*jobs.RunTask {
 	return latest
 }
 
-// Only terminal runs and the latest attempt of each task affect displayed status.
+// Iterations can finish before their parent run; tasks use the latest attempt.
 func hasPreemptionCandidate(run *jobs.Run) bool {
+	if len(run.Iterations) > 0 {
+		for _, it := range run.Iterations {
+			if it.State != nil && isTerminalState(it.State) && internalErrorCode(it.Status) {
+				return true
+			}
+		}
+		return false
+	}
 	if !isTerminal(run) {
 		return false
 	}
@@ -142,8 +158,8 @@ func internalErrorCode(s *jobs.RunStatus) bool {
 	return s != nil && s.TerminationDetails != nil && s.TerminationDetails.Code == jobs.TerminationCodeCodeInternalError
 }
 
-// fetchPreempted reads the error_info of runID and of its task runs, paging
-// through tasks as the SDK's GetRun does.
+// fetchPreempted reads the error_info of runID and its task runs, paging
+// through tasks and iterations as the SDK's GetRun does.
 func fetchPreempted(ctx context.Context, apiClient *client.DatabricksClient, w *databricks.WorkspaceClient, runID int64) (bool, map[int64]bool, *rawRunErrorStatus, error) {
 	var runPreempted bool
 	var firstPage *rawRunErrorStatus
@@ -163,7 +179,7 @@ func fetchPreempted(ctx context.Context, apiClient *client.DatabricksClient, w *
 			firstPage = &resp
 		}
 		runPreempted = runPreempted || resp.preempted()
-		for _, t := range resp.Tasks {
+		for _, t := range append(resp.Tasks, resp.Iterations...) {
 			if t.preempted() {
 				tasks[t.RunId] = true
 			}

@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -42,6 +43,24 @@ func sweepTaskFixture() *jobs.RunTask {
 			}},
 		},
 	}
+}
+
+func TestBuildSweepInfoPreemptedIterations(t *testing.T) {
+	w, hits := runsGetWorkspace(t, func(_ int32, r *http.Request) (int, string) {
+		assert.Equal(t, "99", r.URL.Query().Get("run_id"))
+		if r.URL.Query().Get("page_token") == "" {
+			return http.StatusOK, `{"run_id":99,"state":` + runningState + `,"iterations":[` +
+				taskJSON("100", "iter_0", systemErrState, systemErrStatus) + `],"next_page_token":"next"}`
+		}
+		assert.Equal(t, "next", r.URL.Query().Get("page_token"))
+		return http.StatusOK, `{"iterations":[` + taskJSON("101", "iter_1", preemptedState, preemptedStatus) + `]}`
+	})
+
+	info := buildSweepInfo(t.Context(), w, sweepTaskFixture())
+	require.Len(t, info.Tasks, 2)
+	assert.Equal(t, "FAILED", info.Tasks[0].Status)
+	assert.Equal(t, "PREEMPTED", info.Tasks[1].Status)
+	assert.Equal(t, int32(4), hits.Load())
 }
 
 func TestBuildSweepInfo(t *testing.T) {
