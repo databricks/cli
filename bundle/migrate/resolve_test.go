@@ -154,3 +154,13 @@ func TestResolveFieldRefNotDeployed(t *testing.T) {
 		})
 	}
 }
+
+// A field of a new task that refers to a deployed, non-null value still resolves through method B.
+func TestResolveFieldRefNewTaskReferencesDeployedValue(t *testing.T) {
+	fieldPath, err := structpath.ParsePath("tasks[0].description")
+	require.NoError(t, err)
+
+	value, _, err := migrate.ResolveFieldRef(t.Context(), testState(), "jobs", "dst", fieldPath, "${resources.jobs.src.max_concurrent_runs}", "")
+	require.NoError(t, err)
+	assert.Equal(t, "4", value)
+}
