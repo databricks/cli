@@ -50,7 +50,10 @@ func TestLogStringEscapesControlCharacters(t *testing.T) {
 	var colored bytes.Buffer
 	ctx = cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, io.Discard, &colored))
 	cmdio.LogString(ctx, line)
-	assert.Equal(t, "\x1b[32mRun\x1b[m"+` failed: no such file "a\u001b]0;title\u0007\u001b[2J\rb"`+"\nsecond line\n", colored.String())
+	// The stderr writer re-encodes SGR for the stream's profile, so the form of
+	// the reset differs; check the text and the color rather than exact bytes.
+	assert.Equal(t, `Run failed: no such file "a\u001b]0;title\u0007\u001b[2J\rb"`+"\nsecond line\n", ansi.Strip(colored.String()))
+	assert.Contains(t, colored.String(), "\x1b[32mRun")
 }
 
 func TestLogRawStringWritesAsIs(t *testing.T) {
