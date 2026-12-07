@@ -29,17 +29,6 @@ func filesAPIErrorInfo(status int, code, message, reason string) Response {
 // fileAlreadyExists is what the Files API returns for an upload onto an existing
 // file without overwrite, on PUT /api/2.0/fs/files, PUT /api/3.0/fs/files and a
 // multipart complete-upload alike (checked against a workspace).
-func fileAlreadyExists(string) Response {
-	return Response{
-		StatusCode: http.StatusConflict,
-		Body: map[string]any{
-			"error_code": "ALREADY_EXISTS",
-			"message":    "The file being created already exists.",
-			"details": []map[string]string{{
-				"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
-				"domain": "filesystem.databricks.com",
-				"reason": "FILES_API_FILE_ALREADY_EXISTS",
-			}},
-		},
-	}
+func fileAlreadyExists() Response {
+	return filesAPIErrorInfo(http.StatusConflict, "ALREADY_EXISTS", "The file being created already exists.", "FILES_API_FILE_ALREADY_EXISTS")
 }

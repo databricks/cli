@@ -47,7 +47,7 @@ type fakeUploadPart struct {
 func importFile(s Store, filePath string, body []byte, overwrite bool) Response {
 	if parent := path.Dir(filePath); !overwrite && (parent == "/" || s.IsDirectory(parent)) {
 		if _, exists := s.File(filePath); exists {
-			return fileAlreadyExists(filePath)
+			return fileAlreadyExists()
 		}
 	}
 	return s.ImportFile(filePath, body, overwrite)
