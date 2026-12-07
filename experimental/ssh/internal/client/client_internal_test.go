@@ -308,6 +308,31 @@ func TestWaitForJobToStartSurfacesFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "Could not reach driver of cluster 0605-x.")
 }
 
+// No server was running, so a new one was submitted. Until it overwrites metadata.json, the
+// lookup can still return a healthy server another connection started with a different
+// environment: the wait must skip it rather than connect to it or fail.
+func TestWaitForSubmittedServerSkipsServerWithDifferentEnvironment(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "conn", EnvironmentVersion: 4, Accelerator: "GPU_1xA10"}
+
+	stale := serverMetadata{Port: 1, ClusterID: "stale", EnvironmentVersion: 5, Accelerator: "GPU_1xA10", EnvironmentRecorded: true}
+	submitted := serverMetadata{Port: 2, ClusterID: "submitted", EnvironmentVersion: 4, Accelerator: "GPU_1xA10", EnvironmentRecorded: true}
+	results := []serverMetadata{stale, submitted}
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		meta := results[calls]
+		calls++
+		return meta, nil
+	}
+
+	// Run ID 0 skips the run status checks, so the test needs no jobs API.
+	meta, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", opts, lookup)
+	require.NoError(t, err)
+	assert.Equal(t, submitted, meta)
+	assert.Equal(t, 2, calls)
+}
+
 // hostKeyFailureStderr is the relevant tail of ssh's stderr when strict checking aborts a
 // connection because the remote host key changed.
 const hostKeyFailureStderr = `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@

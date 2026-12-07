@@ -715,10 +715,26 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 			continue
 		}
 		metadataPath := strings.TrimSuffix(t.NotebookTask.NotebookPath, sshTunnelBootstrapNotebook) + "metadata.json"
-		metadata, err := json.Marshal(map[string]any{
+		params := t.NotebookTask.BaseParameters
+		fields := map[string]any{
 			"port":       sshTunnelServerPort,
 			"cluster_id": sshTunnelClusterID,
-		})
+		}
+		// Record the environment the job was submitted with, as the real server does, so a
+		// reconnect can match it.
+		if v := params["baseEnvironment"]; v != "" {
+			fields["base_environment"] = v
+		}
+		if v, err := strconv.Atoi(params["environmentVersion"]); err == nil {
+			fields["environment_version"] = v
+		}
+		if v := params["accelerator"]; v != "" {
+			fields["accelerator"] = v
+		}
+		if params["serverless"] == "true" {
+			fields["environment_recorded"] = true
+		}
+		metadata, err := json.Marshal(fields)
 		if err != nil {
 			continue
 		}
