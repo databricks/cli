@@ -149,7 +149,7 @@ func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
 	require.NoError(t, err)
 	var fromScript []string
 	found := false
-	for _, line := range strings.Split(string(script), "\n") {
+	for line := range strings.SplitSeq(string(script), "\n") {
 		words := strings.Fields(line)
 		if len(words) < 2 || words[0] != "unset" || words[1] != "CI" {
 			continue
