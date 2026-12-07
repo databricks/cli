@@ -1,0 +1,7 @@
+bundle:
+  name: bind-stale-temp-state
+
+resources:
+  jobs:
+    foo:
+      name: bound job

@@ -20,9 +20,13 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/bind-job-permissions/default/files...
 Created jobs.foo.permissions
+Created jobs.foo_reader
+Created jobs.foo_reader.permissions
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+update jobs.foo.permissions
+
+Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
