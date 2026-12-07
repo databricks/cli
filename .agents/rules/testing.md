@@ -55,7 +55,21 @@ EnvMatrix.READPLAN = ["", "1"]
 Ignore = ["databricks.yml"]
 ```
 
-**RULE: Commit static test inputs into the test directory instead of creating them in `script`.** Add other artifacts the test creates to `Ignore` in `test.toml` (`.databricks` and `.gitignore` are already removed by `acceptance/script.cleanup`). Put common `test.toml` options in a parent directory.
+**RULE: Commit static test inputs into the test directory instead of creating them in `script`.** Add other artifacts the test creates to `Ignore` in `test.toml` (`.databricks` and `.gitignore` are already removed by `acceptance/script.cleanup`). Put common `test.toml` options in a parent directory. `databricks.yml` is a static input unless it needs `$UNIQUE_NAME`, an environment variable the config does not expand. A local-only test (`Cloud = false` in `out.test.toml`) needs no unique names, so it commits `databricks.yml` as is. A cloud test commits one `databricks.yml.tmpl` and runs `envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml` once at the start.
+
+**RULE: When a test changes its config between steps, edit `databricks.yml` in place instead of committing a second copy of it (`databricks.yml.after.tmpl` and the like).** Mark the lines that change in `databricks.yml`, so a reader sees there what the test does to it later. Tag lines to remove with a trailing comment and drop them with `grep -v`; write lines to add commented out behind a marker and remove the marker with `update_file.py`. Use `update_file.py OLD NEW` alone for a single value.
+
+```yaml
+    beta: # REMOVE_BETA
+      name: beta # REMOVE_BETA
+    #ADD_GAMMA#gamma:
+    #ADD_GAMMA#  name: gamma
+```
+
+```bash
+grep -v REMOVE_BETA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD_GAMMA#' ''
+```
 
 **RULE: On Windows, Git Bash converts a leading-`/` argument (e.g. `/api/2.0/...`) into a Windows path.** Disable it per command: `MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/...`; quoting does not help. Do not set `Env.MSYS_NO_PATHCONV = "1"` test-wide if the script runs any `acceptance/bin/*.py` helper — the helpers rely on the conversion.
 
