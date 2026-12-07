@@ -58,8 +58,8 @@ class Health:
     failed_since: datetime | None = None
 
 
-def definitive_attempt(run, api):
-    """Preserve a failed attempt while its retry is active or inconclusive."""
+def definitive_attempts(run, api):
+    """Yield definitive attempts newest first, preserving failures across retries."""
     # A retry replaces the run's status/conclusion in list responses. Read its
     # previous attempt rather than mistaking an older run's success for recovery.
     # https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt
@@ -67,14 +67,14 @@ def definitive_attempt(run, api):
         if run["status"] == "completed" and run["conclusion"] not in INCONCLUSIVE:
             if run["conclusion"] not in FAILURES | {"success"}:
                 raise ValueError(f"Unexpected workflow conclusion: {run['conclusion']}")
-            return run
+            yield run
         if run["run_attempt"] == 1:
-            return None
+            return
         run = api("GET", f"{ROOT}/actions/runs/{run['id']}/attempts/{run['run_attempt'] - 1}")
 
 
 def workflow_health(workflow, name, now, api):
-    """Use the newest definitive main result, including a retry's previous attempt."""
+    """Use the newest definitive main result and its uninterrupted failure streak."""
     latest_failure = None
     pending = None
     failed_since = None
@@ -96,22 +96,19 @@ def workflow_health(workflow, name, now, api):
         if run["status"] != "completed":
             if pending is None:
                 pending = run
-        run = definitive_attempt(run, api)
-        if run is None:
-            continue
-        conclusion = run["conclusion"]
-        if conclusion == "success":
+        for attempt in definitive_attempts(run, api):
+            if attempt["conclusion"] == "success":
+                if latest_failure is None:
+                    return Health(name, "success", attempt)
+                return Health(name, "failure", latest_failure, failed_since)
             if latest_failure is None:
-                return Health(name, "success", run)
-            break
-        if latest_failure is None:
-            latest_failure = run
-        completed = datetime.fromisoformat(run["updated_at"].replace("Z", "+00:00"))
-        failed_since = min(failed_since, completed) if failed_since else completed
-        # Stop once the streak is old enough; frequent failing pushes must not
-        # keep resetting the grace period, and long histories need not be read.
-        if now - failed_since >= GRACE:
-            break
+                latest_failure = attempt
+            completed = datetime.fromisoformat(attempt["updated_at"].replace("Z", "+00:00"))
+            failed_since = min(failed_since, completed) if failed_since else completed
+            # Neither failing pushes nor retries should restart grace. Stop
+            # once the streak is old enough instead of reading all attempts.
+            if now - failed_since >= GRACE:
+                return Health(name, "failure", latest_failure, failed_since)
     if latest_failure:
         return Health(name, "failure", latest_failure, failed_since)
     return Health(name, "pending", pending) if pending else Health(name, "unknown")

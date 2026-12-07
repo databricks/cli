@@ -104,12 +104,12 @@ class MainHealthTest(unittest.TestCase):
             alert.reconcile(now, self.api, apply=apply)
         return output.getvalue()
 
-    def fail(self, workflow="push.yml", **changes):
+    def fail_workflow(self, workflow="push.yml", **changes):
         self.api.runs[workflow] = [run(conclusion="failure", **changes), run(99)]
 
     def test_one_issue_for_concurrent_workflows_and_repeated_attempts(self):
-        self.fail()
-        self.fail("check.yml")
+        self.fail_workflow()
+        self.fail_workflow("check.yml")
         self.reconcile()
         self.assertEqual(len(self.api.issues), 1)
         issue = self.api.issues[0]
@@ -123,7 +123,7 @@ class MainHealthTest(unittest.TestCase):
         self.reconcile()
         self.assertEqual(self.api.writes, [])
 
-        self.fail(number=101, run_attempt=2)
+        self.fail_workflow(number=101, run_attempt=2)
         self.reconcile()
         self.assertEqual(len(self.api.issues), 1)
         self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
@@ -131,8 +131,8 @@ class MainHealthTest(unittest.TestCase):
         self.assertIn("run 101, attempt 2", issue["body"])
 
     def test_closes_only_when_every_workflow_recovers_and_reuses_closed_issue(self):
-        self.fail()
-        self.fail("check.yml")
+        self.fail_workflow()
+        self.fail_workflow("check.yml")
         self.reconcile()
         self.api.runs["check.yml"] = [run(101)]
         self.reconcile()
@@ -149,14 +149,14 @@ class MainHealthTest(unittest.TestCase):
         self.reconcile()
         self.assertEqual(self.api.writes, [])
 
-        self.fail("check.yml", number=103)
+        self.fail_workflow("check.yml", number=103)
         self.reconcile()
         self.assertEqual(len(self.api.issues), 1)
         self.assertEqual(issue["state"], "open")
         self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
 
     def test_grace_and_catch_up_without_another_completion(self):
-        self.fail(age=14)
+        self.fail_workflow(age=14)
         self.reconcile()
         self.assertEqual(self.api.writes, [])
         self.reconcile(now=NOW + timedelta(minutes=1))
@@ -173,6 +173,33 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(len(self.api.issues), 1)
         self.assertIn("run 103, attempt 1", self.api.issues[0]["body"])
 
+    def test_failed_reruns_do_not_restart_grace(self):
+        for conclusion in ["failure", *sorted(alert.INCONCLUSIVE)]:
+            with self.subTest(intermediate_conclusion=conclusion):
+                self.api = FakeGitHub()
+                self.api.runs["push.yml"] = [run(100, "failure", age=2, run_attempt=3), run(99)]
+                self.api.attempts[100, 2] = run(100, conclusion, age=10, run_attempt=2)
+                self.api.attempts[100, 1] = run(100, "failure", age=22)
+                self.reconcile()
+                self.assertEqual(len(self.api.issues), 1)
+                self.assertIn("run 100, attempt 3", self.api.issues[0]["body"])
+
+    def test_successful_prior_attempt_resets_grace(self):
+        self.api.runs["push.yml"] = [run(100, "failure", age=2, run_attempt=3), run(99, "failure")]
+        self.api.attempts[100, 2] = run(100, "success", age=10, run_attempt=2)
+        self.api.attempts[100, 1] = run(100, "failure", age=22)
+        self.reconcile()
+        self.assertEqual(self.api.writes, [])
+        self.reconcile(now=NOW + timedelta(minutes=13))
+        self.assertEqual(len(self.api.issues), 1)
+
+    def test_prior_attempt_read_error_stops_before_writes(self):
+        self.fail_workflow(age=2, run_attempt=2)
+        self.api.fail_read = "/actions/runs/100"
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.reconcile()
+        self.assertEqual(self.api.writes, [])
+
     def test_success_resets_grace_and_transient_failure_stays_quiet(self):
         self.api.runs["push.yml"] = [run(103, "failure", age=1), run(102), run(101, "failure", age=30)]
         self.reconcile()
@@ -187,7 +214,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(self.api.writes, [])
 
     def test_successful_retry_of_same_run_closes(self):
-        self.fail()
+        self.fail_workflow()
         self.reconcile()
         self.api.runs["push.yml"] = [run(100, run_attempt=2)]
         self.reconcile()
@@ -197,7 +224,7 @@ class MainHealthTest(unittest.TestCase):
         for status, conclusion in [("queued", None), ("in_progress", None), ("completed", "cancelled")]:
             with self.subTest(status=status, conclusion=conclusion):
                 self.api = FakeGitHub()
-                self.fail()
+                self.fail_workflow()
                 self.reconcile()
                 self.api.runs["push.yml"] = [run(100, conclusion, status=status, run_attempt=2), run(99)]
                 self.api.attempts[100, 1] = run(100, "failure")
@@ -214,7 +241,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(len(self.api.issues), 1)
 
     def test_new_work_after_proven_recovery_does_not_hold_incident_open(self):
-        self.fail()
+        self.fail_workflow()
         self.reconcile()
         self.api.runs["push.yml"] = [run(102, None, status="in_progress"), run(101), run(100, "failure")]
         self.reconcile()
@@ -232,7 +259,7 @@ class MainHealthTest(unittest.TestCase):
                 self.api.runs["push.yml"] = [run(conclusion=conclusion)]
                 self.reconcile()
                 self.assertEqual(self.api.writes, [])
-                self.fail()
+                self.fail_workflow()
                 self.reconcile()
                 self.api.runs["push.yml"] = [run(101, conclusion), run(100, "failure")]
                 self.reconcile()
@@ -261,7 +288,7 @@ class MainHealthTest(unittest.TestCase):
                 self.assertEqual(self.api.writes, [])
 
     def test_unknown_or_missing_results_never_prove_recovery(self):
-        self.fail()
+        self.fail_workflow()
         self.reconcile()
         self.api.runs["push.yml"] = []
         self.reconcile()
@@ -288,7 +315,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(self.api.writes[0][1], "/issues/101")
 
     def test_marked_pull_requests_and_unmarked_bot_issues_are_left_alone(self):
-        self.fail()
+        self.fail_workflow()
         self.api.issues = [
             {"number": 1, "pull_request": {}, "user": {"login": "github-actions[bot]"}, "body": alert.MARKER},
             {"number": 2, "user": {"login": "github-actions[bot]"}, "body": "Another automation"},
@@ -300,14 +327,14 @@ class MainHealthTest(unittest.TestCase):
         for route in ["/actions/workflows/release-build.yml", "/issues", "/labels"]:
             with self.subTest(route=route):
                 self.api = FakeGitHub()
-                self.fail()
+                self.fail_workflow()
                 self.api.fail_read = route
                 with self.assertRaises(subprocess.CalledProcessError):
                     self.reconcile()
                 self.assertEqual(self.api.writes, [])
 
     def test_retry_after_ambiguous_create_response_does_not_duplicate(self):
-        self.fail()
+        self.fail_workflow()
         self.api.lose_create_response = True
         with self.assertRaises(subprocess.CalledProcessError):
             self.reconcile()
@@ -317,7 +344,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(self.api.writes, [])
 
     def test_manual_close_while_broken_reopens_same_issue(self):
-        self.fail()
+        self.fail_workflow()
         self.reconcile()
         self.api.issues[0]["state"] = "closed"
         self.reconcile()
@@ -325,7 +352,7 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(self.api.issues[0]["state"], "open")
 
     def test_dry_run_never_writes(self):
-        self.fail()
+        self.fail_workflow()
         self.assertIn("Dry run: would create", self.reconcile(apply=False))
         self.assertEqual(self.api.writes, [])
         self.reconcile()
