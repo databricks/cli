@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/sql"
@@ -66,7 +67,7 @@ func (s *FakeWorkspace) SqlWarehousesGet(req Request, warehouseId string) Respon
 
 	warehouse, ok := s.SqlWarehouses[warehouseId]
 	if !ok {
-		return Response{StatusCode: 404}
+		return resourceNotFound[sql.GetWarehouseResponse](warehouseId)
 	}
 
 	// A started warehouse reports STARTING once, as the API does while it starts, so a
@@ -88,7 +89,12 @@ func (s *FakeWorkspace) SqlWarehousesStart(req Request, warehouseId string) Resp
 		return Response{StatusCode: 404}
 	}
 
-	warehouse.State = sql.StateStarting
+	// A stopped warehouse starts, as the API reports it, and a running one stays running.
+	if warehouse.State == sql.StateStopped {
+		warehouse.State = sql.StateStarting
+	} else {
+		warehouse.State = sql.StateRunning
+	}
 	s.SqlWarehouses[warehouseId] = warehouse
 
 	return Response{}
@@ -151,7 +157,7 @@ func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
 		}
 		// The API lists each warehouse with the fields that get returns.
 		var info sql.EndpointInfo
-		if err := convertJSON(warehouse, &info); err != nil {
+		if err := jsonConvert(warehouse, &info); err != nil {
 			return Response{
 				Body:       fmt.Sprintf("internal error: %s", err),
 				StatusCode: http.StatusInternalServerError,
@@ -162,12 +168,29 @@ func (s *FakeWorkspace) SqlWarehousesList(req Request) Response {
 	slices.SortFunc(warehouses, func(a, b sql.EndpointInfo) int {
 		return strings.Compare(a.Id, b.Id)
 	})
-	return Response{
-		StatusCode: 200,
-		Body: sql.ListWarehousesResponse{
-			Warehouses: warehouses,
-		},
+
+	// The page token is the offset of the page's first warehouse.
+	query := req.URL.Query()
+	pageSize, _ := strconv.Atoi(query.Get("page_size"))
+	if pageSize <= 0 || pageSize > 1000 {
+		pageSize = 1000
 	}
+	offset, err := strconv.Atoi(query.Get("page_token"))
+	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(warehouses)) {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "Invalid page_token",
+			},
+		}
+	}
+	end := min(offset+pageSize, len(warehouses))
+	resp := sql.ListWarehousesResponse{Warehouses: warehouses[offset:end]}
+	if end < len(warehouses) {
+		resp.NextPageToken = strconv.Itoa(end)
+	}
+	return Response{StatusCode: 200, Body: resp}
 }
 
 func (s *FakeWorkspace) SqlDataSourcesList(req Request) Response {
@@ -183,14 +206,4 @@ func (s *FakeWorkspace) SqlDataSourcesList(req Request) Response {
 		StatusCode: 200,
 		Body:       dataSources,
 	}
-}
-
-// convertJSON sets dst to src's JSON, for two SDK types that share their JSON fields,
-// such as a resource's get and list types.
-func convertJSON(src, dst any) error {
-	b, err := json.Marshal(src)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, dst)
 }

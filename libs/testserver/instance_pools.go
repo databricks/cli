@@ -30,21 +30,11 @@ func (s *FakeWorkspace) InstancePoolsCreate(req Request) any {
 func (s *FakeWorkspace) InstancePoolsList(req Request) any {
 	defer s.LockUnlock()()
 
-	// Two pools that every workspace lists, then the pools a test created, in the order
-	// of their ID, each with the fields that get returns.
-	pools := []compute.InstancePoolAndStats{
-		{
-			InstancePoolName: "DEFAULT Test Instance Pool",
-			InstancePoolId:   TestDefaultInstancePoolId,
-		},
-		{
-			InstancePoolName: "some-test-instance-pool",
-			InstancePoolId:   "1234",
-		},
-	}
+	// Each pool goes in the order of its ID, with the fields that get returns.
+	pools := make([]compute.InstancePoolAndStats, 0, len(s.InstancePools))
 	for _, id := range slices.Sorted(maps.Keys(s.InstancePools)) {
 		var pool compute.InstancePoolAndStats
-		if err := convertJSON(s.InstancePools[id], &pool); err != nil {
+		if err := jsonConvert(s.InstancePools[id], &pool); err != nil {
 			return Response{StatusCode: 500, Body: fmt.Sprintf("internal error: %s", err)}
 		}
 		pools = append(pools, pool)

@@ -452,13 +452,19 @@ func MapGet[T any](w *FakeWorkspace, collection map[string]T, key string) Respon
 
 	value, ok := collection[key]
 	if !ok {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
-		}
+		return resourceNotFound[T](key)
 	}
 	return Response{
 		Body: value,
+	}
+}
+
+// resourceNotFound is the 404 that MapGet returns for a missing key of a map of T.
+func resourceNotFound[T any](key string) Response {
+	var value T
+	return Response{
+		StatusCode: 404,
+		Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
 	}
 }
 
@@ -643,7 +649,14 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				SingleUserName:   TestUser.UserName,
 			},
 		},
-		InstancePools:    map[string]compute.GetInstancePool{},
+		InstancePools: map[string]compute.GetInstancePool{
+			// Seeded so that every workspace lists these two pools, and gets them by ID.
+			TestDefaultInstancePoolId: {
+				InstancePoolId:   TestDefaultInstancePoolId,
+				InstancePoolName: "DEFAULT Test Instance Pool",
+			},
+			"1234": {InstancePoolId: "1234", InstancePoolName: "some-test-instance-pool"},
+		},
 		ClusterLibraries: map[string][]compute.Library{},
 		ClusterPolicies: map[string]compute.Policy{
 			// Seeded so the stateful list keeps backing the variable-lookup tests

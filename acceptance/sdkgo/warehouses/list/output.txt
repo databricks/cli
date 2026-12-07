@@ -57,5 +57,13 @@ ID                                    Name                        Size    State
 }
 {
   "method": "GET",
+  "path": "/api/2.0/sql/warehouses",
+  "q": {
+    "page_size": "3",
+    "page_token": "3"
+  }
+}
+{
+  "method": "GET",
   "path": "/api/2.0/sql/warehouses"
 }
