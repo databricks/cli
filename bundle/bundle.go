@@ -132,6 +132,10 @@ type Bundle struct {
 	// ConfigFilePath is the selected entrypoint in the bundle root directory.
 	ConfigFilePath string
 
+	// explicitConfigFile isolates caches for exact file overrides, so independent
+	// entrypoints in one directory cannot reuse each other's deployment state.
+	explicitConfigFile bool
+
 	// BundleRoot is a virtual filesystem path to [BundleRootPath].
 	// Exclusively use this field for filesystem operations.
 	BundleRoot vfs.Path
@@ -306,7 +310,7 @@ func TryLoad(ctx context.Context) *Bundle {
 }
 
 func load(ctx context.Context, required bool) *Bundle {
-	file, diags := findConfigFile(ctx, required)
+	file, explicitFile, diags := findConfigFile(ctx, required)
 	for _, d := range diags {
 		logdiag.LogDiag(ctx, d)
 	}
@@ -314,6 +318,7 @@ func load(ctx context.Context, required bool) *Bundle {
 		return nil
 	}
 	b := newBundle(ctx, file)
+	b.explicitConfigFile = explicitFile
 	logdiag.SetRoot(ctx, b.BundleRootPath)
 	return b
 }
@@ -358,8 +363,16 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
-// LocalStateDir returns directory to use for temporary files for this bundle without creating
-// Scoped to the bundle's target.
+// ScopeLocalCacheDir isolates exact file overrides within a cache base.
+// It does not require a selected target or create the directory.
+func (b *Bundle) ScopeLocalCacheDir(base string) string {
+	if b.explicitConfigFile {
+		return filepath.Join(base, "entrypoints", filepath.Base(b.ConfigFilePath))
+	}
+	return base
+}
+
+// GetLocalStateDir returns the target's cache directory without creating it.
 func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 	if b.Config.Bundle.Target == "" {
 		panic("target not set")
@@ -375,6 +388,7 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			"bundle",
 		)
 	}
+	cacheDirName = b.ScopeLocalCacheDir(cacheDirName)
 
 	// Fixed components of the result path.
 	parts := []string{
@@ -393,7 +407,7 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 
 // LocalStateDir returns directory to use for temporary files for this bundle.
 // Directory is created and initialized with .gitignore
-// Scoped to the bundle's target.
+// Scoped to the bundle's target and, for exact file overrides, its entrypoint.
 func (b *Bundle) LocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	dir := b.GetLocalStateDir(ctx, paths...)
 	err := os.MkdirAll(dir, 0o700)

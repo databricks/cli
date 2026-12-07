@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
@@ -90,14 +89,9 @@ func resolveTrigger(b *bundle.Bundle) (trigger, error) {
 		return trigger{}, errors.New("auto-deploy needs the HTTPS URL of the repository, but the origin URL is not one. Set bundle.git.origin_url to the HTTPS URL")
 	}
 
-	configFile, err := config.FileNames.FindInPath(b.BundleRootPath)
-	if err != nil {
-		return trigger{}, err
-	}
-
 	return trigger{
 		repoURL:    git.OriginURL,
-		bundlePath: path.Join(git.BundleRootPath, filepath.Base(configFile)),
+		bundlePath: path.Join(git.BundleRootPath, filepath.Base(b.ConfigFilePath)),
 		target:     b.Config.Bundle.Target,
 	}, nil
 }

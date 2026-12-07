@@ -108,6 +108,21 @@ Error: resource "sql-warehouse" is accessed on behalf of the user but its scope 
 >>> [CLI] --profile DEFAULT apps validate --path json-root
 Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.json
 
+=== An explicit project path takes precedence over the bundle root override
+
+>>> DATABRICKS_BUNDLE_ROOT=scoped.json [CLI] --profile DEFAULT apps validate --path json-root
+Error: resource "sql-warehouse" is accessed on behalf of the user but its scope "sql" is missing from user_api_scopes in databricks.json
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json [CLI] --profile DEFAULT apps validate --path app
+Validating project using npm...
+✅ Installing dependencies ([DURATION])
+✅ Generating types ([DURATION])
+✅ Running AST-grep lint ([DURATION])
+✅ Type checking ([DURATION])
+✅ Building ([DURATION])
+✅ Running tests ([DURATION])
+✅ All validation checks passed ([DURATION])
+
 === App commands reject competing JSON and YAML roots
 
 >>> withdir json-root [CLI] --profile DEFAULT apps validate

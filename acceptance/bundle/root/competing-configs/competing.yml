@@ -1,5 +1,7 @@
 bundle:
   name: yaml
+include:
+  - '*.json'
 targets:
   from_yaml:
     default: true

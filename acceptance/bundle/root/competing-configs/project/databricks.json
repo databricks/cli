@@ -1,4 +1,5 @@
 {
   "bundle": {"name": "json"},
+  "include": ["*.yml", "*.yaml", "*.json"],
   "targets": {"from_json": {"default": true}}
 }

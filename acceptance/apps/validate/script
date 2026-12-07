@@ -22,6 +22,10 @@ title "Auth mode validation discovers databricks.json"
 musterr trace withdir json-root $CLI --profile DEFAULT apps validate
 musterr trace $CLI --profile DEFAULT apps validate --path json-root
 
+title "An explicit project path takes precedence over the bundle root override"
+musterr trace DATABRICKS_BUNDLE_ROOT=scoped.json $CLI --profile DEFAULT apps validate --path json-root
+trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path app
+
 title "App commands reject competing JSON and YAML roots"
 cp databricks.yml json-root/databricks.yml
 musterr trace withdir json-root $CLI --profile DEFAULT apps validate

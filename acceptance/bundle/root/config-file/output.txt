@@ -29,3 +29,74 @@ Error: missing: no such target. Available targets: from_json
 create jobs.selected_job
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== Independent entrypoints in one directory and target have separate state
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom/from_json/files...
+Created jobs.selected_job
+Files: 6 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle plan
+create jobs.independent_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/independent/from_json/files...
+Created jobs.independent_job
+Files: 6 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The first deployment's job survives the second deployment
+
+>>> [CLI] --profile DEFAULT jobs list --name selected job -o json
+json[0].settings.name = "selected job";
+json[1].settings.name = "independent job";
+
+=== Alternating entrypoints keeps both deployments usable
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/custom/from_json/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] --profile DEFAULT jobs list --name independent job -o json
+json[0].settings.name = "selected job";
+json[1].settings.name = "independent job";
+
+>>> withdir project find.py --dirs ^.databricks/bundle/entrypoints/(custom.json|independent.yaml)/from_json$ --expect 2
+.databricks/bundle/entrypoints/custom.json/from_json
+.databricks/bundle/entrypoints/independent.yaml/from_json
+
+=== A shared temporary directory still isolates exact entrypoints
+
+>>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/project/.databricks/shared DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> withdir project find.py --dirs ^.databricks/shared/entrypoints/(custom.json|independent.yaml)/from_json$ --expect 2
+.databricks/shared/entrypoints/custom.json/from_json
+.databricks/shared/entrypoints/independent.yaml/from_json
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.selected_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/custom/from_json
+
+Destroy: 1 deleted
+
+>>> DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.independent_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/independent/from_json
+
+Destroy: 1 deleted

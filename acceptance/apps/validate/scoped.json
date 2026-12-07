@@ -1,0 +1,4 @@
+{
+  "bundle": {"name": "scoped-app"},
+  "resources": {"apps": {"app": {"user_api_scopes": ["sql"]}}}
+}

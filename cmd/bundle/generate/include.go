@@ -2,6 +2,7 @@ package generate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 
@@ -34,6 +35,11 @@ func warnIfNotIncluded(ctx context.Context, b *bundle.Bundle, filename string) {
 
 	// Suggest a glob that covers the directory the file was written to.
 	suggestion := filepath.ToSlash(filepath.Join(filepath.Dir(rel), "*.yml"))
+	example := "include:\n  - " + suggestion
+	if filepath.Ext(b.ConfigFilePath) == ".json" {
+		patterns, _ := json.Marshal([]string{suggestion})
+		example = fmt.Sprintf("{\n  \"include\": %s\n}", patterns)
+	}
 
 	logdiag.LogDiag(ctx, diag.Diagnostic{
 		Severity: diag.Warning,
@@ -42,8 +48,7 @@ func warnIfNotIncluded(ctx context.Context, b *bundle.Bundle, filename string) {
 			"The file %s is not matched by any pattern in the 'include' section of %s,\n"+
 			"so it will not be deployed. Add a matching entry to the 'include' section, for example:\n"+
 			"\n"+
-			"include:\n"+
-			"  - %s",
-			rel, filepath.Base(b.ConfigFilePath), suggestion),
+			"%s",
+			rel, filepath.Base(b.ConfigFilePath), example),
 	})
 }

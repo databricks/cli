@@ -11,3 +11,7 @@ done
 title "Preserve filename priority across ancestors"
 trace withdir precedence/nested $CLI --profile DEFAULT bundle debug list-targets
 trace DATABRICKS_BUNDLE_ROOT=precedence/nested $CLI --profile DEFAULT bundle debug list-targets
+
+title "Existing legacy YAML roots retain priority over parent JSON"
+trace withdir legacy-precedence/nested $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=legacy-precedence/nested $CLI --profile DEFAULT bundle debug list-targets

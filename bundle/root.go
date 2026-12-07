@@ -13,31 +13,38 @@ import (
 	"github.com/databricks/cli/libs/folders"
 )
 
-func resolveConfigFile(path string) (string, error) {
+func resolveConfigFile(path string) (string, bool, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if info.IsDir() {
-		return config.FileNames.FindInPath(path)
+		file, err := config.FileNames.FindInPath(path)
+		return file, false, err
 	}
 	if !info.Mode().IsRegular() || !config.IsConfigFile(path) {
-		return "", errors.New("expected a .yml, .yaml, or .json configuration file")
+		return "", false, errors.New("expected a .yml, .yaml, or .json configuration file")
 	}
-	return filepath.Abs(path)
+	file, err := filepath.Abs(path)
+	return file, true, err
 }
 
 // ConfigFileFromEnv returns the explicitly selected configuration file, or an empty path if unset.
 func ConfigFileFromEnv(ctx context.Context) (string, error) {
+	file, _, err := configFileFromEnv(ctx)
+	return file, err
+}
+
+func configFileFromEnv(ctx context.Context) (string, bool, error) {
 	path, ok := env.Root(ctx)
 	if !ok {
-		return "", nil
+		return "", false, nil
 	}
-	file, err := resolveConfigFile(path)
+	file, explicitFile, err := resolveConfigFile(path)
 	if err != nil {
-		return "", fmt.Errorf("%s=%q: %w", env.RootVariable, filepath.ToSlash(path), err)
+		return "", false, fmt.Errorf("%s=%q: %w", env.RootVariable, filepath.ToSlash(path), err)
 	}
-	return file, nil
+	return file, explicitFile, nil
 }
 
 // getRootWithTraversal returns the bundle root by traversing the filesystem
@@ -62,25 +69,25 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 	}}
 }
 
-func findConfigFile(ctx context.Context, required bool) (string, diag.Diagnostics) {
-	file, err := ConfigFileFromEnv(ctx)
+func findConfigFile(ctx context.Context, required bool) (string, bool, diag.Diagnostics) {
+	file, explicitFile, err := configFileFromEnv(ctx)
 	if err != nil {
-		return "", diag.Diagnostics{{
+		return "", false, diag.Diagnostics{{
 			Severity: diag.Error,
 			Summary:  fmt.Sprintf("Invalid bundle root %s", err),
 			Detail:   fmt.Sprintf("Set %s to a bundle directory or a .yml, .yaml, or .json configuration file.", env.RootVariable),
 		}}
 	}
 	if file != "" {
-		return file, nil
+		return file, explicitFile, nil
 	}
 	dir, diags := getRootWithTraversal()
 	if dir == "" {
 		if required {
-			return "", diags
+			return "", false, diags
 		}
-		return "", nil
+		return "", false, nil
 	}
 	file, err = config.FileNames.FindInPath(dir)
-	return file, diag.FromErr(err)
+	return file, false, diag.FromErr(err)
 }

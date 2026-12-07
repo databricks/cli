@@ -67,12 +67,16 @@ func runValidate(cmd *cobra.Command) error {
 
 	// Get project path
 	projectPath, _ := cmd.Flags().GetString("path")
-	configFile, err := bundle.ConfigFileFromEnv(ctx)
-	if err != nil {
-		return err
-	}
-	if projectPath == "" && configFile != "" {
-		projectPath = filepath.Dir(configFile)
+	var configFile string
+	var err error
+	if !cmd.Flags().Changed("path") {
+		configFile, err = bundle.ConfigFileFromEnv(ctx)
+		if err != nil {
+			return err
+		}
+		if configFile != "" {
+			projectPath = filepath.Dir(configFile)
+		}
 	}
 	if projectPath == "" {
 		projectPath, err = os.Getwd()

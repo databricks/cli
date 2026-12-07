@@ -14,3 +14,18 @@ so it will not be deployed. Add a matching entry to the 'include' section, for e
 include:
   - subdir/*.yml
 
+
+=== A JSON entrypoint gets a JSON include example
+
+>>> DATABRICKS_BUNDLE_ROOT=custom.json [CLI] --profile DEFAULT bundle generate job --existing-job-id 1234 --config-dir json-subdir --key excluded
+Job is using Git source, skipping downloading files
+Job configuration successfully saved to json-subdir/excluded.job.yml
+Warning: Generated configuration is not included in the bundle
+
+The file json-subdir/excluded.job.yml is not matched by any pattern in the 'include' section of custom.json,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+{
+  "include": ["json-subdir/*.yml"]
+}
+

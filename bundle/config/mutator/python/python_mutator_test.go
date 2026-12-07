@@ -13,6 +13,7 @@ import (
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/logdiag"
 
 	"github.com/databricks/cli/bundle/env"
 	"github.com/stretchr/testify/require"
@@ -583,7 +584,7 @@ func TestCreateCacheDir(t *testing.T) {
 		tempDir := t.TempDir()
 		t.Setenv(env.TempDirVariable, tempDir)
 
-		cacheDir, cleanup, err := createCacheDir(t.Context())
+		cacheDir, cleanup, err := createCacheDir(t.Context(), &bundle.Bundle{})
 		require.NoError(t, err)
 		require.Equal(t, filepath.Join(tempDir, "default", "python"), cacheDir)
 
@@ -593,8 +594,53 @@ func TestCreateCacheDir(t *testing.T) {
 		assert.DirExists(t, cacheDir)
 	})
 
+	t.Run("exact entrypoints with shared DATABRICKS_BUNDLE_TMP", func(t *testing.T) {
+		tempDir := t.TempDir()
+		rootDir := t.TempDir()
+		t.Setenv(env.TempDirVariable, tempDir)
+		for _, filename := range []string{"a.json", "b.yml"} {
+			configFile := filepath.Join(rootDir, filename)
+			require.NoError(t, os.WriteFile(configFile, []byte("{}"), 0o600))
+			t.Setenv(env.RootVariable, configFile)
+			ctx := logdiag.InitContext(t.Context())
+			b := bundle.MustLoad(ctx)
+			require.NotNil(t, b)
+			require.Empty(t, b.Config.Bundle.Target)
+
+			cacheDir, cleanup, err := createCacheDir(ctx, b)
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(tempDir, "entrypoints", filename, "default", "python"), cacheDir)
+			cleanup()
+			assert.DirExists(t, cacheDir)
+		}
+	})
+
+	t.Run("DATABRICKS_BUNDLE_TMP is empty", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		t.Setenv(env.TempDirVariable, "")
+
+		cacheDir, cleanup, err := createCacheDir(t.Context(), &bundle.Bundle{})
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join("default", "python"), cacheDir)
+		cleanup()
+		assert.DirExists(t, cacheDir)
+
+		require.NoError(t, os.WriteFile("custom.json", []byte("{}"), 0o600))
+		t.Setenv(env.RootVariable, "custom.json")
+		ctx := logdiag.InitContext(t.Context())
+		b := bundle.MustLoad(ctx)
+		require.NotNil(t, b)
+		require.Empty(t, b.Config.Bundle.Target)
+
+		cacheDir, cleanup, err = createCacheDir(ctx, b)
+		require.NoError(t, err)
+		assert.Equal(t, filepath.Join("entrypoints", "custom.json", "default", "python"), cacheDir)
+		cleanup()
+		assert.DirExists(t, cacheDir)
+	})
+
 	t.Run("DATABRICKS_BUNDLE_TMP is not set", func(t *testing.T) {
-		cacheDir, cleanup, err := createCacheDir(t.Context())
+		cacheDir, cleanup, err := createCacheDir(t.Context(), &bundle.Bundle{})
 		require.NoError(t, err)
 		require.DirExists(t, cacheDir)
 
@@ -634,7 +680,7 @@ func withProcessStub(t *testing.T, args []string, output, diagnostics, locations
 	t.Setenv(env.TempDirVariable, t.TempDir())
 
 	// after we override env variable, we always get the same cache dir as mutator
-	cacheDir, _, err := createCacheDir(ctx)
+	cacheDir, _, err := createCacheDir(ctx, &bundle.Bundle{})
 	require.NoError(t, err)
 
 	inputPath := filepath.Join(cacheDir, "input.json")

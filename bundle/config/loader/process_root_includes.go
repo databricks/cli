@@ -46,6 +46,11 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 	// Map with files we've already seen to avoid loading them twice.
 	seen := map[string]bool{filepath.Base(b.ConfigFilePath): true}
+	// Conventional roots are never included as fragments, even when a custom
+	// entrypoint was selected explicitly.
+	for _, name := range config.FileNames {
+		seen[name] = true
+	}
 
 	// Maintain list of files in order of files being loaded.
 	// This is stored in the bundle configuration for observability.

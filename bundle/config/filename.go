@@ -13,9 +13,9 @@ type ConfigFileNames []string
 var FileNames = ConfigFileNames{
 	"databricks.yml",
 	"databricks.yaml",
-	"databricks.json",
 	"bundle.yml",
 	"bundle.yaml",
+	"databricks.json",
 }
 
 // ErrConfigFileNotFound indicates that a directory contains no conventional root configuration.

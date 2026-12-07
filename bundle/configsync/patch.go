@@ -22,7 +22,8 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// ApplyChangesToYAML patches bundle configuration and preserves each file's format.
+// ApplyChangesToYAML patches bundle configuration, retaining YAML or JSON encoding.
+// JSON files are normalized to two-space indentation.
 func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange) ([]FileChange, error) {
 	originalFiles := make(map[string][]byte)
 	docs := make(map[string]*yaml.Node)

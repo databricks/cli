@@ -44,6 +44,16 @@ title "A bundle in a subdirectory of the repository"
 trace withdir sub $CLI bundle deployment auto-deploy create
 print_requests.py //git-webhooks
 
+title "An explicit JSON entrypoint wins over a conventional sibling"
+trace DATABRICKS_BUNDLE_ROOT=sub/custom.json $CLI --profile DEFAULT bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+
+title "An explicit entrypoint works without a conventional sibling"
+mv sub/databricks.yml sub/custom.yml
+trace DATABRICKS_BUNDLE_ROOT=sub/custom.yml $CLI --profile DEFAULT bundle deployment auto-deploy create
+print_requests.py //git-webhooks
+mv sub/custom.yml sub/databricks.yml
+
 title "A detached HEAD without --branch"
 git checkout -q --detach
 trace musterr $CLI bundle deployment auto-deploy create

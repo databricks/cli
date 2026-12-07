@@ -10,32 +10,16 @@ from_json (default)
 === Directory and file overrides load the same root and relative includes once
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle validate -o json
-{
-  "name": "automatic-json",
-  "include": [
-    "resources.json"
-  ],
-  "sync": [
-    "keep.txt"
-  ],
-  "jobs": [
-    "selected_job"
-  ]
-}
+json.bundle.name = "automatic-json";
+json.include[0] = "resources.json";
+json.resources.jobs.selected_job.name = "selected job";
+json.sync.include[0] = "keep.txt";
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle validate -o json
-{
-  "name": "automatic-json",
-  "include": [
-    "resources.json"
-  ],
-  "sync": [
-    "keep.txt"
-  ],
-  "jobs": [
-    "selected_job"
-  ]
-}
+json.bundle.name = "automatic-json";
+json.include[0] = "resources.json";
+json.resources.jobs.selected_job.name = "selected job";
+json.sync.include[0] = "keep.txt";
 
 === Plan the resources loaded from the discovered JSON root
 

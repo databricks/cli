@@ -78,3 +78,11 @@ parent_yaml (default)
 
 >>> DATABRICKS_BUNDLE_ROOT=precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
 nested_json (default)
+
+=== Existing legacy YAML roots retain priority over parent JSON
+
+>>> withdir legacy-precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+nested_yaml (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=legacy-precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+nested_yaml (default)

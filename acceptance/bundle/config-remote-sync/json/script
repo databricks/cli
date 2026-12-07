@@ -17,13 +17,16 @@ title "Deploy the discovered JSON root"
 trace $CLI --profile DEFAULT bundle deploy
 job_id="$(read_id.py my_job)"
 
+title "Selecting the same deployment by exact file pulls its existing remote state"
+trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle plan
+
 title "Save remote changes as JSON"
 edit_resource.py jobs "$job_id" <<EOF
 r["max_concurrent_runs"] = 5
 EOF
 trace $CLI --profile DEFAULT bundle config-remote-sync --save
 trace cat databricks.json
-trace jq -e '.resources.jobs.my_job.max_concurrent_runs == 5' databricks.json
+trace gron.py databricks.json | grep max_concurrent_runs | contains.py ' = 5;'
 
 title "A second sync finds no changes"
 trace $CLI --profile DEFAULT bundle config-remote-sync --save
@@ -37,7 +40,7 @@ r["max_concurrent_runs"] = 10
 EOF
 trace $CLI --profile DEFAULT bundle config-remote-sync --save
 trace cat custom.json
-trace jq -e '.resources.jobs.my_job.max_concurrent_runs == 10' custom.json
+trace gron.py custom.json | grep max_concurrent_runs | contains.py ' = 10;'
 trace diff.py other.txt databricks.yml
 
 title "The updated JSON configuration can be loaded again"
