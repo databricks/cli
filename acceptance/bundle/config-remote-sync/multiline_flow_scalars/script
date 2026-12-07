@@ -1,0 +1,37 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+job_id=$(read_id.py my_job)
+
+title "Multi-line quoted and plain values with blank lines, before the sync"
+trace $CLI bundle validate -o json | gron.py | grep -E 'my_job\.(description|parameters\[0\]\.default|tasks\[0\]\.description) '
+
+edit_resource.py jobs "$job_id" <<'PY'
+r["max_concurrent_runs"] = 2
+PY
+
+title "Syncing another field keeps those values"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --select-ids "jobs:$job_id" --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+trace $CLI bundle validate -o json | gron.py | grep -E 'my_job\.(description|max_concurrent_runs|parameters\[0\]\.default|tasks\[0\]\.description) '
+
+title "The next sync finds no changes"
+trace $CLI bundle config-remote-sync --select-ids "jobs:$job_id" -o json | jq '{status, changes, skippedChanges}'
+
+edit_resource.py jobs "$job_id" <<'PY'
+r["max_concurrent_runs"] = 3
+PY
+
+title "A later sync rewrites only the changed field"
+cp databricks.yml databricks.yml.backup
+trace $CLI bundle config-remote-sync --select-ids "jobs:$job_id" --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+trace $CLI bundle validate -o json | gron.py | grep -E 'my_job\.(description|max_concurrent_runs|parameters\[0\]\.default|tasks\[0\]\.description) '

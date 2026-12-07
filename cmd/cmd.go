@@ -8,6 +8,7 @@ import (
 	aitoolscmd "github.com/databricks/cli/cmd/aitools"
 	"github.com/databricks/cli/cmd/psql"
 	ssh "github.com/databricks/cli/experimental/ssh/cmd"
+	sandboxssh "github.com/databricks/cli/experimental/ssh/sandbox"
 
 	"github.com/databricks/cli/cmd/account"
 	"github.com/databricks/cli/cmd/api"
@@ -25,10 +26,12 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/cmd/sandbox"
 	"github.com/databricks/cli/cmd/selftest"
+	skillscmd "github.com/databricks/cli/cmd/skills"
 	"github.com/databricks/cli/cmd/sync"
 	"github.com/databricks/cli/cmd/version"
 	"github.com/databricks/cli/cmd/workspace"
 	"github.com/databricks/cli/libs/cmdgroup"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -81,6 +84,9 @@ func workspaceSpec(spec root.CommandSpec) root.CommandSpec {
 func New(ctx context.Context) *root.Tree {
 	cli := root.NewTree(ctx)
 	cli.Add(topLevelSpecs()...)
+	if skills.Enabled(ctx) {
+		cli.Add(skillscmd.Spec)
+	}
 
 	// Add workspace command groups, filtering out empty groups or groups with only hidden commands.
 	cli.AddGroups(append(workspace.Groups(), cobra.Group{
@@ -89,6 +95,16 @@ func New(ctx context.Context) *root.Tree {
 	})...)
 
 	return cli
+}
+
+func sandboxSpec() root.CommandSpec {
+	spec := sandbox.Spec
+	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
+		sandbox.Spec.Build(ctx, cmd)
+		deps := sandboxssh.CommandDependencies{ResolveName: sandbox.ResolveSSHName, Complete: sandbox.CompleteSandboxIDs}
+		cmd.AddCommand(sandboxssh.NewServerCommand(), sandboxssh.NewSSHCommand(deps), sandboxssh.NewSSHSetupCommand(deps))
+	}
+	return spec
 }
 
 // topLevelSpecs returns the specs of the CLI's top-level commands.
@@ -108,7 +124,7 @@ func topLevelSpecs() []root.CommandSpec {
 		configure.Spec,
 		fs.Spec,
 		labs.Spec,
-		sandbox.Spec,
+		sandboxSpec(),
 		sync.Spec,
 		version.Spec,
 		quickstart.Spec,

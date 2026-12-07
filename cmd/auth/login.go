@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
@@ -80,9 +81,6 @@ const (
 	// host used by the discovery login flow. Intended for testing and
 	// development against non-production environments.
 	discoveryHostEnvVar = "DATABRICKS_DISCOVERY_HOST"
-	// deviceCodeEnvVar enables the experimental device code login flow
-	// (--use-device-code) while it is experimental.
-	deviceCodeEnvVar = "DATABRICKS_CLI_DEVICE_CODE"
 )
 
 // discoveryErr wraps an error (or creates a new one) and appends the
@@ -127,6 +125,9 @@ func storeLoginToken(ctx context.Context, tokenStore storage.Store, mode storage
 	tokenStore = storage.WrapForOAuthArgument(ctx, tokenStore, mode, arg)
 	key := arg.GetCacheKey()
 	if err := tokenStore.Put(key, storage.Entry{Token: token}); err != nil {
+		// This includes storage.ErrAccessTokenNotStored, which a refresh treats
+		// as stored: a failed login can be run again, while a refresh has to
+		// keep the refresh token that the server just replaced.
 		storeErr := fmt.Errorf("store token: %w", err)
 		// The profile is already saved, but the old token may still be present.
 		// Delete it so later commands cannot use it with the updated profile.
@@ -159,6 +160,9 @@ information, see:
 
 If no host is provided, the CLI opens login.databricks.com where you can
 authenticate and select a workspace.
+
+On a machine that cannot open a browser, use --use-device-code to approve
+the login in a browser on another device.
 
 The positional argument is resolved as a profile name first. If no profile
 with that name exists and the argument looks like a URL, it is used as a
@@ -203,9 +207,7 @@ a new profile is created.
 	cmd.Flags().StringArrayVar(&resources, "resource", nil,
 		"RFC 8707 resource indicator to scope the login to (repeatable). Requires --host.")
 	cmd.Flags().BoolVar(&useDeviceCode, "use-device-code", false,
-		"Log in with a device code, using a browser on another device (experimental)")
-	// Hidden while device code login is experimental.
-	cmd.Flags().MarkHidden("use-device-code")
+		"Log in with a device code, using a browser on another device")
 	// The non-interactive device code login tells the user to rerun the
 	// command with these flags, which completes the login. Hidden because only
 	// that rerun uses them.
@@ -270,7 +272,7 @@ a new profile is created.
 		// for the profile or the host.
 		var nonInteractive bool
 		if useDeviceCode {
-			if err := validateDeviceCodeLogin(ctx, cmd); err != nil {
+			if err := validateDeviceCodeLogin(cmd); err != nil {
 				return err
 			}
 			nonInteractive = completeLogin || !cmdio.IsInputTTY(ctx)
@@ -278,6 +280,8 @@ a new profile is created.
 				return errDeviceCodeNonInteractiveCluster
 			}
 		}
+		// Before the profile picker and the profile name prompt set the name.
+		asksAboutAITools := loginAsksAboutAITools(profileName, nonInteractive)
 
 		// Resolve the cache before the browser step so an unavailable
 		// keyring surfaces here rather than after OAuth. The probe also
@@ -368,6 +372,12 @@ a new profile is created.
 		if err := validateLoginProfileName(profileName); err != nil {
 			return err
 		}
+		// A login that saves the profile DATABRICKS_CONFIG_PROFILE names counts
+		// as naming it. The login itself does not read the variable, so only
+		// the profile the picker or the name prompt set is compared with it.
+		if envProfile := env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"); envProfile != "" && profileName == envProfile {
+			asksAboutAITools = false
+		}
 
 		// Load parameters from the existing profile if any.
 		existingProfile, err := loadProfileByName(ctx, profileName, profile.DefaultProfiler)
@@ -399,7 +409,7 @@ a new profile is created.
 			if err := validateDiscoveryFlagCompatibility(cmd); err != nil {
 				return err
 			}
-			return discoveryLogin(ctx, discoveryLoginInputs{
+			err = discoveryLogin(ctx, discoveryLoginInputs{
 				dc:              &defaultDiscoveryClient{},
 				profileName:     profileName,
 				timeout:         loginTimeout,
@@ -410,6 +420,14 @@ a new profile is created.
 				tokenStore:      tokenStore,
 				mode:            mode,
 			})
+			if err != nil {
+				return err
+			}
+			// discoveryLogin printed that the profile was saved.
+			if asksAboutAITools {
+				askAboutAITools(cmd, profileName)
+			}
+			return nil
 		}
 
 		err = setHostAndAccountId(ctx, existingProfile, authArguments, args)
@@ -578,12 +596,35 @@ a new profile is created.
 		}
 		if profileName != "" {
 			cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", profileName))
+			if asksAboutAITools {
+				askAboutAITools(cmd, profileName)
+			}
 		}
 
 		return nil
 	}
 
 	return cmd
+}
+
+// loginAsksAboutAITools reports whether a login asks about installing
+// Databricks AI tools after it saved the profile, given namedProfile, the
+// profile that the command named with --profile or with a positional argument
+// that resolved to one. Only a login that named no profile asks. The
+// non-interactive device code login never asks. A login that saves the
+// profile DATABRICKS_CONFIG_PROFILE names does not ask either; the caller
+// checks that once the login has its profile name.
+func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
+	return namedProfile == "" && !nonInteractive
+}
+
+// askAboutAITools asks the user about installing Databricks AI tools, where
+// that question applies. A login that showed it uploads its telemetry with
+// profile, the profile it saved (see autoinstall.AskAtLogin). It never fails.
+func askAboutAITools(cmd *cobra.Command, profile string) {
+	if autoinstall.AskAtLogin != nil {
+		autoinstall.AskAtLogin(cmd, profile)
+	}
 }
 
 // shouldPromptWorkspace reports whether the login flow should ask the user to

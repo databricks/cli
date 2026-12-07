@@ -1,3 +1,6 @@
+# Listens on an IPv4 loopback port; serverless DBR refuses most of them (its test servers use [::1]).
+RunsOnDbr = false
+
 Cloud = false
 RecordRequests = false
 

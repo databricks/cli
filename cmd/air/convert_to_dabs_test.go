@@ -3,18 +3,23 @@ package aircmd
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
+	"golang.org/x/mod/sumdb/dirhash"
 )
 
 // Re-running a conversion into a dir that already holds a generated bundle is
@@ -50,6 +55,307 @@ func TestConvertToDabsForceOverwrite(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, edited, regenerated)
 	assert.Contains(t, string(regenerated), "ai_runtime_task")
+}
+
+// sharedCodeWorkload writes a workload YAML in dir that points at dir/src, so two
+// workloads can be converted into the same directory.
+func sharedCodeWorkload(t *testing.T, dir, name, extra string) (*runConfig, string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "src"), 0o700))
+	cfg := "experiment_name: " + name + "\ncommand: python train.py\n" +
+		"compute: {accelerator_type: GPU_1xH100, num_accelerators: 1}\n" +
+		"code_source:\n  type: snapshot\n  snapshot:\n    root_path: ./src\n" + extra
+	path := filepath.Join(dir, name+".yaml")
+	require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+	return loaded, path
+}
+
+const sidecarsConfig = "env_variables: {FOO: bar}\nsecrets: {TOKEN: scope/key}\nparameters: {lr: 0.1}\n"
+
+// --force re-converts the same workload only: a databricks.yml that names a different
+// bundle is left alone, together with its sidecars, and the error names both bundles.
+func TestConvertToDabsForceRefusesDifferentBundle(t *testing.T) {
+	dir := t.TempDir()
+	cfgA, pathA := sharedCodeWorkload(t, dir, "exp-a", sidecarsConfig)
+	_, err := writeBundle(t.Context(), cfgA, pathA, dir, false)
+	require.NoError(t, err)
+	bundleA := testutil.ReadFile(t, filepath.Join(dir, "databricks.yml"))
+
+	cfgB, pathB := sharedCodeWorkload(t, dir, "exp-b", "")
+	want := fmt.Sprintf("databricks.yml in %s belongs to bundle \"exp-a\", not to this workload's bundle \"exp-b\"; pass --output-dir with another directory that contains the code directory", filepath.ToSlash(dir))
+	_, err = writeBundle(t.Context(), cfgB, pathB, dir, true)
+	require.EqualError(t, err, want)
+	assert.Equal(t, bundleA, testutil.ReadFile(t, filepath.Join(dir, "databricks.yml")))
+	assert.FileExists(t, filepath.Join(dir, generatedArtifactsDir, envVarsName))
+	assert.FileExists(t, filepath.Join(dir, generatedArtifactsDir, secretEnvVarsName))
+	assert.FileExists(t, filepath.Join(dir, generatedArtifactsDir, hyperparametersName))
+
+	// Without --force the same error applies: suggesting --force would be a dead end.
+	_, err = writeBundle(t.Context(), cfgB, pathB, dir, false)
+	require.EqualError(t, err, want)
+	// The refusal must also precede creating a missing sidecar directory.
+	require.NoError(t, os.RemoveAll(filepath.Join(dir, generatedArtifactsDir)))
+	_, err = writeBundle(t.Context(), cfgB, pathB, dir, true)
+	require.EqualError(t, err, want)
+	assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
+}
+
+// Re-converting the same workload with --force removes the sidecars the previous
+// conversion wrote and this one does not, so sync.paths does not upload stale ones.
+func TestConvertToDabsForceRemovesStaleSidecars(t *testing.T) {
+	dir := t.TempDir()
+	cfg, path := sharedCodeWorkload(t, dir, "exp-a", sidecarsConfig)
+	_, err := writeBundle(t.Context(), cfg, path, dir, false)
+	require.NoError(t, err)
+
+	cfg, path = sharedCodeWorkload(t, dir, "exp-a", "")
+	_, err = writeBundle(t.Context(), cfg, path, dir, true)
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(dir, generatedArtifactsDir, commandScriptName))
+	assert.NoFileExists(t, filepath.Join(dir, generatedArtifactsDir, envVarsName))
+	assert.NoFileExists(t, filepath.Join(dir, generatedArtifactsDir, secretEnvVarsName))
+	assert.NoFileExists(t, filepath.Join(dir, generatedArtifactsDir, hyperparametersName))
+}
+
+func TestConvertToDabsExistingBundleRoot(t *testing.T) {
+	for _, name := range config.FileNames {
+		t.Run(name, func(t *testing.T) {
+			path := writeConfigFile(t, "run.yaml", minimalConfig+"code_source:\n  root_path: ./src\n")
+			dir := filepath.Dir(path)
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "src"), 0o700))
+			loaded, err := loadRunConfig(path)
+			require.NoError(t, err)
+			existing := filepath.Join(dir, name)
+			edited := []byte("# hand-edited\n")
+			require.NoError(t, os.WriteFile(existing, edited, 0o600))
+
+			_, err = writeBundle(t.Context(), loaded, path, dir, false)
+			want := fmt.Sprintf("%s already exists in %s; move or remove it before converting", name, filepath.ToSlash(dir))
+			if name == "databricks.yml" {
+				want = fmt.Sprintf("databricks.yml already exists in %s; pass --force to overwrite or remove it", filepath.ToSlash(dir))
+			}
+			require.EqualError(t, err, want)
+			found, err := config.FileNames.FindInPath(dir)
+			require.NoError(t, err)
+			assert.Equal(t, existing, found)
+			kept, err := os.ReadFile(existing)
+			require.NoError(t, err)
+			assert.Equal(t, edited, kept)
+		})
+	}
+}
+
+func TestConvertToDabsRejectsAlternateRoot(t *testing.T) {
+	const canonical = "databricks.yml"
+	script := filepath.Join(generatedArtifactsDir, commandScriptName)
+	for _, alias := range config.FileNames {
+		if alias == canonical {
+			continue
+		}
+		for _, tc := range []struct {
+			name  string
+			force bool
+			files []string
+			want  string
+		}{
+			{
+				name:  "force",
+				force: true,
+				files: []string{alias},
+				want:  "%s already exists in %s; move or remove it before converting",
+			},
+			{
+				name:  "force-with-canonical",
+				force: true,
+				files: []string{canonical, alias, script},
+				want:  "%s already exists in %s; move or remove it before converting",
+			},
+			{
+				name:  "with-canonical",
+				files: []string{canonical, alias},
+				want:  "databricks.yml, %s already exist in %s; move or remove them before converting",
+			},
+		} {
+			t.Run(alias+"/"+tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				cfg, path := rayLayoutConfig(t, dir, "core")
+				for _, name := range tc.files {
+					testutil.WriteFile(t, filepath.Join(dir, name), name)
+				}
+
+				_, err := writeBundle(t.Context(), cfg, path, dir, tc.force)
+				assert.EqualError(t, err, fmt.Sprintf(tc.want, alias, filepath.ToSlash(dir)))
+				for _, name := range tc.files {
+					assert.Equal(t, name, testutil.ReadFile(t, filepath.Join(dir, name)))
+				}
+				if !slices.Contains(tc.files, canonical) {
+					assert.NoFileExists(t, filepath.Join(dir, canonical))
+				}
+				if !slices.Contains(tc.files, script) {
+					assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
+				}
+			})
+		}
+	}
+}
+
+func TestConvertToDabsPreflightsAllCollisions(t *testing.T) {
+	const (
+		config = "generated_artifacts/training_config.yaml"
+		script = "generated_artifacts/command.sh"
+		params = "generated_artifacts/hyperparameters.yaml"
+	)
+	for _, tc := range []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{
+			name:  "last sidecar",
+			files: []string{params},
+			want:  "generated_artifacts/hyperparameters.yaml already exists in %s; pass --force to overwrite or remove it",
+		},
+		{
+			name:  "multiple sidecars",
+			files: []string{script, params},
+			want:  "generated_artifacts/command.sh, generated_artifacts/hyperparameters.yaml already exist in %s; pass --force to overwrite or remove them",
+		},
+		{
+			name:  "root and sidecars",
+			files: []string{bundleFileName, config, script},
+			want:  "databricks.yml, generated_artifacts/training_config.yaml, generated_artifacts/command.sh already exist in %s; pass --force to overwrite or remove them",
+		},
+		{
+			name:  "alternate roots and sidecar",
+			files: []string{bundleFileName, "bundle.yaml", "bundle.yml", script},
+			want:  "databricks.yml, bundle.yml, bundle.yaml, generated_artifacts/command.sh already exist in %s; move or remove them before converting",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeConfig(t, minimalConfig+"parameters: {lr: 0.1}\n")
+			cfg, err := loadRunConfig(path)
+			require.NoError(t, err)
+			dir := filepath.Dir(path)
+			for _, file := range tc.files {
+				testutil.WriteFile(t, filepath.Join(dir, file), file)
+			}
+			before, err := dirhash.HashDir(dir, "", dirhash.Hash1)
+			require.NoError(t, err)
+
+			_, err = writeBundle(t.Context(), cfg, path, dir, false)
+			assert.EqualError(t, err, fmt.Sprintf(tc.want, filepath.ToSlash(dir)))
+			after, err := dirhash.HashDir(dir, "", dirhash.Hash1)
+			require.NoError(t, err)
+			assert.Equal(t, before, after)
+		})
+	}
+}
+
+func TestConvertToDabsPreflightsSidecarDirectory(t *testing.T) {
+	for _, force := range []bool{false, true} {
+		t.Run(fmt.Sprintf("force=%t", force), func(t *testing.T) {
+			path := writeConfig(t, minimalConfig)
+			cfg, err := loadRunConfig(path)
+			require.NoError(t, err)
+			dir := filepath.Dir(path)
+			artifactDir := filepath.Join(dir, generatedArtifactsDir)
+			commandDir := filepath.Join(artifactDir, commandScriptName)
+			require.NoError(t, os.MkdirAll(commandDir, 0o700))
+
+			_, err = writeBundle(t.Context(), cfg, path, dir, force)
+			require.EqualError(t, err, fmt.Sprintf("generated_artifacts/command.sh already exists in %s; move or remove it before converting", filepath.ToSlash(dir)))
+			assert.DirExists(t, commandDir)
+			assert.NoFileExists(t, filepath.Join(dir, "databricks.yml"))
+			assert.NoFileExists(t, filepath.Join(artifactDir, trainingConfigName))
+		})
+	}
+}
+
+func TestConvertToDabsPreflightsDanglingSidecar(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need extra privileges on Windows")
+	}
+	path := writeConfig(t, minimalConfig)
+	cfg, err := loadRunConfig(path)
+	require.NoError(t, err)
+	dir := filepath.Dir(path)
+	artifactDir := filepath.Join(dir, generatedArtifactsDir)
+	require.NoError(t, os.Mkdir(artifactDir, 0o700))
+	link := filepath.Join(artifactDir, commandScriptName)
+	require.NoError(t, os.Symlink("missing", link))
+
+	_, err = writeBundle(t.Context(), cfg, path, dir, false)
+	assert.EqualError(t, err, fmt.Sprintf("generated_artifacts/command.sh already exists in %s; move or remove it before converting", filepath.ToSlash(dir)))
+	target, err := os.Readlink(link)
+	require.NoError(t, err)
+	assert.Equal(t, "missing", target)
+	assert.NoFileExists(t, filepath.Join(artifactDir, target))
+	assert.NoFileExists(t, filepath.Join(artifactDir, trainingConfigName))
+	assert.NoFileExists(t, filepath.Join(dir, "databricks.yml"))
+}
+
+func TestConvertToDabsPreflightsSymlinkLookupErrors(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need extra privileges on Windows")
+	}
+	for _, name := range []string{generatedArtifactsDir, path.Join(generatedArtifactsDir, commandScriptName)} {
+		t.Run(name, func(t *testing.T) {
+			cfgPath := writeConfig(t, minimalConfig)
+			cfg, err := loadRunConfig(cfgPath)
+			require.NoError(t, err)
+			dir := filepath.Dir(cfgPath)
+			root := filepath.Join(dir, bundleFileName)
+			testutil.WriteFile(t, root, "# hand-edited")
+			testutil.WriteFile(t, filepath.Join(dir, "bundle.yml"), "# alternate")
+			link := filepath.Join(dir, name)
+			require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o700))
+			require.NoError(t, os.Symlink(filepath.Base(link), link))
+			_, lookupErr := os.Stat(link)
+			require.ErrorIs(t, lookupErr, syscall.ELOOP)
+
+			_, err = writeBundle(t.Context(), cfg, cfgPath, dir, true)
+			var pathErr *os.PathError
+			require.ErrorAs(t, err, &pathErr)
+			assert.ErrorIs(t, err, syscall.ELOOP)
+			assert.EqualError(t, err, lookupErr.Error())
+			testutil.AssertFileContents(t, root, "# hand-edited")
+			testutil.AssertFileContents(t, filepath.Join(dir, "bundle.yml"), "# alternate")
+			assert.NoFileExists(t, filepath.Join(dir, generatedArtifactsDir, trainingConfigName))
+			target, err := os.Readlink(link)
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Base(link), target)
+		})
+	}
+}
+
+func TestConvertToDabsPreflightsArtifactParent(t *testing.T) {
+	path := writeConfig(t, minimalConfig)
+	cfg, err := loadRunConfig(path)
+	require.NoError(t, err)
+	dir := filepath.Dir(path)
+	for _, name := range []string{"databricks.yml", generatedArtifactsDir} {
+		testutil.WriteFile(t, filepath.Join(dir, name), name)
+	}
+
+	_, err = writeBundle(t.Context(), cfg, path, dir, false)
+	require.EqualError(t, err, fmt.Sprintf("databricks.yml, generated_artifacts already exist in %s; move or remove them before converting", filepath.ToSlash(dir)))
+	for _, name := range []string{"databricks.yml", generatedArtifactsDir} {
+		testutil.AssertFileContents(t, filepath.Join(dir, name), name)
+	}
+}
+
+func TestConvertToDabsPreflightsForcedRootDirectory(t *testing.T) {
+	path := writeConfig(t, minimalConfig)
+	cfg, err := loadRunConfig(path)
+	require.NoError(t, err)
+	dir := filepath.Dir(path)
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "databricks.yml"), 0o700))
+
+	_, err = writeBundle(t.Context(), cfg, path, dir, true)
+	require.EqualError(t, err, fmt.Sprintf("databricks.yml already exists in %s; move or remove it before converting", filepath.ToSlash(dir)))
+	assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
 }
 
 // command.sh is the user's command copied verbatim — convert injects no cd. The
@@ -114,7 +420,7 @@ command: python train.py
 compute:
   accelerator_type: GPU_1xH100
   num_accelerators: 1
-  pool_id: capacity-1
+  accelerator_pool_id: capacity-1
 max_retries: 2
 timeout_minutes: 30
 mlflow_run_name: run-42
@@ -197,17 +503,46 @@ func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 		imagePath     string
 	}{
 		{name: "unset"},
-		{name: "pool", poolID: "capacity-1"},
-		{name: "pool-priority", poolID: "capacity-1", priorityClass: "NORMAL"},
-		{name: "image", imagePath: "main.air.training:prod"},
-		{name: "pool-image", poolID: "capacity-1", imagePath: "main.air.training:prod"},
-		{name: "pool-priority-image", poolID: "capacity-1", priorityClass: "NORMAL", imagePath: "main.air.training:prod"},
+		{
+			name:   "pool",
+			poolID: "capacity-1",
+		},
+		{
+			name:          "pool-priority",
+			poolID:        "capacity-1",
+			priorityClass: "NORMAL",
+		},
+		{
+			name:          "pool-high",
+			poolID:        "capacity-1",
+			priorityClass: "HIGH",
+		},
+		{
+			name:          "pool-preemptable",
+			poolID:        "capacity-1",
+			priorityClass: "PREEMPTABLE",
+		},
+		{
+			name:      "image",
+			imagePath: "main.air.training:prod",
+		},
+		{
+			name:      "pool-image",
+			poolID:    "capacity-1",
+			imagePath: "main.air.training:prod",
+		},
+		{
+			name:          "pool-priority-image",
+			poolID:        "capacity-1",
+			priorityClass: "NORMAL",
+			imagePath:     "main.air.training:prod",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := minimalConfig
 			var computeOptions string
 			if tc.poolID != "" {
-				computeOptions += "  pool_id: " + tc.poolID + "\n"
+				computeOptions += "  accelerator_pool_id: " + tc.poolID + "\n"
 			}
 			if tc.priorityClass != "" {
 				computeOptions += "  priority_class: " + tc.priorityClass + "\n"
@@ -633,20 +968,28 @@ func TestConvertToDabsIncludePathsDirectories(t *testing.T) {
 
 // root_path "." (the code source is the whole bundle directory) has no basename to
 // nest the archive under, and an include rooted at "." would sweep the bundle's own
-// generated files into the tarball, so every snapshot there is rejected. Only a
-// working-tree snapshot is offered --output-dir: a git snapshot is archived from the
-// bundle root, which a parent directory would move outside the repository.
+// generated files into the tarball, so every snapshot there is rejected. A working-tree
+// snapshot is offered --output-dir; a git snapshot is archived from the bundle root, so
+// it is offered a parent only when the bundle directory is below the repository's top
+// level (the parent is then still inside the repository).
 func TestConvertToDabsDotRootPathRejected(t *testing.T) {
+	gitSnap := "code_source:\n  type: snapshot\n  snapshot:\n    root_path: .\n    git:\n      commit: abc123\n"
 	for _, tc := range []struct {
 		name, snap        string
+		repoSubdir        bool // the bundle dir is a subdirectory of a git repository
 		wantOutputDirHint bool
 	}{
-		{"plain", "code_source:\n  type: snapshot\n  snapshot:\n    root_path: .\n", true},
-		{"include", "code_source:\n  type: snapshot\n  snapshot:\n    root_path: .\n    include_paths:\n      - foo\n", true},
-		{"git", "code_source:\n  type: snapshot\n  snapshot:\n    root_path: .\n    git:\n      commit: abc123\n", false},
+		{"plain", "code_source:\n  type: snapshot\n  snapshot:\n    root_path: .\n", false, true},
+		{"include", "code_source:\n  type: snapshot\n  snapshot:\n    root_path: .\n    include_paths:\n      - foo\n", false, true},
+		{"git-no-repo", gitSnap, false, false},
+		{"git-repo-subdir", gitSnap, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
+			if tc.repoSubdir {
+				runGit(t, dir, "init", "-q")
+				dir = filepath.Join(dir, "proj")
+			}
 			require.NoError(t, os.MkdirAll(filepath.Join(dir, "foo"), 0o700))
 			cfg := "experiment_name: dot\ncommand: python train.py\n" +
 				"compute: {accelerator_type: GPU_1xA10, num_accelerators: 1}\n" + tc.snap
@@ -817,11 +1160,13 @@ func TestQuotedPath(t *testing.T) {
 	assert.Equal(t, `"bad\nname"`, quotedPath("bad\nname"))
 }
 
-// A git-pinned snapshot is archived from the bundle root, and a parent of the code
-// directory may be outside the repository, so no parent is offered.
+// A git-pinned snapshot is archived from the bundle root. When the code directory is
+// the repository's top level, its parent is outside the repository, so no parent is
+// offered.
 func TestConvertToDabsGitPinOutsideBundleDoesNotSuggestOutputDir(t *testing.T) {
 	outside := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(outside, "src"), 0o700))
+	runGit(t, filepath.Join(outside, "src"), "init", "-q")
 	cfg := "experiment_name: outside\ncommand: python train.py\n" +
 		"compute: {accelerator_type: GPU_1xH100, num_accelerators: 1}\n" +
 		"code_source:\n  root_path: " + filepath.Join(outside, "src") + "\n  git:\n    commit: abc123\n"
@@ -833,4 +1178,75 @@ func TestConvertToDabsGitPinOutsideBundleDoesNotSuggestOutputDir(t *testing.T) {
 	require.ErrorContains(t, err, "not inside the bundle")
 	assert.Contains(t, err.Error(), "; move the code inside the bundle directory")
 	assert.NotContains(t, err.Error(), "--output-dir")
+}
+
+// A git-pinned code directory below the repository's top level (ray/ in a repo, with
+// the workload in ray/core) has a parent inside the repository, so that parent is
+// offered as --output-dir, and converting there emits the git-pinned artifact.
+func TestConvertToDabsGitPinOutsideBundleSuggestsOutputDirInRepoSubdir(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q")
+	recipeDir := filepath.Join(dir, "ray", "core")
+	require.NoError(t, os.MkdirAll(recipeDir, 0o700))
+	cfg := "experiment_name: ray-core\ncommand: bash ray_bootstrap.sh\n" +
+		"compute: {accelerator_type: GPU_1xA10, num_accelerators: 2}\n" +
+		"code_source:\n  root_path: ..\n  git:\n    commit: abc123\n"
+	path := filepath.Join(recipeDir, "workload.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(cfg), 0o600))
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+
+	_, _, err = convertToDabs(t.Context(), loaded, path, recipeDir)
+	require.ErrorContains(t, err, "not inside the bundle")
+	quoted, ok := shellquote.Arg(runtime.GOOS, dir)
+	require.True(t, ok)
+	assert.Contains(t, err.Error(), "--output-dir "+quoted+" ")
+
+	root, _, err := convertToDabs(t.Context(), loaded, path, dir)
+	require.NoError(t, err)
+	a := "artifacts." + codeSourceArtifactKey
+	assert.Equal(t, ".", get(t, root, a+".path").MustString())
+	assert.Equal(t, "abc123", get(t, root, a+".git.commit").MustString())
+	inc := get(t, root, a+".include").MustSequence()
+	require.Len(t, inc, 1)
+	assert.Equal(t, "ray", inc[0].MustString())
+}
+
+// reconvertSharedCode runs the conversion with the same arguments as a workload author.
+func reconvertSharedCode(t *testing.T, path string, flags ...string) error {
+	t.Helper()
+	cmd := newConvertToDabsCommand()
+	ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
+	cmd.SetContext(ctx)
+	cmd.SetArgs(append(flags, path))
+	return cmd.Execute()
+}
+
+func TestConvertToDabsReconvertSharedCode(t *testing.T) {
+	dir := t.TempDir()
+	_, path := rayLayoutConfig(t, dir, "core")
+
+	require.NoError(t, reconvertSharedCode(t, path, "--output-dir", dir))
+	quoted, ok := shellquote.Arg(runtime.GOOS, dir)
+	require.True(t, ok)
+	require.ErrorContains(t, reconvertSharedCode(t, path), "--output-dir "+quoted+" --force")
+	require.NoError(t, reconvertSharedCode(t, path, "--output-dir", dir, "--force"))
+	for _, content := range []string{"bundle: {name: ray-data}", "bundle: {}", "bundle: ["} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(content), 0o600))
+		err := reconvertSharedCode(t, path)
+		require.ErrorContains(t, err, "already holds a bundle")
+		assert.NotContains(t, err.Error(), "--force")
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yaml"), []byte("bundle: {name: ray-core}"), 0o600))
+	for _, duplicate := range []bool{true, false} {
+		yml := filepath.Join(dir, "databricks.yml")
+		if duplicate {
+			require.NoError(t, os.WriteFile(yml, []byte("bundle: {name: ray-core}"), 0o600))
+		} else {
+			require.NoError(t, os.Remove(yml))
+		}
+		err := reconvertSharedCode(t, path)
+		require.ErrorContains(t, err, "already holds a bundle")
+		assert.NotContains(t, err.Error(), "--force")
+	}
 }

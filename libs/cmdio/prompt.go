@@ -74,7 +74,7 @@ type promptModel struct {
 	runes  []rune
 	cursor int
 
-	cancelled bool
+	canceled  bool
 	deleted   bool
 	submitted bool
 
@@ -124,7 +124,7 @@ func (m *promptModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch key.Type {
 	case tea.KeyCtrlC:
-		m.cancelled = true
+		m.canceled = true
 		return m, tea.Quit
 
 	case tea.KeyEnter, tea.KeyCtrlJ:
@@ -260,8 +260,8 @@ func (c *cmdIO) runPromptModel(m *promptModel) (string, error) {
 	}
 	pm := final.(*promptModel)
 	switch {
-	case pm.cancelled:
-		return "", errCtrlC
+	case pm.canceled:
+		return "", ErrCtrlC
 	case pm.deleted:
 		return "", io.EOF
 	}

@@ -7,15 +7,14 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/databricks/cli/libs/flags"
 )
 
-// errCtrlC is returned when the user cancels a TUI prompt with Ctrl+C. The
+// ErrCtrlC is returned when the user cancels a TUI prompt with Ctrl+C. The
 // "^C" string matches the historical wire format; goldens depend on it.
-var errCtrlC = errors.New("^C")
+var ErrCtrlC = errors.New("^C")
 
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
@@ -23,7 +22,7 @@ func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
 	p := tea.NewProgram(m,
 		tea.WithInput(c.in),
 		tea.WithOutput(c.err),
-		// Ctrl+C is delivered as a key event so the model can return errCtrlC.
+		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
 	)
 	c.acquireTeaProgram(p)
@@ -69,6 +68,13 @@ type cmdIO struct {
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Styled output written outside a Bubble Tea program needs VT processing
+	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
+	for _, w := range []io.Writer{out, err} {
+		if f, ok := w.(*os.File); ok {
+			enableVirtualTerminalProcessing(f)
+		}
+	}
 	return &cmdIO{
 		capabilities:   newCapabilities(ctx, in, out, err),
 		outputFormat:   outputFormat,
@@ -83,32 +89,6 @@ func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, er
 func IsPromptSupported(ctx context.Context) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsPrompt()
-}
-
-// IsLinePromptSupported reports whether a plain-text line prompt ([Ask]) can
-// be shown and answered: stdin, stdout and stderr are terminals, this process
-// is in the terminal's foreground process group (a background job that reads
-// it is stopped), and no goroutine reads stdin in the background (see
-// [MarkStdinReadInBackground]). Unlike IsPromptSupported, it does not depend
-// on TERM=dumb or an MSYS2 pty pipe, which only matter for the TUI prompts.
-func IsLinePromptSupported(ctx context.Context) bool {
-	c := fromContext(ctx)
-	if !c.capabilities.SupportsLinePrompt() || stdinReadInBackground.Load() {
-		return false
-	}
-	f, ok := c.in.(*os.File)
-	return !ok || inForeground(f)
-}
-
-// stdinReadInBackground is set once a goroutine reads stdin for the rest of
-// the process.
-var stdinReadInBackground atomic.Bool
-
-// MarkStdinReadInBackground records that a goroutine reads os.Stdin and may
-// outlive the command, so later line prompts in this process are not asked:
-// that goroutine could take their answer.
-func MarkStdinReadInBackground() {
-	stdinReadInBackground.Store(true)
 }
 
 // DiscardInput discards what was typed at the stdin terminal but not read
@@ -132,13 +112,6 @@ func IsInputTTY(ctx context.Context) bool {
 	return c.capabilities.stdinIsTTY
 }
 
-// IsErrorTTY reports whether stderr is a terminal, so that the user sees the
-// messages and questions written there. Like IsInputTTY, it ignores TERM=dumb.
-func IsErrorTTY(ctx context.Context) bool {
-	c := fromContext(ctx)
-	return c.capabilities.stderrIsTTY
-}
-
 // IsPagerSupported reports whether stdin, stdout, and stderr are all interactive
 // terminals. This is the requirement for a full-screen or navigable output
 // program: unlike IsPromptSupported it also checks stdout, so it returns false
@@ -156,7 +129,6 @@ func HasTerminal(ctx context.Context) bool {
 }
 
 // SupportsColor returns true if the given writer supports colored output.
-// This checks both TTY status and environment variables (NO_COLOR, TERM=dumb).
 func SupportsColor(ctx context.Context, w io.Writer) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsColor(w)

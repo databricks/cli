@@ -12,10 +12,10 @@ import (
 	"github.com/databricks/cli/libs/retry"
 )
 
-const metadataFileName = "metadata.json"
+const MetadataFileName = "metadata.json"
 
 func metadataFilePath(b *bundle.Bundle) string {
-	return path.Join(b.Config.Workspace.StatePath, metadataFileName)
+	return path.Join(b.Config.Workspace.StatePath, MetadataFileName)
 }
 
 type upload struct{}
@@ -40,5 +40,5 @@ func (m *upload) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		return diag.FromErr(err)
 	}
 
-	return diag.FromErr(f.Write(ctx, metadataFileName, bytes.NewReader(metadata), filer.CreateParentDirectories, filer.OverwriteIfExists))
+	return diag.FromErr(f.Write(ctx, MetadataFileName, bytes.NewReader(metadata), filer.CreateParentDirectories, filer.OverwriteIfExists))
 }

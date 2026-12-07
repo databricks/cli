@@ -17,7 +17,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/muesli/termenv"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Box titles, rendered into the top border of each box.
@@ -75,6 +75,9 @@ func newPalette(r *lipgloss.Renderer) palette {
 type runView struct {
 	runID        string
 	dashboardURL string
+	// task is the selected AI runtime task's key, shown only when the run has
+	// several AI runtime tasks to tell apart.
+	task         string
 	status       string
 	submitted    string
 	retries      int
@@ -86,6 +89,7 @@ type runView struct {
 	mlflowURL    string
 	user         string
 	accelerators string
+	priority     string
 	environment  string
 }
 
@@ -109,6 +113,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	view := runView{
 		runID:        data.RunID,
 		dashboardURL: data.DashboardURL,
+		task:         data.TaskDisplay,
 		status:       data.Status,
 		submitted:    data.SubmittedDisplay,
 		retries:      data.AttemptNumber,
@@ -123,6 +128,9 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
+	}
+	if data.PriorityClass != nil {
+		view.priority = *data.PriorityClass
 	}
 
 	if ids != nil {
@@ -141,7 +149,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	sections = append(sections, renderBox(p, metadataBoxTitle, renderFields(p, colorOn, view)))
 	if data.TerminationReason != nil {
-		sections = append(sections, p.red.Render("Failure reason: ")+p.n12.Render(*data.TerminationReason))
+		sections = append(sections, terminationReasonLine(p, data.Status, *data.TerminationReason))
 	}
 
 	// A single write: a blank line before the first box and after the last, and
@@ -162,21 +170,23 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 }
 
-// genAIComputeTask returns the run's first GenAI-compute task, or nil.
+// genAIComputeTask returns the run's first AI runtime task's GenAI-compute
+// task, or nil.
 func genAIComputeTask(run *jobs.Run) *jobs.GenAiComputeTask {
-	if len(run.Tasks) == 0 {
+	t := firstTask(run)
+	if t == nil {
 		return nil
 	}
-	return run.Tasks[0].GenAiComputeTask
+	return t.GenAiComputeTask
 }
 
-// aiRuntimeEnvironment returns the serverless environment an ai_runtime run used,
-// read from the Jobs GetRun response's environments[] entry keyed by
-// aiRuntimeEnvironmentKey: a version (e.g. "4") or, for Databricks AI runtimes, a
-// base environment. The typed SDK Run has no environments field, so the value is
+// aiRuntimeEnvironment returns the serverless environment an ai_runtime task
+// used, read from the Jobs GetRun response's environments[] entry keyed by
+// envKey (see taskEnvironmentKey): a version (e.g. "4") or, for Databricks AI
+// runtimes, a base environment. The typed SDK Run has no environments field, so the value is
 // fetched with a raw request. Best-effort: returns empty strings (logged) on any
 // error or when the run declares no environment.
-func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (version, baseEnvironment string) {
+func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, runID int64, envKey string) (version, baseEnvironment string) {
 	apiClient, err := client.New(w.Config)
 	if err != nil {
 		enrichmentWarnf(ctx, "air get: could not create client to read environment: %v", err)
@@ -199,11 +209,22 @@ func aiRuntimeEnvironment(ctx context.Context, w *databricks.WorkspaceClient, ru
 		return "", ""
 	}
 	for _, e := range resp.Environments {
-		if e.EnvironmentKey == aiRuntimeEnvironmentKey {
+		if e.EnvironmentKey == envKey {
 			return e.Spec.EnvironmentVersion, e.Spec.BaseEnvironment
 		}
 	}
 	return "", ""
+}
+
+// taskEnvironmentKey returns the environment key of the run's lead task (the
+// selected AI runtime task once the run is narrowed, see taskRun; a sweep's
+// iterated task, see firstTask). It falls back to aiRuntimeEnvironmentKey, the
+// key `air run` submits, when the task names none.
+func taskEnvironmentKey(run *jobs.Run) string {
+	if t := firstTask(run); t != nil && t.EnvironmentKey != "" {
+		return t.EnvironmentKey
+	}
+	return aiRuntimeEnvironmentKey
 }
 
 // environmentLabel is the text shown for the Environment cell: the environment
@@ -394,6 +415,16 @@ func isConfigKey(s string) bool {
 // renderBox draws a rounded-border box around body, with title rendered into the
 // top border in the border color. body lines are padded to the widest one (or
 // minBoxInnerWidth), with boxHPad columns and boxVPad rows of padding inside.
+// terminationReasonLine labels why a run ended. A cancel isn't a failure, so it
+// gets a muted "Cancel reason" rather than the red "Failure reason".
+func terminationReasonLine(p palette, status, reason string) string {
+	label := p.red.Render("Failure reason: ")
+	if status == "CANCELED" {
+		label = p.n8.Render("Cancel reason: ")
+	}
+	return label + p.n12.Render(reason)
+}
+
 func renderBox(p palette, title, body string) string {
 	border := lipgloss.RoundedBorder()
 	lines := strings.Split(body, "\n")
@@ -447,12 +478,17 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	status := statusStyle(p, v.status).Render("● " + v.status)
 	rows := []string{
 		field(p, "Run ID", link(colorOn, p.blue, v.runID, v.dashboardURL)),
+	}
+	if v.task != "" {
+		rows = append(rows, field(p, "Task", p.n12.Render(stripControl(v.task))))
+	}
+	rows = append(rows,
 		field(p, "Status", status),
 		field(p, "Submitted", p.n12.Render(v.submitted)),
 		field(p, "Retries", p.n12.Render(strconv.Itoa(v.retries))),
 		field(p, "Max Retries", p.n12.Render(v.maxRetries)),
 		field(p, "Duration", p.n12.Render(v.duration)),
-	}
+	)
 	// Progress is shown only for a running run we could estimate; amber marks it
 	// as live, in-progress information.
 	if v.progress != "" {
@@ -463,8 +499,11 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		field(p, "MLflow Run", link(colorOn, p.blue, v.mlflowLabel, v.mlflowURL)),
 		field(p, "User", p.n12.Render(v.user)),
 		field(p, "Accelerators", p.n12.Render(v.accelerators)),
-		field(p, "Environment", p.n12.Render(v.environment)),
 	)
+	if v.priority != "" {
+		rows = append(rows, field(p, "Priority", p.n12.Render(stripControl(v.priority))))
+	}
+	rows = append(rows, field(p, "Environment", p.n12.Render(v.environment)))
 	return strings.Join(rows, "\n")
 }
 

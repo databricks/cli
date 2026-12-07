@@ -204,10 +204,14 @@ func TestReformatYAMLForDisplay(t *testing.T) {
 	// A single-line command is left as a plain scalar.
 	assert.Equal(t, "command: bash train.sh\n", reformatYAMLForDisplay([]byte("command: bash train.sh\n")))
 
-	// A multi-line value with trailing whitespace can't be a block literal, so the
-	// encoder falls back to a quoted style rather than emitting invalid YAML.
+	// Trailing whitespace on a line survives in a block literal.
 	got := reformatYAMLForDisplay([]byte("command: \"trailing space \\nsecond\"\n"))
-	assert.Equal(t, "command: \"trailing space \\nsecond\"\n", got)
+	assert.Equal(t, "command: |-\n  trailing space \n  second\n", got)
+
+	// A multi-line value with a control character can't be a block literal, so the
+	// encoder falls back to a quoted style rather than emitting invalid YAML.
+	got = reformatYAMLForDisplay([]byte("command: \"bell \\a\\nsecond\"\n"))
+	assert.Equal(t, "command: \"bell \\a\\nsecond\"\n", got)
 
 	// Unparseable content is returned unchanged.
 	assert.Equal(t, "\tnot: valid: yaml:", reformatYAMLForDisplay([]byte("\tnot: valid: yaml:")))
@@ -261,7 +265,7 @@ func TestDetailedDisplayRunStatus(t *testing.T) {
 		Tasks: []jobs.RunTask{{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateQueued}}},
 	}
 	assert.Equal(t, "Waiting for GPU capacity...", detailedDisplayRunStatus(waiting, "Waiting for GPU capacity..."))
-	assert.Equal(t, waitingForComputeStatus, detailedDisplayRunStatus(waiting, ""))
+	assert.Equal(t, waitingForWorkloadStatus, detailedDisplayRunStatus(waiting, ""))
 
 	started := &jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
@@ -292,7 +296,9 @@ func TestTerminationReason(t *testing.T) {
 	assert.Equal(t, "task timed out", *reason)
 
 	assert.Nil(t, terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateSuccess, StateMessage: "done"}}))
-	assert.Nil(t, terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "cancelled"}}))
+	reason = terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "Run canceled by user"}})
+	require.NotNil(t, reason)
+	assert.Equal(t, "Run canceled by user", *reason)
 }
 
 func TestMaxRetries(t *testing.T) {
@@ -383,4 +389,23 @@ func TestMaxRetriesFromDecodedRunGet(t *testing.T) {
 
 	explicitZero := decode(`{"run_type": "SUBMIT_RUN", "tasks": [{"max_retries": 0, "ai_runtime_task": {}}]}`)
 	assert.Equal(t, "0", display(explicitZero, []byte("experiment_name: e\n")))
+}
+
+func TestLegacyExperimentAndAcceleratorsSkipNonAirTasks(t *testing.T) {
+	run := &jobs.Run{RunId: 5, Tasks: []jobs.RunTask{
+		notebookTask("prep", 51),
+		{TaskKey: "train", RunId: 52, GenAiComputeTask: &jobs.GenAiComputeTask{
+			TrainingScriptPath:   "/train.py",
+			MlflowExperimentName: "/Users/me@example.com/legacy-exp",
+			Compute:              &jobs.ComputeConfig{GpuType: "H100", NumGpus: 8},
+		}},
+	}}
+	run = defaultTaskRun(run)
+	name := experimentName(run)
+	require.NotNil(t, name)
+	assert.Equal(t, "legacy-exp", *name)
+	gpu, n := jobCompute(run)
+	assert.Equal(t, "H100", gpu)
+	assert.Equal(t, 8, n)
+	assert.Equal(t, "8x H100", buildGetData(run).AcceleratorsDisplay)
 }

@@ -48,9 +48,12 @@ const (
 // messages are surfaced.
 const statusMessageType = "STATUS"
 
-// waitingForComputeStatus is the fallback shown while a PENDING run waits for
-// accelerator compute.
+// waitingForComputeStatus is the normalized form of AIR's capacity status.
 const waitingForComputeStatus = "Waiting for accelerator compute capacity to become available..."
+
+// waitingForWorkloadStatus avoids inferring why a Jobs run or task appears
+// pending when AIR does not provide a current status message.
+const waitingForWorkloadStatus = "Waiting for the latest workload status..."
 
 // normalizeStatusMessage returns the payload of a "STATUS:<payload>" message,
 // normalized for display (trailing "." stripped, "..." suffix added), or "" for
@@ -104,12 +107,15 @@ type logRequest struct {
 	// tailLines caps a completed run's output to the last N lines. Negative means
 	// --tail was unset (use the default cap); 0 prints no log lines.
 	tailLines int
+	// profile is the CLI profile in use, for commands printed in messages.
+	profile string
 	// downloadTo, when set, writes logs to that directory instead of stdout.
 	downloadTo string
-	// staticView renders a one-shot tail instead of following the run. Set for a
-	// past retry of an active run: that attempt's logs are immutable, so streaming
-	// would poll forever waiting for the run (not the attempt) to finish.
+	// staticView renders snapshots and immutable past retries without following an active run.
 	staticView bool
+	// printOnce prints an active run's available logs and exits instead of
+	// following it (air logs without --follow).
+	printOnce bool
 	// boundInitialLogs limits existing output before following an active run.
 	boundInitialLogs bool
 	jsonOutput       bool
@@ -134,6 +140,8 @@ type logRunStatus struct {
 	latestAttempt int
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
+	// attemptOutcomes maps each finished attempt_number to its task's result.
+	attemptOutcomes map[int]attemptOutcome
 }
 
 // retryTracker reports each retry once across either Jobs transition:
@@ -223,7 +231,7 @@ func (s logRunStatus) succeeded() bool {
 	return s.resultState == "SUCCESS"
 }
 
-func (s logRunStatus) waitingForCompute() bool {
+func (s logRunStatus) appearsPending() bool {
 	if s.resultState != "" {
 		return false
 	}
@@ -261,6 +269,12 @@ func resolveRunStatus(ctx context.Context, w *databricks.WorkspaceClient, runID 
 
 // projectRunStatus extracts logRunStatus from a run. Split out so it can be
 // tested without an API client.
+// attemptOutcome is how one finished attempt of a run ended.
+type attemptOutcome struct {
+	resultState string
+	message     string
+}
+
 func projectRunStatus(run *jobs.Run) logRunStatus {
 	s := logRunStatus{
 		startTimeMs: run.StartTime,
@@ -279,6 +293,16 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 			}
 			s.attemptEndTimeMs[task.AttemptNumber] = max(s.attemptEndTimeMs[task.AttemptNumber], task.EndTime)
 		}
+		// The last task with an attempt number decides its outcome, matching the
+		// task resolveLogAttempt reads logs from.
+		if outcome, ok := taskOutcome(task); ok {
+			if s.attemptOutcomes == nil {
+				s.attemptOutcomes = map[int]attemptOutcome{}
+			}
+			s.attemptOutcomes[task.AttemptNumber] = outcome
+		} else {
+			delete(s.attemptOutcomes, task.AttemptNumber)
+		}
 		if i > 0 && task.AttemptNumber <= s.latestAttempt {
 			continue
 		}
@@ -289,6 +313,19 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		}
 	}
 	return s
+}
+
+// taskOutcome returns how a finished task ended, preferring the termination
+// message, which carries the failure reason, over the state message.
+func taskOutcome(task *jobs.RunTask) (attemptOutcome, bool) {
+	if task.State == nil || task.State.ResultState == "" {
+		return attemptOutcome{}, false
+	}
+	outcome := attemptOutcome{resultState: string(task.State.ResultState), message: task.State.StateMessage}
+	if task.Status != nil && task.Status.TerminationDetails != nil && task.Status.TerminationDetails.Message != "" {
+		outcome.message = task.Status.TerminationDetails.Message
+	}
+	return outcome, true
 }
 
 // classifyLogError maps a Bricklens failure to one of:
@@ -393,14 +430,14 @@ type bricklensStreamer struct {
 }
 
 // waitingSpinnerText returns the waiting-spinner text: the server-set STATUS
-// message if present, else the compute-capacity message for a PENDING run, else
-// the default "waiting for run to start".
+// message if present, else a neutral message for a run or task that appears
+// pending, else the default "waiting for run to start".
 func (st *bricklensStreamer) waitingSpinnerText() string {
 	if msg := st.serverStatusMessage(); msg != "" {
 		return msg
 	}
-	if st.status.waitingForCompute() {
-		return waitingForComputeStatus
+	if st.status.appearsPending() {
+		return waitingForWorkloadStatus
 	}
 	return fmt.Sprintf("Waiting for run to start (node %d)...", st.req.node)
 }
@@ -457,8 +494,6 @@ func (st *bricklensStreamer) run() (bool, error) {
 	st.fromSec = st.req.fromSeconds(st.status, now)
 	st.streamStartSec = st.fromSec
 
-	// A past retry's logs are immutable: render a one-shot tail rather than
-	// following the still-active run, which would poll forever.
 	if st.req.staticView {
 		return st.drainStatic(st.req.toSeconds(st.status))
 	}
@@ -499,7 +534,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 				if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 					return false, err
 				}
-				// A cancelled context (Ctrl-C) is not a transient blip: stop
+				// A canceled context (Ctrl-C) is not a transient blip: stop
 				// promptly instead of retrying forever.
 				if st.ctx.Err() != nil {
 					return false, st.ctx.Err()
@@ -520,8 +555,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 		terminal := st.status.terminal()
 		toSec := st.req.toSeconds(st.status)
 
-		// `air logs` starts an active attachment with a bounded tail; subsequent
-		// polls follow live with dedup so the overlap does not re-print it.
+		// Remember an active attachment's initial tail so overlapping polls do not reprint records.
 		var emitted int
 		var err error
 		if firstIteration && (terminal || st.req.boundInitialLogs) {
@@ -563,8 +597,8 @@ func (st *bricklensStreamer) run() (bool, error) {
 		}
 		if !st.firstLogSeen {
 			// The fetch above found no logs for this still-active run, so refresh the
-			// waiting status with the server-set message (throttled): a run stuck
-			// waiting for compute shows why rather than a generic message. Doing this
+			// waiting status with the server-set message (throttled): a waiting run
+			// shows any AIR-provided detail rather than a generic message. Doing this
 			// after the fetch means attaching to a run that already has logs never
 			// reports it as waiting.
 			if st.updateSpinner != nil {
@@ -595,7 +629,7 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 }
 
 // sleepOrCancel waits for d, or returns early with the context error if the
-// context is cancelled (e.g. Ctrl-C) so the poll loop exits promptly.
+// context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()

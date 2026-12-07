@@ -3,6 +3,7 @@ package agents
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,6 +105,8 @@ func agentCtx(t *testing.T, home, cacheDir string) (context.Context, *bytes.Buff
 	ctx = env.Set(ctx, "PI_CODING_AGENT_DIR", "")
 	ctx = env.Set(ctx, "GOOSE_PATH_ROOT", "")
 	ctx = env.Set(ctx, "CODEX_THREAD_ID", "")
+	ctx = env.Set(ctx, codexHomeEnv, "")
+	ctx = env.Set(ctx, copilotHomeEnv, "")
 	return ctx, stderr
 }
 
@@ -190,9 +193,10 @@ func TestMaybeHint_PerAgent(t *testing.T) {
 // aitools install` recorded no plugin.
 func noPluginRecorded(context.Context, string) bool { return false }
 
-func TestMaybeHint_RecordedPluginSilent(t *testing.T) {
-	// Codex and Copilot have no plugin manifest reader: the CLI install record
-	// is their plugin source.
+// The CLI install record is machine-wide. An agent home that loads no
+// Databricks plugin (a fresh or isolated CODEX_HOME / COPILOT_HOME) is still
+// hinted when the record says another home has it.
+func TestMaybeHint_RecordedPluginDoesNotHideHintFromAgentWithoutPlugin(t *testing.T) {
 	for _, name := range []string{NameCodex, NameCopilot} {
 		t.Run(name, func(t *testing.T) {
 			setAgentEnv(t, agentDetectEnv[name])
@@ -202,13 +206,51 @@ func TestMaybeHint_RecordedPluginSilent(t *testing.T) {
 				return agentName == name
 			}
 			ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
+			ctx = env.Set(ctx, agentHomeEnv(name), t.TempDir())
 			ctx = telemetry.WithNewLogger(ctx)
 			MaybeHint(ctx, regularCmd(), recorded)
-			assert.Empty(t, stderr.String())
-			assert.Empty(t, telemetry.BufferedEvents(ctx))
-			assert.Equal(t, []string{name}, asked)
+			assert.Equal(t, agentInstallHint(ByName(name), recorded).text+"\n", stderr.String())
+			assert.Empty(t, asked, "the record is not consulted when the agent's own records are readable")
 		})
 	}
+}
+
+func TestMaybeHint_PluginInActiveAgentHomeSilent(t *testing.T) {
+	setAgentEnv(t, "CODEX_CI")
+	ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
+	codexHome := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins.\"databricks@databricks-agent-skills\"]\n"), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(codexHome, "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.50"), 0o755))
+	ctx = env.Set(ctx, "CODEX_HOME", codexHome)
+	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	assert.Empty(t, stderr.String())
+}
+
+// A config the CLI cannot read leaves the answer unknown, so the record keeps
+// the hint from prompting for a plugin the agent may already have.
+func TestMaybeHint_UnreadableAgentConfigFallsBackToRecord(t *testing.T) {
+	setAgentEnv(t, "CODEX_CI")
+	for _, recordedPlugin := range []bool{true, false} {
+		t.Run(fmt.Sprintf("recorded=%v", recordedPlugin), func(t *testing.T) {
+			ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
+			codexHome := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins\n"), 0o600))
+			ctx = env.Set(ctx, "CODEX_HOME", codexHome)
+			MaybeHint(ctx, regularCmd(), func(context.Context, string) bool { return recordedPlugin })
+			if recordedPlugin {
+				assert.Empty(t, stderr.String())
+			} else {
+				assert.Equal(t, agentInstallHint(ByName(NameCodex), noPluginRecorded).text+"\n", stderr.String())
+			}
+		})
+	}
+}
+
+func agentHomeEnv(agentName string) string {
+	if agentName == NameCopilot {
+		return copilotHomeEnv
+	}
+	return codexHomeEnv
 }
 
 func TestMaybeHint_CodexThrottledPerThread(t *testing.T) {

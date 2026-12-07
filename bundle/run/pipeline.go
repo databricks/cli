@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/run/progress"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
 )
@@ -58,10 +59,12 @@ func (r *pipelineRunner) logErrorEvent(ctx context.Context, pipelineId, updateId
 	// Otherwise for long lived pipelines, there can be a lot of unnecessary
 	// latency due to multiple pagination API calls needed underneath the hood for
 	// ListPipelineEventsAll
-	events, err := w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
-		Filter:     `level='ERROR'`,
-		MaxResults: 100,
-		PipelineId: pipelineId,
+	events, err := retry.With(ctx, retry.IsTransientRead, func() ([]pipelines.PipelineEvent, error) {
+		return w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
+			Filter:     `level='ERROR'`,
+			MaxResults: 100,
+			PipelineId: pipelineId,
+		})
 	})
 	if err != nil {
 		return err
@@ -154,7 +157,9 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 			log.Info(ctx, event.String())
 		}
 
-		update, err := w.Pipelines.GetUpdateByPipelineIdAndUpdateId(ctx, pipelineID, updateID)
+		update, err := retry.With(ctx, retry.IsTransientRead, func() (*pipelines.GetUpdateResponse, error) {
+			return w.Pipelines.GetUpdateByPipelineIdAndUpdateId(ctx, pipelineID, updateID)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -167,8 +172,8 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 		}
 
 		if state == pipelines.UpdateInfoStateCanceled {
-			log.Infof(ctx, "Update was cancelled!")
-			return nil, errors.New("update cancelled")
+			log.Infof(ctx, "Update was canceled!")
+			return nil, errors.New("update canceled")
 		}
 		if state == pipelines.UpdateInfoStateFailed {
 			log.Infof(ctx, "Update has failed!")
@@ -217,7 +222,7 @@ func (r *pipelineRunner) Restart(ctx context.Context, opts *Options) (output.Run
 	}
 
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Cancelling the active pipeline update")
+	sp.Update("Canceling the active pipeline update")
 	err := r.Cancel(ctx)
 	sp.Close()
 	if err != nil {

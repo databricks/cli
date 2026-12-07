@@ -3,7 +3,7 @@ recreate_on_changes:
   - field: artifact_location
     reason: immutable
 ignore_remote_changes:
-  # Tags updates are not supported by TF. This mirrors that behaviour.
+  # Tags updates are not supported by TF. This mirrors that behavior.
   - field: tags
     reason: terraform_compat
 ignore_local_changes:

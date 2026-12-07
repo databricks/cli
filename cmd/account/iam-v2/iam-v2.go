@@ -60,6 +60,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetExternalUser())
 	cmd.AddCommand(newGetGroup())
 	cmd.AddCommand(newGetIdentityVisibilityFilter())
+	cmd.AddCommand(newGetMe())
+	cmd.AddCommand(newGetMeTransitiveParentGroup())
 	cmd.AddCommand(newGetServicePrincipal())
 	cmd.AddCommand(newGetUser())
 	cmd.AddCommand(newGetWorkspaceAccessDetail())
@@ -68,6 +70,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newListDirectGroupMembers())
 	cmd.AddCommand(newListGroups())
 	cmd.AddCommand(newListIdentityVisibilityFilters())
+	cmd.AddCommand(newListMeTransitiveParentGroups())
 	cmd.AddCommand(newListServicePrincipals())
 	cmd.AddCommand(newListTransitiveParentGroups())
 	cmd.AddCommand(newListUsers())
@@ -203,7 +206,7 @@ func newCreateGroup() *cobra.Command {
 	cmd.Flags().Var(&createGroupJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&createGroupReq.Group.ExternalId, "external-id", createGroupReq.Group.ExternalId, `The ID of the group in your identity provider (IdP).`)
-	cmd.Flags().StringVar(&createGroupReq.Group.GroupName, "group-name", createGroupReq.Group.GroupName, `The name of the group.`)
+	cmd.Flags().StringVar(&createGroupReq.Group.GroupName, "group-name", createGroupReq.Group.GroupName, `The display name of the group.`)
 	cmd.Flags().StringVar(&createGroupReq.Group.Name, "name", createGroupReq.Group.Name, `The resource name of the group, in one of these formats: - Account APIs: accounts/{account_id}/groups/{group_id} - Workspace APIs: groups/{group_id}.`)
 
 	cmd.Use = "create-group PARENT"
@@ -1320,6 +1323,20 @@ func newGetExternalGroup() *cobra.Command {
   added. Requires automatic identity management. If your account has group
   visibility filters, the group must match them.
 
+  To control how fresh the synced data is, send a Cache-Control request
+  header:
+
+  - no-cache syncs from your IdP before the call returns. - max-age=<n>,
+  max-stale=0 syncs from your IdP before the call returns if the last sync is
+  more than <n> seconds old.
+
+  Without the header, the call skips the sync if the last sync is within the
+  default freshness window. Databricks might sync more often than you request.
+  If you send max-age without max-stale=0, the call can return the data from
+  the last sync and sync in the background. Databricks ignores other
+  Cache-Control directives. A forced sync makes the call wait for your IdP. A
+  forced sync on every call adds load on your IdP and can hit rate limits.
+
   Arguments:
     NAME: The resource name of the external group, in the format
       accounts/{account_id}/external-groups/{external_group_id}.`
@@ -1383,6 +1400,20 @@ func newGetExternalServicePrincipal() *cobra.Command {
   isn't in your account yet, it's added. Requires automatic identity management
   with Microsoft Entra ID as your IdP.
 
+  To control how fresh the synced data is, send a Cache-Control request
+  header:
+
+  - no-cache syncs from your IdP before the call returns. - max-age=<n>,
+  max-stale=0 syncs from your IdP before the call returns if the last sync is
+  more than <n> seconds old.
+
+  Without the header, the call skips the sync if the last sync is within the
+  default freshness window. Databricks might sync more often than you request.
+  If you send max-age without max-stale=0, the call can return the data from
+  the last sync and sync in the background. Databricks ignores other
+  Cache-Control directives. A forced sync makes the call wait for your IdP. A
+  forced sync on every call adds load on your IdP and can hit rate limits.
+
   Arguments:
     NAME: The resource name of the external service principal, in the format
       accounts/{account_id}/external-service-principals/{external_service_principal_id}.`
@@ -1444,6 +1475,20 @@ func newGetExternalUser() *cobra.Command {
   Gets a user by their ID in your identity provider (IdP) and syncs their
   details and group memberships from your IdP. If the user isn't in your account
   yet, they're added. Requires automatic identity management.
+
+  To control how fresh the synced data is, send a Cache-Control request
+  header:
+
+  - no-cache syncs from your IdP before the call returns. - max-age=<n>,
+  max-stale=0 syncs from your IdP before the call returns if the last sync is
+  more than <n> seconds old.
+
+  Without the header, the call skips the sync if the last sync is within the
+  default freshness window. Databricks might sync more often than you request.
+  If you send max-age without max-stale=0, the call can return the data from
+  the last sync and sync in the background. Databricks ignores other
+  Cache-Control directives. A forced sync makes the call wait for your IdP. A
+  forced sync on every call adds load on your IdP and can hit rate limits.
 
   Arguments:
     NAME: The resource name of the external user, in the format
@@ -1601,6 +1646,133 @@ func newGetIdentityVisibilityFilter() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range getIdentityVisibilityFilterOverrides {
 		fn(cmd, &getIdentityVisibilityFilterReq)
+	}
+
+	return cmd
+}
+
+// start get-me command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMeOverrides []func(
+	*cobra.Command,
+	*iamv2.GetMeRequest,
+)
+
+func newGetMe() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMeReq iamv2.GetMeRequest
+
+	cmd.Use = "get-me NAME"
+	cmd.Short = `*Beta* Get the principal's identity view.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get the principal's identity view.
+
+  Gets the principal's identity.
+
+  Arguments:
+    NAME: The Me resource name. Use accounts/{account_id}/me on an account host or
+      me on a workspace host.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+
+		getMeReq.Name = args[0]
+
+		response, err := a.IamV2.GetMe(ctx, getMeReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMeOverrides {
+		fn(cmd, &getMeReq)
+	}
+
+	return cmd
+}
+
+// start get-me-transitive-parent-group command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getMeTransitiveParentGroupOverrides []func(
+	*cobra.Command,
+	*iamv2.GetMeTransitiveParentGroupRequest,
+)
+
+func newGetMeTransitiveParentGroup() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getMeTransitiveParentGroupReq iamv2.GetMeTransitiveParentGroupRequest
+
+	cmd.Use = "get-me-transitive-parent-group NAME"
+	cmd.Short = `*Beta* Get one of the principal's parent groups.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get one of the principal's parent groups.
+
+  Gets one direct or inherited parent group of the principal. Returns a
+  NOT_FOUND error if the group is not a direct or inherited parent group of the
+  principal.
+
+  Arguments:
+    NAME: The parent group name. Use
+      accounts/{account_id}/me/transitive-parent-groups/{group_id} on an account
+      host or me/transitive-parent-groups/{group_id} on a workspace host.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+
+		getMeTransitiveParentGroupReq.Name = args[0]
+
+		response, err := a.IamV2.GetMeTransitiveParentGroup(ctx, getMeTransitiveParentGroupReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getMeTransitiveParentGroupOverrides {
+		fn(cmd, &getMeTransitiveParentGroupReq)
 	}
 
 	return cmd
@@ -1961,8 +2133,13 @@ func newListDirectGroupMembers() *cobra.Command {
 	cmd.Long = `List direct group members.
 
   Lists the direct members of a group, sorted by display name, with where each
-  membership comes from. Members in your identity provider who haven't been
-  added to Databricks aren't included.
+  membership comes from. Results combine memberships added in Databricks (in the
+  UI, through the API, or through SCIM provisioning) with, if automatic identity
+  management is on and the group has an external_id, memberships from your
+  identity provider (IdP). Only members in your Databricks account are returned:
+  an IdP member of the group appears only if that user, service principal, or
+  group has been added to Databricks. Nested groups aren't expanded. To get the
+  full membership, list the direct members of each member group.
 
   Arguments:
     PARENT: The resource name of the group, in the format
@@ -2161,6 +2338,84 @@ func newListIdentityVisibilityFilters() *cobra.Command {
 	return cmd
 }
 
+// start list-me-transitive-parent-groups command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listMeTransitiveParentGroupsOverrides []func(
+	*cobra.Command,
+	*iamv2.ListMeTransitiveParentGroupsRequest,
+)
+
+func newListMeTransitiveParentGroups() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listMeTransitiveParentGroupsReq iamv2.ListMeTransitiveParentGroupsRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listMeTransitiveParentGroupsLimit int
+
+	cmd.Flags().IntVar(&listMeTransitiveParentGroupsReq.PageSize, "page-size", listMeTransitiveParentGroupsReq.PageSize, `Omitted or zero defaults to 1,000.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listMeTransitiveParentGroupsLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listMeTransitiveParentGroupsReq.PageToken, "page-token", listMeTransitiveParentGroupsReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-me-transitive-parent-groups PARENT"
+	cmd.Short = `*Beta* List the principal's parent groups.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List the principal's parent groups.
+
+  Lists direct and inherited parent groups for the principal.
+
+  Arguments:
+    PARENT: The parent Me view. Use accounts/{account_id}/me on an account host or me
+      on a workspace host.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+
+		listMeTransitiveParentGroupsReq.Parent = args[0]
+
+		response := a.IamV2.ListMeTransitiveParentGroups(ctx, listMeTransitiveParentGroupsReq)
+		if listMeTransitiveParentGroupsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listMeTransitiveParentGroupsLimit)
+		}
+		if listMeTransitiveParentGroupsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listMeTransitiveParentGroupsLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listMeTransitiveParentGroupsOverrides {
+		fn(cmd, &listMeTransitiveParentGroupsReq)
+	}
+
+	return cmd
+}
+
 // start list-service-principals command
 
 // Slice with functions to override default command behavior.
@@ -2262,9 +2517,13 @@ func newListTransitiveParentGroups() *cobra.Command {
 	cmd.Long = `List all transitive parent groups of a principal.
 
   Lists every group that a user, service principal, or group belongs to,
-  directly or through other groups, sorted by Databricks ID. If automatic
-  identity management is on, the principal's group memberships are synced from
-  your identity provider first.
+  directly or through other groups, sorted by Databricks ID. Results combine
+  memberships from every source: added in the UI, through the API, through SCIM
+  provisioning, or synced from your identity provider (IdP) by automatic
+  identity management. Only groups that exist in your Databricks account are
+  returned, not every group that the principal belongs to in your IdP. If
+  automatic identity management is on, only the principal's own group
+  memberships are refreshed from your IdP before the list is read.
 
   Arguments:
     PARENT: The user, service principal, or group whose parent groups to list, in the
@@ -2575,6 +2834,20 @@ Resolve an external group in the Databricks account.
   added. Requires automatic identity management. If your account has group
   visibility filters, the group must match them.
 
+  To control how fresh the synced data is, send a Cache-Control request
+  header:
+
+  - no-cache syncs from your IdP before the call returns. - max-age=<n>,
+  max-stale=0 syncs from your IdP before the call returns if the last sync is
+  more than <n> seconds old.
+
+  Without the header, the call skips the sync if the last sync is within the
+  default freshness window. Databricks might sync more often than you request.
+  If you send max-age without max-stale=0, the call can return the data from
+  the last sync and sync in the background. Databricks ignores other
+  Cache-Control directives. A forced sync makes the call wait for your IdP. A
+  forced sync on every call adds load on your IdP and can hit rate limits.
+
   Arguments:
     EXTERNAL_ID: The ID of the group in your IdP.`
 
@@ -2663,6 +2936,20 @@ Resolve an external service principal in the Databricks account.
   isn't in your account yet, it's added. Requires automatic identity management
   with Microsoft Entra ID as your IdP.
 
+  To control how fresh the synced data is, send a Cache-Control request
+  header:
+
+  - no-cache syncs from your IdP before the call returns. - max-age=<n>,
+  max-stale=0 syncs from your IdP before the call returns if the last sync is
+  more than <n> seconds old.
+
+  Without the header, the call skips the sync if the last sync is within the
+  default freshness window. Databricks might sync more often than you request.
+  If you send max-age without max-stale=0, the call can return the data from
+  the last sync and sync in the background. Databricks ignores other
+  Cache-Control directives. A forced sync makes the call wait for your IdP. A
+  forced sync on every call adds load on your IdP and can hit rate limits.
+
   Arguments:
     EXTERNAL_ID: The ID of the service principal in your IdP.`
 
@@ -2750,6 +3037,20 @@ Resolve an external user in the Databricks account.
   details and group memberships from your IdP. If the user isn't in your account
   yet, they're added. Requires automatic identity management.
 
+  To control how fresh the synced data is, send a Cache-Control request
+  header:
+
+  - no-cache syncs from your IdP before the call returns. - max-age=<n>,
+  max-stale=0 syncs from your IdP before the call returns if the last sync is
+  more than <n> seconds old.
+
+  Without the header, the call skips the sync if the last sync is within the
+  default freshness window. Databricks might sync more often than you request.
+  If you send max-age without max-stale=0, the call can return the data from
+  the last sync and sync in the background. Databricks ignores other
+  Cache-Control directives. A forced sync makes the call wait for your IdP. A
+  forced sync on every call adds load on your IdP and can hit rate limits.
+
   Arguments:
     EXTERNAL_ID: The ID of the user in your IdP.`
 
@@ -2829,7 +3130,7 @@ func newUpdateGroup() *cobra.Command {
 	cmd.Flags().Var(&updateGroupJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Flags().StringVar(&updateGroupReq.Group.ExternalId, "external-id", updateGroupReq.Group.ExternalId, `The ID of the group in your identity provider (IdP).`)
-	cmd.Flags().StringVar(&updateGroupReq.Group.GroupName, "group-name", updateGroupReq.Group.GroupName, `The name of the group.`)
+	cmd.Flags().StringVar(&updateGroupReq.Group.GroupName, "group-name", updateGroupReq.Group.GroupName, `The display name of the group.`)
 	cmd.Flags().StringVar(&updateGroupReq.Group.Name, "name", updateGroupReq.Group.Name, `The resource name of the group, in one of these formats: - Account APIs: accounts/{account_id}/groups/{group_id} - Workspace APIs: groups/{group_id}.`)
 
 	cmd.Use = "update-group NAME UPDATE_MASK"

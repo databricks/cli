@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/appdeploy"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -23,11 +24,13 @@ import (
 )
 
 // AppState is the state type for App resources. source_code_path and git_source come from
-// apps.App; config and lifecycle are DABs-only additions persisted in state.
+// apps.App; config, lifecycle and thumbnail are DABs-only additions persisted in state.
+// thumbnail is the base64-encoded image; state keeps only its hash (hashed_fields in apps.yml).
 type AppState struct {
 	apps.App
 	Config    *resources.AppConfig `json:"config,omitempty"`
 	Lifecycle *StateLifecycle      `json:"lifecycle,omitempty"`
+	Thumbnail string               `json:"thumbnail,omitempty"`
 }
 
 // AppRemote extends apps.App with the same DABs-only fields as AppState so they
@@ -69,6 +72,7 @@ func (*ResourceApp) PrepareState(input *resources.App) *AppState {
 		App:       input.App,
 		Config:    input.Config,
 		Lifecycle: nil,
+		Thumbnail: input.ThumbnailContent,
 	}
 	if input.Lifecycle != nil && input.Lifecycle.Started != nil {
 		s.Lifecycle = &StateLifecycle{Started: input.Lifecycle.Started}
@@ -85,6 +89,7 @@ func (*ResourceApp) RemapState(remote *AppRemote) *AppState {
 		App:       remote.App,
 		Config:    remote.Config,
 		Lifecycle: remote.Lifecycle,
+		Thumbnail: "",
 	}
 }
 
@@ -171,8 +176,27 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		return "", nil, err
 	}
 
+	// The thumbnail is uploaded before the state is saved, so a failed upload is not recorded
+	// and the next deploy retries it. Failing here would leave the new app out of the state.
+	if config.Thumbnail != "" {
+		if err := r.updateThumbnail(ctx, app.Name, config.Thumbnail); err != nil {
+			cmdio.LogString(ctx, fmt.Sprintf("Warning: failed to upload the thumbnail of app %s, the next deploy retries it: %s", app.Name, err))
+			config.Thumbnail = ""
+		}
+	}
+
 	return app.Name, nil, nil
 }
+
+func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail string) error {
+	_, err := r.client.Apps.UpdateAppThumbnail(ctx, apps.UpdateAppThumbnailRequest{
+		Name:         name,
+		AppThumbnail: &apps.AppThumbnail{Thumbnail: thumbnail, ForceSendFields: nil},
+	})
+	return err
+}
+
+var appThumbnailPath = structpath.MustParsePath("thumbnail")
 
 // UpdateMaskFields lists the App fields UpdateApp may change. source_code_path is absent
 // because the API rejects it in the update mask; see appUpdateBody.
@@ -190,17 +214,23 @@ var UpdateMaskFields = []string{
 	"telemetry_export_destinations",
 }
 
+// appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
+var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
-func appUpdateMask(app *apps.App) string {
-	fields := UpdateMaskFields
-	if app.ComputeSize == "" {
-		fields = slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-			return f == "compute_size"
-		})
-	}
+//
+// user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
+// outside this API and naming the field with no value in the body clears them. The one
+// exception is a bundle that removed its scopes: the plan then has a change for the field,
+// and the mask is what clears it.
+func appUpdateMask(app *apps.App, entry *PlanEntry) string {
+	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
+	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
+		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+	})
 	return strings.Join(fields, ",")
 }
 
@@ -218,7 +248,7 @@ func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState,
 		request := apps.AsyncUpdateAppRequest{
 			App:        &app,
 			AppName:    id,
-			UpdateMask: appUpdateMask(&app),
+			UpdateMask: appUpdateMask(&app, entry),
 		}
 		var updateWaiter *apps.WaitGetUpdateAppSucceeded[apps.AppUpdate]
 		settled, err := r.retryWhileComputeSettles(ctx, id, func() error {
@@ -241,6 +271,18 @@ func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState,
 
 		if response.Status.State != apps.AppUpdateUpdateStatusUpdateStateSucceeded {
 			return fmt.Errorf("update status: %s: %s", response.Status.State, response.Status.Message)
+		}
+	}
+
+	if entry.Changes.HasChange(appThumbnailPath) {
+		var err error
+		if config.Thumbnail == "" {
+			err = r.client.Apps.DeleteAppThumbnail(ctx, apps.DeleteAppThumbnailRequest{Name: id})
+		} else {
+			err = r.updateThumbnail(ctx, id, config.Thumbnail)
+		}
+		if err != nil {
+			return err
 		}
 	}
 
@@ -272,11 +314,7 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 	if desiredStarted {
 		// lifecycle.started=true: ensure the app compute is running and deploy the latest code.
 		if !alreadyStarted {
-			startWaiter, err := r.client.Apps.Start(ctx, apps.StartAppRequest{Name: id})
-			if err != nil {
-				return err
-			}
-			startedApp, err := startWaiter.Get()
+			startedApp, err := appdeploy.Start(ctx, r.client, id, nil)
 			if err != nil {
 				return err
 			}
@@ -311,7 +349,7 @@ func (r *ResourceApp) manageLifecycle(ctx context.Context, id string, config *Ap
 // belong to the App Update API. source_code_path and config (command/env) are deploy-only
 // on update and applied via manageLifecycle; lifecycle drives compute start/stop.
 func hasAppChanges(entry *PlanEntry) bool {
-	return entry.Changes.HasChangeExcept("source_code_path", "config", "lifecycle", "lifecycle.started")
+	return entry.Changes.HasChangeExcept("source_code_path", "config", "lifecycle", "lifecycle.started", "thumbnail")
 }
 
 // OverrideChangeDesc skips drift on config (command/env) while the app has no active

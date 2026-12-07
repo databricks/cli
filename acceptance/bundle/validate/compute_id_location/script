@@ -3,3 +3,6 @@ trace $CLI bundle validate
 
 title "target with compute_id"
 trace $CLI bundle validate -t dev
+
+title "target with compute_id that fails to merge"
+trace musterr $CLI bundle validate -t undefined_var

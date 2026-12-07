@@ -136,7 +136,7 @@ def has_children():
 def wait_for_detached_descendants(server_pgid):
     """Hold the notebook open while detached work is still running.
 
-    WSFS authorises an I/O by walking the live process tree for a registered ancestor, and
+    WSFS authorizes an I/O by walking the live process tree for a registered ancestor, and
     this process is the registered one. Returning while detached work is still alive would
     reparent it to PID 1, outside the registered subtree, and silently strip its /Workspace
     and /Volumes access - trading a visible failure for an invisible one. Holding the run
@@ -212,6 +212,9 @@ def run_ssh_server():
     serverless = dbutils.widgets.get("serverless")
     usage_policy_id = dbutils.widgets.get("usagePolicyId")
     keep_detached_processes = dbutils.widgets.get("keepDetachedProcesses") == "true"
+    base_environment = dbutils.widgets.get("baseEnvironment")
+    environment_version = dbutils.widgets.get("environmentVersion")
+    accelerator = dbutils.widgets.get("accelerator")
 
     # Mark this process's WSFS command origin so workspace-file activity from the
     # remote SSH session is attributable
@@ -261,6 +264,14 @@ def run_ssh_server():
     # Recorded in the server's metadata.json so reconnects can match the usage policy.
     if usage_policy_id:
         server_args.append(f"--usage-policy-id={usage_policy_id}")
+
+    # Recorded in the server's metadata.json so reconnects can match the environment.
+    if base_environment:
+        server_args.append(f"--base-environment={base_environment}")
+    if environment_version:
+        server_args.append(f"--environment-version={environment_version}")
+    if accelerator:
+        server_args.append(f"--accelerator={accelerator}")
 
     # The server uses this to defer idle shutdown while detached work is running.
     if keep_detached_processes:
@@ -327,6 +338,9 @@ if __name__ == "__main__":
     dbutils.widgets.text("serverless", "false")
     dbutils.widgets.text("usagePolicyId", "")
     dbutils.widgets.text("keepDetachedProcesses", "false")
+    dbutils.widgets.text("baseEnvironment", "")
+    dbutils.widgets.text("environmentVersion", "")
+    dbutils.widgets.text("accelerator", "")
 
     cleanup()
     setup_subreaper()

@@ -2,6 +2,8 @@ package aitools
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -184,15 +186,15 @@ func TestBuildAgentEntries(t *testing.T) {
 	assert.True(t, byName["claude-code"].Managed)
 	assert.Equal(t, "Claude Code", byName["claude-code"].DisplayName)
 	assert.Equal(t, "0.2.6", byName["claude-code"].Installed[installer.ScopeGlobal].Version)
-	assert.Equal(t, "databricks plugin · v0.2.6 · up to date", agentStatusLabel(byName["claude-code"], "0.2.6"))
-	// SupportsProjectScope is wired straight from the registry: claude-code allows
-	// project scope, whereas the managed/skills-only global-only agents below do not.
+	assert.Equal(t, "databricks plugin · v0.2.6 · up to date", agentStatusLabel(byName["claude-code"], "0.2.6", nil))
+	// SupportsProjectScope follows the default delivery: claude-code's plugin allows
+	// project scope, whereas codex's plugin and cursor's skills do not.
 	assert.True(t, byName["claude-code"].SupportsProjectScope)
 
 	require.Contains(t, byName, "codex")
 	assert.True(t, byName["codex"].Managed)
 	assert.Equal(t, "0.2.5", byName["codex"].Installed[installer.ScopeGlobal].Version)
-	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(byName["codex"], "0.2.6"))
+	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(byName["codex"], "0.2.6", nil))
 	assert.False(t, byName["codex"].SupportsProjectScope)
 
 	// The JSON output carries an entry for every registry agent, including
@@ -201,6 +203,10 @@ func TestBuildAgentEntries(t *testing.T) {
 	assert.False(t, byName["cursor"].Managed)
 	assert.Empty(t, byName["cursor"].Installed)
 	assert.False(t, byName["cursor"].SupportsProjectScope)
+
+	// A skills-only agent with project skills supports project scope.
+	require.Contains(t, byName, "pi")
+	assert.True(t, byName["pi"].SupportsProjectScope)
 
 	require.Contains(t, byName, "copilot")
 	assert.True(t, byName["copilot"].Managed)
@@ -345,7 +351,13 @@ func TestBuildAgentEntriesRecordsPerScopeVersions(t *testing.T) {
 
 	// The renderer collapses the scopes and surfaces the stale one, rather than
 	// hiding it behind the up-to-date scope.
-	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(cc, "0.2.6"))
+	assert.Equal(t, "databricks plugin · v0.2.5 · update available", agentStatusLabel(cc, "0.2.6", nil))
+	// A compatibility pin older than both releases keeps each scope at its own
+	// release, so each record is compared with its scope's release.
+	assert.Equal(t, "databricks plugin · v0.2.5 · up to date", agentStatusLabel(cc, "0.2.6", map[string]string{
+		installer.ScopeGlobal:  "0.2.6",
+		installer.ScopeProject: "0.2.5",
+	}))
 }
 
 func TestAgentStatusLabelKeepsUnknownStaleScope(t *testing.T) {
@@ -356,7 +368,7 @@ func TestAgentStatusLabelKeepsUnknownStaleScope(t *testing.T) {
 		installer.ScopeProject: {Delivery: deliveryPlugin.String(), Version: ""},
 		installer.ScopeGlobal:  {Delivery: deliveryPlugin.String(), Version: "0.2.7"},
 	}}
-	assert.Equal(t, "databricks plugin · version unknown · update available", agentStatusLabel(a, "0.2.7"))
+	assert.Equal(t, "databricks plugin · version unknown · update available", agentStatusLabel(a, "0.2.7", nil))
 }
 
 func TestRenderListJSONScopeFiltersSummary(t *testing.T) {
@@ -621,6 +633,85 @@ func TestListScopeFlag(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, called)
 			assert.Equal(t, tt.wantScope, gotScope)
+		})
+	}
+}
+
+// TestLoadStateForScopeIgnoresMCPOnlyState checks that a state file holding only MCP records is not an
+// install of skills or plugins, so the scope is not reported as loaded.
+func TestLoadStateForScopeIgnoresMCPOnlyState(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	dir, err := installer.GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, installer.SaveMCPState(dir, &installer.MCPState{Servers: []installer.MCPEntry{{Name: "github-logfood"}}}))
+
+	state := loadStateForScope(ctx, "", installer.ScopeProject, installer.GlobalSkillsDir, "global")
+	assert.Nil(t, state)
+}
+
+// TestLoadStateForScopeKeepsSkillsState checks that a state file with skills is loaded, with or without
+// MCP records next to them.
+func TestLoadStateForScopeKeepsSkillsState(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	dir, err := installer.GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Skills: map[string]string{"databricks": "1.0.0"}}))
+	require.NoError(t, installer.SaveMCPState(dir, &installer.MCPState{Servers: []installer.MCPEntry{{Name: "github-logfood"}}}))
+
+	state := loadStateForScope(ctx, "", installer.ScopeProject, installer.GlobalSkillsDir, "global")
+	require.NotNil(t, state)
+	assert.Equal(t, "1.0.0", state.Skills["databricks"])
+}
+
+func TestBuildAgentEntriesFindsSkillsLinkedInTheLegacyHome(t *testing.T) {
+	// CODEX_HOME moved Codex's home after the CLI linked skills under
+	// ~/.codex/skills. Those links are still the CLI's, so list reports them; a
+	// databricks skill another tool put there is not.
+	for _, tc := range []struct {
+		name      string
+		thirdPart bool
+		copyOf    bool
+		want      bool
+	}{
+		{name: "a link into the CLI's skills", want: true},
+		{name: "a skill of another tool", thirdPart: true},
+		{name: "a copy matching the recorded checksums", copyOf: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			ctx = env.Set(ctx, "CODEX_HOME", t.TempDir())
+
+			canonical := filepath.Join(home, ".databricks", "aitools", "skills", "databricks-jobs")
+			require.NoError(t, os.MkdirAll(canonical, 0o755))
+			legacy := filepath.Join(home, ".codex", "skills")
+			require.NoError(t, os.MkdirAll(legacy, 0o755))
+			state := &installer.InstallState{Release: "0.2.6"}
+			switch {
+			case tc.thirdPart:
+				require.NoError(t, os.MkdirAll(filepath.Join(legacy, "databricks-jobs"), 0o755))
+			case tc.copyOf:
+				require.NoError(t, os.WriteFile(filepath.Join(canonical, "SKILL.md"), []byte("# jobs"), 0o644))
+				require.NoError(t, os.MkdirAll(filepath.Join(legacy, "databricks-jobs"), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(legacy, "databricks-jobs", "SKILL.md"), []byte("# jobs"), 0o644))
+				sum := sha256.Sum256([]byte("# jobs"))
+				state.Files = map[string]installer.FileRecord{"databricks-jobs/SKILL.md": {SHA256: hex.EncodeToString(sum[:])}}
+			default:
+				require.NoError(t, os.Symlink(canonical, filepath.Join(legacy, "databricks-jobs")))
+			}
+
+			entries := buildAgentEntries(ctx, map[string]*installer.InstallState{
+				installer.ScopeGlobal: state,
+			})
+			var codex *agentEntry
+			for i := range entries {
+				if entries[i].Name == "codex" {
+					codex = &entries[i]
+				}
+			}
+			require.NotNil(t, codex)
+			_, installed := codex.Installed[installer.ScopeGlobal]
+			assert.Equal(t, tc.want, installed)
 		})
 	}
 }

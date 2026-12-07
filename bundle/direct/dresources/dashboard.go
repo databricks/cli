@@ -10,7 +10,9 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -41,7 +43,7 @@ type DashboardState struct {
 	Published bool `json:"published"`
 }
 
-// We need these dummy methiods otherwise custom marshaller from DashboardConfig takes over and ignores Published field
+// We need these dummy methiods otherwise custom marshaler from DashboardConfig takes over and ignores Published field
 func (s *DashboardState) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, s)
 }
@@ -293,15 +295,28 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		publishResp, err = r.publishDashboard(ctx, createResp.DashboardId, config)
+		// DoCreate is not retried on transient errors as DoUpdate is (see apply.go), so retry the
+		// publish here instead of trashing the new dashboard. Publishing the same draft again is
+		// harmless, so a publish that landed despite the error can be repeated.
+		publishResp, err = retry.With(ctx, retry.IsTransient, func() (*dashboards.PublishedDashboard, error) {
+			return r.publishDashboard(ctx, createResp.DashboardId, config)
+		})
 		if err != nil {
 			// If the publish fails, we should delete the dashboard to avoid leaving it in a bad state.
-			deleteErr := r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
-				DashboardId: createResp.DashboardId,
+			// Retried like DoDelete: a dashboard left behind is not in state, so every later deploy
+			// would fail with ALREADY_EXISTS on its path.
+			deleteErr := retry.Delete(ctx, apierr.IsMissing, func() error {
+				return r.client.Lakeview.Trash(ctx, dashboards.TrashDashboardRequest{
+					DashboardId: createResp.DashboardId,
+				})
 			})
 			if deleteErr != nil {
-				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %v", createResp.DashboardId, deleteErr)
-				return "", nil, deleteErr
+				// Gateway 504s carry an empty message, so the summary adds the status and error code.
+				deleteSummary := strings.TrimSpace(diag.FormatAPIErrorSummary(deleteErr))
+				log.Warnf(ctx, "failed to delete draft dashboard %s after publish failed: %s", createResp.DashboardId, deleteSummary)
+				// Only the publish error is wrapped: it is the cause, and the error output shows the first API
+				// error it finds.
+				return "", nil, fmt.Errorf("%w (deleting dashboard %s after the failed publish also failed: %s)", err, createResp.DashboardId, deleteSummary)
 			}
 			return "", nil, err
 			// QQQ: instead, we could store partial state with published=false
@@ -317,7 +332,7 @@ func (r *ResourceDashboard) DoCreate(ctx context.Context, config *DashboardState
 // dashboard to look up.
 func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *DashboardState, start time.Time, create func(context.Context) (*dashboards.Dashboard, error), createErr error) (*dashboards.Dashboard, error) {
 	filePath := path.Join(ensureWorkspacePrefix(config.ParentPath), config.DisplayName+".lvdash.json")
-	return recoverCreate(ctx, createRecovery[dashboards.Dashboard]{
+	return recoverCreate(ctx, createRecovery[dashboards.Dashboard, *dashboards.Dashboard]{
 		name:  "dashboard " + filePath,
 		start: start,
 		get: func(ctx context.Context) (*dashboards.Dashboard, error) {
@@ -334,7 +349,10 @@ func (r *ResourceDashboard) recoverFailedCreate(ctx context.Context, config *Das
 			created, err := time.Parse(time.RFC3339, found.CreateTime)
 			return created, err == nil
 		},
-		create: create,
+		alreadyExists:   isAlreadyExists,
+		createdByCaller: nil,
+		use:             useFound[dashboards.Dashboard],
+		create:          repeatCreate(create),
 	}, createErr)
 }
 

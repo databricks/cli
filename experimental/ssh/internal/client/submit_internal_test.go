@@ -35,17 +35,35 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 
 	t.Run("serverless environment version", func(t *testing.T) {
 		for _, tt := range []struct {
-			version int
-			want    string
+			name        string
+			accelerator string
+			version     int
+			proxyMode   bool
+			want        string
 		}{
-			{0, "4"},
-			{5, "5"},
+			{name: "CPU default", want: "5"},
+			{name: "CPU explicit", version: 4, want: "4"},
+			{name: "GPU default", accelerator: "GPU_1xA10", want: "4"},
+			{name: "GPU explicit", accelerator: "GPU_1xA10", version: 5, want: "5"},
+			// A persisted IDE ProxyCommand carries --accelerator but no --environment-version.
+			{name: "GPU default in proxy mode", accelerator: "GPU_1xA10", proxyMode: true, want: "4"},
 		} {
-			opts := ClientOptions{ConnectionName: "conn", ServerTimeout: time.Hour, EnvironmentVersion: tt.version}
-			got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
+			t.Run(tt.name, func(t *testing.T) {
+				opts := ClientOptions{
+					ConnectionName:     "conn",
+					Accelerator:        tt.accelerator,
+					ProxyMode:          tt.proxyMode,
+					ServerTimeout:      time.Hour,
+					EnvironmentVersion: tt.version,
+				}
+				got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
 
-			require.Len(t, got.Environments, 1)
-			assert.Equal(t, tt.want, got.Environments[0].Spec.EnvironmentVersion)
+				require.Len(t, got.Environments, 1)
+				assert.Equal(t, tt.want, got.Environments[0].Spec.EnvironmentVersion)
+				// The server records the submitted version so a reconnect can compare it.
+				assert.Equal(t, tt.want, got.Tasks[0].NotebookTask.BaseParameters["environmentVersion"])
+				assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["baseEnvironment"])
+			})
 		}
 	})
 
@@ -58,6 +76,18 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
 
 		assert.Equal(t, compute.HardwareAcceleratorType("GPU_1xA10"), got.Tasks[0].Compute.HardwareAccelerator)
+		assert.Equal(t, "GPU_1xA10", got.Tasks[0].NotebookTask.BaseParameters["accelerator"])
+	})
+
+	t.Run("serverless with unknown accelerator", func(t *testing.T) {
+		opts := ClientOptions{
+			ConnectionName: "conn",
+			Accelerator:    "GPU_2xA10",
+			ServerTimeout:  time.Hour,
+		}
+		got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
+
+		assert.Equal(t, compute.HardwareAcceleratorType("GPU_2xA10"), got.Tasks[0].Compute.HardwareAccelerator)
 	})
 
 	t.Run("serverless with base environment", func(t *testing.T) {
@@ -73,6 +103,8 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		require.Len(t, got.Environments, 1)
 		assert.Equal(t, "workspace-base-environments/dbe_123", got.Environments[0].Spec.BaseEnvironment)
 		assert.Empty(t, got.Environments[0].Spec.EnvironmentVersion)
+		assert.Equal(t, "workspace-base-environments/dbe_123", got.Tasks[0].NotebookTask.BaseParameters["baseEnvironment"])
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["environmentVersion"])
 	})
 
 	t.Run("dedicated cluster", func(t *testing.T) {
@@ -88,6 +120,9 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		assert.Equal(t, "abc-123", got.Tasks[0].ExistingClusterId)
 		assert.Empty(t, got.Tasks[0].EnvironmentKey)
 		assert.Empty(t, got.Environments)
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["baseEnvironment"])
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["environmentVersion"])
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["accelerator"])
 		// False is what tells the bootstrap to sweep detached work as it always has.
 		assert.Equal(t, "false", got.Tasks[0].NotebookTask.BaseParameters["keepDetachedProcesses"])
 	})

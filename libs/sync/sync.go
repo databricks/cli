@@ -33,6 +33,15 @@ type SyncOptions struct {
 	Include      []string
 	Exclude      []string
 
+	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
+	// RemotePath, whose remote copies another writer owns (for example, a
+	// deployment's state and lock under the synced directory). Sync never
+	// uploads or deletes them, or anything under them. New cleans them and
+	// rejects entries that name no path under the root: empty, ".", absolute,
+	// or leaving it through "..". On Windows it also rejects entries with a
+	// backslash or a drive letter.
+	ProtectedPaths []string
+
 	RemotePath string
 
 	Full bool
@@ -78,6 +87,12 @@ type Sync struct {
 
 // New initializes and returns a new [Sync] instance.
 func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
+	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
+	if err != nil {
+		return nil, err
+	}
+	opts.ProtectedPaths = protected
+
 	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
 	if err != nil {
 		return nil, err
@@ -186,14 +201,14 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 		return files, err
 	}
 
-	change, err := s.snapshot.diff(ctx, files)
+	change, err := s.snapshot.diff(ctx, files, s.ProtectedPaths)
 	if err != nil {
 		return files, err
 	}
 	s.fileCounts = FileCounts{Uploaded: len(change.put), Deleted: len(change.delete)}
 
 	s.notifyStart(ctx, change)
-	if change.IsEmpty() {
+	if change.IsEmpty() && !change.resetMtimes {
 		s.notifyComplete(ctx, change)
 		return files, nil
 	}
@@ -222,7 +237,11 @@ func (s *Sync) FileCounts() FileCounts {
 
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
-	return s.fileList.Files(ctx)
+	files, err := s.fileList.Files(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return withoutProtected(files, s.ProtectedPaths), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {

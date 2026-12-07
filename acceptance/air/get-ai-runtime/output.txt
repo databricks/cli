@@ -43,6 +43,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
     "duration_seconds": 12,
@@ -59,7 +60,10 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
     "num_accelerators": 1,
     "environment_version": "4",
     "base_environment": null,
-    "max_retries": null,
+    "max_retries": {
+      "limit": 3,
+      "source": "cli_default"
+    },
     "mlflow_run_name": "my-run",
     "sweep": null
   }
@@ -73,6 +77,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
     "duration_seconds": 12,
@@ -142,6 +147,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
     "duration_seconds": 12,
@@ -158,7 +164,10 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
     "num_accelerators": 1,
     "environment_version": "4",
     "base_environment": null,
-    "max_retries": null,
+    "max_retries": {
+      "limit": 1,
+      "source": "configured"
+    },
     "mlflow_run_name": "my-run",
     "sweep": null
   }
@@ -172,6 +181,7 @@ MLflow URL: [DATABRICKS_URL]/ml/experiments/exp1/runs/run1
   "ts": "[TIMESTAMP]",
   "data": {
     "run_id": "123",
+    "task_key": "train",
     "status": "SUCCESS",
     "started_at": "[TIMESTAMP]",
     "duration_seconds": 12,

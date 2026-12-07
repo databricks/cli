@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/yamlutil"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/muesli/termenv"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // na is the placeholder shown for an empty text-table cell, matching the Python CLI.
@@ -53,19 +54,16 @@ func reformatYAMLForDisplay(content []byte) string {
 	forceLiteralBlockStrings(&node)
 
 	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&node); err != nil {
+	if err := yamlutil.Encode(&buf, &node); err != nil {
 		return string(content)
 	}
-	enc.Close()
 	return buf.String()
 }
 
 // forceLiteralBlockStrings walks a YAML node tree and marks every multi-line
 // string scalar for `|` block-literal rendering. The encoder automatically
 // falls back to a quoted style when a value can't be represented as a block
-// literal (e.g. lines with trailing whitespace), so no explicit guard is needed.
+// literal (e.g. control characters), so no explicit guard is needed.
 func forceLiteralBlockStrings(node *yaml.Node) {
 	if node.Kind == yaml.ScalarNode && node.Tag == "!!str" && strings.Contains(node.Value, "\n") {
 		node.Style = yaml.LiteralStyle
@@ -107,23 +105,36 @@ func runStatus(state *jobs.RunState) string {
 
 func displayRunStatus(run *jobs.Run) string {
 	status := runStatus(run.State)
-	if runWaitingForCompute(run) {
+	if runAppearsPending(run) {
 		return "PENDING"
 	}
 	return status
 }
 
-func runWaitingForCompute(run *jobs.Run) bool {
+// runAppearsPending reports whether a run is pending itself, or running while
+// its lead task waits to start. It does not identify why the task is waiting.
+// A run that is queued, blocked on an upstream task or waiting to retry at run
+// level reports that state instead. A task of a multi-task run carries its own
+// state (see taskRun): PENDING while it waits to start, BLOCKED while it waits
+// on an upstream task.
+func runAppearsPending(run *jobs.Run) bool {
 	if run.State == nil || run.State.ResultState != "" {
 		return false
 	}
 	if run.State.LifeCycleState == jobs.RunLifeCycleStatePending {
 		return true
 	}
-	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning || len(run.Tasks) == 0 || run.Tasks[0].State == nil {
+	task := leadTask(run)
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning || task == nil || task.State == nil {
 		return false
 	}
-	switch run.Tasks[0].State.LifeCycleState {
+	return isWaitingState(task.State.LifeCycleState)
+}
+
+// isWaitingState reports whether a task lifecycle state means it has not
+// started running yet.
+func isWaitingState(s jobs.RunLifeCycleState) bool {
+	switch s {
 	case jobs.RunLifeCycleStatePending, jobs.RunLifeCycleStateQueued,
 		jobs.RunLifeCycleStateWaitingForRetry, jobs.RunLifeCycleStateBlocked:
 		return true
@@ -136,15 +147,17 @@ func detailedDisplayRunStatus(run *jobs.Run, statusMessage string) string {
 	if run.State != nil && run.State.ResultState == "" && statusMessage != "" {
 		return statusMessage
 	}
-	if runWaitingForCompute(run) {
-		return waitingForComputeStatus
+	if runAppearsPending(run) {
+		return waitingForWorkloadStatus
 	}
 	return displayRunStatus(run)
 }
 
 func terminationReason(run *jobs.Run) *string {
 	status := runStatus(run.State)
-	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" {
+	// A canceled run gets its reason too: it may have been canceled by another
+	// session of the same user, which is otherwise hard to tell apart.
+	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" && status != "CANCELED" {
 		return nil
 	}
 	if run.Status != nil && run.Status.TerminationDetails != nil {
@@ -157,8 +170,8 @@ func terminationReason(run *jobs.Run) *string {
 			return &message
 		}
 	}
-	if len(run.Tasks) > 0 && run.Tasks[0].State != nil {
-		if message := strings.TrimSpace(run.Tasks[0].State.StateMessage); message != "" {
+	if task := leadTask(run); task != nil && task.State != nil {
+		if message := strings.TrimSpace(task.State.StateMessage); message != "" {
 			return &message
 		}
 	}
@@ -300,10 +313,11 @@ func latestAttemptNumber(run *jobs.Run) int {
 // "/Users/me@example.com/my-experiment"); we strip that prefix so users see just
 // the experiment name they chose.
 func experimentName(run *jobs.Run) *string {
-	if len(run.Tasks) == 0 {
+	t := firstTask(run)
+	if t == nil {
 		return nil
 	}
-	task := run.Tasks[0].GenAiComputeTask
+	task := t.GenAiComputeTask
 	if task == nil || task.MlflowExperimentName == "" {
 		return nil
 	}

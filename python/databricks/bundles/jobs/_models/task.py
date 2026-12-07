@@ -234,7 +234,7 @@ class Task:
 
     health: VariableOrOptional[JobsHealthRules] = None
     """
-    An optional set of health rules that can be defined for this job.
+    An optional set of health rules that can be defined for this task.
     """
 
     job_cluster_key: VariableOrOptional[str] = None
@@ -287,7 +287,7 @@ class Task:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTask] = None
@@ -488,7 +488,7 @@ class TaskDict(TypedDict, total=False):
 
     health: VariableOrOptional[JobsHealthRulesParam]
     """
-    An optional set of health rules that can be defined for this job.
+    An optional set of health rules that can be defined for this task.
     """
 
     job_cluster_key: VariableOrOptional[str]
@@ -541,7 +541,7 @@ class TaskDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTaskParam]

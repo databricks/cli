@@ -34,6 +34,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   "body": {
     "comment": "",
     "credential_name": "test_storage_credential",
+    "fallback": false,
+    "read_only": false,
     "url": "s3://test-bucket/path"
   }
 }

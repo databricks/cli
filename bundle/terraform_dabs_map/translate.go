@@ -11,11 +11,11 @@ import (
 //
 // It is the inverse of TerraformPathToDABs. For groups whose TF schema wraps config fields
 // under a structural prefix (e.g. "spec"), that prefix is prepended when the path's first
-// segment is listed in DABsToTerraformWrapperFields. Root-level fields and unrecognised
+// segment is listed in DABsToTerraformWrapperFields. Root-level fields and unrecognized
 // segments pass through without the wrapper. Each field name segment is looked up in the
 // DABsToTerraformRenameMap: when found the TF name is used and the tree descends for the
 // remainder of the path. Array indices pass through unchanged without advancing the tree
-// position. An unrecognised segment stops further renaming; remaining segments are kept
+// position. An unrecognized segment stops further renaming; remaining segments are kept
 // as-is. Returns nil when path is nil.
 // Returns an error when path is a known DABs-only field with no Terraform equivalent.
 //
@@ -31,7 +31,7 @@ func DABsPathToTerraform(group string, path *structpath.PathNode) (*structpath.P
 	}
 
 	// For groups with a TF wrapper, prepend it only when the first segment is a known
-	// spec field. Unknown paths (root-level outputs, unrecognised segments) pass through unchanged.
+	// spec field. Unknown paths (root-level outputs, unrecognized segments) pass through unchanged.
 	var result *structpath.PathNode
 	if wrapper, ok := DABsToTerraformWrappers[group]; ok {
 		segs := path.AsSlice()
@@ -75,7 +75,7 @@ func DABsPathToTerraform(group string, path *structpath.PathNode) (*structpath.P
 // Each field name segment is looked up in the rename tree: when found the DABs
 // name is used and the tree descends into the sub-tree for the remainder of the
 // path. Array indices pass through unchanged without advancing the tree position.
-// An unrecognised field name stops further renaming; remaining segments are kept
+// An unrecognized field name stops further renaming; remaining segments are kept
 // as-is. Returns nil when path is nil.
 // Returns an error when path is a known Terraform-only field with no DABs equivalent.
 //

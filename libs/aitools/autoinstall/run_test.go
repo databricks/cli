@@ -29,13 +29,23 @@ func TestTryLockExcludesOtherRuns(t *testing.T) {
 func TestRecordKeepsConcurrentOptOut(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 
+	// The 21 writers take the lock one at a time, and on a slow runner each
+	// holds it long enough that the last ones would give up after the
+	// default wait.
+	orig := stateLockWait
+	t.Cleanup(func() { stateLockWait = orig })
+	stateLockWait = time.Minute
+
 	// Without the state lock, a Record that read the state before the opt-out
 	// was saved would write opted_out=false back.
 	var wg sync.WaitGroup
 	for range 20 {
-		wg.Go(func() { assert.NoError(t, Record(ctx, "1.30.0", 1, "machine")) })
+		wg.Go(func() { assert.NoError(t, Record(ctx, "1.30.0", 1, "machine", time.Now())) })
 	}
-	wg.Go(func() { assert.NoError(t, SetOptedOut(ctx, true)) })
+	wg.Go(func() {
+		_, err := SetConsent(ctx, ConsentOptedOut)
+		assert.NoError(t, err)
+	})
 	wg.Wait()
 
 	s, err := Load(ctx)
@@ -111,14 +121,15 @@ func TestLockReturnsOtherErrorsAtOnce(t *testing.T) {
 	assert.Equal(t, 1, tries)
 }
 
-func TestSetOptedOutWithoutLocks(t *testing.T) {
+func TestSetConsentWithoutLocks(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 
 	// An explicit opt-out must work where the filesystem has no locks.
 	orig := tryLock
 	t.Cleanup(func() { tryLock = orig })
 	tryLock = func(*os.File) error { return errors.New("no locks here") }
-	require.NoError(t, SetOptedOut(ctx, true))
+	_, err := SetConsent(ctx, ConsentOptedOut)
+	require.NoError(t, err)
 
 	s, err := load(ctx)
 	require.NoError(t, err)
@@ -126,29 +137,65 @@ func TestSetOptedOutWithoutLocks(t *testing.T) {
 
 	// A lock another process holds is waited for, not skipped.
 	tryLock = func(*os.File) error { return errLockHeld }
-	assert.ErrorIs(t, SetOptedOut(ctx, false), errLockHeld)
+	_, err = SetConsent(ctx, ConsentGiven)
+	assert.ErrorIs(t, err, errLockHeld)
 }
 
 func TestRecordClearsInstallingWhenSettled(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 
-	require.NoError(t, MarkInstalling(ctx))
+	require.NoError(t, MarkInstalling(ctx, []string{"claude-code"}))
+	require.NoError(t, SaveInstallStateDigest(ctx, "digest"))
 	// A failed attempt leaves the marker for the next run.
-	require.NoError(t, Record(ctx, "1.30.0", 1, "machine"))
+	require.NoError(t, Record(ctx, "1.30.0", 1, "machine", time.Now()))
 	s, err := Load(ctx)
 	require.NoError(t, err)
 	assert.True(t, s.Installing)
+	assert.Equal(t, []string{"claude-code"}, s.PluginAgents)
+	assert.Equal(t, "digest", s.InstallStateDigest)
 
-	require.NoError(t, Record(ctx, "1.30.0", 0, "machine"))
+	require.NoError(t, Record(ctx, "1.30.0", 0, "machine", time.Now()))
 	s, err = Load(ctx)
 	require.NoError(t, err)
 	assert.False(t, s.Installing)
+	assert.Empty(t, s.PluginAgents)
+	assert.Empty(t, s.InstallStateDigest)
+}
+
+func TestRecordUnfinishedSettlesAndKeepsInstalling(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+
+	require.NoError(t, MarkInstalling(ctx, []string{"claude-code"}))
+	require.NoError(t, SaveInstallStateDigest(ctx, "digest"))
+	require.NoError(t, Record(ctx, "1.30.0", 1, "machine", time.Now()))
+	require.NoError(t, RecordUnfinished(ctx, "1.30.0", "machine"))
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{LastVersion: "1.30.0", Installing: true, PluginAgents: []string{"claude-code"}, InstallStateDigest: "digest", ID: "machine"}, s)
+}
+
+func TestRecordStoresTheLastFailedAttempt(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+2", 2*60*60))
+
+	require.NoError(t, Record(ctx, "1.30.0", 2, "machine", at))
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, at.UTC(), s.LastAttempt)
+
+	require.NoError(t, Record(ctx, "1.30.0", 0, "machine", at))
+	s, err = Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{LastVersion: "1.30.0", ID: "machine"}, s, "a settled version has no last attempt")
 }
 
 func TestNextAttempt(t *testing.T) {
 	assert.Equal(t, 1, NextAttempt(State{}, "1.30.0"))
-	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.29.0", Attempts: 4}, "1.30.0"))
-	assert.Equal(t, 5, NextAttempt(State{LastVersion: "1.30.0", Attempts: 4}, "1.30.0"))
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.29.0", Attempts: 2}, "1.30.0"))
+	assert.Equal(t, 3, NextAttempt(State{LastVersion: "1.30.0", Attempts: 2}, "1.30.0"))
+	// A failed gate lookup started no install.
+	assert.Equal(t, 1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts}, "1.30.0"))
+	assert.Equal(t, MaxAttempts+1, NextAttempt(State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: time.Now()}, "1.30.0"))
 }
 
 func TestChildEnvCarriesTheRefusal(t *testing.T) {
@@ -161,4 +208,54 @@ func TestChildEnvCarriesTheRefusal(t *testing.T) {
 	// the opt-out could not be stored.
 	declined.Store(true)
 	assert.Equal(t, []string{"HOME=/home/user", EnvVar + "=false"}, ChildEnv(environ))
+}
+
+func TestLockExcludesRuns(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+
+	// A run holds the lock: Lock fails at once instead of waiting.
+	release, ok := TryLock(ctx)
+	require.True(t, ok)
+	_, err := Lock(ctx)
+	assert.ErrorIs(t, err, errLockHeld)
+	release()
+
+	unlock, err := Lock(ctx)
+	require.NoError(t, err)
+	_, ok = TryLock(ctx)
+	assert.False(t, ok, "a run must not start while Lock holds the lock")
+	unlock()
+}
+
+func TestLockWithoutLocks(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+
+	// No run can take the lock there, so the command goes ahead.
+	orig := tryLock
+	t.Cleanup(func() { tryLock = orig })
+	tryLock = func(*os.File) error { return errors.New("no locks here") }
+	unlock, err := Lock(ctx)
+	require.NoError(t, err)
+	unlock()
+}
+
+func TestStartAttemptStopsAtAnOptOut(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	started, err := StartAttempt(ctx, "1.30.0", 1, "machine", at)
+	require.NoError(t, err)
+	assert.True(t, started)
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: at, ID: "machine"}, s)
+
+	_, err = SetConsent(ctx, ConsentOptedOut)
+	require.NoError(t, err)
+	started, err = StartAttempt(ctx, "1.30.0", 2, "machine", at)
+	require.NoError(t, err)
+	assert.False(t, started)
+	s, err = Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: at, OptedOut: true, ID: "machine"}, s, "the attempt is not counted")
 }
