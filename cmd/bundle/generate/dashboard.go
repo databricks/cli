@@ -251,30 +251,28 @@ func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, das
 	return nil
 }
 
-func waitForChanges(ctx context.Context, w *databricks.WorkspaceClient, dashboard *dashboards.Dashboard) {
+func waitForChanges(ctx context.Context, w *databricks.WorkspaceClient, dashboard *dashboards.Dashboard) error {
 	// Compute [time.Time] for the most recent update.
 	tref, err := time.Parse(time.RFC3339, dashboard.UpdateTime)
 	if err != nil {
-		logdiag.LogError(ctx, err)
-		return
+		return err
 	}
 
 	for {
 		obj, err := w.Workspace.GetStatusByPath(ctx, dashboard.Path)
 		if err != nil {
-			logdiag.LogError(ctx, err)
-			return
+			return err
 		}
 
 		// Compute [time.Time] from timestamp in millis since epoch.
 		tcur := time.Unix(0, obj.ModifiedAt*int64(time.Millisecond))
 		if tcur.After(tref) {
-			break
+			return nil
 		}
 
 		select {
 		case <-ctx.Done():
-			return
+			return ctx.Err()
 		case <-time.After(1 * time.Second):
 		}
 	}
@@ -296,7 +294,8 @@ func (d *dashboard) updateDashboardForResource(ctx context.Context, b *bundle.Bu
 	dashboardID := resource.ID
 
 	// Overwrite the dashboard at the path referenced from the resource.
-	dashboardPath := resource.FilePath
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	dashboardPath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 
@@ -329,7 +328,11 @@ func (d *dashboard) updateDashboardForResource(ctx context.Context, b *bundle.Bu
 		// This is much more efficient than polling the dashboard API because it
 		// includes the entire serialized dashboard whereas we're only interested
 		// in the last modified time of the dashboard here.
-		waitForChanges(ctx, w, dashboard)
+		err = waitForChanges(ctx, w, dashboard)
+		if err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 }
 
@@ -349,15 +352,16 @@ func (d *dashboard) generateForExisting(ctx context.Context, b *bundle.Bundle, d
 	err = d.saveConfiguration(ctx, b, dashboard, key)
 	if err != nil {
 		logdiag.LogError(ctx, err)
+		return
 	}
 
 	if d.bind {
 		err = deployment.BindResource(d.cmd, key, dashboardID, true, false, true)
-		if err != nil {
+		// BindResource prints the success message, and the errors that it returns as ErrAlreadyPrinted;
+		// others (such as resolving the key or fetching the resource) are returned unprinted.
+		if err != nil && !errors.Is(err, root.ErrAlreadyPrinted) {
 			logdiag.LogError(ctx, err)
-			return
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Successfully bound dashboard with an id '%s'", dashboardID))
 	}
 }
 

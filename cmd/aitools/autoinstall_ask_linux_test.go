@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -64,7 +64,7 @@ func TestAskAtLoginIgnoresAYesTypedBeforeTheQuestion(t *testing.T) {
 	typedAheadWindow = 300 * time.Millisecond
 	controller, terminal := openPseudoTerminal(t)
 	var stderr lockedBuffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, terminal, cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(terminal, io.Discard, &stderr))
 
 	_, err := controller.WriteString("y\n")
 	require.NoError(t, err)
@@ -74,7 +74,7 @@ func TestAskAtLoginIgnoresAYesTypedBeforeTheQuestion(t *testing.T) {
 	go func() { answers <- askConsent(ctx, []string{"Cursor"}, "test") }()
 
 	// The "y" is flushed once the question is shown.
-	require.Eventually(t, func() bool { return strings.Contains(stderr.String(), cursorQuestion) }, 5*time.Second, time.Millisecond,
+	require.Eventually(t, func() bool { return strings.Contains(ansi.Strip(stderr.String()), cursorQuestion) }, 5*time.Second, time.Millisecond,
 		"the question was not asked")
 	require.Eventually(t, func() bool { return pendingInput(t, terminal) == 0 }, 5*time.Second, time.Millisecond)
 	// The user reads the question, then declines.
@@ -91,7 +91,7 @@ func TestAskAtLoginIgnoresAYesTypedBeforeTheQuestion(t *testing.T) {
 	require.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentOptedOut, got.answer)
 	assert.True(t, got.stored)
-	assert.Equal(t, cursorQuestion+"Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", stderr.String())
+	assert.Equal(t, cursorQuestion+"  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", ansi.Strip(stderr.String()))
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
@@ -108,7 +108,7 @@ func TestAskAtLoginIgnoresAYesTypedWithoutEnterBeforeTheQuestion(t *testing.T) {
 	typedAheadWindow = 300 * time.Millisecond
 	controller, terminal := openPseudoTerminal(t)
 	var stderr lockedBuffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, terminal, cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(terminal, io.Discard, &stderr))
 
 	_, err := controller.WriteString("y")
 	require.NoError(t, err)
@@ -117,13 +117,14 @@ func TestAskAtLoginIgnoresAYesTypedWithoutEnterBeforeTheQuestion(t *testing.T) {
 	answers := make(chan loginAnswer, 1)
 	go func() { answers <- askConsent(ctx, []string{"Cursor"}, "test") }()
 
-	require.Eventually(t, func() bool { return strings.Count(stderr.String(), cursorQuestion) == 1 }, 5*time.Second, time.Millisecond,
+	require.Eventually(t, func() bool { return strings.Count(ansi.Strip(stderr.String()), cursorQuestion) == 1 }, 5*time.Second, time.Millisecond,
 		"the question was not asked")
 	// The user reads the question and presses Enter.
 	time.Sleep(2 * typedAheadWindow)
 	_, err = controller.WriteString("\n")
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return strings.Count(stderr.String(), cursorQuestion) == 2 }, 5*time.Second, time.Millisecond,
+	// Only the line that takes the answer is asked again, below the card.
+	require.Eventually(t, func() bool { return strings.Count(stderr.String(), installQuestion) == 2 }, 5*time.Second, time.Millisecond,
 		"the question was not asked again")
 	// Then declines.
 	time.Sleep(2 * typedAheadWindow)
@@ -139,7 +140,7 @@ func TestAskAtLoginIgnoresAYesTypedWithoutEnterBeforeTheQuestion(t *testing.T) {
 	require.True(t, got.asked)
 	assert.Equal(t, autoinstall.ConsentOptedOut, got.answer)
 	assert.True(t, got.stored)
-	assert.Equal(t, cursorQuestion+cursorQuestion+"Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", stderr.String())
+	assert.Equal(t, cursorQuestion+installQuestion+"  Skipped. You won't be asked again; to install Databricks AI tools later, run: databricks aitools install\n", ansi.Strip(stderr.String()))
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)

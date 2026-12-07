@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -77,37 +78,38 @@ func (s *FakeWorkspace) upsertPermission(objectKey string, entry iam.AccessContr
 	s.Permissions[objectKey] = perms
 }
 
-// jobPrincipalHasAccess reports whether the principal has a direct ACL entry
-// (hasAccess) and whether the ACL names an explicit owner (hasOwner). hasOwner
-// lets callers grant the creator implicit access only until ownership moves.
-func jobPrincipalHasAccess(perms iam.ObjectPermissions, principal string) (hasAccess, hasOwner bool) {
+// jobPrincipalHasAccess reports whether the principal has a direct ACL entry.
+func jobPrincipalHasAccess(perms iam.ObjectPermissions, principal string) bool {
 	for _, acl := range perms.AccessControlList {
-		for _, p := range acl.AllPermissions {
-			if p.PermissionLevel == "IS_OWNER" {
-				hasOwner = true
-			}
-		}
 		if len(acl.AllPermissions) > 0 && (acl.UserName == principal || acl.ServicePrincipalName == principal) {
-			hasAccess = true
+			return true
 		}
 	}
-	return hasAccess, hasOwner
+	return false
 }
 
 // guestHasJobAccess reports whether a guest may access a job: via a direct ACL
 // entry, or as the creator while no explicit owner is set. Call with s.mu held.
 func (s *FakeWorkspace) guestHasJobAccess(jobId int64, principal string) bool {
-	perms := s.Permissions[fmt.Sprintf("/jobs/%d", jobId)]
-	hasAccess, hasOwner := jobPrincipalHasAccess(perms, principal)
-	if hasAccess {
-		return true
-	}
-	if !hasOwner {
-		if job, ok := s.Jobs[jobId]; ok && job.CreatorUserName == principal {
-			return true
+	return jobPrincipalHasAccess(s.Permissions[fmt.Sprintf("/jobs/%d", jobId)], principal) || s.jobOwner(jobId) == principal
+}
+
+// jobOwner returns the principal with IS_OWNER in a job's ACL or, while no owner was set
+// explicitly, the job's creator. Call with s.mu held.
+func (s *FakeWorkspace) jobOwner(jobId int64) string {
+	return cmp.Or(aclOwner(s.Permissions[fmt.Sprintf("/jobs/%d", jobId)]), s.Jobs[jobId].CreatorUserName)
+}
+
+// aclOwner returns the principal with IS_OWNER in an ACL, if any.
+func aclOwner(perms iam.ObjectPermissions) string {
+	for _, acl := range perms.AccessControlList {
+		for _, p := range acl.AllPermissions {
+			if p.PermissionLevel == "IS_OWNER" {
+				return cmp.Or(acl.UserName, acl.ServicePrincipalName)
+			}
 		}
 	}
-	return false
+	return ""
 }
 
 // GetPermissions retrieves permissions for a given object type and ID
@@ -351,6 +353,19 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 					"error_code": "INVALID_PARAMETER_VALUE",
 					"message":    "The " + ownerNoun + " must have exactly one owner.",
 				},
+			}
+		}
+	}
+
+	// Only a workspace admin can change the owner of a job (verified against the backend). The
+	// primary identity is treated as an admin. An as-test-sp guest that owns the job may pass
+	// ownership on; whether the backend allows that is not modeled.
+	if requestObjectType == "jobs" && isGuestToken(req.Token) {
+		caller := userForToken(req.Token).UserName
+		if jobId, err := strconv.ParseInt(objectId, 10, 64); err == nil {
+			owner := s.jobOwner(jobId)
+			if owner != caller && aclOwner(existingPermissions) != owner {
+				return jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
 			}
 		}
 	}

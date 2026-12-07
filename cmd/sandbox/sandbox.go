@@ -41,6 +41,7 @@ Common workflows:
   databricks sandbox forward -L 8080:10080  # open sandbox port 10080 at localhost:8080
 `
 
+	cmd.AddCommand(newRetiredRegisterCommand(), newRetiredSSHKeyCommand())
 	cmd.AddCommand(newSetDefaultCommand())
 	cmd.AddCommand(newForwardCommand())
 	cmd.AddCommand(newListCommand())

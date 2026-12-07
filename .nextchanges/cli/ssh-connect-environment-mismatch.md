@@ -1,0 +1,1 @@
+* `databricks ssh connect --name` now fails with an error when the server already running for that name was started with a different `--base-environment`, `--environment-version` or `--accelerator`, instead of reusing it and ignoring the flag. ([#8491](https://github.com/databricks/cli/pull/8491))

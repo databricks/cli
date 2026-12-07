@@ -22,7 +22,6 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/spf13/cobra"
@@ -83,7 +82,7 @@ func runAutoInstallSignalHelper() os.Signal {
 	// TestMain has no *testing.T, so t.Context() is unavailable here.
 	//nolint:gocritic
 	ctx := context.Background()
-	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputText, cmdio.FakeTTYReader(os.Stdin), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(os.Stderr), "", ""))
+	ctx = cmdio.InContext(ctx, cmdio.NewTestIO(os.Stdin, io.Discard, os.Stderr))
 	ctx = telemetry.WithNewLogger(ctx)
 	return runAutoInstallHook(ctx)
 }
@@ -141,7 +140,8 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, helper.Start())
 
-	output := waitForOutput(t, stderr, cursorQuestion)
+	// The card is styled for the helper's terminal; the question line is not.
+	output := waitForOutput(t, stderr, installQuestion)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
 	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {

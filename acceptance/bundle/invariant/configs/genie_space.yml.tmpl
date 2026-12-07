@@ -7,7 +7,7 @@ resources:
       warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
       title: test-genie-space-$UNIQUE_NAME
       description: This is a test genie space # CAN_REMOVE
-      # Structured (inline) serialized_space is marshalled to a JSON string by
+      # Structured (inline) serialized_space is marshaled to a JSON string by
       # ConfigureGenieSpaceSerializedSpace; this config doubles as a regression
       # guard that the normalization produces a drift-free deploy. Kept minimal
       # (version 1 and one sample table) so the real backend accepts it on cloud:

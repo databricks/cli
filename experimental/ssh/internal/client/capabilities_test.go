@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The capabilities probe runs before the tunnel is dialled, on every proxy-mode connect. A driver
+// The capabilities probe runs before the tunnel is dialed, on every proxy-mode connect. A driver
 // proxy that accepts the request and never answers must not hold the connect path open: resume is
-// an optimisation, and failing to learn about it has to cost bounded time, not the whole session.
+// an optimization, and failing to learn about it has to cost bounded time, not the whole session.
 func TestServerSupportsResumeGivesUpOnAStalledServer(t *testing.T) {
 	restore := capabilitiesProbeTimeout
 	capabilitiesProbeTimeout = 100 * time.Millisecond

@@ -19,17 +19,7 @@ Coding agents: read the skills for this command group before you use it.
 >>> [CLI] auth --help
 
 >>> [CLI] fs ls --help
-
->>> [CLI] jobs --help
-Use "databricks jobs [command] --help" for more information about a command.
+  -t, --target string        bundle target to use (if applicable)
 
 Coding agents: read the skills for this command group before you use it.
-  databricks skills read -- -foo
-
->>> eval databricks skills read -- -foo
----
-name: -foo
-description: A skill whose name starts with a hyphen.
----
-
-# Foo skill
+  databricks skills read demo-skill

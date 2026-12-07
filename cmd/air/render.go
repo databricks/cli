@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
@@ -16,7 +16,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
-	"github.com/muesli/termenv"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -40,8 +39,9 @@ const (
 
 // palette holds the lipgloss styles for the single-run view. Two layers: a
 // neutral ramp for chrome and text, and an accent palette for syntax and data.
-// All styles come from one renderer, so they honor its color profile (Ascii
-// under --no-color / non-TTY, which strips every escape).
+// Styles always render full color; the writer newPalette returns alongside
+// them strips or downsamples that for the target, so styled text must go
+// through it.
 type palette struct {
 	n7  lipgloss.Style // dim: block indicator, empty progress, command-block "|"
 	n8  lipgloss.Style // muted: field labels
@@ -55,7 +55,13 @@ type palette struct {
 	red   lipgloss.Style // failed status
 }
 
-func newPalette(r *lipgloss.Renderer) palette {
+// newPalette returns the styles for output to out, the writer to send them
+// through, and whether out supports color (for decisions the writer can't make,
+// such as whether to emit hyperlinks). Callers must write styled text through
+// the returned writer rather than out: lipgloss v2 styles always emit SGR, and
+// only the writer strips them under --no-color / NO_COLOR / piped stdout.
+func newPalette(ctx context.Context, out io.Writer) (palette, io.Writer, bool) {
+	r, colorOn := cmdio.NewRenderer(ctx, out)
 	fg := func(hex string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(hex)) }
 	return palette{
 		n7:     fg("#6E6E70"),
@@ -66,7 +72,7 @@ func newPalette(r *lipgloss.Renderer) palette {
 		green:  fg("#74C39A"),
 		amber:  fg("#DCAA5C"),
 		red:    fg("#D9756B"),
-	}
+	}, r.Writer(out), colorOn
 }
 
 // runView is the resolved, display-ready data the renderer draws. It is built
@@ -89,6 +95,7 @@ type runView struct {
 	mlflowURL    string
 	user         string
 	accelerators string
+	priority     string
 	environment  string
 }
 
@@ -97,11 +104,7 @@ type runView struct {
 // one-shot renderer — it builds the full string and writes it once, with no
 // streaming, spinner, or redraw.
 func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceClient, run *jobs.Run, data *getData, ids *mlflowIdentifiers) {
-	// cmdio.NewRenderer sets the Ascii color profile when color is off, which
-	// emits no SGR codes; combined with the link fallback below this gives clean,
-	// un-escaped output under --no-color / NO_COLOR / piped stdout.
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
 	// The list detail pane (list_detail.go) renders through here without going
 	// through `air get`, which resolves these up front.
@@ -128,6 +131,9 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
 	}
+	if data.PriorityClass != nil {
+		view.priority = *data.PriorityClass
+	}
 
 	if ids != nil {
 		name := ""
@@ -145,7 +151,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	sections = append(sections, renderBox(p, metadataBoxTitle, renderFields(p, colorOn, view)))
 	if data.TerminationReason != nil {
-		sections = append(sections, p.red.Render("Failure reason: ")+p.n12.Render(*data.TerminationReason))
+		sections = append(sections, terminationReasonLine(p, data.Status, *data.TerminationReason))
 	}
 
 	// A single write: a blank line before the first box and after the last, and
@@ -411,6 +417,16 @@ func isConfigKey(s string) bool {
 // renderBox draws a rounded-border box around body, with title rendered into the
 // top border in the border color. body lines are padded to the widest one (or
 // minBoxInnerWidth), with boxHPad columns and boxVPad rows of padding inside.
+// terminationReasonLine labels why a run ended. A cancel isn't a failure, so it
+// gets a muted "Cancel reason" rather than the red "Failure reason".
+func terminationReasonLine(p palette, status, reason string) string {
+	label := p.red.Render("Failure reason: ")
+	if status == "CANCELED" {
+		label = p.n8.Render("Cancel reason: ")
+	}
+	return label + p.n12.Render(reason)
+}
+
 func renderBox(p palette, title, body string) string {
 	border := lipgloss.RoundedBorder()
 	lines := strings.Split(body, "\n")
@@ -485,8 +501,11 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		field(p, "MLflow Run", link(colorOn, p.blue, v.mlflowLabel, v.mlflowURL)),
 		field(p, "User", p.n12.Render(v.user)),
 		field(p, "Accelerators", p.n12.Render(v.accelerators)),
-		field(p, "Environment", p.n12.Render(v.environment)),
 	)
+	if v.priority != "" {
+		rows = append(rows, field(p, "Priority", p.n12.Render(stripControl(v.priority))))
+	}
+	rows = append(rows, field(p, "Environment", p.n12.Render(v.environment)))
 	return strings.Join(rows, "\n")
 }
 
@@ -509,7 +528,7 @@ func link(colorOn bool, style lipgloss.Style, label, url string) string {
 	// through lipgloss.Render instead corrupts it: lipgloss re-styles each rune
 	// and splits the "\x1b]8;;" introducer, so the terminal can't parse the
 	// sequence and prints it literally.
-	return termenv.Hyperlink(url, style.Underline(true).Render(label))
+	return cmdio.Hyperlink(url, style.Underline(true).Render(label))
 }
 
 // statusStyle maps a run status to its accent color: green for success, red for

@@ -13,11 +13,9 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task task_1:
-Hello from notebook1!
 
 =======
 Task task_2:
-Hello from notebook2!
 
 
 >>> print_requests.py //jobs/run-now
@@ -40,11 +38,9 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task task_1:
-Hello from notebook1!
 
 =======
 Task task_2:
-Hello from notebook2!
 
 
 >>> print_requests.py //jobs/run-now
@@ -68,11 +64,9 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task task_1:
-Hello from notebook1!
 
 =======
 Task task_2:
-Hello from notebook2!
 
 
 >>> print_requests.py //jobs/run-now
@@ -98,11 +92,9 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task task_1:
-Hello from notebook1!
 
 =======
 Task task_2:
-Hello from notebook2!
 
 
 >>> print_requests.py //jobs/run-now
@@ -127,11 +119,9 @@ Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 Output:
 =======
 Task task_1:
-Hello from notebook1!
 
 =======
 Task task_2:
-Hello from notebook2!
 
 
 >>> print_requests.py //jobs/run-now

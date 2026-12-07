@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/run/progress"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
@@ -125,7 +126,9 @@ func (m *jobRunMonitor) onProgress(info *jobs.Run) {
 	log.Info(m.ctx, event.String())
 }
 
-func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, error) {
+// runNowRequest builds the run-now request from the command line flags. It
+// must be called once per run: convertPythonParams modifies opts.
+func (r *jobRunner) runNowRequest(opts *Options) (*jobs.RunNow, error) {
 	jobID, err := strconv.ParseInt(r.job.ID, 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("job ID is not an integer: %s", r.job.ID)
@@ -136,12 +139,18 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 		return nil, err
 	}
 
-	// construct request payload from cmd line flags args
-	req, err := opts.Job.toPayload(r.job, jobID)
+	return opts.Job.toPayload(r.job, jobID)
+}
+
+func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, error) {
+	req, err := r.runNowRequest(opts)
 	if err != nil {
 		return nil, err
 	}
+	return r.runNow(ctx, req, opts)
+}
 
+func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options) (output.RunOutput, error) {
 	// Include resource key in logger.
 	ctx = log.NewContext(ctx, log.GetLogger(ctx).With("resource", r.Key()))
 
@@ -157,8 +166,12 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 	}
 
 	if opts.NoWait {
-		details, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{
-			RunId: waiter.RunId,
+		// The run has started, so failing here would leave the user without its URL and a rerun
+		// would start a second run.
+		details, err := retry.With(ctx, retry.IsTransientRead, func() (*jobs.Run, error) {
+			return w.Jobs.GetRun(ctx, jobs.GetRunRequest{
+				RunId: waiter.RunId,
+			})
 		})
 		if err != nil {
 			return nil, err
@@ -167,7 +180,7 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 		return nil, nil
 	}
 
-	run, err := waiter.OnProgress(monitor.onProgress).GetWithTimeout(jobRunTimeout)
+	run, err := waitForRun(ctx, waiter, monitor.onProgress)
 	if err != nil {
 		r.logFailedTasks(ctx, waiter.RunId)
 	}
@@ -182,7 +195,7 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 	switch run.State.ResultState {
 	// The run was canceled at user request.
 	case jobs.RunResultStateCanceled:
-		log.Infof(ctx, "Run was cancelled!")
+		log.Infof(ctx, "Run was canceled!")
 		return nil, fmt.Errorf("run canceled: %s", run.State.StateMessage)
 
 	// The task completed with an error.
@@ -205,6 +218,44 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 	}
 
 	return nil, err
+}
+
+// waitForRun waits for the run to terminate or be skipped, calling onProgress (if set) on every
+// poll. The SDK waiter gives up on the first failed GET jobs/runs/get, so a dropped connection
+// (unexpected EOF, http2: client connection lost) would fail the command while the run goes on.
+// Polling again only reads the run, so the wait is restarted on the errors IsTransientRead
+// accepts; the SDK does not retry those itself. A run can take hours, so the retry budget counts
+// consecutive failures: it starts over once a poll succeeds. Restarts share one deadline.
+func waitForRun[R any](ctx context.Context, waiter *jobs.WaitGetRunJobTerminatedOrSkipped[R], onProgress func(*jobs.Run)) (*jobs.Run, error) {
+	deadline := time.Now().Add(jobRunTimeout)
+	failures := 0
+	for {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			// The SDK reads a timeout of 0 as its 20-minute default and a negative one as no timeout.
+			return nil, fmt.Errorf("timed out after %s waiting for run %d", jobRunTimeout, waiter.RunId)
+		}
+		polled := false
+		run, err := waiter.Poll(remaining, func(run *jobs.Run) {
+			polled = true
+			if onProgress != nil {
+				onProgress(run)
+			}
+		})
+		if err == nil || !retry.IsTransientRead(ctx, err) {
+			return run, err
+		}
+		if polled {
+			failures = 0
+		}
+		failures++
+		if failures > retry.MaxRetries {
+			return nil, err
+		}
+		if err := retry.Pause(ctx, err); err != nil {
+			return nil, err
+		}
+	}
 }
 
 func (r *jobRunner) convertPythonParams(opts *Options) error {
@@ -276,7 +327,7 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 				return err
 			}
 			// Waits for the Terminated or Skipped state
-			_, err = wait.GetWithTimeout(jobRunTimeout)
+			_, err = waitForRun(errCtx, wait, nil)
 			return err
 		})
 	}
@@ -285,6 +336,13 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 }
 
 func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutput, error) {
+	// Reject invalid arguments before canceling anything, so a typo doesn't
+	// leave the job with no run at all.
+	req, err := r.runNowRequest(opts)
+	if err != nil {
+		return nil, err
+	}
+
 	// We don't need to cancel existing runs if the job is continuous and unpaused.
 	// the /jobs/run-now API will automatically cancel any existing runs before starting a new one.
 	//
@@ -293,18 +351,18 @@ func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutpu
 	// In this case, we need to cancel the existing runs before starting a new one.
 	continuous := r.job.Continuous
 	if continuous != nil && continuous.PauseStatus == jobs.PauseStatusUnpaused {
-		return r.Run(ctx, opts)
+		return r.runNow(ctx, req, opts)
 	}
 
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Cancelling all active job runs")
-	err := r.Cancel(ctx)
+	sp.Update("Canceling all active job runs")
+	err = r.Cancel(ctx)
 	sp.Close()
 	if err != nil {
 		return nil, err
 	}
 
-	return r.Run(ctx, opts)
+	return r.runNow(ctx, req, opts)
 }
 
 func (r *jobRunner) ParseArgs(args []string, opts *Options) error {
