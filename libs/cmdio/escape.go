@@ -26,20 +26,13 @@ func executeTemplate(t *template.Template, w io.Writer, data any, keepColors boo
 }
 
 // escapeComposed escapes terminal control characters in text the CLI composed
-// from its own text and other values, such as a name from an API response. With
-// colors on, the CLI's own colors are part of the text and cannot be told from
-// a color in a value, so colors are kept. With colors off the CLI adds none, so
-// nothing is kept.
+// from its own text and other values, such as a name from an API response. The
+// CLI's own colors and styles are part of the text and cannot be told from those
+// in a value, so with colors on they are kept, and with colors off they are
+// removed rather than shown as escapes.
 func escapeComposed(s string, keepColors bool) string {
 	if keepColors {
 		return textutil.EscapeControlKeepColors(s)
 	}
-	return textutil.EscapeControl(s)
-}
-
-// colorsInLogs reports whether text written to the error writer can have the
-// CLI's own colors in it. The color helpers follow stdout and renderers for the
-// error writer follow stderr, so it is either.
-func (c *cmdIO) colorsInLogs() bool {
-	return c.capabilities.termColor && (c.capabilities.stdoutIsTTY || c.capabilities.stderrIsTTY)
+	return textutil.EscapeControlStripColors(s)
 }

@@ -195,8 +195,13 @@ func (h *friendlyHandler) Handle(ctx context.Context, r slog.Record) error {
 	state.appendf("%s ", h.coloredLevel(r))
 	// Messages and attribute values quote API responses (error text, names,
 	// paths), and this handler writes to the terminal. Callers color parts of
-	// some messages themselves, so colors are kept in the message.
-	state.append(h.sprint(ttyColorMessage, textutil.EscapeControlKeepColors(r.Message)))
+	// some messages themselves, so colors are kept in the message when the
+	// handler colors its output, and removed when it does not.
+	message := textutil.EscapeControlKeepColors(r.Message)
+	if !h.opts.Color {
+		message = textutil.EscapeControlStripColors(r.Message)
+	}
+	state.append(h.sprint(ttyColorMessage, message))
 
 	if h.opts.Level.Level() <= slog.LevelDebug {
 

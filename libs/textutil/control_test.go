@@ -61,3 +61,12 @@ func TestEscapeControlOneLine(t *testing.T) {
 	// Text that is already escaped is unchanged.
 	assert.Equal(t, `a\tb\u001b[2J`, EscapeControlOneLine(`a\tb\u001b[2J`))
 }
+
+func TestEscapeControlStripColors(t *testing.T) {
+	assert.Equal(t, "plain", EscapeControlStripColors("plain"))
+	// The CLI's own styles and a value's are removed; everything else is escaped.
+	assert.Equal(t, `████ done a\u001b]0;t\u0007\u001b[2J\rb hidden`, EscapeControlStripColors("\x1b[92m████\x1b[0m \x1b[1mdone\x1b[m a\x1b]0;t\x07\x1b[2J\rb \x1b[8mhidden"))
+	// An unterminated or malformed SGR is not SGR, so it is escaped.
+	assert.Equal(t, `x\u001b[31`, EscapeControlStripColors("x\x1b[31"))
+	assert.Equal(t, "a\nb\tc", EscapeControlStripColors("\x1b[31ma\nb\x1b[0m\tc"))
+}
