@@ -181,6 +181,8 @@ func TestLogPreemptionTracksStreamedTask(t *testing.T) {
 	assert.Equal(t, int64(10), taskRunID)
 
 	run.Tasks = []jobs.RunTask{run.Tasks[0], run.Tasks[2], run.Tasks[3], run.Tasks[4], other}
+	_, _, err = resolveLogAttempt(run, 3)
+	assert.EqualError(t, err, "invalid retry 3: available retries are 0 to 0")
 	status = tracker.project(t.Context(), run)
 	assert.Equal(t, 0, status.latestAttempt)
 	assert.Equal(t, 0, status.retries)

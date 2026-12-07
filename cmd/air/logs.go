@@ -245,6 +245,7 @@ func resolveLogAttempt(run *jobs.Run, requested int) (int, int64, error) {
 	if len(run.Tasks) == 0 {
 		return 0, 0, nil
 	}
+	run = logStatusTaskRun(run)
 	latest := latestAttemptNumber(run)
 	attempt := requested
 	if attempt < 0 {
@@ -254,7 +255,7 @@ func resolveLogAttempt(run *jobs.Run, requested int) (int, int64, error) {
 		return 0, 0, fmt.Errorf("invalid retry %d: available retries are 0 to %d", requested, latest)
 	}
 	for _, v := range slices.Backward(run.Tasks) {
-		if v.TaskKey == run.Tasks[len(run.Tasks)-1].TaskKey && v.AttemptNumber == attempt {
+		if v.AttemptNumber == attempt {
 			return attempt, v.RunId, nil
 		}
 	}
