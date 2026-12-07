@@ -8,6 +8,6 @@ sync:
 
 experimental:
   scripts:
-    # Runs while the deploy still holds the lock: keeps the winner holding it until
-    # every other deploy has finished.
-    postdeploy: python3 ./hold.py
+    predeploy: python3 ./hold.py start
+    # Runs while the deploy still holds the lock.
+    postdeploy: python3 ./hold.py hold

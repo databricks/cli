@@ -1,16 +1,19 @@
 
 === 5 deploys race for the lock of one bundle; the winner holds it until all others finished
+all racers finished or hold the lock: true
 4 lost: the lock is held
-1 won the lock
+1 won the lock, exit code 0
 
 === a loser's error
 Error: deploy lock acquired by [USERNAME] at [TIME].
 Another deployment may be in progress. Use --force-lock to override, but this may
 conflict with the other deployment if it is still active
 
-=== the lock in place during the race is the winner's: every loser names its acquisition time
+=== exactly one exclusive create succeeded; the lock in place during the race is the one it wrote
 {"IsForced":false,"User":"[USERNAME]"}
-losers name the holder of the lock: True
+successful lock creates: 1
+the lock in place is the one the successful create wrote: True
+every loser names the lock in place: True
 
 === the winner released the lock
 
