@@ -2,9 +2,11 @@
 
 Thank you for your interest in the Databricks CLI.
 
-**We do not accept pull requests from external contributors.** Please open an issue instead. A good issue contains enough detail, ideally a prompt a coding agent can act on, for the maintainers to implement the change themselves.
+**We do not accept pull requests from outside Databricks.** Please open an issue instead. A good issue contains enough detail, ideally a prompt a coding agent can act on, for the maintainers to implement the change themselves.
 
-Pull requests from outside the Databricks CLI team will be closed without review, even if the change is correct. Please don't take it personally. Every change has to fit the CLI's design, test infrastructure and release process, and we have found it faster to build from a precise description than to adapt an outside patch.
+Pull requests from outside Databricks will be closed without review, even if the change is correct. Please don't take it personally. Every change has to fit the CLI's design, test infrastructure and release process, and we have found it faster to build from a precise description than to adapt an outside patch.
+
+If you work at Databricks, request access to the [`cli-contrib` team](https://github.com/orgs/databricks/teams/cli-contrib) and open your pull request from a branch in this repository, not from a fork.
 
 ## Reporting a bug
 
@@ -27,7 +29,7 @@ Open an issue with a detailed specification. A one-line wish like "support X" is
 3. **Edge cases and errors.** What should happen on invalid input, missing permissions, conflicting flags, and existing configuration that interacts with the feature.
 4. **Compatibility.** Whether it changes existing behavior, and how scripts and existing bundles keep working.
 5. **Alternatives considered.** Other designs, and why you prefer the one you propose.
-6. **Acceptance criteria.** How someone can check the feature works, for example example commands with their expected output.
+6. **Acceptance criteria.** How someone can check the feature works, for example, the commands to run and their expected output.
 
 If a feature would call an API that the CLI doesn't expose yet, link the API documentation.
 
