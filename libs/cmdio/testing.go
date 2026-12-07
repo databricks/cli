@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"maps"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/databricks/cli/libs/flags"
@@ -37,11 +38,13 @@ func NewTestIO(in io.Reader, out, err io.Writer) *cmdIO {
 // same reason as NewTestIO.
 func NewTestIOWith(in io.Reader, out, err io.Writer, opts TestOptions) *cmdIO {
 	return &cmdIO{
-		capabilities: opts.capabilities(),
-		outputFormat: flags.OutputText,
-		in:           in,
-		out:          out,
-		err:          err,
+		capabilities:   opts.capabilities(),
+		outputFormat:   flags.OutputText,
+		headerTemplate: opts.HeaderTemplate,
+		template:       opts.Template,
+		in:             in,
+		out:            out,
+		err:            err,
 		// Pre-queue a WindowSizeMsg. bubbletea's auto-detection (tty.go:
 		// checkResize) returns early unless the err writer is an *os.File
 		// that passes term.IsTerminal, which test streams rarely are.
@@ -75,8 +78,18 @@ type TestOptions struct {
 	// StdinTTY, StdoutTTY and StderrTTY make one stream a terminal, for tests
 	// of what a command does when only some streams are redirected.
 	StdinTTY, StdoutTTY, StderrTTY bool
-	// NoColor turns color off on the terminal streams, as NO_COLOR does.
+	// NoColor turns color off on the terminal streams, as NO_COLOR does. It
+	// applies on top of Environ too.
 	NoColor bool
+	// Environ, when set, decides color and TERM=dumb the way a real command
+	// does, from these variables instead of a pinned color terminal. The
+	// color pins use it to cover NO_COLOR, CLICOLOR, CI and TERM.
+	Environ map[string]string
+	// HeaderTemplate and Template are the command's text templates, as
+	// cmd/root sets them from command annotations. [RenderIterator] pages
+	// only when Template is set and a pager is supported.
+	HeaderTemplate string
+	Template       string
 }
 
 // capabilities returns the terminal capabilities opts describes.
@@ -85,11 +98,19 @@ func (o TestOptions) capabilities() Capabilities {
 	if o.NoColor {
 		environ = testNoColorEnviron
 	}
-	return Capabilities{
+	c := Capabilities{
 		stdinIsTTY:  o.PromptSupported || o.StdinTTY,
 		stdoutIsTTY: o.PromptSupported || o.StdoutTTY,
 		stderrIsTTY: o.PromptSupported || o.StderrTTY,
-	}.withTerminalColor(environ)
+	}
+	if o.Environ != nil {
+		environ = termenvEnv(maps.Clone(o.Environ))
+		if o.NoColor {
+			environ["NO_COLOR"] = "1"
+		}
+		c.dumb = o.Environ["TERM"] == "dumb"
+	}
+	return c.withTerminalColor(environ)
 }
 
 // SetupTest creates a cmdio context with pipes for stdin/stdout/stderr.
