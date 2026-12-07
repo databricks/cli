@@ -95,6 +95,12 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 		_ = pty.Close()
 		return nil, err
 	}
+	replies, err := pollableMaster(pty.Master())
+	if err != nil {
+		_ = master.Close()
+		_ = pty.Close()
+		return nil, err
+	}
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Env = env
@@ -115,6 +121,7 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 		cmd:        cmd,
 		pty:        pty,
 		master:     master,
+		replies:    replies,
 		writeSem:   make(chan struct{}, 1),
 		rawLog:     opts.RawLog,
 		pumpDone:   make(chan struct{}),
@@ -126,12 +133,13 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	// xpty fills only the nil streams and keeps the parent's slave open:
 	// https://github.com/charmbracelet/x/blob/xpty/v0.1.2/xpty/pty.go
 	if err := withDefaultSignals(func() error { return pty.Start(cmd) }); err != nil {
+		_ = replies.Close()
 		_ = master.Close()
 		_ = pty.Close()
 		return nil, err
 	}
 	tail := termemu.NewTail(rawTailSize)
-	s.screen = termemu.NewScreen(cols, rows, termemu.WithReplies(master), termemu.WithTextFilter(opts.TextFilter), termemu.WithRawLog(tail),
+	s.screen = termemu.NewScreen(cols, rows, termemu.WithReplies(replies), termemu.WithTextFilter(opts.TextFilter), termemu.WithRawLog(tail),
 		termemu.WithDefaultColors(opts.Foreground, opts.Background))
 	s.tail = tail
 	s.closeFn = sync.OnceValue(s.teardown)
@@ -536,6 +544,7 @@ func (s *Session) teardown() error {
 	err := s.master.Close()
 	_ = s.pty.Master().Close()
 	s.screen.Close()
+	_ = s.replies.Close()
 	return err
 }
 

@@ -96,6 +96,10 @@ type Session struct {
 	cmd    *exec.Cmd
 	pty    *xpty.UnixPty
 	master *os.File
+	// replies is a second descriptor on the master that carries the screen's
+	// answers to queries. It has its own write deadline, which WriteContext
+	// never sets, so a deadline for typed input cannot drop an answer.
+	replies *os.File
 	// writeSem holds the turn of the one WriteContext call that may set the
 	// master's write deadline; see WriteContext.
 	writeSem chan struct{}
@@ -189,7 +193,8 @@ func (s *Session) Write(p []byte) (int, error) {
 //
 // The deadline is shared by all writes on the master, so WriteContext calls take
 // turns: a call that cannot start before its ctx ends returns that error without
-// setting a deadline. A plain Write does not take a turn, see Write.
+// setting a deadline. A plain Write does not take a turn, see Write. The screen's
+// answers to queries are written on another descriptor, so they are not affected.
 func (s *Session) WriteContext(ctx context.Context, p []byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err

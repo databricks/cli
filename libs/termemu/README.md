@@ -20,7 +20,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 - `Flush` commits the held run and notifies subscribers if the screen changed. `ptyterm` flushes once output has been idle for the hold gap (20 ms, `defaultHoldGap`). `Snapshot` never commits held text, so a caller that writes in-process calls `Flush` first. `FlushSnapshot` does both under one lock.
 - `Snapshot` does not change the screen. `Generation` increases on every non-empty write and every resize, so a waiter can tell whether a snapshot is newer than the last one it read. `Progress` returns the generation and the pending flag without copying the grid.
 - `Subscribe` callbacks run after the lock is released, one at a time. Notifications coalesce: at most one is pending.
-- The screen answers DSR 6 and OSC 10 and 11 itself (`WithReplies`), so a program that waits for a reply does not stall. Replies queue up to 64 KiB (`maxReplyQueue`). Beyond that the oldest bytes are dropped without a report.
+- The screen answers DSR 6 and OSC 10 and 11 itself (`WithReplies`), so a program that waits for a reply does not stall. A ptyterm session writes the answers on its own descriptor, so a WriteContext deadline for typed input cannot drop one. Replies queue up to 64 KiB (`maxReplyQueue`). Beyond that the oldest bytes are dropped without a report.
 - The screen reports a dark terminal by default, white on black. `WithDefaultColors` changes what OSC 10 and 11 report.
 
 ## Frames, settle and waits (package `tape`)
