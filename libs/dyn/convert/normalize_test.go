@@ -1016,3 +1016,20 @@ func TestNormalizeStructDropEmptyStringsKeepsNonEmpty(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, "value", opt.MustString())
 }
+
+func TestNormalizeAtPrefixesDiagnosticPaths(t *testing.T) {
+	type Tmp struct {
+		Foo int `json:"foo"`
+	}
+
+	vin := dyn.V(map[string]dyn.Value{"foo": dyn.V("bar")})
+	path := dyn.NewPath(dyn.Key("items"), dyn.Index(1))
+
+	_, diags := NormalizeAt(Tmp{}, vin, path)
+	assert.Equal(t, diag.Diagnostics{{
+		Severity:  diag.Warning,
+		Summary:   `cannot parse "bar" as an integer`,
+		Locations: []diag.Location{{}},
+		Paths:     structpath.NewPathSlice("items", 1, "foo"),
+	}}, diags)
+}
