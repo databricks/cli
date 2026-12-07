@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands in for Claude Code's CLI: logs each call and succeeds, except that
+# `plugin install` fails when FAKE_CLAUDE_FAIL is set. Each call takes a
+# moment, so the progress line is drawn before the install ends.
+echo "claude $*" >> "$FAKE_LOG"
+sleep 0.2
+if [ -n "$FAKE_CLAUDE_FAIL" ] && [ "$1 $2" = "plugin install" ]; then
+    echo "network unreachable" >&2
+    exit 1
+fi
+exit 0

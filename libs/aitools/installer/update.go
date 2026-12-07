@@ -53,6 +53,10 @@ type UpdateResult struct {
 	Removed   []SkillUpdate // skills pruned because they vanished from the manifest
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
+	// SkippedHandPlaced lists the skills to add that were left out
+	// because an agent's skills directory has an entry of that name the CLI
+	// did not install (see UpdateSkills).
+	SkippedHandPlaced []HandPlacedSkill
 	// CheckErr is set in check mode when the latest release could not be
 	// resolved or the manifest could not be fetched: the check is skipped
 	// with a warning, so nothing was checked.
@@ -64,6 +68,14 @@ type SkillUpdate struct {
 	Name       string
 	OldVersion string
 	NewVersion string
+}
+
+// HandPlacedSkill is a skill update left out because Agent, the display name
+// of the first target agent found with one, has an entry of the skill's name
+// that the CLI did not install.
+type HandPlacedSkill struct {
+	SkillUpdate
+	Agent string
 }
 
 // UpdateSkills updates installed skills to the latest release.
@@ -151,6 +163,13 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 
 	result := &UpdateResult{}
 
+	params := installParams{
+		baseDir: baseDir,
+		scope:   scope,
+		cwd:     cwd,
+		ref:     latestTag,
+	}
+
 	cliVersion := build.GetInfo().Version
 	isDev := build.GetInfo().IsDevelopment()
 
@@ -216,11 +235,38 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 			NewVersion: meta.Version,
 		}
 
+		// installSkillForAgents would move an entry the user or another tool
+		// put in an agent's skills directory aside, and the agent would load
+		// this skill instead. The skill is left out for every agent, as the
+		// state records one version for all of them; --force replaces it.
+		// Only a skill the state does not record is checked: an agent's entry
+		// of a recorded skill is the CLI's own, even when it is a stale copy
+		// of an earlier version or the user edited it.
+		if !wasInstalled && !opts.Force {
+			if agent, _, found := handPlacedSkill(ctx, targetAgents, []string{name}, params, nil, nil); found {
+				log.Warnf(ctx, "kept the %s skill in the skills directory of %s, which an update would move aside; run '%s' to replace it", name, agent.DisplayName, forceUpdateCommand(name, scope))
+				result.SkippedHandPlaced = append(result.SkippedHandPlaced, HandPlacedSkill{SkillUpdate: update, Agent: agent.DisplayName})
+				continue
+			}
+		}
+
 		if wasInstalled {
 			result.Updated = append(result.Updated, update)
 		} else {
 			result.Added = append(result.Added, update)
 		}
+	}
+
+	// Pruning every recorded skill would leave a state that reads as a
+	// pure-plugin install, which update does not reconcile (see runUpdate in
+	// cmd/aitools), so a skipped skill could not be added later. The skills
+	// are kept until the skipped ones are in.
+	if len(result.SkippedHandPlaced) > 0 && len(result.Removed) > 0 && len(result.Removed) == len(state.Skills) {
+		for _, rem := range result.Removed {
+			log.Warnf(ctx, "Warning: keeping %q, which is not in manifest %s, until the skipped skills are installed.", rem.Name, latestTag)
+			result.Unchanged = append(result.Unchanged, rem.Name)
+		}
+		result.Removed = nil
 	}
 
 	if opts.Check {
@@ -231,13 +277,6 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	allChanges := make([]SkillUpdate, 0, len(result.Updated)+len(result.Added))
 	allChanges = append(allChanges, result.Updated...)
 	allChanges = append(allChanges, result.Added...)
-
-	params := installParams{
-		baseDir: baseDir,
-		scope:   scope,
-		cwd:     cwd,
-		ref:     latestTag,
-	}
 
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
@@ -275,7 +314,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 	sp.Close()
 
-	state.Release = latestTag
+	// While a skill of the release is skipped, the release is not done: the
+	// previous one stays recorded, so a pinned update does not short-circuit
+	// and adds the skill once the user's entry is gone.
+	if len(result.SkippedHandPlaced) == 0 {
+		state.Release = latestTag
+	}
 	state.LastUpdated = time.Now()
 
 	// Prune skills that vanished from the manifest (and that the user hasn't
@@ -297,6 +341,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	return result, nil
+}
+
+// forceUpdateCommand returns the command that replaces an agent's entry of
+// skillName with the skill, in the scope the update ran in.
+func forceUpdateCommand(skillName, scope string) string {
+	return "databricks aitools update --scope=" + scope + " --force --skills " + skillName
 }
 
 // buildUpdateSkillSet determines which skills to consider for update.
@@ -375,12 +425,16 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
-			return false
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			// A legacy directory is not read by the agent, so what is left there
+			// (a stale copy, someone else's skill) must not keep the skill. Its
+			// links into the store go with the skill, in removeSkillExposures.
+			if dir.legacy {
+				continue
+			}
+			if !dir.removable(filepath.Join(dir.path, skillName), canonicalDir, skillName, state) {
+				return false
+			}
 		}
 	}
 	return true
@@ -395,17 +449,15 @@ func removeSkillExposures(ctx context.Context, baseDir, skillName, scope, cwd st
 		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		entry := filepath.Join(agentDir, skillName)
-		if !exposureRemovable(entry, canonicalDir, skillName, state) {
-			continue
-		}
-		// RemoveAll on a symlink removes the link, not its target.
-		if err := os.RemoveAll(entry); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(dir.path, skillName)
+			if !dir.removable(entry, canonicalDir, skillName, state) {
+				continue
+			}
+			// RemoveAll on a symlink removes the link, not its target.
+			if err := os.RemoveAll(entry); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+			}
 		}
 	}
 	if err := os.RemoveAll(canonicalDir); err != nil {
@@ -428,6 +480,34 @@ func HasOwnSkillsIn(agentDir, baseDir string, state *InstallState) bool {
 			continue
 		}
 		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasLinkedSkillsIn reports whether agentDir holds a databricks skill that is a
+// link into baseDir whose target exists. It is the rule for a legacy skills
+// directory, where only such a link is ours and loads anything (see
+// agentSkillsDir): a copy there is stale, and a dangling link loads nothing.
+func HasLinkedSkillsIn(agentDir, baseDir string) bool {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		entry := filepath.Join(agentDir, name)
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if _, err := os.Stat(entry); err != nil {
+			continue
+		}
+		if exposureRemovable(entry, filepath.Join(baseDir, name), name, nil) {
 			return true
 		}
 	}
@@ -598,12 +678,14 @@ func FormatUpdateResult(result *UpdateResult, check bool) string {
 	updateVerb := "updated"
 	addVerb := "added"
 	removeVerb := "removed"
+	skipVerb := "skipped"
 	summaryVerb := "Updated"
 	removeSummaryVerb := "Removed"
 	if check {
 		updateVerb = "would update"
 		addVerb = "would add"
 		removeVerb = "would remove"
+		skipVerb = "would skip"
 		summaryVerb = "Would update"
 		removeSummaryVerb = "Would remove"
 	}
@@ -624,8 +706,12 @@ func FormatUpdateResult(result *UpdateResult, check bool) string {
 		lines = append(lines, fmt.Sprintf("  %s %s (no longer in this release)", removeVerb, r.Name))
 	}
 
+	for _, s := range result.SkippedHandPlaced {
+		lines = append(lines, fmt.Sprintf("  %s %s v%s (%s has its own %s)", skipVerb, s.Name, s.NewVersion, s.Agent, s.Name))
+	}
+
 	total := len(result.Updated) + len(result.Added)
-	if total == 0 && len(result.Removed) == 0 {
+	if total == 0 && len(result.Removed) == 0 && len(result.SkippedHandPlaced) == 0 {
 		return "No changes."
 	}
 

@@ -267,6 +267,12 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			configChange := resourceChanges[fieldPath]
 			fullPath := resourcePath.String() + "." + fieldPath
 
+			if configChange.dropsConfigOnlyFields {
+				leaveUnapplied(ctx, configChange, fullPath, errConfigOnlyFields.Error())
+				skipped++
+				continue
+			}
+
 			// The add half of a rename carries no source location of its own; the
 			// pair is written from the remove half, which does.
 			if _, ok := renames.addPaths[fieldPath]; ok {
