@@ -230,17 +230,25 @@ func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, rep
 // ([ tool.uv ], [tool."uv"], a quoted key) can make it define a table or key
 // twice. name labels the file in the error.
 func checkMergedTOML(name string, merged []byte) error {
-	if _, err := toml.Decode(string(merged), &map[string]any{}); err != nil {
-		return fmt.Errorf("merged %s is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: %w", name, err)
+	_, err := toml.Decode(string(merged), &map[string]any{})
+	if err == nil {
+		return nil
 	}
-	return nil
+	// The error position points into the merged text, which the user never sees.
+	if perr, ok := errors.AsType[toml.ParseError](err); ok {
+		err = errors.New(perr.Message)
+	}
+	return fmt.Errorf("merged %s is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: %w", name, err)
 }
 
 // mergeStandaloneToolUv is mergeToolUv for a project that is not a uv workspace
 // member, with the guards of MergeToolUvBlock: the block it appends needs a
-// plain [tool.uv] header, and a merge that breaks a file is refused. Unlike the
-// workspace root, a file that did not parse before this step is merged as
-// before, and uv reports its syntax error.
+// plain [tool.uv] header, and an edit that makes the file stop parsing is
+// refused. The decoder accepts some tables that the TOML spec forbids to define
+// twice, which is why the header guard comes first. Unlike the workspace root,
+// a file that did not parse before this step is merged as before, and uv
+// reports its syntax error. The check runs on the protected lines, whose
+// placeholders are plain strings, so it sees the same structure as the file.
 func mergeStandaloneToolUv(lines, deps []string) ([]string, bool, error) {
 	if definesToolUvWithoutHeader(lines) {
 		return nil, false, errDottedToolUv
@@ -300,13 +308,20 @@ var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [to
 var (
 	toolUvTopRe    = regexp.MustCompile(`^\s*["']?tool["']?\s*(\.\s*["']?uv["']?\s*[.=]|=\s*\{)`)
 	toolUvInToolRe = regexp.MustCompile(`^\s*["']?uv["']?\s*[.=]`)
+	// toolHeaderRe matches the [tool] header name, also spelled with spaces or quotes.
+	toolHeaderRe = regexp.MustCompile(`^\[\s*["']?tool["']?\s*\]$`)
 )
 
 // definesToolUvWithoutHeader reports whether lines define the [tool.uv] table
-// only through keys, with no [tool.uv] header.
+// only through keys, with no [tool.uv] header of the user's. A [tool.uv] header
+// inside the managed markers does not count: an earlier run appended it beside
+// a dotted definition it did not see, and that file still defines the table twice.
 func definesToolUvWithoutHeader(lines []string) bool {
-	if _, _, ok := tableBounds(lines, "[tool.uv]"); ok {
-		return false
+	start, stop, managed := markerBounds(lines)
+	for i, line := range lines {
+		if headerName(line) == "[tool.uv]" && (!managed || i < start || i > stop) {
+			return false
+		}
 	}
 	table := ""
 	for _, line := range lines {
@@ -314,7 +329,7 @@ func definesToolUvWithoutHeader(lines []string) bool {
 			table = name
 			continue
 		}
-		if (table == "" && toolUvTopRe.MatchString(line)) || (table == "[tool]" && toolUvInToolRe.MatchString(line)) {
+		if (table == "" && toolUvTopRe.MatchString(line)) || (toolHeaderRe.MatchString(table) && toolUvInToolRe.MatchString(line)) {
 			return true
 		}
 	}
