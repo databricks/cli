@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Checks the race from the racers' logs: check_race.py LOCK_FILE DEBUG_LOGS... -- LOSER_LOGS...
 
 LOCK_FILE is the lock exported while the winner held it. Exactly one exclusive create of the
@@ -33,10 +34,9 @@ for path in debug_logs:
 print(f"successful lock creates: {len(created)}")
 print(f"the lock in place is the one the successful create wrote: {created == [lock['ID']]}")
 
-# Go prints the acquisition time as "2006-01-02 15:04:05.999999999 -0700 MST", the lock file in RFC 3339.
+# Go prints the acquisition time as "2006-01-02 15:04:05.999999999 -0700 MST", the lock file in RFC 3339
+# (RFC3339Nano); both drop trailing zeros of the fraction, so only the separators differ.
 date, clock = re.match(r"(\S+)T([^Z+-]+)", lock["AcquisitionTime"]).groups()
-if "." in clock:
-    clock = clock.rstrip("0").rstrip(".")
 named = set()
 for path in loser_logs:
     m = re.search(r"deploy lock acquired by (\S+) at (\S+ \S+) ", open(path).read())

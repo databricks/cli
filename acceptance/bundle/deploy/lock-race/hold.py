@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Deploy hooks that make the racers contend: argv[1] is "start" (predeploy) or "hold" (postdeploy).
 
 start: waits until every racer reached predeploy, so their lock creates go out together.
