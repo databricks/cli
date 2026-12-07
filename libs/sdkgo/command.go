@@ -7,12 +7,12 @@ import (
 )
 
 // NewCommand returns the command of group that legacy or modular builds, as
-// DATABRICKS_CLI_GO_SDK selects the SDK of group (see UseModular). A command is built
+// DATABRICKS_CLI_GO_SDK selects the SDK of group (see selectModular). A command is built
 // before its flags are parsed, when --debug doesn't log yet, so the command logs the
 // selection once it runs. An invalid value builds the legacy command, which fails with
-// UseModular's error before it sends a request. Both build one runnable command without
-// subcommands, such as a generated method's, whose own hooks they set: NewCommand wraps
-// its PreRunE, which a hook set later would replace.
+// selectModular's error before it sends a request. Both build one runnable command
+// without subcommands, such as a generated method's, whose own hooks they set: NewCommand
+// wraps its PreRunE, which a hook set later would replace.
 func NewCommand(
 	ctx context.Context,
 	group string,

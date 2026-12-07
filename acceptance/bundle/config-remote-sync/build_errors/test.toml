@@ -1,3 +1,5 @@
+Badness = '''bundle destroy fails when a files-only artifact's local file is missing ("Error: lib/helper.whl: no matching files" at artifacts.helper.files[0].source), so the cleanup recreates lib/helper.whl before it destroys. Destroy does not upload artifacts and should not need their local files.'''
+
 Cloud = true
 
 RecordRequests = false

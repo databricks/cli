@@ -11,10 +11,12 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/client"
 	"github.com/databricks/cli/experimental/ssh/internal/sshconfig"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -447,4 +449,70 @@ func TestSetup_SuccessfulWithExistingConfigFile(t *testing.T) {
 	hostConfigStr := string(hostContent)
 	assert.Contains(t, hostConfigStr, "Host new-host")
 	assert.Contains(t, hostConfigStr, "--cluster=cluster-456")
+}
+
+// sameNamedClustersClient returns a workspace client whose cluster list has two
+// clusters named "dup" (out of ID order) and one cluster with a unique name.
+func sameNamedClustersClient(t *testing.T) *mocks.MockWorkspaceClient {
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockClustersAPI().EXPECT().ListAll(mock.Anything, compute.ListClustersRequest{
+		FilterBy: &compute.ListClustersFilterBy{
+			ClusterSources: []compute.ClusterSource{compute.ClusterSourceApi, compute.ClusterSourceUi},
+		},
+	}).Return([]compute.ClusterDetails{
+		{ClusterName: "dup", ClusterId: "id-2"},
+		{ClusterName: "alpha", ClusterId: "id-3"},
+		{ClusterName: "dup", ClusterId: "id-1"},
+	}, nil)
+	return m
+}
+
+func TestClusterSelectionPromptSelectsEachOfSameNamedClusters(t *testing.T) {
+	// Items are sorted by name: "alpha", "dup (id-1)", "dup (id-2)".
+	for i, want := range []string{"id-3", "id-1", "id-2"} {
+		m := sameNamedClustersClient(t)
+		tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+			return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
+		})
+		tm.WaitFor("dup (id-2)")
+		for range i {
+			tm.Type(termtest.KeyDown)
+		}
+		tm.Type(termtest.KeyEnter)
+		got, err := tm.Result()
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestClusterSelectionPromptDisambiguatesOnlyCollidingNames(t *testing.T) {
+	m := sameNamedClustersClient(t)
+	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
+	})
+	tm.WaitFor("dup (id-2)")
+	screen := tm.Snapshot()
+	tm.Type(termtest.KeyCtrlC)
+	_, err := tm.Result()
+	assert.ErrorIs(t, err, cmdio.ErrCtrlC)
+
+	// The first row is highlighted, which appends its ID on its own.
+	assert.Equal(t, `Search: █
+? The cluster to connect to:
+  alpha (id-3)
+  dup (id-1)
+  dup (id-2)`, screen)
+}
+
+func TestClusterSelectionPromptSearchFindsSameNamedClusterByID(t *testing.T) {
+	m := sameNamedClustersClient(t)
+	tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+		return defaultClusterSelectionPrompt(ctx, m.WorkspaceClient)
+	})
+	tm.WaitFor("dup (id-2)")
+	tm.Type("id-2")
+	tm.Type(termtest.KeyEnter)
+	got, err := tm.Result()
+	require.NoError(t, err)
+	assert.Equal(t, "id-2", got)
 }

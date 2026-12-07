@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go"
@@ -16,7 +16,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
-	"github.com/muesli/termenv"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -55,7 +54,7 @@ type palette struct {
 	red   lipgloss.Style // failed status
 }
 
-func newPalette(r *lipgloss.Renderer) palette {
+func newPalette(r *cmdio.Renderer) palette {
 	fg := func(hex string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(hex)) }
 	return palette{
 		n7:     fg("#6E6E70"),
@@ -89,6 +88,7 @@ type runView struct {
 	mlflowURL    string
 	user         string
 	accelerators string
+	priority     string
 	environment  string
 }
 
@@ -101,6 +101,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	// emits no SGR codes; combined with the link fallback below this gives clean,
 	// un-escaped output under --no-color / NO_COLOR / piped stdout.
 	renderer, colorOn := cmdio.NewRenderer(ctx, out)
+	out = renderer.Writer(out)
 	p := newPalette(renderer)
 
 	// The list detail pane (list_detail.go) renders through here without going
@@ -127,6 +128,9 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
+	}
+	if data.PriorityClass != nil {
+		view.priority = *data.PriorityClass
 	}
 
 	if ids != nil {
@@ -495,8 +499,11 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		field(p, "MLflow Run", link(colorOn, p.blue, v.mlflowLabel, v.mlflowURL)),
 		field(p, "User", p.n12.Render(v.user)),
 		field(p, "Accelerators", p.n12.Render(v.accelerators)),
-		field(p, "Environment", p.n12.Render(v.environment)),
 	)
+	if v.priority != "" {
+		rows = append(rows, field(p, "Priority", p.n12.Render(stripControl(v.priority))))
+	}
+	rows = append(rows, field(p, "Environment", p.n12.Render(v.environment)))
 	return strings.Join(rows, "\n")
 }
 
@@ -519,7 +526,7 @@ func link(colorOn bool, style lipgloss.Style, label, url string) string {
 	// through lipgloss.Render instead corrupts it: lipgloss re-styles each rune
 	// and splits the "\x1b]8;;" introducer, so the terminal can't parse the
 	// sequence and prints it literally.
-	return termenv.Hyperlink(url, style.Underline(true).Render(label))
+	return cmdio.Hyperlink(url, style.Underline(true).Render(label))
 }
 
 // statusStyle maps a run status to its accent color: green for success, red for

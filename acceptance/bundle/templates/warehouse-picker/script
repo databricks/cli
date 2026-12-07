@@ -30,3 +30,8 @@ trace as-test-sp $CLI bundle init default-sql --config-file ./input.json --outpu
 title "Warehouse in the generated databricks.yml\n"
 grep warehouse_id output/my_default_sql/databricks.yml
 rm -rf output
+
+# With no warehouse the test SP can use, only the view-only one is left and bundle init fails.
+$CLI warehouses delete "$usable_id"
+$CLI warehouses delete "$monitor_id"
+musterr trace as-test-sp $CLI bundle init default-sql --config-file ./input.json --output-dir output < /dev/null

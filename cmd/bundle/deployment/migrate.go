@@ -121,8 +121,12 @@ New bundles use the direct engine automatically, no migration is needed.`)
 
 		_, localPath := b.StateFilenameDirect(ctx)
 		tempStatePath := localPath + ".temp-migration"
-		if _, err = os.Stat(tempStatePath); err == nil {
-			return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", tempStatePath)
+		// The state DB writes the migrated resources to a WAL next to the temporary state first.
+		tempWALPath := tempStatePath + ".wal"
+		for _, path := range []string{tempStatePath, tempWALPath} {
+			if _, err = os.Stat(path); err == nil {
+				return fmt.Errorf("temporary state file %s already exists, another migration is in progress or was interrupted. In the latter case, delete the file", path)
+			}
 		}
 		if _, err = os.Stat(localPath); err == nil {
 			return fmt.Errorf("state file %s already exists", localPath)
@@ -135,7 +139,10 @@ New bundles use the direct engine automatically, no migration is needed.`)
 
 		defer func() {
 			if tempStatePathAutoRemove {
+				// Finalize closes the WAL; Windows can't remove a file that is still open.
+				_, _ = stateDB.Finalize(ctx)
 				_ = os.Remove(tempStatePath)
+				_ = os.Remove(tempWALPath)
 			}
 		}()
 

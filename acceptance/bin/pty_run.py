@@ -2,11 +2,14 @@
 """
 Run a command with some of its standard streams on a pseudo-terminal.
 
-Usage: pty_run.py [--stdout FILE] [--answer PROMPT=REPLY]... [--wait-for TEXT] [--timeout SECONDS] -- COMMAND...
+Usage: pty_run.py [--stdout FILE] [--answer PROMPT=REPLY]... [--answer-delay SECONDS] [--wait-for TEXT] [--timeout SECONDS] -- COMMAND...
 
 stdin and stderr are always the pty. stdout is the pty too, unless --stdout
 redirects it to FILE. Each time the terminal output shows PROMPT, the helper
-types REPLY followed by Enter, once per --answer.
+types REPLY followed by Enter, once per --answer. With --answer-delay it
+waits that long after PROMPT shows before it types, as a person reading it
+would: the CLI discards a reply to the aitools question typed right after it
+showed (typedAheadWindow in cmd/aitools/autoinstall_ask.go).
 
 With --wait-for, the helper reports whether TEXT appeared on the terminal
 before the command exited or the timeout passed. If TEXT appears, the helper
@@ -36,6 +39,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stdout")
     parser.add_argument("--answer", action="append", default=[])
+    parser.add_argument("--answer-delay", type=float, default=0)
     parser.add_argument("--wait-for")
     parser.add_argument("--timeout", type=float, default=30)
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -99,6 +103,7 @@ def main():
         if answers and answers[0][0] in text[searched:]:
             prompt, reply = answers.pop(0)
             searched = text.index(prompt, searched) + len(prompt)
+            time.sleep(args.answer_delay)
             os.write(master, reply.encode() + b"\r")
         if not ready and proc.poll() is not None:
             break

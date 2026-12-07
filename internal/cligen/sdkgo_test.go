@@ -1,0 +1,738 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/internal/clijson"
+	"github.com/databricks/cli/libs/sdkgo"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestJoinKey(t *testing.T) {
+	assert.Equal(t, "GET /api/2.0/permissions/cluster-policies/{}",
+		joinKey("GET", "/api/2.0/permissions/cluster-policies/{cluster_policy_id}"))
+	assert.Equal(t, "PATCH /api/2.0/postgres/{=projects/*/branches/*}",
+		joinKey("PATCH", "/api/2.0/postgres/{name=projects/*/branches/*}"))
+	assert.Equal(t, "POST /api/2.0/policies/clusters/create",
+		joinKey("POST", "/api/2.0/policies/clusters/create"))
+}
+
+// renderedCommands renders every service of the committed cli.json and calls check with
+// each command's method and the part of the rendered file that defines the command.
+func renderedCommands(
+	t *testing.T,
+	check func(s *ServiceJSON, m *MethodJSON, source string),
+) {
+	doc, err := clijson.Parse(cliJSONPath)
+	require.NoError(t, err)
+	batch := fromContract(doc.Commands)
+	require.NoError(t, batch.Resolve())
+
+	tmpl := parseTemplate("service", "templates/service.go.tmpl")
+	checked := 0
+	for _, s := range batch.Services {
+		var sb strings.Builder
+		err := tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s)
+		if errors.Is(err, ErrSkipThisFile) {
+			continue
+		}
+		require.NoError(t, err)
+		commands := strings.Split(sb.String(), "// start ")
+		for _, m := range s.Methods {
+			if slices.Contains(excludedMethods, m.KebabName()) {
+				continue
+			}
+			i := slices.IndexFunc(commands, func(c string) bool {
+				return strings.HasPrefix(c, m.KebabName()+" command")
+			})
+			require.GreaterOrEqual(t, i, 0, "%s %s", s.Name, m.Name)
+			check(s, m, commands[i])
+			checked++
+		}
+	}
+	assert.Positive(t, checked)
+}
+
+// TestFlagBindingsFollowTemplate checks, for every command of the committed cli.json,
+// that flagBindings returns the request fields that service.go.tmpl binds flags to.
+func TestFlagBindingsFollowTemplate(t *testing.T) {
+	flagRE := regexp.MustCompile(`&(\w+Req(?:\.\w+)+|\w+Param), "([a-z0-9-]+)"`)
+	renderedCommands(t, func(s *ServiceJSON, m *MethodJSON, source string) {
+		var want []string
+		for _, match := range flagRE.FindAllStringSubmatch(source, -1) {
+			want = append(want, match[1]+" --"+match[2])
+		}
+		var got []string
+		for _, b := range flagBindings(m) {
+			got = append(got, b.classic+" --"+b.flag)
+		}
+		assert.ElementsMatch(t, want, got, "%s %s", s.Name, m.Name)
+	})
+}
+
+// TestNamePromptFollowsTemplate checks, for every command of the committed cli.json, that
+// hasNamePrompt reports the commands that service.go.tmpl gives a name prompt.
+func TestNamePromptFollowsTemplate(t *testing.T) {
+	renderedCommands(t, func(s *ServiceJSON, m *MethodJSON, source string) {
+		want := strings.Contains(source, "Loading names for")
+		assert.Equal(t, want, s.hasNamePrompt(m), "%s %s", s.Name, m.Name)
+	})
+}
+
+func TestCommandGroup(t *testing.T) {
+	settings := &ServiceJSON{Name: "Settings"}
+	accountSettings := &ServiceJSON{Name: "AccountSettings", IsAccounts: true}
+	testCases := []struct {
+		name    string
+		service *ServiceJSON
+		want    string
+	}{
+		{
+			name:    "workspace service",
+			service: &ServiceJSON{Name: "ClusterPolicies"},
+			want:    "cluster-policies",
+		},
+		{
+			name:    "account service",
+			service: &ServiceJSON{Name: "AccountGroups", IsAccounts: true},
+			want:    "account groups",
+		},
+		{
+			name:    "workspace subservice",
+			service: &ServiceJSON{Name: "DefaultNamespace", ParentService: settings},
+			want:    "settings default-namespace",
+		},
+		{
+			name: "account subservice",
+			service: &ServiceJSON{
+				Name:          "CspEnablementAccount",
+				ParentService: accountSettings,
+			},
+			want: "account settings csp-enablement-account",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.service.commandGroup())
+		})
+	}
+}
+
+func str(goName string) *sdkgo.Field {
+	return &sdkgo.Field{Go: goName, Pointer: true, Type: sdkgo.JSONTypeString}
+}
+
+// testPlanner returns a planner over a widgets API, whose classic schemas are in compute.
+func testPlanner() *modularPlanner {
+	doc := &climodDoc{
+		Schemas: map[string]*sdkgo.Schema{
+			"widgets/v1.CreateWidgetRequest": {Fields: map[string]*sdkgo.Field{
+				"id":    str("Id"),
+				"name":  str("Name"),
+				"owner": str("Owner"),
+				"size":  {Go: "Size", Pointer: true, Type: sdkgo.JSONTypeInteger},
+				"kind": {
+					Go:   "Kind",
+					Type: sdkgo.JSONTypeString,
+					Enum: "widgets/v1.Kind",
+				},
+				"expire_time": {
+					Go:      "ExpireTime",
+					Pointer: true,
+					Type:    sdkgo.JSONTypeTimestamp,
+				},
+				"parts": {
+					Go:    "Parts",
+					Type:  sdkgo.JSONTypeArray,
+					Items: sdkgo.JSONTypeObject,
+					Ref:   "widgets/v1.Part",
+				},
+			}},
+			"widgets/v1.Part": {
+				Fields: map[string]*sdkgo.Field{"label": str("Label")},
+			},
+			"widgets/v1.Widget": {Fields: map[string]*sdkgo.Field{
+				"id":   str("Id"),
+				"name": str("Name"),
+			}},
+			"widgets/v1.ListWidgetsRequest": {Fields: map[string]*sdkgo.Field{}},
+			"widgets/v1.ListWidgetsResponse": {Fields: map[string]*sdkgo.Field{
+				"widgets": {
+					Go:    "Widgets",
+					Type:  sdkgo.JSONTypeArray,
+					Items: sdkgo.JSONTypeObject,
+					Ref:   "widgets/v1.Widget",
+				},
+			}},
+			"widgets/v1.GetWidgetRequest": {
+				Fields: map[string]*sdkgo.Field{"id": str("Id")},
+			},
+		},
+		Enums: map[string]*sdkgo.Enum{
+			"widgets/v1.Kind": {
+				Go:     "Kind",
+				Values: []sdkgo.EnumValue{{Wire: "SMALL", Go: "Kind_Small"}},
+			},
+		},
+		Methods: map[string]*climodMethod{
+			"widgets/v1.CreateWidget": {
+				JoinKey:      "POST /api/2.0/widgets/{}",
+				PathParams:   []string{"id"},
+				Package:      "github.com/databricks/sdk-go/widgets/v1",
+				Constructor:  "NewClient",
+				Method:       "CreateWidget",
+				Request:      "widgets/v1.CreateWidgetRequest",
+				Response:     "widgets/v1.Widget",
+				RequestJSON:  true,
+				ResponseJSON: true,
+			},
+			"widgets/v1.ListWidgets": {
+				JoinKey:      "GET /api/2.0/widgets",
+				Package:      "github.com/databricks/sdk-go/widgets/v1",
+				Constructor:  "NewClient",
+				Method:       "ListWidgets",
+				Request:      "widgets/v1.ListWidgetsRequest",
+				Response:     "widgets/v1.ListWidgetsResponse",
+				RequestJSON:  true,
+				ResponseJSON: true,
+			},
+			"widgets/v1.GetWidget": {
+				JoinKey:      "GET /api/2.0/widgets/{}",
+				PathParams:   []string{"id"},
+				Package:      "github.com/databricks/sdk-go/widgets/v1",
+				Constructor:  "NewClient",
+				Method:       "GetWidget",
+				Request:      "widgets/v1.GetWidgetRequest",
+				Response:     "widgets/v1.Widget",
+				RequestJSON:  true,
+				ResponseJSON: true,
+			},
+		},
+	}
+	classic := map[string]*clijson.SchemaJSON{
+		"compute.CreateWidget": {Fields: map[string]*clijson.SchemaFieldJSON{
+			"id":          {},
+			"name":        {},
+			"owner":       {},
+			"size":        {},
+			"kind":        {Ref: "compute.Kind"},
+			"expire_time": {},
+			"parts":       {},
+		}},
+		"compute.Kind": {Enum: []string{"SMALL"}},
+		"compute.Part": {Fields: map[string]*clijson.SchemaFieldJSON{"label": {}}},
+		"compute.Widget": {Fields: map[string]*clijson.SchemaFieldJSON{
+			"id":   {},
+			"name": {},
+		}},
+		"compute.ListWidgetsResponse": {Fields: map[string]*clijson.SchemaFieldJSON{
+			"widgets": {},
+		}},
+	}
+	return newModularPlanner(doc, classic, nil)
+}
+
+func testService(methods ...*MethodJSON) *ServiceJSON {
+	return &ServiceJSON{
+		Name:    "Widgets",
+		Package: &PackageRef{Name: "compute"},
+		List: &ServiceListRefJSON{
+			NamedIdMap: &NamedIdMapJSON{PascalName: "WidgetNameToIdMap"},
+			Request:    &PascalRef{PascalName: "ListWidgetsRequest"},
+		},
+		Methods: methods,
+	}
+}
+
+func idField() *FieldJSON {
+	return &FieldJSON{
+		Name:     "id",
+		Required: true,
+		IsPath:   true,
+		Entity:   &EntityJSON{IsString: true},
+	}
+}
+
+func createWidget() *MethodJSON {
+	id := idField()
+	return &MethodJSON{
+		Name:         "Create",
+		Verb:         "POST",
+		Path:         "/api/2.0/widgets/{id}",
+		CanUseJson:   true,
+		IsCrudCreate: true,
+		Request:      &EntityJSON{PascalName: "CreateWidget"},
+		Response:     &EntityJSON{PascalName: "Widget"},
+		AllFields: []*FieldJSON{
+			id,
+			{Name: "name", Entity: &EntityJSON{IsString: true}},
+			{
+				Name:               "owner",
+				Required:           true,
+				IsRequestBodyField: true,
+				Entity:             &EntityJSON{IsString: true},
+			},
+			{Name: "size", Entity: &EntityJSON{IsInt: true}},
+			{
+				Name: "kind",
+				Entity: &EntityJSON{
+					PascalName: "Kind",
+					Enum:       []*EnumEntryJSON{{Content: "SMALL"}},
+				},
+			},
+			{Name: "expire_time", Entity: &EntityJSON{IsTimestamp: true}},
+			{Name: "parts", Entity: &EntityJSON{ArrayValue: &EntityJSON{IsObject: true}}},
+		},
+		RequiredPositionalArguments:    []*FieldJSON{id},
+		HasRequiredPositionalArguments: true,
+	}
+}
+
+func fieldNamed(m *MethodJSON, name string) *FieldJSON {
+	i := slices.IndexFunc(m.AllFields, func(f *FieldJSON) bool { return f.Name == name })
+	return m.AllFields[i]
+}
+
+// positionalKind makes the kind field of createWidget a required positional argument.
+func positionalKind(m *MethodJSON) {
+	kind := fieldNamed(m, "kind")
+	kind.Required = true
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, kind)
+}
+
+func listWidgets() *MethodJSON {
+	return &MethodJSON{
+		Name:       "List",
+		Verb:       "GET",
+		Path:       "/api/2.0/widgets",
+		Request:    &EntityJSON{PascalName: "ListWidgetsRequest"},
+		Response:   &EntityJSON{PascalName: "ListWidgetsResponse"},
+		Pagination: &PaginationJSON{},
+	}
+}
+
+func getWidget() *MethodJSON {
+	id := idField()
+	return &MethodJSON{
+		Name: "Get",
+		Verb: "GET",
+		Path: "/api/2.0/widgets/{id}",
+		Request: &EntityJSON{
+			PascalName:     "GetWidgetRequest",
+			RequiredFields: []*FieldJSON{id},
+		},
+		Response:                       &EntityJSON{PascalName: "Widget"},
+		AllFields:                      []*FieldJSON{id},
+		RequiredPositionalArguments:    []*FieldJSON{id},
+		HasRequiredPositionalArguments: true,
+	}
+}
+
+func TestPlanBindsEachInput(t *testing.T) {
+	p := testPlanner()
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	require.Empty(t, reason)
+
+	assert.Equal(t, "widgets", plan.Group)
+	assert.Equal(t, "CreateWidget", plan.Method.Method)
+	assert.Nil(t, plan.Body)
+	assert.Equal(t, "widgets/v1.CreateWidgetRequest", plan.JSONSchema)
+
+	type flag struct {
+		name, goField, goType string
+		kind                  FlagKind
+	}
+	var flags []flag
+	for _, f := range plan.Flags {
+		flags = append(flags, flag{f.Name, f.Climod.Go, f.GoType, f.Kind})
+	}
+	require.Equal(t, []flag{
+		{"name", "Name", "string", FlagPtr},
+		{"size", "Size", "int", FlagPtr},
+		{"kind", "Kind", "widgets/v1.Kind", FlagEnum},
+	}, flags)
+	assert.Equal(t, "Kind", plan.Flags[2].EnumType)
+	assert.Equal(t, []string{"SMALL"}, plan.Flags[2].EnumValues)
+
+	require.Len(t, plan.Args, 1)
+	assert.Equal(t, "Id", plan.Args[0].Climod.Go)
+	assert.Equal(t, "string", plan.Args[0].GoType)
+
+	require.Len(t, plan.Required, 1)
+	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
+	assert.Equal(t, "string", plan.Required[0].GoType)
+	assert.Nil(t, plan.List)
+	assert.Nil(t, plan.Prompt)
+}
+
+func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
+	plan, reason := testPlanner().plan(testService(), listWidgets())
+	require.Empty(t, reason)
+	assert.Equal(
+		t,
+		&ListPlan{ItemsField: "Widgets", Item: "widgets/v1.Widget"},
+		plan.List,
+	)
+}
+
+func TestPlanUsesTheIterator(t *testing.T) {
+	p := testPlanner()
+	p.climod.Methods["widgets/v1.ListWidgets"].Pagination = &climodPagination{
+		Iterator: "ListWidgetsIter",
+		Item:     "widgets/v1.Widget",
+	}
+	plan, reason := p.plan(testService(), listWidgets())
+	require.Empty(t, reason)
+	assert.Equal(
+		t,
+		&ListPlan{Iterator: "ListWidgetsIter", Item: "widgets/v1.Widget"},
+		plan.List,
+	)
+}
+
+func TestPlanListsNamesForThePrompt(t *testing.T) {
+	namedIDFields["WidgetNameToIdMap"] = struct{ name, id string }{name: "name", id: "id"}
+	t.Cleanup(func() { delete(namedIDFields, "WidgetNameToIdMap") })
+	get := getWidget()
+	s := testService(listWidgets(), get)
+	require.True(t, s.hasNamePrompt(get))
+
+	plan, reason := testPlanner().plan(s, get)
+	require.Empty(t, reason)
+	require.NotNil(t, plan.Prompt)
+	assert.Equal(t, "ListWidgets", plan.Prompt.Method.Method)
+	assert.Equal(
+		t,
+		ListPlan{ItemsField: "Widgets", Item: "widgets/v1.Widget"},
+		plan.Prompt.List,
+	)
+	assert.Equal(t, "Name", plan.Prompt.Name.Go)
+	assert.Equal(t, "Id", plan.Prompt.ID.Go)
+}
+
+func TestPlanNeedsThePromptFields(t *testing.T) {
+	get := getWidget()
+	_, reason := testPlanner().plan(testService(listWidgets(), get), get)
+	assert.Equal(
+		t,
+		classicOnly(
+			"cli.json gives no name and id fields of the WidgetNameToIdMap prompt",
+		),
+		reason,
+	)
+}
+
+func TestPlanSkipsTheRequestBodyField(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{
+			"id": str("Id"),
+			"widget": {
+				Go:      "Widget",
+				Pointer: true,
+				Type:    sdkgo.JSONTypeObject,
+				Ref:     "widgets/v1.Widget",
+			},
+		},
+	}
+	p.classic["compute.Widget"].Fields["name"] = &clijson.SchemaFieldJSON{}
+	id := idField()
+	widget := &FieldJSON{
+		Name:               "widget",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "Widget", IsObject: true},
+	}
+	m := &MethodJSON{
+		Name:             "Create",
+		Verb:             "POST",
+		Path:             "/api/2.0/widgets/{id}",
+		CanUseJson:       true,
+		IsCrudCreate:     true,
+		Request:          &EntityJSON{PascalName: "CreateWidget"},
+		RequestBodyField: widget,
+		Response:         &EntityJSON{PascalName: "Widget"},
+		AllFields: []*FieldJSON{
+			id,
+			widget,
+			{
+				Name:               "name",
+				Required:           true,
+				IsRequestBodyField: true,
+				Entity:             &EntityJSON{IsString: true},
+			},
+		},
+		RequiredPositionalArguments: []*FieldJSON{id},
+	}
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+	require.NotNil(t, plan.Body)
+	assert.Equal(t, "Widget", plan.Body.Climod.Go)
+	assert.Equal(t, "widgets/v1.Widget", plan.JSONSchema)
+	require.Len(t, plan.Required, 1)
+	assert.True(t, plan.Required[0].InBody)
+	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
+}
+
+func TestPlanReasons(t *testing.T) {
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		list    bool
+		classic classicOnly
+	}{
+		{
+			name: "no sdk-go method",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.Path = "/api/2.0/gadgets/{id}"
+			},
+			classic: "no sdk-go method for POST /api/2.0/gadgets/{}",
+		},
+		{
+			name:   "a waiter",
+			change: func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
+			classic: "the command waits for a state, " +
+				"which the modular path doesn't do yet",
+		},
+		{
+			name: "a request field that sdk-go lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.classic["compute.CreateWidget"].Fields
+				fields["color"] = &clijson.SchemaFieldJSON{}
+			},
+			classic: "request field color " +
+				"isn't in sdk-go's widgets/v1.CreateWidgetRequest",
+		},
+		{
+			name: "a field of a list item that sdk-go lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.classic["compute.Part"].Fields["weight"] = &clijson.SchemaFieldJSON{}
+			},
+			classic: "request field parts[*].weight isn't in sdk-go's widgets/v1.Part",
+		},
+		{
+			name: "a list item without a classic schema of sdk-go's name",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.classic["compute.WidgetPart"] = p.classic["compute.Part"]
+				delete(p.classic, "compute.Part")
+			},
+			classic: "the items of request field parts pair with no classic schema, " +
+				"since cli.json names none and has no compute.Part",
+		},
+		{
+			name: "a flag's enum that climod lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				delete(p.climod.Enums, "widgets/v1.Kind")
+			},
+			classic: "climod has no enum widgets/v1.Kind for request field kind",
+		},
+		{
+			name: "a positional argument that sdk-go holds as an optional enum",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				positionalKind(m)
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["kind"].Pointer = true
+			},
+			classic: "positional argument kind: request field kind has type enum " +
+				"in the classic SDK and optional enum in sdk-go",
+		},
+		{
+			name: "a positional argument's enum that climod lacks",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				positionalKind(m)
+				delete(p.climod.Enums, "widgets/v1.Kind")
+			},
+			classic: "positional argument kind: " +
+				"climod has no enum widgets/v1.Kind for request field kind",
+		},
+		{
+			name: "a response field that sdk-go lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.classic["compute.Widget"].Fields["state"] = &clijson.SchemaFieldJSON{}
+			},
+			classic: "response field state isn't in sdk-go's widgets/v1.Widget",
+		},
+		{
+			name: "a flag of another Go type",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["size"].Int64 = true
+			},
+			classic: "request field size has type int in the classic SDK " +
+				"and int64 in sdk-go",
+		},
+		{
+			name: "a flag on a member of a oneof",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["name"] = &sdkgo.Field{
+					Go:           "Label.Name",
+					OneofVariant: "CreateWidgetRequest_Label_Name",
+					Type:         sdkgo.JSONTypeString,
+				}
+			},
+			classic: "flag --name sets a member of a oneof",
+		},
+		{
+			name: "an optional enum",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["kind"].Pointer = true
+			},
+			classic: "request field kind has type enum in the classic SDK " +
+				"and optional enum in sdk-go",
+		},
+		{
+			name: "a path parameter with another name",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				method := p.climod.Methods["widgets/v1.CreateWidget"]
+				method.PathParams = []string{"id_arg"}
+			},
+			classic: "path parameter id is id_arg in sdk-go",
+		},
+		{
+			name: "an enum that sdk-go holds as a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["kind"].Enum = ""
+			},
+			classic: "request field kind is an enum in the classic SDK " +
+				"and string in sdk-go",
+		},
+		{
+			name: "a message that sdk-go holds as a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				classicFields := p.classic["compute.CreateWidget"].Fields
+				classicFields["spec"] = &clijson.SchemaFieldJSON{Ref: "compute.Part"}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["spec"] = str("Spec")
+			},
+			classic: "request field spec is a message in the classic SDK " +
+				"and string in sdk-go",
+		},
+		{
+			name: "a list without an iterator or a single list field",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.ListWidgetsResponse"].Fields
+				fields["next_page_token"] = str("NextPageToken")
+				classicFields := p.classic["compute.ListWidgetsResponse"].Fields
+				classicFields["next_page_token"] = &clijson.SchemaFieldJSON{}
+			},
+			list: true,
+			classic: "sdk-go's method has no iterator, " +
+				"and its response isn't one list of items",
+		},
+		{
+			name: "a list that the classic SDK pages through without an sdk-go iterator",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.Pagination = &PaginationJSON{Token: &TokenJSON{}}
+			},
+			list: true,
+			classic: "the classic SDK lists every page, " +
+				"and sdk-go's method has no iterator",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			if tc.list {
+				m = listWidgets()
+			}
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
+}
+
+func TestCoverageLines(t *testing.T) {
+	s := testService(createWidget(), listWidgets())
+	missing := &MethodJSON{Name: "Delete", Verb: "DELETE", Path: "/api/2.0/widgets/{id}"}
+	s.Methods = append(s.Methods, missing)
+	got := coverage([]*ServiceJSON{s}, testPlanner())
+	assert.Equal(t, []string{
+		"widgets create: classic-only: flag --expire-time is a timestamp, " +
+			"which the modular path doesn't parse yet",
+		"widgets delete: classic-only: no sdk-go method for DELETE /api/2.0/widgets/{}",
+		"widgets list: modular",
+	}, got)
+}
+
+func TestWriteCoverageCreatesTheDirectory(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, writeCoverage(dir, []string{"widgets list: modular"}))
+	b, err := os.ReadFile(filepath.Join(dir, coverageFile))
+	require.NoError(t, err)
+	assert.Equal(t, "widgets list: modular\n", string(b))
+}
+
+func TestPlanNeedsAModularOverrideHook(t *testing.T) {
+	dir := t.TempDir()
+	s := testService(createWidget(), listWidgets())
+	groupDir := filepath.Join(dir, filepath.Dir(filepath.FromSlash(serviceFilename(s))))
+	require.NoError(t, os.MkdirAll(groupDir, 0o755))
+	overrides := "package widgets\n\nfunc init() {\n" +
+		"\tlistOverrides = append(listOverrides, listOverride)\n" +
+		"\tcmdOverrides = append(cmdOverrides, cmdOverride)\n}\n"
+	file := filepath.Join(groupDir, "overrides.go")
+	require.NoError(t, os.WriteFile(file, []byte(overrides), 0o644))
+
+	hooks, err := findOverrideHooks(dir, []*ServiceJSON{s})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"list": "overrides.go"}, hooks[s])
+
+	p := testPlanner()
+	p.hooks = hooks
+	_, reason := p.plan(s, listWidgets())
+	assert.Equal(t, classicOnly(
+		"the override hook in overrides.go has no modular counterpart"), reason)
+	_, reason = p.plan(s, createWidgetWithoutTimestamp())
+	assert.Empty(t, reason)
+}
+
+// createWidgetWithoutTimestamp is createWidget without its timestamp flag, which keeps
+// a command classic-only.
+func createWidgetWithoutTimestamp() *MethodJSON {
+	m := createWidget()
+	m.AllFields = slices.DeleteFunc(m.AllFields, func(f *FieldJSON) bool {
+		return f.Entity.IsTimestamp
+	})
+	return m
+}
+
+func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
+	_, reason := testPlanner().plan(testService(), createWidget())
+	assert.Equal(t, classicOnly(
+		"flag --expire-time is a timestamp, which the modular path doesn't parse yet"), reason)
+
+	m := createWidget()
+	expireTime := fieldNamed(m, "expire_time")
+	expireTime.Required = true
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
+	_, reason = testPlanner().plan(testService(), m)
+	assert.Equal(t, classicOnly("positional argument expire_time: request field "+
+		"expire_time is a timestamp, which the modular path doesn't parse yet"), reason)
+
+	_, reason = testPlanner().plan(testService(), createWidgetWithoutTimestamp())
+	assert.Empty(t, reason)
+}
+
+func TestPlanChecksThePromptsListMethod(t *testing.T) {
+	namedIDFields["WidgetNameToIdMap"] = struct{ name, id string }{name: "name", id: "id"}
+	t.Cleanup(func() { delete(namedIDFields, "WidgetNameToIdMap") })
+	p := testPlanner()
+	p.climod.Methods["widgets/v1.ListWidgets"].ResponseJSON = false
+	get := getWidget()
+	_, reason := p.plan(testService(listWidgets(), get), get)
+	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's list method: "+
+		"sdk-go's widgets/v1.ListWidgetsResponse has no JSON methods"), reason)
+}
