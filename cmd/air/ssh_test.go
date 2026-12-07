@@ -134,22 +134,22 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 func TestCancelUnusedRun(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
-	var cancelled int64
+	var canceled int64
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
 		var body jobs.CancelRun
 		require.NoError(t, json.Unmarshal(req.Body, &body))
-		cancelled = body.RunId
+		canceled = body.RunId
 		return map[string]any{}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
-	// It usually follows a Ctrl-C, so a cancelled context must not stop the cancel.
+	// It usually follows a Ctrl-C, so a canceled context must not stop the cancel.
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	cancel()
 
 	cancelUnusedRun(ctx, w, 42)
 
-	assert.Equal(t, int64(42), cancelled)
+	assert.Equal(t, int64(42), canceled)
 }
 
 func TestAirCancelCommand(t *testing.T) {
@@ -241,7 +241,7 @@ func TestRunStillUp(t *testing.T) {
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 			require.NoError(t, err)
 
-			// A cancelled context must not change the answer: the session may have ended on Ctrl-C.
+			// A canceled context must not change the answer: the session may have ended on Ctrl-C.
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 			assert.Equal(t, tc.want, runStillUp(ctx, w, 42))
@@ -251,7 +251,7 @@ func TestRunStillUp(t *testing.T) {
 
 // sessionCalls records what runSSHSession did to the workspace and the tunnel.
 type sessionCalls struct {
-	submitted, cancelled, deleted []string
+	submitted, canceled, deleted []string
 }
 
 // sessionFixture is a workspace whose runs/cancel and runs/get answer for run 42, and a fake
@@ -262,7 +262,7 @@ func sessionFixture(t *testing.T, calls *sessionCalls, connectErr error, notConn
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
 		var body jobs.CancelRun
 		require.NoError(t, json.Unmarshal(req.Body, &body))
-		calls.cancelled = append(calls.cancelled, strconv.FormatInt(body.RunId, 10))
+		calls.canceled = append(calls.canceled, strconv.FormatInt(body.RunId, 10))
 		return map[string]any{}
 	})
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
@@ -322,7 +322,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("the SSH server did not start within 1h0m0s"),
 			notConnected: true,
 			wantErr:      errors.New("the SSH server did not start within 1h0m0s"),
-			want:         sessionCalls{submitted: []string{"42"}, cancelled: []string{"42"}, deleted: []string{"scope-1"}},
+			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -365,6 +365,6 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 		err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, sub)
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-		assert.Equal(t, sessionCalls{cancelled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
+		assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
 	})
 }

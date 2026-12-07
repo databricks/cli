@@ -215,7 +215,7 @@ func CheckIDESSHExtension(ctx context.Context, option string, autoApprove bool) 
 				msg, command, ide.SSHExtensionID)
 		}
 
-		shouldInstall, err := cmdio.AskYesOrNoCancellable(ctx, msg+" Would you like to install it?")
+		shouldInstall, err := cmdio.AskYesOrNoCancelable(ctx, msg+" Would you like to install it?")
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrSSHExtensionInstallUnavailable, err)
 		}

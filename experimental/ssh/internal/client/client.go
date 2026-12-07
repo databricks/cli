@@ -1750,7 +1750,7 @@ func checkIDESettings(ctx context.Context, opts ClientOptions) error {
 	if opts.AutoApprove {
 		return fmt.Errorf("aborted: IDE settings need to be updated manually: %w", err)
 	}
-	shouldProceed, promptErr := cmdio.AskYesOrNoCancellable(ctx, "Do you want to proceed with the connection?")
+	shouldProceed, promptErr := cmdio.AskYesOrNoCancelable(ctx, "Do you want to proceed with the connection?")
 	if promptErr != nil {
 		return fmt.Errorf("failed to prompt user: %w", promptErr)
 	}

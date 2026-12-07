@@ -140,10 +140,10 @@ func AskYesOrNo(ctx context.Context, question string) (bool, error) {
 	return isYes(ans), err
 }
 
-// AskYesOrNoCancellable is AskYesOrNo through AskCancellable: it stops waiting
+// AskYesOrNoCancelable is AskYesOrNo through AskCancelable: it stops waiting
 // and returns ctx.Err() when ctx is done.
-func AskYesOrNoCancellable(ctx context.Context, question string) (bool, error) {
-	ans, err := AskCancellable(ctx, question+" [y/N]", "")
+func AskYesOrNoCancelable(ctx context.Context, question string) (bool, error) {
+	ans, err := AskCancelable(ctx, question+" [y/N]", "")
 	return isYes(ans), err
 }
 

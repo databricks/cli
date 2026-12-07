@@ -197,7 +197,7 @@ type sshSubmit struct {
 
 // runSSHSession prepares the server, submits its run and connects, and cleans up whatever no
 // session will use: the scope when the run was never submitted, and the run too when nobody
-// connected. ctx is cancelled by an interrupt.
+// connected. ctx is canceled by an interrupt.
 func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, server SSHServer, sub sshSubmit) error {
 	var runID int64
 	// Called only while connecting, after submit has set runID.
@@ -340,7 +340,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 }
 
 // runStillUp reports whether the run is known to be still running. It reads the run on its own
-// bounded context, since a session ended by Ctrl-C leaves ctx cancelled, and a failed read
+// bounded context, since a session ended by Ctrl-C leaves ctx canceled, and a failed read
 // counts as not known.
 func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
