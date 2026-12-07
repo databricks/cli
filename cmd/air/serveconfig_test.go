@@ -1,0 +1,461 @@
+package aircmd
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// minimalServeConfig serves the newest READY version on the compute it was
+// registered for.
+const minimalServeConfig = `uc_model: main.models.qwen
+endpoint_name: qwen-chat
+`
+
+// gpuServeConfig serves version 3 on replicas.
+const gpuServeConfig = minimalServeConfig + `model_version: 3
+compute:
+  gpu:
+    accelerator_type: GPU_1xA10
+    min_replicas: 1
+    max_replicas: 2
+`
+
+// dedicatedServeConfig serves a dedicated checkpoint on dedicated compute.
+const dedicatedServeConfig = minimalServeConfig + `compute:
+  mode: throughput_optimized
+  model_units:
+    min_units: 900
+    max_units: 900
+`
+
+// Versions as their MLmodel describes them.
+var (
+	commandPackage   = versionPackage{command: true, task: "llm/v1/chat"}
+	dedicatedPackage = versionPackage{dedicated: true}
+	otherPackage     = versionPackage{}
+)
+
+func loadServeConfigText(t *testing.T, text string, overrides ...string) (*serveConfig, error) {
+	t.Helper()
+	return loadServeConfig(t.Context(), serveOptions{file: writeConfigFile(t, "serve.yaml", text), overrides: overrides})
+}
+
+func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
+	cfg, err := loadServeConfigText(t, minimalServeConfig)
+	require.NoError(t, err)
+	tests := []struct {
+		name string
+		pkg  versionPackage
+		want servedEntity
+	}{
+		{
+			name: "a command",
+			pkg:  commandPackage,
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}},
+		},
+		{
+			name: "a dedicated checkpoint",
+			pkg:  dedicatedPackage,
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}},
+		},
+		{
+			name: "any other version",
+			pkg:  otherPackage,
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entity, err := cfg.servedEntity("3", tt.pkg)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, entity)
+		})
+	}
+}
+
+func TestServeConfigGPU(t *testing.T) {
+	cfg, err := loadServeConfigText(t, gpuServeConfig)
+	require.NoError(t, err)
+	assert.Equal(t, "3", *cfg.ModelVersion)
+	entity, err := cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Equal(t, servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 8}, entity.Serving)
+	assert.Nil(t, entity.Dedicated)
+}
+
+func TestServeConfigDedicated(t *testing.T) {
+	cfg, err := loadServeConfigText(t, dedicatedServeConfig)
+	require.NoError(t, err)
+	entity, err := cfg.servedEntity("3", dedicatedPackage)
+	require.NoError(t, err)
+	assert.Equal(t, &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_THROUGHPUT", ProvisionedModelUnits: 900}, entity.Dedicated)
+}
+
+func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		pkg  versionPackage
+		want servedEntity
+	}{
+		{
+			name: "only a mode",
+			text: minimalServeConfig + "compute: {mode: Throughput_Optimized}\n",
+			pkg:  dedicatedPackage,
+			want: servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_THROUGHPUT", ProvisionedModelUnits: 600}},
+		},
+		{
+			name: "only min_units",
+			text: minimalServeConfig + "compute: {model_units: {min_units: 50}}\n",
+			pkg:  dedicatedPackage,
+			want: servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 50}},
+		},
+		{
+			name: "only max_units",
+			text: minimalServeConfig + "compute: {model_units: {max_units: 100}}\n",
+			pkg:  dedicatedPackage,
+			want: servedEntity{Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 100}},
+		},
+		{
+			name: "only an accelerator",
+			text: minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_XLARGE", MinConcurrency: 4, MaxConcurrency: 4}},
+		},
+		{
+			name: "only min_replicas",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 2}}\n",
+			pkg:  commandPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 8, MaxConcurrency: 8}},
+		},
+		{
+			name: "scale to zero",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 0}}\n",
+			pkg:  otherPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 0, MaxConcurrency: 4, ScaleToZero: true}},
+		},
+		{
+			name: "only max_replicas",
+			text: minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
+			pkg:  otherPackage,
+			want: servedEntity{Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 20}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.text)
+			require.NoError(t, err)
+			entity, err := cfg.servedEntity("3", tt.pkg)
+			require.NoError(t, err)
+			tt.want.EntityName, tt.want.EntityVersion = "main.models.qwen", "3"
+			assert.Equal(t, tt.want, entity)
+		})
+	}
+}
+
+func TestServeConfigAcceleratorTable(t *testing.T) {
+	for accelerator, workload := range map[string]string{
+		"GPU_1xA10":     "GPU_MEDIUM",
+		"GPU_4xA10":     "MULTIGPU_MEDIUM",
+		"GPU_8xA10":     "GPU_MEDIUM_8",
+		"GPU_1xH100":    "GPU_XLARGE",
+		"GPU_8xH100":    "GPU_XLARGE_8",
+		"GPU_1xRTX6000": "GPU_LARGE_RTX",
+		"CPU":           "CPU",
+	} {
+		cfg, err := loadServeConfigText(t, minimalServeConfig+"compute: {gpu: {accelerator_type: "+accelerator+"}}\n")
+		require.NoError(t, err, accelerator)
+		entity, err := cfg.servedEntity("3", otherPackage)
+		require.NoError(t, err, accelerator)
+		assert.Equal(t, workload, entity.Serving.WorkloadType, accelerator)
+	}
+}
+
+func TestServeConfigRefusesComputeOfTheOtherKind(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		pkg     versionPackage
+		wantErr string
+	}{
+		{
+			name:    "replicas for a dedicated checkpoint",
+			text:    gpuServeConfig,
+			pkg:     dedicatedPackage,
+			wantErr: "compute.gpu can't be set: version 3 of main.models.qwen is a checkpoint registered without engine, which is served with dedicated inference; set compute.model_units, or leave compute out",
+		},
+		{
+			name:    "model units for a command",
+			text:    dedicatedServeConfig,
+			pkg:     commandPackage,
+			wantErr: "compute.model_units can't be set: it's for a checkpoint registered without engine, and version 3 of main.models.qwen isn't one; set compute.gpu, or leave compute out",
+		},
+		{
+			name:    "model units for another version",
+			text:    dedicatedServeConfig,
+			pkg:     otherPackage,
+			wantErr: "compute.model_units can't be set",
+		},
+		{
+			name:    "a mode for a command",
+			text:    minimalServeConfig + "compute: {mode: throughput_optimized}\n",
+			pkg:     commandPackage,
+			wantErr: "compute.mode can't be set: version 3 of main.models.qwen is served on replicas, which have no mode yet; leave it out",
+		},
+		{
+			name:    "a mode for another version",
+			text:    minimalServeConfig + "compute: {mode: latency_sensitive}\n",
+			pkg:     otherPackage,
+			wantErr: "compute.mode can't be set",
+		},
+		{
+			name:    "CPU for a command",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: CPU}}\n",
+			pkg:     commandPackage,
+			wantErr: "compute.gpu.accelerator_type can't be CPU: version 3 of main.models.qwen is served by its command, whose environment is registered for a GPU",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.text)
+			require.NoError(t, err)
+			_, err = cfg.servedEntity("3", tt.pkg)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestServeConfigValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantErr string
+	}{
+		{
+			name:    "no model name",
+			text:    "endpoint_name: qwen-chat\n",
+			wantErr: `uc_model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got ""`,
+		},
+		{
+			name:    "bad model name",
+			text:    "uc_model: qwen\nendpoint_name: qwen-chat\n",
+			wantErr: "uc_model must be a Unity Catalog model name",
+		},
+		{
+			name:    "no endpoint",
+			text:    "uc_model: main.models.qwen\n",
+			wantErr: `endpoint_name must be a serving endpoint name of letters, digits, '-' and '_', got ""`,
+		},
+		{
+			name:    "endpoint with a path",
+			text:    "uc_model: main.models.qwen\nendpoint_name: x/../../jobs\n",
+			wantErr: "endpoint_name must be a serving endpoint name",
+		},
+		{
+			name:    "a version that isn't a number",
+			text:    minimalServeConfig + "model_version: v3\n",
+			wantErr: `model_version must be a model version number such as 3, got "v3"`,
+		},
+		{
+			name:    "version zero",
+			text:    minimalServeConfig + "model_version: 0\n",
+			wantErr: "model_version must be a model version number",
+		},
+		{
+			name:    "an unknown mode",
+			text:    minimalServeConfig + "compute: {mode: realtime}\n",
+			wantErr: `compute.mode must be one of latency_sensitive, throughput_optimized, got "realtime"`,
+		},
+		{
+			name:    "both kinds of compute",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 1}, model_units: {min_units: 1}}\n",
+			wantErr: "compute can set gpu or model_units, not both",
+		},
+		{
+			name:    "a mode with replicas",
+			text:    minimalServeConfig + "compute: {mode: latency_sensitive, gpu: {min_replicas: 1}}\n",
+			wantErr: "compute.mode can't be set with compute.gpu: it selects the profile of dedicated inference, and replicas have no mode yet",
+		},
+		{
+			name:    "a minimum whose concurrency overflows",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 4611686018427387904}}\n",
+			wantErr: "compute.gpu.min_replicas must be at most 536870911, got 4611686018427387904",
+		},
+		{
+			name:    "an unknown accelerator",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_2xA10}}\n",
+			wantErr: `compute.gpu.accelerator_type must be one of GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, CPU, got "GPU_2xA10"`,
+		},
+		{
+			name:    "a lowercase accelerator",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: gpu_1xa10}}\n",
+			wantErr: "compute.gpu.accelerator_type must be one of",
+		},
+		{
+			name:    "a negative minimum",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: -1}}\n",
+			wantErr: "compute.gpu.min_replicas must be 0 or more, got -1",
+		},
+		{
+			name:    "a zero maximum",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 0, max_replicas: 0}}\n",
+			wantErr: "compute.gpu.max_replicas must be at least 1, got 0",
+		},
+		{
+			name:    "a minimum above the maximum",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 3, max_replicas: 2}}\n",
+			wantErr: "compute.gpu.min_replicas must be at most max_replicas, got 3 and 2",
+		},
+		{
+			name:    "a maximum whose concurrency overflows",
+			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 4611686018427387904}}\n",
+			wantErr: "compute.gpu.max_replicas must be at most 536870911, got 4611686018427387904",
+		},
+		{
+			name:    "a range on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, min_replicas: 1, max_replicas: 2}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2",
+		},
+		{
+			name:    "scale to zero on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_8xH100, min_replicas: 0}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_8xH100",
+		},
+		{
+			name:    "half a replica",
+			text:    minimalServeConfig + "compute: {gpu: {min_replicas: 0.5}}\n",
+			wantErr: `"0.5" is not a whole number`,
+		},
+		{
+			name:    "a unit range",
+			text:    minimalServeConfig + "compute: {model_units: {min_units: 600, max_units: 900}}\n",
+			wantErr: "compute.model_units.min_units must equal max_units, because dedicated endpoints don't scale yet; got 600 and 900",
+		},
+		{
+			name:    "zero units",
+			text:    minimalServeConfig + "compute: {model_units: {min_units: 0}}\n",
+			wantErr: "compute.model_units must be above 0, got 0",
+		},
+		{
+			name:    "a reservation term",
+			text:    minimalServeConfig + "compute: {model_units: {reservation_term: ONE_MONTH}}\n",
+			wantErr: "compute.model_units.reservation_term isn't supported yet",
+		},
+		{
+			name:    "fractional units",
+			text:    minimalServeConfig + "compute: {model_units: {min_units: 600.7}}\n",
+			wantErr: `"600.7" is not a whole number`,
+		},
+		{
+			name:    "a register field",
+			text:    minimalServeConfig + "model_source: /Volumes/a/b/c/w\n",
+			wantErr: `line 3: unknown field "model_source"; run "databricks air serve -h config" for the list of fields`,
+		},
+		{
+			name:    "environment variables",
+			text:    minimalServeConfig + "env_variables: {LOG_LEVEL: info}\n",
+			wantErr: `line 3: unknown field "env_variables"; run "databricks air serve -h config" for the list of fields`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestLoadServeConfigFromFlags(t *testing.T) {
+	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "main.models.qwen", endpoint: "qwen-chat", modelVersion: "4"})
+	require.NoError(t, err)
+	assert.Equal(t, "main.models.qwen", cfg.UCModel)
+	assert.Equal(t, "qwen-chat", cfg.Endpoint)
+	assert.Equal(t, "4", *cfg.ModelVersion)
+	assert.Nil(t, cfg.Compute)
+
+	cfg, err = loadServeConfig(t.Context(), serveOptions{file: writeConfigFile(t, "serve.yaml", gpuServeConfig), endpoint: "other", modelVersion: "5", flagsSet: map[string]bool{endpointNameFlag: true, modelVersionFlag: true}})
+	require.NoError(t, err)
+	assert.Equal(t, "other", cfg.Endpoint)
+	assert.Equal(t, "5", *cfg.ModelVersion)
+	assert.NotNil(t, cfg.Compute.GPU)
+}
+
+func TestLoadServeConfigNeedsAFileOrBothFlags(t *testing.T) {
+	for _, opts := range []serveOptions{{}, {ucModel: "a.b.c"}, {endpoint: "ep"}} {
+		_, err := loadServeConfig(t.Context(), opts)
+		assert.ErrorContains(t, err, "set --file, or both --uc-model and --endpoint-name")
+	}
+	_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.mode=x"}})
+	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+func TestLoadServeConfigChecksFlagsByName(t *testing.T) {
+	tests := []struct {
+		name    string
+		opts    serveOptions
+		wantErr string
+	}{
+		{
+			name:    "an empty version",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "ep", flagsSet: map[string]bool{modelVersionFlag: true}},
+			wantErr: "--model-version cannot be empty",
+		},
+		{
+			name:    "an empty endpoint over a file",
+			opts:    serveOptions{file: "unused.yaml", flagsSet: map[string]bool{endpointNameFlag: true}},
+			wantErr: "--endpoint-name cannot be empty",
+		},
+		{
+			name:    "a bad version",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "ep", modelVersion: "latest"},
+			wantErr: `--model-version must be a model version number such as 3, got "latest"`,
+		},
+		{
+			name:    "a bad model",
+			opts:    serveOptions{ucModel: "qwen", endpoint: "ep"},
+			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
+		},
+		{
+			name:    "a bad endpoint",
+			opts:    serveOptions{ucModel: "a.b.c", endpoint: "a/b"},
+			wantErr: `--endpoint-name must be a serving endpoint name of letters, digits, '-' and '_', got "a/b"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfig(t.Context(), tt.opts)
+			assert.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestLoadServeConfigOverride(t *testing.T) {
+	cfg, err := loadServeConfigText(t, gpuServeConfig, "compute.gpu.max_replicas=4")
+	require.NoError(t, err)
+	entity, err := cfg.servedEntity("3", commandPackage)
+	require.NoError(t, err)
+	assert.Equal(t, 16, entity.Serving.MaxConcurrency)
+
+	_, err = loadServeConfigText(t, gpuServeConfig, "compute.workers=2")
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+}
+
+func TestServeSchemaHelp(t *testing.T) {
+	field, err := resolveSchemaField(serveSchema(), "compute.gpu.min_replicas")
+	require.NoError(t, err)
+	assert.Empty(t, field.required)
+
+	field, err = resolveSchemaField(serveSchema(), "endpoint_name")
+	require.NoError(t, err)
+	assert.Equal(t, "yes", field.required)
+}
+
+// The examples in the schema help must load, so the help can't drift from the YAML.
+func TestServeSchemaHelpExamplesLoad(t *testing.T) {
+	for _, example := range helpExamples(t, serveSchema(), 3) {
+		_, err := loadServeConfigText(t, example)
+		assert.NoError(t, err, example)
+	}
+}

@@ -167,7 +167,7 @@ func TestJobRunnerRestart(t *testing.T) {
 			{RunId: 2},
 		}, nil)
 
-		// Mock the runner cancelling existing job runs.
+		// Mock the runner canceling existing job runs.
 		mockWait := &jobs.WaitGetRunJobTerminatedOrSkipped[struct{}]{
 			Poll: func(time time.Duration, f func(j *jobs.Run)) (*jobs.Run, error) {
 				return nil, nil

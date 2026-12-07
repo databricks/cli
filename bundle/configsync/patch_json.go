@@ -6,17 +6,13 @@ import (
 	"fmt"
 
 	"github.com/tailscale/hujson"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
-// The patcher emits YAML. Convert its syntax tree directly so keys stay in
-// source order and untouched JSON numbers never pass through float64.
-func formatPatchedJSON(content []byte) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(content, &doc); err != nil {
-		return nil, err
-	}
-	root, err := jsonFromYAMLNode(&doc)
+// Encode the syntax tree directly so keys stay in source order and untouched
+// JSON numbers never pass through float64.
+func formatPatchedJSON(doc *yaml.Node) ([]byte, error) {
+	root, err := jsonFromYAMLNode(doc)
 	if err != nil {
 		return nil, err
 	}

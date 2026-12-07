@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -108,4 +110,28 @@ func TestAddCopiesSpecFields(t *testing.T) {
 	r.Add(root.CommandSpec{Use: "cmd", Aliases: aliases, Build: func(context.Context, *cobra.Command) {}})
 	aliases[0] = "new"
 	require.NoError(t, r.Execute(t.Context(), []string{"old", "--help"}))
+}
+
+// "--json @-" reads the input stream set on the tree, not the process's stdin.
+func TestExecuteJsonFlagReadsTheTreeInput(t *testing.T) {
+	var payload flags.JsonFlag
+	var got []byte
+	r := root.NewTree(t.Context())
+	r.SetOut(io.Discard)
+	r.SetErr(io.Discard)
+	r.SetIn(strings.NewReader(`{"a": 1}`))
+	r.Add(root.CommandSpec{
+		Use:   "one",
+		Short: "one",
+		Build: func(ctx context.Context, cmd *cobra.Command) {
+			cmd.Flags().Var(&payload, "json", "")
+			cmd.RunE = func(*cobra.Command, []string) error {
+				var err error
+				got, err = payload.Raw()
+				return err
+			}
+		},
+	})
+	require.NoError(t, r.Execute(t.Context(), []string{"one", "--json", "@-"}))
+	assert.Equal(t, `{"a": 1}`, string(got))
 }

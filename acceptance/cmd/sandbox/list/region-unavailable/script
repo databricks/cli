@@ -1,1 +1,6 @@
-errcode $CLI sandbox list
+export DATABRICKS_CONFIG_FILE=databrickscfg
+export DATABRICKS_CONFIG_PROFILE=region-unavailable
+fault.py "GET /api/2.0/sandboxes" 503 0 10000
+musterr $CLI sandbox list
+
+print_requests.py //sandboxes --get --unique

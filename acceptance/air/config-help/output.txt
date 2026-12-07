@@ -108,6 +108,7 @@ config.compute
   Which accelerators to run on and how many.
 
   Supported accelerator types:
+    GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
     GPU_1xRTX6000 - 1 accelerator per node
@@ -118,7 +119,7 @@ config.compute
 
   GPU Pools (optional):
     accelerator_pool_id  GPU Pool to run on, by ID.
-    priority_class       Scheduling priority within the GPU Pool: NORMAL.
+    priority_class       Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE.
 
 For details on a field, run "databricks air run -h config.compute.<field>".
 
@@ -140,7 +141,7 @@ config.compute.accelerator_pool_id
 
 >>> [CLI] air run -h config.compute.priority_class
 config.compute.priority_class
-  Scheduling priority within the GPU Pool: NORMAL. Requires accelerator_pool_id.
+  Scheduling priority within the GPU Pool: NORMAL, HIGH, or PREEMPTABLE. Requires accelerator_pool_id.
 
   Type:     string
   Required: no
@@ -148,6 +149,10 @@ config.compute.priority_class
 >>> [CLI] air run -h config.environment.dependencies
 config.environment.dependencies
   Inline list of packages to install. Not allowed alongside unity_catalog_image.
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment
 
   Type:     list of strings
   Required: no
@@ -157,8 +162,8 @@ config.environment.version
   Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists.
 
   Docs:
-    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment
-    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown
 
   Type:     string or int
   Required: no
@@ -170,15 +175,29 @@ config.compute.accelerator_type
   Which accelerator to run on, e.g. GPU_1xA10. Matched case-sensitively.
 
   Supported accelerator types:
+    GPU_1xA10 - 1 accelerator per node
     GPU_1xH100 - 1 accelerator per node
     GPU_8xH100 - 8 accelerators per node
     GPU_1xRTX6000 - 1 accelerator per node
 
-  Docs:
-    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
-    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
-
   Type:     string
+  Required: yes
+
+>>> [CLI] air run -h config.compute.num_accelerators
+config.compute.num_accelerators
+  Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
+
+  Supported num_accelerators by accelerator type:
+    GPU_1xA10 - positive integers (1, 2, 3, ...)
+    GPU_1xH100 - 1
+    GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
+    GPU_1xRTX6000 - see Docs below
+
+  Docs:
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
+
+  Type:     int
   Required: yes
 
 === code source fields
@@ -217,11 +236,17 @@ config.code_source.root_path
 
 >>> [CLI] air run -h compute.num_accelerators
 config.compute.num_accelerators
-  Total number of GPUs to allocate. Must be a positive multiple of the accelerator type's per-node GPU count. See Docs below for GPUs per node.
+  Total number of GPUs to allocate. Must be a positive multiple of the per-node GPU count. Single-node types require exactly that count.
+
+  Supported num_accelerators by accelerator type:
+    GPU_1xA10 - positive integers (1, 2, 3, ...)
+    GPU_1xH100 - 1
+    GPU_8xH100 - multiples of 8 (8, 16, 24, ...)
+    GPU_1xRTX6000 - see Docs below
 
   Docs:
-    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
-    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#accelerator-types
+    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#accelerator-types
+    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#accelerator-types
 
   Type:     int
   Required: yes

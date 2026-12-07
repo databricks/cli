@@ -21,6 +21,7 @@ func (m *entryPoint) Name() string {
 
 func (m *entryPoint) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	this, diags := config.Load(b.ConfigFilePath)
+	b.Telemetry.MarkYAMLDuplicateKeys(diags)
 	if diags.HasError() {
 		return diags
 	}

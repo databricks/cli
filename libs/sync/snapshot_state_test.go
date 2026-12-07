@@ -145,3 +145,16 @@ func TestSnapshotStateWithBackslashes(t *testing.T) {
 	assert.Equal(t, map[string]string{"foo/bar.py": "foo/bar"}, s2.LocalToRemoteNames)
 	assert.Equal(t, map[string]string{"foo/bar": "foo/bar.py"}, s2.RemoteToLocalNames)
 }
+
+func TestSnapshotStateForgetProtectedPaths(t *testing.T) {
+	s := &SnapshotState{
+		LastModifiedTimes:  map[string]time.Time{"state/deploy.lock": {}, "state.py": {}, "nb.py": {}},
+		LocalToRemoteNames: map[string]string{"state/deploy.lock": "state/deploy.lock", "state.py": "state.py", "nb.py": "nb"},
+		RemoteToLocalNames: map[string]string{"state/deploy.lock": "state/deploy.lock", "state.py": "state.py", "nb": "nb.py"},
+	}
+	s.forget([]string{"state", "nb"})
+	assert.Equal(t, map[string]string{"state.py": "state.py"}, s.LocalToRemoteNames)
+	assert.Equal(t, map[string]string{"state.py": "state.py"}, s.RemoteToLocalNames)
+	assert.Len(t, s.LastModifiedTimes, 1)
+	require.NoError(t, s.validate())
+}

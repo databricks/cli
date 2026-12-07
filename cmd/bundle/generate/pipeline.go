@@ -17,7 +17,7 @@ import (
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func NewGeneratePipelineCommand() *cobra.Command {
@@ -123,6 +123,15 @@ like catalogs, schemas, and compute configurations per target.`,
 		err = downloader.FlushToDisk(ctx, force)
 		if err != nil {
 			return err
+		}
+
+		// The generated root_path must exist or the bundle fails to load,
+		// even when the workspace root folder had no files to download.
+		if remoteRootPath != "" {
+			err = os.MkdirAll(filepath.Clean(sourceDir), 0o755)
+			if err != nil {
+				return err
+			}
 		}
 
 		oldFilename := filepath.Join(configDir, pipelineKey+".yml")
