@@ -82,14 +82,6 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// escDisambiguationDelay is how long the runner waits after a lone Esc. The
-// next write could otherwise arrive in the same read, and bubbletea would parse
-// "\x1b" followed by a letter as Alt+letter. bubbletea holds a lone Esc for
-// ultraviolet's 50 ms timeout, so the delay is twice that, as termtest's
-// escDisambiguationDelay is. tape cannot import it because termtest depends on
-// cmdio.
-const escDisambiguationDelay = 100 * time.Millisecond
-
 // teardownWait bounds how long a killed program's output is drained before the
 // failure is reported. It keeps a program that ignores KILL, or a grandchild
 // holding the terminal, from holding the run open.
@@ -268,7 +260,7 @@ func (st *run) write(ctx context.Context, o *writeOp) error {
 			return err
 		}
 		if string(o.data) == "\x1b" {
-			if err := sleepCtx(ctx, escDisambiguationDelay); err != nil {
+			if err := sleepCtx(ctx, termemu.EscDisambiguationDelay); err != nil {
 				return err
 			}
 		}

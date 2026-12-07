@@ -742,7 +742,7 @@ func TestRunLoneEscWaitsBeforeNextWrite(t *testing.T) {
 		writes := term.written()
 		require.Len(t, writes, 2)
 		assert.Equal(t, []byte("\x1b"), writes[0].data)
-		assert.Equal(t, escDisambiguationDelay, writes[1].at.Sub(writes[0].at))
+		assert.Equal(t, termemu.EscDisambiguationDelay, writes[1].at.Sub(writes[0].at))
 	})
 }
 

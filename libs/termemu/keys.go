@@ -1,6 +1,9 @@
 package termemu
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // The bytes a terminal sends for the keys the test harnesses type. Cursor keys
 // use the normal mode (CSI) forms, which is what the programs under test enable
@@ -30,7 +33,35 @@ const (
 	KeyCtrlP     = "\x10"
 	KeyCtrlU     = "\x15"
 	KeyCtrlW     = "\x17"
+
+	// Modified keys in the encodings terminals send for them. Legacy terminals
+	// prefix Alt combinations with Esc; terminals with the kitty keyboard
+	// protocol or xterm's modifyOtherKeys enabled send CSI forms.
+	KeyAltEnter                 = "\x1b\r"
+	KeyAltLeft                  = "\x1b[1;3D"
+	KeyAltF                     = "\x1bf"
+	KeyShiftEnterKitty          = "\x1b[13;2u"
+	KeyShiftEnterModifyOtherKey = "\x1b[27;2;13~"
+	KeyEscKitty                 = "\x1b[27u"
 )
+
+// EscDisambiguationDelay is how long a harness waits after writing a lone Esc.
+// The kernel pipe does not keep write boundaries, so a follow-up write can land
+// in the same read, and bubbletea parses "\x1b" followed by a letter as
+// Alt+letter (bubbletea key.go: any "\x1b" with a trailing byte is an Alt
+// modifier; only a buffer of exactly "\x1b" becomes KeyEscape). KeyAltEnter and
+// KeyAltF are Esc-prefixed too, but they are written in one piece, so the Esc is
+// never alone in a read. The other keys are single non-Esc bytes or complete CSI
+// sequences, whose terminator ends the parse before any follow-up byte matters.
+//
+// bubbletea v2 also holds a lone Esc until ultraviolet's EscTimeout expires, and
+// that timer starts when the reader receives the byte, not when the write
+// happens. bubbletea leaves the timeout at ultraviolet's DefaultEscTimeout of 50
+// ms and does not expose it (charm.land/bubbletea/v2 v2.1.1 tty.go:75;
+// ultraviolet terminal_reader.go:27,49). 100 ms, twice that, leaves room for a
+// reader running late under CI load. v1 has no such timeout, so there it only
+// needs to beat the next write.
+const EscDisambiguationDelay = 100 * time.Millisecond
 
 // keyTable maps names to the bytes a terminal sends. Ctrl letters are not in
 // it: Key computes them from the letter.
