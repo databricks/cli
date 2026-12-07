@@ -1374,6 +1374,53 @@ func TestMergeToolUvBlockDottedKeyGuard(t *testing.T) {
 	}
 }
 
+func TestMergeManagedStandaloneRefusesToolUvWithoutPlainHeader(t *testing.T) {
+	// The standalone merge appends a [tool.uv] block when it finds no plain
+	// [tool.uv] header, which defines the table or key twice if the file already
+	// defines it another way. BurntSushi/toml accepts some of these files, but the
+	// TOML spec forbids them, so the dotted and inline spellings are refused before
+	// the merge, like the workspace root.
+	const project = "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
+	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
+	tests := []struct {
+		name   string
+		in     string
+		dotted bool
+	}{
+		{"dotted key in [tool]", project + "\n[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n", true},
+		{"other dotted uv key in [tool]", project + "\n[tool]\nuv.package = false\n", true},
+		{"inline uv table in [tool]", project + "\n[tool]\nuv = { constraint-dependencies = [\"foo==1\"] }\n", true},
+		// Top-level keys come before the first table header.
+		{"dotted key at top level", "tool.uv.constraint-dependencies = [\"foo==1\"]\n\n" + project, true},
+		{"quoted dotted key", "\"tool\".\"uv\".package = false\n\n" + project, true},
+		{"inline tool table", "tool = { uv = { package = false } }\n\n" + project, true},
+		// Header spellings the line-based merge does not match.
+		{"header with spaces", project + "\n[ tool.uv ]\nconstraint-dependencies = [\"foo==1\"]\n", false},
+		{"quoted header", project + "\n[tool.\"uv\"]\npackage = false\n", false},
+		{"quoted constraint key", project + "\n[tool.uv]\n\"constraint-dependencies\" = [\"foo==1\"]\n", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true})
+			require.Error(t, err)
+			if tc.dotted {
+				assert.ErrorIs(t, err, errDottedToolUv)
+			}
+
+			// The member and --no-constraints merges write no [tool.uv] block, so the
+			// user's spelling is kept as is.
+			for _, opts := range []MergeOptions{
+				{SkipDBConnect: true, ConstraintsAtWorkspaceRoot: true},
+				{SkipDBConnect: true, SkipConstraints: true},
+			} {
+				out, _, err := MergeManaged([]byte(tc.in), c, opts)
+				require.NoError(t, err)
+				assert.Equal(t, tc.in, string(out))
+			}
+		})
+	}
+}
+
 func TestMergeToolUvBlockReportsReplacedPins(t *testing.T) {
 	tests := []struct {
 		name         string

@@ -180,7 +180,10 @@ func MergeManaged(target []byte, c Constraints, opts MergeOptions) (merged []byt
 				// with what uv applies.
 				lines, uvChanged = removeManagedToolUv(lines)
 			} else {
-				lines, uvChanged = mergeToolUv(lines, c.ConstraintDeps)
+				var err error
+				if lines, uvChanged, err = mergeStandaloneToolUv(lines, c.ConstraintDeps); err != nil {
+					return nil, err
+				}
 			}
 			if uvChanged {
 				regions = append(regions, regionToolUv)
@@ -214,14 +217,44 @@ func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, rep
 	if err != nil {
 		return nil, false, false, err
 	}
-	// The line-based merge matches only the plain [tool.uv] spelling. Other valid
-	// spellings ([ tool.uv ], [tool."uv"], a quoted key) can make it define a table
-	// or key twice. This file is shared by every workspace member, so never return
-	// a merge that no longer parses.
-	if _, err := toml.Decode(string(merged), &map[string]any{}); err != nil {
-		return nil, false, false, fmt.Errorf("merged workspace root pyproject.toml is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: %w", err)
+	// This file is shared by every workspace member, so never return a merge that
+	// does not parse, even when the input did not parse either.
+	if err := checkMergedTOML("workspace root pyproject.toml", merged); err != nil {
+		return nil, false, false, err
 	}
 	return merged, changed, replaced, nil
+}
+
+// checkMergedTOML returns an error when merged does not parse. The line-based
+// merge matches only the plain [tool.uv] spelling. Other valid spellings
+// ([ tool.uv ], [tool."uv"], a quoted key) can make it define a table or key
+// twice. name labels the file in the error.
+func checkMergedTOML(name string, merged []byte) error {
+	if _, err := toml.Decode(string(merged), &map[string]any{}); err != nil {
+		return fmt.Errorf("merged %s is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: %w", name, err)
+	}
+	return nil
+}
+
+// mergeStandaloneToolUv is mergeToolUv for a project that is not a uv workspace
+// member, with the guards of MergeToolUvBlock: the block it appends needs a
+// plain [tool.uv] header, and a merge that breaks a file is refused. Unlike the
+// workspace root, a file that did not parse before this step is merged as
+// before, and uv reports its syntax error.
+func mergeStandaloneToolUv(lines, deps []string) ([]string, bool, error) {
+	if definesToolUvWithoutHeader(lines) {
+		return nil, false, errDottedToolUv
+	}
+	out, changed := mergeToolUv(lines, deps)
+	if !changed {
+		return out, false, nil
+	}
+	if _, err := toml.Decode(strings.Join(lines, "\n"), &map[string]any{}); err == nil {
+		if err := checkMergedTOML("pyproject.toml", []byte(strings.Join(out, "\n"))); err != nil {
+			return nil, false, err
+		}
+	}
+	return out, true, nil
 }
 
 // hasConstraintDeps reports whether lines hold pins: a managed block with at
@@ -258,8 +291,8 @@ func hasConstraintDeps(lines []string) bool {
 // errDottedToolUv is returned when the file defines the [tool.uv] table without
 // a [tool.uv] header (dotted, quoted, or inline keys). The line-based merge
 // cannot extend such a table, and appending a [tool.uv] header would define it
-// twice, which uv rejects for the whole workspace.
-var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [tool.uv] header (for example tool.uv.workspace.members or an inline table); use [tool.uv] and [tool.uv.workspace] tables so the constraint block can be added")
+// twice, which the TOML spec forbids.
+var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [tool.uv] header (for example uv.constraint-dependencies under [tool], tool.uv.workspace.members, or an inline table); move those keys under [tool.uv] (or a sub-table such as [tool.uv.workspace]) so the constraint block can be added")
 
 // toolUvTopRe and toolUvInToolRe match a key that defines the [tool.uv] table
 // without its header: tool.uv.… or an inline tool = {…} at the top level, and

@@ -882,13 +882,6 @@ func TestUserConstraintsReplacedWarnings(t *testing.T) {
 			in:   head + strings.Join(renderToolUvBlock([]string{"foo==1"}, true), "\n") + "\n",
 		},
 		{
-			// The line-based merge does not see a dotted key, so it keeps it and
-			// appends a second [tool.uv] table. The merged file does not parse, and
-			// no pin is named as removed.
-			name: "dotted key under [tool]",
-			in:   head + "[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n",
-		},
-		{
 			name: "invalid TOML",
 			in:   head + "broken =\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n",
 		},
