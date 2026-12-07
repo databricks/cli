@@ -8,8 +8,8 @@ on:
   merge_group:
     types: [checks_requested]
   push:
-    # Run relevant Python jobs on main to seed build caches that can be reused
-    # by pull request and merge queue runs.
+    # Run every Python check on main so health alerts have a real recovery signal.
+    # This also seeds caches for pull request and merge queue runs.
     branches:
       - main
 
@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Detect Python changes
+      - name: Select Python checks
         id: changes
         shell: bash
         env:
@@ -43,7 +43,7 @@ jobs:
             python/ \
             tools/task/ \
           )
-          if [[ -n "$changed_files" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" || -n "$changed_files" ]]; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"

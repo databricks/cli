@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
@@ -477,6 +478,36 @@ class WorkflowConfigurationTest(unittest.TestCase):
     def test_python_signal_job_names_match(self):
         source = (self.workflows / "python_push.yml").read_text()
         self.assertCountEqual(re.findall(r"(?m)^    name: (.+)$", source), alert.PYTHON_CHECKS)
+
+    def test_python_selection_runs_on_main_and_filters_prs_and_merge_queue(self):
+        source = (self.workflows / "python_push.yml").read_text()
+        selector = source.split("        id: changes\n", 1)[1].split("\n  python_tests:", 1)[0]
+        script = textwrap.dedent(selector.split("        run: |\n", 1)[1])
+        for event, changed_files, expected in [
+            ("push", "", "python=true"),
+            ("push", "python/example.py", "python=true"),
+            ("pull_request", "", "python=false"),
+            ("pull_request", "python/example.py", "python=true"),
+            ("merge_group", "", "python=false"),
+            ("merge_group", "python/example.py", "python=true"),
+        ]:
+            with self.subTest(event=event, changed_files=changed_files), tempfile.TemporaryDirectory() as directory:
+                env = os.environ | {
+                    "GITHUB_EVENT_NAME": event,
+                    "TEST_CHANGED_FILES": changed_files,
+                    "BASE_SHA": "base",
+                    "HEAD_SHA": "head",
+                    "GITHUB_OUTPUT": "outputs",
+                }
+                subprocess.run(
+                    ["bash", "-e", "-c", "git() { printf '%s' \"$TEST_CHANGED_FILES\"; }\n" + script],
+                    cwd=directory,
+                    env=env,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual((Path(directory) / "outputs").read_text().strip(), expected)
 
 
 class ApiTest(unittest.TestCase):
