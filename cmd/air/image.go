@@ -9,32 +9,20 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/softwareartifacts"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
 )
 
-const (
-	maxImageRepositoryLength = 255
-	maxImageTagLength        = 128
-	airImagePlatform         = "linux/amd64"
-)
-
-var (
-	// DAR uses the OCI repository-component grammar without dots or slashes,
-	// which are forbidden in Unity Catalog names.
-	artifactNamePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z0-9]+((_|__|-+)[a-z0-9]+)*$`) })
-	imageTagPattern     = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`) })
-)
+const airImagePlatform = "linux/amd64"
 
 type imagePushOptions struct {
 	source   string
@@ -42,14 +30,6 @@ type imagePushOptions struct {
 	schema   string
 	artifact string
 	pull     bool
-}
-
-type resolvedImagePushOptions struct {
-	source   string
-	catalog  string
-	schema   string
-	artifact string
-	tag      string
 }
 
 type imagePushDeps struct {
@@ -257,7 +237,12 @@ func runImagePush(cmd *cobra.Command, opts *imagePushOptions, deps imagePushDeps
 	ctx := cmd.Context()
 	w := cmdctx.WorkspaceClient(ctx)
 
-	resolved, err := resolveImagePushOptions(ctx, opts)
+	resolved, err := softwareartifacts.ResolveNames(ctx, softwareartifacts.NameOptions{
+		Source:   opts.source,
+		Catalog:  opts.catalog,
+		Schema:   opts.schema,
+		Artifact: opts.artifact,
+	})
 	if err != nil {
 		return err
 	}
@@ -269,8 +254,8 @@ func runImagePush(cmd *cobra.Command, opts *imagePushOptions, deps imagePushDeps
 		return fmt.Errorf("find Docker on PATH: %w", err)
 	}
 
-	unityCatalogReference := fmt.Sprintf("%s.%s.%s:%s", resolved.catalog, resolved.schema, resolved.artifact, resolved.tag)
-	cmdio.LogString(ctx, fmt.Sprintf("Pushing %s as %s using profile %s", resolved.source, unityCatalogReference, w.Config.Profile))
+	unityCatalogReference := fmt.Sprintf("%s.%s.%s:%s", resolved.Catalog, resolved.Schema, resolved.Artifact, resolved.Tag)
+	cmdio.LogString(ctx, fmt.Sprintf("Pushing %s as %s using profile %s", resolved.Source, unityCatalogReference, w.Config.Profile))
 
 	registryHost, err := deps.configureDocker(ctx, w.Config.Profile)
 	if err != nil {
@@ -280,48 +265,48 @@ func runImagePush(cmd *cobra.Command, opts *imagePushOptions, deps imagePushDeps
 
 	pull := opts.pull
 	if !pull {
-		exists, err := imageExistsLocally(ctx, deps.runCommand, dockerPath, resolved.source, cmd.ErrOrStderr())
+		exists, err := imageExistsLocally(ctx, deps.runCommand, dockerPath, resolved.Source, cmd.ErrOrStderr())
 		if err != nil {
 			return err
 		}
 		pull = !exists
 	}
 	if pull {
-		cmdio.LogProgress(ctx, "Pulling source image "+resolved.source+" for "+airImagePlatform)
-		if err := deps.runCommand(ctx, cmd.InOrStdin(), cmd.ErrOrStderr(), cmd.ErrOrStderr(), dockerPath, "pull", "--platform", airImagePlatform, resolved.source); err != nil {
-			return fmt.Errorf("pull source image %s: %w", resolved.source, err)
+		cmdio.LogProgress(ctx, "Pulling source image "+resolved.Source+" for "+airImagePlatform)
+		if err := deps.runCommand(ctx, cmd.InOrStdin(), cmd.ErrOrStderr(), cmd.ErrOrStderr(), dockerPath, "pull", "--platform", airImagePlatform, resolved.Source); err != nil {
+			return fmt.Errorf("pull source image %s: %w", resolved.Source, err)
 		}
 	} else {
-		cmdio.LogString(ctx, "Using local source image "+resolved.source)
+		cmdio.LogString(ctx, "Using local source image "+resolved.Source)
 	}
 
 	var inspected bytes.Buffer
 	// {{with .Config}} keeps an image with no config from failing the template (https://docs.docker.com/engine/cli/formatting/).
 	// WorkingDir comes last because it is the only field that may itself contain the separator.
-	if err := deps.runCommand(ctx, nil, &inspected, cmd.ErrOrStderr(), dockerPath, "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}}", resolved.source); err != nil {
-		return fmt.Errorf("inspect source image %s: %w", resolved.source, err)
+	if err := deps.runCommand(ctx, nil, &inspected, cmd.ErrOrStderr(), dockerPath, "image", "inspect", "--format", "{{.Os}}/{{.Architecture}}|{{.Size}}|{{with .Config}}{{.WorkingDir}}{{end}}", resolved.Source); err != nil {
+		return fmt.Errorf("inspect source image %s: %w", resolved.Source, err)
 	}
 	platform, rest, _ := strings.Cut(strings.TrimSpace(inspected.String()), "|")
 	size, workingDir, _ := strings.Cut(rest, "|")
 	if platform != airImagePlatform {
-		return fmt.Errorf("source image %s has platform %q; AIR requires %s: use --pull to fetch a compatible image, or rebuild the source for %s", resolved.source, platform, airImagePlatform, airImagePlatform)
+		return fmt.Errorf("source image %s has platform %q; AIR requires %s: use --pull to fetch a compatible image, or rebuild the source for %s", resolved.Source, platform, airImagePlatform, airImagePlatform)
 	}
 	// Sizes are informational only: a size that can't be read never blocks the push.
 	if sizeBytes, err := strconv.ParseInt(size, 10, 64); err == nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Source image %s is %s uncompressed.", resolved.source, formatImageSize(sizeBytes)))
+		cmdio.LogString(ctx, fmt.Sprintf("Source image %s is %s uncompressed.", resolved.Source, formatImageSize(sizeBytes)))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the uncompressed size of source image %s (got %q).", resolved.source, size))
+		cmdio.LogString(ctx, fmt.Sprintf("Warning: could not read the uncompressed size of source image %s (got %q).", resolved.Source, size))
 	}
 	// With no WORKDIR or WORKDIR /, relative paths don't depend on a directory the image chose.
 	if workingDir != "" && workingDir != "/" {
 		cmdio.LogString(ctx, fmt.Sprintf("Warning: source image %s sets WORKDIR %s. Use absolute paths in your command and scripts. See how AI Runtime command paths work:\n"+
 			"  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#command\n"+
-			"  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#command", resolved.source, workingDir))
+			"  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#command", resolved.Source, workingDir))
 	}
 
 	cmdio.LogProgress(ctx, "Tagging image as "+target)
-	if err := deps.runCommand(ctx, cmd.InOrStdin(), cmd.ErrOrStderr(), cmd.ErrOrStderr(), dockerPath, "tag", resolved.source, target); err != nil {
-		return fmt.Errorf("tag source image %s: %w", resolved.source, err)
+	if err := deps.runCommand(ctx, cmd.InOrStdin(), cmd.ErrOrStderr(), cmd.ErrOrStderr(), dockerPath, "tag", resolved.Source, target); err != nil {
+		return fmt.Errorf("tag source image %s: %w", resolved.Source, err)
 	}
 	// DAR sets and may change its own limits, so the CLI links them instead of enforcing one.
 	limitsURL := darLimitationsURL(w.Config)
@@ -347,123 +332,6 @@ func runImagePush(cmd *cobra.Command, opts *imagePushOptions, deps imagePushDeps
 		unityCatalogReference,
 	)
 	return err
-}
-
-// resolveImagePushOptions fills in missing inputs and validates the full Unity Catalog destination.
-func resolveImagePushOptions(
-	ctx context.Context,
-	opts *imagePushOptions,
-) (resolvedImagePushOptions, error) {
-	source, err := promptImagePushValue(ctx, opts.source, "Source image", "", "--source")
-	if err != nil {
-		return resolvedImagePushOptions{}, err
-	}
-	catalog, err := promptImagePushValue(ctx, opts.catalog, "Unity Catalog catalog", "", "--catalog")
-	if err != nil {
-		return resolvedImagePushOptions{}, err
-	}
-	if !artifactNamePattern().MatchString(catalog) {
-		return resolvedImagePushOptions{}, fmt.Errorf("invalid catalog %q: use lowercase letters and digits separated by one or two underscores or one or more hyphens", catalog)
-	}
-	schema, err := promptImagePushValue(ctx, opts.schema, "Unity Catalog schema", "", "--schema")
-	if err != nil {
-		return resolvedImagePushOptions{}, err
-	}
-	if !artifactNamePattern().MatchString(schema) {
-		return resolvedImagePushOptions{}, fmt.Errorf("invalid schema %q: use lowercase letters and digits separated by one or two underscores or one or more hyphens", schema)
-	}
-
-	defaultArtifact, defaultTag := sourceImageDefaults(source)
-	artifact, tag, err := resolveArtifactAndTag(ctx, opts.artifact, defaultArtifact, defaultTag)
-	if err != nil {
-		return resolvedImagePushOptions{}, err
-	}
-	// Docker limits the repository path, including both dots but excluding the registry and tag.
-	if len(catalog)+len(schema)+len(artifact)+2 > maxImageRepositoryLength {
-		return resolvedImagePushOptions{}, fmt.Errorf("invalid image repository name: catalog.schema.artifact must be %d characters or less", maxImageRepositoryLength)
-	}
-
-	return resolvedImagePushOptions{
-		source:   source,
-		catalog:  catalog,
-		schema:   schema,
-		artifact: artifact,
-		tag:      tag,
-	}, nil
-}
-
-// promptImagePushValue prompts for a missing value or uses its default when prompting is unavailable.
-func promptImagePushValue(ctx context.Context, value, label, defaultValue, flag string) (string, error) {
-	if value != "" {
-		return value, nil
-	}
-	if !cmdio.IsPromptSupported(ctx) {
-		if defaultValue != "" {
-			return defaultValue, nil
-		}
-		return "", fmt.Errorf("%s is required when prompting is unavailable", flag)
-	}
-	value, err := cmdio.Ask(ctx, label, defaultValue)
-	if err != nil {
-		return "", err
-	}
-	if value == "" {
-		return "", fmt.Errorf("%s is required", flag)
-	}
-	return value, nil
-}
-
-// resolveArtifactAndTag resolves the destination artifact and tag, then validates their naming rules.
-func resolveArtifactAndTag(ctx context.Context, image, defaultArtifact, defaultTag string) (string, string, error) {
-	artifact := image
-	tag := defaultTag
-	if image == "" {
-		var err error
-		artifact, err = promptImagePushValue(ctx, "", "Artifact name", defaultArtifact, "--artifact")
-		if err != nil {
-			return "", "", err
-		}
-		if cmdio.IsPromptSupported(ctx) {
-			tag, err = cmdio.Ask(ctx, "Tag", defaultTag)
-			if err != nil {
-				return "", "", err
-			}
-		}
-	} else if before, after, found := strings.Cut(image, ":"); found {
-		artifact = before
-		tag = after
-	}
-
-	if !artifactNamePattern().MatchString(artifact) {
-		return "", "", fmt.Errorf("invalid artifact name %q: use lowercase letters and digits separated by one or two underscores or one or more hyphens", artifact)
-	}
-	if tag == "" {
-		tag = "latest"
-	}
-	if len(tag) > maxImageTagLength {
-		return "", "", fmt.Errorf("invalid image tag: must be %d characters or less", maxImageTagLength)
-	}
-	if !imageTagPattern().MatchString(tag) {
-		return "", "", fmt.Errorf("invalid image tag %q", tag)
-	}
-	return artifact, tag, nil
-}
-
-// sourceImageDefaults extracts artifact/tag defaults, leaving the artifact empty when its name is invalid.
-func sourceImageDefaults(source string) (string, string) {
-	source, _, _ = strings.Cut(source, "@")
-	repository := source
-	tag := "latest"
-	lastSlash := strings.LastIndex(source, "/")
-	if lastColon := strings.LastIndex(source, ":"); lastColon > lastSlash {
-		repository = source[:lastColon]
-		tag = source[lastColon+1:]
-	}
-	artifact := repository[strings.LastIndex(repository, "/")+1:]
-	if !artifactNamePattern().MatchString(artifact) {
-		artifact = ""
-	}
-	return artifact, tag
 }
 
 // imageExistsLocally checks Docker's local image list and propagates operational failures.
