@@ -1,1 +1,1 @@
-* Fix the migration from Terraform state failing, and blocking `bundle deploy`, when a reference connects two fields that are not deployed yet, such as a task added to one job that refers to a task added to another job. ([#8489](https://github.com/databricks/cli/pull/8489))
+* Fix the migration from Terraform state failing, and blocking `bundle deploy`, when a field of a new list element, such as a task added to a job, refers to a field that is not deployed yet, such as a field of a task added to another job. ([#8489](https://github.com/databricks/cli/pull/8489))
