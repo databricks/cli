@@ -51,7 +51,10 @@ func (*referenceableResourceKeys) Apply(_ context.Context, b *bundle.Bundle) dia
 					"or schema they are in, and genie agents to the bundle volumes they list, with a " +
 					"${resources...} reference. Every secret scope has permissions for the deploying identity. " +
 					"Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, " +
-					"digit or underscore and ending with a letter or a digit.",
+					"digit or underscore and ending with a letter or a digit. If the resource is already deployed, " +
+					"run \"databricks bundle deployment unbind KEY\" before the rename and " +
+					"\"databricks bundle deployment bind NEW_KEY RESOURCE_ID\" after it, so the next deploy keeps " +
+					"the resource instead of deleting it and creating a new one.",
 				Locations: v.Locations(),
 				Paths:     dyn.ToStructPaths(p),
 			})

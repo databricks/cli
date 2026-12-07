@@ -48,11 +48,32 @@ Error: resource key "0job_" cannot be referenced, so its permissions cannot be d
   at resources.jobs.0job_
   in databricks.yml:7:7
 
-Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, run "databricks bundle deployment unbind KEY" before the rename and "databricks bundle deployment bind NEW_KEY RESOURCE_ID" after it, so the next deploy keeps the resource instead of deleting it and creating a new one.
 
 Error: resource key "1job_" cannot be referenced, so its permissions cannot be deployed
   at resources.jobs.1job_
   in databricks.yml:12:7
 
-Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit.
+Permissions and grants are linked to their resource, resources to the bundle catalog or schema they are in, and genie agents to the bundle volumes they list, with a ${resources...} reference. Every secret scope has permissions for the deploying identity. Rename the key to use only letters, digits, hyphens and underscores, starting with a letter, digit or underscore and ending with a letter or a digit. If the resource is already deployed, run "databricks bundle deployment unbind KEY" before the rename and "databricks bundle deployment bind NEW_KEY RESOURCE_ID" after it, so the next deploy keeps the resource instead of deleting it and creating a new one.
 
+
+=== Rename the keys and bind the unbound job to its new key, so deploy keeps it
+
+>>> [CLI] bundle deployment bind 1job [1JOB__ID] --auto-approve
+Successfully bound job with an id '[1JOB__ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle summary
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Resources:
+  Jobs:
+    0job:
+      Name: job 0job_
+      URL:  [DATABRICKS_URL]/jobs/[0JOB_ID]?w=[WORKSPACE_ID]
+    1job:
+      Name: job 1job_
+      URL:  [DATABRICKS_URL]/jobs/[1JOB__ID]?w=[WORKSPACE_ID]
