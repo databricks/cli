@@ -59,7 +59,7 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 	// https://github.com/databricks/databricks-vscode/blob/1dc1c4a4c53c3117242cabee77358c37d0101707/packages/databricks-vscode/src/cli/CliWrapper.ts#L701
 	var skipValidate bool
 	cmd.Flags().BoolVar(&skipValidate, "skip-validate", false, "Deprecated. No longer has any effect; profiles are never validated.")
-	_ = cmd.Flags().MarkHidden("skip-validate")
+	_ = cmd.Flags().MarkDeprecated("skip-validate", "profiles are listed without validation; use \"databricks --profile NAME auth describe\" to verify credentials")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		var profiles []*profileMetadata

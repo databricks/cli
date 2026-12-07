@@ -95,6 +95,7 @@ account-only-profile
 === Legacy --skip-validate flag
 
 >>> [CLI] --profile workspace-profile auth profiles --skip-validate
+Flag --skip-validate has been deprecated, profiles are listed without validation; use "databricks --profile NAME auth describe" to verify credentials
 Name                       Host
 workspace-profile          https://workspace.cloud.databricks.test
 account-profile            https://accounts.cloud.databricks.test

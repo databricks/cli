@@ -1,7 +1,15 @@
 
 === First invocation populates the cache
 
+>>> [CLI] --profile cached --output json auth describe
+json.status = "success";
+json.username = "[USERNAME]";
+
 === Second invocation should read from the cache
+
+>>> [CLI] --profile cached --output json auth describe
+json.status = "success";
+json.username = "[USERNAME]";
 
 === Only one /.well-known/databricks-config request recorded
 {
