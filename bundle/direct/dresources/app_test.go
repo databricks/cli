@@ -191,10 +191,45 @@ func TestAppUpdateMask_ComputeSizeFollowsBody(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mask := strings.Split(appUpdateMask(&apps.App{ComputeSize: tt.computeSize}), ",")
+			mask := strings.Split(appUpdateMask(&apps.App{ComputeSize: tt.computeSize}, &PlanEntry{}), ",")
 			assert.Equal(t, tt.wantCompute, slices.Contains(mask, "compute_size"))
 			assert.Contains(t, mask, "description")
 			assert.Contains(t, mask, "compute_min_instances")
+		})
+	}
+}
+
+func TestAppUpdateMask_UserApiScopes(t *testing.T) {
+	tests := []struct {
+		name       string
+		scopes     []string
+		changes    deployplan.Changes
+		wantScopes bool
+	}{
+		{name: "declared", scopes: []string{"sql"}, wantScopes: true},
+		{name: "undeclared", wantScopes: false},
+		{
+			name:       "undeclared, remote-only scopes skipped",
+			changes:    deployplan.Changes{"user_api_scopes": {Action: deployplan.Skip}},
+			wantScopes: false,
+		},
+		{
+			name:       "removed from config",
+			changes:    deployplan.Changes{"user_api_scopes": {Action: deployplan.Update}},
+			wantScopes: true,
+		},
+		{
+			name:       "unrelated change",
+			changes:    deployplan.Changes{"description": {Action: deployplan.Update}},
+			wantScopes: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entry := &PlanEntry{Changes: tt.changes}
+			mask := strings.Split(appUpdateMask(&apps.App{UserApiScopes: tt.scopes}, entry), ",")
+			assert.Equal(t, tt.wantScopes, slices.Contains(mask, "user_api_scopes"))
+			assert.Contains(t, mask, "description")
 		})
 	}
 }

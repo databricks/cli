@@ -320,13 +320,8 @@ tasks:
     cmds:
       - "! git grep -lF databricks.com -- '*uv.lock' '*.py.lock'"
 
-  check-agents-setup:
-    desc: Check every agent's config setup is in sync with AGENTS.md/.agents; fails if anything was out of sync
-    cmds:
-      - "uv run --script tools/validate_agents_setup.py"
-
   checks:
-    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, lockfiles, agent setup)
+    desc: Run quick checks (tidy, whitespace, deadcode, changelog, codeowners, lockfiles)
     # Sequential: `tidy` rewrites go.mod/go.sum and any future tidy work
     # touching more paths should not race with the whitespace scanner.
     cmds:
@@ -336,11 +331,16 @@ tasks:
       - task: check-changelog
       - task: check-codeowners
       - task: check-lockfiles
-      - task: check-agents-setup
       - task: test-cli-wheels
 
   install-pythons:
     desc: Install Python 3.9-3.13 via uv
+    env:
+      # Python builds download from GitHub release assets, which return
+      # HTTP 500 for a few minutes at a time. The default 3 retries give up
+      # after ~5s; 10 retries with uv's exponential backoff wait several minutes.
+      # https://docs.astral.sh/uv/reference/environment/#uv_http_retries
+      UV_HTTP_RETRIES: "10"
     cmds:
       - "uv python install 3.9 3.10 3.11 3.12 3.13"
 
@@ -352,7 +352,7 @@ tasks:
   # --- Building ---
 
   # The root binary only imports bundle/, cmd/, experimental/, internal/, libs/,
-  # so changes to test-only trees (acceptance/, integration/), separate modules
+  # so changes to the test-only tree (acceptance/), separate modules
   # (tools/), and _test.go files don't affect the build.
   build-yamlfmt:
     desc: Build the yamlfmt binary used by acceptance tests
@@ -372,7 +372,6 @@ tasks:
       - "**/*.go"
       - exclude: "**/*_test.go"
       - exclude: acceptance/**
-      - exclude: integration/**
       - exclude: tools/**
       - go.mod
       - go.sum
@@ -398,7 +397,6 @@ tasks:
       - "**/*.go"
       - exclude: "**/*_test.go"
       - exclude: acceptance/**
-      - exclude: integration/**
       - exclude: tools/**
       - go.mod
       - go.sum
@@ -455,7 +453,6 @@ tasks:
     sources:
       - "**/*.go"
       - exclude: tools/**
-      - exclude: integration/**
       - exclude: acceptance/**
       - acceptance/internal/**
       - go.mod
@@ -531,7 +528,6 @@ tasks:
     sources:
       - "**/*.go"
       - exclude: "**/*_test.go"
-      - exclude: integration/**
       - exclude: tools/**
       - acceptance/**
       # Pydabs wheel is built in-process by TestAccept (cd python && uv build).
@@ -592,7 +588,6 @@ tasks:
     sources: &ACC_SOURCES_UPDATE
       - "**/*.go"
       - exclude: "**/*_test.go"
-      - exclude: integration/**
       - exclude: tools/**
       - acceptance/**
       - python/**
@@ -802,7 +797,7 @@ tasks:
           --packages ./acceptance/... \
           -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/cmd/sandbox"
 
-  # --- Integration tests ---
+  # --- Cloud tests ---
 
   # CI runs these on GitHub-hosted runners, which cancel a job after 6h. The 5h20m
   # go test timeout leaves room for setup, the build and the report steps, so a
@@ -815,7 +810,7 @@ tasks:
   # from the internet and skip without CLOUD_ENV and under -short, so integration-short
   # and cloud-select would skip them all.
   integration:
-    desc: Run integration tests (requires Databricks workspace)
+    desc: Run the cloud tests (acceptance and testarchive, requires a Databricks workspace)
     deps: [install-pythons]
     cmds:
       - |
@@ -824,11 +819,11 @@ tasks:
           --format github-actions \
           --rerun-fails \
           --jsonfile output.json \
-          --packages "./acceptance ./integration/... ./internal/testarchive" \
+          --packages "./acceptance ./internal/testarchive" \
           -- -parallel 8 -timeout=5h20m
 
   integration-short:
-    desc: Run integration tests except the slow ones (skips CloudSlow via -short)
+    desc: Run the cloud tests except the slow ones (skips CloudSlow via -short)
     deps: [install-pythons]
     cmds:
       - |
@@ -838,11 +833,11 @@ tasks:
           --format github-actions \
           --rerun-fails \
           --jsonfile output.json \
-          --packages "./acceptance ./integration/..." \
+          --packages "./acceptance" \
           -- -parallel 8 -timeout=5h20m -short
 
   cloud-select:
-    desc: Run selection of integration tests (tests changed in this branch)
+    desc: Run a selection of cloud tests (tests changed in this branch)
     # The alias is the name the eng-dev-ecosystem CI job dispatches (cli-isolated-pr.yml
     # passes it as integration_task, and cli-isolated-tests.yml greps Taskfile.yml for it
     # and falls back to integration-short, the full cloud suite, if it is missing).
@@ -856,7 +851,7 @@ tasks:
           --format github-actions \
           --rerun-fails \
           --jsonfile output.json \
-          --packages "./acceptance ./integration/..." \
+          --packages "./acceptance" \
           -- -parallel 4 -timeout=2h -short
 
   dbr-integration:
@@ -913,8 +908,10 @@ tasks:
       - task: generate-direct
       - task: pydabs-codegen
 
-  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**) and
-  # .gitattributes from the checked-in .codegen/cli.json. No universe checkout,
+  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
+  # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in
+  # .codegen/cli.json and, for the coverage of the modular Go SDK,
+  # .codegen/climod/.codegen/cli.json. No universe checkout,
   # no spec download, no network: cli.json is the self-describing spec
   # produced upstream by `generate-clijson`. internal/cligen renders the
   # templates derived from genkit's cli_v0 generator and formats the output
@@ -924,15 +921,21 @@ tasks:
     desc: Regenerate CLI command stubs from .codegen/cli.json
     sources:
       - .codegen/cli.json
+      - .codegen/climod/.codegen/cli.json
       - .gitattributes.manual
+      # The coverage file reads the override hooks that hand-written files next to
+      # the generated ones register.
+      - cmd/workspace/**/*.go
+      - cmd/account/**/*.go
       - internal/cligen/**/*.go
       - internal/cligen/templates/*.tmpl
     generates:
       - cmd/workspace/**/*.go
       - cmd/account/**/*.go
+      - .codegen/sdk-go-coverage.txt
       - .gitattributes
     cmds:
-      - go run ./internal/cligen --input .codegen/cli.json --output .
+      - go run ./internal/cligen --input .codegen/cli.json --climod-input .codegen/climod/.codegen/cli.json --output .
 
   # Refreshes .codegen/cli.json from the Universe commit pinned in
   # .codegen/_openapi_sha.
@@ -946,7 +949,7 @@ tasks:
   # version bumps (go.mod/go.sum) are a manual `go get` step beforehand;
   # TestConsistentDatabricksSdkVersion asserts the two stay in sync.
   #
-  # The same run refreshes climod/.codegen/ in genkit's cli-mod mode:
+  # The same run refreshes .codegen/climod/.codegen/ in genkit's cli-mod mode:
   # sdk-go-field-paths.txt maps each field of the modular Go SDK
   # (github.com/databricks/sdk-go) to its JSON path, and cli.json holds the same
   # mapping per message. That SDK's names differ from the classic SDK's, so the
@@ -955,7 +958,7 @@ tasks:
   # No `sources:`/`generates:`: this task deliberately refreshes cli.json from
   # an external Universe checkout whenever it is invoked.
   generate-clijson:
-    desc: Produce .codegen/cli.json and climod/.codegen/ from their pinned Universe commit via genkit
+    desc: Produce .codegen/cli.json and .codegen/climod/.codegen/ from their pinned Universe commit via genkit
     vars:
       UNIVERSE_DIR:
         sh: echo "${UNIVERSE_DIR:-$HOME/universe}"
@@ -1005,7 +1008,7 @@ tasks:
 
         echo "Generating the modular Go SDK's CLI spec..."
         "$BUILD_DIR/universe/bazel-bin/deco/genkit/genkit_/genkit" experimental-update-sdk \
-          --dir "{{.ROOT_DIR}}/climod" \
+          --dir "{{.ROOT_DIR}}/.codegen/climod" \
           --descriptor-set "$BUILD_DIR/universe/bazel-bin/deco/public_proto/public_proto_sdk_go_with_source_info.pb"
       # The SDK-version consistency check runs here for fast feedback when
       # generate-clijson is invoked manually. Cleanup of genkit's output is

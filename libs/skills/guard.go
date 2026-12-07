@@ -18,6 +18,16 @@ const (
 	// hintsEnv forces skill hints on or off. It only has an effect while
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
+
+	// contextualHintEnv makes the first-use hint name the exact skill to read
+	// for an unambiguously mapped command, instead of the generic skills list
+	// line. It only has an effect while skill hints are on. It is a separate
+	// switch so evals can run the generic and contextual hints as two arms.
+	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
+
+	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
+	// and the aitools hints and auto-install. It wins over previewEnv and hintsEnv.
+	AgentFeaturesDisabledEnv = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES"
 )
 
 // hintsMemoKey is the context key of the *hintsMemo that WithHintsMemo sets.
@@ -30,11 +40,18 @@ type hintsMemo struct {
 	on       bool
 }
 
+// AgentFeaturesDisabled reports whether DATABRICKS_CLI_DISABLE_AGENT_FEATURES is
+// set to a true value. The aitools hints and auto-install check it too. The
+// explicit `databricks aitools` commands still work.
+func AgentFeaturesDisabled(ctx context.Context) bool {
+	return envTrue(ctx, AgentFeaturesDisabledEnv)
+}
+
 // Enabled reports whether the skills feature is on. It is the gate for the
 // whole feature: unless DATABRICKS_SKILLS_PREVIEW is set to a true value, the
 // skills command group is not registered.
 func Enabled(ctx context.Context) bool {
-	return envTrue(ctx, previewEnv)
+	return !AgentFeaturesDisabled(ctx) && envTrue(ctx, previewEnv)
 }
 
 // WithHintsMemo returns ctx with the hints value resolved once for the run.
@@ -53,6 +70,9 @@ func WithHintsMemo(ctx context.Context) context.Context {
 // see internal/build/README.md. On a context from WithHintsMemo it answers once
 // per run; otherwise it reads the manifest cache on every call.
 func HintsEnabled(ctx context.Context) bool {
+	if AgentFeaturesDisabled(ctx) {
+		return false
+	}
 	if !Enabled(ctx) {
 		return false
 	}
@@ -67,6 +87,13 @@ func HintsEnabled(ctx context.Context) bool {
 		memo.resolved = true
 	}
 	return memo.on
+}
+
+// ContextualHintEnabled reports whether the first-use hint may name a concrete
+// skill to read. It needs skill hints on and DATABRICKS_SKILLS_HINTS_CONTEXTUAL
+// set to a true value; unset, the hint stays the generic skills list line.
+func ContextualHintEnabled(ctx context.Context) bool {
+	return HintsEnabled(ctx) && envTrue(ctx, contextualHintEnv)
 }
 
 // resolveHints reads the hints value with the feature on: the environment

@@ -204,7 +204,9 @@ It stays off after 'databricks aitools auto-install disable', a global-scope
 'databricks aitools uninstall', or a "no" to that prompt or that question,
 until 'databricks aitools auto-install enable'. Setting
 DATABRICKS_AITOOLS_AUTO_INSTALL to anything but a true value (true, 1, yes, on) turns
-it off in that environment.
+it off in that environment. Setting DATABRICKS_CLI_DISABLE_AGENT_FEATURES
+to a true value (true, 1, yes, on) also turns it off, along with the skills and
+the aitools hints.
 
 Usage:
   databricks aitools auto-install [flags]

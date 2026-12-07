@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -25,7 +26,7 @@ var promptTimeout = time.Minute
 // typedAheadWindow is how soon after the question is shown a reply counts as
 // typed before it was shown: a line typed ahead is read at once, while nobody
 // reads the question and answers it that fast. It covers the input that the
-// terminal flush of cmdio.AskCancellableAfterQuestion cannot discard. The
+// terminal flush of cmdio.AskCancelableAfterQuestion cannot discard. The
 // window starts when the question's write returns. Tests lower it.
 var typedAheadWindow = 300 * time.Millisecond
 
@@ -171,14 +172,17 @@ func (a loginAnswer) agreed() bool {
 }
 
 // askAtLogin asks the question of AskAtLogin when all of these hold: the user
-// can see and answer it, no coding agent runs the CLI, the run is eligible
+// can see and answer it (stdin, stdout and stderr are terminals), no coding agent runs the CLI, the run is eligible
 // (see autoinstall.Eligible), the user never answered and was never asked, a
 // first install would give tools to at least one coding agent, and both
 // gateOn and asksMachine allow asking for this version and machine. If gateOn
 // fails, it asks nothing and records nothing. profile is that of AskAtLogin.
 func askAtLogin(ctx context.Context, skippedCommand bool, profile string) loginAnswer {
-	// Most logins stop here, before anything is read.
-	if !cmdio.IsPromptSupported(ctx) || useragent.AgentProvider() != "" {
+	// Most logins stop here, before anything is read. The agent features
+	// switch turns the question off like any other nudge.
+	// A login with stdout redirected or piped is not watched at a terminal:
+	// nothing is asked, so nothing is recorded either.
+	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPagerSupported(ctx) || useragent.AgentProvider() != "" {
 		return loginAnswer{}
 	}
 	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) never auto-installs (see AutoInstall), so a
@@ -337,16 +341,18 @@ func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
 }
 
 // consentCard is the short card shown above consentQuestion: it says what is
-// installed for the agents names and how to turn automatic installs off. It
+// installed for the agents names, that only skills update automatically (see
+// updateFlags.keepModified), and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
-// stderr, but its styling follows stdout, as the cmdio colour helpers do:
-// with stdout redirected it is plain.
+// stderr, but its styling follows stdout, as the cmdio color helpers do:
+// with NO_COLOR set it is plain.
 func consentCard(ctx context.Context, names []string) string {
 	return "\n" +
 		"  " + cmdio.Cyan(ctx, "✦") + " " + cmdio.Bold(ctx, "Make your coding agents work better with Databricks") + "\n" +
 		"\n" +
-		"  Install Databricks AI tools for " + joinWithAnd(names) + ". They update automatically.\n" +
+		"  Install Databricks AI tools for " + joinWithAnd(names) + ".\n" +
 		"\n" +
+		"  Skills update automatically with each new CLI version. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
 		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 
@@ -354,10 +360,12 @@ func consentCard(ctx context.Context, names []string) string {
 const consentQuestion = "  Install? " + consentHint
 
 // joinWithAnd joins names as a sentence lists them: "a", "a and b",
-// "a, b, and c". names is never empty: askAtLogin asks nothing when no
-// coding agent would get the tools.
+// "a, b, and c". askAtLogin asks nothing when no coding agent would get the
+// tools.
 func joinWithAnd(names []string) string {
 	switch len(names) {
+	case 0:
+		return ""
 	case 1:
 		return names[0]
 	case 2:
@@ -373,13 +381,13 @@ const consentHint = "[y/n]"
 // askUntilReplied asks question until it gets a reply that is not empty and
 // was typed after the question was shown. What was typed at the stdin
 // terminal before the question is discarded (see
-// cmdio.AskCancellableAfterQuestion). A reply read within typedAheadWindow of
+// cmdio.AskCancelableAfterQuestion). A reply read within typedAheadWindow of
 // the question's write returning was typed before it where that cannot be
 // discarded, so it is discarded too and the question is asked again on a new
 // line. It stops when ctx is done or stdin is closed.
 func askUntilReplied(ctx context.Context, question string) (string, error) {
 	for {
-		reply, after, err := cmdio.AskCancellableAfterQuestion(ctx, question, "")
+		reply, after, err := cmdio.AskCancelableAfterQuestion(ctx, question, "")
 		if err != nil {
 			return "", err
 		}

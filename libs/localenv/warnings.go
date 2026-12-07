@@ -3,6 +3,7 @@ package localenv
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -87,6 +88,11 @@ type userPyprojectTOML struct {
 				EnvironmentVersion string `toml:"environment_version"`
 			} `toml:"environment"`
 		} `toml:"databricks"`
+		// Uv.ConstraintDependencies is read only to warn when a workspace member
+		// keeps pins that uv ignores (see memberConstraintsWarnings).
+		Uv struct {
+			ConstraintDependencies any `toml:"constraint-dependencies"`
+		} `toml:"uv"`
 	} `toml:"tool"`
 }
 
@@ -141,7 +147,7 @@ func retainedRequirements(p userPyprojectTOML, replacedPin string) []string {
 // [project.optional-dependencies], then each dependency group — all of them, not
 // just dev.
 //
-// Scanning every group is what makes the conflict warning match uv's behaviour:
+// Scanning every group is what makes the conflict warning match uv's behavior:
 // constraint-dependencies applies to the whole resolution, so a pin in any declared
 // group fails `uv sync` with "requirements are unsatisfiable" just as a [project]
 // one does. Restricting the scan to dev would stay silent on exactly that failure.
@@ -157,6 +163,23 @@ func resolutionRequirements(p userPyprojectTOML) []string {
 		out = append(out, stringEntries(p.DependencyGroups[g])...)
 	}
 	return out
+}
+
+// memberConstraintsWarnings returns W_UV_MEMBER_CONSTRAINTS_IGNORED when the
+// merged pyproject.toml of a uv workspace member still has constraint-dependencies.
+// The member merge removes only its own managed block, so these pins are the
+// user's. uv reads constraint-dependencies only from the workspace root
+// (https://docs.astral.sh/uv/reference/settings/#constraint-dependencies).
+// Like detectMergeWarnings, an unparseable file yields no warning.
+func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []Warning {
+	var p userPyprojectTOML
+	if err := toml.Unmarshal(merged, &p); err != nil || len(stringEntries(p.Tool.Uv.ConstraintDependencies)) == 0 {
+		return nil
+	}
+	return []Warning{{
+		Code:    WarnUvMemberConstraintsIgnored,
+		Message: fmt.Sprintf("the constraint-dependencies in %s have no effect: uv lock/sync/run read them only from the workspace root %s, where this command manages them; remove them from the member", filepath.ToSlash(memberPath), filepath.ToSlash(rootPath)),
+	}}
 }
 
 // detectMergeWarnings compares a user's existing pyproject.toml against the

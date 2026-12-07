@@ -53,20 +53,16 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	if err != nil {
 		return err
 	}
-	if catalog.Stale {
-		cmdio.LogString(ctx, provenanceLine(catalog))
-	}
+	printProvenance(ctx, catalog)
 
 	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
 	if i < 0 {
-		if !libskills.IsSkillName(name) {
-			return libskills.InvalidSkillNameError(name)
-		}
-		return fmt.Errorf("%w %q: run \"databricks skills list\" to see the available skills", libskills.ErrUnknownSkill, name)
+		return libskills.UnknownSkillError(name)
 	}
 	skill := catalog.Skills[i]
 
 	content, err := src.ReadFile(ctx, name, skillFile)
+	printReadProvenance(ctx, src, catalog)
 	if err != nil {
 		if !slices.Contains(skill.Files, skillFile) {
 			return fmt.Errorf("skill %q has no %s in this release: %w", name, skillFile, err)
@@ -84,7 +80,7 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 		return cmdio.Render(ctx, readOutput{
 			Name:    name,
 			Version: skill.Version,
-			Source:  filepath.ToSlash(catalog.Label),
+			Source:  filepath.ToSlash(servedLabel(src, catalog)),
 			Content: string(content),
 			Files:   files,
 		})

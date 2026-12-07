@@ -24,9 +24,23 @@ type WorkspaceMetadata struct {
 	UsagePolicyID string `json:"usage_policy_id,omitempty"`
 	// KeepDetachedProcesses records whether the server's bootstrap notebook will hold the job
 	// run open for detached processes after the server exits (--keep-detached-processes), so a
-	// reconnect can tell whether a running server honours the requested mode. False, and so
+	// reconnect can tell whether a running server honors the requested mode. False, and so
 	// absent, when the session did not ask for it.
 	KeepDetachedProcesses bool `json:"keep_detached_processes,omitempty"`
+	// BaseEnvironment records the resolved serverless base environment the server's job was
+	// submitted with, so a reconnect can tell whether a running server matches the requested
+	// --base-environment. Empty when the job used an environment version.
+	BaseEnvironment string `json:"base_environment,omitempty"`
+	// EnvironmentVersion records the serverless environment version the server's job was
+	// submitted with, used the same way as BaseEnvironment. 0 when the job used a base environment.
+	EnvironmentVersion int `json:"environment_version,omitempty"`
+	// Accelerator records the hardware accelerator the server's job was submitted with, used the
+	// same way as BaseEnvironment. Empty for CPU.
+	Accelerator string `json:"accelerator,omitempty"`
+	// EnvironmentRecorded is set by serverless servers that record BaseEnvironment,
+	// EnvironmentVersion and Accelerator. Metadata written before these fields existed lacks
+	// it, so a reconnect can tell an unrecorded environment from an empty value such as CPU.
+	EnvironmentRecorded bool `json:"environment_recorded,omitempty"`
 }
 
 // GetWorkspaceHomeDir returns the current user's workspace home folder.

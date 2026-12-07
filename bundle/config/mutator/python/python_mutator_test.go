@@ -307,6 +307,71 @@ resources:
 	assert.EqualError(t, diag.Error(), "unknown field: unknown_property")
 }
 
+func TestPythonMutator_duplicateKeyInOutput(t *testing.T) {
+	rootPath := filepath.Join(t.TempDir(), "my_project")
+	pythonPath := withFakeVEnv(t, filepath.Join(rootPath, ".venv"))
+	b := loadYaml("databricks.yml", `
+experimental:
+  python:
+    venv_path: .venv
+    resources:
+      - "resources:load_resources"
+resources:
+  jobs:
+    job0:
+      name: job_0`)
+	b.BundleRootPath = rootPath
+
+	// json.dump writes the keys 1 and "1" of one Python dict as the same string.
+	ctx := withProcessStub(
+		t,
+		[]string{
+			pythonPath,
+			"-m",
+			"databricks.bundles.build",
+			"--phase",
+			"load_resources",
+		},
+		`{
+			"experimental": {"python": {"venv_path": ".venv", "resources": ["resources:load_resources"]}},
+			"resources": {"jobs": {"job0": {"name": "job_0"}, "job1": {"name": "job_1", "tags": {"1": "x", "1": "y"}}}}
+		}`, "",
+		`{"path": "resources.jobs.job1", "file": "src/job1.py", "line": 3, "column": 5}`,
+	)
+
+	mutator := PythonMutator(PythonMutatorPhaseLoadResources)
+	diags := bundle.Apply(ctx, b, mutator)
+
+	require.NoError(t, diags.Error())
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Warning, diags[0].Severity)
+	assert.Equal(t, diag.YAMLDuplicateKey, diags[0].ID)
+	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
+	assert.Equal(t, "resources.jobs.job1.tags.1", diags[0].Paths[0].String())
+	require.Len(t, diags[0].Locations, 1)
+	loc := diags[0].Locations[0]
+	assert.Equal(t, filepath.ToSlash(filepath.Join(rootPath, "src", "job1.py")), filepath.ToSlash(loc.File))
+	assert.Equal(t, []int{3, 5}, []int{loc.Line, loc.Column})
+	assert.True(t, b.Telemetry.YAMLDuplicateKeys)
+	assert.Equal(t, map[string]string{"1": "y"}, b.Config.Resources.Jobs["job1"].Tags)
+}
+
+func TestPythonDuplicateKeyWarningsWithoutPythonLocation(t *testing.T) {
+	// A Python mutator can write a duplicate into a job defined in YAML, which
+	// has no Python location; the generated output is deleted, so drop it.
+	diags := diag.Diagnostics{{
+		ID:        diag.YAMLDuplicateKey,
+		Severity:  diag.Warning,
+		Locations: []diag.Location{{File: filepath.Join("root", generatedFileName), Line: 1, Column: 2}},
+		Paths:     dyn.ToStructPaths(dyn.MustPathFromString("resources.jobs.job0.tags.1")),
+	}}
+
+	diags = pythonDuplicateKeyWarnings(diags, newPythonLocations())
+
+	assert.Empty(t, diags[0].Locations)
+	assert.Equal(t, `duplicate key "1"; the last value is used`, diags[0].Summary)
+}
+
 func TestPythonMutator_disabled(t *testing.T) {
 	b := loadYaml("databricks.yml", ``)
 
@@ -481,7 +546,7 @@ func TestApplyBackwardCompatibilityFixes_unchanged(t *testing.T) {
 }
 
 func TestLoadDiagnosticsFile_nonExistent(t *testing.T) {
-	// this is an important behaviour, see loadDiagnosticsFile docstring
+	// this is an important behavior, see loadDiagnosticsFile docstring
 	_, err := loadDiagnosticsFile("non_existent_file.json")
 
 	assert.Error(t, err)

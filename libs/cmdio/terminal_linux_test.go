@@ -98,7 +98,7 @@ func pendingInput(t *testing.T, terminal *os.File) int {
 
 // What was typed before the question was printed does not answer it, even
 // when nothing discarded it before the question.
-func TestAskCancellableAfterQuestion(t *testing.T) {
+func TestAskCancelableAfterQuestion(t *testing.T) {
 	controller, terminal := openPseudoTerminal(t)
 	ctx := InContext(t.Context(), NewIO(t.Context(), flags.OutputText, terminal, io.Discard, io.Discard, "", ""))
 	_, err := controller.WriteString("typed ahead\n")
@@ -111,7 +111,7 @@ func TestAskCancellableAfterQuestion(t *testing.T) {
 	}
 	answers := make(chan answer, 1)
 	go func() {
-		line, _, err := AskCancellableAfterQuestion(ctx, "Question", "")
+		line, _, err := AskCancelableAfterQuestion(ctx, "Question", "")
 		answers <- answer{line, err}
 	}()
 	// The line typed ahead is discarded once the question is printed.

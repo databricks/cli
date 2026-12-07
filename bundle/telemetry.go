@@ -2,7 +2,9 @@ package bundle
 
 import (
 	"reflect"
+	"slices"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -39,6 +41,9 @@ type Telemetry struct {
 	DeploymentHistoryEnabled     *bool   `metric:"deployment_history_enabled"`
 	SqlWarehouseLifecycleStarted BoolSet `metric:"sql_warehouse_lifecycle_started"`
 	SelectUsed                   bool    `metric:"select_used"`
+	// Whether a resource key contains "*". A --select pattern matching that key may also
+	// match others, so the key can't always be selected alone.
+	ResourceKeyHasStar bool
 
 	// Whether the deploy registered an immutable snapshot. Derived from the snapshot
 	// resource, not from experimental.immutable_folder: the flag may change, and the
@@ -159,6 +164,11 @@ type Telemetry struct {
 	HasServerlessCompute             *bool `metric:"has_serverless_compute"`
 	HasClassicJobCompute             *bool `metric:"has_classic_job_compute"`
 	HasClassicInteractiveCompute     *bool `metric:"has_classic_interactive_compute"`
+
+	// Whether a configuration file, or the output of Python code, has a key
+	// repeated in a mapping. It is a warning for now; this measures how many
+	// deploys an error would break.
+	YAMLDuplicateKeys bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in
@@ -219,4 +229,12 @@ func (s BoolSet) Values() []bool {
 		values = append(values, false)
 	}
 	return values
+}
+
+// MarkYAMLDuplicateKeys records whether loading a YAML document reported a
+// duplicate key.
+func (t *Telemetry) MarkYAMLDuplicateKeys(diags diag.Diagnostics) {
+	if slices.ContainsFunc(diags, func(d diag.Diagnostic) bool { return d.ID == diag.YAMLDuplicateKey }) {
+		t.YAMLDuplicateKeys = true
+	}
 }

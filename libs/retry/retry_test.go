@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"testing"
@@ -32,8 +33,8 @@ func TestIsTransient(t *testing.T) {
 	assert.True(t, IsTransient(ctx, inactivity))
 	assert.True(t, IsTransient(ctx, fmt.Errorf("failed to upload: %w", inactivity)))
 	assert.True(t, IsTransientRead(ctx, inactivity))
-	cancelled := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a", Err: context.Canceled}
-	assert.False(t, IsTransient(ctx, cancelled))
+	canceled := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a", Err: context.Canceled}
+	assert.False(t, IsTransient(ctx, canceled))
 
 	// The HTTP/2 health check closed a dead connection, which ends the request before the
 	// inactivity timeout would.
@@ -59,9 +60,9 @@ func TestIsTransientRead(t *testing.T) {
 	// Transport errors the SDK already retries for its full RetryTimeout must not be retried again.
 	connRefused := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: errors.New("dial tcp 10.0.0.1:443: connect: connection refused")}
 	assert.False(t, IsTransientRead(ctx, connRefused))
-	// A cancelled request is a *url.Error too, but not REFUSED_STREAM, so it fails fast rather than logging a retry.
-	cancelled := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: context.Canceled}
-	assert.False(t, IsTransientRead(ctx, cancelled))
+	// A canceled request is a *url.Error too, but not REFUSED_STREAM, so it fails fast rather than logging a retry.
+	canceled := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: context.Canceled}
+	assert.False(t, IsTransientRead(ctx, canceled))
 	// Not transient: retried by the SDK, client errors, and plain non-url errors.
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusServiceUnavailable}))
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusNotFound}))
@@ -135,4 +136,25 @@ func TestRetryMessage(t *testing.T) {
 	assert.Equal(t, "retrying after x", retryMessage(errors.New("x")))
 	assert.Equal(t, "retrying after 504 Gateway Timeout", retryMessage(apiErr))
 	assert.Equal(t, "retrying after 504 Gateway Timeout: failed to upload /a/b: boom", retryMessage(fmt.Errorf("failed to upload /a/b: %w", apiErr)))
+}
+
+func TestDeleteMissingAfterRetryIsSuccess(t *testing.T) {
+	errs := []error{errTransient, fs.ErrNotExist}
+	calls := 0
+	err := Delete(testContext(t), isNotExist, func() error {
+		calls++
+		return errs[calls-1]
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+}
+
+func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
+	calls := 0
+	err := Delete(testContext(t), isNotExist, func() error {
+		calls++
+		return fs.ErrNotExist
+	})
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Equal(t, 1, calls)
 }

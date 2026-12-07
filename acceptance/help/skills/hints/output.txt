@@ -19,3 +19,7 @@ Coding agents: read the skills for this command group before you use it.
 >>> [CLI] auth --help
 
 >>> [CLI] fs ls --help
+  -t, --target string        bundle target to use (if applicable)
+
+Coding agents: read the skills for this command group before you use it.
+  databricks skills read demo-skill

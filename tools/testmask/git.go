@@ -14,7 +14,7 @@ import (
 // event's base.sha, which tracks origin/main). A two-dot "git diff baseRef
 // headRef" would then also report every file that advanced on main after the
 // branch was cut, none of which the PR actually touches — inflating the changed
-// set and triggering test jobs (and integration tests) that the change doesn't
+// set and triggering test jobs (and cloud tests) that the change doesn't
 // require. Diffing against the merge base yields only the PR's own changes.
 //
 // "git diff baseRef...headRef" is equivalent to

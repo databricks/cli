@@ -296,9 +296,9 @@ func TestTerminationReason(t *testing.T) {
 	assert.Equal(t, "task timed out", *reason)
 
 	assert.Nil(t, terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateSuccess, StateMessage: "done"}}))
-	reason = terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "Run cancelled by user"}})
+	reason = terminationReason(&jobs.Run{State: &jobs.RunState{ResultState: jobs.RunResultStateCanceled, StateMessage: "Run canceled by user"}})
 	require.NotNil(t, reason)
-	assert.Equal(t, "Run cancelled by user", *reason)
+	assert.Equal(t, "Run canceled by user", *reason)
 }
 
 func TestMaxRetries(t *testing.T) {

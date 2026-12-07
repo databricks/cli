@@ -4,6 +4,10 @@
 # or override this in their own script.prepare or script.
 export DATABRICKS_AUTH_STORAGE=plaintext
 
+# Agent installs must stay inside test homes, even when the developer overrides
+# the agent home in their shell. Tests can set their own overrides afterward.
+unset CODEX_HOME COPILOT_HOME
+
 # print_telemetry_events prints each telemetry event uploaded since the last call, one per line, shaped by the jq filter
 # it is given. The filter reads each databricks_cli_log entry. print_requests.py clears the recorded requests, so the
 # next call sees only the next command's upload. It fails when no request was recorded, hence the file check.

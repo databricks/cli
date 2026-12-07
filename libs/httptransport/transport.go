@@ -25,7 +25,8 @@ const (
 // newHealthCheckedTransport mirrors the SDK's default transport (httpclient.makeDefaultTransport,
 // which is unexported) and adds the HTTP/2 health check. Keep the two in sync on SDK upgrades.
 // experimental/ssh/internal/client/releases.go (newHTTP11Transport) is another hand copy of the
-// same defaults, HTTP/1.1-only; check it too.
+// same defaults, HTTP/1.1-only, and libs/sdkgo (newDefaultTransport) one without the health check;
+// check them too.
 func newHealthCheckedTransport(insecureSkipVerify bool) *http.Transport {
 	t := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,

@@ -28,15 +28,24 @@ const DefaultAppDescription = "A Databricks App powered by AppKit"
 
 // Brand palette — tuned for legibility on both light and dark terminals.
 var (
-	colorRed    = lipgloss.Color("#E84040") // Bright Databricks red
-	colorGray   = lipgloss.Color("#A1A1AA") // Light gray, legible on dark backgrounds
-	colorYellow = lipgloss.Color("#FFAB00") // Databricks yellow / amber
-	colorOrange = lipgloss.Color("#FF5F40") // Databricks orange (code blocks)
-	colorDimmed = lipgloss.AdaptiveColor{Light: "#A1A1AA", Dark: "#52525B"}
+	colorRed    cmdio.Color = lipgloss.Color("#E84040") // Bright Databricks red
+	colorGray   cmdio.Color = lipgloss.Color("#A1A1AA") // Light gray, legible on dark backgrounds
+	colorYellow cmdio.Color = lipgloss.Color("#FFAB00") // Databricks yellow / amber
+	colorOrange cmdio.Color = lipgloss.Color("#FF5F40") // Databricks orange (code blocks)
+
+	colorDimmedLight cmdio.Color = lipgloss.Color("#A1A1AA")
+	colorDimmedDark  cmdio.Color = lipgloss.Color("#52525B")
 )
 
 // AppkitTheme returns a custom theme for appkit prompts.
 func AppkitTheme() *huh.Theme {
+	return appkitTheme(cmdio.HasDarkBackground())
+}
+
+// appkitTheme builds the theme for a known background, matching the shape of
+// huh v2's ThemeFunc.
+func appkitTheme(isDark bool) *huh.Theme {
+	lightDark := cmdio.LightDark(isDark)
 	t := huh.ThemeBase()
 
 	t.Focused.Title = t.Focused.Title.Foreground(colorRed).Bold(true)
@@ -53,7 +62,7 @@ func AppkitTheme() *huh.Theme {
 		BorderTop(false).BorderBottom(false).
 		BorderForeground(colorYellow)
 	t.Focused.BlurredButton = t.Focused.BlurredButton.
-		Foreground(colorDimmed).
+		Foreground(lightDark(colorDimmedLight, colorDimmedDark)).
 		Background(lipgloss.Color("")).
 		Bold(false)
 
@@ -318,7 +327,7 @@ func PromptForProjectName(ctx context.Context, outputDir string) (string, error)
 // PromptScaffoldLocation asks where the new app should be scaffolded when the
 // current directory is suitable for in-place use. Defaults to a new
 // subdirectory so users who hit Enter through the prompts get today's
-// behaviour. Returns true when the user opts in to in-place scaffolding.
+// behavior. Returns true when the user opts in to in-place scaffolding.
 func PromptScaffoldLocation(ctx context.Context, basename string) (bool, error) {
 	theme := AppkitTheme()
 
@@ -1125,7 +1134,7 @@ func stripEllipsis(s string) string {
 
 // RunWithSpinnerCtx runs a function while showing a spinner with the given title.
 // On success, prints a styled checkmark completion line.
-// The spinner stops and the function returns early if the context is cancelled.
+// The spinner stops and the function returns early if the context is canceled.
 // Panics in the action are recovered and returned as errors.
 func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) error {
 	spinner := cmdio.NewSpinner(ctx)
@@ -1151,7 +1160,7 @@ func RunWithSpinnerCtx(ctx context.Context, title string, action func() error) e
 	case <-ctx.Done():
 		spinner.Close()
 		// Wait for action goroutine to complete to avoid orphaned goroutines.
-		// For exec.CommandContext, the process is killed when context is cancelled.
+		// For exec.CommandContext, the process is killed when context is canceled.
 		<-done
 		return ctx.Err()
 	}
@@ -1169,7 +1178,7 @@ func ListAllApps(ctx context.Context) ([]apps.App, error) {
 }
 
 // PromptForAppSelection shows a picker to select an existing app.
-// Returns the selected app name or error if cancelled/no apps found.
+// Returns the selected app name or error if canceled/no apps found.
 func PromptForAppSelection(ctx context.Context, title string) (string, error) {
 	if !cmdio.IsPromptSupported(ctx) {
 		return "", errors.New("--name is required in non-interactive mode")

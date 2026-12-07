@@ -2,6 +2,8 @@ package aitools
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -659,4 +661,57 @@ func TestLoadStateForScopeKeepsSkillsState(t *testing.T) {
 	state := loadStateForScope(ctx, "", installer.ScopeProject, installer.GlobalSkillsDir, "global")
 	require.NotNil(t, state)
 	assert.Equal(t, "1.0.0", state.Skills["databricks"])
+}
+
+func TestBuildAgentEntriesFindsSkillsLinkedInTheLegacyHome(t *testing.T) {
+	// CODEX_HOME moved Codex's home after the CLI linked skills under
+	// ~/.codex/skills. Those links are still the CLI's, so list reports them; a
+	// databricks skill another tool put there is not.
+	for _, tc := range []struct {
+		name      string
+		thirdPart bool
+		copyOf    bool
+		want      bool
+	}{
+		{name: "a link into the CLI's skills", want: true},
+		{name: "a skill of another tool", thirdPart: true},
+		{name: "a copy matching the recorded checksums", copyOf: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			ctx := env.WithUserHomeDir(t.Context(), home)
+			ctx = env.Set(ctx, "CODEX_HOME", t.TempDir())
+
+			canonical := filepath.Join(home, ".databricks", "aitools", "skills", "databricks-jobs")
+			require.NoError(t, os.MkdirAll(canonical, 0o755))
+			legacy := filepath.Join(home, ".codex", "skills")
+			require.NoError(t, os.MkdirAll(legacy, 0o755))
+			state := &installer.InstallState{Release: "0.2.6"}
+			switch {
+			case tc.thirdPart:
+				require.NoError(t, os.MkdirAll(filepath.Join(legacy, "databricks-jobs"), 0o755))
+			case tc.copyOf:
+				require.NoError(t, os.WriteFile(filepath.Join(canonical, "SKILL.md"), []byte("# jobs"), 0o644))
+				require.NoError(t, os.MkdirAll(filepath.Join(legacy, "databricks-jobs"), 0o755))
+				require.NoError(t, os.WriteFile(filepath.Join(legacy, "databricks-jobs", "SKILL.md"), []byte("# jobs"), 0o644))
+				sum := sha256.Sum256([]byte("# jobs"))
+				state.Files = map[string]installer.FileRecord{"databricks-jobs/SKILL.md": {SHA256: hex.EncodeToString(sum[:])}}
+			default:
+				require.NoError(t, os.Symlink(canonical, filepath.Join(legacy, "databricks-jobs")))
+			}
+
+			entries := buildAgentEntries(ctx, map[string]*installer.InstallState{
+				installer.ScopeGlobal: state,
+			})
+			var codex *agentEntry
+			for i := range entries {
+				if entries[i].Name == "codex" {
+					codex = &entries[i]
+				}
+			}
+			require.NotNil(t, codex)
+			_, installed := codex.Installed[installer.ScopeGlobal]
+			assert.Equal(t, tc.want, installed)
+		})
+	}
 }
