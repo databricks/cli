@@ -1,0 +1,11 @@
+NO_DEFINITION=$($CLI cluster-policies create --name 'no definition' | jq -r .policy_id)
+add_repl "$NO_DEFINITION" NO_DEFINITION_ID
+NO_NAME=$($CLI cluster-policies create --definition '{}' | jq -r .policy_id)
+add_repl "$NO_NAME" NO_NAME_ID
+
+# KD-5: a field of the response that a text template prints, left out of the response.
+title "get of a policy without a definition fails in pretty_json on both SDKs"
+trace musterr $CLI cluster-policies get $NO_DEFINITION
+
+title "list of a policy without a name prints its ID alone"
+trace $CLI cluster-policies list

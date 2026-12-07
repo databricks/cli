@@ -1,0 +1,13 @@
+
+=== get of a policy without a definition fails in pretty_json on both SDKs
+
+>>> musterr [CLI] cluster-policies get [NO_DEFINITION_ID]
+Error: template: command:1:16: executing "command" at <pretty_json>: error calling pretty_json: unexpected end of JSON input
+
+=== list of a policy without a name prints its ID alone
+
+>>> [CLI] cluster-policies list
+5678                                  wrong-cluster-policy
+[NO_DEFINITION_ID]  no definition
+[NO_NAME_ID]  
+9876                                  some-test-cluster-policy
