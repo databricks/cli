@@ -201,3 +201,14 @@ func TestPtrKeepsTheFieldForTheDefault(t *testing.T) {
 	require.NoError(t, fs.Parse(nil))
 	assert.Equal(t, "preset", *field)
 }
+
+func TestPtrStringReadsANilField(t *testing.T) {
+	var field *int
+	fs := pflag.NewFlagSet("modular", pflag.ContinueOnError)
+	PtrVar(fs, &field, "field", "")
+	require.NoError(t, fs.Parse([]string{"--field", "5"}))
+	require.NotNil(t, field)
+	// Set leaves 5 in the bound value, so String must not show it once the field is nil.
+	field = nil
+	assert.Equal(t, "0", fs.Lookup("field").Value.String())
+}
