@@ -1,7 +1,8 @@
 # Test: apps deploy in a bundle directory for an app with lifecycle.started: true
 # Expected: the deploy step starts the app and deploys its source, and the run step is
 # skipped, so each run that changes the app creates exactly one app deployment, a
-# source-only change included, and a run that changes nothing creates none.
+# source-only change included, and a run that changes nothing creates none. Each run
+# still prints the app URL.
 # Using --skip-validation since we're testing the deploy flow, not validation
 
 cleanup() {

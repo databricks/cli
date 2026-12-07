@@ -212,6 +212,14 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 	app := b.Config.Resources.Apps[appKey]
 	if app.Lifecycle != nil && config.IsExplicitlyEnabled(app.Lifecycle.Started) && app.SourceCodeDigest != "" {
 		log.Infof(ctx, "Not running app %s: with lifecycle.started: true, deploy starts and deploys it when it changes", appKey)
+		// The run step printed the app URL; fetch it here instead. The deploy succeeded,
+		// so a failure to read the app only drops the URL.
+		appInfo, err := b.WorkspaceClient(ctx).Apps.Get(ctx, apps.GetAppRequest{Name: app.Name})
+		if err != nil {
+			log.Debugf(ctx, "Failed to get app %s to show its URL: %v", app.Name, err)
+		} else {
+			displayAppURL(ctx, appInfo)
+		}
 		prompt.PrintDone(ctx, "Deployment complete!")
 		return nil
 	}
