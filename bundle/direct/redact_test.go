@@ -575,7 +575,7 @@ func TestCheckSensitivePlanValuesRefusesUploadedLibraryPathWithTerraformNames(t 
 }
 
 // TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps checks that a reference to a library path the build
-// leaves as it is is not refused: a workspace path in a task library, and an environment dependency that is a
+// leaves unchanged is not refused: a workspace path in a task library, and an environment dependency that is a
 // package name. Both are sent as the config holds them.
 func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
 	for _, value := range []string{
