@@ -26,7 +26,7 @@ Clear and concise description of what actually happened
 ### Environment
 - CLI version (run `databricks --version`):
 - Operating system:
-- Authentication type (the `Authenticated with:` line of `databricks auth describe`):
+- Output of `databricks auth describe` (shows the authentication type, or why authentication failed):
 
 ### Is this a regression?
 Did this work in a previous version of the CLI? If so, which versions did you try?
