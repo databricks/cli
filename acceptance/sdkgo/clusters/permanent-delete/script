@@ -1,7 +1,8 @@
 $CLI clusters create 15.4.x-scala2.12 --cluster-name setup --num-workers 1 --node-type-id r5d.large --no-wait > LOG.cluster
 CLUSTER_ID=$(jq -r .cluster_id LOG.cluster)
+rm -f "$OUT_REQUESTS"
 
 trace $CLI clusters permanent-delete $CLUSTER_ID
 
 title "Recorded requests"
-trace print_requests.py //clusters/permanent-delete
+trace print_requests.py --get //clusters

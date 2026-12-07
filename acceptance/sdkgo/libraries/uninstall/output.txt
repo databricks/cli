@@ -3,7 +3,7 @@
 
 === Recorded requests
 
->>> print_requests.py --get //libraries/uninstall
+>>> print_requests.py --get //libraries
 {
   "method": "POST",
   "path": "/api/2.0/libraries/uninstall",

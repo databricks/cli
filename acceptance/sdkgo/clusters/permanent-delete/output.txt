@@ -3,7 +3,7 @@
 
 === Recorded requests
 
->>> print_requests.py //clusters/permanent-delete
+>>> print_requests.py --get //clusters
 {
   "method": "POST",
   "path": "/api/2.1/clusters/permanent-delete",
