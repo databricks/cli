@@ -534,7 +534,7 @@ func (p *Pipeline) mergePlan(_ context.Context, pyMinor string, c *Constraints, 
 					memberConstraintsWarnings(merged, pyproject, filepath.Join(p.workspaceRoot, pyprojectFile))...)
 			} else {
 				p.res.Warnings = append(p.res.Warnings,
-					userConstraintsReplacedWarnings(baseBytes, effective.ConstraintDeps, pyproject)...)
+					userConstraintsReplacedWarnings(baseBytes, merged, pyproject)...)
 			}
 		}
 	}

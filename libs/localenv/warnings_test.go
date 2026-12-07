@@ -849,7 +849,7 @@ func TestMemberConstraintsWarnings(t *testing.T) {
 
 func TestUserConstraintsReplacedWarnings(t *testing.T) {
 	const head = "[project]\nname = \"a\"\n\n"
-	deps := []string{"pandas<3"}
+	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
 	tests := []struct {
 		name     string
 		in       string
@@ -874,28 +874,35 @@ func TestUserConstraintsReplacedWarnings(t *testing.T) {
 			wantPins: `"foo==1", "bar<2"`,
 		},
 		{
-			name: "user pins all in the managed list",
-			in:   head + "[tool.uv]\nconstraint-dependencies = [\"pandas<3\"]\n",
+			name: "user pins all in the managed list, up to surrounding spaces",
+			in:   head + "[tool.uv]\nconstraint-dependencies = [\" pandas<3 \"]\n",
 		},
 		{
 			name: "managed block from an earlier run",
 			in:   head + strings.Join(renderToolUvBlock([]string{"foo==1"}, true), "\n") + "\n",
 		},
 		{
+			// The line-based merge does not see a dotted key, so it does not remove it.
+			name: "dotted key under [tool]",
+			in:   head + "[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n",
+		},
+		{
 			name: "invalid TOML",
-			in:   "[project\n",
+			in:   head + "broken =\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n",
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := userConstraintsReplacedWarnings([]byte(tc.in), deps, "pyproject.toml")
+			merged, _, err := MergeManaged([]byte(tc.in), c, MergeOptions{SkipDBConnect: true})
+			require.NoError(t, err)
+			got := userConstraintsReplacedWarnings([]byte(tc.in), merged, "pyproject.toml")
 			if tc.wantPins == "" {
 				assert.Empty(t, got)
 				return
 			}
 			require.Len(t, got, 1)
 			assert.Equal(t, WarnUvUserConstraintsReplaced, got[0].Code)
-			assert.Equal(t, "constraint-dependencies "+tc.wantPins+" in pyproject.toml are removed: the environment's constraint-dependencies replace them; run with --no-constraints to keep your own", got[0].Message)
+			assert.Equal(t, "constraint-dependencies "+tc.wantPins+" in pyproject.toml are removed: the environment's list replaces the whole key (the run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", got[0].Message)
 		})
 	}
 }

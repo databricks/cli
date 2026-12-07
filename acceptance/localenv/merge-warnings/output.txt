@@ -6,7 +6,7 @@ warning: databricks-connect "databricks-connect==15.0.0" in [dependency-groups].
 warning: dependency "pyspark>=3.5.0" collides with the pyspark bundled in databricks-connect; the two cannot share one environment — remove it, or install it in a separate environment for local Spark
 warning: dependency "pyarrow==21.0.0" conflicts with the environment constraint "pyarrow<19"
 warning: dependency "pandas==4.0.0" conflicts with the environment constraint "pandas<3"
-warning: constraint-dependencies "foo==1" in [TEST_TMP_DIR]/pyproject.toml are removed: the environment's constraint-dependencies replace them; run with --no-constraints to keep your own
+warning: constraint-dependencies "foo==1" in [TEST_TMP_DIR]/pyproject.toml are removed: the environment's list replaces the whole key (the run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged
 Plan: [TEST_TMP_DIR]/pyproject.toml
   changed region: requires-python
   changed region: databricks-connect

@@ -76,7 +76,7 @@
     },
     {
       "code": "W_UV_USER_CONSTRAINTS_REPLACED",
-      "message": "constraint-dependencies \"foo==1\" in [TEST_TMP_DIR]/pyproject.toml are removed: the environment's constraint-dependencies replace them; run with --no-constraints to keep your own"
+      "message": "constraint-dependencies \"foo==1\" in [TEST_TMP_DIR]/pyproject.toml are removed: the environment's list replaces the whole key (the run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged"
     }
   ],
   "error": null,

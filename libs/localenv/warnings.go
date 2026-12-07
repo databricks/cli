@@ -88,8 +88,9 @@ type userPyprojectTOML struct {
 				EnvironmentVersion string `toml:"environment_version"`
 			} `toml:"environment"`
 		} `toml:"databricks"`
-		// Uv.ConstraintDependencies is read only to warn when a workspace member
-		// keeps pins that uv ignores (see memberConstraintsWarnings).
+		// Uv.ConstraintDependencies is read only to warn when the merge keeps or
+		// replaces the user's pins (see memberConstraintsWarnings and
+		// userConstraintsReplacedWarnings).
 		Uv struct {
 			ConstraintDependencies any `toml:"constraint-dependencies"`
 		} `toml:"uv"`
@@ -183,12 +184,14 @@ func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []War
 }
 
 // userConstraintsReplacedWarnings returns W_UV_USER_CONSTRAINTS_REPLACED when the
-// standalone merge of base drops pins the user wrote. Without the current managed
-// markers, constraint-dependencies are the user's (see removeManagedToolUv), and
-// mergeToolUv replaces them with the managed list, because a table cannot hold the
-// key twice. A pin the managed list also holds still applies, so it is not named.
+// standalone merge of base into merged drops pins the user wrote. Without the
+// current managed markers, constraint-dependencies are the user's (see
+// removeManagedToolUv; this includes blocks under the older "local-env python
+// sync" markers), and mergeToolUv replaces them with the managed list, because a
+// table cannot hold the key twice. The removed pins come from merged, so a pin the
+// merge kept, or a file it left unparseable, is not reported as removed.
 // Like detectMergeWarnings, an unparseable file yields no warning.
-func userConstraintsReplacedWarnings(base []byte, deps []string, path string) []Warning {
+func userConstraintsReplacedWarnings(base, merged []byte, path string) []Warning {
 	protected, _, err := ProtectMultilineStrings(string(base))
 	if err != nil {
 		return nil
@@ -196,13 +199,14 @@ func userConstraintsReplacedWarnings(base []byte, deps []string, path string) []
 	if _, _, found := markerBounds(strings.Split(protected, "\n")); found {
 		return nil
 	}
-	var p userPyprojectTOML
-	if err := toml.Unmarshal(base, &p); err != nil {
+	var before, after userPyprojectTOML
+	if toml.Unmarshal(base, &before) != nil || toml.Unmarshal(merged, &after) != nil {
 		return nil
 	}
+	kept := stringEntries(after.Tool.Uv.ConstraintDependencies)
 	var removed []string
-	for _, pin := range stringEntries(p.Tool.Uv.ConstraintDependencies) {
-		if !slices.Contains(deps, pin) {
+	for _, pin := range stringEntries(before.Tool.Uv.ConstraintDependencies) {
+		if !slices.ContainsFunc(kept, func(k string) bool { return strings.TrimSpace(k) == strings.TrimSpace(pin) }) {
 			removed = append(removed, strconv.Quote(pin))
 		}
 	}
@@ -211,7 +215,7 @@ func userConstraintsReplacedWarnings(base []byte, deps []string, path string) []
 	}
 	return []Warning{{
 		Code:    WarnUvUserConstraintsReplaced,
-		Message: fmt.Sprintf("constraint-dependencies %s in %s are removed: the environment's constraint-dependencies replace them; run with --no-constraints to keep your own", strings.Join(removed, ", "), filepath.ToSlash(path)),
+		Message: fmt.Sprintf("constraint-dependencies %s in %s are removed: the environment's list replaces the whole key (the run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", strings.Join(removed, ", "), filepath.ToSlash(path)),
 	}}
 }
 

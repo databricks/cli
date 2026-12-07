@@ -1041,14 +1041,15 @@ func mergeToolUv(lines, deps []string) ([]string, bool) {
 	// No managed block yet: reconcile any plain [tool.uv] table.
 	if header, end, ok := tableBounds(lines, "[tool.uv]"); ok {
 		if toolUvHasOnlyConstraintDeps(lines, header, end) {
-			// The table is effectively ours (only constraint-dependencies, from a
-			// pre-marker run): drop it whole and append a fresh standalone block.
+			// The table holds only the user's constraint-dependencies, which the
+			// managed list replaces (W_UV_USER_CONSTRAINTS_REPLACED): drop it whole
+			// and append a fresh standalone block.
 			out := make([]string, 0, len(lines))
 			out = append(out, lines[:header]...)
 			out = append(out, lines[end:]...)
 			return appendManagedBlock(out, renderToolUvBlock(deps, true)), true
 		}
-		// The table holds user-authored keys: strip our stale constraint-dependencies,
+		// The table holds other user keys: strip the user's constraint-dependencies,
 		// then insert a header-less managed block INSIDE the existing table. Emitting a
 		// second "[tool.uv]" header (as a standalone block would) is invalid TOML —
 		// toml.Decode and uv both reject a table defined twice.
