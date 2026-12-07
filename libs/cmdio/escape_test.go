@@ -162,8 +162,9 @@ func TestRenderersKeepColorsOnlyWhenColorsAreOn(t *testing.T) {
 				require.Equal(t, colors, colorEnabled(ctx))
 				require.NoError(t, r.render(ctx, &stdout, &stderr))
 
-				// The pager ends its lines with CRLF.
-				out := strings.ReplaceAll(stdout.String(), "\r\n", "\n")
+				// The pager ends each line with an erase-to-end-of-line sequence,
+				// then CRLF or LF.
+				out := strings.ReplaceAll(strings.ReplaceAll(stdout.String(), "\r\n", "\n"), "\x1b[K\n", "\n")
 				for _, own := range r.ownText {
 					if colors {
 						// The style the value turns on ends with its line.
@@ -183,19 +184,18 @@ func TestRenderersKeepColorsOnlyWhenColorsAreOn(t *testing.T) {
 	}
 }
 
-func TestLogStringKeepsColorsWhenEitherStreamHasColors(t *testing.T) {
-	// The color helpers follow stdout, so a line they colored can go to a
-	// stderr that is not a terminal.
+func TestLogStringKeepsColorsOnlyOnAColorStderr(t *testing.T) {
 	const line = "\x1b[32mdone\x1b[0m"
 	cases := []struct {
 		name         string
 		capabilities Capabilities
 		expected     string
 	}{
-		{"stdout", TestOptions{StdoutTTY: true}.capabilities(), line + "\n"},
-		{"stderr", TestOptions{StderrTTY: true}.capabilities(), line + "\n"},
-		{"neither", TestOptions{}.capabilities(), `\u001b[32mdone\u001b[0m` + "\n"},
-		{"NO_COLOR", TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(), `\u001b[32mdone\u001b[0m` + "\n"},
+		// The stderr writer re-encodes the reset for the stream's profile.
+		{"stderr", TestOptions{StderrTTY: true}.capabilities(), "\x1b[32mdone\x1b[m\n"},
+		{"stdout", TestOptions{StdoutTTY: true}.capabilities(), "done\n"},
+		{"neither", TestOptions{}.capabilities(), "done\n"},
+		{"NO_COLOR", TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(), "done\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

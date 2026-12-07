@@ -6,9 +6,12 @@ import (
 	"image/color"
 	"io"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/muesli/termenv"
 )
 
@@ -102,8 +105,16 @@ func LightDark(isDark bool) func(light, dark Color) Color {
 
 // Hyperlink wraps label in an OSC 8 terminal hyperlink to url. Callers decide
 // whether the target supports it; output written through a color-less
-// Renderer.Writer has the escape stripped.
+// Renderer.Writer has the escape stripped. url and label often come from an API
+// response, so control characters in label other than colors and styles are
+// escaped. A control character in url (or a byte that is not valid UTF-8, which
+// can be one to the terminal) would end the sequence early and let the rest of
+// url act on the terminal, so such a url gets no link: label is returned alone.
 func Hyperlink(url, label string) string {
+	label = textutil.EscapeControlKeepColors(label)
+	if !utf8.ValidString(url) || strings.ContainsFunc(url, unicode.IsControl) {
+		return label
+	}
 	const osc8, st = "\x1b]8;;", "\x1b\\"
 	return osc8 + url + st + label + osc8 + st
 }

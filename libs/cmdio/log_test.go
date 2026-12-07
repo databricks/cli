@@ -41,16 +41,16 @@ func TestLogStringNotAffectedByQuiet(t *testing.T) {
 func TestLogStringEscapesControlCharacters(t *testing.T) {
 	const line = "\x1b[32mRun\x1b[0m failed: no such file \"a\x1b]0;title\x07\x1b[2J\rb\"\nsecond line"
 
-	// Colors off: the CLI adds none, so none is kept.
+	// Colors off: colors are stripped, everything else is escaped.
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	cmdio.LogString(ctx, line)
-	assert.Equal(t, `\u001b[32mRun\u001b[0m failed: no such file "a\u001b]0;title\u0007\u001b[2J\rb"`+"\nsecond line\n", stderr.String())
+	assert.Equal(t, `Run failed: no such file "a\u001b]0;title\u0007\u001b[2J\rb"`+"\nsecond line\n", stderr.String())
 
-	// Colors on: the CLI's own colors are in the line and are kept.
+	// Colors on: the colors in the line are kept.
 	var colored bytes.Buffer
 	ctx = cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, io.Discard, &colored))
 	cmdio.LogString(ctx, line)
-	assert.Equal(t, "\x1b[32mRun\x1b[0m"+` failed: no such file "a\u001b]0;title\u0007\u001b[2J\rb"`+"\nsecond line\n", colored.String())
+	assert.Equal(t, "\x1b[32mRun\x1b[m"+` failed: no such file "a\u001b]0;title\u0007\u001b[2J\rb"`+"\nsecond line\n", colored.String())
 }
 
 func TestLogRawStringWritesAsIs(t *testing.T) {
@@ -66,7 +66,7 @@ func TestLogRawStringWritesAsIs(t *testing.T) {
 // the styles must follow stderr's color support: stripped when stderr has
 // none, kept when it is a color terminal.
 func TestLogStringStylesFollowStderrColor(t *testing.T) {
-	styled := "\x1b[33mhost key changed\x1b[0m: " + cmdio.Hyperlink("https://example.test", "docs")
+	styled := "\x1b[33mhost key changed\x1b[0m: \x1b[4mdocs\x1b[0m"
 	const plain = "host key changed: docs"
 
 	for _, tc := range []struct {
@@ -108,9 +108,20 @@ func TestLogStringStylesFollowStderrColor(t *testing.T) {
 			got := stderr.String()
 			assert.Equal(t, plain+"\n", ansi.Strip(got))
 			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b[33m"), "yellow kept: %q", got)
-			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b]8;;https://example.test"), "link kept: %q", got)
+			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b[4m"), "underline kept: %q", got)
 		})
 	}
+}
+
+func TestLogStringEscapesHyperlinks(t *testing.T) {
+	// Only colors and styles are kept: a hyperlink in a value could point the
+	// text it shows at another target.
+	stderr := &bytes.Buffer{}
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, stderr, cmdio.TestOptions{StdoutTTY: true, StderrTTY: true}))
+
+	cmdio.LogString(ctx, "see "+cmdio.Hyperlink("https://example.test", "docs"))
+
+	assert.Equal(t, `see \u001b]8;;https://example.test\u001b\docs\u001b]8;;\u001b\`+"\n", stderr.String())
 }
 
 func TestIsQuiet(t *testing.T) {
