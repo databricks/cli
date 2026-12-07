@@ -8,6 +8,7 @@ STARTING_ID=$(jq -r .id LOG.starting)
 $CLI warehouses stop $STARTING_ID --no-wait
 $CLI warehouses start $STARTING_ID --no-wait
 
+trace $CLI warehouses list
 trace $CLI warehouses list --page-size 3
 trace $CLI warehouses list -o json
 

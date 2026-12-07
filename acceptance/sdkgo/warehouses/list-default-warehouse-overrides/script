@@ -1,3 +1,4 @@
+trace $CLI warehouses list-default-warehouse-overrides
 trace $CLI warehouses list-default-warehouse-overrides --page-size 10
 
 title "Recorded requests"

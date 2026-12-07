@@ -1,4 +1,11 @@
 
+>>> [CLI] warehouses list
+ID                                    Name                        Size    State
+[UUID][0]  running                     Small   RUNNING
+[UUID][1]  stopped                     Medium  STOPPED
+[UUID][2]  starting                    Large   STARTING
+[TEST_DEFAULT_WAREHOUSE_ID]  DEFAULT Test SQL Warehouse          RUNNING
+
 >>> [CLI] warehouses list --page-size 3
 ID                                    Name                        Size    State
 [UUID][0]  running                     Small   RUNNING
@@ -48,6 +55,10 @@ ID                                    Name                        Size    State
 === Recorded requests
 
 >>> print_requests.py --get //sql/warehouses --method GET
+{
+  "method": "GET",
+  "path": "/api/2.0/sql/warehouses"
+}
 {
   "method": "GET",
   "path": "/api/2.0/sql/warehouses",

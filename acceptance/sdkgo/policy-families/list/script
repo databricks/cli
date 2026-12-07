@@ -1,3 +1,4 @@
+trace $CLI policy-families list
 trace $CLI policy-families list --max-results 5
 
 title "Recorded requests"

@@ -1,4 +1,18 @@
 
+>>> [CLI] policy-families list
+[
+  {
+    "definition": "{}",
+    "name": "Personal Compute",
+    "policy_family_id": "personal-vm"
+  },
+  {
+    "definition": "{}",
+    "name": "Job Compute",
+    "policy_family_id": "job-cluster"
+  }
+]
+
 >>> [CLI] policy-families list --max-results 5
 [
   {
@@ -16,6 +30,10 @@
 === Recorded requests
 
 >>> print_requests.py --get //policy-families
+{
+  "method": "GET",
+  "path": "/api/2.0/policy-families"
+}
 {
   "method": "GET",
   "path": "/api/2.0/policy-families",
