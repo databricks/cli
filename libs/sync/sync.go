@@ -231,17 +231,10 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 	s.fileCounts = FileCounts{Uploaded: len(change.put), Deleted: len(change.delete)}
 
 	s.notifyStart(ctx, change)
-	if change.IsEmpty() && !change.resetMtimes {
-		// Save the ID even with nothing to sync: until the file has it, a deploy after
-		// the directory was deleted and created again would trust this snapshot.
-		if s.snapshotFileLacksID && !s.DryRun {
-			err = s.snapshot.Save(ctx)
-			if err != nil {
-				log.Errorf(ctx, "cannot store snapshot: %s", err)
-				return files, err
-			}
-			s.snapshotFileLacksID = false
-		}
+	// A snapshot file without the ID is saved even with nothing to sync: until the
+	// file has it, a deploy after the directory was deleted and created again would
+	// trust this snapshot.
+	if change.IsEmpty() && !change.resetMtimes && !s.snapshotFileLacksID {
 		s.notifyComplete(ctx, change)
 		return files, nil
 	}
