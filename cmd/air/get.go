@@ -65,6 +65,8 @@ type getData struct {
 	User            *string `json:"user"`
 	AcceleratorType *string `json:"accelerator_type"`
 	NumAccelerators *int    `json:"num_accelerators"`
+	// PriorityClass is omitted rather than null when unset; only GPU Pool runs carry one.
+	PriorityClass *string `json:"priority_class,omitempty"`
 	// EnvironmentVersion and BaseEnvironment come from the run's serverless
 	// environment spec; at most one is set.
 	EnvironmentVersion *string `json:"environment_version"`
@@ -417,6 +419,9 @@ func buildGetData(run *jobs.Run) getData {
 	data.AcceleratorsDisplay = na
 	accelType, count := jobCompute(run)
 	setAccelerators(&data, accelType, count)
+	if task := aiRuntimeTaskOf(run); task != nil {
+		data.PriorityClass = nilIfEmpty(string(task.PriorityClass))
+	}
 	// EnvironmentDisplay is resolved at render time: the serverless environment
 	// version needs a raw GetRun read (the typed SDK Run drops it), so it is not
 	// filled here alongside the fields read straight off the run.

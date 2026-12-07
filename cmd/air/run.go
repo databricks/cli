@@ -198,32 +198,12 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
 
-	// cobra passes -h's positional args to the help func before Args/required-flag
-	// validation, so a config path documents a field without needing -f.
-	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
-		fields := c.Flags().Args()
-		if len(fields) == 0 {
-			// Parent() is nil for a detached command (unit tests).
-			if parent := c.Parent(); parent != nil {
-				parent.HelpFunc()(c, args)
-				return
-			}
-			_ = c.Usage()
-			return
+	cmd.SetHelpFunc(schemaHelp(configSchema, runCommandPath, agentSkill, func(c *cobra.Command, args []string, field configField) []computeOption {
+		if !fieldUsesComputeOptions(field.path) {
+			return nil
 		}
-		field, err := resolveConfigField(fields[0])
-		if err != nil {
-			c.PrintErrln("Error:", err)
-			return
-		}
-
-		var computeOptions []computeOption
-		if fieldUsesComputeOptions(field.path) {
-			computeOptions = loadComputeOptionsForHelp(c, args)
-		}
-		renderConfigField(c.OutOrStdout(), field, computeOptions, agentSkill)
-		root.WriteSkillsHint(c)
-	})
+		return loadComputeOptionsForHelp(c, args)
+	}))
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -271,7 +251,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				}
 				snapshotFileCount = &count
 			}
-			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg)
+			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 			ctx, validationErr := validateDryRunInWorkspace(ctx, cmd, args, cfg, idempotencyToken, validationTimeout)
 			if err := validateIdempotencyToken(idempotencyToken); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)

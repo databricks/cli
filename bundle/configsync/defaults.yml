@@ -1,0 +1,132 @@
+# Rules config-remote-sync applies on top of the resource configs in
+# bundle/direct/dresources/configs, in the same format. They cover fields it must not write
+# back that those configs leave alone, because a rule there would also change deploy.
+# A remote value under ignore_remote_changes is never written back; a config that sets the
+# field keeps its value. One under backend_defaults is left out only when the config does not
+# set the field, and only if it is one of the values given.
+resources:
+  jobs:
+    ignore_remote_changes:
+      # Set by the CLI on every deploy, not by the user: metadata.AnnotateJobs writes edit_mode
+      # and deployment kind + metadata_file_path, and the Deployment Metadata Service sets
+      # deployment_id + version_id (validate.ValidateDeploymentFields rejects those two in
+      # config). Deploy writes them again on every update.
+      - field: edit_mode
+        reason: auto
+      - field: deployment
+        reason: auto
+
+      # The backend fills in a user name for a single-user cluster.
+      - field: tasks[*].new_cluster.single_user_name
+        reason: managed
+      - field: job_clusters[*].new_cluster.single_user_name
+        reason: managed
+
+      # Deprecated field the backend computes.
+      - field: tasks[*].new_cluster.enable_elastic_disk
+        reason: managed
+      - field: job_clusters[*].new_cluster.enable_elastic_disk
+        reason: managed
+
+    backend_defaults:
+      # Jobs API defaults. The deploy planner does not treat all of them as empty, so a rule in
+      # jobs.yml would stop deploy from reporting them.
+      - field: timeout_seconds
+        values: [0]
+      - field: email_notifications
+        values: [{}, {no_alert_for_skipped_runs: false}]
+      - field: webhook_notifications
+        values: [{}]
+      - field: performance_target
+        values: [PERFORMANCE_OPTIMIZED]
+
+      - field: tasks[*].disabled
+        values: [false]
+      - field: tasks[*].timeout_seconds
+        values: [0]
+      - field: tasks[*].email_notifications
+        values: [{}, {no_alert_for_skipped_runs: false}]
+      - field: tasks[*].webhook_notifications
+        values: [{}]
+      - field: tasks[*].pipeline_task.full_refresh
+        values: [false]
+
+      - field: tasks[*].for_each_task.task.disabled
+        values: [false]
+      - field: tasks[*].for_each_task.task.timeout_seconds
+        values: [0]
+      - field: tasks[*].for_each_task.task.email_notifications
+        values: [{}, {no_alert_for_skipped_runs: false}]
+      - field: tasks[*].for_each_task.task.webhook_notifications
+        values: [{}]
+
+      # An unset notebook source is WORKSPACE, or GIT when the job has git_source
+      # (ApplyDefaultTaskSource). Not applied to jobs with git_source.
+      - field: tasks[*].notebook_task.source
+        values: [WORKSPACE]
+      - field: tasks[*].for_each_task.task.notebook_task.source
+        values: [WORKSPACE]
+
+      # jobs.yml skips any value the config does not set, since the backend default depends on
+      # the workspace. Only SINGLE_USER is known to be the backend's own: other modes, such as
+      # USER_ISOLATION, are picked in the UI's access mode field, so a whole cluster written
+      # back, such as one added in the UI, keeps them.
+      # TODO this field is computed on some workspaces in integration tests, check why and if we can skip it
+      - field: tasks[*].new_cluster.data_security_mode
+        values: [SINGLE_USER]
+      - field: job_clusters[*].new_cluster.data_security_mode
+        values: [SINGLE_USER]
+
+  # Immutable storage paths: a change recreates the resource, so the UI cannot change them, and a
+  # remote value that differs is the backend's own or predates an undeployed local edit. Deploy
+  # must still see the difference, so the resource configs only list them in recreate_on_changes.
+  pipelines:
+    ignore_remote_changes:
+      - field: storage
+        reason: immutable
+      # Set by the CLI on every deploy, as for jobs.
+      - field: deployment
+        reason: auto
+
+  experiments:
+    ignore_remote_changes:
+      - field: artifact_location
+        reason: immutable
+
+  registered_models:
+    ignore_remote_changes:
+      - field: storage_location
+        reason: immutable
+
+  volumes:
+    ignore_remote_changes:
+      - field: storage_location
+        reason: immutable
+
+  dashboards:
+    ignore_remote_changes:
+      # etag is output-only and never present in config. The plan re-promotes etag drift to
+      # Update via ResourceDashboard.OverrideChangeDesc (needed for deploy's modified-remotely
+      # detection), so configsync cannot rely on the plan's Skip action and must exclude the
+      # field explicitly. dashboards.yml cannot ignore it for the same reason.
+      - field: etag
+        reason: output_only
+      # published is an internal state field (not part of the user config): DoRead derives it
+      # from the publish lifecycle, so it must never be synced into config. Deploy republishes
+      # when it reads false, so dashboards.yml cannot ignore it.
+      - field: published
+        reason: output_only
+
+  clusters:
+    ignore_remote_changes:
+      # As for job clusters: computed by the backend, and clusters.yml only skips them when the
+      # config does not set them.
+      - field: enable_elastic_disk
+        reason: managed
+      - field: single_user_name
+        reason: managed
+    backend_defaults:
+      # clusters.yml leaves the field to ResourceCluster.OverrideChangeDesc. As for job clusters,
+      # only SINGLE_USER is known to be the backend's own.
+      - field: data_security_mode
+        values: [SINGLE_USER]

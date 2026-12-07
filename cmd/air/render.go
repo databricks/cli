@@ -89,6 +89,7 @@ type runView struct {
 	mlflowURL    string
 	user         string
 	accelerators string
+	priority     string
 	environment  string
 }
 
@@ -127,6 +128,9 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 	}
 	if data.DisplayStatus != "" {
 		view.status = data.DisplayStatus
+	}
+	if data.PriorityClass != nil {
+		view.priority = *data.PriorityClass
 	}
 
 	if ids != nil {
@@ -495,8 +499,11 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		field(p, "MLflow Run", link(colorOn, p.blue, v.mlflowLabel, v.mlflowURL)),
 		field(p, "User", p.n12.Render(v.user)),
 		field(p, "Accelerators", p.n12.Render(v.accelerators)),
-		field(p, "Environment", p.n12.Render(v.environment)),
 	)
+	if v.priority != "" {
+		rows = append(rows, field(p, "Priority", p.n12.Render(stripControl(v.priority))))
+	}
+	rows = append(rows, field(p, "Environment", p.n12.Render(v.environment)))
 	return strings.Join(rows, "\n")
 }
 

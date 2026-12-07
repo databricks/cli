@@ -185,7 +185,6 @@ linters:
         - name: context-as-argument
           exclude:
             - TEST
-            - "**/integration/**"
             - "**/internal/testcli/**"
             - "**/internal/testutil/**"
             - "**/libs/testdiff/**"

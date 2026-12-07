@@ -7,6 +7,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +22,10 @@ import (
 	"github.com/databricks/cli/experimental/ssh/internal/sshconfig"
 	"github.com/databricks/cli/experimental/ssh/internal/vscode"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
@@ -308,6 +315,31 @@ func TestWaitForJobToStartSurfacesFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "Could not reach driver of cluster 0605-x.")
 }
 
+// No server was running, so a new one was submitted. Until it overwrites metadata.json, the
+// lookup can still return a healthy server another connection started with a different
+// environment: the wait must skip it rather than connect to it or fail.
+func TestWaitForSubmittedServerSkipsServerWithDifferentEnvironment(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	opts := ClientOptions{ConnectionName: "conn", EnvironmentVersion: 4, Accelerator: "GPU_1xA10"}
+
+	stale := serverMetadata{Port: 1, ClusterID: "stale", EnvironmentVersion: 5, Accelerator: "GPU_1xA10", EnvironmentRecorded: true}
+	submitted := serverMetadata{Port: 2, ClusterID: "submitted", EnvironmentVersion: 4, Accelerator: "GPU_1xA10", EnvironmentRecorded: true}
+	results := []serverMetadata{stale, submitted}
+	calls := 0
+	lookup := func() (serverMetadata, error) {
+		meta := results[calls]
+		calls++
+		return meta, nil
+	}
+
+	// Run ID 0 skips the run status checks, so the test needs no jobs API.
+	meta, err := waitForSubmittedServer(ctx, m.WorkspaceClient, 0, "", opts, lookup)
+	require.NoError(t, err)
+	assert.Equal(t, submitted, meta)
+	assert.Equal(t, 2, calls)
+}
+
 // hostKeyFailureStderr is the relevant tail of ssh's stderr when strict checking aborts a
 // connection because the remote host key changed.
 const hostKeyFailureStderr = `@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
@@ -376,6 +408,11 @@ func TestBuildRemoteShellArgs(t *testing.T) {
 	t.Run("interactive cds into the workspace home, then opens bash", func(t *testing.T) {
 		args := buildRemoteShellArgs(serverless, wsHome)
 		assert.Equal(t, []string{`cd '` + wsHome + `' 2>/dev/null; ` + bashCmd}, args)
+	})
+
+	t.Run("interactive cds into a custom folder, quoting it", func(t *testing.T) {
+		args := buildRemoteShellArgs(serverless, "/Workspace/Users/me@example.com/it's a project")
+		assert.Equal(t, []string{`cd '/Workspace/Users/me@example.com/it'\''s a project' 2>/dev/null; ` + bashCmd}, args)
 	})
 
 	t.Run("interactive without a workspace home just opens bash", func(t *testing.T) {
@@ -902,6 +939,133 @@ func TestCheckPortForwardingToServerless(t *testing.T) {
 			ctx := cmdio.MockDiscard(t.Context())
 			assert.Equal(t, tc.wantErr, checkPortForwardingToServerless(ctx, newProbeClient(t, srv.URL)))
 			assert.Equal(t, int32(1), reads.Load())
+		})
+	}
+}
+
+// fakeIDECommand writes an IDE command that records its arguments, space-separated, to argsFile.
+func fakeIDECommand(t *testing.T) (command, argsFile string) {
+	dir := t.TempDir()
+	argsFile = filepath.Join(dir, "args.txt")
+	var script string
+	if runtime.GOOS == "windows" {
+		command = filepath.Join(dir, "code.cmd")
+		script = fmt.Sprintf("@echo off\r\necho %%*> \"%s\"\r\n", argsFile)
+	} else {
+		command = filepath.Join(dir, "code")
+		script = fmt.Sprintf("#!/bin/sh\necho \"$@\" > '%s'\n", argsFile)
+	}
+	require.NoError(t, os.WriteFile(command, []byte(script), 0o755))
+	return command, argsFile
+}
+
+// identityMeClient returns a workspace client whose server answers identity/me with
+// me@example.com and counts those lookups, so a test can check that a path which needs no
+// user never asks for one.
+func identityMeClient(t *testing.T) (*databricks.WorkspaceClient, *atomic.Int32) {
+	t.Helper()
+	iamutiltest.IsolateNotEnabledMemo(t)
+	var lookups atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/2.0/identity/me" {
+			http.NotFound(w, r)
+			return
+		}
+		lookups.Add(1)
+		_, _ = w.Write([]byte(`{"user": {"user_id": "1", "username": "me@example.com", "account_user_status": "ACTIVE"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: srv.URL, Token: "token"})
+	require.NoError(t, err)
+	return w, &lookups
+}
+
+// runIDE must open opts.Folder in the IDE, and fall back to the workspace home folder only
+// without it. The fake IDE records the arguments of the real child process.
+func TestRunIDEOpensFolder(t *testing.T) {
+	tests := []struct {
+		name            string
+		folder          string
+		wantUserLookups int32
+		wantArgs        string
+	}{
+		{
+			name:     "folder from options",
+			folder:   "/Workspace/Users/me@example.com/proj",
+			wantArgs: "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/proj",
+		},
+		{
+			name:            "workspace home by default",
+			wantUserLookups: 1,
+			wantArgs:        "--remote ssh-remote+my-conn /Workspace/Users/me@example.com/",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			command, argsFile := fakeIDECommand(t)
+			ctx := cmdio.MockDiscard(t.Context())
+			ctx = env.WithUserHomeDir(ctx, t.TempDir())
+			ctx = env.Set(ctx, vscode.IDECommandEnv, command)
+
+			w, userLookups := identityMeClient(t)
+
+			opts := ClientOptions{ConnectionName: "my-conn", IDE: vscode.VSCodeOption, Folder: tt.folder}
+			err := runIDE(ctx, w, "spark-user", filepath.Join(t.TempDir(), "key"), filepath.Join(t.TempDir(), "known_hosts"), 2222, "cluster-123", opts)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantUserLookups, userLookups.Load(), "--folder needs no user lookup")
+
+			got, err := os.ReadFile(argsFile)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantArgs, strings.TrimSpace(string(got)))
+		})
+	}
+}
+
+// spawnSSHClient must start the interactive shell in opts.Folder, and fall back to the
+// workspace home folder only without it. The --folder value stays out of the ProxyCommand.
+func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
+	const bashCmd = `command -v bash >/dev/null 2>&1 && exec bash -i || exec "${SHELL:-/bin/sh}" -i`
+	tests := []struct {
+		name            string
+		folder          string
+		wantUserLookups int32
+		wantRemoteCmd   string
+	}{
+		{
+			name:          "folder from options",
+			folder:        "/Workspace/Users/me@example.com/it's a project",
+			wantRemoteCmd: `cd '/Workspace/Users/me@example.com/it'\''s a project' 2>/dev/null; ` + bashCmd,
+		},
+		{
+			name:            "workspace home by default",
+			wantUserLookups: 1,
+			wantRemoteCmd:   `cd '/Workspace/Users/me@example.com' 2>/dev/null; ` + bashCmd,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotArgs []string
+			orig := runSSHClient
+			t.Cleanup(func() { runSSHClient = orig })
+			runSSHClient = func(cmd *exec.Cmd) error {
+				gotArgs = cmd.Args
+				return nil
+			}
+
+			ctx := cmdio.MockDiscard(t.Context())
+			w, userLookups := identityMeClient(t)
+
+			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
+			err := spawnSSHClient(ctx, w, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantUserLookups, userLookups.Load(), "--folder needs no user lookup")
+
+			require.GreaterOrEqual(t, len(gotArgs), 3)
+			assert.Equal(t, "ssh", gotArgs[0])
+			assert.Equal(t, []string{"-t", "my-conn", tt.wantRemoteCmd}, gotArgs[len(gotArgs)-3:])
+			for _, arg := range gotArgs {
+				assert.NotContains(t, arg, "--folder")
+			}
 		})
 	}
 }

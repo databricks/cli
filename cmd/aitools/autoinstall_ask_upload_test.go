@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
@@ -227,7 +228,7 @@ func TestAskAtLoginUploadsWithTheSavedProfile(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, run.stdout)
 			assert.Empty(t, run.log)
-			assert.Equal(t, tc.input == "", strings.Contains(run.stderr, "Installed Databricks AI tools for Cursor."))
+			assert.Equal(t, tc.input == "", strings.Contains(ansi.Strip(run.stderr), "  ✓ Cursor  1 skill"))
 			uploads := ws.received()
 			require.Len(t, uploads, 1, "stderr: %s", run.stderr)
 			assert.Equal(t, "Bearer dapi-login", uploads[0].authorization)
