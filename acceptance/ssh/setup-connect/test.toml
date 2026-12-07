@@ -1,0 +1,16 @@
+# `ssh setup` only writes local SSH config, and the ssh run goes through the test server's
+# sshd-backed tunnel, so a real workspace adds nothing.
+Cloud = false
+
+# The isolated home holds the generated config, keys and pinned host key; releases holds the
+# stand-in archives. Neither is golden output.
+Ignore = [
+  "home",
+  "releases",
+]
+
+# Linux-only: the test server drives a real sshd, reliable only there. Absent GOOS
+# keys default to enabled, so the other OSes must be disabled explicitly.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false
