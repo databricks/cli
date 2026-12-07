@@ -535,9 +535,14 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		serverStartTime := time.Now()
 		userName, serverPort, clusterID, err = ensureSSHServerIsRunning(ctx, client, version, secretScopeName, opts)
 		if err != nil {
-			outcome.errorCategory = protos.SshTunnelErrorCategoryServerStartTimeout
-			if errors.Is(err, errDriverProxyForbidden) {
+			switch {
+			case errors.Is(err, errDriverProxyForbidden):
 				outcome.errorCategory = protos.SshTunnelErrorCategoryDriverProxyForbidden
+			case errors.Is(err, errServerEnvironmentMismatch):
+				// Left as UNKNOWN on purpose: the server is up and reachable, the request just
+				// conflicts with it, so an environment mismatch is not a server start timeout.
+			default:
+				outcome.errorCategory = protos.SshTunnelErrorCategoryServerStartTimeout
 			}
 			return fmt.Errorf("failed to ensure that ssh server is running: %w", err)
 		}
@@ -708,6 +713,14 @@ type serverMetadata struct {
 	UsagePolicyID string
 	// KeepDetachedProcesses the server's run was submitted with, used the same way as UsagePolicyID.
 	KeepDetachedProcesses bool
+	// BaseEnvironment, EnvironmentVersion and Accelerator the serverless run was submitted with,
+	// used to reject a connection that asks for a different environment than the running server has.
+	BaseEnvironment    string
+	EnvironmentVersion int
+	Accelerator        string
+	// EnvironmentRecorded reports whether the server recorded the three fields above. When it
+	// did not, their empty values say nothing about the server's environment.
+	EnvironmentRecorded bool
 }
 
 // getServerMetadata retrieves the server metadata from the workspace and validates it via Driver Proxy.
@@ -760,6 +773,10 @@ func getServerMetadata(ctx context.Context, client *databricks.WorkspaceClient, 
 		ClusterID:             effectiveClusterID,
 		UsagePolicyID:         wsMetadata.UsagePolicyID,
 		KeepDetachedProcesses: wsMetadata.KeepDetachedProcesses,
+		BaseEnvironment:       wsMetadata.BaseEnvironment,
+		EnvironmentVersion:    wsMetadata.EnvironmentVersion,
+		Accelerator:           wsMetadata.Accelerator,
+		EnvironmentRecorded:   wsMetadata.EnvironmentRecorded,
 	}, nil
 }
 
@@ -878,6 +895,14 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 		// The bootstrap only needs to know whether to hold the run open. How long it ends up
 		// holding it is decided by the work itself, bounded by the run's own timeout.
 		"keepDetachedProcesses": strconv.FormatBool(opts.KeepDetachedProcesses),
+		// Recorded in the server's metadata.json so a reconnect can tell which environment the
+		// running server has.
+		"baseEnvironment":    baseEnvironment,
+		"environmentVersion": "",
+		"accelerator":        opts.Accelerator,
+	}
+	if v := opts.submittedEnvironmentVersion(); v > 0 {
+		baseParams["environmentVersion"] = strconv.Itoa(v)
 	}
 
 	task := jobs.SubmitTask{
@@ -930,7 +955,8 @@ func buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvi
 // submitSSHTunnelJob submits the bootstrap job and waits for the SSH server task to start.
 // It returns the job run ID (when known) so callers can fetch and surface the run's error
 // details if the server never comes up.
-func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName string, opts ClientOptions) (int64, error) {
+// baseEnvironment is the value resolved by resolveBaseEnvironment, empty when none was requested.
+func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName, baseEnvironment string, opts ClientOptions) (int64, error) {
 	sessionID := opts.SessionIdentifier()
 	contentDir, err := sshWorkspace.GetWorkspaceContentDir(ctx, client, version, sessionID)
 	if err != nil {
@@ -960,14 +986,6 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 	log.Infof(ctx, "Submitting a job to start the ssh server...")
 	if opts.IsServerlessMode() && opts.Accelerator != "" {
 		log.Infof(ctx, "Using accelerator: %s", opts.Accelerator)
-	}
-
-	var baseEnvironment string
-	if opts.IsServerlessMode() && opts.BaseEnvironment != "" {
-		baseEnvironment, err = resolveBaseEnvironment(ctx, client, opts.BaseEnvironment)
-		if err != nil {
-			return 0, err
-		}
 	}
 
 	submitRequest := buildSSHServerSubmitRun(version, secretScopeName, jobNotebookPath, baseEnvironment, opts)
@@ -1485,10 +1503,142 @@ func keepDetachedMatches(stored, requested bool) bool {
 	return !requested || stored
 }
 
+// errServerEnvironmentMismatch reports that the server running for this session cannot be
+// shown to have the environment or accelerator the connection asked for: it was started with
+// a different one, or it did not record its own. Both are fixed when the server job is
+// submitted, so the running server cannot honor the request.
+var errServerEnvironmentMismatch = errors.New("the running SSH server cannot serve the requested environment")
+
+// environmentRequest is one environment flag set on the connection, checked against the
+// running server's metadata.
+type environmentRequest struct {
+	flag  string
+	value string
+	// wanted describes what the flag asks for, running what the server recorded.
+	wanted  string
+	running string
+	matches bool
+}
+
+// checkServerEnvironment returns errServerEnvironmentMismatch when the connection asks for a
+// base environment, environment version or accelerator that the running server was not
+// started with, or that cannot be verified because the server did not record its environment.
+// A flag that is not set accepts whatever is running.
+func checkServerEnvironment(meta serverMetadata, connectionName, requestedBaseEnvironment string, requestedEnvironmentVersion int, requestedAccelerator string) error {
+	var requests []environmentRequest
+	if requestedBaseEnvironment != "" {
+		requests = append(requests, environmentRequest{
+			flag:    "--base-environment",
+			value:   requestedBaseEnvironment,
+			wanted:  fmt.Sprintf("base environment %q", requestedBaseEnvironment),
+			running: describeServerEnvironment(meta),
+			matches: meta.BaseEnvironment == requestedBaseEnvironment,
+		})
+	}
+	if requestedEnvironmentVersion > 0 {
+		value := strconv.Itoa(requestedEnvironmentVersion)
+		requests = append(requests, environmentRequest{
+			flag:    "--environment-version",
+			value:   value,
+			wanted:  "environment version " + value,
+			running: describeServerEnvironment(meta),
+			matches: meta.BaseEnvironment == "" && meta.EnvironmentVersion == requestedEnvironmentVersion,
+		})
+	}
+	if requestedAccelerator != "" {
+		requests = append(requests, environmentRequest{
+			flag:    "--accelerator",
+			value:   requestedAccelerator,
+			wanted:  fmt.Sprintf("accelerator %q", requestedAccelerator),
+			running: describeServerAccelerator(meta.Accelerator),
+			matches: meta.Accelerator == requestedAccelerator,
+		})
+	}
+
+	for _, r := range requests {
+		var problem string
+		switch {
+		case !meta.EnvironmentRecorded:
+			// Metadata from before the environment was recorded: an empty value there can't
+			// be told apart from, say, CPU, so compatibility can't be verified.
+			problem = fmt.Sprintf("did not record its environment, so it cannot be verified that it has the %s that %s=%s requests",
+				r.wanted, r.flag, r.value)
+		case !r.matches:
+			problem = fmt.Sprintf("was started with %s, but %s=%s was requested, and a server keeps its environment for its lifetime",
+				r.running, r.flag, r.value)
+		default:
+			continue
+		}
+		return fmt.Errorf("%w: the server for connection %q %s. Connect with a different --name to start a server with %s, or connect "+
+			"without %s to use the running server. The running server shuts down --shutdown-delay after its last client disconnects",
+			errServerEnvironmentMismatch, connectionName, problem, r.wanted, r.flag)
+	}
+	return nil
+}
+
+// describeServerEnvironment names the environment a running server records in its metadata.
+func describeServerEnvironment(meta serverMetadata) string {
+	switch {
+	case meta.BaseEnvironment != "":
+		return fmt.Sprintf("base environment %q", meta.BaseEnvironment)
+	case meta.EnvironmentVersion > 0:
+		return fmt.Sprintf("environment version %d", meta.EnvironmentVersion)
+	default:
+		return "no base environment or environment version"
+	}
+}
+
+// describeServerAccelerator names the accelerator a running server records in its metadata.
+func describeServerAccelerator(accelerator string) string {
+	if accelerator == "" {
+		return "no accelerator (CPU)"
+	}
+	return fmt.Sprintf("accelerator %q", accelerator)
+}
+
+// needNewServerFor reports whether the connection must start a new server. running reports
+// whether meta describes a server running for this session. baseEnvironment is the value
+// resolved by resolveBaseEnvironment, empty when none was requested.
+//
+// A new server is started when none is running, or when the running one was started under a
+// different usage policy or without keeping detached processes. Both are fixed at submission,
+// so we can't retarget the existing server; the new server overwrites metadata.json, and its
+// bootstrap terminates the running server on the cluster before starting (see cleanup() in
+// ssh-server-bootstrap.py), which ends the previous run. The new server is submitted with the
+// requested environment, so a server being replaced anyway is not checked for one.
+//
+// Unlike those, an environment mismatch alone does not replace the running server: other
+// clients may be connected to it, and the request is better served by a different connection
+// name. It returns errServerEnvironmentMismatch instead.
+func needNewServerFor(meta serverMetadata, running bool, baseEnvironment string, opts ClientOptions) (bool, error) {
+	if !running ||
+		!usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) ||
+		!keepDetachedMatches(meta.KeepDetachedProcesses, opts.KeepDetachedProcesses) {
+		return true, nil
+	}
+	if opts.IsServerlessMode() {
+		if err := checkServerEnvironment(meta, opts.ConnectionName, baseEnvironment, opts.EnvironmentVersion, opts.Accelerator); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
 func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceClient, version, secretScopeName string, opts ClientOptions) (string, int, string, error) {
 	sessionID := opts.SessionIdentifier()
 	// For dedicated clusters, use clusterID; for serverless, it will be read from metadata
 	clusterID := opts.ClusterID
+
+	// Resolved up front so the reuse check below compares the same canonical value the server
+	// recorded when it was submitted.
+	var baseEnvironment string
+	if opts.IsServerlessMode() && opts.BaseEnvironment != "" {
+		var err error
+		baseEnvironment, err = resolveBaseEnvironment(ctx, client, opts.BaseEnvironment)
+		if err != nil {
+			return "", 0, "", err
+		}
+	}
 
 	meta, err := getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
 	// This includes errDriverProxyForbidden: a new server would be refused the same way.
@@ -1496,18 +1646,14 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		return "", 0, "", err
 	}
 
-	// Start a new server when none is running, or when the running one was started under a
-	// different usage policy or without keeping detached processes. Both are fixed at
-	// submission, so we can't retarget the existing server; the new server overwrites
-	// metadata.json, and its bootstrap terminates the running server on the cluster before
-	// starting (see cleanup() in ssh-server-bootstrap.py), which ends the previous run.
-	needNewServer := err != nil ||
-		!usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) ||
-		!keepDetachedMatches(meta.KeepDetachedProcesses, opts.KeepDetachedProcesses)
+	needNewServer, err := needNewServerFor(meta, err == nil, baseEnvironment, opts)
+	if err != nil {
+		return "", 0, "", err
+	}
 	if needNewServer {
 		cmdio.LogString(ctx, "Starting SSH server...")
 
-		runID, submitErr := submitSSHTunnelJob(ctx, client, version, secretScopeName, opts)
+		runID, submitErr := submitSSHTunnelJob(ctx, client, version, secretScopeName, baseEnvironment, opts)
 		if submitErr != nil {
 			return "", 0, "", fmt.Errorf("failed to submit and start ssh server job: %w", submitErr)
 		}
@@ -1515,44 +1661,64 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
 		sp.Update("Waiting for the SSH server to start...")
-		maxRetries := int(serverMetadataTimeout / serverMetadataPollInterval)
-		for retries := range maxRetries {
-			if ctx.Err() != nil {
-				return "", 0, "", ctx.Err()
-			}
-			meta, err = getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
-			if errors.Is(err, errDriverProxyForbidden) {
-				cancelSSHServerRun(ctx, client, runID)
-				return "", 0, "", err
-			}
-			// Accept only once metadata reflects the requested usage policy, so we don't latch
-			// onto a server a previous connection started under a different policy before our new
-			// server has overwritten metadata.json.
-			if err == nil && !usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) {
-				err = fmt.Errorf("found a running SSH server with usage policy %q, waiting for the one with %q", meta.UsagePolicyID, opts.UsagePolicyID)
-			}
-			if err == nil && !keepDetachedMatches(meta.KeepDetachedProcesses, opts.KeepDetachedProcesses) {
-				err = errors.New("found a running SSH server that does not keep detached processes, waiting for the one that does")
-			}
-			if err == nil {
-				cmdio.LogString(ctx, "Health check successful, starting ssh WebSocket connection...")
-				break
-			}
-			// The metadata never appears if the bootstrap job dies after reaching RUNNING.
-			// Surface the job's actual error instead of waiting out the full timeout with a
-			// generic "metadata.json doesn't exist" message.
-			if failure, terminated := runFailureIfTerminated(ctx, client, runID); terminated {
-				return "", 0, "", fmt.Errorf("ssh server bootstrap job failed:\n%s", failure)
-			}
-			if retries < maxRetries-1 {
-				time.Sleep(serverMetadataPollInterval)
-			} else {
-				return "", 0, "", fmt.Errorf("failed to start the ssh server: %w\n%s", err, describeRunFailure(ctx, client, runID))
-			}
+		lookup := func() (serverMetadata, error) {
+			return getServerMetadata(ctx, client, sessionID, clusterID, version, opts.Liteswap)
+		}
+		meta, err = waitForSubmittedServer(ctx, client, runID, baseEnvironment, opts, lookup)
+		if err != nil {
+			return "", 0, "", err
 		}
 	}
 
 	return meta.UserName, meta.Port, meta.ClusterID, nil
+}
+
+// waitForSubmittedServer polls lookup until the server submitted as runID publishes metadata
+// that the connection accepts, or until the run fails or serverMetadataTimeout passes.
+// baseEnvironment is the value resolved by resolveBaseEnvironment, empty when none was requested.
+func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceClient, runID int64, baseEnvironment string, opts ClientOptions, lookup func() (serverMetadata, error)) (serverMetadata, error) {
+	maxRetries := int(serverMetadataTimeout / serverMetadataPollInterval)
+	for retries := range maxRetries {
+		if ctx.Err() != nil {
+			return serverMetadata{}, ctx.Err()
+		}
+		meta, err := lookup()
+		if errors.Is(err, errDriverProxyForbidden) {
+			cancelSSHServerRun(ctx, client, runID)
+			return serverMetadata{}, err
+		}
+		// Accept only once metadata reflects the requested usage policy, so we don't latch
+		// onto a server a previous connection started under a different policy before our new
+		// server has overwritten metadata.json.
+		if err == nil && !usagePolicyMatches(meta.UsagePolicyID, opts.UsagePolicyID) {
+			err = fmt.Errorf("found a running SSH server with usage policy %q, waiting for the one with %q", meta.UsagePolicyID, opts.UsagePolicyID)
+		}
+		if err == nil && !keepDetachedMatches(meta.KeepDetachedProcesses, opts.KeepDetachedProcesses) {
+			err = errors.New("found a running SSH server that does not keep detached processes, waiting for the one that does")
+		}
+		// The same goes for the environment: metadata.json can still describe a server another
+		// connection started with a different environment. Treated as stale rather than as
+		// errServerEnvironmentMismatch, since the server just submitted will replace it.
+		if err == nil && opts.IsServerlessMode() && checkServerEnvironment(meta, opts.ConnectionName, baseEnvironment, opts.EnvironmentVersion, opts.Accelerator) != nil {
+			err = errors.New("found a running SSH server with a different environment, waiting for the one just submitted")
+		}
+		if err == nil {
+			cmdio.LogString(ctx, "Health check successful, starting ssh WebSocket connection...")
+			return meta, nil
+		}
+		// The metadata never appears if the bootstrap job dies after reaching RUNNING.
+		// Surface the job's actual error instead of waiting out the full timeout with a
+		// generic "metadata.json doesn't exist" message.
+		if failure, terminated := runFailureIfTerminated(ctx, client, runID); terminated {
+			return serverMetadata{}, fmt.Errorf("ssh server bootstrap job failed:\n%s", failure)
+		}
+		if retries < maxRetries-1 {
+			time.Sleep(serverMetadataPollInterval)
+		} else {
+			return serverMetadata{}, fmt.Errorf("failed to start the ssh server: %w\n%s", err, describeRunFailure(ctx, client, runID))
+		}
+	}
+	return serverMetadata{}, errors.New("failed to start the ssh server")
 }
 
 // connectOutcome is the observed result of a connection attempt, collected by Run for telemetry.
