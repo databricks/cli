@@ -83,7 +83,8 @@ type updateFlags struct {
 	// agents that have, or could get, the plugin, and refuses a downgrade
 	// (installer.UpdateOptions.NoDowngrade). It runs no agent CLI, so the
 	// recorded plugins are not updated: the run has to fit installTimeout,
-	// and one plugin update alone can take longer.
+	// and one plugin update alone can take longer. The login question says
+	// so, and points to `databricks aitools update` (see consentCard).
 	keepModified bool
 }
 
@@ -299,7 +300,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				updatedAnything = true
 			}
 			// A check that could not fetch the manifest has nothing to report.
-			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0) {
+			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0 || len(result.SkippedHandPlaced) > 0) {
 				text := installer.FormatUpdateResult(result, f.check)
 				if text != "No changes." || len(migrationCandidates) == 0 {
 					cmdio.LogString(ctx, text)

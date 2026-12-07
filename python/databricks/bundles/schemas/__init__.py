@@ -19,6 +19,11 @@ __all__ = [
     "SchemaGrantParam",
     "SchemaGrantPrivilege",
     "SchemaGrantPrivilegeParam",
+    "SchemaInfoSchemaSecretStorage",
+    "SchemaInfoSchemaSecretStorageDict",
+    "SchemaInfoSchemaSecretStorageParam",
+    "SchemaInfoSchemaSecretStorageStorageType",
+    "SchemaInfoSchemaSecretStorageStorageTypeParam",
     "SchemaParam",
 ]
 
@@ -40,6 +45,15 @@ from databricks.bundles.schemas._models.privilege_assignment import (
     PrivilegeAssignmentParam,
 )
 from databricks.bundles.schemas._models.schema import Schema, SchemaDict, SchemaParam
+from databricks.bundles.schemas._models.schema_info_schema_secret_storage import (
+    SchemaInfoSchemaSecretStorage,
+    SchemaInfoSchemaSecretStorageDict,
+    SchemaInfoSchemaSecretStorageParam,
+)
+from databricks.bundles.schemas._models.schema_info_schema_secret_storage_storage_type import (
+    SchemaInfoSchemaSecretStorageStorageType,
+    SchemaInfoSchemaSecretStorageStorageTypeParam,
+)
 
 SchemaGrant = PrivilegeAssignment
 SchemaGrantDict = PrivilegeAssignmentDict

@@ -192,6 +192,8 @@ func TestClassifyInstallErrorGenericCauses(t *testing.T) {
 		{"filesystem", fmt.Errorf("write: %w", &fs.PathError{Op: "mkdir", Path: "/x", Err: errors.New("read-only file system")}), protos.AitoolsErrorCategoryFilesystem},
 		{"filesystem from os", fmt.Errorf("read state: %w", readMissingFile(t)), protos.AitoolsErrorCategoryFilesystem},
 		{"filesystem on rename", fmt.Errorf("replace skill: %w", &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: syscall.EBUSY}), protos.AitoolsErrorCategoryFilesystem},
+		{"skill move", &installer.MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: fs.ErrPermission})}, protos.AitoolsErrorCategoryPermissionDenied},
+		{"skill move wrapped", fmt.Errorf("install x: %w", &installer.MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: syscall.EBUSY})}), protos.AitoolsErrorCategoryFilesystem},
 		{"filesystem syscall", fmt.Errorf("resolve cwd: %w", os.NewSyscallError("getwd", syscall.ENOENT)), protos.AitoolsErrorCategoryFilesystem},
 		{"user abort", huh.ErrUserAborted, protos.AitoolsErrorCategoryUserAborted},
 		{"tagged", withCategory(errors.New("bad flags"), protos.AitoolsErrorCategoryInvalidFlags), protos.AitoolsErrorCategoryInvalidFlags},

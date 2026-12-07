@@ -30,7 +30,8 @@ type BundleConfigRemoteSyncEvent struct {
 	Engine string `json:"engine,omitempty"`
 
 	// Total number of field-level changes detected between the deployed state
-	// and the current remote state, across all resources.
+	// and the current remote state, across all resources the run syncs (only
+	// the selected ones with --select-ids).
 	ChangesTotal int64 `json:"changes_total,omitempty"`
 
 	// Number of detected changes by operation type.

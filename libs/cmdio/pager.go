@@ -9,6 +9,7 @@ import (
 	bubblespinner "github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 )
 
@@ -198,30 +199,25 @@ func (m *pagerModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.KeyMsg:
+	}
+
+	if in, ok := teainput.Decode(msg); ok && !in.Paste {
 		if m.iterDone {
 			return m, nil
 		}
-		return m.handleKey(msg)
+		return m.handleKey(in.Key)
 	}
 	return m, nil
 }
 
-func (m *pagerModel[T]) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.Type { //nolint:exhaustive // the pager only cares about a few keys
-	case tea.KeyEnter:
+func (m *pagerModel[T]) handleKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "enter":
 		return m, m.startDrain()
-	case tea.KeyEsc, tea.KeyCtrlC:
+	case "esc", "alt+esc", "ctrl+c", "q", "Q": // two quick Esc presses arrive as Alt+Esc
 		return m, m.quit()
-	case tea.KeySpace:
+	case "space":
 		return m, m.startAdvance()
-	case tea.KeyRunes:
-		switch msg.String() {
-		case " ":
-			return m, m.startAdvance()
-		case "q", "Q":
-			return m, m.quit()
-		}
 	}
 	return m, nil
 }
@@ -257,7 +253,9 @@ func (m *pagerModel[T]) startDrain() tea.Cmd {
 	return m.fetch(m.pageSize, m.limit, m.total)
 }
 
-func (m *pagerModel[T]) View() string {
+func (m *pagerModel[T]) View() string { return m.render() }
+
+func (m *pagerModel[T]) render() string {
 	switch {
 	case m.iterDone || m.err != nil:
 		return ""
