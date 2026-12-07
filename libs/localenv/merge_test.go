@@ -1399,9 +1399,11 @@ func TestMergeToolUvBlockReportsReplacedPins(t *testing.T) {
 }
 
 func TestMergeManagedConstraintsAtWorkspaceRootKeepsUnmarkedPins(t *testing.T) {
-	// Every released version writes its pins inside the managed markers, so
-	// constraint-dependencies outside them are the user's. The member merge keeps
-	// them; the pipeline warns that uv ignores them (W_UV_MEMBER_CONSTRAINTS_IGNORED).
+	// constraint-dependencies outside the current managed markers are the user's:
+	// released versions write inside them since v1.9.0, and blocks under the older
+	// "local-env python sync" markers (v1.7.0 and v1.8.0) are deliberately treated
+	// as the user's. The member merge keeps them; the pipeline warns that uv
+	// ignores them (W_UV_MEMBER_CONSTRAINTS_IGNORED).
 	c := Constraints{RequiresPython: ">=3.12"}
 	opts := MergeOptions{ConstraintsAtWorkspaceRoot: true, SkipDBConnect: true}
 	head := "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"

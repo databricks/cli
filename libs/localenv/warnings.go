@@ -178,7 +178,7 @@ func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []War
 	}
 	return []Warning{{
 		Code:    WarnUvMemberConstraintsIgnored,
-		Message: fmt.Sprintf("the constraint-dependencies in %s have no effect; uv reads them only from the workspace root %s", filepath.ToSlash(memberPath), filepath.ToSlash(rootPath)),
+		Message: fmt.Sprintf("the constraint-dependencies in %s have no effect: uv lock/sync/run read them only from the workspace root %s, where this command manages them; remove them from the member", filepath.ToSlash(memberPath), filepath.ToSlash(rootPath)),
 	}}
 }
 

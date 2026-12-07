@@ -1078,8 +1078,10 @@ func mergeToolUv(lines, deps []string) ([]string, bool) {
 // and blank lines.
 // A standalone block keeps its [tool.uv] header when user keys follow its end
 // marker, because those keys belong to that table.
-// constraint-dependencies outside the markers are the user's (every released
-// version writes inside them), so they are kept.
+// constraint-dependencies outside the markers are the user's, so they are kept.
+// Released versions write inside the current markers since v1.9.0. Blocks under
+// the older "local-env python sync" markers (v1.7.0 and v1.8.0) are not
+// recognized by markerBounds and are deliberately treated as the user's.
 func removeManagedToolUv(lines []string) ([]string, bool) {
 	start, stop, found := markerBounds(lines)
 	if !found {
