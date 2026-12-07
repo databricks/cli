@@ -1,0 +1,2 @@
+trace $CLI software-artifacts import --help
+trace $CLI software-artifacts --help | contains.py "!  import " > LOG.group-help

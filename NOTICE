@@ -21,6 +21,10 @@ Copyright (c) 2011-2019 Canonical Ltd
 Copyright (c) 2025 The go-yaml Project Contributors
 License - https://github.com/yaml/go-yaml/blob/main/LICENSE
 
+google/go-containerregistry - https://github.com/google/go-containerregistry
+Copyright 2018 Google LLC All Rights Reserved.
+License - https://github.com/google/go-containerregistry/blob/main/LICENSE
+
 ---
 
 This Software contains code from the following open source projects, licensed under the BSD (2-clause) license:

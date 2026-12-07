@@ -1,0 +1,16 @@
+title "Missing values"
+trace musterr $CLI software-artifacts import
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main
+trace musterr $CLI software-artifacts import --source registry.example.test/team/image.with-dot:1.4 --catalog main --schema ml_images
+
+title "Invalid names"
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog Main --schema ml_images
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema team.images
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema ml_images --artifact Trainer:1.4
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema ml_images --artifact "trainer:bad tag"
+trace musterr $CLI software-artifacts import --source registry.example.test/Team/trainer:1.4 --catalog main --schema ml_images --artifact trainer:1.4
+
+title "Personal access token"
+trace musterr $CLI software-artifacts import --source registry.example.test/team/trainer:1.4 --catalog main --schema ml_images
+trace print_requests.py --get //api

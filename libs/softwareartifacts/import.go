@@ -1,0 +1,136 @@
+package softwareartifacts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/dockercredentials"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	sdkauth "github.com/databricks/databricks-sdk-go/config/experimental/auth"
+	"github.com/databricks/databricks-sdk-go/useragent"
+	"github.com/google/go-containerregistry/pkg/authn"
+	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
+)
+
+// oauthAuthTypes are the auth types that give a Databricks OAuth token, the only token DAR accepts.
+// An allowlist makes a new SDK auth type fail closed.
+var oauthAuthTypes = []string{"databricks-cli", "oauth-m2m", "github-oidc", "azure-devops-oidc", "env-oidc", "file-oidc"}
+
+// Result describes an image that Import wrote to Databricks Artifact Registry.
+type Result struct {
+	Name              string `json:"name"`
+	UnityCatalogImage string `json:"unity_catalog_image"`
+	RegistryImage     string `json:"registry_image"`
+	Digest            string `json:"digest"`
+}
+
+// Import copies a source image or index as is into Databricks Artifact Registry, authenticated as w.
+func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*Result, error) {
+	n, err := resolveNames(opts)
+	if err != nil {
+		return nil, err
+	}
+	src, err := name.ParseReference(n.source)
+	if err != nil {
+		return nil, fmt.Errorf("invalid source image %q: %w", n.source, err)
+	}
+	if err := checkAuthType(w.Config.AuthType); err != nil {
+		return nil, err
+	}
+	host, err := registryHost(ctx, w)
+	if err != nil {
+		return nil, err
+	}
+	return push(ctx, src, n, host, w.Config.GetTokenSource())
+}
+
+func checkAuthType(authType string) error {
+	if slices.Contains(oauthAuthTypes, authType) {
+		return nil
+	}
+	return fmt.Errorf("auth type %q is not supported: Databricks Artifact Registry requires OAuth. Run databricks auth login, or use OAuth M2M with DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET", authType)
+}
+
+func registryHost(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
+	workspaceID, err := auth.ResolveWorkspaceID(ctx, w)
+	if err != nil {
+		return "", fmt.Errorf("resolve workspace ID: %w", err)
+	}
+	summary, err := w.Metastores.Summary(ctx)
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.ErrorCode == "METASTORE_DOES_NOT_EXIST" {
+		return "", fmt.Errorf("the workspace has no Unity Catalog metastore, which Databricks Artifact Registry requires: %w", err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolve workspace region: %w", err)
+	}
+	if strings.TrimSpace(summary.Region) == "" {
+		return "", errors.New("resolve workspace region: metastore summary did not include a region")
+	}
+	return dockercredentials.RegistryHost(workspaceID, summary.Region, w.Config.Host)
+}
+
+func push(ctx context.Context, src name.Reference, n names, host string, tokens sdkauth.TokenSource) (*Result, error) {
+	repository := n.catalog + "." + n.schema + "." + n.artifact
+	unityCatalogImage := repository + ":" + n.tag
+	dst, err := name.NewTag(host + "/" + unityCatalogImage)
+	if err != nil {
+		return nil, fmt.Errorf("invalid destination image: %w", err)
+	}
+	keychain := authn.NewMultiKeychain(darKeychain{host: host, tokens: tokens}, authn.DefaultKeychain)
+	options := []remote.Option{
+		remote.WithContext(ctx),
+		remote.WithAuthFromKeychain(keychain),
+		remote.WithUserAgent(useragent.FromContext(ctx)),
+	}
+	desc, err := remote.Get(src, options...)
+	if err != nil {
+		return nil, fmt.Errorf("read source image %s: %w", src, err)
+	}
+	// Push writes an index with its children, and writes each manifest byte for byte, so the digest stays the same.
+	if err := remote.Push(dst, desc, options...); err != nil {
+		return nil, fmt.Errorf("push image %s: %w", dst, err)
+	}
+	return &Result{
+		Name:              "software-artifacts/" + repository,
+		UnityCatalogImage: unityCatalogImage,
+		RegistryImage:     dst.String(),
+		Digest:            desc.Digest.String(),
+	}, nil
+}
+
+type darKeychain struct {
+	host   string
+	tokens sdkauth.TokenSource
+}
+
+func (k darKeychain) Resolve(r authn.Resource) (authn.Authenticator, error) {
+	if r.RegistryStr() != k.host {
+		return authn.Anonymous, nil
+	}
+	return darAuthenticator(k), nil
+}
+
+// darAuthenticator gets the token for each request, so a token that refreshes during a long push takes effect.
+type darAuthenticator struct {
+	host   string
+	tokens sdkauth.TokenSource
+}
+
+// Authorization exists to satisfy authn.Authenticator. go-containerregistry calls AuthorizationContext.
+func (darAuthenticator) Authorization() (*authn.AuthConfig, error) {
+	return nil, errors.New("credentials for Databricks Artifact Registry need a request context")
+}
+
+func (a darAuthenticator) AuthorizationContext(ctx context.Context) (*authn.AuthConfig, error) {
+	token, err := a.tokens.Token(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get an OAuth token for %s: %w", a.host, err)
+	}
+	return &authn.AuthConfig{Username: dockercredentials.OAuthTokenUsername, Password: token.AccessToken}, nil
+}

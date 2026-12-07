@@ -1,0 +1,10 @@
+export DATABRICKS_TOKEN=""
+export DATABRICKS_CLIENT_ID=client_id
+export DATABRICKS_CLIENT_SECRET=client_secret
+
+title "All values as flags, with OAuth M2M, no profile and no terminal"
+musterr $CLI software-artifacts import --source registry.invalid/team/trainer:1.4 --catalog main --schema ml_images --artifact trainer:1.4 -o json < /dev/null > stdout.txt 2> LOG.stderr
+printf "Exit code: %s\n" "$MUSTERR_EXIT_CODE"
+trace cat stdout.txt
+contains.py "Error: read source image registry.invalid/team/trainer:1.4: " < LOG.stderr > /dev/null
+trace print_requests.py --get //api

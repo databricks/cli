@@ -1,0 +1,408 @@
+package softwareartifacts
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
+	sdkauth "github.com/databricks/databricks-sdk-go/config/experimental/auth"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/google/go-containerregistry/pkg/authn"
+	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/partial"
+	"github.com/google/go-containerregistry/pkg/v1/random"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
+)
+
+const darToken = "dar-token"
+
+var testNames = names{catalog: "main", schema: "training", artifact: "cuda", tag: "13.4.1"}
+
+func TestCheckAuthTypeAllowsDatabricksOAuth(t *testing.T) {
+	for _, authType := range []string{"databricks-cli", "oauth-m2m", "github-oidc", "azure-devops-oidc", "env-oidc", "file-oidc"} {
+		t.Run(authType, func(t *testing.T) {
+			assert.NoError(t, checkAuthType(authType))
+		})
+	}
+}
+
+func TestImportRejectsOtherAuthTypesBeforeAnyRequest(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+
+	for _, authType := range []string{"pat", "basic", "azure-cli", "google-id", "metadata-service"} {
+		t.Run(authType, func(t *testing.T) {
+			w := &databricks.WorkspaceClient{Config: &config.Config{Host: server.URL, AuthType: authType}}
+			_, err := Import(t.Context(), w, Options{
+				Source:  server.Listener.Addr().String() + "/team/trainer:1.4",
+				Catalog: "main",
+				Schema:  "training",
+			})
+			assert.EqualError(t, err, `auth type "`+authType+`" is not supported: Databricks Artifact Registry requires OAuth. Run databricks auth login, or use OAuth M2M with DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET`)
+		})
+	}
+	assert.Zero(t, requests.Load())
+}
+
+func TestRegistryHost(t *testing.T) {
+	workspaceID := strconv.Itoa(testserver.TestWorkspaceID)
+	for _, tt := range []struct {
+		name    string
+		summary any
+		want    string
+		wantErr string
+	}{
+		{
+			name:    "metastore region",
+			summary: catalog.GetMetastoreSummaryResponse{Region: "us-west-2"},
+			want:    workspaceID + ".container.us-west-2.localhost",
+		},
+		{
+			name: "no metastore",
+			summary: testserver.Response{
+				StatusCode: http.StatusNotFound,
+				Body:       map[string]string{"error_code": "METASTORE_DOES_NOT_EXIST", "message": "No metastore assigned for the current workspace."},
+			},
+			wantErr: "the workspace has no Unity Catalog metastore, which Databricks Artifact Registry requires",
+		},
+		{
+			name:    "no region",
+			summary: catalog.GetMetastoreSummaryResponse{},
+			wantErr: "metastore summary did not include a region",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.CleanupEnvironment(t)
+			server := testserver.New(t)
+			server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+				return testserver.Response{Headers: http.Header{"X-Databricks-Org-Id": {workspaceID}}, Body: map[string]any{}}
+			})
+			server.Handle("GET", "/api/2.1/unity-catalog/metastore_summary", func(testserver.Request) any {
+				return tt.summary
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
+			require.NoError(t, err)
+
+			got, err := registryHost(t.Context(), w)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestDARKeychainGivesTokenOnlyToDARHost(t *testing.T) {
+	const host = "123.container.us-west-2.cloud.databricks.com"
+	var calls atomic.Int32
+	keychain := darKeychain{host: host, tokens: sdkauth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		return &oauth2.Token{AccessToken: "token-" + strconv.Itoa(int(calls.Add(1)))}, nil
+	})}
+
+	for _, ref := range []string{"ghcr.io/acme/trainer:1.4", "456.container.us-west-2.cloud.databricks.com/main.training.trainer:1.4"} {
+		got, err := keychain.Resolve(parseReference(t, ref).Context())
+		require.NoError(t, err)
+		assert.Equal(t, authn.Anonymous, got, ref)
+	}
+
+	dar, err := keychain.Resolve(parseReference(t, host+"/main.training.trainer:1.4").Context())
+	require.NoError(t, err)
+	for _, want := range []string{"token-1", "token-2"} {
+		got, err := authn.Authorization(t.Context(), dar)
+		require.NoError(t, err)
+		assert.Equal(t, &authn.AuthConfig{Username: "oauthtoken", Password: want}, got)
+	}
+}
+
+func TestPushKeepsDigest(t *testing.T) {
+	isolateHome(t)
+	img, err := random.Image(1024, 2)
+	require.NoError(t, err)
+	index, err := random.Index(1024, 2, 2)
+	require.NoError(t, err)
+
+	for _, tt := range []struct {
+		name   string
+		source remote.Taggable
+	}{
+		{
+			name:   "image",
+			source: img,
+		},
+		{
+			name:   "index",
+			source: index,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			src := newTestRegistry(t, nil)
+			dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+			srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+			require.NoError(t, remote.Push(srcRef, tt.source))
+			want, err := partial.Digest(tt.source)
+			require.NoError(t, err)
+
+			got, err := push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+			require.NoError(t, err)
+
+			registryImage := dar.host + "/main.training.cuda:13.4.1"
+			gotJSON, err := json.Marshal(got)
+			require.NoError(t, err)
+			assert.JSONEq(t, fmt.Sprintf(`{"name": "software-artifacts/main.training.cuda", "unity_catalog_image": "main.training.cuda:13.4.1", "registry_image": %q, "digest": %q}`, registryImage, want), string(gotJSON))
+
+			darRef := parseReference(t, registryImage)
+			written, err := remote.Get(darRef, darAuth())
+			require.NoError(t, err)
+			assert.Equal(t, want, written.Digest)
+			if idx, ok := tt.source.(v1.ImageIndex); ok {
+				manifest, err := idx.IndexManifest()
+				require.NoError(t, err)
+				for _, child := range manifest.Manifests {
+					_, err := remote.Head(darRef.Context().Digest(child.Digest.String()), darAuth())
+					assert.NoError(t, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPushOverwritesExistingTag(t *testing.T) {
+	isolateHome(t)
+	src := newTestRegistry(t, nil)
+	dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+	darRef := parseReference(t, dar.host+"/main.training.cuda:13.4.1")
+	old, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	require.NoError(t, remote.Push(darRef, old, darAuth()))
+	img, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+	require.NoError(t, remote.Push(srcRef, img))
+
+	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+	require.NoError(t, err)
+
+	want, err := img.Digest()
+	require.NoError(t, err)
+	got, err := remote.Head(darRef, darAuth())
+	require.NoError(t, err)
+	assert.Equal(t, want, got.Digest)
+}
+
+func TestPushGetsTokenForEachRequest(t *testing.T) {
+	isolateHome(t)
+	src := newTestRegistry(t, nil)
+	dar := newTestRegistry(t, acceptBasic("oauthtoken", "token-1", "token-2"))
+	img, err := random.Image(1024, 3)
+	require.NoError(t, err)
+	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+	require.NoError(t, remote.Push(srcRef, img))
+
+	var calls atomic.Int32
+	// The token changes after two requests, before the copy writes its manifest.
+	tokens := sdkauth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		if calls.Add(1) <= 2 {
+			return &oauth2.Token{AccessToken: "token-1"}, nil
+		}
+		return &oauth2.Token{AccessToken: "token-2"}, nil
+	})
+	_, err = push(t.Context(), srcRef, testNames, dar.host, tokens)
+	require.NoError(t, err)
+
+	assert.Contains(t, dar.authorizations(dar.host, ""), basicAuthorization("oauthtoken", "token-1"))
+	assert.Equal(t, []string{basicAuthorization("oauthtoken", "token-2")}, dar.authorizations(dar.host, http.MethodPut+" /v2/main.training.cuda/manifests/"))
+}
+
+func TestPushReadsSourceCredentialsFromDockerConfig(t *testing.T) {
+	home := isolateHome(t)
+	src := newTestRegistry(t, acceptBasic("reader", "reader-secret"))
+	dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+	img, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+	require.NoError(t, remote.Push(srcRef, img, remote.WithAuth(&authn.Basic{Username: "reader", Password: "reader-secret"})))
+
+	dockerConfig := filepath.Join(home, ".docker", "config.json")
+	auth := base64.StdEncoding.EncodeToString([]byte("reader:reader-secret"))
+	require.NoError(t, os.WriteFile(dockerConfig, []byte(`{"auths": {"`+src.host+`": {"auth": "`+auth+`"}}}`), 0o600))
+	databricksConfig := filepath.Join(home, ".databrickscfg")
+	require.NoError(t, os.WriteFile(databricksConfig, []byte("[DEFAULT]\nhost = https://workspace.test\n"), 0o600))
+	dockerConfigBefore, err := os.ReadFile(dockerConfig)
+	require.NoError(t, err)
+	databricksConfigBefore, err := os.ReadFile(databricksConfig)
+	require.NoError(t, err)
+
+	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+	require.NoError(t, err)
+
+	dockerConfigAfter, err := os.ReadFile(dockerConfig)
+	require.NoError(t, err)
+	assert.Equal(t, dockerConfigBefore, dockerConfigAfter)
+	databricksConfigAfter, err := os.ReadFile(databricksConfig)
+	require.NoError(t, err)
+	assert.Equal(t, databricksConfigBefore, databricksConfigAfter)
+}
+
+func TestPushSendsTokenOnlyToDARHost(t *testing.T) {
+	isolateHome(t)
+	src := newTestRegistry(t, nil)
+	dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+	index, err := random.Index(1024, 2, 2)
+	require.NoError(t, err)
+	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+	require.NoError(t, remote.Push(srcRef, index))
+
+	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+	require.NoError(t, err)
+
+	token := basicAuthorization("oauthtoken", darToken)
+	assert.Contains(t, dar.authorizations(dar.host, ""), token)
+	for _, got := range [][]string{
+		src.authorizations(src.host, ""),
+		src.authorizations(src.blobHost, ""),
+		dar.authorizations(dar.blobHost, ""),
+	} {
+		assert.NotEmpty(t, got)
+		assert.NotContains(t, got, token)
+	}
+}
+
+func TestPushWrapsErrorWithDestination(t *testing.T) {
+	isolateHome(t)
+	src := newTestRegistry(t, nil)
+	dar := newTestRegistry(t, acceptBasic("oauthtoken", "another-token"))
+	img, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+	require.NoError(t, remote.Push(srcRef, img))
+
+	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+	assert.ErrorContains(t, err, "push image "+dar.host+"/main.training.cuda:13.4.1: ")
+}
+
+func isolateHome(t *testing.T) string {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dockerConfig := filepath.Join(home, ".docker")
+	t.Setenv("DOCKER_CONFIG", dockerConfig)
+	require.NoError(t, os.Mkdir(dockerConfig, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dockerConfig, "config.json"), []byte("{}"), 0o600))
+	return home
+}
+
+// testRegistry is an in-memory registry that redirects blob reads to a second host, as registries that keep blobs in storage do.
+type testRegistry struct {
+	host     string
+	blobHost string
+
+	mu       sync.Mutex
+	requests []testRequest
+}
+
+type testRequest struct {
+	host          string
+	route         string
+	authorization string
+}
+
+func newTestRegistry(t *testing.T, authorize func(*http.Request) bool) *testRegistry {
+	r := &testRegistry{}
+	inner := registry.New()
+	blobs := httptest.NewServer(r.record(inner))
+	t.Cleanup(blobs.Close)
+	server := httptest.NewServer(r.record(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if authorize != nil && !authorize(req) {
+			w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if (req.Method == http.MethodGet || req.Method == http.MethodHead) && strings.Contains(req.URL.Path, "/blobs/sha256:") {
+			http.Redirect(w, req, blobs.URL+req.URL.Path, http.StatusTemporaryRedirect)
+			return
+		}
+		inner.ServeHTTP(w, req)
+	})))
+	t.Cleanup(server.Close)
+	r.host = server.Listener.Addr().String()
+	r.blobHost = blobs.Listener.Addr().String()
+	return r
+}
+
+func (r *testRegistry) record(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		r.requests = append(r.requests, testRequest{
+			host:          req.Host,
+			route:         req.Method + " " + req.URL.Path,
+			authorization: req.Header.Get("Authorization"),
+		})
+		r.mu.Unlock()
+		next.ServeHTTP(w, req)
+	})
+}
+
+func (r *testRegistry) authorizations(host, routePrefix string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var got []string
+	for _, req := range r.requests {
+		if req.host == host && strings.HasPrefix(req.route, routePrefix) {
+			got = append(got, req.authorization)
+		}
+	}
+	return got
+}
+
+func acceptBasic(username string, passwords ...string) func(*http.Request) bool {
+	return func(req *http.Request) bool {
+		user, password, ok := req.BasicAuth()
+		return ok && user == username && slices.Contains(passwords, password)
+	}
+}
+
+func basicAuthorization(username, password string) string {
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))
+}
+
+func darAuth() remote.Option {
+	return remote.WithAuth(&authn.Basic{Username: "oauthtoken", Password: darToken})
+}
+
+func staticTokens(token string) sdkauth.TokenSource {
+	return sdkauth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		return &oauth2.Token{AccessToken: token}, nil
+	})
+}
+
+func parseReference(t *testing.T, s string) name.Reference {
+	ref, err := name.ParseReference(s)
+	require.NoError(t, err)
+	return ref
+}

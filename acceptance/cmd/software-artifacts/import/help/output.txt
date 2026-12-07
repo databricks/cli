@@ -1,0 +1,27 @@
+
+>>> [CLI] software-artifacts import --help
+Import a container image into Databricks Artifact Registry as catalog.schema.artifact:tag.
+
+The command copies one image, or one multi-platform image index, as is from its
+registry. The source registry uses the credentials of the Docker config.
+
+Databricks Artifact Registry requires OAuth. Run databricks auth login, or set
+DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET for OAuth M2M.
+
+Usage:
+  databricks software-artifacts import [flags]
+
+Flags:
+      --artifact string     Destination ARTIFACT[:TAG]; defaults to the source image name and tag (latest if untagged); maximum 255 characters for catalog.schema.artifact and 128 for the tag
+      --catalog string      Destination Unity Catalog catalog; use lowercase letters and digits separated by one or two underscores or one or more hyphens
+  -h, --help[=true|false]   help for import
+      --schema string       Destination Unity Catalog schema; use lowercase letters and digits separated by one or two underscores or one or more hyphens
+  -s, --source string       Source container image (NAME[:TAG] or NAME@DIGEST)
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+>>> [CLI] software-artifacts --help
