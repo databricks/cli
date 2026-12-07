@@ -1,0 +1,18 @@
+
+=== 5 deploys race for the lock of one bundle; the winner holds it until all others finished
+4 lost: the lock is held
+1 won the lock
+
+=== a loser's error
+Error: deploy lock acquired by [USERNAME] at [TIME].
+Another deployment may be in progress. Use --force-lock to override, but this may
+conflict with the other deployment if it is still active
+
+=== the lock in place during the race is the winner's: every loser names its acquisition time
+{"IsForced":false,"User":"[USERNAME]"}
+losers name the holder of the lock: True
+
+=== the winner released the lock
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock) doesn't exist.

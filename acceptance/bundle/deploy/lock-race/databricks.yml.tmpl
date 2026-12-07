@@ -1,0 +1,13 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+sync:
+  # The racers' logs change while the winner uploads the bundle files.
+  exclude:
+    - LOG.*
+
+experimental:
+  scripts:
+    # Runs while the deploy still holds the lock: keeps the winner holding it until
+    # every other deploy has finished.
+    postdeploy: python3 ./hold.py
