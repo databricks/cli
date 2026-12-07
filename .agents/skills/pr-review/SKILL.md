@@ -285,14 +285,14 @@ comment and a large one fifteen or more. Never drop a real finding to keep
 the review short, and never pad a review with weak ones to look thorough. A
 problem row in the worksheet is dropped only if re-checking the code shows it
 is wrong, already handled, or documented as intended (in a comment, a test,
-or the description), or, for code an earlier round reviewed, below the
+or the description), or, for code the new commits leave as it was, below the
 re-review bar; say which in the Evidence section.
 
-On a re-review the bar is higher for code the PR already had at
+On a re-review the bar is higher for code the new commits leave as it was at
 `<reviewed-sha>`. Comment on it only for what users can hit, data loss, a
 security or compatibility problem, or an earlier ask of another reviewer's
-left unanswered. Lines the new commits add or change get the coverage above,
-as on a first review; a line is new if the diff from section 1 adds it
+left unanswered. Code the new commits add, change or remove gets the coverage
+above, as on a first review: every hunk in the diff from section 1
 (`git diff <reviewed-sha> "$TARGET" -- <path>`, or the PR-only diff when the
 base moved). An earlier ask of yours that the new commits leave
 unanswered or incomplete gets one follow-up across all rounds, then its open
