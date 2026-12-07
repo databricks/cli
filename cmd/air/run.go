@@ -469,9 +469,7 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 // styled (blue, underlined) and clickable, matching the `air get` view, and
 // degrades to plain text on non-rich terminals.
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	out = renderer.Writer(out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
 	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
 	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
@@ -484,9 +482,7 @@ const logsDividerWidth = 60
 // --watch logs begin, separating them from the submit summary. The dim color is
 // dropped on non-rich terminals; the rule characters are always printed.
 func printLogsDivider(ctx context.Context, out io.Writer) {
-	renderer, _ := cmdio.NewRenderer(ctx, out)
-	out = renderer.Writer(out)
-	p := newPalette(renderer)
+	p, out, _ := newPalette(ctx, out)
 
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
