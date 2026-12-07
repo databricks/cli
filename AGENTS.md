@@ -14,6 +14,8 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 
 **RULE: Before adding a new helper, search the codebase for an existing one.** Common homes: `libs/` (notably `libs/cmdio/`, `libs/env/`, `libs/filer/`, `libs/dyn/`, `libs/structs/`), `acceptance/bin/` (acceptance test helpers), `internal/mocks/` (generated mocks).
 
+**RULE: Use American English spelling in code, comments, and docs (color, behavior).** API wire values such as `CANCELLED` keep their upstream spelling.
+
 # Development Commands
 
 - `./task build` - Build the CLI binary
@@ -25,7 +27,7 @@ This is the Databricks CLI, a command-line interface for interacting with Databr
 - `./task checks` - Run quick checks (tidy, whitespace, links)
 - `./task generate` - Run all generators (see `.agents/rules/auto-generated-files.md`)
 
-Every acceptance test runs locally against the fake server in `libs/testserver`. `Cloud = true` in a `test.toml` means the test *also* runs against a real workspace — never that it skips the local run. The `integration/` tree is deprecated; coverage that needs a real workspace goes into an acceptance test with `Cloud = true`. See `.agents/rules/testing.md`.
+Every acceptance test runs locally against the fake server in `libs/testserver`. `Cloud = true` in a `test.toml` means the test *also* runs against a real workspace — never that it skips the local run. Coverage that needs a real workspace goes into an acceptance test with `Cloud = true`. See `.agents/rules/testing.md`.
 
 **RULE: Use `git rm` to remove and `git mv` to rename files.**
 

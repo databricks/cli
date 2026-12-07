@@ -1,0 +1,7 @@
+[project]
+name = "a"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[tool.uv]
+constraint-dependencies = ["foo==1"]

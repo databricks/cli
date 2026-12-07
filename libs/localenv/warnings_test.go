@@ -822,3 +822,26 @@ func TestRangesDisjoint(t *testing.T) {
 			"rangesDisjoint(%q,%q): %s", tc.user, tc.env, tc.why)
 	}
 }
+
+func TestMemberConstraintsWarnings(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{"no tool.uv", "[project]\nname = \"a\"\n", false},
+		{"empty list", "[project]\nname = \"a\"\n\n[tool.uv]\nconstraint-dependencies = []\n", false},
+		{"user pins", "[project]\nname = \"a\"\n\n[tool.uv]\nconstraint-dependencies = [\"foo==1\"]\n", true},
+		{"invalid TOML", "[project\n", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := memberConstraintsWarnings([]byte(tc.in), "bundles/a/pyproject.toml", "pyproject.toml")
+			if tc.want {
+				assert.Equal(t, []string{WarnUvMemberConstraintsIgnored}, codes(got))
+			} else {
+				assert.Empty(t, got)
+			}
+		})
+	}
+}

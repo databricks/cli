@@ -96,7 +96,7 @@ Declare `inputConfig` with its concrete type when every parent shares one (grant
 ## State backward compatibility
 
 The state struct is serialized to JSON and persisted between deploys. Backward incompatible changes will result in a drift, which depending
-on field behaviour might result in recreate. See dstate/migrate.go on how to handle state migration.
+on field behavior might result in recreate. See dstate/migrate.go on how to handle state migration.
 
 ## hashed_fields: storing large fields as content hashes
 

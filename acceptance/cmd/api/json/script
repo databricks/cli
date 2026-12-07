@@ -1,4 +1,4 @@
-# Behaviours of how `databricks api` builds the outgoing request.
+# Behaviors of how `databricks api` builds the outgoing request.
 
 title "Accept: application/json is sent (the raw response target must not drop it)"
 MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/test/req --json '{"a": 1}' > /dev/null
@@ -20,16 +20,20 @@ title "--json @file is the body of a POST"
 MSYS_NO_PATHCONV=1 trace $CLI api post /api/2.0/test/echo --json @body.json
 trace print_requests.py //test/echo --del-field headers
 
-title "--json @file on a GET is serialized into the query string, arrays and objects with Go's %v"
-MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/echo --json @body.json
-trace print_requests.py --get //test/echo --del-field headers
+title "--json @file on a GET with an object field is rejected: a query parameter cannot hold it"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo --json @body.json
 
-title "--json @- is not stdin; it is read as a file named '-'"
-echo '{"a": 1}' | MSYS_NO_PATHCONV=1 musterr $CLI api post /api/2.0/test/echo --json @- &> LOG.stdin
-contains.py "open -" < LOG.stdin > /dev/null
-printf '\n%s\n' "OK: '-' was opened as a file"
+title "--json on a GET with an array field is rejected"
+MSYS_NO_PATHCONV=1 musterr $CLI api get /api/2.0/test/echo --json '{"name": "a", "tags": ["x", "y"]}'
 
-title "--json on a GET whose path already has a query string"
+title "--json @- reads the body from stdin"
+echo '{"a": 1}' | MSYS_NO_PATHCONV=1 trace $CLI api post /api/2.0/test/echo --json @-
+trace print_requests.py //test/echo --del-field headers
+
+title "Malformed --json @- is rejected with stdin as the source"
+echo '{"a": 1,}' | MSYS_NO_PATHCONV=1 musterr $CLI api post /api/2.0/test/echo --json @-
+
+title "--json on a GET whose path already has a query string adds to it"
 MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/test/echo?a=1" --json '{"b": 2}'
 trace print_requests.py --get //test/echo --del-field headers
 

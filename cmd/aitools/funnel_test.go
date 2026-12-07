@@ -360,7 +360,7 @@ func TestInstallFunnelAbortedScopePromptKeepsNamedAgents(t *testing.T) {
 
 // Confirming the picker with nothing checked is the user opting out, so it
 // finishes CANCELLED, though the command still errors.
-func TestInstallFunnelEmptyPickerSelectionIsCancelled(t *testing.T) {
+func TestInstallFunnelEmptyPickerSelectionIsCanceled(t *testing.T) {
 	isolateAgents(t)
 	setupTestAgents(t)
 	setupScopeMock(t, installer.ScopeGlobal)
@@ -709,7 +709,7 @@ func isolateCommandEnv(t *testing.T, agentEnv ...string) {
 	t.Chdir(t.TempDir())
 }
 
-func TestUninstallDeclinedIsCancelled(t *testing.T) {
+func TestUninstallDeclinedIsCanceled(t *testing.T) {
 	isolateCommandEnv(t)
 	globalDir, err := installer.GlobalSkillsDir(t.Context())
 	require.NoError(t, err)
@@ -954,7 +954,7 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 			t.Cleanup(func() { updateResolveReleaseFn, updateSkillsFn = origRef, origUpdateSkills })
 
 			// A failed lookup of the latest release resolves the fallback release.
-			updateResolveReleaseFn = func(context.Context) (installer.Release, error) {
+			updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
 				return installer.Release{Ref: "v0.2.7", Pinned: tc.refErr == nil, LookupErr: tc.refErr}, nil
 			}
 			updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {

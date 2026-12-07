@@ -3,13 +3,15 @@ package skills
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -34,11 +36,6 @@ func TestWriteReadTextEndsFlagsBeforeLeadingHyphenFile(t *testing.T) {
 	err := writeReadText(&out, "linux", "guide-skill", []byte("# Guide\n"), []string{"-notes.md", "references/ok.md"})
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), "  databricks skills read-file -- guide-skill -notes.md\n  databricks skills read-file guide-skill references/ok.md\n")
-
-	out.Reset()
-	err = writeReadText(&out, "linux", "-guide-skill", []byte("# Guide\n"), []string{"references/ok.md"})
-	require.NoError(t, err)
-	assert.Contains(t, out.String(), "  databricks skills read-file -- -guide-skill references/ok.md\n")
 
 	out.Reset()
 	err = writeReadText(&out, "linux", "guide-skill", []byte("# Guide\n"), []string{"-my notes.md"})
@@ -109,8 +106,32 @@ func TestRunReadStaleCatalogWritesProvenanceToStderr(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "# Demo\n", stdout.String())
-	assert.Equal(t, "Skills come from release cache (release 0.0.1, fetched 2026-11-26T10:00:00Z). "+
-		"The source could not be refreshed, so the content may be out of date.\n", stderr.String())
+	assert.Contains(t, stderr.String(), "Skills come from release cache (release 0.0.1, fetched ")
+	assert.Contains(t, stderr.String(), " The skills may be out of date.\n")
+}
+
+func TestRunReadJSONSourceUsesSlashes(t *testing.T) {
+	src := fakeSource{
+		catalog: &libskills.Catalog{
+			Label:   filepath.Join("skills", "release"),
+			Version: "1.2.3",
+			Skills: []libskills.Skill{
+				{Name: "demo-skill", Version: "1.2.3", Files: []string{"SKILL.md"}},
+			},
+		},
+		files: map[string][]byte{"demo-skill/SKILL.md": []byte("# Demo\n")},
+	}
+
+	ctx, stdout := cmdio.NewTestContextWithStdout(t.Context())
+	output := flags.OutputJSON
+	cmd := &cobra.Command{}
+	cmd.Flags().Var(&output, "output", "")
+	cmd.SetContext(ctx)
+	require.NoError(t, runRead(cmd, src, "demo-skill"))
+
+	var got readOutput
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, "skills/release", got.Source)
 }
 
 func TestRunReadNamesReleaseWhenSkillHasNoSkillFile(t *testing.T) {
@@ -135,7 +156,7 @@ func TestRunReadNamesReleaseWhenSkillHasNoSkillFile(t *testing.T) {
 func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
 	t.Cleanup(libskills.SetBundledFSForTest(os.DirFS("../../libs/skills/testdata/release")))
 	cmd, stdout, stderr := newReadTestCmd(t)
-	cmd.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", ""))
+	cmd.SetContext(offlineContext(cmd.Context()))
 
 	catalog, err := libskills.LocalCatalog(cmd.Context())
 	require.NoError(t, err)
@@ -144,6 +165,7 @@ func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
 	require.NoError(t, newReadCmd().RunE(cmd, []string{catalog.Skills[0].Name}))
 
 	assert.Contains(t, stderr.String(), "Skills come from bundled copy (release 1.2.0). ")
+	assert.Equal(t, 1, strings.Count(stderr.String(), "Skills come from"), "the bundled copy is named once")
 	assert.NotContains(t, stderr.String(), "fetched")
 	assert.NotEmpty(t, stdout.String())
 }

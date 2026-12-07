@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
@@ -227,7 +228,7 @@ func TestAskAtLoginUploadsWithTheSavedProfile(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, run.stdout)
 			assert.Empty(t, run.log)
-			assert.Equal(t, tc.input == "", strings.Contains(run.stderr, "Installed Databricks AI tools for Cursor."))
+			assert.Equal(t, tc.input == "", strings.Contains(ansi.Strip(run.stderr), "  ✓ Cursor  1 skill"))
 			uploads := ws.received()
 			require.Len(t, uploads, 1, "stderr: %s", run.stderr)
 			assert.Equal(t, "Bearer dapi-login", uploads[0].authorization)
@@ -361,7 +362,7 @@ func TestAskAtLoginInterruptedDoesNotWaitForTheUploadConfig(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	stubGate(t, true, nil)
 	// A wait for the resolution would outlast the test.
-	setTelemetryAuth(t, time.Hour, resolveTelemetryAuthFn)
+	setTelemetryAuth(t, time.Hour, root.TelemetryAuthResolver)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	stubBoundUploadConfig(t, release)
@@ -393,22 +394,22 @@ func TestPendingAuthSetUpload(t *testing.T) {
 	close(finished)
 	for _, tc := range []struct {
 		name    string
-		pending *pendingAuth
+		pending *root.PendingAuth
 		wait    bool
 		want    *config.Config
 	}{
-		{name: "resolved", pending: &pendingAuth{done: finished, cfg: resolved}, wait: true, want: resolved},
-		{name: "resolved after its deadline", pending: &pendingAuth{done: finished, cfg: resolved, deadline: time.Now().Add(-time.Hour)}, wait: true, want: resolved},
-		{name: "resolved before Ctrl+C", pending: &pendingAuth{done: finished, cfg: resolved}, want: resolved},
-		{name: "did not resolve", pending: &pendingAuth{done: finished}, wait: true},
-		{name: "still resolving at its deadline", pending: &pendingAuth{done: make(chan struct{}), deadline: time.Now()}, wait: true},
-		{name: "still resolving at Ctrl+C", pending: &pendingAuth{done: make(chan struct{}), deadline: time.Now().Add(time.Hour)}},
+		{name: "resolved", pending: &root.PendingAuth{Done: finished, Cfg: resolved}, wait: true, want: resolved},
+		{name: "resolved after its deadline", pending: &root.PendingAuth{Done: finished, Cfg: resolved, Deadline: time.Now().Add(-time.Hour)}, wait: true, want: resolved},
+		{name: "resolved before Ctrl+C", pending: &root.PendingAuth{Done: finished, Cfg: resolved}, want: resolved},
+		{name: "did not resolve", pending: &root.PendingAuth{Done: finished}, wait: true},
+		{name: "still resolving at its deadline", pending: &root.PendingAuth{Done: make(chan struct{}), Deadline: time.Now()}, wait: true},
+		{name: "still resolving at Ctrl+C", pending: &root.PendingAuth{Done: make(chan struct{}), Deadline: time.Now().Add(time.Hour)}},
 		{name: "telemetry turned off"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := telemetry.WithNewLogger(t.Context())
 
-			tc.pending.setUpload(ctx, tc.wait)
+			setUpload(ctx, tc.pending, tc.wait)
 
 			cfg, ok := telemetry.UploadConfig(ctx)
 			assert.Equal(t, tc.want != nil, ok)
@@ -418,7 +419,7 @@ func TestPendingAuthSetUpload(t *testing.T) {
 }
 
 // A workspace that never answers holds the login up at most until
-// telemetryAuthBudget after the question was shown, for the host metadata
+// root.TelemetryAuthBudget after the question was shown, for the host metadata
 // lookup that runs while the question waits, and then for the upload, bounded
 // by the upload timeout: the limits of the other aitools uploads.
 func TestAskAtLoginUploadToAStalledWorkspaceIsBounded(t *testing.T) {
@@ -433,7 +434,7 @@ func TestAskAtLoginUploadToAStalledWorkspaceIsBounded(t *testing.T) {
 	t.Cleanup(stalled.Close)
 	t.Cleanup(func() { close(release) })
 	saveLoginProfile(t, "host = "+stalled.URL+"\ntoken = dapi-login\n")
-	setTelemetryAuth(t, time.Second, resolveTelemetryAuthFn)
+	setTelemetryAuth(t, time.Second, root.TelemetryAuthResolver)
 	t.Setenv("DATABRICKS_CLI_TELEMETRY_TIMEOUT", "1")
 
 	start := time.Now()

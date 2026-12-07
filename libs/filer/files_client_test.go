@@ -152,7 +152,7 @@ func TestFilesClientMkdirWhenFileExists(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrExist)
 }
 
-// onlyReader hides the Seek method of an underlying reader, modelling a
+// onlyReader hides the Seek method of an underlying reader, modeling a
 // non-seekable stream (e.g. a remote download body).
 type onlyReader struct{ io.Reader }
 
@@ -373,7 +373,7 @@ func TestFilesClientDoesNotRetryLargeNonSeekableUpload(t *testing.T) {
 	assert.Equal(t, []string{"abc"}, *uploads)
 }
 
-// countingReader counts Read calls on a non-seekable reader, modelling a DBFS
+// countingReader counts Read calls on a non-seekable reader, modeling a DBFS
 // read handle that makes one API call per Read.
 type countingReader struct {
 	r     io.Reader

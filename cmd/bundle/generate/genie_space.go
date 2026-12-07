@@ -179,7 +179,9 @@ func (g *genieSpace) updateGenieSpaceForResource(ctx context.Context, b *bundle.
 	}
 
 	genieSpaceID := resource.ID
-	genieSpacePath := resource.FilePath
+
+	// file_path is relative to the sync root after path translation, not to the working directory.
+	genieSpacePath := filepath.Join(b.SyncRootPath, filepath.FromSlash(resource.FilePath))
 
 	w := b.WorkspaceClient(ctx)
 
@@ -271,11 +273,11 @@ func (g *genieSpace) generateForExisting(ctx context.Context, b *bundle.Bundle, 
 
 	if g.bind {
 		err = deployment.BindResource(g.cmd, key, genieSpaceID, true, false, true)
-		if err != nil {
+		// BindResource prints the success message, and the errors that it returns as ErrAlreadyPrinted;
+		// others (such as resolving the key or fetching the resource) are returned unprinted.
+		if err != nil && !errors.Is(err, root.ErrAlreadyPrinted) {
 			logdiag.LogError(ctx, err)
-			return
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Successfully bound genie space with an id '%s'", genieSpaceID))
 	}
 }
 

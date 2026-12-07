@@ -28,7 +28,6 @@ resources.materialization_sets.*.materialized_features[*].notifications.on_failu
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.destination_ids[*]	string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.email_addresses	[]string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.email_addresses[*]	string	ALL
-resources.materialization_sets.*.materialized_features[*].notifications.on_failure.final_attempt_only	bool	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_success	*ml.MaterializationSuccessNotification	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_success.destination_ids	[]string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_success.destination_ids[*]	string	ALL
@@ -42,6 +41,8 @@ resources.materialization_sets.*.materialized_features[*].online_store_config	*m
 resources.materialization_sets.*.materialized_features[*].online_store_config.catalog_name	string	ALL
 resources.materialization_sets.*.materialized_features[*].online_store_config.online_store_name	string	ALL
 resources.materialization_sets.*.materialized_features[*].online_store_config.schema_name	string	ALL
+resources.materialization_sets.*.materialized_features[*].online_store_config.serving_optimizations	*ml.OnlineStoreConfigServingOptimizations	ALL
+resources.materialization_sets.*.materialized_features[*].online_store_config.serving_optimizations.secondary_key_index	bool	ALL
 resources.materialization_sets.*.materialized_features[*].online_store_config.table_name_prefix	string	ALL
 resources.materialization_sets.*.materialized_features[*].operations	*ml.MaterializedFeatureOperations	ALL
 resources.materialization_sets.*.materialized_features[*].operations.latest_entity_purge_operation	string	ALL

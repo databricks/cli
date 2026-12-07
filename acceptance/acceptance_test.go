@@ -40,19 +40,20 @@ import (
 )
 
 var (
-	KeepTmp         bool
-	NoRepl          bool
-	VerboseTest     bool = os.Getenv("VERBOSE_TEST") != ""
-	Tail            bool
-	Forcerun        bool
-	LogRequests     bool
-	LogConfig       bool
-	UseVersion      string
-	CLIPath         string
-	WorkspaceTmpDir bool
-	OnlyOutTestToml bool
-	Subset          bool
-	DebugSandbox    bool
+	KeepTmp          bool
+	NoRepl           bool
+	VerboseTest      bool = os.Getenv("VERBOSE_TEST") != ""
+	Tail             bool
+	Forcerun         bool
+	LogRequests      bool
+	LogConfig        bool
+	UseVersion       string
+	CLIPath          string
+	WorkspaceTmpDir  bool
+	WorkspaceTmpRoot string
+	OnlyOutTestToml  bool
+	Subset           bool
+	DebugSandbox     bool
 )
 
 // In order to debug CLI running under acceptance test, search for TestInprocessMode and update
@@ -84,6 +85,7 @@ func init() {
 	// DABs in the workspace runs on the workspace file system. This flags does the same for acceptance tests
 	// to simulate an identical environment.
 	flag.BoolVar(&WorkspaceTmpDir, "workspace-tmp-dir", false, "Run tests on the workspace file system (For DBR testing).")
+	flag.StringVar(&WorkspaceTmpRoot, "workspace-tmp-root", "", "Workspace file system directory for -workspace-tmp-dir test directories; the caller deletes it.")
 	flag.BoolVar(&OnlyOutTestToml, "only-out-test-toml", false, "Only regenerate out.test.toml files without running tests")
 	flag.BoolVar(&Subset, "subset", false, "Select a subset of EnvMatrix variants that cover all output files. Auto-enabled on -update (unless -run specifies a variant with '=').")
 	flag.BoolVar(&DebugSandbox, "debugsandbox", false, "Use a per-test blocking proxy instead of a shared one; shows exactly which test caused unexpected internet access (slower)")
@@ -163,17 +165,13 @@ func TestInprocessMode(t *testing.T) {
 		t.Skip("Already tested by TestAccept")
 	}
 	if os.Getenv("CLOUD_ENV") != "" {
-		t.Skip("No need to run this as integration test.")
+		t.Skip("No need to run this as a cloud test.")
 	}
 	if os.Getenv(selection.EnvVar) != "" {
 		// The two selftests below only run if this branch changed them, so the
 		// assertions on the returned count do not hold under test selection.
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
-
-	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
-	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
-	// Run the "deco env flip workspace" command to configure a workspace.
 
 	// Keep this to a single cheap test: it only needs to catch in-process mode
 	// rotting, and every testAccept call redoes the whole setup. This used to run
@@ -302,9 +300,21 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// so a host value would add skill/ pairs to recorded user agents.
 	os.Unsetenv("DATABRICKS_SKILLS_INVOKED") //nolint:usetesting // t.Setenv cannot unset
 
+	// A host DATABRICKS_CLI_DISABLE_AGENT_FEATURES would hide the expected hints.
+	os.Unsetenv("DATABRICKS_CLI_DISABLE_AGENT_FEATURES") //nolint:usetesting // t.Setenv cannot unset
+
 	// DATABRICKS_NOT_AN_AGENT hides the calling agent from the CLI. A host value would drop the nudges
 	// that the goldens expect, so the acceptance run starts without it.
 	os.Unsetenv("DATABRICKS_NOT_AN_AGENT") //nolint:usetesting // t.Setenv cannot unset
+
+	// DBR notebooks force color output, which the goldens assume is off.
+	for _, v := range []string{"CLICOLOR", "CLICOLOR_FORCE", "FORCE_COLOR"} {
+		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
+	}
+
+	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
+		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
+	}
 
 	if !requirePrerequisites(t) {
 		// Don't run the suite against a stale toolchain; the failed subtest
@@ -524,7 +534,11 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile("dbapi[0-9a-f]+"), New: "[DATABRICKS_TOKEN]"})
 
-	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
+	// On DBR the SDK appends runtime/<version> to the user agent.
+	if v := os.Getenv("DATABRICKS_RUNTIME_VERSION"); v != "" {
+		repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""})
+	}
+
 	t.Setenv("DEFAULT_SPARK_VERSION", "13.3.x-snapshot-scala2.12")
 
 	nodeTypeID := getNodeTypeID(cloudEnv)
@@ -942,7 +956,7 @@ func runTest(t *testing.T,
 		// If the test is being run on DBR, auth is already configured
 		// by the dbr_runner notebook by reading a token from the notebook context and
 		// setting DATABRICKS_TOKEN and DATABRICKS_HOST environment variables.
-		tmpDir = workspaceTmpDir(t.Context(), t)
+		tmpDir = workspaceTmpDir(t)
 
 		// Run DBR tests on the workspace file system to mimic usage from
 		// DABs in the workspace.

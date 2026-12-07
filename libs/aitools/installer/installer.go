@@ -64,29 +64,27 @@ func stateRepoDir(state *InstallState, name string) string {
 var fetchFileFn func(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) = fetchSkillFile
 
 // renamePathFn is the function used to move paths into place. Tests replace it
-// to exercise cross-device fallback paths without depending on host mounts.
+// to inject rename failures without depending on host mounts or open files.
+// Production code calls it only through renamePath, which retries while a file
+// is locked.
 var renamePathFn = os.Rename
 
-// DisplaySkillsVersion renders a skills ref for humans: a pinned tag drops its
-// leading "v".
+// DisplaySkillsVersion renders a skills ref for humans: a release tag drops its
+// leading "v", and any other ref is shown as given. It is the version the
+// skills commands show too.
 func DisplaySkillsVersion(ref string) string {
-	return strings.TrimPrefix(ref, "v")
+	return skills.ReleaseVersion(ref)
 }
 
 // Release is the skills release a command works with. See skills.Release.
 type Release = skills.Release
 
-// ResolveRelease returns the skills release to install from. See
-// skills.ResolveRelease.
-func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool) (Release, error) {
-	return skills.ResolveRelease(ctx, installedRef, allowFallback)
-}
-
-// ResolveInstalledRelease is ResolveRelease, with fallback, against the newest
-// release installed in the given scopes. Commands that report on or record a
-// release use it, so they agree with what install and update install: a
-// compatibility pin older than the installed release keeps the installed one.
-// A scope whose state cannot be read counts as having nothing installed.
+// ResolveInstalledRelease is skills.ResolveRelease, with fallback, against the
+// newest release installed in the given scopes: a scope's skills release, or
+// for a scope with only plugins, its plugin records. Commands that report on or record a release use it, so they agree
+// with what install and update install: a compatibility pin older than the
+// installed release keeps the installed one. A scope whose state cannot be
+// read counts as having nothing installed.
 func ResolveInstalledRelease(ctx context.Context, scopes ...string) (Release, error) {
 	installed := ""
 	for _, scope := range scopes {
@@ -101,6 +99,16 @@ func ResolveInstalledRelease(ctx context.Context, scopes ...string) (Release, er
 		}
 		ref, _ := installedSkillsRelease(state)
 		installed = clicompat.NewestRelease(installed, ref)
+		// A scope with only plugins has no skills release; its plugin records
+		// name the release they were installed with. A scope with skills is
+		// compared by its skills release alone, as UpdateSkills compares it:
+		// an older CLI may have labeled its plugins with another scope's
+		// release.
+		if state != nil && len(state.Skills) == 0 {
+			for _, rec := range state.Plugins {
+				installed = clicompat.NewestRelease(installed, rec.Version)
+			}
+		}
 	}
 	return skills.ResolveRelease(ctx, installed, true)
 }
@@ -141,8 +149,23 @@ type InstallOptions struct {
 	// skill: the install state records the skills for all of them at once,
 	// so installing the rest would record skills that an agent lacks, and
 	// a later update, which reinstalls only skills whose version changed,
-	// would never give them to it.
+	// would never give them to it. For a skill KeepModified keeps, an
+	// agent's unedited copy of the recorded files is no such entry either:
+	// the user's edits to the skill in the base directory are what make
+	// the copy differ from it.
 	KeepHandPlacedSkills bool
+	// KeepModified keeps a skill the install state records when its files
+	// are not exactly the ones the CLI recorded (see UpdateOptions.KeepModified):
+	// it is not fetched again and stays at its recorded version, and a target
+	// agent that lacks it gets the files that are there. An install that
+	// finishes an earlier one that did not finish sets it: the user may have
+	// edited the skills that install wrote.
+	KeepModified bool
+	// AfterSave, when set, runs after each save of the install state: once
+	// per skill installed, and once at the end. A caller that keeps something
+	// in step with the install state updates it there, so that it still
+	// matches the state when the process is killed before the install returns.
+	AfterSave func()
 }
 
 func fetchSkillFile(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) {
@@ -210,7 +233,7 @@ func installedSkillsRelease(state *InstallState) (ref string, allowFallback bool
 	if state == nil || len(state.Skills) == 0 {
 		return "", true
 	}
-	ref = semver.Canonical("v" + DisplaySkillsVersion(state.Release))
+	ref = semver.Canonical("v" + strings.TrimPrefix(state.Release, "v"))
 	allowFallback = ref != ""
 	// Plugin installs can overwrite state.Release, and selective skill installs
 	// can leave files from a newer release. Keep their provenance in the check.
@@ -219,7 +242,7 @@ func installedSkillsRelease(state *InstallState) (ref string, allowFallback bool
 		if record.Origin == "" {
 			continue
 		}
-		origin := semver.Canonical("v" + DisplaySkillsVersion(record.Origin))
+		origin := semver.Canonical("v" + strings.TrimPrefix(record.Origin, "v"))
 		if origin == "" {
 			allowFallback = false
 		} else {
@@ -349,8 +372,16 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		return true
 	})
 
+	// The skills KeepModified keeps as they are.
+	keepModified := map[string]bool{}
+	if opts.KeepModified {
+		for _, name := range skillNames {
+			keepModified[name] = keepsModifiedSkill(ctx, state, name, params)
+		}
+	}
+
 	if opts.KeepHandPlacedSkills {
-		if agent, name, found := handPlacedSkill(ctx, targetAgents, skillNames, params); found {
+		if agent, name, found := handPlacedSkill(ctx, targetAgents, skillNames, params, state, keepModified); found {
 			return &RefusedError{Err: fmt.Errorf("kept the %s skill in the skills directory of %s, which an install would move aside; run 'databricks aitools install' to replace it", name, agent.DisplayName)}
 		}
 	}
@@ -360,19 +391,84 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
 
-	// Accumulate file provenance for skills we (re)fetch this run. Skipped
-	// (already-installed) skills keep their existing records via the merge below.
-	fileRecords := map[string]FileRecord{}
-	var refetched []string
+	// The state is merged into the existing one (loaded above), so skills from
+	// previous installs (e.g., experimental skills from a prior run) are
+	// preserved. Each skill is recorded once it is in place (see
+	// recordInstalledSkill), so an install that stops early, by cancellation or
+	// by an error on a later skill, keeps a record of the skills it finished,
+	// and the next install skips them (see the idempotency check above).
+	if state == nil {
+		state = &InstallState{SchemaVersion: CurrentSchemaVersion}
+	}
+	if state.Skills == nil {
+		state.Skills = make(map[string]string, len(targetSkills))
+	}
+	if state.RepoDirs == nil {
+		state.RepoDirs = make(map[string]string, len(state.Skills)+len(targetSkills))
+	}
+	if state.Files == nil {
+		state.Files = map[string]FileRecord{}
+	}
+	// setInstallInfo records how this install ran. Until the last skill is in,
+	// the release is left as it was: an existing state keeps its release, as the
+	// skills not reached yet are still at it, and a first install records none.
+	// A pinned update compares the release to tell whether it is done (see
+	// UpdateSkills), so a release recorded before every skill is in would make
+	// it skip the skills this install did not reach.
+	setInstallInfo := func(release string) {
+		if release != "" {
+			state.Release = release
+		}
+		state.LastUpdated = time.Now()
+		// IncludeExperimental reflects the last invocation's flag value. The
+		// Skills map may still contain experimental entries from a prior run
+		// with the flag enabled; this field does not retroactively remove them.
+		state.IncludeExperimental = opts.IncludeExperimental
+		state.Scope = scope
+		if opts.SkillsOnly {
+			for _, a := range targetAgents {
+				// Without its CLI on PATH the agent could not have had the
+				// plugin: install suggests --skills-only for that case too, and
+				// update should migrate the agent once the CLI is there.
+				if a.Plugin != nil && a.HasBinary(ctx) && !slices.Contains(state.SkillsOnlyAgents, a.Name) {
+					state.SkillsOnlyAgents = append(state.SkillsOnlyAgents, a.Name)
+				}
+			}
+			slices.Sort(state.SkillsOnlyAgents)
+		}
+	}
+	saveState := func() error {
+		if err := SaveState(baseDir, state); err != nil {
+			return err
+		}
+		if opts.AfterSave != nil {
+			opts.AfterSave()
+		}
+		return nil
+	}
+
 	failures := map[*agents.Agent]*AgentSkillsFailure{}
 
 	for _, name := range skillNames {
 		meta := targetSkills[name]
 
-		sp.Update("Installing " + name + "...")
-		records, failed, err := installSkillForAgents(ctx, name, meta, targetAgents, params)
-		if err != nil {
-			return err
+		var failed map[*agents.Agent]error
+		if keepModified[name] {
+			// A kept skill keeps its recorded version and files.
+			log.Warnf(ctx, "Warning: keeping %q at %s: its installed files were modified.", name, state.Skills[name])
+			failed = exposeSkill(ctx, name, agentsWithoutSkill(ctx, name, targetAgents, params), params, useSymlinksFor(params.scope, targetAgents), nil)
+		} else {
+			sp.Update("Installing " + name + "...")
+			var records map[string]FileRecord
+			records, failed, err = installSkillForAgents(ctx, name, meta, targetAgents, params)
+			if err != nil {
+				return err
+			}
+			recordInstalledSkill(state, name, meta, records)
+			setInstallInfo("")
+			if err := saveState(); err != nil {
+				return err
+			}
 		}
 		for a, agentErr := range failed {
 			f := failures[a]
@@ -382,57 +478,18 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 			}
 			f.Skills++
 		}
-		maps.Copy(fileRecords, records)
-		refetched = append(refetched, name)
 	}
 
-	// Save state. Merge into existing state (loaded above) so skills from
-	// previous installs (e.g., experimental skills from a prior run) are preserved.
-	if state == nil {
-		state = &InstallState{
-			SchemaVersion: CurrentSchemaVersion,
-			Skills:        make(map[string]string, len(targetSkills)),
-			RepoDirs:      make(map[string]string, len(targetSkills)),
-		}
-	}
-	if state.Skills == nil {
-		state.Skills = make(map[string]string, len(targetSkills))
-	}
-	if state.RepoDirs == nil {
-		state.RepoDirs = make(map[string]string, len(state.Skills)+len(targetSkills))
-	}
-	if state.Files == nil {
-		state.Files = make(map[string]FileRecord, len(fileRecords))
-	}
-	state.Release = ref
-	state.LastUpdated = time.Now()
-	// IncludeExperimental reflects the last invocation's flag value. The Skills
-	// map may still contain experimental entries from a prior run with the flag
-	// enabled; this field does not retroactively remove them.
-	state.IncludeExperimental = opts.IncludeExperimental
-	state.Scope = scope
-	if opts.SkillsOnly {
-		for _, a := range targetAgents {
-			// Without its CLI on PATH the agent could not have had the plugin:
-			// install suggests --skills-only for that case too, and update
-			// should migrate the agent once the CLI is there.
-			if a.Plugin != nil && a.HasBinary(ctx) && !slices.Contains(state.SkillsOnlyAgents, a.Name) {
-				state.SkillsOnlyAgents = append(state.SkillsOnlyAgents, a.Name)
-			}
-		}
-		slices.Sort(state.SkillsOnlyAgents)
-	}
+	// Skills skipped as already installed are recorded at their version.
 	for name, meta := range targetSkills {
+		if keepModified[name] {
+			continue
+		}
 		state.Skills[name] = meta.Version
 		state.RepoDirs[name] = meta.RepoDir
 	}
-	// Drop stale provenance for refetched skills before recording the fresh set,
-	// so files removed/renamed in a new version don't leave orphaned records.
-	for _, name := range refetched {
-		clearFileRecords(state.Files, name)
-	}
-	maps.Copy(state.Files, fileRecords)
-	if err := SaveState(baseDir, state); err != nil {
+	setInstallInfo(ref)
+	if err := saveState(); err != nil {
 		return err
 	}
 
@@ -465,6 +522,16 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		}
 	}
 	return agentsErr
+}
+
+// recordInstalledSkill records skill name, which was just installed at meta
+// with the files records, in state. Its stale file records are dropped first,
+// so files removed or renamed in a new version don't leave orphaned records.
+func recordInstalledSkill(state *InstallState, name string, meta SkillMeta, records map[string]FileRecord) {
+	state.Skills[name] = meta.Version
+	state.RepoDirs[name] = meta.RepoDir
+	clearFileRecords(state.Files, name)
+	maps.Copy(state.Files, records)
 }
 
 // skillsDir returns the base skills directory for the given scope.
@@ -501,7 +568,7 @@ func incompatibleAgentNames(targetAgents []*agents.Agent) []string {
 
 // resolveSkills filters the manifest skills based on the install options,
 // experimental flag, and CLI version constraints.
-func resolveSkills(ctx context.Context, skills map[string]SkillMeta, opts InstallOptions) (map[string]SkillMeta, error) {
+func resolveSkills(ctx context.Context, manifestSkills map[string]SkillMeta, opts InstallOptions) (map[string]SkillMeta, error) {
 	isSpecific := len(opts.SpecificSkills) > 0
 	cliVersion := build.GetInfo().Version
 	isDev := build.GetInfo().IsDevelopment()
@@ -511,19 +578,19 @@ func resolveSkills(ctx context.Context, skills map[string]SkillMeta, opts Instal
 	if isSpecific {
 		candidates = make(map[string]SkillMeta, len(opts.SpecificSkills))
 		for _, name := range opts.SpecificSkills {
-			meta, ok := skills[name]
+			meta, ok := manifestSkills[name]
 			if !ok {
 				return nil, &SkillError{Skill: name, Reason: ReasonSkillNotFound, Detail: "not found"}
 			}
 			candidates[name] = meta
 		}
 	} else {
-		candidates = skills
+		candidates = manifestSkills
 	}
 
 	result := make(map[string]SkillMeta, len(candidates))
 	for name, meta := range candidates {
-		if reason := unportableSkill(name, meta.Files); reason != "" {
+		if reason := skills.UnportableSkill(name, meta.Files); reason != "" {
 			if isSpecific {
 				return nil, &SkillError{Skill: name, Reason: ReasonUnportableSkill, Detail: "cannot be installed: " + reason}
 			}
@@ -642,14 +709,66 @@ type installParams struct {
 // in failed with its error; the other agents still get the skill.
 func installSkillForAgents(ctx context.Context, skillName string, meta SkillMeta, detectedAgents []*agents.Agent, params installParams) (records map[string]FileRecord, failed map[*agents.Agent]error, err error) {
 	canonicalDir := filepath.Join(params.baseDir, skillName)
+	// Told apart before the canonical copy is replaced: an agent's copy from
+	// an earlier install matches the files there now, not the new ones.
+	handPlaced := map[*agents.Agent]bool{}
+	for _, agent := range detectedAgents {
+		_, _, handPlaced[agent] = handPlacedSkill(ctx, []*agents.Agent{agent}, []string{skillName}, params, nil, nil)
+	}
 	records, err = installSkillToDir(ctx, params.ref, meta.RepoDir, meta.SourceName, canonicalDir, meta.Files)
 	if err != nil {
 		return nil, nil, err
 	}
-	failed = map[*agents.Agent]error{}
+	return records, exposeSkill(ctx, skillName, detectedAgents, params, useSymlinksFor(params.scope, detectedAgents), handPlaced), nil
+}
 
-	// For project scope, always symlink. For global, symlink when multiple agents.
-	useSymlinks := params.scope == ScopeProject || len(detectedAgents) > 1
+// useSymlinksFor reports whether a skill installed for targetAgents is
+// exposed to them by a symlink to the canonical directory instead of a copy:
+// always for project scope, and for global scope when there are several.
+func useSymlinksFor(scope string, targetAgents []*agents.Agent) bool {
+	return scope == ScopeProject || len(targetAgents) > 1
+}
+
+// keepsModifiedSkill reports whether the install keeps skillName, which state
+// records, as it is (see InstallOptions.KeepModified): its canonical directory
+// exists, and it or an agent's copy is not exactly what the CLI recorded.
+func keepsModifiedSkill(ctx context.Context, state *InstallState, skillName string, params installParams) bool {
+	if state == nil {
+		return false
+	}
+	if _, ok := state.Skills[skillName]; !ok {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(params.baseDir, skillName)); err != nil {
+		return false
+	}
+	return !skillPrunable(ctx, params.baseDir, skillName, params.scope, params.cwd, state)
+}
+
+// agentsWithoutSkill returns the target agents whose skills directory has no
+// entry named skillName. A link whose target is missing is an entry: exposing
+// the skill to that agent would move the link aside.
+func agentsWithoutSkill(ctx context.Context, skillName string, targetAgents []*agents.Agent, params installParams) []*agents.Agent {
+	var missing []*agents.Agent
+	for _, agent := range targetAgents {
+		agentSkillDir, err := agentSkillsDirForScope(ctx, agent, params.scope, params.cwd)
+		if err != nil {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(agentSkillDir, skillName)); errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, agent)
+		}
+	}
+	return missing
+}
+
+// exposeSkill exposes the skill in the canonical directory to each agent, by a
+// symlink or a copy. An agent that cannot get it is logged and returned with
+// its error; the other agents still get the skill. handPlaced marks the agents
+// whose entry of skillName the CLI did not install (see handPlacedSkill).
+func exposeSkill(ctx context.Context, skillName string, detectedAgents []*agents.Agent, params installParams, useSymlinks bool, handPlaced map[*agents.Agent]bool) map[*agents.Agent]error {
+	canonicalDir := filepath.Join(params.baseDir, skillName)
+	failed := map[*agents.Agent]error{}
 
 	for _, agent := range detectedAgents {
 		agentSkillDir, err := agentSkillsDirForScope(ctx, agent, params.scope, params.cwd)
@@ -661,7 +780,7 @@ func installSkillForAgents(ctx context.Context, skillName string, meta SkillMeta
 
 		destDir := filepath.Join(agentSkillDir, skillName)
 
-		if err := backupThirdPartySkill(ctx, destDir, canonicalDir, skillName, agent.DisplayName); err != nil {
+		if err := backupThirdPartySkill(ctx, destDir, canonicalDir, skillName, agent.DisplayName, handPlaced[agent]); err != nil {
 			log.Warnf(ctx, "Failed to back up existing skill for %s: %v", agent.DisplayName, err)
 			failed[agent] = err
 			continue
@@ -696,7 +815,7 @@ func installSkillForAgents(ctx context.Context, skillName string, meta SkillMeta
 		}
 	}
 
-	return records, failed, nil
+	return failed
 }
 
 // agentSkillsDirForScope returns the agent's skills directory for the given scope.
@@ -707,9 +826,63 @@ func agentSkillsDirForScope(ctx context.Context, agent *agents.Agent, scope, cwd
 	return agent.SkillsDir(ctx)
 }
 
+// agentSkillsDir is a directory the CLI may have exposed skills in for an agent.
+type agentSkillsDir struct {
+	path string
+	// legacy marks a directory the agent no longer reads, where earlier CLI
+	// versions installed skills (see agents.Agent.LegacySkillsDirs).
+	legacy bool
+}
+
+// agentSkillsDirsForScope returns every directory the CLI may have exposed
+// skills in for the agent: its skills directory first, then, in the global
+// scope, the legacy ones. It is for reading and removing what the CLI
+// installed; installs write to the first only.
+func agentSkillsDirsForScope(ctx context.Context, agent *agents.Agent, scope, cwd string) []agentSkillsDir {
+	dir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
+	if err != nil {
+		return nil
+	}
+	dirs := []agentSkillsDir{{path: dir}}
+	if scope != ScopeProject {
+		for _, legacy := range agent.LegacySkillsDirs(ctx) {
+			dirs = append(dirs, agentSkillsDir{path: legacy, legacy: true})
+		}
+	}
+	return dirs
+}
+
+// removable reports whether the entry for skillName in d is ours and safe to
+// remove (see exposureRemovable). In a legacy directory only a link into the
+// canonical store counts: later updates write copies to the agent's current
+// directory and record their checksums, so a copy left in the old one no longer
+// matches and cannot be claimed.
+func (d agentSkillsDir) removable(entry, canonicalDir, skillName string, state *InstallState) bool {
+	if d.legacy {
+		if fi, err := os.Lstat(entry); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return exposureRemovable(entry, canonicalDir, skillName, state)
+}
+
+// hasExposure reports whether d has an entry for skillName that points at the
+// canonical copy or may be a copy of it. In a legacy directory only a link into
+// the store counts.
+func (d agentSkillsDir) hasExposure(skillName, canonicalDir string) bool {
+	entry := filepath.Join(d.path, skillName)
+	if d.legacy {
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return skillExposureExists(entry, canonicalDir)
+}
+
 // backupThirdPartySkill moves destDir to a temp directory if it exists and is not
 // a symlink pointing to canonicalDir. This preserves skills installed by other tools.
-func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName, agentName string) error {
+// The move of a handPlaced entry, one the CLI did not install, is a warning.
+func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName, agentName string, handPlaced bool) error {
 	_, err := os.Lstat(destDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -729,11 +902,18 @@ func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName
 	}
 
 	backupDest := filepath.Join(backupDir, skillName)
-	if err := movePathWithCrossDeviceFallback(destDir, backupDest); err != nil {
+	if err := movePathWithCrossDeviceFallback(ctx, destDir, backupDest); err != nil {
 		return fmt.Errorf("failed to move existing skill: %w", err)
 	}
 
-	log.Debugf(ctx, "Existing %q for %s moved to %s", skillName, agentName, backupDest)
+	// The user's or another tool's entry is replaced by the Databricks skill
+	// from now on, so the user is told where it went. A copy of an earlier
+	// install is not theirs.
+	if handPlaced {
+		log.Warnf(ctx, "Existing %q for %s moved to %s", skillName, agentName, filepath.ToSlash(backupDest))
+	} else {
+		log.Debugf(ctx, "Existing %q for %s moved to %s", skillName, agentName, filepath.ToSlash(backupDest))
+	}
 	return nil
 }
 
@@ -741,7 +921,10 @@ func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName
 // agent's skills directory is neither a link to the canonical skill nor a copy
 // of a subset of its files. installSkillForAgents would move such an entry
 // aside; a link or a copy is what an earlier install that did not finish left.
-func handPlacedSkill(ctx context.Context, targetAgents []*agents.Agent, skillNames []string, params installParams) (*agents.Agent, string, bool) {
+// For a skill in keptModified, whose files in the canonical directory the user
+// may have edited, a directory with exactly the files state records is such a
+// copy too.
+func handPlacedSkill(ctx context.Context, targetAgents []*agents.Agent, skillNames []string, params installParams, state *InstallState, keptModified map[string]bool) (*agents.Agent, string, bool) {
 	for _, agent := range targetAgents {
 		agentSkillDir, err := agentSkillsDirForScope(ctx, agent, params.scope, params.cwd)
 		if err != nil {
@@ -749,13 +932,18 @@ func handPlacedSkill(ctx context.Context, targetAgents []*agents.Agent, skillNam
 		}
 		for _, name := range skillNames {
 			path := filepath.Join(agentSkillDir, name)
-			if _, err := os.Lstat(path); err != nil {
+			fi, err := os.Lstat(path)
+			if err != nil {
 				continue
 			}
 			canonicalDir := filepath.Join(params.baseDir, name)
-			if !linksTo(path, canonicalDir) && !isCopyOf(path, canonicalDir) {
-				return agent, name, true
+			if linksTo(path, canonicalDir) || isCopyOf(path, canonicalDir) {
+				continue
 			}
+			if keptModified[name] && fi.IsDir() && dirMatchesRecords(path, name, state) {
+				continue
+			}
+			return agent, name, true
 		}
 	}
 	return nil, "", false
@@ -819,8 +1007,8 @@ func isCopyOf(dir, canonicalDir string) bool {
 
 var errNotCopy = errors.New("not a copy")
 
-func movePathWithCrossDeviceFallback(src, dest string) error {
-	if err := renamePathFn(src, dest); err != nil {
+func movePathWithCrossDeviceFallback(ctx context.Context, src, dest string) error {
+	if err := renamePath(ctx, src, dest); err != nil {
 		if !isCrossDeviceRenameError(err) {
 			return err
 		}
@@ -861,8 +1049,11 @@ func installSkillToDir(ctx context.Context, ref, repoDir, skillName, destDir str
 	}
 	cleanupTmp := true
 	defer func() {
-		if cleanupTmp {
-			_ = os.RemoveAll(tmpDir)
+		if !cleanupTmp {
+			return
+		}
+		if err := removeAllRetried(ctx, tmpDir); err != nil {
+			log.Warnf(ctx, "Failed to remove the temporary skill directory %s: %v", tmpDir, err)
 		}
 	}()
 
@@ -902,14 +1093,17 @@ func installSkillToDir(ctx context.Context, ref, repoDir, skillName, destDir str
 		return nil, err
 	}
 
-	if err := replaceDir(destDir, tmpDir); err != nil {
+	if err := replaceDir(ctx, destDir, tmpDir); err != nil {
 		return nil, err
 	}
 	cleanupTmp = false
 	return records, nil
 }
 
-func replaceDir(destDir, tmpDir string) error {
+// replaceDir swaps tmpDir into destDir. An existing destDir is moved aside
+// first and restored if the swap fails. A failed move aside or swap is a
+// *MoveIntoPlaceError.
+func replaceDir(ctx context.Context, destDir, tmpDir string) error {
 	parentDir := filepath.Dir(destDir)
 	base := filepath.Base(destDir)
 
@@ -922,25 +1116,29 @@ func replaceDir(destDir, tmpDir string) error {
 			return fmt.Errorf("failed to create backup directory: %w", mkErr)
 		}
 		backupDest = filepath.Join(backupParent, base)
-		if err := renamePathFn(destDir, backupDest); err != nil {
+		if err := renamePath(ctx, destDir, backupDest); err != nil {
 			_ = os.RemoveAll(backupParent)
-			return fmt.Errorf("failed to move existing skill aside: %w", err)
+			return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move existing skill aside: %w", err)}
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("failed to inspect existing skill: %w", err)
 	}
 
-	if err := renamePathFn(tmpDir, destDir); err != nil {
+	if err := renamePath(ctx, tmpDir, destDir); err != nil {
 		if backupDest != "" {
-			if restoreErr := renamePathFn(backupDest, destDir); restoreErr != nil {
-				return fmt.Errorf("failed to move skill into place: %w (also failed to restore existing skill: %v)", err, restoreErr) //nolint:errorlint // only the primary error belongs in the chain
+			if restoreErr := renamePath(ctx, backupDest, destDir); restoreErr != nil {
+				return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w (also failed to restore existing skill: %v)", err, restoreErr)} //nolint:errorlint // only the primary error belongs in the chain
 			}
+			// The existing skill is back in destDir; its backup directory is empty.
+			_ = os.RemoveAll(backupParent)
 		}
-		return fmt.Errorf("failed to move skill into place: %w", err)
+		return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", err)}
 	}
 
 	if backupParent != "" {
-		_ = os.RemoveAll(backupParent)
+		if err := removeAllRetried(ctx, backupParent); err != nil {
+			log.Warnf(ctx, "Failed to remove the previous version of the skill at %s: %v", backupParent, err)
+		}
 	}
 	return nil
 }

@@ -128,6 +128,28 @@ func isAnchorContainer(v dyn.Value) bool {
 	return true
 }
 
+// UnknownFieldWarning is the warning for key, a field that the struct at path doesn't
+// have. hasValueFrom reports whether the struct has a value_from field, which a
+// valueFrom key gets a more helpful message for.
+func UnknownFieldWarning(key dyn.Value, hasValueFrom bool, path dyn.Path) diag.Diagnostic {
+	name := key.MustString()
+	if name == "valueFrom" && hasValueFrom {
+		return diag.Diagnostic{
+			Severity:  diag.Warning,
+			Summary:   "Use 'value_from' instead of 'valueFrom'",
+			Detail:    "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.",
+			Locations: key.Locations(),
+			Paths:     dyn.ToStructPaths(path),
+		}
+	}
+	return diag.Diagnostic{
+		Severity:  diag.Warning,
+		Summary:   "unknown field: " + name,
+		Locations: key.Locations(),
+		Paths:     dyn.ToStructPaths(path),
+	}
+}
+
 func (n normalizeOptions) normalizeStruct(typ reflect.Type, src dyn.Value, seen []reflect.Type, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -143,26 +165,8 @@ func (n normalizeOptions) normalizeStruct(typ reflect.Type, src dyn.Value, seen 
 			index, ok := info.Fields[fieldName]
 			if !ok {
 				if !isAnchorContainer(pv) {
-					// Special case: provide a more helpful message for "valueFrom" vs "value_from"
-					if fieldName == "valueFrom" {
-						if _, hasValueFrom := info.Fields["value_from"]; hasValueFrom {
-							diags = diags.Append(diag.Diagnostic{
-								Severity:  diag.Warning,
-								Summary:   "Use 'value_from' instead of 'valueFrom'",
-								Detail:    "The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.",
-								Locations: pk.Locations(),
-								Paths:     dyn.ToStructPaths(path),
-							})
-							continue
-						}
-					}
-
-					diags = diags.Append(diag.Diagnostic{
-						Severity:  diag.Warning,
-						Summary:   "unknown field: " + fieldName,
-						Locations: pk.Locations(),
-						Paths:     dyn.ToStructPaths(path),
-					})
+					_, hasValueFrom := info.Fields["value_from"]
+					diags = diags.Append(UnknownFieldWarning(pk, hasValueFrom, path))
 				}
 				continue
 			}

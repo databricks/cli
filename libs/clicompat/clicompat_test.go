@@ -214,6 +214,33 @@ func TestFetchManifest_CacheHit(t *testing.T) {
 	assert.Equal(t, int32(1), callCount.Load(), "server should only be called once; second call should be a cache hit")
 }
 
+func TestFetchManifest_FutureModTimeIsStale(t *testing.T) {
+	// A cache file with a mod time in the future (clock skew, a restored
+	// backup) has a negative age. It must not count as fresh, or the machine
+	// does not see a manifest change until its clock passes that mod time.
+	ctx := testContext(t)
+	writeCachedManifestFile(t, ctx, `{"0.296.0": {"appkit": "0.88.0", "skills": "0.8.8"}}`, time.Now().Add(time.Hour))
+
+	var callCount atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callCount.Add(1)
+		_, _ = w.Write([]byte(`{"0.296.0": {"appkit": "0.99.0", "skills": "0.9.9"}}`))
+	}))
+	defer srv.Close()
+	redirectToServer(t, srv)
+
+	result, err := FetchManifest(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "0.99.0", result["0.296.0"].AppKit)
+	assert.Equal(t, int32(1), callCount.Load())
+
+	// The fetch rewrote the cache with a current mod time, so the next call is a hit.
+	result, err = FetchManifest(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "0.99.0", result["0.296.0"].AppKit)
+	assert.Equal(t, int32(1), callCount.Load())
+}
+
 func TestFetchManifest_RetryOnTransientError(t *testing.T) {
 	ctx := testContext(t)
 	want := Manifest{
@@ -373,14 +400,27 @@ func TestResolveAutoInstallFailsOnTheEmbeddedFallback(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestManifestLeavesAutoInstallOff checks that no entry turns auto_install on.
-// The remote manifest is this same file on main, so turning it on anywhere is a
-// launch decision: change this test in the PR that makes it.
-func TestManifestLeavesAutoInstallOff(t *testing.T) {
+// TestManifestTurnsAutoInstallOnFrom1300 checks that auto_install is on from
+// CLI 1.30.0, the first release whose automatic install has a time budget and
+// resumes an interrupted attempt, and off for every older CLI. The remote
+// manifest is this same file on main, so moving that boundary is a launch
+// decision: change this test in the PR that makes it.
+func TestManifestTurnsAutoInstallOnFrom1300(t *testing.T) {
 	m, err := parseManifest(build.CLICompatManifestJSON)
 	require.NoError(t, err)
 	for version, entry := range m {
-		assert.False(t, entry.AutoInstall, "auto_install is on for %s", version)
+		on := semver.Compare("v"+version, "v1.30.0") >= 0
+		assert.Equal(t, on, entry.AutoInstall, "auto_install for the %s entry", version)
+	}
+	for _, version := range []string{"1.29.0", "1.29.5"} {
+		entry, err := Resolve(m, version)
+		require.NoError(t, err)
+		assert.False(t, entry.AutoInstall, "auto_install is on for CLI %s", version)
+	}
+	for _, version := range []string{"1.30.0", "1.31.2"} {
+		entry, err := Resolve(m, version)
+		require.NoError(t, err)
+		assert.True(t, entry.AutoInstall, "auto_install is off for CLI %s", version)
 	}
 }
 
@@ -456,8 +496,11 @@ func TestEmbeddedManifest_IsWellFormed(t *testing.T) {
 
 	// The newest range covers current and future CLIs, which track the latest
 	// skills release. A bump that adds a range must keep "use_latest" on it.
+	// A rollback of a bad skills release pins the range with allow_downgrade
+	// instead (internal/build/README.md), so it passes too.
 	newest := keys[len(keys)-1]
-	assert.True(t, m[newest].UseLatest, "the newest entry %q must set use_latest", newest)
+	assert.True(t, m[newest].UseLatest || m[newest].AllowDowngrade,
+		"the newest entry %q must set use_latest, or allow_downgrade to roll back a bad skills release", newest)
 
 	// Keys must be in ascending semver order.
 	for i := 1; i < len(keys); i++ {
@@ -688,6 +731,7 @@ func TestResolveSkillsHintsNeverFetches(t *testing.T) {
 		{name: "fresh cache", cached: true, status: http.StatusOK, want: true},
 		{name: "stale cache, remote fails", cached: true, age: 2 * cacheTTL, status: http.StatusInternalServerError, wantErr: true},
 		{name: "stale cache, remote on", cached: true, age: 2 * cacheTTL, status: http.StatusOK, wantErr: true},
+		{name: "future cache", cached: true, age: -time.Hour, status: http.StatusOK, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

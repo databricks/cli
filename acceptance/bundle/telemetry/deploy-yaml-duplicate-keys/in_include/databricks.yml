@@ -1,0 +1,5 @@
+bundle:
+  name: in-include
+
+include:
+  - resources.yml

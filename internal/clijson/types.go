@@ -109,7 +109,10 @@ type MethodJSON struct {
 	// Summary is the method's own summary (operation summary / API-reference
 	// title), distinct from the first sentence of the description.
 	Summary string `json:"summary,omitempty"`
-	Path    string `json:"path,omitempty"`
+	// Verb is the operation's uppercase HTTP verb (e.g. GET). Path alone does not
+	// identify an operation, since several verbs can share one path.
+	Verb string `json:"verb,omitempty"`
+	Path string `json:"path,omitempty"`
 
 	IsLegacyEmptyRequest           bool `json:"is_legacy_empty_request,omitempty"`
 	CanUseJson                     bool `json:"can_use_json,omitempty"`

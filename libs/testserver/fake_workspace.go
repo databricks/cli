@@ -23,7 +23,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/structs/structtag"
@@ -149,6 +151,18 @@ func nowMilli() int64 {
 	return lastNowMilli
 }
 
+// nowMilli is nowMilli for a handler that stamps a resource with the time of this request. A
+// request sent by a hook can shift it, so that a test gets e.g. a resource that was created 30
+// seconds ago without waiting for 30 seconds. Handlers that call the package-level nowMilli
+// ignore the shift.
+func (r Request) nowMilli() int64 {
+	if r.Context == nil {
+		return nowMilli()
+	}
+	offset, _ := r.Context.Value(clockOffsetKey{}).(int64)
+	return nowMilli() + offset
+}
+
 // nextTimestamp returns a strictly-increasing RFC3339 timestamp with nanosecond
 // precision. The sub-second component keeps distinct events ordered even within the
 // same wall-clock second, which the dashboard publish lifecycle relies on to compare
@@ -215,7 +229,8 @@ type FakeWorkspace struct {
 	dbfs *fakeDbfs
 
 	// sandboxFiles holds the filesystem of each sandbox, created on first use (see sandbox_files.go).
-	sandboxFiles map[string]*fakeSandboxFs
+	sandboxFiles     map[string]*fakeSandboxFs
+	deletedSandboxes map[string]bool
 
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
@@ -229,6 +244,7 @@ type FakeWorkspace struct {
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
+	Sandboxes             map[string]sandbox.Sandbox
 	Apps                  map[string]apps.App
 	Schemas               map[string]catalog.SchemaInfo
 	Grants                map[string][]catalog.PrivilegeAssignment
@@ -236,6 +252,8 @@ type FakeWorkspace struct {
 	Dashboards            *EventualMap[string, *fakeDashboard]
 	PublishedDashboards   map[string]dashboards.PublishedDashboard
 	GenieSpaces           map[string]dashboards.GenieSpace
+	GenieAgents           map[string]genieagents.GenieAgent
+	GenieAgentIDsInTrash  map[string]bool
 	SqlWarehouses         map[string]sql.GetWarehouseResponse
 	Alerts                map[string]sql.AlertV2
 	PurgedAlertIDs        map[string]bool
@@ -325,6 +343,9 @@ type FakeWorkspace struct {
 	// creates, so the node is what makes the ID valid in between.
 	DmsDeploymentNodes map[string]string
 
+	// GitWebhookTriggers holds auto-deploy triggers, keyed by trigger ID.
+	GitWebhookTriggers map[string]*fakeWebhookTrigger
+
 	// sshTunnelHostKeyPEM is the SSH host key every sshd of this workspace's tunnel
 	// serves, generated on first use. See sshTunnelHostKey.
 	sshTunnelHostKeyPEM []byte
@@ -389,7 +410,7 @@ func parseUCUpdate(body []byte, operation string) (map[string]json.RawMessage, *
 // response encoding (the stored *Info types are all omitempty).
 //
 // Fields the payload omits are left untouched: a partial-update API changes only what the
-// caller names, and modelling that is the whole point of these fakes. Fields the payload
+// caller names, and modeling that is the whole point of these fakes. Fields the payload
 // names but the stored type lacks (new_name, force) are skipped for the caller to handle.
 // existing must be a pointer; update is passed by value.
 func applyUpdatedFields(existing, update any, fields map[string]json.RawMessage) {
@@ -544,6 +565,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
+		Sandboxes:             map[string]sandbox.Sandbox{},
 		Apps:                  map[string]apps.App{},
 		Catalogs:              map[string]catalog.CatalogInfo{},
 		ExternalLocations:     map[string]catalog.ExternalLocationInfo{},
@@ -561,6 +583,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Dashboards:            NewEventualMap[string, *fakeDashboard](eventualConsistency),
 		PublishedDashboards:   map[string]dashboards.PublishedDashboard{},
 		GenieSpaces:           map[string]dashboards.GenieSpace{},
+		GenieAgents:           map[string]genieagents.GenieAgent{},
+		GenieAgentIDsInTrash:  map[string]bool{},
 		SqlWarehouses: map[string]sql.GetWarehouseResponse{
 			TestDefaultWarehouseId: {
 				Id:    TestDefaultWarehouseId,
@@ -596,6 +620,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		clusterVenvs:              map[string]*clusterEnv{},
 		DmsDeployments:            map[string]*DmsDeployment{},
 		DmsDeploymentNodes:        map[string]string{},
+		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
@@ -636,7 +661,7 @@ func (s *FakeWorkspace) CurrentUser() iam.User {
 
 // gitInfoBlock is the git_info block get-status adds for return_git_info=true.
 // workspace.ObjectInfo does not model it (the field is undocumented), so it is
-// merged into the response separately, see withGitInfo.
+// merged into the response separately, see withExtraFields.
 //
 // A Git folder that has Git CLI access does not store the git metadata on the
 // workspace object, so Branch, HeadCommitID and URL are empty for one; only a
@@ -649,14 +674,15 @@ type gitInfoBlock struct {
 	URL          string `json:"url,omitempty"`
 }
 
-// withGitInfo returns info as an object with a git_info block added.
+// withExtraFields returns info as an object with the given fields added, such as the
+// git_info block or repos_export_format, which ObjectInfo has no field for.
 //
 // It cannot be a struct embedding workspace.ObjectInfo: ObjectInfo declares
 // MarshalJSON, which gets promoted to the embedding struct, so the outer
-// git_info field would be dropped from the output without any error. The
+// fields would be dropped from the output without any error. The
 // intermediate map holds json.RawMessage rather than any, so that large ids do
 // not lose precision by passing through float64.
-func withGitInfo(info workspace.ObjectInfo, gi gitInfoBlock) (any, error) {
+func withExtraFields(info workspace.ObjectInfo, extra map[string]any) (any, error) {
 	infoJSON, err := json.Marshal(info)
 	if err != nil {
 		return nil, err
@@ -665,11 +691,13 @@ func withGitInfo(info workspace.ObjectInfo, gi gitInfoBlock) (any, error) {
 	if err := json.Unmarshal(infoJSON, &out); err != nil {
 		return nil, err
 	}
-	giJSON, err := json.Marshal(gi)
-	if err != nil {
-		return nil, err
+	for key, value := range extra {
+		valueJSON, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = valueJSON
 	}
-	out["git_info"] = giJSON
 	return out, nil
 }
 
@@ -701,7 +729,24 @@ func isGitCliFolder(repoPath string) bool {
 	return !strings.HasPrefix(strings.TrimPrefix(repoPath, "/Workspace"), "/Repos/")
 }
 
-func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo bool) Response {
+// cleanWorkspacePath returns the key an absolute workspace path from a request body or
+// query string is stored and looked up under, with duplicate slashes and dot segments
+// collapsed, as the real API resolves them. A relative path, which the real API
+// rejects, is returned as is, so it matches nothing.
+func cleanWorkspacePath(p string) string {
+	if !strings.HasPrefix(p, "/") {
+		return p
+	}
+	return path.Clean(p)
+}
+
+// cleanFilesPath is cleanWorkspacePath for a path captured from a URL ({path...}),
+// which comes without its leading slash.
+func cleanFilesPath(p string) string {
+	return path.Clean("/" + p)
+}
+
+func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, returnExportInfo bool) Response {
 	if !strings.HasPrefix(requestPath, "/") {
 		return Response{
 			StatusCode: 400,
@@ -715,6 +760,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 	cleaned := path.Clean(requestPath)
 
 	var info workspace.ObjectInfo
+	var exportFormat workspace.ExportFormat
 	// A Git folder root is reported as the repo, before any directory entry for
 	// the same path: mkdirs of a path inside a Git folder seeds its ancestors,
 	// which would otherwise shadow the root and report the wrong object id.
@@ -731,6 +777,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 		info = dirInfo
 	} else if entry, ok := s.files[cleaned]; ok {
 		info = entry.Info
+		exportFormat = notebookExportFormat(cleaned, entry)
 	} else if entry, ok := s.dashboardEntry(cleaned); ok {
 		info = entry.Info
 	} else {
@@ -749,6 +796,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 		info.Path = strings.TrimPrefix(info.Path, "/Workspace")
 	}
 
+	extra := map[string]any{}
 	if returnGitInfo {
 		if repo, ok := s.gitFolderFor(cleaned); ok {
 			// The real API reports the Git folder root without the /Workspace mount
@@ -761,29 +809,56 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo boo
 				gi.HeadCommitID = repo.HeadCommitId
 				gi.URL = repo.Url
 			}
-			body, err := withGitInfo(info, gi)
-			if err != nil {
-				return Response{
-					StatusCode: 500,
-					Body:       fmt.Sprintf("internal error: %s", err),
-				}
-			}
-			return Response{Body: body}
+			extra["git_info"] = gi
 		}
 	}
+	if returnExportInfo && exportFormat != "" {
+		extra["repos_export_format"] = exportFormat
+	}
+	if len(extra) == 0 {
+		return Response{Body: info}
+	}
 
-	return Response{Body: info}
+	body, err := withExtraFields(info, extra)
+	if err != nil {
+		return Response{
+			StatusCode: 500,
+			Body:       fmt.Sprintf("internal error: %s", err),
+		}
+	}
+	return Response{Body: body}
+}
+
+// notebookExportFormat returns the format get-status reports as repos_export_format
+// for a notebook: JUPYTER for one imported from a Jupyter notebook, SOURCE otherwise.
+// It is empty for objects other than notebooks.
+func notebookExportFormat(objectPath string, entry FileEntry) workspace.ExportFormat {
+	if entry.Info.ObjectType != workspace.ObjectTypeNotebook {
+		return ""
+	}
+	// Use the check that made the import store this body as a Jupyter notebook.
+	if _, isJupyter := detectJupyterNotebook(objectPath+".ipynb", entry.Data); isJupyter {
+		return workspace.ExportFormatJupyter
+	}
+	return workspace.ExportFormatSource
 }
 
 func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 	defer s.LockUnlock()()
 
 	// The real API collapses duplicate slashes, so look up the cleaned path.
-	cleaned := path.Clean(listPath)
+	cleaned := cleanWorkspacePath(listPath)
 
 	// The real API 404s on a missing path rather than reporting an empty directory.
 	// Repos are listable but tracked outside s.directories, so admit them too.
 	// The root always exists in a real workspace.
+	// Listing a file or notebook returns that object alone.
+	if entry, ok := s.files[cleaned]; ok {
+		return Response{
+			Body: workspace.ListResponse{Objects: []workspace.ObjectInfo{entry.Info}},
+		}
+	}
+
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
 	if !isDir && !isRepo && cleaned != "/" {
@@ -818,9 +893,7 @@ func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
 // FsListDirectory implements GET /api/2.0/fs/directories/{path}. A path that is
 // not a directory, including one pointing at a file, is a 404, as it is for HEAD.
 func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
-	if !strings.HasPrefix(dirPath, "/") {
-		dirPath = "/" + dirPath
-	}
+	dirPath = cleanFilesPath(dirPath)
 
 	defer s.LockUnlock()()
 
@@ -836,9 +909,10 @@ func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
 	for filePath, entry := range s.files {
 		if path.Dir(filePath) == dirPath {
 			contents = append(contents, files.DirectoryEntry{
-				Name:     path.Base(filePath),
-				Path:     filePath,
-				FileSize: int64(len(entry.Data)),
+				Name:         path.Base(filePath),
+				Path:         filePath,
+				FileSize:     int64(len(entry.Data)),
+				LastModified: entry.Info.ModifiedAt,
 			})
 		}
 	}
@@ -863,9 +937,7 @@ func (s *FakeWorkspace) FsListDirectory(dirPath string) Response {
 
 // FsDeleteFile implements DELETE /api/2.0/fs/files/{path}.
 func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	filePath = cleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 
@@ -884,9 +956,7 @@ func (s *FakeWorkspace) FsDeleteFile(filePath string) Response {
 // real API it deletes only empty directories: a non-empty one gets 400 with the
 // FILES_API_DIRECTORY_IS_NOT_EMPTY reason, and a missing one gets 404.
 func (s *FakeWorkspace) FsDeleteDirectory(dirPath string) Response {
-	if !strings.HasPrefix(dirPath, "/") {
-		dirPath = "/" + dirPath
-	}
+	dirPath = cleanFilesPath(dirPath)
 
 	defer s.LockUnlock()()
 
@@ -961,7 +1031,8 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 	defer s.LockUnlock()()
 	// The real mkdirs API creates all intermediate directories ("mkdir -p"),
 	// so seed every ancestor up to the root.
-	for dir := request.Path; dir != "/" && dir != "" && dir != "."; dir = path.Dir(dir) {
+	// Keys are stored cleaned, as get-status, list and delete look them up.
+	for dir := cleanWorkspacePath(request.Path); dir != "/" && dir != "" && dir != "."; dir = path.Dir(dir) {
 		if _, exists := s.directories[dir]; !exists {
 			s.directories[dir] = workspace.ObjectInfo{
 				ObjectType: "DIRECTORY",
@@ -976,6 +1047,7 @@ func (s *FakeWorkspace) WorkspaceMkdirs(request workspace.Mkdirs) {
 // format, nil when nothing is at path, or a non-zero Response when the real API
 // rejects the export.
 func (s *FakeWorkspace) WorkspaceExport(path string, format workspace.ExportFormat) ([]byte, Response) {
+	path = cleanWorkspacePath(path)
 	defer s.LockUnlock()()
 	if _, isDir := s.directories[path]; isDir {
 		return exportDirectory(path), Response{}
@@ -1004,29 +1076,47 @@ func exportDirectory(dirPath string) []byte {
 
 // WorkspaceDelete implements POST /api/2.0/workspace/delete. As in the real API, a
 // non-recursive delete of a directory that still has children fails instead of removing
-// it, which is what lets a caller delete a directory only if it is empty.
-func (s *FakeWorkspace) WorkspaceDelete(path string, recursive bool) Response {
+// it, which is what lets a caller delete a directory only if it is empty, and a delete
+// of a path where nothing exists is a 404.
+func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Response {
 	defer s.LockUnlock()()
+	// The real API collapses duplicate slashes, as in get-status.
+	cleaned := cleanWorkspacePath(requestPath)
+	_, isFile := s.files[cleaned]
+	_, isDir := s.directories[cleaned]
+	_, isRepo := s.repoIdByPath[cleaned]
+	_, isDashboard := s.dashboardEntry(cleaned)
+	if !isFile && !isDir && !isRepo && !isDashboard {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "RESOURCE_DOES_NOT_EXIST",
+				"message":    fmt.Sprintf("Path (%s) doesn't exist.", requestPath),
+			},
+		}
+	}
 	if !recursive {
-		if _, isDir := s.directories[path]; isDir && s.hasChildren(path) {
+		if _, isDir := s.directories[cleaned]; isDir && s.hasChildren(cleaned) {
 			return Response{
 				StatusCode: 400,
 				Body: map[string]string{
 					"error_code": "DIRECTORY_NOT_EMPTY",
-					"message":    "Folder (" + path + ") is not empty",
+					"message":    "Folder (" + requestPath + ") is not empty",
 				},
 			}
 		}
-		delete(s.files, path)
-		delete(s.directories, path)
+		delete(s.files, cleaned)
+		delete(s.directories, cleaned)
 	} else {
+		// Only the path and what lives under it: a sibling sharing the name as a
+		// prefix ("dir2" next to "dir") stays.
 		for key := range s.files {
-			if strings.HasPrefix(key, path) {
+			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
 				delete(s.files, key)
 			}
 		}
 		for key := range s.directories {
-			if strings.HasPrefix(key, path) {
+			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
 				delete(s.directories, key)
 			}
 		}
@@ -1237,8 +1327,60 @@ func importFileNotebookTaken(filePath string) Response {
 
 // FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
+// In a UC Volume the upload creates missing parent directories, which FilesClient.Write
+// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
+// before, on the missing parent.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
-	return s.importFile(filePath, body, overwrite, nil, importFileConflicts)
+	filePath = cleanFilesPath(filePath)
+	defer s.LockUnlock()()
+	s.createVolumeParents(filePath)
+	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
+}
+
+// fileAtOrAbove reports whether a file or notebook is stored at dirPath or at one of
+// its ancestors. The caller must hold the lock.
+func (s *FakeWorkspace) fileAtOrAbove(dirPath string) bool {
+	for dir := dirPath; dir != "/" && dir != "."; dir = path.Dir(dir) {
+		if _, isFile := s.files[dir]; isFile {
+			return true
+		}
+	}
+	return false
+}
+
+// createVolumeParents creates the missing directories between filePath (absolute and
+// clean) and the root of its UC Volume (/Volumes/<catalog>/<schema>/<volume>). It does
+// nothing outside a volume, when the volume isn't registered in UC (never created, or
+// deleted), or when a file is in the way. The caller must hold the lock.
+func (s *FakeWorkspace) createVolumeParents(filePath string) {
+	parts := strings.Split(strings.TrimPrefix(filePath, "/"), "/")
+	if len(parts) < 5 || parts[0] != "Volumes" {
+		return
+	}
+	if _, ok := s.Volumes[volumeKey(strings.Join(parts[1:4], "."))]; !ok {
+		return
+	}
+	volumeRoot := "/" + path.Join(parts[:4]...)
+	if _, ok := s.directories[volumeRoot]; !ok {
+		return
+	}
+	var missing []string
+	for dir := path.Dir(filePath); dir != volumeRoot; dir = path.Dir(dir) {
+		if _, isFile := s.files[dir]; isFile {
+			return
+		}
+		if _, isDir := s.directories[dir]; isDir {
+			break
+		}
+		missing = append(missing, dir)
+	}
+	for _, dir := range missing {
+		s.directories[dir] = workspace.ObjectInfo{
+			ObjectType: "DIRECTORY",
+			Path:       dir,
+			ObjectId:   nextTreenodeID(),
+		}
+	}
 }
 
 // WorkspaceFilesImportFile mirrors the legacy import-file endpoint.
@@ -1254,9 +1396,7 @@ func (s *FakeWorkspace) WorkspaceFilesImportFile(filePath string, body []byte, o
 // entry is imported into the archive's parent folder, the archive itself is not
 // stored, and directories must have their own entry.
 func (s *FakeWorkspace) importFileZip(zipPath string, body []byte, overwrite bool) Response {
-	if !strings.HasPrefix(zipPath, "/") {
-		zipPath = "/" + zipPath
-	}
+	zipPath = cleanFilesPath(zipPath)
 
 	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
@@ -1400,12 +1540,15 @@ func (s *FakeWorkspace) WorkspaceImportRawFile(filePath string, body []byte, ove
 // importFile stores body at filePath, as a notebook if detect says so. A nil
 // detect always stores a file.
 func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	// Keys are stored cleaned, as get-status, list and delete look them up.
+	filePath = cleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
+	return s.importFileLocked(filePath, body, overwrite, detect, conflicts)
+}
 
+// importFileLocked is importFile for a caller that holds the lock; filePath is absolute.
+func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite bool, detect notebookDetector, conflicts importConflicts) Response {
 	if resp, ok := s.requireParentDirectory(filePath); !ok {
 		return resp
 	}
@@ -1435,11 +1578,10 @@ func (s *FakeWorkspace) importFile(filePath string, body []byte, overwrite bool,
 	// here as well.
 	// ref: https://docs.databricks.com/api/workspace/workspace/getstatus#language
 	s.files[filePath] = FileEntry{
-		Info: workspace.ObjectInfo{
+		Info: s.writtenObjectInfo(workspace.ObjectInfo{
 			ObjectType: "FILE",
 			Path:       filePath,
-			ObjectId:   nextTreenodeID(),
-		},
+		}),
 		Data: body,
 	}
 	return Response{}
@@ -1460,15 +1602,29 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 	}
 
 	s.files[notebookPath] = FileEntry{
-		Info: workspace.ObjectInfo{
+		Info: s.writtenObjectInfo(workspace.ObjectInfo{
 			ObjectType: "NOTEBOOK",
 			Path:       notebookPath,
 			Language:   language,
-			ObjectId:   nextTreenodeID(),
-		},
+		}),
 		Data: body,
 	}
 	return Response{}
+}
+
+// writtenObjectInfo stamps info, a file or notebook about to be stored at info.Path,
+// with a new object id and the timestamps the real API reports: created_at of the
+// first write (kept on overwrite) and modified_at of this one. The caller must hold
+// the lock.
+func (s *FakeWorkspace) writtenObjectInfo(info workspace.ObjectInfo) workspace.ObjectInfo {
+	now := nowMilli()
+	info.ObjectId = nextTreenodeID()
+	info.CreatedAt = now
+	if existing, ok := s.files[info.Path]; ok && existing.Info.CreatedAt != 0 {
+		info.CreatedAt = existing.Info.CreatedAt
+	}
+	info.ModifiedAt = now
+	return info
 }
 
 // isNotebookSourceName reports whether filePath is the source name of an
@@ -1509,9 +1665,7 @@ func (s *FakeWorkspace) requireParentDirectory(objectPath string) (Response, boo
 // the notebook language is provided explicitly rather than sniffed from a
 // "# Databricks notebook source" header.
 func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, language workspace.Language, overwrite bool) Response {
-	if !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
+	filePath = cleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
 
@@ -1523,9 +1677,7 @@ func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, la
 }
 
 func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
+	path = cleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
@@ -1534,9 +1686,7 @@ func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {
 
 // FileExists checks if a file exists at the given path.
 func (s *FakeWorkspace) FileExists(path string) bool {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
+	path = cleanFilesPath(path)
 
 	defer s.LockUnlock()()
 
@@ -1546,9 +1696,7 @@ func (s *FakeWorkspace) FileExists(path string) bool {
 
 // DirectoryExists checks if a directory exists at the given path.
 func (s *FakeWorkspace) DirectoryExists(path string) bool {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
+	path = cleanFilesPath(path)
 
 	defer s.LockUnlock()()
 

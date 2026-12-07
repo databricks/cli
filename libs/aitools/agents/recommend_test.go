@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
@@ -66,13 +68,30 @@ func TestRecommendSkillsInstallSkipsWhenPluginInstalled(t *testing.T) {
 	assert.Empty(t, hintKinds(t, ctx))
 }
 
-func TestRecommendSkillsInstallSkipsWhenPluginRecorded(t *testing.T) {
+func TestRecommendSkillsInstallPluginRecordedButAbsentFromAgentHome(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetAgentEnv(t, "HOME", home, "USERPROFILE", home)
 	t.Chdir(t.TempDir())
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".copilot"), 0o755))
 	recorded := func(context.Context) []string { return []string{NameCodex, NameCopilot} }
+
+	// The record is machine-wide, so it does not show that these agent homes
+	// have the plugin.
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	ctx = telemetry.WithNewLogger(ctx)
+	err := RecommendSkillsInstall(ctx, recorded, noopInstall)
+	assert.NoError(t, err)
+	assert.Equal(t, skillsTipText+"\n", stderr.String())
+}
+
+func TestRecommendSkillsInstallSkipsWhenPluginRecordedAndConfigUnreadable(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetAgentEnv(t, "HOME", home, "USERPROFILE", home)
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".codex"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte("[plugins\n"), 0o600))
+	recorded := func(context.Context) []string { return []string{NameCodex} }
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	ctx = telemetry.WithNewLogger(ctx)
@@ -360,22 +379,35 @@ func TestMaybeVersionCheckTip(t *testing.T) {
 	recordedCodexPlugin := func(context.Context) []string { return []string{NameCodex} }
 
 	for _, tc := range []struct {
-		name             string
-		agentEnv         []string
-		agentDirs        []string
-		globalSkills     bool
-		claudePlugin     bool
-		projectSkills    bool
-		agentSkills      bool
-		fromSubdir       bool
-		onDBR            bool
+		name          string
+		agentEnv      []string
+		agentDirs     []string
+		globalSkills  bool
+		claudePlugin  bool
+		projectSkills bool
+		agentSkills   bool
+		fromSubdir    bool
+		onDBR         bool
+		// codexConfig, when set, is written to Codex's config.toml.
+		codexConfig      string
 		installedPlugins func(context.Context) []string
 		wantTip          bool
 	}{
 		{name: "agent without tooling", agentDirs: []string{".codex"}, installedPlugins: noPlugins, wantTip: true},
 		{name: "no agent detected", installedPlugins: noPlugins},
 		{name: "plugin in agent manifest", agentDirs: []string{".claude"}, claudePlugin: true, installedPlugins: noPlugins},
-		{name: "plugin recorded in install state", agentDirs: []string{".codex"}, installedPlugins: recordedCodexPlugin},
+		{
+			name:             "plugin recorded in install state but absent from the agent's home",
+			agentDirs:        []string{".codex"},
+			installedPlugins: recordedCodexPlugin,
+			wantTip:          true,
+		},
+		{
+			name:             "plugin recorded in install state, agent config unreadable",
+			agentDirs:        []string{".codex"},
+			codexConfig:      "[plugins\n",
+			installedPlugins: recordedCodexPlugin,
+		},
 		{name: "global skills", agentDirs: []string{".kiro"}, globalSkills: true, installedPlugins: noPlugins},
 		{name: "project skills", agentDirs: []string{".kiro"}, projectSkills: true, installedPlugins: noPlugins},
 		{name: "project skills at the repository root, run from a subdirectory", agentDirs: []string{".kiro"}, projectSkills: true, fromSubdir: true, installedPlugins: noPlugins},
@@ -405,6 +437,9 @@ func TestMaybeVersionCheckTip(t *testing.T) {
 			if tc.claudePlugin {
 				writePluginManifest(t, home, `{"plugins":{"databricks@claude-plugins-official":[{"version":"0.2.6"}]}}`)
 			}
+			if tc.codexConfig != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte(tc.codexConfig), 0o600))
+			}
 			if tc.globalSkills {
 				require.NoError(t, os.MkdirAll(filepath.Join(home, CanonicalSkillsDir, "databricks"), 0o755))
 			}
@@ -426,3 +461,131 @@ func TestMaybeVersionCheckTip(t *testing.T) {
 		})
 	}
 }
+
+// withAgentFeaturesDisabled sets DATABRICKS_CLI_DISABLE_AGENT_FEATURES on ctx to
+// value. TestMain's hostenv.Isolate already unsets the host's DATABRICKS_* variables.
+func withAgentFeaturesDisabled(ctx context.Context, value string) context.Context {
+	return env.Set(ctx, skills.AgentFeaturesDisabledEnv, value)
+}
+
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns the apps init tip off with the rest
+// of the agent features: no tip, no event, and nothing installed. Unset, the
+// same call prints the tip.
+func TestRecommendSkillsInstallAgentFeaturesDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		disabled string
+		wantTip  bool
+	}{
+		{name: "unset", wantTip: true},
+		{name: "set", disabled: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			testutil.SetAgentEnv(t, "HOME", home, "USERPROFILE", home, "CLAUDECODE", "1")
+			claudeDir := filepath.Join(home, ".claude")
+			require.NoError(t, os.MkdirAll(claudeDir, 0o755))
+			origRegistry := Registry
+			Registry = []*Agent{agentWithConfigDir(claudeDir)}
+			defer func() { Registry = origRegistry }()
+
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			ctx = telemetry.WithNewLogger(ctx)
+			ctx = withAgentFeaturesDisabled(ctx, tc.disabled)
+
+			installed := false
+			err := RecommendSkillsInstall(ctx, noInstalledPlugins, func(context.Context) error {
+				installed = true
+				return nil
+			})
+			require.NoError(t, err)
+			assert.False(t, installed)
+			if tc.wantTip {
+				assert.Contains(t, stderr.String(), "databricks aitools install")
+				assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindAppsInitTip}, hintKinds(t, ctx))
+				return
+			}
+			assert.Empty(t, stderr.String())
+			assert.Empty(t, hintKinds(t, ctx))
+		})
+	}
+}
+
+// With DATABRICKS_CLI_DISABLE_AGENT_FEATURES set, an interactive run does not
+// prompt: the call returns at once, installs nothing and stores no consent.
+func TestRecommendSkillsInstallAgentFeaturesDisabledDoesNotPrompt(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetAgentEnv(t, "HOME", home, "USERPROFILE", home, "CLAUDECODE", "1")
+	claudeDir := filepath.Join(home, ".claude")
+	require.NoError(t, os.MkdirAll(claudeDir, 0o755))
+	origRegistry := Registry
+	Registry = []*Agent{agentWithConfigDir(claudeDir)}
+	defer func() { Registry = origRegistry }()
+
+	ctx, testIO := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
+	defer testIO.Done()
+	ctx = telemetry.WithNewLogger(ctx)
+	ctx = withAgentFeaturesDisabled(ctx, "1")
+	require.True(t, cmdio.IsPromptSupported(ctx))
+
+	stderr := make(chan string, 1)
+	go func() {
+		b, _ := io.ReadAll(testIO.Stderr)
+		stderr <- string(b)
+	}()
+
+	installed := false
+	errc := make(chan error, 1)
+	go func() {
+		errc <- RecommendSkillsInstall(ctx, noInstalledPlugins, func(context.Context) error {
+			installed = true
+			return nil
+		})
+	}()
+	select {
+	case err := <-errc:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("RecommendSkillsInstall waits for an answer to a prompt")
+	}
+	testIO.Done()
+	assert.Empty(t, <-stderr)
+	assert.False(t, installed)
+	assert.Empty(t, hintKinds(t, ctx))
+	state, err := autoinstall.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, autoinstall.ConsentUnknown, state.Consent())
+	assert.False(t, state.OptedOut)
+}
+
+// PrintSkillsTip prints nothing and logs no event while
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set; unset, it prints the tip.
+func TestPrintSkillsTipAgentFeaturesDisabled(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		disabled string
+		want     bool
+	}{
+		{name: "unset", want: true},
+		{name: "set", disabled: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			ctx = telemetry.WithNewLogger(ctx)
+			ctx = withAgentFeaturesDisabled(ctx, tc.disabled)
+
+			PrintSkillsTip(ctx)
+			if tc.want {
+				assert.Equal(t, skillsTipText+"\n", stderr.String())
+				assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindAppsInitTip}, hintKinds(t, ctx))
+				return
+			}
+			assert.Empty(t, stderr.String())
+			assert.Empty(t, hintKinds(t, ctx))
+		})
+	}
+}
+
+// noInstalledPlugins is the installedPlugins argument to
+// HasDatabricksToolingInstalled for a CLI install state that records no plugin.
+func noInstalledPlugins(context.Context) []string { return nil }

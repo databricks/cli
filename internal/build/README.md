@@ -8,6 +8,7 @@ Raw skills track the latest published skills release for the newest CLI range. P
 
 ```json
 {
+  "1.30.0": { "appkit": "0.84.0", "skills": "0.2.47", "use_latest": true, "auto_install": true },
   "1.23.0": { "appkit": "0.84.0", "skills": "0.2.47", "use_latest": true },
   "1.20.0": { "appkit": "0.84.0", "skills": "0.2.30" },
   "1.0.0": { "appkit": "0.76.1", "skills": "0.2.10" },
@@ -29,7 +30,7 @@ A pin older than the installed release does not downgrade it: the CLI keeps the 
 "1.23.0": { "appkit": "0.84.0", "skills": "0.2.56", "allow_downgrade": true }
 ```
 
-`aitools version` then reports the pin as the update, and `aitools update` and `aitools install` install it. Automatic installation still never downgrades, so machines that only run auto-install keep their release until the user runs `aitools update`. CLIs up to `1.28.0` ignore the field, and they drop it when they rewrite the shared cache, which then falls back to keeping the installed release. Remove the field once the fix has rolled out, so a later pin bump does not downgrade anyone by accident.
+`aitools version` then reports the pin as the update, and `aitools update` and `aitools install` install it. Automatic installation still never downgrades, so machines that only run auto-install keep their release until the user runs `aitools update`. CLIs up to `1.28.0` ignore the field, and they drop it when they rewrite the shared cache, which then falls back to keeping the installed release. The rollback drops `use_latest` from the newest range, and the manifest test accepts that while the entry sets `allow_downgrade`. Remove the field and restore `use_latest` once the fix has rolled out, so a later pin bump does not downgrade anyone by accident.
 
 ### How the latest release is resolved
 
@@ -43,7 +44,7 @@ Every CLI version on a machine shares the local cache. CLIs up to `1.28.0` re-en
 
 An entry can also set `"auto_install": true` to turn on the automatic installation of Databricks AI tools on the first run of a new CLI version in its range (`aitools auto-install`). It is off when absent. A change reaches a machine on its first run of a CLI version after the change; machines that resolve to a cached or embedded manifest keep the value they have.
 
-An entry can also set `"skills_hints": true` to turn on the hints that point agents at the skills commands. It is off when absent and needs `DATABRICKS_SKILLS_PREVIEW` as well. `DATABRICKS_SKILLS_HINTS`, when set, overrides the entry in both directions. Unlike `auto_install`, this field is never fetched, because hints are resolved while help is printed. It is read only from the local cache while that cache is younger than one hour. Without a fresh cache, hints are off: the embedded manifest is not used, so a machine with no cache, a stale cache, `DATABRICKS_CACHE_ENABLED=false` or `DATABRICKS_FORCE_EMBEDDED_COMPAT=true` keeps hints off, and it turns on only after a command that fetches the manifest has written a fresh cache. A machine whose cache goes stale turns hints off again until then. Since the embedded value is never read, a remote `false` turns hints off on every CLI that refreshes its cache, released ones included. A CLI from before this field re-encodes the cache when it refreshes it and drops the field, so on this CLI hints read as off until it refreshes the cache itself.
+An entry can also set `"skills_hints": true` to turn on the hints that point agents at the skills commands. It is off when absent and needs `DATABRICKS_SKILLS_PREVIEW` as well. `DATABRICKS_SKILLS_HINTS`, when set, overrides the entry in both directions. Unlike `auto_install`, this field is never fetched, because hints are resolved while help is printed. It is read only from the local cache while that cache is younger than one hour. Without a fresh cache, hints are off: the embedded manifest is not used, so a machine with no cache, a stale cache, `DATABRICKS_CACHE_ENABLED=false` or `DATABRICKS_FORCE_EMBEDDED_COMPAT=true` keeps hints off, and it turns on only after a command that fetches the manifest has written a fresh cache. A machine whose cache goes stale turns hints off again until then. Since the embedded value is never read, a remote `false` turns hints off on every CLI that refreshes its cache, released ones included. A CLI from before this field re-encodes the cache when it refreshes it and drops the field, so on this CLI hints read as off until it refreshes the cache itself. `DATABRICKS_SKILLS_HINTS_CONTEXTUAL=1` makes the first-use hint name `databricks skills read <skill>` when the command maps to exactly one skill, instead of `databricks skills list`; it has no effect while hints are off.
 
 This skills fallback only applies to raw-file delivery. Version checks omit update availability when latest is unknown, and plugin operations don't substitute the fallback version.
 
@@ -54,8 +55,9 @@ For example, with the manifest above:
 - CLI `1.19.0` → uses `1.0.0` entry (appkit `0.76.1`)
 - CLI `1.21.0` → uses `1.20.0` entry (appkit `0.84.0`, skills `0.2.30`)
 - CLI `1.23.0` to `1.28.0` → uses `1.23.0` entry; these CLIs predate `use_latest` and install skills `0.2.47`
-- CLI `1.29.0` → uses `1.23.0` entry (appkit `0.84.0`, latest skills, falling back to the newest of `0.2.47` and the release known at build time)
-- CLI `0.0.0-dev+abc` → uses `1.23.0` entry (dev builds use the highest versioned entry)
+- CLI `1.29.0` → uses `1.23.0` entry (appkit `0.84.0`, latest skills, falling back to the newest of `0.2.47` and the release known at build time; automatic installation of Databricks AI tools stays off)
+- CLI `1.30.0` and newer → uses `1.30.0` entry (the `1.23.0` values, with automatic installation of Databricks AI tools on)
+- CLI `0.0.0-dev+abc` → uses `1.30.0` entry (dev builds use the highest versioned entry)
 
 ## How the CLI resolves versions
 
@@ -97,7 +99,7 @@ The manifest is validated by Go tests in `libs/clicompat/`:
 go test ./libs/clicompat/... -run TestEmbeddedManifest -v
 ```
 
-This checks: valid JSON, at least one entry, valid semver keys and AppKit versions, and a concrete skills version on every entry (never the `"latest"` sentinel).
+This checks: valid JSON, at least one entry, valid semver keys and AppKit versions, a concrete skills version on every entry (never the `"latest"` sentinel), and that the newest entry sets `use_latest`, or `allow_downgrade` while a bad skills release is rolled back.
 
 ## Verifying a manifest change against released CLIs
 
@@ -131,7 +133,7 @@ The embedded fallback for skills lives in `libs/skills/snapshot`. Only its empty
 
 ## Trust model
 
-The live manifest is fetched over HTTPS from GitHub (`raw.githubusercontent.com`). The trust boundary is: TLS certificate validation + GitHub's access controls + write access to the `main` branch of `databricks/cli`. A compromised manifest can steer clients to existing published tags (AppKit or skills), and through `auto_install` make them install those published skills and plugins without a command from the user; it cannot inject arbitrary code. The CLI binary always ships an embedded fallback manifest that limits exposure to cache-TTL windows (1 hour). The local cache (`~/.cache/databricks/compat-manifest.json`) is trust-on-disk: an attacker with user-level write access to the cache directory could swap in a malicious manifest pointing to different tags. Release binaries also embed the latest external skills release as a fallback snapshot, fetched over HTTPS at build time; dev builds and main CI keep an empty placeholder.
+The live manifest is fetched over HTTPS from GitHub (`raw.githubusercontent.com`). The trust boundary is: TLS certificate validation + GitHub's access controls + write access to the `main` branch of `databricks/cli`. For a range that sets `use_latest`, it also includes write access to the `main` branch of `databricks/databricks-agent-skills`: its `metaplugin/version.meta.json` selects the release such CLIs install, among the published tags. A compromised manifest can steer clients to existing published tags (AppKit or skills), and through `auto_install` make them install those published skills and plugins without a command from the user; it cannot inject arbitrary code. The CLI binary always ships an embedded fallback manifest that limits exposure to cache-TTL windows (1 hour). The local cache (`~/.cache/databricks/compat-manifest.json`) is trust-on-disk: an attacker with user-level write access to the cache directory could swap in a malicious manifest pointing to different tags. Release binaries also embed the latest external skills release as a fallback snapshot, fetched over HTTPS at build time; dev builds and main CI keep an empty placeholder.
 
 ## Bundled skills snapshot
 
