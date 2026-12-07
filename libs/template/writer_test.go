@@ -97,7 +97,7 @@ func TestMaterializeForNonTemplateDirectory(t *testing.T) {
 	assert.EqualError(t, err, "not a bundle template: expected to find a template schema file at databricks_template_schema.json")
 }
 
-func TestMaterializeWritesLocalBundleMarker(t *testing.T) {
+func TestWriteLocalBundleMarkers(t *testing.T) {
 	// This test is not valid on windows because a DBR image is always based on
 	// Linux.
 	if runtime.GOOS == "windows" {
@@ -179,6 +179,11 @@ func TestMaterializeWritesLocalBundleMarker(t *testing.T) {
 			require.NoError(t, writer.Configure(ctx, "", tc.outputDir))
 			require.NoError(t, writer.Materialize(ctx, &localReader{path: templateDir}))
 
+			// pipelines init only materializes, so it gets no marker.
+			_, err := writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
+			assert.ErrorIs(t, err, fs.ErrNotExist)
+
+			writer.WriteLocalBundleMarkers(ctx)
 			assert.Equal(t, []string{"my_project/databricks.yml"}, writer.InitResult().Outputs)
 
 			info, err := writer.outputFiler.Stat(ctx, "my_project/.databricks/.local_bundle")
