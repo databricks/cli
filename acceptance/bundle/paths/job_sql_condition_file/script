@@ -1,0 +1,1 @@
+trace $CLI bundle validate -o json | jq '.resources.jobs | map_values({schedule, trigger, triggers} | with_entries(select(.value != null)))'

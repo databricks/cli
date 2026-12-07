@@ -1,0 +1,58 @@
+
+>>> [CLI] bundle validate -o json
+{
+  "schedule_job": {
+    "schedule": {
+      "pause_status": "UNPAUSED",
+      "quartz_cron_expression": "0 0 * * * ?",
+      "sql_condition": {
+        "file": {
+          "path": "/Workspace/Users/[USERNAME]/.bundle/job_sql_condition_file/default/files/conditions/schedule.sql",
+          "source": "WORKSPACE"
+        },
+        "warehouse_id": "abc"
+      },
+      "timezone_id": "UTC"
+    }
+  },
+  "trigger_job": {
+    "trigger": {
+      "pause_status": "UNPAUSED",
+      "sql_condition": {
+        "file": {
+          "path": "/Workspace/Users/[USERNAME]/.bundle/job_sql_condition_file/default/files/conditions/trigger.sql"
+        },
+        "trigger_mode": "QUERY_RETURNS_ROWS",
+        "warehouse_id": "abc"
+      }
+    }
+  },
+  "triggers_job": {
+    "triggers": [
+      {
+        "periodic": {
+          "interval": 1,
+          "unit": "HOURS"
+        },
+        "sql_condition": {
+          "file": {
+            "path": "/Workspace/Users/[USERNAME]/.bundle/job_sql_condition_file/default/files/conditions/triggers.sql"
+          },
+          "warehouse_id": "abc"
+        }
+      },
+      {
+        "periodic": {
+          "interval": 1,
+          "unit": "DAYS"
+        },
+        "sql_condition": {
+          "file": {
+            "path": "/Workspace/Shared/absolute.sql"
+          },
+          "warehouse_id": "abc"
+        }
+      }
+    ]
+  }
+}

@@ -164,6 +164,50 @@ func TestVisitJobPaths_environmentVariables(t *testing.T) {
 	assert.ElementsMatch(t, expected, actual)
 }
 
+func TestVisitJobPaths_sqlCondition(t *testing.T) {
+	job0 := &resources.Job{
+		Schedule: &jobs.CronSchedule{
+			SqlCondition: &jobs.SqlConditionConfiguration{
+				File: &jobs.SqlConditionFile{Path: "./schedule.sql"},
+			},
+		},
+		Trigger: &jobs.TriggerSettings{
+			SqlCondition: &jobs.SqlConditionConfiguration{
+				File: &jobs.SqlConditionFile{Path: "./trigger.sql"},
+			},
+		},
+		Triggers: []jobs.TriggerConfiguration{
+			{
+				SqlCondition: &jobs.SqlConditionConfiguration{
+					SqlQueryId: "abc",
+				},
+			},
+			{
+				SqlCondition: &jobs.SqlConditionConfiguration{
+					File: &jobs.SqlConditionFile{Path: "./triggers.sql"},
+				},
+			},
+		},
+	}
+
+	root := config.Root{
+		Resources: config.Resources{
+			Jobs: map[string]*resources.Job{
+				"job0": job0,
+			},
+		},
+	}
+
+	actual := collectVisitedPaths(t, root, VisitJobPaths)
+	expected := []dyn.Path{
+		dyn.MustPathFromString("resources.jobs.job0.schedule.sql_condition.file.path"),
+		dyn.MustPathFromString("resources.jobs.job0.trigger.sql_condition.file.path"),
+		dyn.MustPathFromString("resources.jobs.job0.triggers[1].sql_condition.file.path"),
+	}
+
+	assert.ElementsMatch(t, expected, actual)
+}
+
 func TestVisitJobPaths_foreach(t *testing.T) {
 	task0 := jobs.Task{
 		ForEachTask: &jobs.ForEachTask{

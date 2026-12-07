@@ -85,6 +85,46 @@ func jobRewritePatterns() []jobRewritePattern {
 			TranslateModeFile,
 			noSkipRewrite,
 		},
+		jobRewritePattern{
+			dyn.NewPattern(
+				dyn.Key("resources"),
+				dyn.Key("jobs"),
+				dyn.AnyKey(),
+				dyn.Key("schedule"),
+				dyn.Key("sql_condition"),
+				dyn.Key("file"),
+				dyn.Key("path"),
+			),
+			TranslateModeFile,
+			noSkipRewrite,
+		},
+		jobRewritePattern{
+			dyn.NewPattern(
+				dyn.Key("resources"),
+				dyn.Key("jobs"),
+				dyn.AnyKey(),
+				dyn.Key("trigger"),
+				dyn.Key("sql_condition"),
+				dyn.Key("file"),
+				dyn.Key("path"),
+			),
+			TranslateModeFile,
+			noSkipRewrite,
+		},
+		jobRewritePattern{
+			dyn.NewPattern(
+				dyn.Key("resources"),
+				dyn.Key("jobs"),
+				dyn.AnyKey(),
+				dyn.Key("triggers"),
+				dyn.AnyIndex(),
+				dyn.Key("sql_condition"),
+				dyn.Key("file"),
+				dyn.Key("path"),
+			),
+			TranslateModeFile,
+			noSkipRewrite,
+		},
 		// Environment-level pattern for all jobs.
 		jobRewritePattern{
 			dyn.NewPattern(
