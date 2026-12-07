@@ -1,0 +1,34 @@
+# The appkit huh theme (prompt.AppkitTheme in libs/apps/prompt) picks its Dark
+# or Light colors from the background huh resolved. On a terminal that is the
+# answer to the OSC 11 query the form's program sends at startup, so pty_run.py
+# gives the CLI a terminal and answers the queries the way a dark and a light
+# terminal would. The probe prints the background as the form resolved it and
+# the blurred button color the theme picked for it.
+
+# A terminal's answers to the queries Bubble Tea sends at startup (DECRQM 2026
+# and 2027, kitty keyboard flags) and to the cursor position request the quit
+# guard sends on exit, as termtest.DefaultReply gives them.
+startup_replies=(--reply '\x1b[?2026$p=\x1b[?2026;2$y' --reply '\x1b[?2027$p=\x1b[?2027;2$y' --reply '\x1b[?u=\x1b[?0u' --reply '\x1b[6n=\x1b[1;1R')
+
+# run_confirm runs the confirm probe with the given background reply added to
+# the startup ones, accepts the default answer with Enter, and prints what the
+# terminal showed and whether the probe asked for the background. huh erases
+# the form when it is done, so the screen keeps only the probe's report; the
+# form showed before that.
+run_confirm() {
+    trace pty_run.py "$@" "${startup_replies[@]}" --answer "Continue?=" --timeout 30 -- $CLI selftest tui huh --field confirm
+    term_screen.py pty.log
+    contains.py "Continue?" < pty.log > /dev/null
+    if grep -a -q $'\x1b]11;?' pty.log; then
+        echo "OSC 11 query sent: yes"
+    else
+        echo "OSC 11 query sent: no"
+    fi
+    rm pty.log
+}
+
+title "dark terminal: OSC 11 answered with rgb:0000/0000/0000"
+run_confirm --reply '\x1b]11;?=\x1b]11;rgb:0000/0000/0000\x1b\\'
+
+title "light terminal: OSC 11 answered with rgb:ffff/ffff/ffff"
+run_confirm --reply '\x1b]11;?=\x1b]11;rgb:ffff/ffff/ffff\x1b\\'

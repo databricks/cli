@@ -1,0 +1,18 @@
+
+=== dark terminal: OSC 11 answered with rgb:0000/0000/0000
+
+>>> pty_run.py --reply \x1b]11;?=\x1b]11;rgb:0000/0000/0000\x1b\\ --reply \x1b[?2026$p=\x1b[?2026;2$y --reply \x1b[?2027$p=\x1b[?2027;2$y --reply \x1b[?u=\x1b[?0u --reply \x1b[6n=\x1b[1;1R --answer Continue?= --timeout 30 -- [CLI] selftest tui huh --field confirm
+exit code: 0
+answer: false
+dark_background=true (as the form resolved it)
+blurred_button=#52525b (resolved)
+OSC 11 query sent: yes
+
+=== light terminal: OSC 11 answered with rgb:ffff/ffff/ffff
+
+>>> pty_run.py --reply \x1b]11;?=\x1b]11;rgb:ffff/ffff/ffff\x1b\\ --reply \x1b[?2026$p=\x1b[?2026;2$y --reply \x1b[?2027$p=\x1b[?2027;2$y --reply \x1b[?u=\x1b[?0u --reply \x1b[6n=\x1b[1;1R --answer Continue?= --timeout 30 -- [CLI] selftest tui huh --field confirm
+exit code: 0
+answer: false
+dark_background=false (as the form resolved it)
+blurred_button=#a1a1aa (resolved)
+OSC 11 query sent: yes
