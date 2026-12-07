@@ -17,25 +17,11 @@ const (
 	modularSDK = "modular"
 )
 
-// UseModular reports whether the commands of group use the modular Go SDK. With
-// DATABRICKS_CLI_GO_SDK unset, group uses its entry in modularByDefault; "legacy" and
-// "modular" select that SDK for every command that supports both. Any other value is an
-// error, which the command returns before it sends a request. Only the environment decides:
-// the CLI never switches SDKs by itself, as after a failure.
-func UseModular(ctx context.Context, group string) (bool, error) {
-	return useModular(ctx, group, modularByDefault)
-}
-
-func useModular(ctx context.Context, group string, defaults map[string]bool) (bool, error) {
-	modular, err := selectModular(ctx, group, defaults)
-	if err != nil {
-		return false, err
-	}
-	logSelection(ctx, group, modular)
-	return modular, nil
-}
-
-// selectModular is UseModular without its debug log.
+// selectModular reports whether the commands of group use the modular Go SDK. With
+// DATABRICKS_CLI_GO_SDK unset, group uses its entry in defaults; "legacy" and "modular"
+// select that SDK for every command that supports both. Any other value is an error,
+// which the command returns before it sends a request. Only the environment decides: the
+// CLI never switches SDKs by itself, as after a failure.
 func selectModular(
 	ctx context.Context, group string, defaults map[string]bool,
 ) (bool, error) {

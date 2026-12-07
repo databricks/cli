@@ -63,6 +63,7 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	if err != nil {
 		return "", err
 	}
+	hostProfiles = profile.PreferSameHostSpelling(hostProfiles, canonicalHost)
 
 	switch len(hostProfiles) {
 	case 1:

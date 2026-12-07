@@ -45,6 +45,54 @@ func TestLogRawStringWritesAsIs(t *testing.T) {
 	assert.Equal(t, "progress 1/2\rprogress 2/2\x1b[K\n", stderr.String())
 }
 
+// Callers style LogString input for stdout (cmdio.Yellow checks stdout), so
+// the styles must follow stderr's color support: stripped when stderr has
+// none, kept when it is a color terminal.
+func TestLogStringStylesFollowStderrColor(t *testing.T) {
+	styled := "\x1b[33mhost key changed\x1b[0m: " + cmdio.Hyperlink("https://example.test", "docs")
+	const plain = "host key changed: docs"
+
+	for _, tc := range []struct {
+		name string
+		opts cmdio.TestOptions
+		want string
+	}{
+		{
+			name: "stdout-tty-stderr-redirected",
+			opts: cmdio.TestOptions{StdoutTTY: true},
+			want: plain,
+		},
+		{
+			name: "both-tty-no-color",
+			opts: cmdio.TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true},
+			want: plain,
+		},
+		{
+			name: "both-tty-ci",
+			opts: cmdio.TestOptions{
+				StdoutTTY: true,
+				StderrTTY: true,
+				Environ:   map[string]string{"TERM": "xterm-256color", "CI": "true"},
+			},
+			want: plain,
+		},
+		{
+			name: "both-tty-color",
+			opts: cmdio.TestOptions{StdoutTTY: true, StderrTTY: true},
+			want: styled,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stderr := &bytes.Buffer{}
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, stderr, tc.opts))
+
+			cmdio.LogString(ctx, styled)
+
+			assert.Equal(t, tc.want+"\n", stderr.String())
+		})
+	}
+}
+
 func TestIsQuiet(t *testing.T) {
 	ctx := t.Context()
 	assert.False(t, cmdio.IsQuiet(ctx))

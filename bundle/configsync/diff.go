@@ -2,12 +2,16 @@ package configsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/log"
@@ -35,6 +39,10 @@ type ConfigChangeDesc struct {
 	// deployed local edit. Telemetry-only; direct engine only (the terraform
 	// sync snapshot has no per-field base). Not part of the command output.
 	LocalEdit bool `json:"-"`
+
+	// dropsConfigOnlyFields marks a change that would drop fields only the config sets,
+	// which ResolveChanges leaves unapplied.
+	dropsConfigOnlyFields bool
 }
 
 type ResourceChanges map[string]*ConfigChangeDesc
@@ -50,43 +58,6 @@ func normalizeValue(v any) (any, error) {
 	return dynValue.AsAny(), nil
 }
 
-func filterEntityDefaults(basePath string, value any) any {
-	if value == nil {
-		return nil
-	}
-
-	if arr, ok := value.([]any); ok {
-		result := make([]any, 0, len(arr))
-		for i, elem := range arr {
-			elementPath := fmt.Sprintf("%s[%d]", basePath, i)
-			result = append(result, filterEntityDefaults(elementPath, elem))
-		}
-		return result
-	}
-
-	m, ok := value.(map[string]any)
-	if !ok {
-		return value
-	}
-
-	result := make(map[string]any)
-	for key, val := range m {
-		fieldPath := basePath + "." + key
-
-		if shouldSkipField(fieldPath, val, false) {
-			continue
-		}
-
-		if nestedMap, ok := val.(map[string]any); ok {
-			result[key] = filterEntityDefaults(fieldPath, nestedMap)
-		} else {
-			result[key] = val
-		}
-	}
-
-	return result
-}
-
 func convertChangeDesc(path string, cd *deployplan.ChangeDesc) (*ConfigChangeDesc, error) {
 	// Use cd.New (current config) to decide whether the field exists "on the config side".
 	// cd.Old (saved state) must not be considered: when the user has already synced a rename
@@ -99,13 +70,6 @@ func convertChangeDesc(path string, cd *deployplan.ChangeDesc) (*ConfigChangeDes
 		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
 	}
 
-	if shouldSkipField(path, normalizedValue, hasConfigValue) {
-		return &ConfigChangeDesc{
-			Operation: OperationSkip,
-		}, nil
-	}
-
-	normalizedValue = filterEntityDefaults(path, normalizedValue)
 	normalizedValue = resetValueIfNeeded(path, normalizedValue)
 
 	var op OperationType
@@ -140,7 +104,8 @@ func isPermissionsOrGrantsSubResource(resourceKey string) bool {
 }
 
 // ExtractChanges extracts the map of remote-vs-config changes from a deploy
-// plan, and the resources whose remote permissions could not be read.
+// plan, and the resources whose remote permissions could not be read or with a
+// change left unapplied.
 func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (Changes, []SkippedChange, error) {
 	changes := make(Changes)
 	// Read first: a job's ACL names the owner that skipJobRunAs compares run_as to.
@@ -159,17 +124,27 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		}
 
 		resourceChanges := make(ResourceChanges)
+		job, _ := entry.RemoteState.(*dresources.JobRemote)
+		gitSource := job != nil && job.GitSource != nil
+		configOnlyFields := false
 
 		if entry.Changes != nil {
 			for path, changeDesc := range entry.Changes {
-				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix)
+				change, err := convertPlanChange(resourceKey, path, changeDesc, owners[resourceKey], b.Config.Presets.NamePrefix, gitSource)
 				if err != nil {
 					return nil, nil, fmt.Errorf("failed to compute config change for path %s: %w", path, err)
 				}
 				if change != nil {
 					resourceChanges[path] = change
+					configOnlyFields = configOnlyFields || change.dropsConfigOnlyFields
 				}
 			}
+		}
+
+		// Reported so the caller sees the sync as partial: the change stays out of the file
+		// and the next deploy restores what the remote dropped.
+		if configOnlyFields {
+			skipped = append(skipped, SkippedChange{ResourceKey: resourceKey, Reason: SkipReasonConfigOnlyFields})
 		}
 
 		if len(resourceChanges) != 0 {
@@ -183,12 +158,14 @@ func ExtractChanges(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan
 		return nil, nil, err
 	}
 
+	slices.SortStableFunc(skipped, func(a, b SkippedChange) int { return strings.Compare(a.ResourceKey, b.ResourceKey) })
 	return changes, skipped, nil
 }
 
 // convertPlanChange converts a plan change at path in resourceKey, returning nil when there is
-// nothing to write back. owner is the principal the resource runs as by default, if it is a job.
-func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string) (*ConfigChangeDesc, error) {
+// nothing to write back. owner is the principal the resource runs as by default, if it is a job,
+// and gitSource reports whether that job has git_source.
+func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDesc, owner, namePrefix string, gitSource bool) (*ConfigChangeDesc, error) {
 	fullPath := resourceKey + "." + path
 	if changeDesc.Action == deployplan.Skip && changeDesc.Reason != deployplan.ReasonRemoteAddition &&
 		!keepSkippedRunAsChange(fullPath, changeDesc) {
@@ -198,7 +175,17 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 	if skipJobRunAs(fullPath, changeDesc, owner) {
 		return nil, nil
 	}
-	synced, err := applyLifecycle(resourceKey, path, changeDesc)
+	// The plan also reports each field that differs inside an object the config and the remote
+	// both hold, so the object is left to those changes and the fields they do not touch stay as
+	// the file writes them.
+	if diffedByField(changeDesc.New, changeDesc.Remote) {
+		return nil, nil
+	}
+	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
+	dropsConfigOnlyFields := errors.Is(err, errConfigOnlyFields)
+	if dropsConfigOnlyFields {
+		synced, err = changeDesc, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
 	}
@@ -220,5 +207,24 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
+	change.dropsConfigOnlyFields = dropsConfigOnlyFields
 	return change, nil
+}
+
+// diffedByField reports whether config and remote are both set and the same struct, which the
+// plan's diff compares field by field.
+func diffedByField(config, remote any) bool {
+	c, r := indirect(reflect.ValueOf(config)), indirect(reflect.ValueOf(remote))
+	return c.IsValid() && r.IsValid() && c.Type() == r.Type() &&
+		c.Kind() == reflect.Struct && !structdiff.IsOpaqueStruct(c.Type())
+}
+
+func indirect(v reflect.Value) reflect.Value {
+	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return reflect.Value{}
+		}
+		v = v.Elem()
+	}
+	return v
 }

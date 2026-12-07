@@ -7,12 +7,14 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
 const (
@@ -27,6 +29,23 @@ const (
 // Run displays tabular data in an interactive browser.
 // Writes to w (typically stdout). Blocks until user quits.
 func Run(ctx context.Context, w io.Writer, columns []string, rows [][]string) error {
+	return RunWithOptions(ctx, w, columns, rows, RunOptions{})
+}
+
+// RunOptions adjusts [RunWithOptions]. The zero value behaves like [Run].
+type RunOptions struct {
+	// Input replaces the program's default input (os.Stdin) when non-nil.
+	Input io.Reader
+
+	// Width and Height, when both positive, are delivered as the initial
+	// window size. Bubble Tea only detects the size of a terminal writer, so
+	// tests that render into a buffer need them.
+	Width, Height int
+}
+
+// RunWithOptions is [Run] with the adjustments in opts. It exists so tests can
+// drive the browser through pipes.
+func RunWithOptions(ctx context.Context, w io.Writer, columns []string, rows [][]string, opts RunOptions) error {
 	all := renderTableLines(columns, rows)
 	header := all[:headerLines]
 	dataLines := all[headerLines:]
@@ -42,7 +61,14 @@ func Run(ctx context.Context, w io.Writer, columns []string, rows [][]string) er
 		searchStyle:          r.NewStyle().Foreground(lipgloss.Color("229")),
 	}
 
-	p := tea.NewProgram(m, tea.WithOutput(w))
+	teaOpts := []tea.ProgramOption{tea.WithOutput(w)}
+	if opts.Input != nil {
+		teaOpts = append(teaOpts, tea.WithInput(opts.Input))
+	}
+	p := tea.NewProgram(m, teaOpts...)
+	if opts.Width > 0 && opts.Height > 0 {
+		go p.Send(tea.WindowSizeMsg{Width: opts.Width, Height: opts.Height})
+	}
 	_, err := p.Run()
 	return err
 }
@@ -195,12 +221,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.viewport.Height = height
 		}
 		return m, nil
+	}
 
-	case tea.KeyMsg:
+	if in, ok := teainput.Decode(msg); ok {
 		if m.searching {
-			return m.updateSearch(msg)
+			return m.updateSearch(in)
 		}
-		return m.updateNormal(msg)
+		// Text-only events are not keys. The viewport would match their raw
+		// text as a key name, e.g. "down" from a typed burst.
+		if in.Key == "" {
+			return m, nil
+		}
+		return m.updateNormal(msg, in.Key)
 	}
 
 	var cmd tea.Cmd
@@ -208,8 +240,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+// updateNormal handles a key outside search mode. msg is the raw message,
+// passed on to the viewport for keys the table doesn't handle itself.
+func (m model) updateNormal(msg tea.Msg, key string) (tea.Model, tea.Cmd) {
+	switch key {
 	case "q", "esc", "ctrl+c":
 		return m, tea.Quit
 	case "/":
@@ -242,7 +276,7 @@ func (m model) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "pgup", "b":
 		m.moveCursor(-m.viewport.Height)
 		return m, nil
-	case "pgdown", "f", " ":
+	case "pgdown", "f", "space":
 		m.moveCursor(m.viewport.Height)
 		return m, nil
 	case "g":
@@ -283,8 +317,8 @@ func (m *model) scrollToCursor() {
 	}
 }
 
-func (m model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m model) updateSearch(in teainput.Event) (tea.Model, tea.Cmd) {
+	switch in.Key {
 	case "enter":
 		m.searching = false
 		m.searchQuery = m.searchInput
@@ -306,20 +340,20 @@ func (m model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.viewport.Height++
 		return m, nil
 	case "backspace":
-		if len(m.searchInput) > 0 {
-			m.searchInput = m.searchInput[:len(m.searchInput)-1]
+		if _, size := utf8.DecodeLastRuneInString(m.searchInput); size > 0 {
+			m.searchInput = m.searchInput[:len(m.searchInput)-size]
 		}
 		return m, nil
 	default:
-		// Only accept printable characters.
-		if len(msg.String()) == 1 || msg.Type == tea.KeyRunes {
-			m.searchInput += msg.String()
-		}
+		// Typed or pasted text; non-printable keys carry none.
+		m.searchInput += teainput.FirstLine(in.Text)
 		return m, nil
 	}
 }
 
-func (m model) View() string {
+func (m model) View() string { return m.render() }
+
+func (m model) render() string {
 	if !m.ready {
 		return "Loading..."
 	}
