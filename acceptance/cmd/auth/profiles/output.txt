@@ -59,7 +59,7 @@
       "name": "oauth-m2m",
       "host": "https://e.cloud.databricks.test",
       "cloud": "aws",
-      "auth_type": ""
+      "auth_type": "oauth-m2m"
     },
     {
       "name": "azure-resource-id-profile",

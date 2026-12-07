@@ -25,7 +25,7 @@ func (c *profileMetadata) IsEmpty() bool {
 }
 
 // authTypeFromKeys preserves auth_type for legacy callers without authenticating.
-// PAT and basic can be inferred locally in SDK credential priority order:
+// PAT, basic, and OAuth M2M can be inferred locally in SDK credential priority order:
 // https://github.com/databricks/databricks-sdk-go/blob/v0.207.0/config/auth_default.go.
 func authTypeFromKeys(keys map[string]string) string {
 	if t := keys["auth_type"]; t != "" {
@@ -37,6 +37,8 @@ func authTypeFromKeys(keys map[string]string) string {
 		return "pat"
 	case host != "" && keys["username"] != "" && keys["password"] != "":
 		return "basic"
+	case host != "" && keys["client_id"] != "" && keys["client_secret"] != "":
+		return "oauth-m2m"
 	}
 	return ""
 }

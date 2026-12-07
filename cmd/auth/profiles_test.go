@@ -83,8 +83,36 @@ func TestAuthTypeFromKeys(t *testing.T) {
 			keys: map[string]string{"username": "u", "password": "p"},
 		},
 		{
-			name: "client credentials require resolution",
-			keys: map[string]string{"host": host, "client_id": "c", "client_secret": "s"},
+			name:     "client credentials imply oauth m2m",
+			keys:     map[string]string{"host": host, "client_id": "c", "client_secret": "s"},
+			authType: "oauth-m2m",
+		},
+		{
+			name:     "explicit auth_type wins over client credentials",
+			keys:     map[string]string{"host": host, "client_id": "c", "client_secret": "s", "auth_type": "azure-cli"},
+			authType: "azure-cli",
+		},
+		{
+			name:     "pat takes precedence over client credentials",
+			keys:     map[string]string{"host": host, "token": "dapi", "client_id": "c", "client_secret": "s"},
+			authType: "pat",
+		},
+		{
+			name:     "basic takes precedence over client credentials",
+			keys:     map[string]string{"host": host, "username": "u", "password": "p", "client_id": "c", "client_secret": "s"},
+			authType: "basic",
+		},
+		{
+			name: "client id without secret",
+			keys: map[string]string{"host": host, "client_id": "c"},
+		},
+		{
+			name: "client secret without id",
+			keys: map[string]string{"host": host, "client_secret": "s"},
+		},
+		{
+			name: "client credentials without host",
+			keys: map[string]string{"client_id": "c", "client_secret": "s"},
 		},
 		{
 			name: "host only",
