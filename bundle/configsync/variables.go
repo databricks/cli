@@ -25,8 +25,8 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // config's dyn.Value tree.
 //
 // For Replace operations, restoration consults the pre-resolved YAML at the
-// field, in the list elements defined where the resolved ones are (see
-// alignBySource), and tries three steps in order:
+// field position, its lists aligned by source location (see alignBySource), and
+// tries three steps in order:
 //  1. If the YAML had a pure ref (${var.X}, ${bundle.X}, ${resources.X.Y.id})
 //     and its resolved value equals the new value, the original ref is kept.
 //  2. If the YAML had a compound string (e.g., "/mnt/${var.account}/raw/X"),
@@ -595,9 +595,8 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 func alignBySource(config, preResolved dyn.Value) dyn.Value {
 	switch preResolved.Kind() {
 	case dyn.KindMap:
-		m, _ := preResolved.AsMap()
 		out := dyn.NewMapping()
-		for _, pair := range m.Pairs() {
+		for _, pair := range preResolved.MustMap().Pairs() {
 			key := pair.Key.MustString()
 			out.SetLoc(key, pair.Key.Locations(), alignBySource(config.Get(key), pair.Value))
 		}
@@ -619,6 +618,8 @@ func alignBySource(config, preResolved dyn.Value) dyn.Value {
 }
 
 // sameSource returns the one element of elems defined where elem is, or an invalid value.
+// The locations have to be the same: an element merged from several definitions has the
+// location of each, so it only matches an element merged from all of them.
 func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
 	match := dyn.InvalidValue
 	for _, e := range elems {
@@ -637,8 +638,7 @@ func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
 // scalar variable reference in the pre-resolved config (e.g. spark_conf:
 // ${var.spark_conf}). A nested key or index cannot be written into such a scalar,
 // so config-remote-sync skips the change. fieldPath is a merged-index path, the
-// same space as FieldChange.originalPath, so preResolved is aligned to it (see
-// alignBySource).
+// same space as FieldChange.originalPath.
 func ancestorIsVariableReference(preResolved dyn.Value, fieldPath string) bool {
 	node, err := structpath.ParsePattern(fieldPath)
 	if err != nil {

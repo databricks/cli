@@ -557,7 +557,7 @@ resources:
 	require.NoError(t, err)
 	assert.Zero(t, skipped)
 
-	// A rename of k to the value of a variable is written as its key, as renameKeyChange writes it.
+	// A rename of k to k2, the value of var.renamed, as renameKeyChange writes it.
 	fieldChanges = append(fieldChanges, FieldChange{
 		Change:       &ConfigChangeDesc{Operation: OperationReplace, Value: "k2"},
 		originalPath: "resources.jobs.my_job.tasks[0].task_key",
