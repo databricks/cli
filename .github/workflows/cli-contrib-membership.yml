@@ -7,7 +7,9 @@ name: Fork Contribution Notice
 
 on:
   pull_request_target:
-    types: [opened, reopened]
+    # Not `reopened`: a maintainer who reopens a fork PR has decided to keep
+    # it, so it must not be closed again.
+    types: [opened]
     branches:
       - main
 
@@ -33,21 +35,12 @@ jobs:
       GH_REPO: ${{ github.repository }}
 
     steps:
-      - name: Check for existing notice
-        id: check
-        run: |
-          # Skip posting if the notice is already present, so a close/reopen
-          # doesn't add a duplicate comment.
-          existing=$(gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" \
-            --jq '.[] | select(.body | startswith("<!-- CLI_CONTRIB_FORK_NOTICE -->")) | .id')
-          if [ -n "$existing" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+      # Close before commenting, so a failed close can't leave behind a notice
+      # that says the PR was closed.
+      - name: Close pull request
+        run: gh pr close ${{ github.event.pull_request.number }}
 
       - name: Post contribution notice
-        if: steps.check.outputs.exists == 'false'
         run: |-
           gh pr comment ${{ github.event.pull_request.number }} --body \
           "<!-- CLI_CONTRIB_FORK_NOTICE -->
@@ -57,9 +50,3 @@ jobs:
 
           If you work at Databricks, please request access to the [\`cli-contrib\` team](https://github.com/orgs/databricks/teams/cli-contrib) and open your pull request from a branch in this repository instead of a fork.
           "
-
-      # Close only when the PR is first opened. A maintainer who reopens a fork
-      # PR has decided to keep it, so it must not be closed again.
-      - name: Close pull request
-        if: github.event.action == 'opened'
-        run: gh pr close ${{ github.event.pull_request.number }}
