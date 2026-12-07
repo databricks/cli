@@ -1,5 +1,5 @@
 
-=== Create waits and reports progress on stderr; stdout is the endpoint JSON
+=== Create waits and prints only the endpoint JSON when the endpoint settles on the first poll
 
 >>> [CLI] serving-endpoints create --json @input.json
 {
@@ -20,7 +20,7 @@
 === Update config waits and reports progress
 
 >>> [CLI] serving-endpoints update-config iris-clf --json @update.json
-current status: IN_PROGRESS ([ELAPSED])
+Container image creation in progress ([ELAPSED])
 {
   "name": "iris-clf",
   "state": {

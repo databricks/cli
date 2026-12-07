@@ -2,10 +2,11 @@ package serving_endpoints
 
 import (
 	"bytes"
+	"io"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 )
@@ -65,6 +66,16 @@ func TestEndpointProgressMessage(t *testing.T) {
 			want: "current status: IN_PROGRESS",
 		},
 		{
+			name: "active config is not shown while an update is in progress",
+			endpoint: &serving.ServingEndpointDetailed{
+				State: inProgress,
+				Config: &serving.EndpointCoreConfigOutput{ServedEntities: []serving.ServedEntityOutput{
+					entity("iris-1", serving.ServedModelStateDeploymentDeploymentReady, "Served entity creation succeeded"),
+				}},
+			},
+			want: "current status: IN_PROGRESS",
+		},
+		{
 			name:     "no state at all",
 			endpoint: &serving.ServingEndpointDetailed{},
 			want:     "current status: ",
@@ -78,11 +89,21 @@ func TestEndpointProgressMessage(t *testing.T) {
 }
 
 func TestWaitProgressPrintsChangesWithoutTTY(t *testing.T) {
-	// Buffers are not TTYs, so this is the agent/CI case where no spinner renders.
-	var stdout, stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &stdout, &stderr, "", ""))
+	// SetupTest without prompt support is the agent/CI case: no spinner renders.
+	ctx, tst := cmdio.SetupTest(t.Context(), cmdio.TestOptions{})
+	defer tst.Done()
 
+	var stderr bytes.Buffer
+	copied := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(&stderr, tst.Stderr)
+		close(copied)
+	}()
+
+	start := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	p := newWaitProgress(ctx)
+	p.start = start
+	p.now = func() time.Time { return start.Add(90 * time.Second) }
 	for _, msg := range []string{"Container image creation pending", "Container image creation pending", "Provisioning"} {
 		p.report(ctx, &serving.ServingEndpointDetailed{
 			PendingConfig: &serving.EndpointPendingConfig{ServedEntities: []serving.ServedEntityOutput{
@@ -97,7 +118,8 @@ func TestWaitProgressPrintsChangesWithoutTTY(t *testing.T) {
 		}},
 	})
 	p.close()
+	tst.Done()
+	<-copied
 
-	assert.Equal(t, "iris-1: Container image creation pending (0s)\niris-1: Provisioning (0s)\n", stderr.String())
-	assert.Empty(t, stdout.String())
+	assert.Equal(t, "iris-1: Container image creation pending (1m30s)\niris-1: Provisioning (1m30s)\n", stderr.String())
 }
