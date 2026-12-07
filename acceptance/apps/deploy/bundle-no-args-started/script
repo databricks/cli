@@ -1,6 +1,7 @@
 # Test: apps deploy in a bundle directory for an app with lifecycle.started: true
 # Expected: the deploy step starts the app and deploys its source, and the run step is
-# skipped, so each run creates exactly one app deployment, a source-only change included.
+# skipped, so each run that changes the app creates exactly one app deployment, a
+# source-only change included, and a run that changes nothing creates none.
 # Using --skip-validation since we're testing the deploy flow, not validation
 
 cleanup() {
@@ -14,5 +15,9 @@ trace print_requests.py //apps
 
 title "Only a source file changed: the app is deployed once more"
 trace update_file.py app/app.py "version one" "version two"
+trace $CLI apps deploy --skip-validation
+trace print_requests.py //apps
+
+title "Nothing changed: the app is not deployed again"
 trace $CLI apps deploy --skip-validation
 trace print_requests.py //apps

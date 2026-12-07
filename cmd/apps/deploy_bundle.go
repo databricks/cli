@@ -105,8 +105,10 @@ When run from a Databricks Apps project directory (containing databricks.yml)
 without an APP_NAME argument, this command runs an enhanced deployment pipeline:
 1. Validates the project (build, typecheck, lint for Node.js projects)
 2. Deploys the project to the workspace
-3. Runs the app, unless it sets lifecycle.started: true, in which case
-   step 2 already starts it and deploys its source
+3. Runs the app, unless it sets lifecycle.started: true and its
+   source_code_path is in the project: step 2 then starts it and deploys
+   it whenever its configuration or source changes. Run
+   "databricks bundle run" to redeploy it without a change
 
 When an APP_NAME argument is provided (or when not in a project directory),
 creates an app deployment using the API directly.
@@ -201,14 +203,15 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 		return err
 	}
 
-	// With lifecycle.started: true the deploy step owns the app: it starts the app and
-	// deploys its source whenever the plan creates or updates it, a source-only change
-	// included. Running it here too would create a second app deployment. A
-	// ${resources...} reference reads as false in the typed config, so such an app is
-	// still run here.
+	// With lifecycle.started: true and a source digest, the deploy step owns the app: it
+	// starts the app and deploys its source whenever the plan creates or updates it, a
+	// source-only change included. Running it here too would create a second app deployment.
+	// Other apps are still run here: an app with git_source or a source_code_path outside
+	// the bundle files has no digest, so the plan never sees new source, and a
+	// ${resources...} reference reads as false in the typed config.
 	app := b.Config.Resources.Apps[appKey]
-	if app.Lifecycle != nil && config.IsExplicitlyEnabled(app.Lifecycle.Started) {
-		log.Infof(ctx, "Not running app %s: lifecycle.started is true, so deploy started and deployed it", appKey)
+	if app.Lifecycle != nil && config.IsExplicitlyEnabled(app.Lifecycle.Started) && app.SourceCodeDigest != "" {
+		log.Infof(ctx, "Not running app %s: with lifecycle.started: true, deploy starts and deploys it when it changes", appKey)
 		prompt.PrintDone(ctx, "Deployment complete!")
 		return nil
 	}
