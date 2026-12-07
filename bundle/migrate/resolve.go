@@ -69,8 +69,8 @@ func evaluateTemplate(state TFStateAttrs, template string) (result string, hasNu
 
 // ErrFieldNotDeployed is returned by ResolveFieldRef when the source field is in a list element that
 // is not in the terraform state (e.g. a task added since the last deploy) and a referenced field is
-// missing or null in it too. Only a missing list element proves the source field is not deployed:
-// a missing key can also be a field stored under another name.
+// missing from the state or has a null value there. Only a missing list element proves the source
+// field is not deployed: a missing key can also be a field stored under another name.
 var ErrFieldNotDeployed = errors.New("field is not in the terraform state")
 
 // ResolveFieldRef resolves a single reference for a field in resource (srcGroup, srcName).
@@ -81,10 +81,9 @@ var ErrFieldNotDeployed = errors.New("field is not in the terraform state")
 //   - Method A: read the field from the source resource's own TF state.
 //   - Method B: evaluate the template by reading each referenced field from TF state.
 //
-// Returns the reconciled value or an error if both methods fail (ErrFieldNotDeployed when the field
-// is not deployed yet). The bool return
-// reports whether a warning was logged (methods disagreed); warnPrefix is
-// prepended to that warning so background callers (the post-deploy dry-run) can
+// Returns the reconciled value, or an error if both methods fail or the field is not deployed yet
+// (ErrFieldNotDeployed). The bool return reports whether a warning was logged (methods disagreed);
+// warnPrefix is prepended to that warning so background callers (the post-deploy dry-run) can
 // attribute it.
 func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName string, fieldPath *structpath.PathNode, refTemplate, warnPrefix string) (any, bool, error) {
 	// Method A: read field from source resource's TF state.
@@ -95,8 +94,8 @@ func ResolveFieldRef(ctx context.Context, state TFStateAttrs, srcGroup, srcName 
 
 	// The source field is in a list element that is not deployed (e.g. a task added since the
 	// last deploy), and a referenced field is not deployed either: missing, or null (e.g. in a
-	// block added since the last deploy). Requiring that keeps invalid references (e.g.
-	// terraform-style) errors.
+	// block added since the last deploy). Other method B failures, such as a terraform-style
+	// reference, still fail the migration.
 	if missingA, ok := errors.AsType[*missingFieldError](errA); ok && missingA.listElement {
 		_, missingB := errors.AsType[*missingFieldError](errB)
 		if missingB || (errB == nil && hasNullB) {
