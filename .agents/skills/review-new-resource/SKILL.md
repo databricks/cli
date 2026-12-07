@@ -120,6 +120,9 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   its name can be reconstructed from the hook inputs; operation names are not persisted.
 - Composed identity under a renameable UC parent: `parent_id_fields`, `IDFromState`, and
   `DoUpdateWithID` must support following the parent's rename, separately from an explicit move.
+  Check construction too: without an override, `DoUpdateWithID` requires genuine
+  `updatable_id_fields`; parent fields alone are rejected. Flag an unsupported combination for
+  separate design, rather than requesting a dummy field or an unrelated override.
 - Secrets: `sensitive_fields` covers authored and readable effective values. `INPUT_ONLY` is a
   diff rule, not redaction; verify saved/displayed plans and state do not retain secret values.
 Table: `item | finding (file:line) | verdict: fine / ask upstream / redesign at API`
@@ -244,7 +247,9 @@ comment; different shape with no comment saying why, one comment that points at 
 for the same shape. When the repo already has a helper for the job (`acceptance/bin/`,
 `acceptance/script.prepare`, `libs/`), ask for that helper by name. Do not ask for a new shared
 helper, a new `script.prepare`, or a `libs/` function to remove the repetition; that is a separate
-PR if anyone wants it.
+PR if anyone wants it. The per-resource `<resource>_fields()` projection in the directory's
+`script.prepare` is required when printing an API GET response; request it when missing, as
+`.agents/rules/testing.md` requires.
 Table: `block (file:line) | sibling it follows | same shape? | if not, reason given?`
 
 Skip formatting, identifier naming, anything a linter catches, defensive-check debates beyond what

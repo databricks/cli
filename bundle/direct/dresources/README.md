@@ -62,17 +62,19 @@ Existing adapters such as `postgres_project.go` and `materialization_set.go` wai
 
 If the API has no update call, do not implement `DoUpdate`; declare every settable field under `recreate_on_changes` (or `provided_id_fields`) so any change plans a recreate. `TestNoUpdateResourcesCoverAllFields` enforces this.
 
-If the API's update can change only a subset of what create accepts, the rest must be `IMMUTABLE` upstream so the generated rules classify them. An update path that needs code to decide which changes it can apply is a sign the annotations are missing; fix them rather than classifying in Go.
+If the API's update can change only a subset of what create accepts, fields that truly cannot change need `IMMUTABLE` upstream, or a commented `recreate_on_changes` bridge while the annotation is pending. Remove the bridge when generated rules cover it. Conditional immutability needs its documented condition, not an unconditional annotation or recreate rule. An update path that needs code to decide which changes it can apply is a sign the annotations are missing; fix them rather than classifying in Go.
 
 ## Slice ordering: KeyedSlices
 
-If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.
+If the API may return message elements in a different order between calls (e.g., `depends_on` in job tasks), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs. Scalar lists have no field to key by: normalize both input and remote values when order is insignificant. Grants keys assignment objects by principal and sorts their scalar privilege lists in `PrepareInputConfig` and on read; preserve order when it is meaningful.
 
 The key function returns `(fieldName, value)`, and `fieldName` must be a real field of the element: the planner resolves the resulting paths (`tasks[task_key='x'].field`) by looking that field up in the state and remote values. A synthetic composite key can pair elements for the diff but cannot be looked up afterward. Pattern-based rules such as `recreate_on_changes` still match; comparisons that need old or remote values can fail, including remote-already-set and conditional ignore rules. If the API gives list elements no single client-settable identity, ask for a key field in the API (the pattern of `task_key` on job tasks), rather than a composite key or an engine change.
 
 ## Renamed parents and moved resources: IDFromState / internal_id_field
 
-If the ID is built from the resource's own fields (a UC full name), implement `IDFromState`. Then an `update_id` that only follows a parent's rename is applied by the framework without calling `DoUpdateWithID` (the plan marks it `state_only`), so `DoUpdateWithID` only handles real updates.
+If the ID is built from the resource's own fields (a UC full name), `IDFromState` lets the planner recompute it. Following a backend parent rename requires both `IDFromState` and `DoUpdateWithID`, with the parent components in `parent_id_fields`. An `update_id` that only follows that rename is applied without calling `DoUpdateWithID` (the plan marks it `state_only`), so the method only handles real updates.
+
+Constructor constraint: without `OverrideChangeDesc`, `NewAdapter` accepts `DoUpdateWithID` only when `updatable_id_fields` is nonempty. Parent fields alone do not satisfy this check. An updatable field must represent a real in-place rename; secret's separate write-only-value override is not a workaround for other resources. If neither condition applies, resolve the unsupported combination in a separate design/PR before implementing, rather than adding a dummy rule or unrelated override.
 
 If the backend also has its own ID that a rename keeps (a volume's `volume_id`), add it to the state type, copy it in `RemapState`, and name it in the config as `internal_id_field`. The framework records it on every save and skips its changes in the plan. When nothing is at the recorded ID, the plan reads at the ID the config gives the resource and takes what it finds only if the internal ID matches. This covers a rename done out of band, or by a deploy that stopped before re-keying the resource.
 

@@ -68,7 +68,14 @@ requesting an annotation change that would contradict its role.
   For a UC parent that moves its children when renamed, use `parent_id_fields` and implement
   `IDFromState` plus `DoUpdateWithID` so following a parent rename only re-keys state when no
   other change is needed. `configs/secrets.yml` and `ResourceSecret` show the distinction; test
-  parent renames as well as an explicit move to another parent. No engine change is needed.
+  parent renames as well as an explicit move to another parent.
+  Constructor constraint: without `OverrideChangeDesc`, `NewAdapter` accepts `DoUpdateWithID`
+  only when `updatable_id_fields` is nonempty; `parent_id_fields` alone does not satisfy it.
+  Only classify a field as updatable when its own edit truly renames in place. Secret's existing
+  override handles its write-only value independently; it is not a parent-rename workaround.
+  If there is neither a genuine updatable identity field nor an independently justified override,
+  record this CLI limitation and resolve it in a separate design/PR before implementing.
+  Do not add a dummy rule or unrelated override to pass validation.
 - No field the client can predict and the server returns: **STOP**.
 
 ### 2.2 Repeated fields of resource-like elements
@@ -91,7 +98,10 @@ such as `recreate_on_changes: members[*].field` can still match; failed old/remo
 break comparisons such as remote-already-set and ignore-remote-changes when old equals new.
 
 **Verdicts.**
-- Keyed by one user-set field, or a list of names: **NOTE**. Declare it in `KeyedSlices`.
+- Message elements keyed by one user-set field: **NOTE**. Declare it in `KeyedSlices`.
+- Scalar resource-name lists: **NOTE**, but do not use a field-based `KeyedSlices` key for a
+  scalar element. When order is insignificant and GET reorders, normalize both the input and
+  remote paths, as grants does for scalar privileges; preserve meaningful order.
 - Elements with a lifecycle but no single key, order not preserved: **STOP**. Ask for a
   client-settable key field on the element (the pattern of `task_key` on job tasks), or for the
   list to become resource names. Do not build a composite key. Do not propose an engine change.

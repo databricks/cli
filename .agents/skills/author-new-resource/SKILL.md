@@ -53,8 +53,10 @@ description does not repeat them):
 2. **Identity.** Which field or fields the engine stores as the id, how `DoRead` gets from id to a
    Get request, and whether changing an identity field recreates (`provided_id_fields`) or renames
    (`updatable_id_fields`). If the API moves a child when its catalog or schema is renamed,
-   use `parent_id_fields` for those components, implement `IDFromState` and `DoUpdateWithID`,
-   and test following the parent rename without recreating the child; see the secret resource.
+   following that rename requires `parent_id_fields`, `IDFromState`, and `DoUpdateWithID`.
+   First check the constructor constraint in readiness check 2.1: parent fields alone do not
+   permit `DoUpdateWithID`. Do not invent an updatable field or an override to bypass it.
+   Resolve an unsupported combination separately, then test the parent rename and an explicit move.
 3. **Mutability.** Which fields update in place, which are immutable (should already be annotated
    after phase 0), whether the update mask is `*` or a documented list, whether there is an update
    at all.
@@ -66,9 +68,9 @@ description does not repeat them):
    eligibility: no entry means a public Python package (readiness check 2.10).
 7. **Exemplar.** Pick the existing resource closest to your shape and copy its files, do not write
    from scratch. Current good choices on `main`:
-   - server-assigned id, plain CRUD: adapter `bundle/direct/dresources/instance_pool.go`,
+   - server-assigned id and early create response: adapter `bundle/direct/dresources/instance_pool.go`,
      config `bundle/config/resources/instance_pools.go`, fake `libs/testserver/instance_pools.go`;
-   - full-name identity derived from parent fields: `feature.go` (three-line rules file);
+   - user-chosen full-name identity and a static partial update mask: `feature.go`;
    - parent plus leaf AIP name: `mcp_service.go` with `configs/mcp_services.yml`;
    - composed id from two user fields, no UI page: `data_quality_monitor.go` with
      `configs/data_quality_monitors.yml`;
@@ -78,15 +80,19 @@ description does not repeat them):
    phase 2 rules: no `OverrideChangeDesc`, no inline wait loop, a static or `*` mask, a fake under
    150 lines. Never copy an adapter because it is recent; copy it because it is clean.
    These are precedents for the named parts, not exceptions to the contract. The instance-pool
-   config's `Exists` returns missing-resource errors unchanged; use `apierr.IsMissing` as the wiring
-   checklist requires. MCP services have a longer adapter and a flat mirror config; reuse their
+   config embeds a create request rather than the GET message and uses `RemapState`; choose the
+   SDK embedding or documented exception in item 1 for your API. Its `Exists` returns missing-resource
+   errors unchanged; use `apierr.IsMissing`. Its fake has bodyless and plain-text errors; follow the
+   JSON error contract in the testing reference instead. MCP services have a longer adapter and a flat mirror config; reuse their
    identity and recovery pattern, but prefer the SDK embedding described in item 1 for a new type.
    Counts identify complexity to inspect, not a reason to reject a correct implementation.
    Copy the exemplar's applicable shape block for block, test scripts and fake included, and keep that shape
    even where two resources now carry the same block: review checks that your copy matches the
    sibling, not that it is unique. Use a helper when the repo already has one for the job
    (`acceptance/bin/`, `acceptance/script.prepare`, `libs/`); do not add one to remove the
-   repetition, that is a separate PR.
+   repetition, that is a separate PR. When printing an API GET response, the per-resource
+   `<resource>_fields()` projection helper in the directory's `script.prepare` is required by
+   `.agents/rules/testing.md`; add it when no suitable helper exists.
 
 Check: the seven items are written down and the exemplar's files are open side by side.
 

@@ -131,8 +131,10 @@ type IResource interface {
 	IsGone(remoteState any) bool
 
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
-	// is built from their own fields (a UC full name). With it, an update_id that only follows a
-	// parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// is built from their own fields (a UC full name). Following a parent's rename also requires
+	// DoUpdateWithID; a pure parent rename is applied without calling it (see PlanEntry.StateOnly).
+	// Without OverrideChangeDesc, construction requires updatable_id_fields for DoUpdateWithID;
+	// parent_id_fields alone does not satisfy that check. See README.md before adding this pair.
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
 }

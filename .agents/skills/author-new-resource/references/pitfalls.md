@@ -137,6 +137,9 @@ the same shape is the intended result of copying the exemplar. A new `script.pre
 function or `acceptance/bin/` script that exists only to deduplicate your copy widens the PR and
 gives review a second design to read. Copy the block, keep its shape, and use a helper only when the
 repo already has one for that job.
+The per-resource `<resource>_fields()` helper in the directory's `script.prepare` is required when
+printing an API GET response; add it when no suitable helper exists. It projects asserted fields
+under `.agents/rules/testing.md` and is not an extraction solely to remove repetition.
 
 **PR descriptions that carry what the code should.** Decisions, API requests and test runs belong
 in the code: a comment on the rule or mask, the test list entry, `Cloud = true` in `test.toml`. The

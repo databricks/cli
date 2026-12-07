@@ -13,11 +13,11 @@ failure tells you which decision you have not made yet.
 |---|---|---|
 | `TestAll` in `bundle/direct/dresources/all_test.go` | Create, read, update, delete through the adapter against the fake, round-trip of every field you set in `testConfig`. Add a `testConfig` entry with every field populated; a type without one runs with a zero config and proves nothing. Add `testDeps` if the fake needs a parent object first. | `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` |
 | `TestCreateRecoveryCoverage` in `create_recovery_coverage_test.go` | A create recovers when a request fails before or after the backend creates the object, or has a documented reason in `createRecoveryOptOut`. Use `recoverCreate` or `retrySafe` when the API supports them. | `go test ./bundle/direct/dresources -run TestCreateRecoveryCoverage -v -count=1` |
-| `TestNoUpdateResourcesCoverAllFields` (same file) | For a type without `DoUpdate`: every settable field is covered by a recreate, id or ignore rule, so no change can plan an unsupported update. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
-| `TestNameStableOrOptedOut` (same file) | A backend-assigned `name` on a type with `DoUpdate` is declared in `stable_output_fields`. | `go test ./bundle/direct/dresources -run TestNameStableOrOptedOut -v -count=1` |
+| `TestNoUpdateResourcesCoverAllFields` in `bundle/direct/dresources/all_test.go` | Skips adapters with `DoUpdate` or an override. Otherwise every settable field must have a `recreate_on_changes`, `provided_id_fields`, `ignore_local_changes`, or output-only `ignore_remote_changes` rule. Input-only ignores and parent-id rules are not counted by this test. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
+| `TestNameStableOrOptedOut` in `bundle/direct/dresources/all_test.go` | A backend-assigned `name` on a type with `DoUpdate` is declared in `stable_output_fields`. | `go test ./bundle/direct/dresources -run TestNameStableOrOptedOut -v -count=1` |
 | `TestInputSubset`, `TestRemoteSuperset` in `type_test.go` | Config fields exist in the state type; state fields exist in the remote type. Exceptions are explicit lists in that file and must have a comment. | Type checks in the grouped commands below |
 | `TestResourceConfig`, `TestGeneratedResourceConfig`, `TestConfigFiles`, `TestResourcesYML*` in `all_test.go` and `config_test.go` | Every rule in `configs/<plural>.yml` resolves to a real field, no rule duplicates the generated file, the file name is a registered type. | Rule checks below |
-| `TestCustomMarshallerIsImplemented`, `TestResourcesAllResourcesCompleteness`, `TestSupportedResources` in `bundle/config/resources_test.go` | The config type has value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON`; it is in `AllResources()` and `SupportedResources()`. | Config checks below |
+| `TestCustomMarshalerIsImplemented`, `TestResourcesAllResourcesCompleteness`, `TestSupportedResources` in `bundle/config/resources_test.go` | The config type has value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON`; it is in `AllResources()` and `SupportedResources()`. | Config checks below |
 | `TestBundleResourcePluralNamesResolveInWorkspaceURLs` (same file) | The type has a URL pattern in `libs/workspaceurls`, or is listed in the test's no-URL map with a comment saying why there is no page. | `go test ./bundle/config -run TestBundleResourcePluralNamesResolveInWorkspaceURLs -v -count=1` |
 | `TestResourcesBindSupport` (same file) | `Exists` works for the type through a strict mock; add an instance to the fixture and a mock expectation for the GET call `Exists` makes. | `go test ./bundle/config -run TestResourcesBindSupport -v -count=1` |
 | `TestAllResourcesMocked`, `TestAppropriateResourcesAreRenamed`, `TestProcessTargetMode*` in `bundle/config/mutator/resourcemutator/apply_target_mode_test.go` | The dev-mode fixture has an instance of the type; a user-facing `Name` gets the dev prefix unless the type is listed as not user-named with a reason. | Preset checks below |
@@ -38,7 +38,7 @@ backslash before a pipe makes it match a literal pipe and selects none of these 
 ```bash
 go test ./bundle/direct/dresources -run '^(TestInputSubset|TestRemoteSuperset)$' -v -count=1
 go test ./bundle/direct/dresources -run '^(TestResourceConfig|TestGeneratedResourceConfig|TestConfigFiles|TestResourcesYML.*)$' -v -count=1
-go test ./bundle/config -run '^(TestCustomMarshallerIsImplemented|TestResourcesAllResourcesCompleteness|TestSupportedResources)$' -v -count=1
+go test ./bundle/config -run '^(TestCustomMarshalerIsImplemented|TestResourcesAllResourcesCompleteness|TestSupportedResources)$' -v -count=1
 go test ./bundle/config/mutator/resourcemutator -run '^(TestAllResourcesMocked|TestAppropriateResourcesAreRenamed|TestProcessTargetMode.*)$' -v -count=1
 go test ./cmd/experimental -run 'TestBuildWorkspaceURL|TestWorkspaceOpenCommand' -v -count=1
 ```
@@ -98,8 +98,10 @@ Mechanics: one file `libs/testserver/<plural>.go`, a map on `FakeWorkspace` keye
 `handlers.go` next to the neighboring service. A handler that accesses the map directly starts
 with `defer s.LockUnlock()()`. `MapGet` and `MapDelete` acquire that lock themselves; do not call
 either while holding it. For an asynchronous API, return a pending operation at least once before
-completing, so the adapter's polling runs locally. The map helpers cover get and delete when the
-stored body is the request body. Expect 70 to 100 lines. A fake several times that size is modeling backend policy
+completing, so the adapter's polling runs locally. The map helpers model successful get and delete
+operations, but `MapGet` returns a missing-item body with only `message` and `MapDelete` returns
+no body. Use resource-specific handlers for the required JSON `error_code` contract; do not copy
+those missing-item responses. Expect 70 to 100 lines. A fake several times that size is modeling backend policy
 the CLI does not branch on; move that coverage to the cloud test and cite the server code in the
 PR instead.
 
