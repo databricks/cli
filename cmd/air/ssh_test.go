@@ -96,8 +96,8 @@ func TestRunEndedError(t *testing.T) {
 	assert.EqualError(t, runEndedError(failed), "run 7 ended (INTERNAL_ERROR): no capacity")
 
 	// The result state says how it ended, and an empty message leaves no trailing colon.
-	cancelled := &jobs.Run{RunId: 7, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateCanceled}}
-	assert.EqualError(t, runEndedError(cancelled), "run 7 ended (CANCELED)")
+	canceled := &jobs.Run{RunId: 7, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateCanceled}}
+	assert.EqualError(t, runEndedError(canceled), "run 7 ended (CANCELED)")
 }
 
 func TestSubmitRunSendsInteractive(t *testing.T) {

@@ -80,7 +80,7 @@ func NewSSHCommand(tunnel SSHTunnel) *cobra.Command {
 		Long: `Start an interactive run from a workload YAML config and connect to it over SSH.
 
 The run's node stays up after its command finishes, until the time limit or until
-the run is cancelled. Arguments after -- are passed to the ssh client.`,
+the run is canceled. Arguments after -- are passed to the ssh client.`,
 		Hidden:  true,
 		GroupID: runGroupID,
 	}
@@ -224,7 +224,7 @@ func runEndedError(run *jobs.Run) error {
 	if run.State == nil || !isTerminalState(run.State) {
 		return nil
 	}
-	// A run cancelled or failed before its server came up often has no state message.
+	// A run canceled or failed before its server came up often has no state message.
 	if run.State.StateMessage == "" {
 		return fmt.Errorf("run %d ended (%s)", run.RunId, displayRunStatus(run))
 	}
