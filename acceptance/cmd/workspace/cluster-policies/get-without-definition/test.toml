@@ -1,2 +1,3 @@
-# Whether a policy created without a definition reads back without one is backend behavior.
-Cloud = true
+# Local only: the real API rejects a create without a definition or a policy family
+# ("'definition' must be supplied."), but the testserver accepts one.
+Cloud = false

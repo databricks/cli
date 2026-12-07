@@ -13,7 +13,7 @@ func listOverride(listCmd *cobra.Command, _ *compute.ListClusterPoliciesRequest)
 }
 
 func getOverride(getCmd *cobra.Command, _ *compute.GetClusterPolicyRequest) {
-	// A policy can have no definition, and pretty_json fails on an empty string.
+	// Definition is optional in the response, and pretty_json fails on an empty string.
 	getCmd.Annotations["template"] = cmdio.Heredoc(`{{with .Definition}}{{pretty_json .}}{{end}}`)
 }
 
