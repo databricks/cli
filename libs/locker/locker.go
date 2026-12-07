@@ -377,7 +377,7 @@ func (locker *Locker) removeStaleLock(ctx context.Context) bool {
 		deleteOnce = func(ctx context.Context) error { return deleteFiler.Delete(ctx, LockFileName) }
 	}
 	sentDelete := false
-	_, err := retry.With(ctx, isRetriableStaleLockError, func(ctx context.Context) (struct{}, error) {
+	_, err := retry.With(ctx, isRetriableStaleLockError, func(context.Context) (struct{}, error) {
 		activeLockState, err := locker.GetActiveLockState(ctx)
 		if err != nil {
 			return struct{}{}, err

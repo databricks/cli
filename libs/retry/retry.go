@@ -119,10 +119,13 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	})
 }
 
-// With retries fn while check returns true for the error, up to MaxRetries times. fn must make its
-// calls with the context it is given: that context tells libs/httptransport.RetryReads to leave the
-// retries to With, so a read that keeps failing is sent MaxRetries+1 times, not that many times
-// per attempt, and keeps With's longer schedule.
+// With retries fn while check returns true for the error, up to MaxRetries times.
+//
+// A read's fn makes its calls with the context it is given: that context tells
+// libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
+// MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
+// fn ignores it and uses the caller's context, so that the reads the write makes along the way,
+// such as waiting for the resource, keep the transport's retries.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
