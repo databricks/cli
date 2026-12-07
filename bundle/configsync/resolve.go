@@ -558,13 +558,14 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
+		finishList()
+
 		if !wroteRunAs {
 			for _, fieldPath := range removedInheritedRunAs {
 				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, "the field is not written in the configuration")
 				skipped++
 			}
 		}
-		finishList()
 
 		// The add half of a rename is written through its remove half, so it is left
 		// unapplied with it.
