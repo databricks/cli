@@ -1836,10 +1836,9 @@ func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category 
 	logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 }
 
-// waitForExternalServer polls fetch until it returns the server's metadata, for a server this
-// client did not start. Like the post-submit wait, it retries every fetch error except
-// errDriverProxyForbidden, since a transient network failure during a long wait for compute says
-// nothing about the server. An error from check, cancellation or the timeout ends the wait.
+// waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
+// fetch error but errDriverProxyForbidden is retried: a network blip during a long wait for
+// compute says nothing about the server.
 func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
