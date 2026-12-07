@@ -97,9 +97,9 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		// the response is complete is still cached, so the next commands don't wait
 		// on it again, but such a failure says nothing about the host's config
 		// and the SDK falls back to the user config, so it is logged at Debug
-		// too. retry.IsTransientRead covers the SDK inactivity timeout and the
-		// HTTP/2 connection errors it knows by message; isClosedConnection
-		// covers what it doesn't see, e.g. a truncated body.
+		// too. isClosedConnection covers a dropped connection or HTTP/2 stream;
+		// retry.IsTransientRead adds the SDK inactivity timeout and a connection
+		// closed by the HTTP/2 health check.
 		if retry.IsTransientRead(ctx, err) || isTransientHTTPError(err) || isClosedConnection(err) {
 			log.Debugf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
 		} else {
@@ -128,10 +128,9 @@ var retryFetchTimeout = 5 * time.Second
 // the other settings it gets from the host, so a single bad response should
 // not cost the metadata for negativeCacheTTL.
 //
-// It doesn't use libs/retry: the fetch runs at the start of every command, so
-// that package's 15s pause and its retry warning would cost more than losing
-// the metadata, and its checks expect API errors, not the errors of the
-// fetch's own client.
+// It doesn't retry through libs/retry: the fetch runs at the start of every
+// command, so that package's 15s pause and its retry warning would cost more
+// than losing the metadata.
 func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host string) (*config.HostMetadata, error) {
 	start := time.Now()
 	meta, err := fetch(ctx, host)
