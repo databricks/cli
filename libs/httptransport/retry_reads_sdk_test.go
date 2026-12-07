@@ -58,17 +58,39 @@ func get(ctx context.Context, c *client.DatabricksClient) error {
 	return c.Do(ctx, http.MethodGet, "/api/2.0/x", nil, nil, nil, &out)
 }
 
-func TestRetryReadsLeavesLibsRetryItsSchedule(t *testing.T) {
-	// The transport gives up after 3 attempts; a caller that retries the read itself goes on, as
-	// it did before RetryReads, and the 4th attempt's retry succeeds.
-	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	c, received := newSDKClient(t, 4, 0, 0)
+func TestRetryReadsLeavesReadsInsideRetryWithToIt(t *testing.T) {
+	// retry.With retries the read itself, on its longer schedule, so each of its attempts is one
+	// request: 3 in all, not 3 per attempt.
+	for _, tc := range []struct {
+		name     string
+		failures int
+		wantErr  bool
+	}{
+		{
+			name:     "recovers on the last attempt",
+			failures: 2,
+		},
+		{
+			name:     "persistent failure",
+			failures: 100,
+			wantErr:  true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			c, received := newSDKClient(t, tc.failures, 0, 0)
 
-	_, err := retry.With(ctx, retry.IsTransientRead, func() (struct{}, error) {
-		return struct{}{}, get(ctx, c)
-	})
-	require.NoError(t, err)
-	assert.Equal(t, int32(5), received.Load())
+			_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, get(ctx, c)
+			})
+			if tc.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, int32(retry.MaxRetries+1), received.Load())
+		})
+	}
 }
 
 func TestRetryReadsGivesUpBeforeHTTPTimeout(t *testing.T) {

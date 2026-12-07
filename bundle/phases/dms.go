@@ -87,7 +87,7 @@ func createOrUpdateDeployment(ctx context.Context, b *bundle.Bundle, current *bu
 		}
 		db.StateDB.DeploymentID = deploymentID
 	} else if mask := metadata.StaleFields(current); mask != "" {
-		_, err := retry.With(ctx, retry.IsTransient, func() (*bundledeployments.Deployment, error) {
+		_, err := retry.With(ctx, retry.IsTransient, func(ctx context.Context) (*bundledeployments.Deployment, error) {
 			return w.BundleDeployments.UpdateDeployment(ctx, bundledeployments.UpdateDeploymentRequest{
 				Name:       dms.DeploymentName(deploymentID),
 				Deployment: dms.DeploymentUpdate(metadata, mask),

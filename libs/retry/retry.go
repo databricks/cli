@@ -119,10 +119,14 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	})
 }
 
-// With retries fn while check returns true for the error, up to MaxRetries times.
-func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func() (T, error)) (T, error) {
+// With retries fn while check returns true for the error, up to MaxRetries times. fn must make its
+// calls with the context it is given: that context tells libs/httptransport.RetryReads to leave the
+// retries to With, so a read that keeps failing is sent MaxRetries+1 times, not that many times
+// per attempt, and keeps With's longer schedule.
+func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
+	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
-		result, err := fn()
+		result, err := fn(fnCtx)
 		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
 			return result, err
 		}
@@ -133,13 +137,21 @@ func With[T any](ctx context.Context, check func(context.Context, error) bool, f
 	}
 }
 
+type retriedByCallerKey struct{}
+
+// RetriedByCaller reports whether ctx comes from With, whose caller retries the call itself.
+func RetriedByCaller(ctx context.Context) bool {
+	v, _ := ctx.Value(retriedByCallerKey{}).(bool)
+	return v
+}
+
 // Delete retries a delete while it fails with a transient error, up to MaxRetries times. An error
 // that isMissing accepts counts as success on a retry, since the earlier attempt may have deleted
 // the target before its response was lost. On the first attempt that error is returned, since
 // nothing says the target was ever deleted.
 func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) error {
 	retried := false
-	_, err := With(ctx, IsTransient, func() (struct{}, error) {
+	_, err := With(ctx, IsTransient, func(context.Context) (struct{}, error) {
 		err := fn()
 		if retried && isMissing(err) {
 			return struct{}{}, nil

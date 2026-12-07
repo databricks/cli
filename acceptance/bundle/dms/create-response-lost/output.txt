@@ -26,7 +26,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A create that finds an earlier deployment with versions does not adopt it
 
->>> fault.py GET /api/2.0/bundle/deployments/* 500 0 9
+>>> fault.py GET /api/2.0/bundle/deployments/* 500 0 3
 
 >>> [CLI] bundle deploy
 Warn: Could not read deployment history: Fault injected by test.

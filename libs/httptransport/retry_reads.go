@@ -19,8 +19,8 @@ import (
 //
 // The retries run inside one SDK attempt, so they give up with the 500 rather than outlast the
 // request context's deadline or the SDK's inactivity timeout, which keeps running while they
-// pause. Reads that the caller also wraps in libs/retry keep its longer schedule on top: a 500
-// that RetryReads gave up on is retried there like any other.
+// pause. It leaves reads made inside retry.With to that loop, which retries them on its longer
+// schedule, so that the two do not multiply the attempts.
 //
 // It is a stopgap: the Go SDK retries 429, 503 and some 504s itself, but not 500, and its
 // ApiClient takes no retry hook from the config, so the transport is the only place to add this.
@@ -67,7 +67,8 @@ func (t *readRetrier) Unwrap() http.RoundTripper {
 
 func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 	base := t.Unwrap()
-	if !isRetriableRead(r) {
+	// A read made inside retry.With is retried there, on a longer schedule.
+	if !isRetriableRead(r) || retry.RetriedByCaller(r.Context()) {
 		return base.RoundTrip(r)
 	}
 	start := time.Now()

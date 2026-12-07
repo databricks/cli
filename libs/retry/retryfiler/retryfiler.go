@@ -68,7 +68,7 @@ func (r *retryingFiler) Write(ctx context.Context, path string, reader io.Reader
 	}
 
 	// An overwrite is idempotent, so it can also retry the transport errors that retry.IsTransientRead covers.
-	_, err := retry.With(ctx, retry.IsTransientRead, func() (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
 		attempt, err := rewind()
 		if err != nil {
 			return struct{}{}, err
@@ -79,19 +79,19 @@ func (r *retryingFiler) Write(ctx context.Context, path string, reader io.Reader
 }
 
 func (r *retryingFiler) Read(ctx context.Context, path string) (io.ReadCloser, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (io.ReadCloser, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (io.ReadCloser, error) {
 		return r.Filer.Read(ctx, path)
 	})
 }
 
 func (r *retryingFiler) ReadDir(ctx context.Context, path string) ([]fs.DirEntry, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() ([]fs.DirEntry, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]fs.DirEntry, error) {
 		return r.Filer.ReadDir(ctx, path)
 	})
 }
 
 func (r *retryingFiler) Stat(ctx context.Context, path string) (fs.FileInfo, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (fs.FileInfo, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (fs.FileInfo, error) {
 		return r.Filer.Stat(ctx, path)
 	})
 }
