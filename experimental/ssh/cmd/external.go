@@ -119,7 +119,7 @@ func prepareExternalServer(ctx context.Context, steps prepareSteps) (string, err
 //
 //deadcode:allow called by `air ssh`, which comes in the next PR
 func DeleteExternalServerScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
-	// Often called because ctx was cancelled (Ctrl-C), so it gets its own bounded context.
+	// Often called because ctx was canceled (Ctrl-C), so it gets its own bounded context.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCleanupTimeout)
 	defer cancel()
 	if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope}); err != nil {
