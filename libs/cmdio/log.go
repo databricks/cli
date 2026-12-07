@@ -25,8 +25,10 @@ func LogString(ctx context.Context, str string) {
 	_, _ = io.WriteString(fromContext(ctx).stderrWriter(), textutil.EscapeControlKeepColors(str)+"\n")
 }
 
-// LogRawString writes str to the error writer as is, followed by a newline. It
-// is for two kinds of text:
+// LogRawString writes str to the error writer as is, followed by a newline,
+// through the same writer as [LogString]: escape sequences other than colors
+// and styles pass unchanged, and colors and styles are removed whenever stderr
+// has no color. It is for two kinds of text:
 //   - output passed through from a local process, such as a bundle script,
 //     where escape sequences (a progress bar, cursor movement) are the
 //     process's own;
@@ -36,8 +38,7 @@ func LogString(ctx context.Context, str string) {
 //
 // Everything else goes through [LogString].
 func LogRawString(ctx context.Context, str string) {
-	c := fromContext(ctx)
-	_, _ = io.WriteString(c.err, str+"\n")
+	_, _ = io.WriteString(fromContext(ctx).stderrWriter(), str+"\n")
 }
 
 type quietKey struct{}

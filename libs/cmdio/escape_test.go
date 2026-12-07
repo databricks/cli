@@ -10,6 +10,7 @@ import (
 	"testing"
 	"text/template"
 
+	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/listing"
@@ -59,10 +60,11 @@ func TestExecuteTemplateKeepsNoColorsWhenColorsAreOff(t *testing.T) {
 	tmpl, err := template.New("t").Funcs(renderFuncMap(ctx)).Parse("{{green `%d` .ID}}\t{{.Name}}\t{{.Inner}}\n")
 	require.NoError(t, err)
 
-	// With colors off the template adds none, so a color in a value is the value's.
+	// With colors off, colors and styles are removed: the CLI's own (lipgloss
+	// styles always emit SGR) and a value's alike.
 	var out bytes.Buffer
-	require.NoError(t, executeTemplate(tmpl, &out, escapeTestRow{ID: 1, Name: "a\x1b[8mb", inner: "c"}, colorEnabled(ctx)))
-	assert.Equal(t, "1\t"+`a\u001b[8mb`+"\tc\n", out.String())
+	require.NoError(t, executeTemplate(tmpl, &out, escapeTestRow{ID: 1, Name: "a\x1b[8mb", inner: lipgloss.NewStyle().Bold(true).Render("c")}, colorEnabled(ctx)))
+	assert.Equal(t, "1\tab\tc\n", out.String())
 }
 
 func TestExecuteTemplateEndsAStyleLeftOnAtItsCell(t *testing.T) {
@@ -171,7 +173,7 @@ func TestRenderersKeepColorsOnlyWhenColorsAreOn(t *testing.T) {
 						// The style the value turns on ends with its line.
 						assert.Contains(t, out, r.ownColor+own+ansiReset+r.separator+name+ansiReset+"\n")
 					} else {
-						assert.Contains(t, out, own+r.separator+`a\u001b[8mb`+"\n")
+						assert.Contains(t, out, own+r.separator+"ab\n")
 					}
 				}
 				// The value's own color is in every line with colors on, and in none with colors off.

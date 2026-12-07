@@ -1,12 +1,15 @@
 package run
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -402,7 +405,7 @@ func TestWaitForRunStopsAtDeadline(t *testing.T) {
 	assert.EqualError(t, err, "timed out after 10ms waiting for run 1")
 }
 
-func TestJobRunnerLogsFailedTaskTraceWithItsColors(t *testing.T) {
+func TestJobRunnerLogsFailedTaskTraceWithItsColorsOnlyOnAColorStderr(t *testing.T) {
 	b := &bundle.Bundle{}
 	runner := jobRunner{key: "test", bundle: b, job: &resources.Job{ID: "123"}}
 
@@ -424,10 +427,29 @@ func TestJobRunnerLogsFailedTaskTraceWithItsColors(t *testing.T) {
 		ErrorTrace: "\x1b[0;31m----\x1b[0m\n\x1b[0;31mValueError\x1b[0m: boom\x1b[2J",
 	}, nil)
 
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	runner.logFailedTasks(ctx, 456)
+	// The task key and the error are escaped; the trace keeps only its colors.
+	const text = `Task main\u001b[31m\ttask FAILED:` + "\n" + `Unable to access the notebook "/a\u001b[2J\u001b[31m\rb"` + "\n" +
+		"----\nValueError: boom" + `\u001b[2J` + "\n\n"
+	for _, tc := range []struct {
+		name    string
+		opts    cmdio.TestOptions
+		colored bool
+	}{
+		{"color terminal", cmdio.TestOptions{StderrTTY: true}, true},
+		{"no color", cmdio.TestOptions{StderrTTY: true, NoColor: true}, false},
+		{"redirected", cmdio.TestOptions{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, tc.opts))
+			runner.logFailedTasks(ctx, 456)
 
-	// Colors are off here: the trace keeps its own, nothing else gets through.
-	require.Equal(t, `Task main\u001b[31m\ttask FAILED:`+"\n"+`Unable to access the notebook "/a\u001b[2J\u001b[31m\rb"`+"\n"+
-		"\x1b[0;31m----\x1b[0m\n\x1b[0;31mValueError\x1b[0m: boom"+`\u001b[2J`+"\n\n", stderr.String())
+			// The stderr writer re-encodes SGR for the stream's profile, so the
+			// text and the trace's colors are checked separately.
+			got := stderr.String()
+			assert.Equal(t, text, ansi.Strip(got))
+			assert.Equal(t, tc.colored, strings.Contains(got, "31m----"), "trace colors kept: %q", got)
+			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b["), "any SGR: %q", got)
+		})
+	}
 }
