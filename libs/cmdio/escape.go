@@ -41,5 +41,5 @@ func escapeComposed(s string, keepColors bool) string {
 // CLI's own colors in it. The color helpers follow stdout and renderers for the
 // error writer follow stderr, so it is either.
 func (c *cmdIO) colorsInLogs() bool {
-	return c.capabilities.SupportsStdoutColor() || c.capabilities.SupportsStderrColor()
+	return c.capabilities.termColor && (c.capabilities.stdoutIsTTY || c.capabilities.stderrIsTTY)
 }
