@@ -7,9 +7,11 @@ Usage: term_screen.py FILE
 It follows what line-oriented output uses: carriage return, newline, erasing
 to the end of the line (ESC [ K), the whole line (ESC [ 2 K) and from the
 cursor to the end of the screen (ESC [ J), which Bubble Tea uses to clear a
-line it redraws. Every other escape sequence, such as a color, cursor
-visibility or a keyboard protocol switch, is dropped. A line that a spinner
-overwrote and then erased is therefore not shown. Trailing blanks are
+line it redraws, and moving the cursor up (ESC [ n A), which Bubble Tea uses
+to redraw a frame of several lines over the previous one. Every other escape
+sequence, such as a color, cursor visibility or a keyboard protocol switch, is
+dropped. A line that a spinner overwrote and then erased is therefore not
+shown, nor is a frame the program erased before it exited. Trailing blanks are
 stripped, so an erased line reads as empty.
 """
 
@@ -25,13 +27,14 @@ ESCAPE = re.compile(r"\x1b\[([0-?]*)([ -/]*[@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b
 
 def screen(text):
     lines = [[]]
+    row = 0
     col = 0
     pos = 0
     while pos < len(text):
         m = ESCAPE.match(text, pos)
         if m:
             if m.group(2) == "K":
-                line = lines[-1]
+                line = lines[row]
                 if m.group(1) == "2":
                     line[:] = [" "] * len(line)
                 else:
@@ -39,7 +42,10 @@ def screen(text):
             elif m.group(2) == "J" and m.group(1) in ("", "0"):
                 # Erase from the cursor to the end of the screen: the rest of
                 # this line and every line below it.
-                del lines[-1][col:]
+                del lines[row][col:]
+                del lines[row + 1 :]
+            elif m.group(2) == "A":
+                row = max(row - int(m.group(1) or "1"), 0)
             pos = m.end()
             continue
         ch = text[pos]
@@ -47,10 +53,12 @@ def screen(text):
         if ch == "\r":
             col = 0
         elif ch == "\n":
-            lines.append([])
+            row += 1
+            if row == len(lines):
+                lines.append([])
             col = 0
         else:
-            line = lines[-1]
+            line = lines[row]
             line.extend(" " * (col - len(line)))
             if col < len(line):
                 line[col] = ch

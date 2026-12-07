@@ -2,7 +2,7 @@
 """
 Run a command with some of its standard streams on a pseudo-terminal.
 
-Usage: pty_run.py [--stdout FILE] [--answer PROMPT=REPLY]... [--answer-delay SECONDS] [--wait-for TEXT] [--timeout SECONDS] -- COMMAND...
+Usage: pty_run.py [--stdout FILE] [--answer PROMPT=REPLY]... [--answer-delay SECONDS] [--reply QUERY=BYTES]... [--wait-for TEXT] [--timeout SECONDS] -- COMMAND...
 
 stdin and stderr are always the pty. stdout is the pty too, unless --stdout
 redirects it to FILE. Each time the terminal output shows PROMPT, the helper
@@ -10,6 +10,14 @@ types REPLY followed by Enter, once per --answer. With --answer-delay it
 waits that long after PROMPT shows before it types, as a person reading it
 would: the CLI discards a reply to the aitools question typed right after it
 showed (typedAheadWindow in cmd/aitools/autoinstall_ask.go).
+
+--reply makes the helper act as the terminal rather than the person at it:
+each time the output contains QUERY, it writes BYTES as is, with no Enter and
+no delay, as a terminal answers a query it was sent. Both sides take Python
+escapes, so a query reads like its escape sequence: an OSC 11 background
+color query is "\x1b]11;?" and a dark terminal answers it with
+"\x1b]11;rgb:0000/0000/0000\x1b\\". Replies are written before an answer
+found in the same output, as the terminal's answer precedes the person's.
 
 With --wait-for, the helper reports whether TEXT appeared on the terminal
 before the command exited or the timeout passed. If TEXT appears, the helper
@@ -24,6 +32,7 @@ Unix only: Python's pty module does not support Windows.
 """
 
 import argparse
+import codecs
 import fcntl
 import os
 import pty
@@ -35,11 +44,17 @@ import termios
 import time
 
 
+def unescape(s):
+    """Decode Python escapes such as \\x1b and \\\\ in a --reply argument."""
+    return codecs.decode(s.encode("latin-1"), "unicode_escape").encode("latin-1")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stdout")
     parser.add_argument("--answer", action="append", default=[])
     parser.add_argument("--answer-delay", type=float, default=0)
+    parser.add_argument("--reply", action="append", default=[])
     parser.add_argument("--wait-for")
     parser.add_argument("--timeout", type=float, default=30)
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -54,6 +69,13 @@ def main():
     for a in args.answer:
         prompt, _, reply = a.partition("=")
         answers.append((prompt, reply))
+
+    # A reply is [query bytes, reply bytes, where the search for the next
+    # occurrence of the query starts].
+    replies = []
+    for r in args.reply:
+        query, _, reply = r.partition("=")
+        replies.append([unescape(query), unescape(reply), 0])
 
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
@@ -96,6 +118,15 @@ def main():
                 eof = True
                 break
             output += data
+        for entry in replies:
+            query, reply, searched_from = entry
+            while True:
+                at = output.find(query, searched_from)
+                if at < 0:
+                    break
+                os.write(master, reply)
+                searched_from = at + len(query)
+            entry[2] = searched_from
         text = output.decode("utf-8", errors="replace")
         if args.wait_for and args.wait_for in text:
             shown = True
