@@ -90,7 +90,7 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 		if form.Language == "" {
 			return sourceArchiveImport(form.Content)
 		}
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), form.Overwrite)
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), workspace.ExportFormatSource, form.Overwrite)
 	case string(workspace.ImportFormatJupyter):
 		// The real endpoint reads the language from the notebook metadata.
 		language, ok := detectJupyterNotebook(form.Path+notebook.ExtensionJupyter, form.Content)
@@ -100,7 +100,7 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 				Body:       "internal error: The test server only supports importing a valid Jupyter notebook with format=JUPYTER.",
 			}
 		}
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, form.Overwrite)
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, workspace.ExportFormatJupyter, form.Overwrite)
 	case string(workspace.ImportFormatAuto):
 		if strings.HasSuffix(strings.ToLower(form.Path), ".zip") {
 			return w.WorkspaceImportZipFolder(form.Path, form.Content, form.Overwrite)
@@ -473,6 +473,10 @@ func AddDefaultHandlers(server *Server) {
 		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
+
+		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
+			return resp
+		}
 
 		// The API rejects creating a directory where a file already exists, at the
 		// path or above it; it is idempotent only over directories. Mirror that so
@@ -1183,7 +1187,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]))
+		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 
 	// Repos:

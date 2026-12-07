@@ -6,7 +6,6 @@
 
 >>> [CLI] fs cat [DST]/bar.txt
 abc
-
 === Copy a file into an existing directory
 
 >>> [CLI] fs cp [SRC]/foo.txt [DST]
@@ -14,7 +13,6 @@ abc
 
 >>> [CLI] fs cat [DST]/foo.txt
 abc
-
 === An existing file is skipped without --overwrite
 
 >>> [CLI] fs cp [SRC]/a/b/c/hello.txt [DST]/skip/a/b/c
@@ -36,7 +34,6 @@ existing content
 
 >>> [CLI] fs cat [DST]/overwrite/a/b/c/hello.txt
 hello, world
-
 >>> [CLI] fs cp --overwrite [SRC]/a/b/c/hello.txt [DST]/overwrite/a/b/c/overwritten.txt
 [SRC]/a/b/c/hello.txt -> [DST]/overwrite/a/b/c/overwritten.txt
 

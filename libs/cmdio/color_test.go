@@ -3,11 +3,16 @@ package cmdio_test
 import (
 	"bytes"
 	"context"
+	"io"
+	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func ttyContext(t *testing.T) context.Context {
@@ -128,15 +133,47 @@ func TestPadLeft(t *testing.T) {
 	}
 }
 
-func TestNewRendererForcesAsciiWhenNoColor(t *testing.T) {
+func TestNewRendererStripsWhenNoColor(t *testing.T) {
 	ctx := noColorContext(t)
 
-	// A bytes.Buffer is never a TTY, so the renderer must fall back to Ascii and
-	// its styles must render without SGR escapes.
-	r, color := cmdio.NewRenderer(ctx, &bytes.Buffer{})
+	// A bytes.Buffer is never a TTY, so output through the renderer must carry
+	// no escapes, whether styles render color themselves or not.
+	var buf bytes.Buffer
+	r, color := cmdio.NewRenderer(ctx, &buf)
 	assert.False(t, color)
-	assert.Equal(t, termenv.Ascii, r.ColorProfile())
-	assert.Equal(t, "hi", r.NewStyle().Bold(true).Render("hi"))
+	assert.Equal(t, colorprofile.NoTTY, r.Profile())
+	var styled strings.Builder
+	_, _ = r.Writer(&styled).Write([]byte(r.NewStyle().Bold(true).Render("hi")))
+	assert.Equal(t, "hi", styled.String())
+
+	// Strings styled outside the renderer are stripped at write time too.
+	n, err := io.Copy(r.Writer(&buf), strings.NewReader("\x1b[1mbold\x1b[0m "+cmdio.Hyperlink("https://h.test", "link")))
+	require.NoError(t, err)
+	assert.Equal(t, int64(len("\x1b[1mbold\x1b[0m "+cmdio.Hyperlink("https://h.test", "link"))), n)
+	assert.Equal(t, "bold link", buf.String())
+}
+
+func TestLightDark(t *testing.T) {
+	light, dark := lipgloss.Color("#ffffff"), lipgloss.Color("#000000")
+	assert.Equal(t, dark, cmdio.LightDark(true)(light, dark))
+	assert.Equal(t, light, cmdio.LightDark(false)(light, dark))
+}
+
+func TestNewRendererUsesDecidedProfile(t *testing.T) {
+	// The test terminal is pinned to TERM=xterm-256color, so the renderer gets
+	// that depth from cmdio rather than probing the writer, which is a buffer.
+	// termenv ignores TERM on Windows and reports TrueColor for a terminal.
+	want := colorprofile.ANSI256
+	if runtime.GOOS == "windows" {
+		want = colorprofile.TrueColor
+	}
+	r, color := cmdio.NewRenderer(ttyContext(t), cmdio.FakeTTY(&bytes.Buffer{}))
+	assert.True(t, color)
+	assert.Equal(t, want, r.Profile())
+
+	r, color = cmdio.NewRenderer(noColorContext(t), &bytes.Buffer{})
+	assert.False(t, color)
+	assert.Equal(t, colorprofile.NoTTY, r.Profile())
 }
 
 func TestRenderFuncMap(t *testing.T) {

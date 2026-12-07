@@ -165,6 +165,43 @@ auth_type = databricks-cli
 	assert.Equal(t, "dev2", resolved)
 }
 
+// A default_profile must not win over the profile spelled like the host when
+// the other match differs only by the default port: `auth logout <host>
+// --delete` would delete the wrong profile.
+func TestResolveHostToProfilePrefersSameHostSpellingOverDefault(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), ".databrickscfg")
+	err := os.WriteFile(cfgPath, []byte(`
+[__settings__]
+default_profile = prod
+
+[prod]
+host = https://h.test
+auth_type = databricks-cli
+
+[dev]
+host = https://h.test:443
+auth_type = databricks-cli
+`), 0o600)
+	require.NoError(t, err)
+	t.Setenv("DATABRICKS_CONFIG_FILE", cfgPath)
+
+	ctx := cmdio.MockDiscard(t.Context())
+	profiler := profile.InMemoryProfiler{
+		Profiles: profile.Profiles{
+			{Name: "prod", Host: "https://h.test", AuthType: "databricks-cli"},
+			{Name: "dev", Host: "https://h.test:443", AuthType: "databricks-cli"},
+		},
+	}
+
+	resolved, err := resolveHostToProfile(ctx, "https://h.test:443", profiler)
+	require.NoError(t, err)
+	assert.Equal(t, "dev", resolved)
+
+	resolved, err = resolveHostToProfile(ctx, "https://h.test", profiler)
+	require.NoError(t, err)
+	assert.Equal(t, "prod", resolved)
+}
+
 func TestResolveHostToProfileMatchesNothing(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	profiler := profile.InMemoryProfiler{
