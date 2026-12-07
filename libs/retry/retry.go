@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -107,10 +108,10 @@ var transientReadMessages = []string{"REFUSED_STREAM", "unexpected EOF"}
 // (connection reset/refused, i/o timeout, TLS handshake) for its full RetryTimeout, so retrying
 // every *url.Error would restart that multi-minute loop; these are the gaps it leaves. net/http
 // bundles unexported http2 types, so we match the message, as the SDK does for its own transient
-// url errors. It also covers a response body cut off mid-read, which the SDK returns as
-// "response body: unexpected EOF" outside any *url.Error.
+// url errors. It also covers a response body cut off mid-read (isCutBody), which the SDK returns
+// outside any *url.Error.
 func IsTransientRead(ctx context.Context, err error) bool {
-	if IsTransient(ctx, err) || errors.Is(err, io.ErrUnexpectedEOF) {
+	if IsTransient(ctx, err) || isCutBody(err) {
 		return true
 	}
 	if _, ok := errors.AsType[*url.Error](err); !ok {
@@ -119,6 +120,27 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	return slices.ContainsFunc(transientReadMessages, func(m string) bool {
 		return strings.Contains(err.Error(), m)
 	})
+}
+
+// isCutBody reports whether err is a response body cut off mid-read: the connection closed early
+// (unexpected EOF), an HTTP/2 stream reset, or a TCP reset. libs/httptransport.RetryReads retries
+// these for reads outside retry.With, and the SDK returns them as "response body: <error>". It
+// matches what libs/hostmetadata treats as a closed connection; the stream error is matched by
+// message, as httptransport.IsStreamError does, since net/http bundles the http2 types.
+func isCutBody(err error) bool {
+	// A failure before the body, such as a reset while sending the request, comes in a *url.Error
+	// and the SDK already retried it.
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(err.Error(), "stream error: stream ID ") {
+		return true
+	}
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "read"
 }
 
 // With retries fn while check returns true for the error, up to MaxRetries times.

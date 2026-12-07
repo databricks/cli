@@ -3,6 +3,7 @@ package httptransport
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -234,40 +235,59 @@ func TestRetryReadsHandsOverASlowBodyToTheSDK(t *testing.T) {
 func TestRetryReadsLeavesACutOffBodyInsideRetryWithToIt(t *testing.T) {
 	// The transport skips its retries inside retry.With, so retry.With must see the cut-off body
 	// as transient and retry it itself.
-	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
-	var received atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if received.Add(1) == 1 {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Content-Length", "100")
-			_, _ = w.Write([]byte(`{"a": `))
-			// Close the connection with the body unfinished.
-			conn, _, err := http.NewResponseController(w).Hijack()
-			if err == nil {
-				conn.Close()
-			}
-			return
-		}
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	t.Cleanup(srv.Close)
-	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
-	testutil.CleanupEnvironment(t)
-	cfg := &config.Config{
-		Host:          srv.URL,
-		Token:         "token",
-		HTTPTransport: http.DefaultTransport.(*http.Transport).Clone(),
-		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
-			return nil, nil
+	for _, tc := range []struct {
+		name  string
+		reset bool
+	}{
+		{
+			name: "connection closed",
 		},
-	}
-	RetryReads(cfg)
-	c, err := client.New(cfg)
-	require.NoError(t, err)
+		{
+			name:  "connection reset",
+			reset: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			var received atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if received.Add(1) == 1 {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Length", "100")
+					_, _ = w.Write([]byte(`{"a": `))
+					// Close the connection with the body unfinished.
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if err == nil {
+						if tc.reset {
+							// Send a TCP reset instead of a FIN.
+							_ = conn.(*net.TCPConn).SetLinger(0)
+						}
+						conn.Close()
+					}
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			t.Cleanup(srv.Close)
+			// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+			testutil.CleanupEnvironment(t)
+			cfg := &config.Config{
+				Host:          srv.URL,
+				Token:         "token",
+				HTTPTransport: http.DefaultTransport.(*http.Transport).Clone(),
+				HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+					return nil, nil
+				},
+			}
+			RetryReads(cfg)
+			c, err := client.New(cfg)
+			require.NoError(t, err)
 
-	_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, get(ctx, c)
-	})
-	require.NoError(t, err)
-	assert.Equal(t, int32(2), received.Load())
+			_, err = retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+				return struct{}{}, get(ctx, c)
+			})
+			require.NoError(t, err)
+			assert.Equal(t, int32(2), received.Load())
+		})
+	}
 }

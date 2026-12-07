@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -184,7 +186,44 @@ func TestWithMarksTheContextItGivesFn(t *testing.T) {
 }
 
 func TestIsTransientReadCoversACutOffBody(t *testing.T) {
-	// The SDK wraps the error from reading the body this way (common/response.go).
-	assert.True(t, IsTransientRead(t.Context(), fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
-	assert.False(t, IsTransient(t.Context(), fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)))
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "unexpected EOF",
+			err:  io.ErrUnexpectedEOF,
+			want: true,
+		},
+		{
+			name: "HTTP/2 stream reset",
+			err:  errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer"),
+			want: true,
+		},
+		{
+			name: "TCP reset",
+			err:  &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET},
+			want: true,
+		},
+		{
+			name: "canceled by the caller",
+			err:  &net.OpError{Op: "read", Net: "tcp", Err: context.Canceled},
+		},
+		{
+			name: "reset before the body, already retried by the SDK",
+			err:  &url.Error{Op: "Get", URL: "https://x", Err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}},
+		},
+		{
+			name: "failed write",
+			err:  &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The SDK wraps the error from reading the body this way (common/response.go).
+			err := fmt.Errorf("response body: %w", tc.err)
+			assert.Equal(t, tc.want, IsTransientRead(t.Context(), err))
+			assert.False(t, IsTransient(t.Context(), err))
+		})
+	}
 }
