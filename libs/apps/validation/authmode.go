@@ -35,7 +35,8 @@ type bundleYAML struct {
 // sets one of its env vars to a literal value and the bundle configuration does not bind it.
 // Such a resource must not be app-only, and its scope must be in user_api_scopes.
 // Projects without appkit.plugins.json, app.yaml, or a bundle configuration are skipped.
-func ValidateAuthModes(projectPath, configFile string) error {
+// rootConfigNames are excluded from root-level include globs, matching bundle loading.
+func ValidateAuthModes(projectPath, configFile string, rootConfigNames ...string) error {
 	if !manifest.HasManifest(projectPath) {
 		return nil
 	}
@@ -62,7 +63,8 @@ func ValidateAuthModes(projectPath, configFile string) error {
 			return fmt.Errorf("invalid include pattern %q: %w", pattern, err)
 		}
 		for _, path := range matches {
-			if path == configFile {
+			isRootConfig := filepath.Dir(path) == filepath.Dir(configFile) && slices.Contains(rootConfigNames, filepath.Base(path))
+			if path == configFile || isRootConfig {
 				continue
 			}
 			var inc bundleYAML

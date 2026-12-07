@@ -27,7 +27,13 @@ musterr trace DATABRICKS_BUNDLE_ROOT=scoped.json $CLI --profile DEFAULT apps val
 trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path app
 
 title "App commands reject competing JSON and YAML roots"
-cp databricks.yml json-root/databricks.yml
+cp scoped.json json-root/databricks.yml
 musterr trace withdir json-root $CLI --profile DEFAULT apps validate
 musterr trace withdir json-root $CLI --profile DEFAULT apps deploy
+
+title "An exact entrypoint excludes conventional siblings from scope validation"
+musterr trace DATABRICKS_BUNDLE_ROOT=json-root/custom.json $CLI --profile DEFAULT apps validate
+
+title "Nested fragments named like conventional roots are still included"
+trace DATABRICKS_BUNDLE_ROOT=json-root/custom-includes-nested.json $CLI --profile DEFAULT apps validate
 rm json-root/databricks.yml
