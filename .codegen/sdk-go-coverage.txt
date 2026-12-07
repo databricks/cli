@@ -1151,7 +1151,7 @@ service-principals-v2 list: modular
 service-principals-v2 patch: modular
 service-principals-v2 update: modular
 serving-endpoints build-logs: modular
-serving-endpoints create-provisioned-throughput-endpoint: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints create-provisioned-throughput-endpoint: classic-only: the override hook in pt_help_examples.go has no modular counterpart
 serving-endpoints create: classic-only: the command waits for a state, which the modular path doesn't do yet
 serving-endpoints delete: modular
 serving-endpoints export-metrics: classic-only: the response is a byte stream
@@ -1171,7 +1171,7 @@ serving-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2
 serving-endpoints update-config: classic-only: the command waits for a state, which the modular path doesn't do yet
 serving-endpoints update-notifications: modular
 serving-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: the override hook in pt_help_examples.go has no modular counterpart
 settings aibi-dashboard-embedding-access-policy delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy get: classic-only: no sdk-go method for GET /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy update: classic-only: no sdk-go method for PATCH /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
