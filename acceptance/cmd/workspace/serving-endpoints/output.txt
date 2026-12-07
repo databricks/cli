@@ -32,3 +32,14 @@ Container image creation in progress ([ELAPSED])
 === Help mentions the wait and --no-wait
 
 >>> [CLI] serving-endpoints create --help
+
+=== A wait that times out explains the entities still updating and their log commands
+
+>>> errcode [CLI] serving-endpoints update-config iris-clf --timeout 1ms --json {"served_entities": [{"name": "iris-2", "entity_name": "main.default.iris", "entity_version": "2", "workload_size": "Small", "scale_to_zero_enabled": true}]}
+iris-2: Container image creation in progress ([ELAPSED])
+Error: timed out: current status: IN_PROGRESS
+iris-2: Container image creation in progress
+  build logs:  databricks serving-endpoints build-logs iris-clf iris-2
+  server logs: databricks serving-endpoints logs iris-clf iris-2
+
+Exit code: 1
