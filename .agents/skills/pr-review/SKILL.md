@@ -266,12 +266,13 @@ in the Evidence section.
 **Each comment must:**
 - Point at the single line where a reader would trip (the error return, the
   vague comment, the presence check, the copied block).
-- Sit on a line of the diff (added, removed or context), since GitHub rejects
-  an inline comment anywhere else. A finding on an unchanged line gets the
-  nearest diff line of the same mechanism (the new constant, the changed call,
-  the hunk context) and names the real location, so the reader can find it.
-  A finding in a file the PR doesn't touch goes in the review body, or is
-  dropped, because any changed line would mislead.
+- Sit on an added or context line of the diff, since GitHub rejects an inline
+  comment anywhere else. The output has no side for removed lines, so a
+  finding about a removed line goes on the nearest added or context line of
+  its hunk and names the removed line. A finding on an unchanged line, in any
+  file, goes on the changed line that causes it and names the real location,
+  so the reader can find it. Only a finding with no such line goes in the
+  review body. Never drop it for lack of an anchor.
 - Say what is wrong in terms of behavior, with a concrete input and outcome:
   "With a plan saved while the snapshot was clean, `deploy --plan --force`
   stays on the modified snapshot, while `bundle deploy --force` moves to a
