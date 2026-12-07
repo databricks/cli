@@ -53,11 +53,12 @@ PR-only diff, which replays the reviewed commit onto `$BASE` and shows only
 what the author changed (a fix commit, a squash, a conflict resolution):
 `git diff "$(git merge-tree --write-tree <reviewed-sha> "$BASE" | head -1)"
 "$TARGET"`. This needs git 2.38 or later. The `head -1` hides a conflict, so
-also run `git merge-tree --write-tree --name-only <reviewed-sha> "$BASE"`. If
-it exits 1, the replay conflicted and the paths after the tree id are the
-conflicted files: the tree holds conflict markers or one side's version for
-them, so compare each at `<reviewed-sha>`, `$BASE` and `$TARGET` instead of
-trusting the diff. Without a conflict, empty output means only the base moved.
+also run `git merge-tree --write-tree --name-only --no-messages <reviewed-sha>
+"$BASE"`. If it exits 1, the replay conflicted and the paths after the tree id
+are the conflicted files: the tree holds conflict markers or one side's
+version for them, so compare each at `<reviewed-sha>`, `$BASE` and `$TARGET`
+instead of trusting the diff. Without a conflict, an empty PR-only diff means
+only the base moved.
 A hunk in a file outside `git diff --name-only "$BASE" "$TARGET"` is not new
 code from the author: the PR leaves that file as `$BASE` has it, so the hunk
 is a change the author dropped or, on a stacked PR, the parent's change. If
