@@ -92,6 +92,9 @@ func (c *cmdIO) stderrWriter() io.Writer {
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Cobra's writers may already be cmdio wrappers, from an earlier run of the
+	// same command. The cmdIO keeps the raw streams so output is not rewritten twice.
+	out, err = unwrapWriter(out), unwrapWriter(err)
 	// Styled output written outside a Bubble Tea program needs VT processing
 	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
 	for _, w := range []io.Writer{out, err} {

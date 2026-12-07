@@ -64,6 +64,9 @@ const kittyRequest = "\x1b[?u"
 // arrive after the terminal is handed back and land at the shell prompt as
 // text like ^[[?2026;2$y.
 func NewTeaProgram(m tea.Model, in io.Reader, out io.Writer, filter func(tea.Model, tea.Msg) tea.Msg, opts ...tea.ProgramOption) *tea.Program {
+	// Bubble Tea needs the *os.File behind a Stdout or Stderr wrapper, and must
+	// not have its own escapes rewritten.
+	out = unwrapWriter(out)
 	if in == nil {
 		in = os.Stdin
 	}
@@ -301,7 +304,7 @@ func fallbackWindowSize(ctx context.Context, w io.Writer) *tea.WindowSizeMsg {
 // *os.File that is a real console or tty. isTTY accepts more than that, MSYS2
 // pipes and FakeTTY.
 func isBubbleTeaTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
+	f, ok := unwrapWriter(w).(*os.File)
 	return ok && isatty.IsTerminal(f.Fd()) //nolint:forbidigo
 }
 
