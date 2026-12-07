@@ -31,6 +31,9 @@ and proxies them to local SSH daemon processes.`,
 	var serverless bool
 	var usagePolicyID string
 	var keepDetachedProcesses bool
+	var baseEnvironment string
+	var environmentVersion int
+	var accelerator string
 
 	cmd.Flags().StringVar(&clusterID, "cluster", "", "Databricks cluster ID")
 	cmd.MarkFlagRequired("cluster")
@@ -47,6 +50,9 @@ and proxies them to local SSH daemon processes.`,
 	cmd.Flags().BoolVar(&serverless, "serverless", false, "Whether the server runs on serverless compute")
 	cmd.Flags().StringVar(&usagePolicyID, "usage-policy-id", "", "Usage policy ID the job was submitted with")
 	cmd.Flags().BoolVar(&keepDetachedProcesses, "keep-detached-processes", false, "Keep the SSH server running while detached processes are alive")
+	cmd.Flags().StringVar(&baseEnvironment, "base-environment", "", "Serverless base environment the job was submitted with")
+	cmd.Flags().IntVar(&environmentVersion, "environment-version", 0, "Serverless environment version the job was submitted with")
+	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Hardware accelerator the job was submitted with")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// The server can be executed under a directory with an invalid bundle configuration.
@@ -77,6 +83,9 @@ and proxies them to local SSH daemon processes.`,
 			Serverless:              serverless,
 			UsagePolicyID:           usagePolicyID,
 			KeepDetachedProcesses:   keepDetachedProcesses,
+			BaseEnvironment:         baseEnvironment,
+			EnvironmentVersion:      environmentVersion,
+			Accelerator:             accelerator,
 		}
 		return server.Run(ctx, wsc, opts)
 	}

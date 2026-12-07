@@ -25,5 +25,13 @@ See also the documentation at https://docs.databricks.com/dev-tools/bundles/inde
 === Warehouse in the generated databricks.yml
 
   warehouse_id:
-      warehouse_id: [VIEW_ONLY_ID]
-      warehouse_id: [VIEW_ONLY_ID]
+      warehouse_id: [USABLE_ID]
+      warehouse_id: [USABLE_ID]
+
+>>> as-test-sp [CLI] bundle init default-sql --config-file ./input.json --output-dir output
+
+Welcome to the default SQL template for Declarative Automation Bundles!
+
+A workspace was selected based on your current profile. For information about how to change this, see https://docs.databricks.com/dev-tools/cli/profiles.html.
+workspace_host: [DATABRICKS_URL]
+Error: no compatible warehouses: there is no SQL warehouse you can use (CAN_USE is required)

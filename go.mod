@@ -10,9 +10,10 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
 	github.com/charmbracelet/bubbles v1.0.0 // MIT
 	github.com/charmbracelet/bubbletea v1.3.10 // MIT
+	github.com/charmbracelet/colorprofile v0.4.1 // MIT
 	github.com/charmbracelet/huh v1.0.0 // MIT
 	github.com/charmbracelet/lipgloss v1.1.0 // MIT
-	github.com/charmbracelet/x/ansi v0.11.9 // MIT
+	github.com/charmbracelet/x/ansi v0.11.10 // MIT
 	github.com/databricks/databricks-sdk-go v0.207.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.12.0 // Apache-2.0
@@ -38,7 +39,7 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0 // MIT AND Apache-2.0
 	golang.org/x/crypto v0.59.0 // BSD-3-Clause
 	golang.org/x/mod v0.43.0 // BSD-3-Clause
-	golang.org/x/net v0.62.0 // BSD-3-Clause
+	golang.org/x/net v0.63.0 // BSD-3-Clause
 	golang.org/x/oauth2 v0.38.0 // BSD-3-Clause
 	golang.org/x/sync v0.25.0 // BSD-3-Clause
 	golang.org/x/sys v0.50.0 // BSD-3-Clause
@@ -57,7 +58,6 @@ require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/charmbracelet/colorprofile v0.4.1 // indirect
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect
 	github.com/charmbracelet/x/exp/strings v0.0.0-20240722160745-212f7b056ed0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect

@@ -1486,10 +1486,12 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}
 	if isNode {
 		if !opts.packageManagerChanged {
-			selectedManager, err = pkgmanager.Detect(srcProjectDir)
+			// Init installs with a frozen lockfile, so the template's lockfile outranks its declaration.
+			detected, err := pkgmanager.Detect(ctx, srcProjectDir, selectedManager, true)
 			if err != nil {
 				return err
 			}
+			selectedManager = detected.Manager
 		}
 		// Apply version-based package manager constraints: pnpm is only supported
 		// from a specific AppKit version onwards. If the resolved version is below the

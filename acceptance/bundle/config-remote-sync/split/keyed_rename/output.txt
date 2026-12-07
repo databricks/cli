@@ -84,23 +84,12 @@ Detected changes in 1 resource(s):
 Resource: resources.jobs.rename_job
   tasks[task_key='a_shared']: skip (a split element cannot be removed and recreated at once)
   tasks[task_key='b_shared']: skip (a split element cannot be removed and recreated at once)
-  tasks[task_key='z_solo']: replace
 
 
 
 === Left unapplied: the split is intact and timeout_seconds stays target-scoped
 
 >>> diff.py databricks.yml.backup databricks.yml
---- databricks.yml.backup
-+++ databricks.yml
-@@ -37,5 +37,5 @@
-             - task_key: a_shared
-               timeout_seconds: 45
--            - task_key: z_solo
--              notebook_task:
-+            - notebook_task:
-                 notebook_path: /Users/{{workspace_user_name}}/solo
-+              task_key: z_solo
 
 >>> grep -c task_key: a_shared databricks.yml
 2
