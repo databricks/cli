@@ -2,7 +2,7 @@
 >>> musterr [CLI] environments setup-local --serverless-version 4 --dry-run
 ✗ Setup failed while updating pyproject.toml.
 
-  merge managed regions failed: pyproject.toml defines [tool.uv] without a [tool.uv] header (for example uv.constraint-dependencies under [tool], tool.uv.workspace.members, or an inline table); move those keys under [tool.uv] (or a sub-table such as [tool.uv.workspace]) so the constraint block can be added
+  merge managed regions failed: pyproject.toml defines [tool.uv] without a [tool.uv] header, with dotted keys (such as uv.constraint-dependencies under [tool]) or an inline tool or uv table; write them under [tool.uv] and other [tool.*] table headers so the constraint block can be added
 
 Re-run with --debug for details, or --output json for a structured report.
 

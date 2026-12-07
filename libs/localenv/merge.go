@@ -204,6 +204,10 @@ func MergeManaged(target []byte, c Constraints, opts MergeOptions) (merged []byt
 // reports whether that change replaces constraint-dependencies the file already
 // had (from an earlier run or from the user).
 func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, replaced bool, err error) {
+	// Name the user's own syntax error, whose position points at their line.
+	if _, err := toml.Decode(string(target), &map[string]any{}); err != nil {
+		return nil, false, false, fmt.Errorf("workspace root pyproject.toml is not valid TOML: %w", err)
+	}
 	merged, err = transformLines(target, func(lines []string) ([]string, error) {
 		if definesToolUvWithoutHeader(lines) {
 			return nil, errDottedToolUv
@@ -218,7 +222,7 @@ func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, rep
 		return nil, false, false, err
 	}
 	// This file is shared by every workspace member, so never return a merge that
-	// does not parse, even when the input did not parse either.
+	// does not parse.
 	if err := checkMergedTOML("workspace root pyproject.toml", merged); err != nil {
 		return nil, false, false, err
 	}
@@ -234,35 +238,35 @@ func checkMergedTOML(name string, merged []byte) error {
 	if err == nil {
 		return nil
 	}
-	// The error position points into the merged text, which the user never sees.
+	// Both callers return this error only for an input that parses, so the
+	// position points into merged text that the user never sees.
 	if perr, ok := errors.AsType[toml.ParseError](err); ok {
 		err = errors.New(perr.Message)
 	}
 	return fmt.Errorf("merged %s is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: %w", name, err)
 }
 
-// mergeStandaloneToolUv is mergeToolUv for a project that is not a uv workspace
-// member, with the guards of MergeToolUvBlock: the block it appends needs a
-// plain [tool.uv] header, and an edit that makes the file stop parsing is
-// refused. The decoder accepts some tables that the TOML spec forbids to define
-// twice, which is why the header guard comes first. Unlike the workspace root,
-// a file that did not parse before this step is merged as before, and uv
-// reports its syntax error. The check runs on the protected lines, whose
-// placeholders are plain strings, so it sees the same structure as the file.
+// mergeStandaloneToolUv is mergeToolUv with the guards of MergeToolUvBlock. The
+// header guard comes first because the decoder accepts some tables that the TOML
+// spec forbids to define twice. A file whose own part (all but the managed
+// block) does not parse is merged as before, and uv reports its syntax error.
 func mergeStandaloneToolUv(lines, deps []string) ([]string, bool, error) {
 	if definesToolUvWithoutHeader(lines) {
 		return nil, false, errDottedToolUv
 	}
 	out, changed := mergeToolUv(lines, deps)
-	if !changed {
-		return out, false, nil
+	// Checked even when nothing changed, because an earlier run may have appended
+	// the block that breaks the file. The protected lines decode like the file:
+	// their placeholders are plain strings.
+	err := checkMergedTOML("pyproject.toml", []byte(strings.Join(out, "\n")))
+	if err == nil {
+		return out, changed, nil
 	}
-	if _, err := toml.Decode(strings.Join(lines, "\n"), &map[string]any{}); err == nil {
-		if err := checkMergedTOML("pyproject.toml", []byte(strings.Join(out, "\n"))); err != nil {
-			return nil, false, err
-		}
+	user, _ := removeManagedToolUv(lines)
+	if _, userErr := toml.Decode(strings.Join(user, "\n"), &map[string]any{}); userErr == nil {
+		return nil, false, err
 	}
-	return out, true, nil
+	return out, changed, nil
 }
 
 // hasConstraintDeps reports whether lines hold pins: a managed block with at
@@ -300,7 +304,7 @@ func hasConstraintDeps(lines []string) bool {
 // a [tool.uv] header (dotted, quoted, or inline keys). The line-based merge
 // cannot extend such a table, and appending a [tool.uv] header would define it
 // twice, which the TOML spec forbids.
-var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [tool.uv] header (for example uv.constraint-dependencies under [tool], tool.uv.workspace.members, or an inline table); move those keys under [tool.uv] (or a sub-table such as [tool.uv.workspace]) so the constraint block can be added")
+var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [tool.uv] header, with dotted keys (such as uv.constraint-dependencies under [tool]) or an inline tool or uv table; write them under [tool.uv] and other [tool.*] table headers so the constraint block can be added")
 
 // toolUvTopRe and toolUvInToolRe match a key that defines the [tool.uv] table
 // without its header: tool.uv.… or an inline tool = {…} at the top level, and
@@ -308,8 +312,6 @@ var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [to
 var (
 	toolUvTopRe    = regexp.MustCompile(`^\s*["']?tool["']?\s*(\.\s*["']?uv["']?\s*[.=]|=\s*\{)`)
 	toolUvInToolRe = regexp.MustCompile(`^\s*["']?uv["']?\s*[.=]`)
-	// toolHeaderRe matches the [tool] header name, also spelled with spaces or quotes.
-	toolHeaderRe = regexp.MustCompile(`^\[\s*["']?tool["']?\s*\]$`)
 )
 
 // definesToolUvWithoutHeader reports whether lines define the [tool.uv] table
@@ -329,9 +331,19 @@ func definesToolUvWithoutHeader(lines []string) bool {
 			table = name
 			continue
 		}
-		if (table == "" && toolUvTopRe.MatchString(line)) || (toolHeaderRe.MatchString(table) && toolUvInToolRe.MatchString(line)) {
+		if (table == "" && toolUvTopRe.MatchString(line)) || (isToolHeader(table) && toolUvInToolRe.MatchString(line)) {
 			return true
 		}
+	}
+	return false
+}
+
+// isToolHeader reports whether a header name is [tool], also spelled with
+// spaces or quotes.
+func isToolHeader(name string) bool {
+	switch strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(name, "["), "]")) {
+	case "tool", `"tool"`, "'tool'":
+		return true
 	}
 	return false
 }

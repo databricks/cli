@@ -1356,6 +1356,8 @@ func TestMergeToolUvBlockDottedKeyGuard(t *testing.T) {
 		{"dotted key in [tool]", "[tool]\nuv.workspace.members = [\"bundles/*\"]\n", true},
 		{"inline tool table", "tool = { uv = { workspace = { members = [\"bundles/*\"] } } }\n", true},
 		{"inline uv table in [tool]", "[tool]\nuv = { workspace = { members = [\"bundles/*\"] } }\n", true},
+		{"dotted key in [ tool ]", "[ tool ]\nuv.workspace.members = [\"bundles/*\"]\n", true},
+		{"dotted key beside a managed block", "[tool]\nuv.workspace.members = [\"bundles/*\"]\n\n" + strings.Join(renderToolUvBlock([]string{"x==1"}, true), "\n") + "\n", true},
 		// Header spellings the line-based merge does not match; the merged file
 		// would define [tool.uv] twice.
 		{"header with spaces", "[ tool.uv ]\ndev-dependencies = []\n", true},
@@ -1381,7 +1383,8 @@ func TestMergeManagedStandaloneRefusesToolUvWithoutPlainHeader(t *testing.T) {
 	// TOML spec forbids them, so the dotted and inline spellings are refused before
 	// the merge, like the workspace root.
 	const project = "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\n"
-	managedBlock := strings.Join(renderToolUvBlock([]string{"old==1"}, true), "\n") + "\n"
+	// The block an earlier run appended, already up to date, so the merge changes nothing.
+	managedBlock := strings.Join(renderToolUvBlock([]string{"pandas<3"}, true), "\n") + "\n"
 	c := Constraints{RequiresPython: ">=3.12", ConstraintDeps: []string{"pandas<3"}}
 	tests := []struct {
 		name   string
@@ -1436,6 +1439,12 @@ func TestMergeManagedStandaloneRefusesToolUvWithoutPlainHeader(t *testing.T) {
 			in:     "tool = { uv = { package = false } }\n\n" + project,
 			dotted: true,
 		},
+		{
+			// The merge cannot add [tool.uv] to an inline tool table either.
+			name:   "inline tool table without uv",
+			in:     "tool = { black = { line-length = 88 } }\n\n" + project,
+			dotted: true,
+		},
 		// Header spellings the line-based merge does not match.
 		{
 			name: "header with spaces",
@@ -1448,6 +1457,12 @@ func TestMergeManagedStandaloneRefusesToolUvWithoutPlainHeader(t *testing.T) {
 		{
 			name: "quoted constraint key",
 			in:   project + "\n[tool.uv]\n\"constraint-dependencies\" = [\"foo==1\"]\n",
+		},
+		{
+			// An earlier run appended its block; the file no longer parses, but
+			// the user's part of it does.
+			name: "header with spaces beside a managed block",
+			in:   project + "\n[ tool.uv ]\npackage = false\n\n" + managedBlock,
 		},
 	}
 	for _, tc := range tests {
@@ -1478,6 +1493,14 @@ func TestMergeManagedStandaloneKeepsUnparseableInput(t *testing.T) {
 	in := "[project]\nname = \"a\"\nrequires-python = \">=3.12\"\nbroken =\n\n[ tool.uv ]\npackage = false\n"
 	_, _, err := MergeManaged([]byte(in), Constraints{RequiresPython: ">=3.12"}, MergeOptions{SkipDBConnect: true})
 	require.NoError(t, err)
+}
+
+func TestMergeToolUvBlockNamesTheUsersSyntaxError(t *testing.T) {
+	// The position of the user's own syntax error points at their line, unlike one
+	// found only in the merged text.
+	_, _, _, err := MergeToolUvBlock([]byte("[tool.uv.workspace]\nmembers = [\"a\"]\nbroken =\n"), []string{"x==1"})
+	require.ErrorContains(t, err, "workspace root pyproject.toml is not valid TOML: ")
+	assert.ErrorContains(t, err, "line 3")
 }
 
 func TestMergeToolUvBlockReportsReplacedPins(t *testing.T) {
