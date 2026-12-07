@@ -26,22 +26,21 @@ var cmdOverrides []func(*cobra.Command)
 // Spec declares the command for this service.
 var Spec = root.CommandSpec{
 	Use:     "genie-migrate",
-	Short:   `Use the Genie Migrate API to create and manage migration projects and the source files to convert.`,
+	Short:   `*Beta* Use the Genie Migrate API to create and manage migration projects and the source files to convert.`,
 	GroupID: "migration",
-
-	// This service is being previewed; hide from help output.
-	Hidden: true,
-	Build:  buildCommand,
+	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	cmd.Long = `Use the Genie Migrate API to create and manage migration projects and the
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Use the Genie Migrate API to create and manage migration projects and the
   source files to convert.`
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{
-		"launch_stage":         "PRIVATE_PREVIEW",
-		"launch_stage_display": "Private Preview",
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
 	}
 
 	// Add methods
@@ -84,8 +83,10 @@ func newAddFiles() *cobra.Command {
 	cmd.Flags().Var(&addFilesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Use = "add-files NAME"
-	cmd.Short = `Add files to a migration project.`
-	cmd.Long = `Add files to a migration project.
+	cmd.Short = `*Beta* Add files to a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Add files to a migration project.
 
   Adds source files to a migration project. Files that are already in the
   project are skipped and keep their conversion results.
@@ -95,8 +96,8 @@ func newAddFiles() *cobra.Command {
       For example, projects/123.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -159,8 +160,10 @@ func newCancelOperation() *cobra.Command {
 	var cancelOperationReq geniemigrate.CancelOperationRequest
 
 	cmd.Use = "cancel-operation NAME"
-	cmd.Short = `Cancel an operation.`
-	cmd.Long = `Cancel an operation.
+	cmd.Short = `*Beta* Cancel an operation.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Cancel an operation.
 
   Requests cancellation of a long-running operation. Requires CAN_EDIT
   permission on the project. Cancellation is best effort: the operation can
@@ -171,8 +174,8 @@ func newCancelOperation() *cobra.Command {
     NAME: The name of the operation resource to be cancelled.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -229,22 +232,22 @@ func newConvertProjectFiles() *cobra.Command {
 	cmd.Flags().Var(&convertProjectFilesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: array: names
-	// TODO: array: skill_paths
+	// TODO: complex arg: skill_selection
 	cmd.Flags().BoolVar(&convertProjectFilesReq.StartOver, "start-over", convertProjectFilesReq.StartOver, `Whether to convert each selected file from scratch instead of continuing from its previous results (changes, to-do items, blockers, and notes).`)
 
 	cmd.Use = "convert-project-files PARENT"
-	cmd.Short = `Convert a migration project's files.`
-	cmd.Long = `Convert a migration project's files.
+	cmd.Short = `*Beta* Convert a migration project's files.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Convert a migration project's files.
 
   Converts files of a migration project in a background job. Returns an
   operation; poll it with GetOperation. The operation's metadata is the
   current ConversionRun, with the run's state and the status of each file.
   When the run completes, the operation's response is a
   ConvertProjectFilesResponse. A failed or cancelled run sets the operation's
-  error instead. Files that fail to convert don't fail the run.
-
-  To stop a conversion, call CancelOperation. Cancellation is best effort, and
-  the conversion can complete first. GetOperation reports the final outcome.
+  error instead. Files that fail to convert don't fail the run. To stop a
+  conversion, call CancelOperation.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -256,8 +259,8 @@ func newConvertProjectFiles() *cobra.Command {
       projects/{project_id}. For example, projects/123.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -355,21 +358,22 @@ func newCreate() *cobra.Command {
 	cmd.Flags().StringVar(&createReq.Project.Name, "name", createReq.Project.Name, `The resource name of the project, in the format projects/{project_id}.`)
 
 	cmd.Use = "create PROJECT_CONFIG DISPLAY_NAME"
-	cmd.Short = `Create a migration project.`
-	cmd.Long = `Create a migration project.
+	cmd.Short = `*Beta* Create a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create a migration project.
 
   Creates a migration project in a workspace folder. The server assigns the
   project ID. Add source files to the project with AddProjectFiles.
 
   Arguments:
-    PROJECT_CONFIG: The conversion settings of the project. Required on create. Returned by
-      CreateProject, GetProject, and UpdateProject, but not by
-      ListProjects.
+    PROJECT_CONFIG: The conversion settings of the project. Required on create. Not returned
+      by ListProjects.
     DISPLAY_NAME: The display name of the project. Required on create, and can't be blank.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -446,19 +450,20 @@ func newDelete() *cobra.Command {
 	var deleteReq geniemigrate.DeleteProjectRequest
 
 	cmd.Use = "delete NAME"
-	cmd.Short = `Move a migration project to the trash.`
-	cmd.Long = `Move a migration project to the trash.
+	cmd.Short = `*Beta* Move a migration project to the trash.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Moves a migration project to the workspace trash. The project keeps its ID
-  until it's removed from the trash.
+Move a migration project to the trash.
+
+  Moves a migration project to the workspace trash.
 
   Arguments:
     NAME: The resource name of the project, in the format projects/{project_id}.
       For example, projects/123.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -506,8 +511,10 @@ func newGet() *cobra.Command {
 	var getReq geniemigrate.GetProjectRequest
 
 	cmd.Use = "get NAME"
-	cmd.Short = `Get a migration project.`
-	cmd.Long = `Get a migration project.
+	cmd.Short = `*Beta* Get a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a migration project.
 
   Gets a migration project, including its conversion settings and whether
   they're locked. To list the project's source files, call ListProjectFiles.
@@ -518,8 +525,8 @@ func newGet() *cobra.Command {
       For example, projects/123.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -568,12 +575,14 @@ func newGetFile() *cobra.Command {
 	var getFileReq geniemigrate.GetProjectFileRequest
 
 	cmd.Use = "get-file NAME"
-	cmd.Short = `Get a file in a migration project.`
-	cmd.Long = `Get a file in a migration project.
+	cmd.Short = `*Beta* Get a file in a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Gets a file of a migration project, including the conversion details stored
-  with its converted file, when available. Requires CAN_READ permission on the
-  project and, once the file is converted, on the converted file.
+Get a file in a migration project.
+
+  Gets a file of a migration project, including its changes, to-do items,
+  blockers, and notes. Requires CAN_READ permission on the project and, once
+  the file is converted, on the converted file.
 
   Arguments:
     NAME: The resource name of the file, in the format
@@ -581,8 +590,8 @@ func newGetFile() *cobra.Command {
       projects/123/files/789.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -631,21 +640,22 @@ func newGetOperation() *cobra.Command {
 	var getOperationReq geniemigrate.GetOperationRequest
 
 	cmd.Use = "get-operation NAME"
-	cmd.Short = `Get an operation.`
-	cmd.Long = `Get an operation.
+	cmd.Short = `*Beta* Get an operation.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get an operation.
 
   Gets the latest state of a long-running operation, such as a conversion
   started by ConvertProjectFiles. Operation names have the format
-  projects/{project_id}/operations/{operation_id}. Use the full name that the
-  service returned, and treat the operation ID as opaque. Requires CAN_READ
-  permission on the project.
+  projects/{project_id}/operations/{operation_id}; treat the operation ID as
+  opaque. Requires CAN_READ permission on the project.
 
   Arguments:
     NAME: The name of the operation resource.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -697,7 +707,7 @@ func newList() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listLimit int
 
-	cmd.Flags().StringVar(&listReq.Filter, "filter", listReq.Filter, `The folder to list, as folder = "folders/{folder_id}".`)
+	cmd.Flags().StringVar(&listReq.Filter, "filter", listReq.Filter, `Lists only the projects directly in this folder, as folder = "folders/{folder_id}".`)
 	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, `The maximum number of projects to return, at most 500.`)
 
 	// Limit flag for total result capping.
@@ -708,20 +718,21 @@ func newList() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list"
-	cmd.Short = `List migration projects.`
-	cmd.Long = `List migration projects.
+	cmd.Short = `*Beta* List migration projects.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Lists the migration projects in a workspace folder. Select the folder with
-  filter; without a filter, lists the caller's home folder. Listing every
-  project in the workspace isn't supported.
+List migration projects.
+
+  Lists the migration projects in the workspace that the caller can read. To
+  list one folder's projects, set filter.
 
   Returns project summaries without conversion settings; call GetProject for
   the full project. A page can be empty even when more pages follow, so keep
   requesting pages until next_page_token is empty.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -774,7 +785,7 @@ func newListFiles() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listFilesLimit int
 
-	cmd.Flags().IntVar(&listFilesReq.PageSize, "page-size", listFilesReq.PageSize, `The maximum number of files to return, at most 500.`)
+	cmd.Flags().IntVar(&listFilesReq.PageSize, "page-size", listFilesReq.PageSize, `The maximum number of files to return.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listFilesLimit, "limit", 0, `Maximum number of results to return.`)
@@ -784,8 +795,10 @@ func newListFiles() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-files PARENT"
-	cmd.Short = `List files in a migration project.`
-	cmd.Long = `List files in a migration project.
+	cmd.Short = `*Beta* List files in a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List files in a migration project.
 
   Lists the files of a migration project with their latest conversion statuses.
   To read a file's changes, to-do items, blockers, and notes, call
@@ -798,8 +811,8 @@ func newListFiles() *cobra.Command {
       For example, projects/123.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -856,8 +869,10 @@ func newRemoveFiles() *cobra.Command {
 	// TODO: array: names
 
 	cmd.Use = "remove-files NAME"
-	cmd.Short = `Remove files from a migration project.`
-	cmd.Long = `Remove files from a migration project.
+	cmd.Short = `*Beta* Remove files from a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Remove files from a migration project.
 
   Removes files from a migration project by their resource names. The source
   files and their converted output stay in the workspace.
@@ -867,8 +882,8 @@ func newRemoveFiles() *cobra.Command {
       For example, projects/123.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -932,13 +947,14 @@ func newReviewProjectFiles() *cobra.Command {
 	cmd.Flags().Var(&reviewProjectFilesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Use = "review-project-files PARENT"
-	cmd.Short = `Review files in a migration project.`
-	cmd.Long = `Review files in a migration project.
+	cmd.Short = `*Beta* Review files in a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Review files in a migration project.
 
   Marks files of a migration project as reviewed, accepting their converted
-  output. Each file's status becomes FILE_STATUS_REVIEWED, and reviewed files
-  aren't converted again. Files that are already reviewed don't change. Returns
-  the files in request order.
+  output. Each file's status becomes FILE_STATUS_REVIEWED. To convert a
+  reviewed file again, unreview it first.
 
   Arguments:
     PARENT: The resource name of the project, in the format projects/{project_id}.
@@ -946,8 +962,8 @@ func newReviewProjectFiles() *cobra.Command {
       project.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -1013,12 +1029,13 @@ func newUnreviewProjectFiles() *cobra.Command {
 	cmd.Flags().Var(&unreviewProjectFilesJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	cmd.Use = "unreview-project-files PARENT"
-	cmd.Short = `Unreview files in a migration project.`
-	cmd.Long = `Unreview files in a migration project.
+	cmd.Short = `*Beta* Unreview files in a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Unreview files in a migration project.
 
   Removes the reviewed status from files of a migration project. Each file
-  returns to the status it had before it was reviewed. Files that aren't
-  reviewed don't change. Returns the files in request order.
+  returns to the status it had before it was reviewed.
 
   Arguments:
     PARENT: The resource name of the project, in the format projects/{project_id}.
@@ -1026,8 +1043,8 @@ func newUnreviewProjectFiles() *cobra.Command {
       project.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -1097,13 +1114,14 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().StringVar(&updateReq.Project.Name, "name", updateReq.Project.Name, `The resource name of the project, in the format projects/{project_id}.`)
 
 	cmd.Use = "update NAME UPDATE_MASK PROJECT_CONFIG DISPLAY_NAME"
-	cmd.Short = `Update a migration project.`
-	cmd.Long = `Update a migration project.
+	cmd.Short = `*Beta* Update a migration project.`
+	cmd.Long = `This command is in Beta and may change without notice.
 
-  Updates a migration project. Only the fields listed in update_mask change.
-  An empty mask, or a mask with an unsupported field, returns
-  INVALID_PARAMETER_VALUE. When changes_locked is true, the source dialect
-  and target framework can't be changed.
+Update a migration project.
+
+  Updates a migration project. Only the fields listed in update_mask change,
+  and the mask can't be empty. When changes_locked is true, the source
+  dialect and target framework can't be changed.
 
   Arguments:
     NAME: The resource name of the project, in the format projects/{project_id}.
@@ -1113,14 +1131,13 @@ func newUpdate() *cobra.Command {
       project_config.source_dialect, project_config.target_framework, and
       project_config.lineage_location. project_config and * update all
       three project_config fields and can't be combined with display_name.
-    PROJECT_CONFIG: The conversion settings of the project. Required on create. Returned by
-      CreateProject, GetProject, and UpdateProject, but not by
-      ListProjects.
+    PROJECT_CONFIG: The conversion settings of the project. Required on create. Not returned
+      by ListProjects.
     DISPLAY_NAME: The display name of the project. Required on create, and can't be blank.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {

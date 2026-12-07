@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,6 +79,17 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The override hooks are read before the commands are rendered over the files.
+	hooks, err := findOverrideHooks(targetDir, batch.Services)
+	if err != nil {
+		return nil, err
+	}
+	planner := newModularPlanner(climodDoc, doc.Schemas, hooks)
+	serviceTmpl := parseTemplate("service", "templates/service.go.tmpl")
+	mappings, err := planModularGroups(batch, planner, modularGroups, serviceTmpl)
+	if err != nil {
+		return nil, err
+	}
 
 	var filenames []string
 
@@ -101,7 +113,6 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 	}
 
 	// Per-service files.
-	serviceTmpl := parseTemplate("service", "templates/service.go.tmpl")
 	var rendered []*ServiceJSON
 	for _, svc := range batch.Services {
 		out := serviceFilename(svc)
@@ -116,15 +127,19 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 		rendered = append(rendered, svc)
 	}
 
-	hooks, err := findOverrideHooks(targetDir, batch.Services)
-	if err != nil {
-		return nil, err
-	}
-	lines := coverage(rendered, newModularPlanner(climodDoc, doc.Schemas, hooks))
+	lines := coverage(rendered, planner)
 	if err := writeCoverage(targetDir, lines); err != nil {
 		return nil, err
 	}
 	filenames = append(filenames, coverageFile)
+
+	for _, out := range slices.Sorted(maps.Keys(mappings)) {
+		err := os.WriteFile(filepath.Join(targetDir, out), mappings[out], 0o644)
+		if err != nil {
+			return nil, err
+		}
+		filenames = append(filenames, out)
+	}
 
 	return filenames, nil
 }
