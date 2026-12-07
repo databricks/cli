@@ -352,7 +352,7 @@ tasks:
   # --- Building ---
 
   # The root binary only imports bundle/, cmd/, experimental/, internal/, libs/,
-  # so changes to test-only trees (acceptance/, integration/), separate modules
+  # so changes to the test-only tree (acceptance/), separate modules
   # (tools/), and _test.go files don't affect the build.
   build-yamlfmt:
     desc: Build the yamlfmt binary used by acceptance tests
@@ -372,7 +372,6 @@ tasks:
       - "**/*.go"
       - exclude: "**/*_test.go"
       - exclude: acceptance/**
-      - exclude: integration/**
       - exclude: tools/**
       - go.mod
       - go.sum
@@ -398,7 +397,6 @@ tasks:
       - "**/*.go"
       - exclude: "**/*_test.go"
       - exclude: acceptance/**
-      - exclude: integration/**
       - exclude: tools/**
       - go.mod
       - go.sum
@@ -455,7 +453,6 @@ tasks:
     sources:
       - "**/*.go"
       - exclude: tools/**
-      - exclude: integration/**
       - exclude: acceptance/**
       - acceptance/internal/**
       - go.mod
@@ -531,7 +528,6 @@ tasks:
     sources:
       - "**/*.go"
       - exclude: "**/*_test.go"
-      - exclude: integration/**
       - exclude: tools/**
       - acceptance/**
       # Pydabs wheel is built in-process by TestAccept (cd python && uv build).
@@ -592,7 +588,6 @@ tasks:
     sources: &ACC_SOURCES_UPDATE
       - "**/*.go"
       - exclude: "**/*_test.go"
-      - exclude: integration/**
       - exclude: tools/**
       - acceptance/**
       - python/**
@@ -802,7 +797,7 @@ tasks:
           --packages ./acceptance/... \
           -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/cmd/sandbox"
 
-  # --- Integration tests ---
+  # --- Cloud tests ---
 
   # CI runs these on GitHub-hosted runners, which cancel a job after 6h. The 5h20m
   # go test timeout leaves room for setup, the build and the report steps, so a
@@ -815,7 +810,7 @@ tasks:
   # from the internet and skip without CLOUD_ENV and under -short, so integration-short
   # and cloud-select would skip them all.
   integration:
-    desc: Run integration tests (requires Databricks workspace)
+    desc: Run the cloud tests (acceptance and testarchive, requires a Databricks workspace)
     deps: [install-pythons]
     cmds:
       - |
@@ -828,7 +823,7 @@ tasks:
           -- -parallel 8 -timeout=5h20m
 
   integration-short:
-    desc: Run integration tests except the slow ones (skips CloudSlow via -short)
+    desc: Run the cloud tests except the slow ones (skips CloudSlow via -short)
     deps: [install-pythons]
     cmds:
       - |
@@ -842,7 +837,7 @@ tasks:
           -- -parallel 8 -timeout=5h20m -short
 
   cloud-select:
-    desc: Run selection of integration tests (tests changed in this branch)
+    desc: Run a selection of cloud tests (tests changed in this branch)
     # The alias is the name the eng-dev-ecosystem CI job dispatches (cli-isolated-pr.yml
     # passes it as integration_task, and cli-isolated-tests.yml greps Taskfile.yml for it
     # and falls back to integration-short, the full cloud suite, if it is missing).
@@ -913,8 +908,10 @@ tasks:
       - task: generate-direct
       - task: pydabs-codegen
 
-  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**) and
-  # .gitattributes from the checked-in .codegen/cli.json. No universe checkout,
+  # Regenerates the CLI command stubs (cmd/workspace/**, cmd/account/**),
+  # .codegen/sdk-go-coverage.txt and .gitattributes from the checked-in
+  # .codegen/cli.json and, for the coverage of the modular Go SDK,
+  # .codegen/climod/.codegen/cli.json. No universe checkout,
   # no spec download, no network: cli.json is the self-describing spec
   # produced upstream by `generate-clijson`. internal/cligen renders the
   # templates derived from genkit's cli_v0 generator and formats the output
@@ -924,15 +921,21 @@ tasks:
     desc: Regenerate CLI command stubs from .codegen/cli.json
     sources:
       - .codegen/cli.json
+      - .codegen/climod/.codegen/cli.json
       - .gitattributes.manual
+      # The coverage file reads the override hooks that hand-written files next to
+      # the generated ones register.
+      - cmd/workspace/**/*.go
+      - cmd/account/**/*.go
       - internal/cligen/**/*.go
       - internal/cligen/templates/*.tmpl
     generates:
       - cmd/workspace/**/*.go
       - cmd/account/**/*.go
+      - .codegen/sdk-go-coverage.txt
       - .gitattributes
     cmds:
-      - go run ./internal/cligen --input .codegen/cli.json --output .
+      - go run ./internal/cligen --input .codegen/cli.json --climod-input .codegen/climod/.codegen/cli.json --output .
 
   # Refreshes .codegen/cli.json from the Universe commit pinned in
   # .codegen/_openapi_sha.
