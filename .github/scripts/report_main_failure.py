@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Reconcile main's current CI health with one reusable issue; default to a dry run."""
+
+import argparse
+import json
+import os
+import subprocess
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPOSITORY = "databricks/cli"
+ROOT = f"repos/{REPOSITORY}"
+LABEL = "main-failure"
+MARKER = "<!-- main-ci-health -->"
+STATUS_MARKER = "<!-- main-ci-health-status -->"
+GRACE = timedelta(minutes=15)
+ASSIGNEES = ["simonfaltum", "andrewnester", "anton-107", "denik", "janniklasrose", "pietern", "shreyas-goenka"]
+# Keep these names in sync with report-main-failure.yml's completion triggers.
+WORKFLOWS = {
+    "push.yml": "build",
+    "check.yml": "check",
+    "python_push.yml": "python build",
+    "changelog-preview.yml": "Changelog Preview",
+    "conftest.yml": "conftest",
+    "release-build.yml": "release-build",
+}
+FAILURES = {"failure", "timed_out", "action_required", "startup_failure", "stale"}
+INCONCLUSIVE = {"cancelled", "skipped", "neutral"}
+
+
+def github_api(method, path, body=None):
+    """Use the workflow's existing token; let API errors stop reconciliation."""
+    command = ["gh", "api", "--method", method, path]
+    if body is not None:
+        command += ["--input", "-"]
+    return json.loads(subprocess.check_output(command, input=json.dumps(body) if body is not None else None, text=True))
+
+
+def paginate(path, api, key=None):
+    """Walk repository REST pages, including closed tracking issues."""
+    page = 1
+    separator = "&" if "?" in path else "?"
+    while True:
+        response = api("GET", f"{path}{separator}per_page=100&page={page}")
+        items = response[key] if key else response
+        yield from items
+        if len(items) < 100:
+            return
+        page += 1
+
+
+@dataclass
+class Health:
+    name: str
+    status: str
+    run: dict | None = None
+    failed_since: datetime | None = None
+
+
+def definitive_attempt(run, api):
+    """Preserve a failed attempt while its retry is active or inconclusive."""
+    # A retry replaces the run's status/conclusion in list responses. Read its
+    # previous attempt rather than mistaking an older run's success for recovery.
+    # https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt
+    while True:
+        if run["status"] == "completed" and run["conclusion"] not in INCONCLUSIVE:
+            if run["conclusion"] not in FAILURES | {"success"}:
+                raise ValueError(f"Unexpected workflow conclusion: {run['conclusion']}")
+            return run
+        if run["run_attempt"] == 1:
+            return None
+        run = api("GET", f"{ROOT}/actions/runs/{run['id']}/attempts/{run['run_attempt'] - 1}")
+
+
+def workflow_health(workflow, name, now, api):
+    """Use the newest definitive main result, including a retry's previous attempt."""
+    latest_failure = None
+    pending = None
+    failed_since = None
+    previous_id = None
+    # The endpoint returns latest attempts, newest runs first. updated_at changes on
+    # old reruns, so it must not decide which revision supersedes another.
+    # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
+    runs = paginate(f"{ROOT}/actions/workflows/{workflow}/runs?branch=main", api, "workflow_runs")
+    for run in runs:
+        if previous_id is not None and run["id"] > previous_id:
+            raise ValueError("Expected workflow runs in newest-first order")
+        previous_id = run["id"]
+        if (
+            run["event"] not in {"push", "schedule"}
+            or run["head_branch"] != "main"
+            or run["head_repository"]["full_name"] != REPOSITORY
+        ):
+            continue
+        if run["status"] != "completed":
+            if pending is None:
+                pending = run
+        run = definitive_attempt(run, api)
+        if run is None:
+            continue
+        conclusion = run["conclusion"]
+        if conclusion == "success":
+            if latest_failure is None:
+                return Health(name, "success", run)
+            break
+        if latest_failure is None:
+            latest_failure = run
+        completed = datetime.fromisoformat(run["updated_at"].replace("Z", "+00:00"))
+        failed_since = min(failed_since, completed) if failed_since else completed
+        # Stop once the streak is old enough; frequent failing pushes must not
+        # keep resetting the grace period, and long histories need not be read.
+        if now - failed_since >= GRACE:
+            break
+    if latest_failure:
+        return Health(name, "failure", latest_failure, failed_since)
+    return Health(name, "pending", pending) if pending else Health(name, "unknown")
+
+
+def tracking_issue(api):
+    """Reuse the oldest bot-owned tracking issue, including after recovery."""
+    issues = paginate(f"{ROOT}/issues?labels={LABEL}&state=all&sort=created&direction=asc", api)
+    for issue in issues:
+        if (
+            "pull_request" not in issue
+            and issue["user"]["login"] == "github-actions[bot]"
+            and (issue["body"] or "").startswith(MARKER)
+        ):
+            return issue
+    return None
+
+
+def run_link(run):
+    return f"[run {run['id']}, attempt {run['run_attempt']}]({run['html_url']}/attempts/{run['run_attempt']})"
+
+
+def issue_body(health, issue, recovered):
+    if issue and issue["state"] == "open":
+        # Preserve the incident's first evidence when the current status changes.
+        initial = issue["body"].split(STATUS_MARKER, 1)[0]
+    else:
+        failures = "\n".join(f"- {h.name}: {run_link(h.run)}" for h in health if h.status == "failure")
+        initial = f"{MARKER}\n\nA main-branch CI failure persisted for at least 15 minutes.\n\n{failures}\n\n"
+    message = (
+        "All monitored main-branch workflows have recovered."
+        if recovered
+        else "This issue closes automatically when all monitored workflows succeed. Further failures update this body."
+    )
+    lines = [
+        initial + STATUS_MARKER,
+        "",
+        message,
+        "",
+        "| Workflow | Status | Evidence | Commit |",
+        "| --- | --- | --- | --- |",
+    ]
+    for item in health:
+        if item.run:
+            run = item.run
+            sha = run["head_sha"]
+            status = run["conclusion"] if item.status == "failure" else item.status
+            lines.append(
+                f"| {item.name} | {status} | {run_link(run)} | "
+                f"[`{sha[:9]}`](https://github.com/{REPOSITORY}/commit/{sha}) |"
+            )
+        else:
+            lines.append(f"| {item.name} | {item.status} | No definitive main run found | |")
+    lines += [
+        "",
+        "Only main pushes and scheduled runs are monitored; cross-repository integration tests are excluded.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def reconcile(now, api=github_api, apply=False):
+    """Read the entire health snapshot before making an idempotent issue update."""
+    health = [workflow_health(workflow, name, now, api) for workflow, name in WORKFLOWS.items()]
+    issue = tracking_issue(api)
+    for item in health:
+        print(f"{item.name}: {item.status}" + (f" ({run_link(item.run)})" if item.run else ""))
+    sustained = any(item.failed_since and now - item.failed_since >= GRACE for item in health)
+    recovered = all(item.status == "success" for item in health)
+    if not sustained and (issue is None or issue["state"] == "closed"):
+        print("No sustained failure; no issue change.")
+        return
+
+    body = issue_body(health, issue, recovered)
+    state = "closed" if recovered else "open"
+    if issue and issue["body"] == body and issue["state"] == state:
+        print("Tracking issue is current; no issue change.")
+        return
+    if not apply:
+        print(f"Dry run: would {'create' if issue is None else 'update'} the tracking issue ({state}).")
+        return
+
+    if issue is None:
+        # Read labels before the first write, so an API failure cannot create a
+        # partially informed alert. Existing labels need no update.
+        labels = list(paginate(f"{ROOT}/labels", api))
+        if not any(label["name"] == LABEL for label in labels):
+            api("POST", f"{ROOT}/labels", {"name": LABEL, "color": "B60205", "description": "Main-branch CI failures"})
+        result = api(
+            "POST",
+            f"{ROOT}/issues",
+            {
+                "title": "Main branch CI failures",
+                "body": body,
+                # close-stale-issues.yml exempts this label; recovery owns closure.
+                "labels": [LABEL, "No Autoclose"],
+                "assignees": ASSIGNEES,
+            },
+        )
+    else:
+        payload = {"body": body, "state": state}
+        if recovered:
+            payload["state_reason"] = "completed"
+        result = api("PATCH", f"{ROOT}/issues/{issue['number']}", payload)
+    print(f"Tracking issue: {result['html_url']} ({state}).")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true", help="Update the tracking issue (default: read-only dry run)")
+    args = parser.parse_args()
+    reconcile(datetime.now(timezone.utc), apply=args.apply)
+    if "GITHUB_STEP_SUMMARY" in os.environ:
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+            summary.write("Main CI health reconciliation completed" + (" (dry run).\n" if not args.apply else ".\n"))
+
+
+if __name__ == "__main__":
+    main()
