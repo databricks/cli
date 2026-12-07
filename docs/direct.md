@@ -1,11 +1,11 @@
 ## Status
 
 Status: Generally Available (GA). The direct engine is the only deployment engine since Databricks CLI v1.20.0; existing Terraform deployments are migrated to it automatically.
-Known issues: https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3Aengine%2Fdirect
+Known issues: https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3ADABs
 
 ## Reporting bugs
 
-Click "new issue" on [https://github.com/databricks/cli/issues](https://github.com/databricks/cli/issues) and select "Bug report for Declarative Automation Bundles with direct deployment engine".
+Click "new issue" on [https://github.com/databricks/cli/issues](https://github.com/databricks/cli/issues) and select "Bug report for Declarative Automation Bundles".
 
 Please ensure you are on the latest version of CLI when reporting an issue.
 
@@ -30,7 +30,7 @@ The new engine implements resources CRUD directly on top of SDK Go and provides 
 
 ## Disadvantages
 
-There are known issues, see https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3Aengine%2Fdirect
+There are known issues, see https://github.com/databricks/cli/issues?q=state%3Aopen%20label%3ADABs
 
 ## Usage
 

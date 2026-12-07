@@ -40,8 +40,8 @@ Use "databricks air [command] --help" for more information about a command.
 
 Learn more:
   YAML fields and example  databricks air run -h config
-  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart
-  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart
+  Quickstart (AWS)         https://docs.databricks.com/aws/en/machine-learning/ai-runtime/quickstart.md
+  Quickstart (Azure)       https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/quickstart?accept=text/markdown
   Coding agent skill       databricks aitools install --skills-only --skills databricks-ai-runtime
 
 === list help
@@ -168,8 +168,8 @@ Use "databricks air images [command] --help" for more information about a comman
 
 >>> [CLI] air images push --help
 For feature status and requirements, see:
-  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images
-  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/docker-images.md
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/docker-images?accept=text/markdown
 
 Push a container image to Databricks Artifact Registry under the specified Unity Catalog catalog and schema.
 

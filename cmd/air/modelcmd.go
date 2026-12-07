@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
 // This file holds what `air models register` and `air serve` share: their JSON
@@ -148,6 +149,17 @@ var registeredModelRe = sync.OnceValue(func() *regexp.Regexp { return regexp.Mus
 // modelVersionRe matches a Unity Catalog model version number.
 var modelVersionRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[1-9][0-9]*$`) })
 
+// Audio tasks: their requests are multipart uploads of a recording, sent to the
+// endpoint's audio route rather than to invocations.
+const (
+	taskAudioTranscriptions = "llm/v1/audio/transcriptions"
+	taskAudioTranslations   = "llm/v1/audio/translations"
+)
+
+// endpointNameRe matches a serving endpoint name: letters, digits, '-' and '_'.
+// The name is part of the API's URL paths, so nothing else may reach a request.
+var endpointNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
+
 // validateUCModelName checks a Unity Catalog model name from source, the YAML field
 // or a flag.
 func validateUCModelName(name, source string) error {
@@ -165,4 +177,20 @@ func serverLength(s string) int {
 		n += utf16.RuneLen(r)
 	}
 	return n
+}
+
+// wholeNumber is a count in the YAML. The decoder would truncate 0.5 into an int,
+// which makes half a replica a scale to zero, so only integers are taken.
+type wholeNumber int
+
+func (n *wholeNumber) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode || node.ShortTag() != "!!int" {
+		return fmt.Errorf("line %d: %q is not a whole number", node.Line, node.Value)
+	}
+	var v int
+	if err := node.Decode(&v); err != nil {
+		return err
+	}
+	*n = wholeNumber(v)
+	return nil
 }
