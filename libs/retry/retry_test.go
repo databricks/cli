@@ -202,6 +202,11 @@ func TestIsTransientReadCoversACutOffBody(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "connection dropped by the HTTP/2 health check",
+			err:  errors.New("http2: client connection lost"),
+			want: true,
+		},
+		{
 			name: "TCP reset",
 			err:  &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET},
 			want: true,

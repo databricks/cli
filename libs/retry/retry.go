@@ -82,6 +82,10 @@ func isInactivityTimeout(err error) bool {
 	return strings.HasPrefix(msg, "request timed out after ") && strings.HasSuffix(msg, " of inactivity")
 }
 
+// connectionLostMessage is the error net/http gives when the HTTP/2 health check closes a
+// connection whose ping went unanswered.
+const connectionLostMessage = "http2: client connection lost"
+
 // isConnectionLost reports whether the HTTP/2 health check closed the connection because a ping went
 // unanswered (see libs/httptransport). It replaces the inactivity timeout for a request on
 // a dead connection, with the same uncertainty about whether the server applied it, and the retry
@@ -91,7 +95,7 @@ func isInactivityTimeout(err error) bool {
 // no sentinel error or type for it.
 func isConnectionLost(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
-	return ok && urlErr.Err.Error() == "http2: client connection lost"
+	return ok && urlErr.Err.Error() == connectionLostMessage
 }
 
 // transientReadMessages are the transport errors, matched by message, that are worth retrying on
@@ -123,9 +127,10 @@ func IsTransientRead(ctx context.Context, err error) bool {
 }
 
 // isCutBody reports whether err is a response body cut off mid-read: the connection closed early
-// (unexpected EOF), an HTTP/2 stream reset, or a TCP reset. libs/httptransport.RetryReads retries
-// these for reads outside retry.With, and the SDK returns them as "response body: <error>". It
-// matches what libs/hostmetadata treats as a closed connection; the stream error is matched by
+// (unexpected EOF), an HTTP/2 stream reset, a TCP reset, or a connection the HTTP/2 health check
+// dropped (see isConnectionLost). libs/httptransport.RetryReads retries these for reads outside
+// retry.With, and the SDK returns them as "response body: <error>". Beyond the dropped connection,
+// it matches what libs/hostmetadata treats as a closed connection. The http2 errors are matched by
 // message, as httptransport.IsStreamError does, since net/http bundles the http2 types.
 func isCutBody(err error) bool {
 	// A failure before the body, such as a reset while sending the request, comes in a *url.Error
@@ -136,7 +141,8 @@ func isCutBody(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	if errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(err.Error(), "stream error: stream ID ") {
+	msg := err.Error()
+	if errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(msg, "stream error: stream ID ") || strings.HasSuffix(msg, connectionLostMessage) {
 		return true
 	}
 	opErr, ok := errors.AsType[*net.OpError](err)
