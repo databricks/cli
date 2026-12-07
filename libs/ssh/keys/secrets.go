@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -20,7 +21,7 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	if err != nil {
 		return "", fmt.Errorf("failed to get current user: %w", err)
 	}
-	secretScopeName := fmt.Sprintf("%s-%s-ssh-tunnel-keys", me.UserName, sessionID)
+	secretScopeName := scopeName(me.UserName, sessionID)
 
 	// Do not create the scope if it already exists.
 	// We can instead filter out "resource already exists" errors from CreateScope,
@@ -141,4 +142,31 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 		return fmt.Errorf("failed to store secret %s in scope %s: %w", key, scope, err)
 	}
 	return nil
+}
+
+// CreateNewKeysSecretScope creates the scope for a session name that must be new, and fails if it
+// already exists. Unlike CreateKeysSecretScope it never adopts an existing scope, so a caller that
+// deletes the scope after a failure can't delete another session's keys.
+func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
+	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+	if err != nil {
+		return "", fmt.Errorf("failed to get current user: %w", err)
+	}
+	name := scopeName(me.UserName, sessionID)
+	// Not cut short by a Ctrl-C: the workspace could still create the scope after the client gave
+	// up on the request, and the caller, never told its name, could not delete it.
+	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), scopeCreateTimeout)
+	defer cancel()
+	if err := client.Secrets.CreateScope(createCtx, workspace.CreateScope{Scope: name}); err != nil {
+		return "", fmt.Errorf("failed to create secret scope %s: %w", name, err)
+	}
+	return name, nil
+}
+
+// scopeCreateTimeout bounds CreateNewKeysSecretScope's create, which a Ctrl-C does not end.
+const scopeCreateTimeout = time.Minute
+
+// scopeName is the session's scope. The server derives the same name from its owner and session.
+func scopeName(userName, sessionID string) string {
+	return fmt.Sprintf("%s-%s-ssh-tunnel-keys", userName, sessionID)
 }

@@ -137,9 +137,17 @@ func askCancelable(ctx context.Context, question, defaultVal string, discardType
 // one, returns false.
 func AskYesOrNo(ctx context.Context, question string) (bool, error) {
 	ans, err := Ask(ctx, question+" [y/N]", "")
-	if err != nil {
-		return false, err
-	}
+	return isYes(ans), err
+}
+
+// AskYesOrNoCancelable is AskYesOrNo through AskCancelable: it stops waiting
+// and returns ctx.Err() when ctx is done.
+func AskYesOrNoCancelable(ctx context.Context, question string) (bool, error) {
+	ans, err := AskCancelable(ctx, question+" [y/N]", "")
+	return isYes(ans), err
+}
+
+func isYes(ans string) bool {
 	ans = strings.ToLower(strings.TrimSpace(ans))
-	return ans == "y" || ans == "yes", nil
+	return ans == "y" || ans == "yes"
 }
