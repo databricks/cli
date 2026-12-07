@@ -1,0 +1,302 @@
+package termemu
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+// chunkStream mixes graphemes that span code points (combining marks, skin
+// tone modifiers, ZWJ sequences), wide characters, escape sequences that get
+// split, and a query whose reply depends on the bytes arriving in order.
+const chunkStream = "ábc中é\x1b[31m👍🏽\x1b[0m\r\n" +
+	"👨‍👩‍👧x\x1b[2;3H\x1b[6nŹ\r\n" +
+	"日本語̈ ok"
+
+// wrapStream repeats one base and puts marks, wide glyphs and a line break at
+// the margin of every narrow width. Matching a mark to its base by content is
+// wrong exactly when the bases repeat, so this stream is what the narrow widths
+// need.
+const wrapStream = "aaaaábbbb́b中中́ccc\r\n" +
+	"eeeééxx́\r\naaáá"
+
+// chunkColumns are the widths the invariance tests run at. At 20 columns neither
+// stream reaches the right margin, so the narrow widths are what put a base in
+// the pending-wrap state, where a mark has to join a cell on the next row.
+var chunkColumns = []int{3, 4, 5, 10, 20}
+
+// chunkStreams are the streams every invariance test runs over.
+var chunkStreams = map[string]string{"mixed": chunkStream, "wrap": wrapStream}
+
+// requireSameSnapshot compares two snapshots by value, cells and widths
+// included. Generation is zeroed because it counts writes. The describe
+// comparison runs first so that a failure prints a readable grid.
+func requireSameSnapshot(t *testing.T, want, got *Snapshot, msgAndArgs ...any) {
+	t.Helper()
+	require.Equal(t, describe(want), describe(got), msgAndArgs...)
+	wantValue, gotValue := *want, *got
+	wantValue.Generation, gotValue.Generation = 0, 0
+	require.Equal(t, wantValue, gotValue, msgAndArgs...)
+}
+
+func snapshotAfterChunks(t *testing.T, chunks ...string) *Snapshot {
+	t.Helper()
+	return snapshotAfterChunksSized(t, 20, 6, chunks...)
+}
+
+func snapshotAfterChunksSized(t *testing.T, cols, rows int, chunks ...string) *Snapshot {
+	t.Helper()
+	s := NewScreen(cols, rows)
+	t.Cleanup(func() { _ = s.Close() })
+	for _, c := range chunks {
+		_, err := s.Write([]byte(c))
+		require.NoError(t, err)
+	}
+	s.Flush()
+	return s.Snapshot()
+}
+
+// snapshotAfterEachChunk observes the screen between every write, the way a
+// subscriber or a waiting test does.
+func snapshotAfterEachChunk(t *testing.T, cols, rows int, chunks ...string) *Snapshot {
+	t.Helper()
+	s := NewScreen(cols, rows)
+	t.Cleanup(func() { _ = s.Close() })
+	for _, c := range chunks {
+		_, err := s.Write([]byte(c))
+		require.NoError(t, err)
+		_ = s.Snapshot()
+	}
+	// The stream has ended, so the held run is committed before the final read.
+	s.Flush()
+	return s.Snapshot()
+}
+
+func randomChunks(rng *rand.Rand, stream string) []string {
+	var chunks []string
+	rest := stream
+	for len(rest) > 0 {
+		n := 1 + rng.IntN(len(rest))
+		chunks = append(chunks, rest[:n])
+		rest = rest[n:]
+	}
+	return chunks
+}
+
+// forEachStreamAndColumns runs fn for every stream at every width in
+// chunkColumns, so a wrap that only one width hits is still covered.
+func forEachStreamAndColumns(t *testing.T, fn func(t *testing.T, stream string, cols int)) {
+	for name, stream := range chunkStreams {
+		for _, cols := range chunkColumns {
+			t.Run(fmt.Sprintf("%s/cols=%d", name, cols), func(t *testing.T) {
+				fn(t, stream, cols)
+			})
+		}
+	}
+}
+
+func TestChunkInvarianceEveryByteOffset(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		want := snapshotAfterChunksSized(t, cols, 6, stream)
+		for i := 0; i <= len(stream); i++ {
+			requireSameSnapshot(t, want, snapshotAfterChunksSized(t, cols, 6, stream[:i], stream[i:]), "split at byte %d", i)
+		}
+	})
+}
+
+// Observing the screen between writes must not change what it ends up showing.
+func TestChunkInvarianceSnapshotAtEverySplit(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		want := snapshotAfterChunksSized(t, cols, 6, stream)
+		for i := 0; i <= len(stream); i++ {
+			requireSameSnapshot(t, want, snapshotAfterEachChunk(t, cols, 6, stream[:i], stream[i:]), "snapshot at split %d", i)
+		}
+	})
+}
+
+func TestChunkInvarianceSnapshotAfterEveryByte(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		var chunks []string
+		for i := range len(stream) {
+			chunks = append(chunks, stream[i:i+1])
+		}
+		requireSameSnapshot(t, snapshotAfterChunksSized(t, cols, 6, stream), snapshotAfterEachChunk(t, cols, 6, chunks...))
+	})
+}
+
+func TestChunkInvarianceRandomSplitsWithSnapshots(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		want := snapshotAfterChunksSized(t, cols, 6, stream)
+		rng := rand.New(rand.NewPCG(2, 2))
+		for iter := range 60 {
+			chunks := randomChunks(rng, stream)
+			requireSameSnapshot(t, want, snapshotAfterEachChunk(t, cols, 6, chunks...), "iteration %d, chunks %q", iter, chunks)
+		}
+	})
+}
+
+// A subscriber that snapshots on each notification runs on another goroutine,
+// so its observations land at arbitrary points between the writes.
+func TestChunkInvarianceWithSubscriberSnapshots(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		want := snapshotAfterChunksSized(t, cols, 6, stream)
+		rng := rand.New(rand.NewPCG(3, 3))
+		for iter := range 30 {
+			chunks := randomChunks(rng, stream)
+			s := NewScreen(cols, 6)
+			cancel := s.Subscribe(func() { _ = s.Snapshot() })
+			for _, c := range chunks {
+				_, err := s.Write([]byte(c))
+				require.NoError(t, err)
+			}
+			cancel()
+			s.Flush()
+			requireSameSnapshot(t, want, s.Snapshot(), "iteration %d, chunks %q", iter, chunks)
+			require.NoError(t, s.Close())
+		}
+	})
+}
+
+func TestChunkInvarianceByteByByte(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		var chunks []string
+		for i := range len(stream) {
+			chunks = append(chunks, stream[i:i+1])
+		}
+		requireSameSnapshot(t, snapshotAfterChunksSized(t, cols, 6, stream), snapshotAfterChunksSized(t, cols, 6, chunks...))
+	})
+}
+
+func TestChunkInvarianceRandomSplits(t *testing.T) {
+	forEachStreamAndColumns(t, func(t *testing.T, stream string, cols int) {
+		want := snapshotAfterChunksSized(t, cols, 6, stream)
+		rng := rand.New(rand.NewPCG(1, 1))
+		for iter := range 60 {
+			chunks := randomChunks(rng, stream)
+			requireSameSnapshot(t, want, snapshotAfterChunksSized(t, cols, 6, chunks...), "iteration %d, chunks %q", iter, chunks)
+		}
+	})
+}
+
+// querySplitStream has two queries whose replies must come out identically no
+// matter where the reads split them. No snapshot is taken, so a reply that is
+// held back shows up as a timeout rather than being masked by a flush.
+const querySplitStream = "ab\x1b[2;3H\x1b[6nc\x1b]11;?\x1b\\d"
+
+const querySplitReplies = "\x1b[2;3R\x1b]11;rgb:0000/0000/0000\a"
+
+// oscSentinelQuery is written after the chunks under test. Its reply is the last
+// one the screen owes, and replies are delivered in order, so once it has arrived
+// every earlier reply is final. Comparing the replies before it exactly catches a
+// late or duplicate reply, which waiting for the expected bytes alone would not.
+const (
+	oscSentinelQuery = "\x1b]10;?\x1b\\"
+	oscSentinelReply = "\x1b]10;rgb:ffff/ffff/ffff\a"
+)
+
+func repliesAfterChunks(t *testing.T, chunks ...string) string {
+	t.Helper()
+	var replies syncBuffer
+	s := NewScreen(20, 6, WithReplies(&replies))
+	t.Cleanup(func() { _ = s.Close() })
+	for _, c := range append(chunks, oscSentinelQuery) {
+		_, err := s.Write([]byte(c))
+		require.NoError(t, err)
+	}
+	require.Eventually(t, func() bool { return strings.HasSuffix(replies.String(), oscSentinelReply) }, 5*time.Second, time.Millisecond,
+		"sentinel reply for chunks %q: got %q", chunks, replies.String())
+	got := strings.TrimSuffix(replies.String(), oscSentinelReply)
+	require.Equal(t, querySplitReplies, got, "replies for chunks %q", chunks)
+	return got
+}
+
+func TestChunkInvarianceRepliesEveryByteOffset(t *testing.T) {
+	for i := 0; i <= len(querySplitStream); i++ {
+		repliesAfterChunks(t, querySplitStream[:i], querySplitStream[i:])
+	}
+}
+
+// A snapshot between writes must leave the outcome alone. The cases are a wide
+// grapheme and an ASCII run that reach the right margin on a two-column screen,
+// and a line that fills a 20-column row. Each is fed once uninterrupted and once
+// with a snapshot after every chunk, and the final screens must match.
+func TestChunkInvarianceSnapshotsNeverChangeTheScreen(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		cols, rows int
+		chunks     []string
+	}{
+		{"wide grapheme at margin", 2, 2, []string{"中", "中", "́", "́"}},
+		{"ascii across a newline", 2, 2, []string{"a", "\n", "c", "c", "́", "b"}},
+		{"base in last column", 20, 4, []string{"abcdefghijklmnopqrst", "́", "x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := snapshotAfterChunksSized(t, tc.cols, tc.rows, tc.chunks...)
+			s := NewScreen(tc.cols, tc.rows)
+			t.Cleanup(func() { _ = s.Close() })
+			for _, c := range tc.chunks {
+				_, err := s.Write([]byte(c))
+				require.NoError(t, err)
+				_ = s.Snapshot()
+			}
+			s.Flush()
+			requireSameSnapshot(t, want, s.Snapshot())
+		})
+	}
+}
+
+// Writes, observations, flushes and subscriber snapshots run at once. Under -race
+// this checks the locking the screen's comments rely on, and the final screen
+// must match a serial run of the same bytes whatever the interleaving was. Each
+// round splits the stream differently, so a mark lands after a flush in some
+// rounds and in the same write as its base in others.
+func TestScreenConcurrentWriteObserveFlushSubscribe(t *testing.T) {
+	stream := wrapStream + chunkStream
+	want := snapshotAfterChunks(t, stream)
+	rng := rand.New(rand.NewPCG(5, 5))
+	for round := range 10 {
+		chunks := randomChunks(rng, stream)
+		s := NewScreen(20, 6)
+		cancel := s.Subscribe(func() {
+			_ = s.Snapshot()
+			_ = s.Generation()
+		})
+
+		stop := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			var last uint64
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				snap, _ := s.Observe()
+				if snap.Generation < last {
+					t.Errorf("generation went back from %d to %d", last, snap.Generation)
+				}
+				last = snap.Generation
+				_ = s.FlushSnapshot(false)
+				s.Flush()
+				_, _ = s.ObserveWithScrollback()
+			}
+		}()
+
+		for _, c := range chunks {
+			_, err := s.Write([]byte(c))
+			require.NoError(t, err)
+		}
+		close(stop)
+		<-done
+		cancel()
+		s.Flush()
+		requireSameSnapshot(t, want, s.Snapshot(), "round %d, chunks %q", round, chunks)
+		require.NoError(t, s.Close())
+	}
+}

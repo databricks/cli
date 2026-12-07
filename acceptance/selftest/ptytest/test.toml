@@ -1,0 +1,7 @@
+# ptytest needs a pseudo-terminal, and Windows has none yet: ptyterm returns ErrUnsupported there.
+GOOS.windows = false
+
+# EnvRepl makes the harness replace this value. The placeholder must show on the screen, so the value has to reach
+# $ACC_REPLS before the script starts.
+Env.SELFTEST_VALUE = "env-replaced-value"
+EnvRepl.SELFTEST_VALUE = true

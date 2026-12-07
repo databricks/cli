@@ -1,0 +1,67 @@
+# libs/termemu
+
+libs/termemu models a terminal screen and drives a program on a pseudo-terminal so a test can read the screen the way a user sees it. Its consumer is the acceptance harness's `ptytest` binary, whose rules for writing terminal tests are in [acceptance/internal/ptytest/README.md](../../acceptance/internal/ptytest/README.md).
+
+| Package | Role |
+|---|---|
+| `libs/termemu` | Screen over the x/vt emulator: `Snapshot` and its text rendering, key encodings, `ExitStatus`, `Tail`, and the raw log option. |
+| `libs/termemu/ptyterm` | Runs a child on a PTY and feeds its output to a `Screen`: start, write, resize, signal, `Wait`, `Drain`, and the environment scrub. |
+| `libs/termemu/tape` | The tape DSL, the `Runner` that executes it against a `Terminal` interface, and the text `Sink`. |
+
+## Layering
+
+- Within `libs/termemu`, only the top-level package imports the emulator (`github.com/charmbracelet/x/vt`) and ultraviolet, and converts their types to `Cell`, `Style` and `Color`.
+- `ptyterm` imports `termemu`, `xpty` and `x/sys/unix`. It feeds bytes to the `Screen` and interprets no escape sequences. It does not import `tape`. Its `ptytermtest` subpackage holds the helpers that import `testing`.
+- `tape` imports only `termemu` and the standard library. It never starts a process: it reaches the program through the `Terminal` interface, which `ptyterm.Session` implements.
+
+## The screen contract
+
+- `Write` feeds bytes to the emulator. A trailing printable grapheme is held until the next write or `Flush` commits it, since a later byte can extend it. With a text filter the held unit is the whole trailing run, and a run longer than 4 KiB is committed early (`maxHeldRun`).
+- `Flush` commits the held run and notifies subscribers if the screen changed. `ptyterm` flushes once output has been idle for the hold gap (20 ms, `defaultHoldGap`). `Snapshot` never commits held text, so a caller that writes in-process calls `Flush` first. `FlushSnapshot` does both under one lock.
+- `Snapshot` does not change the screen. `Generation` increases on every non-empty write and every resize, so a waiter can tell whether a snapshot is newer than the last one it read. `Progress` returns the generation and the pending flag without copying the grid.
+- `Subscribe` callbacks run after the lock is released, one at a time. Notifications coalesce: at most one is pending.
+- The screen answers DSR 6 and OSC 10 and 11 itself (`WithReplies`), so a program that waits for a reply does not stall. Replies queue up to 64 KiB (`maxReplyQueue`). Beyond that the oldest bytes are dropped without a report.
+- The screen reports a dark terminal by default, white on black. `WithDefaultColors` changes what OSC 10 and 11 report.
+
+## Frames, settle and waits (package `tape`)
+
+- A frame is a screen that stays unchanged for `FrameGap` (20 ms). Only these boundary frames are judged by `wait` and `settle`. A program draws one frame in several writes, so a frame read inside the gap can be half drawn.
+- `wait` returns the first boundary frame that matches. If the program writes for `NoFrameTimeout` (2 s) without one, the wait fails with `no frame boundary` (`errNoFrame`).
+- `settle` returns once boundary frames have matched for `SettleWindow` (300 ms), and gives up after `SettleMax` (5 s, or twice the window if longer). Quiet is not readiness: a program can be quiet while still starting.
+
+## Process contract (package `ptyterm`)
+
+- The child becomes a session leader with the PTY as its controlling terminal (`Setsid`, `Setctty`), so Ctrl-C written to the PTY raises SIGINT in cooked mode.
+- The child starts with default dispositions for INT, QUIT, HUP, TERM and PIPE, whatever the parent inherited (`withDefaultSignals`). Only a signal the parent ignores is touched during start, so a parent's handler sees each signal once.
+- The PTY slave stays open in the parent until the child is reaped, so a child that reopens its terminal after closing its stdio keeps its output.
+- `Session.Signal` sends to the child's pid, except KILL, which goes to the process group.
+- `ScrubEnv` removes the 24 agent-detection variables (`agentEnvVars`) and `COLUMNS` and `LINES`. The `ptytest` binary also pins the color and CI variables.
+- `Close` sends TERM to the group, allows `termGrace` (1 s), then sends KILL. A status reaped after a harness kill is marked `Killed`.
+- After exit, `Drain` reads the PTY until it ends, until `drainIdle` (2 s) of silence, or until `drainLimit` (10 s) after the exit. A cut-off drain reports `ErrOutputTruncated`, which tape prints as a note.
+- `Wait` returns the status without waiting for output. `Drain` waits for output. Once `Drain` returns nil or `ErrOutputTruncated`, no more output reaches the screen. A `Drain` that its context ended returns the context's error and leaves the pump running.
+- A stalled `RawLog` write holds the output pump, and the drains after an exit and `Close` wait on it without these bounds.
+- On Windows, `Open`, `Start`, `Signal`, `Close` and `PendingInput` return `ErrUnsupported`, so a test that needs a PTY sets `GOOS.windows = false`.
+
+## Tape
+
+[tape/doc.go](tape/doc.go) defines the grammar: every command, its arguments and its flags. [acceptance/selftest/ptytest](../../acceptance/selftest/ptytest) runs every command and flag, and a golden shows a flag's effect where the effect is on screen. Timing rules that a golden cannot show are tested with fake time in `tape`'s tests. A short tape looks like this:
+
+```
+wait "profile name"
+key Enter
+settle
+type "n"
+key Enter
+expect-exit 0
+```
+
+It waits for the prompt, answers it with Enter, waits for the screen to settle, types `n` and presses Enter, then checks that the program exits with status 0.
+
+## Testing a change
+
+```bash
+go test -race -count=5 ./libs/termemu/...
+go test ./acceptance -run 'TestAccept/^selftest$/^ptytest$' -count=1
+```
+
+A change to the grammar, a flag or a timing rule updates `tape/doc.go`, the selftest and the ptytest README together. A change to the screen needs a chunk-invariance test in `chunk_test.go`.

@@ -1,0 +1,264 @@
+# ptytest runs a program on a pseudo-terminal and drives it with a tape. The first two blocks drive a small command
+# reader, repl, which reads one line at a time and runs it with eval. The output of each line is fixed by the line,
+# so the golden does not depend on a shell prompt, on line editing or on when a redraw lands. stty -echo turns off the
+# tty's echo first, so a typed line is never drawn and the screen shows only what the commands print. The other blocks
+# run sh -c programs with fixed output. Together they run every tape command and every ptytest flag, and the OSC 11 reply
+# that --background sets.
+repl='stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done'
+# --env adds a variable to the child's environment after the canonical one, so the reader can echo it.
+trace ptytest --env 'ANSWER=42' -- sh -c "$repl" <<'TAPE'
+wait "ready"
+type "echo out-$((6*7))"
+key Enter
+wait "out-42"
+type 'echo answer=$ANSWER'
+key Enter
+wait "answer=42"
+# Escapes are typed as text and printf expands them; \344\270\226 is the UTF-8 bytes of a wide character.
+type 'printf "\033[31mred\033[0m \033[1;32mbold\033[0m \344\270\226 wide\n"'
+key Enter
+wait "世 wide"
+snapshot styles
+# 100 lines scroll the first ones off the 40-row screen; only --history can find them, and --all captures them.
+type 'for i in $(seq 1 100); do printf "row %03d\n" "$i"; done'
+key Enter
+wait "row 100"
+wait "row 001" --history
+wait-regex 'row 00[1-3]\b' --history
+snapshot history --all
+# Clearing first keeps the rows of the old size out of the snapshot that follows the resize.
+type 'printf "\033[2J\033[H"'
+key Enter
+wait-not "row 100" --timeout 5s
+# The screen is clear here, so the snapshot shows only the lines of the Distinct demo.
+# A Distinct value is numbered in order of first appearance across the run: the second value is [UUID][1] and the
+# repeat of the first is [UUID][0].
+type 'echo 4f0c9b1e-2d7a-4c3b-9e8f-1a2b3c4d5e6f'
+key Enter
+type 'echo 0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e'
+key Enter
+type 'echo 4f0c9b1e-2d7a-4c3b-9e8f-1a2b3c4d5e6f'
+key Enter
+wait "[UUID][1]"
+snapshot uuids
+# Resizing the PTY changes what the program reports; the snapshot header shows the new size.
+resize 100 30
+settle
+type "stty size"
+key Enter
+wait "30 100"
+snapshot
+eof
+expect-exit 0
+TAPE
+
+# Replacements apply to the text before the screen lays it out. The path is
+# padded to start at column 30: at 60 columns the raw value wraps, since the
+# temp dir is longer than 11 characters, but the placeholder, 29 characters,
+# does not, so the wrap is the same on every machine.
+trace ptytest --size 60x20 -- sh -c "$repl" <<'TAPE'
+wait "ready"
+type 'printf "%30s%s\n" "" "$TEST_TMP_DIR/some/long/path"'
+key Enter
+wait "[TEST_TMP_DIR]/some/long/path"
+snapshot wrap
+# An EnvRepl value is replaced before layout as well, so the screen shows its placeholder.
+type 'echo $SELFTEST_VALUE'
+key Enter
+wait "[SELFTEST_VALUE]"
+snapshot env
+eof
+expect-exit 0
+TAPE
+
+# signal KILL goes to the program's process group, and INT, TERM, HUP and WINCH go to its pid. The cat fixtures use
+# exec, so the pid is the program, and expect-signal checks what killed it rather than a shell around it.
+trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+signal INT
+expect-signal INT --timeout 5s
+TAPE
+
+trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+signal TERM
+expect-signal TERM
+TAPE
+
+trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+signal HUP
+expect-signal HUP
+TAPE
+
+trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+signal KILL
+expect-signal KILL
+TAPE
+
+# WINCH does not end a program by default, so the shell traps it and prints a line. There is no exec here: the trap
+# must be in the process that receives the signal. The trap runs once the sleep returns, which is why the loop sleeps
+# briefly. TERM is not trapped, so it ends the program.
+trace ptytest -- sh -c 'trap "echo got-winch" WINCH; echo ready; while :; do sleep 0.05; done' <<'TAPE'
+wait "ready"
+signal WINCH
+wait "got-winch" --timeout 5s
+snapshot winch
+signal TERM
+expect-signal TERM --timeout 5s
+TAPE
+
+# key repeats a key N times. wait-not needs the text on screen first: a text that is not shown yet would pass at once.
+trace ptytest -- sh -c 'echo ready; cat; echo bye' <<'TAPE'
+wait "ready"
+type "abcdef"
+wait "abcdef"
+key Backspace 3
+wait-not "def" --timeout 5s
+snapshot erased
+key Enter
+wait "abc" --timeout 5s
+eof
+wait "bye" --timeout 5s
+expect-exit 0 --timeout 5s
+TAPE
+
+# The program overwrites its own line, so wait-not sees the text leave the screen and wait-regex matches the row. The
+# program reads a line before it overwrites, so the overwrite cannot land before the tape has seen "busy".
+trace ptytest -- sh -c 'stty -echo; printf busy; read -r line; printf "\rdone\n"; exec cat' <<'TAPE'
+wait "busy"
+type "go"
+key Enter
+wait-not "busy" --timeout 5s
+wait-regex "(?m)^done$" --timeout 5s
+snapshot overwritten
+eof
+expect-exit 0
+TAPE
+
+# sleep is here only to show the command: a test that sleeps to let a program get ready guesses at its timing, so
+# wait for the text the program prints when it is ready. The line printed half a second after ready is absent from the
+# first snapshot and present after the sleep. A settle covers a window of quiet, not readiness: it returns once the
+# screen has been unchanged for the window, which a program that is still starting can also satisfy. --now takes the
+# screen as it is without waiting for quiet, and it commits any text still held at the end of the output, so it is
+# also how to capture an animated or continuously redrawn screen.
+trace ptytest -- sh -c 'echo ready; sleep 0.5; echo late; exec cat' <<'TAPE'
+wait "ready"
+snapshot before-sleep --now
+sleep 1s
+settle 200ms --max 2s
+snapshot after-sleep --now
+eof
+expect-exit 0
+TAPE
+
+# wait-exit reports the exit status, and expect-exit checks it. Both take a timeout.
+trace ptytest -- sh -c 'echo ready; exit 3' <<'TAPE'
+wait "ready"
+wait-exit --timeout 5s
+TAPE
+
+trace ptytest -- sh -c 'echo ready; exit 3' <<'TAPE'
+wait "ready"
+expect-exit 3 --timeout 5s
+TAPE
+
+# A tape that cannot pass, to golden the failure block: the line, the screen at the failure and the raw tail. The
+# failure block is on stderr, which the acceptance runner records in output.txt (principle 10). musterr asserts that
+# ptytest fails, which is the expected outcome.
+trace musterr ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+wait "never shown" --timeout 1s
+TAPE
+
+# --term sets TERM for the program, and the program reads it back.
+trace ptytest --term vt100 -- sh -c 'echo ready; echo "term=$TERM"; exec cat' <<'TAPE'
+wait "ready"
+wait "term=vt100"
+snapshot term
+eof
+expect-exit 0
+TAPE
+
+# --wait-timeout bounds each wait; this wait is never satisfied, so the failure names the bound.
+trace musterr ptytest --wait-timeout 500ms -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+wait "never shown"
+TAPE
+
+# --timeout bounds the whole run. The program never exits, so the run ends at the bound and the failure names it.
+trace musterr ptytest --timeout 1s -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+wait-exit --timeout 1m
+TAPE
+
+# --stdout sends the program's stdout to the file, so the screen shows only what reaches the terminal. cat prints the file.
+trace ptytest --stdout LOG.stdout -- sh -c 'echo to-file; echo ready >&2; exec cat' <<'TAPE'
+wait "ready"
+snapshot stdout
+eof
+expect-exit 0
+TAPE
+cat LOG.stdout
+
+# --raw writes every byte the PTY delivered, before any replacement. cat -v shows the carriage return.
+trace ptytest --raw LOG.raw -- sh -c 'echo ready; exec cat' <<'TAPE'
+wait "ready"
+eof
+expect-exit 0
+TAPE
+cat -v LOG.raw
+
+# --tape reads the tape from a file instead of stdin. The file is an input of this test.
+trace ptytest --tape tape.txt -- sh -c 'echo ready; exec cat'
+
+# --repls reads the replacements from a file, applied to the screen before layout, as $ACC_REPLS is by default.
+printf '%s\n' '{"Literal":"SELFTEST-SECRET","New":"[SECRET]","Order":0}' > LOG.repls
+trace ptytest --repls LOG.repls -- sh -c "$repl" <<'TAPE'
+wait "ready"
+type "echo SELFTEST-SECRET"
+key Enter
+wait "[SECRET]"
+snapshot repls
+eof
+expect-exit 0
+TAPE
+
+# snapshot settles before it captures. The second line comes only after the tape types a line, so the default window
+# of 300ms ends with the snapshot showing only "first", on any machine. The line after that is the one the program
+# prints a second after the first, which --settle 2s waits past, so the same snapshot shows both lines.
+trace ptytest -- sh -c 'echo first; read -r line; echo second; exec cat' <<'TAPE'
+wait "first"
+snapshot settle-default
+type "go"
+key Enter
+wait "second"
+eof
+expect-exit 0
+TAPE
+
+trace ptytest --settle 2s -- sh -c 'echo first; sleep 1; echo second; exec cat' <<'TAPE'
+wait "first"
+snapshot settle-2s
+eof
+expect-exit 0
+TAPE
+
+# --background sets the colors the screen reports for OSC 11. The program asks for the background and reads the
+# reply: the reply ends in BEL, not a newline, so the tty is read without canonical mode and dd reads its 24 bytes.
+# Echo is off, so the reply is not drawn. od -c shows its bytes, which are the query's answer and nothing else.
+background='stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | od -c; stty echo icanon; exec cat'
+trace ptytest --background dark -- sh -c "$background" <<'TAPE'
+wait "0000030"
+snapshot background-dark
+eof
+expect-exit 0
+TAPE
+
+trace ptytest --background light -- sh -c "$background" <<'TAPE'
+wait "0000030"
+snapshot background-light
+eof
+expect-exit 0
+TAPE

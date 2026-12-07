@@ -1,0 +1,935 @@
+package termemu
+
+import (
+	"bytes"
+	"image/color"
+	"io"
+	"os"
+	"sync"
+	"unicode/utf8"
+
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/vt"
+)
+
+// maxScrollback bounds the scrollback kept per screen. Test programs produce
+// far less output than this; the bound only keeps a runaway program from
+// growing memory without limit.
+const maxScrollback = 10000
+
+// Screen is a concurrency-safe terminal screen. Bytes the program writes go in
+// through Write; the answers the terminal owes the program (cursor position,
+// color queries) come out through the writer given to WithReplies.
+//
+// A Screen holds two goroutines for replies and one for subscribers until it is
+// closed, so every Screen must be closed when the program is done with it.
+type Screen struct {
+	// writeMu orders Writes across the raw log and the grid, so two writers reach
+	// both in the same order. It is held across the log write, which may block, and
+	// mu is taken only after it, so Snapshot and Resize never wait on the log.
+	writeMu sync.Mutex
+	mu      sync.Mutex
+
+	emu        *vt.Emulator
+	cols, rows int
+	gen        uint64
+	// tok is the escape decoder state after the bytes already handed to emu.
+	tok escState
+	// last is the grapheme most recently committed to emu, while nothing else
+	// has been written since. A mark that arrives next still joins it.
+	last lastCell
+	// held is a trailing printable grapheme that waits for the next write, see
+	// Write.
+	held   []byte
+	closed bool
+
+	subs    map[int]func()
+	nextSub int
+	// wake holds at most one pending notification; a full channel means one is
+	// already queued, which is what coalesces bursts of writes.
+	wake chan struct{}
+	done chan struct{}
+
+	replies *replyPump
+
+	// filter, when set, rewrites each printable run before it enters the grid,
+	// see WithTextFilter.
+	filter func(string) string
+	// rawLog receives every byte handed to Write, see WithRawLog.
+	rawLog io.Writer
+}
+
+// ScreenOption configures a Screen in NewScreen.
+type ScreenOption func(*screenOptions)
+
+type screenOptions struct {
+	replies io.Writer
+	filter  func(string) string
+	rawLog  io.Writer
+	// fg and bg are nil unless WithDefaultColors set them, so the emulator keeps its own defaults.
+	fg, bg color.Color
+}
+
+// WithDefaultColors sets the foreground and background that the screen reports
+// for OSC 10 and 11 queries, and the colors of cells that have none of their own.
+// Without it the screen is a dark terminal, white on black, so a program that asks
+// sees a dark background.
+func WithDefaultColors(fg, bg color.Color) ScreenOption {
+	return func(o *screenOptions) { o.fg, o.bg = fg, bg }
+}
+
+// WithReplies sets where the terminal's answers to queries go, such as DSR 6
+// cursor position reports and OSC 10/11 color reports. The default is
+// io.Discard. Screen drains the answers itself, so Write never blocks on w.
+func WithReplies(w io.Writer) ScreenOption {
+	return func(o *screenOptions) { o.replies = w }
+}
+
+// WithTextFilter sets a function that rewrites printable text before the
+// screen lays it out. The text is passed to f in runs: a run is the longest
+// stretch of printable text between two control bytes or escape sequences,
+// spaces included. f returns the text that is drawn instead, so a replacement
+// that is shorter or longer than its input wraps and aligns as the terminal
+// would wrap the replacement.
+//
+// A run is held back until a control or escape byte follows it, so a value
+// split across writes is filtered whole. Until then the held run is invisible
+// to Snapshot: Snapshot shows only the committed screen, and reading it does
+// not commit anything. The run becomes visible at the next control or escape
+// byte, at Flush, at Resize and at Close. A caller that feeds the screen from a
+// byte stream and waits for text that ends in a printable run, such as a prompt,
+// must call Flush once the stream has been idle. ptyterm does this after an idle
+// gap of 20 ms. Runs longer than 4 KiB are committed in parts at grapheme
+// boundaries, so a value that long is not replaced. Resize and Close commit the
+// held run, the first one onto the screen it was written to.
+//
+// A value split by a pause longer than the caller's idle gap is not replaced,
+// because the run is committed at the gap. A value split by an escape sequence
+// is not replaced either: the filter sees text, not renditions.
+//
+// Anchors (^ and $) in a regular expression match the start and end of a run,
+// not of a line. f runs once for each committed run, in the order the runs are
+// committed and with the screen's lock held, so it may keep state across runs,
+// as a numbering does. It must be fast, must not call the Screen, and must return
+// text, not escape sequences.
+//
+// Replies and queries are not filtered, and they are answered as before.
+func WithTextFilter(f func(string) string) ScreenOption {
+	return func(o *screenOptions) { o.filter = f }
+}
+
+// WithRawLog sets a writer that receives a copy of every byte passed to Write,
+// before any filtering, so it holds the program's output as the program wrote
+// it, escape sequences included. The copy is made on the caller's goroutine,
+// outside the screen's lock, so a slow log delays the caller of Write but not
+// Snapshot or Resize. The log keeps receiving bytes after Close, so a caller that
+// closes the screen early still has every byte.
+//
+// The log's write error is ignored, so a failing log cannot stop the screen.
+// The only log in this repo is a termemu.Tail or a buffer, which never fail. The
+// log must not retain the slice it is given, as io.Writer requires.
+func WithRawLog(w io.Writer) ScreenOption {
+	return func(o *screenOptions) { o.rawLog = w }
+}
+
+// maxHeldRun bounds the run that WithTextFilter holds back.
+const maxHeldRun = 4 << 10
+
+// NewScreen returns a blank screen of cols by rows cells.
+func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
+	o := screenOptions{replies: io.Discard}
+	for _, opt := range opts {
+		opt(&o)
+	}
+	emu := vt.NewEmulator(cols, rows)
+	emu.SetScrollbackSize(maxScrollback)
+	if o.fg != nil {
+		emu.SetDefaultForegroundColor(o.fg)
+	}
+	if o.bg != nil {
+		emu.SetDefaultBackgroundColor(o.bg)
+	}
+	s := &Screen{
+		emu:     emu,
+		cols:    cols,
+		rows:    rows,
+		subs:    make(map[int]func()),
+		wake:    make(chan struct{}, 1),
+		done:    make(chan struct{}),
+		replies: newReplyPump(emu, o.replies),
+		filter:  o.filter,
+		rawLog:  o.rawLog,
+	}
+	go s.dispatch()
+	return s
+}
+
+// Write feeds program output to the screen. It always consumes all of p and
+// never waits for a reply to be read. Write returns an error after Close.
+// Bytes given to a Write after Close still reach the raw log, see WithRawLog.
+//
+// A trailing printable grapheme is held back until the next Write, Flush,
+// Resize or Close, and Snapshot does not commit it. The emulator ends each of
+// its own writes by flushing the grapheme it is building, so without the
+// hold-back a combining mark in the next chunk would start a new cell. Escape
+// sequences are never held, because a query must be answered as soon as its
+// final byte arrives.
+func (s *Screen) Write(p []byte) (int, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.rawLog != nil && len(p) > 0 {
+		// The error is ignored: see WithRawLog for why the log cannot fail here.
+		_, _ = s.rawLog.Write(p)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, os.ErrClosed
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if s.filter != nil {
+		s.writeFiltered(p)
+	} else {
+		buf := append(s.held, p...)
+		s.held = nil
+		buf = s.extendLast(buf)
+		cut, tok := holdBack(buf, s.tok)
+		if cut > 0 {
+			s.last = lastCell{}
+		}
+		_, _ = s.emu.Write(buf[:cut])
+		s.held = append([]byte(nil), buf[cut:]...)
+		s.tok = tok
+	}
+	s.gen++
+	// Queued under the lock, so Close cannot close done between the change and
+	// its notification, which would drop the notification.
+	s.notify()
+	return len(p), nil
+}
+
+// escState is the escape decoder's state between writes. ansi.DecodeSequence
+// ends an OSC at BEL only when the OSC's introducer is among the bytes it is
+// given, so a write that starts inside an OSC reads the BEL as text. osc records
+// that the state is inside an OSC, so BEL still ends it.
+type escState struct {
+	state byte
+	osc   bool
+}
+
+// decodeEsc returns the first token of b, read from state e, with the state
+// after it. A token is one escape or control sequence, or one printable grapheme,
+// as ansi.DecodeSequence reads it.
+func decodeEsc(b []byte, e escState) (seq []byte, n int, next escState) {
+	// A token that is or starts an OSC ends at its first BEL. The decoder would
+	// read past that BEL, so the slice is cut there and the BEL is a token of its own.
+	inOSC := e.state == ansi.StringState && e.osc
+	if inOSC || oscIntroduced(e.state, b) {
+		if i := bytes.IndexByte(b, ansi.BEL); inOSC && i == 0 {
+			return b[:1], 1, escState{}
+		} else if i > 0 {
+			b = b[:i]
+		}
+	}
+	seq, _, n, st := ansi.DecodeSequence(b, e.state, nil)
+	next = escState{state: st}
+	if st == ansi.StringState && (inOSC || oscIntroduced(e.state, b)) {
+		next.osc = true
+	}
+	return seq, n, next
+}
+
+// oscIntroduced reports whether b, read from state, completes the introducer of
+// an OSC: ESC ] or the C1 byte in ground state, or the ] that follows an ESC a
+// write ended with.
+func oscIntroduced(state byte, b []byte) bool {
+	switch state {
+	case ansi.NormalState:
+		return len(b) > 0 && (b[0] == 0x9d || len(b) > 1 && b[0] == ansi.ESC && b[1] == ']')
+	case ansi.EscapeState:
+		return len(b) > 0 && b[0] == ']'
+	}
+	return false
+}
+
+// holdBack splits buf into the part the emulator can take now and a trailing
+// printable grapheme to keep until more input arrives. It also returns the
+// escape decoder state at the split point.
+//
+// An incomplete UTF-8 rune at the end is tokenized as nothing: it may complete
+// into a combining mark for the grapheme before it, so that grapheme is held
+// together with it.
+func holdBack(buf []byte, tok escState) (int, escState) {
+	complete := completeUTF8Len(buf)
+	last, lastTok := 0, tok
+	lastPrintable := false
+	for i := 0; i < complete; {
+		before := tok
+		seq, n, next := decodeEsc(buf[i:complete], tok)
+		// Bytes that finish an escape sequence look like text to the decoder
+		// but are not; only text read in ground state may be held.
+		lastPrintable = before.state == ansi.NormalState && printable(seq)
+		if lastPrintable {
+			// DecodeSequence returns a lone ASCII byte even when a combining mark
+			// follows, so the cluster is asked for directly.
+			cluster, _ := ansi.FirstGraphemeCluster(buf[i:complete], ansi.GraphemeWidth)
+			n = len(cluster)
+		}
+		last, lastTok = i, before
+		tok = next
+		i += n
+	}
+	if lastPrintable {
+		return last, lastTok
+	}
+	return complete, tok
+}
+
+// writeFiltered is Write for a screen with a filter. The held bytes are the
+// trailing printable run, or an incomplete rune, and the rest is committed.
+func (s *Screen) writeFiltered(p []byte) {
+	buf := append(s.held, p...)
+	cut, _ := holdBackRun(buf, s.tok)
+	s.tok = s.commitTokens(buf[:cut], s.tok)
+	s.held = append([]byte(nil), buf[cut:]...)
+}
+
+// holdBackRun returns where the bytes that are not committed yet start: the
+// trailing printable run in ground state, or the end of the complete UTF-8 when
+// there is none. A run longer than maxHeldRun is cut before its last grapheme,
+// so the bytes before the cut are committed and the grapheme is kept to join
+// what follows.
+func holdBackRun(buf []byte, tok escState) (int, escState) {
+	complete := completeUTF8Len(buf)
+	runStart := -1
+	for i := 0; i < complete; {
+		before := tok
+		seq, n, next := decodeEsc(buf[i:complete], tok)
+		if before.state == ansi.NormalState && printable(seq) {
+			if runStart < 0 {
+				runStart = i
+			}
+		} else {
+			runStart = -1
+		}
+		tok = next
+		i += n
+	}
+	if runStart < 0 {
+		return complete, tok
+	}
+	if len(buf)-runStart > maxHeldRun {
+		if c := lastClusterStart(buf[runStart:complete]); c > 0 {
+			return runStart + c, escState{}
+		}
+	}
+	return runStart, escState{}
+}
+
+// lastClusterStart returns the offset of the last grapheme cluster of b, or 0
+// when b holds one cluster.
+func lastClusterStart(b []byte) int {
+	last := 0
+	for i := 0; i < len(b); {
+		cluster, _ := ansi.FirstGraphemeCluster(b[i:], ansi.GraphemeWidth)
+		if len(cluster) == 0 {
+			break
+		}
+		last = i
+		i += len(cluster)
+	}
+	return last
+}
+
+// commitTokens writes buf, which the decoder reads from state tok, to the
+// emulator. Each printable run is filtered and written as one piece, and each
+// escape or control is written as it arrives. It returns the decoder state at
+// the end of buf.
+func (s *Screen) commitTokens(buf []byte, tok escState) escState {
+	var run []byte
+	for i := 0; i < len(buf); {
+		before := tok
+		seq, n, next := decodeEsc(buf[i:], tok)
+		tokBytes := buf[i : i+n]
+		if before.state == ansi.NormalState && printable(seq) {
+			run = append(run, tokBytes...)
+		} else {
+			s.commitRun(run)
+			run = run[:0]
+			// Output after an escape or control does not continue the last grapheme.
+			s.last = lastCell{}
+			_, _ = s.emu.Write(tokBytes)
+		}
+		tok = next
+		i += n
+	}
+	s.commitRun(run)
+	return tok
+}
+
+// commitRun writes one printable run, filtered. The run's last grapheme is
+// remembered, as flushHeld does, so a combining mark that arrives after a flush
+// joins it. A run that continues the last committed grapheme joins it first.
+func (s *Screen) commitRun(run []byte) {
+	if len(run) == 0 {
+		return
+	}
+	out := s.extendLast([]byte(s.filter(string(run))))
+	if len(out) == 0 {
+		return
+	}
+	cut := lastClusterStart(out)
+	_, _ = s.emu.Write(out[:cut])
+	s.last = s.commitCluster(out[cut:])
+}
+
+// commitHeld commits the complete part of the held bytes, filtered. Flush and
+// Resize use it. An incomplete UTF-8 sequence at the end stays held, as it does
+// on the unfiltered path, until its remaining bytes arrive: the filter must never
+// see half a rune, and the rune is not final until it is whole.
+func (s *Screen) commitHeld() {
+	n := completeUTF8Len(s.held)
+	s.tok = s.commitTokens(s.held[:n], s.tok)
+	s.held = append([]byte(nil), s.held[n:]...)
+}
+
+// Flush commits the held run, so that Snapshot shows it. A caller calls it once
+// the program's output has been idle, because nothing else commits a trailing
+// run that no later byte ends. Committing it is what makes it visible; a
+// combining mark that arrives after a Flush still joins its base (extendLast).
+// A Flush that commits something bumps the generation and notifies subscribers.
+// Flush after Close does nothing.
+func (s *Screen) Flush() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.flushLocked() {
+		s.notify()
+	}
+}
+
+// FlushSnapshot is Flush followed by Snapshot, done under one lock. A write that
+// lands between the two would otherwise be missing from the snapshot, or the
+// snapshot would show a frame that no caller saw committed.
+//
+// The scrollback is a bool here, unlike the Observe pair, because the tape runner
+// passes its --all flag straight through. Both spellings stay so that caller does
+// not branch.
+func (s *Screen) FlushSnapshot(withScrollback bool) *Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.flushLocked() {
+		s.notify()
+	}
+	return s.snapshotLocked(withScrollback)
+}
+
+// flushLocked commits the held run and reports whether it committed anything.
+// The caller holds s.mu. An unfiltered flush keeps an incomplete UTF-8 sequence
+// held, so a flush can consume nothing; that is not a change, and bumping the
+// generation for it would make the observer see changes that never arrive.
+func (s *Screen) flushLocked() bool {
+	if s.closed || len(s.held) == 0 {
+		return false
+	}
+	held := len(s.held)
+	if s.filter != nil {
+		s.commitHeld()
+	} else {
+		s.flushHeld()
+	}
+	if len(s.held) == held {
+		return false
+	}
+	s.gen++
+	return true
+}
+
+// Observe returns the committed frame and whether a Flush would commit text that
+// the frame does not show yet. Both are read under one lock, so the pending flag
+// describes the generation of the frame. Reading Snapshot and pending separately
+// lets a Write, Flush or Resize land between the two, and a caller that compares
+// frames cannot then tell whether the screen changed in between.
+func (s *Screen) Observe() (snap *Snapshot, pending bool) {
+	return s.observe(false)
+}
+
+// ObserveWithScrollback is Observe with the scrollback, as SnapshotWithScrollback
+// is to Snapshot.
+func (s *Screen) ObserveWithScrollback() (snap *Snapshot, pending bool) {
+	return s.observe(true)
+}
+
+func (s *Screen) observe(withScrollback bool) (*Snapshot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snapshotLocked(withScrollback), s.pendingLocked()
+}
+
+// pending reports whether a Flush would commit text that Snapshot does not show
+// yet. A frame observed while pending lacks part of what the program has written,
+// so the caller waits for the flush rather than reading that frame. An incomplete
+// UTF-8 sequence is not pending: a flush leaves it held until its bytes arrive.
+// Observe returns the same flag together with a frame read under one lock.
+func (s *Screen) pending() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pendingLocked()
+}
+
+// pendingLocked is pending for a caller that holds s.mu. A Flush commits the
+// complete part of the held bytes, so the bytes are pending only if that part is
+// not empty; an incomplete sequence waits for its remaining bytes on either path.
+func (s *Screen) pendingLocked() bool {
+	if s.closed || len(s.held) == 0 {
+		return false
+	}
+	return completeUTF8Len(s.held) > 0
+}
+
+// printable reports whether seq is text rather than a control or escape
+// sequence. Bytes 0x80 to 0x9f are C1 controls in the byte form x/ansi uses.
+func printable(seq []byte) bool {
+	if len(seq) == 0 {
+		return false
+	}
+	c := seq[0]
+	return c >= 0x20 && c != 0x7f && (c < 0x80 || c >= 0xa0)
+}
+
+// lastCell locates a committed grapheme so that combining marks arriving after
+// it can be appended to its cell.
+type lastCell struct {
+	ok      bool
+	x, y    int
+	width   int
+	content string
+}
+
+// flushHeld commits the held grapheme to the emulator. A trailing incomplete
+// UTF-8 sequence stays held until its remaining bytes arrive.
+func (s *Screen) flushHeld() {
+	n := completeUTF8Len(s.held)
+	if n == 0 {
+		return
+	}
+	s.last = s.commitCluster(s.held[:n])
+	s.held = append([]byte(nil), s.held[n:]...)
+}
+
+// commitCluster writes cluster to the emulator and returns the cell it landed
+// in. The cell comes from the cursor before and after the write, not from a
+// search by content: an earlier cell on the row with the same text would match,
+// and a later mark would then join the wrong base. A write that the cursor does
+// not explain, or whose cell does not hold cluster, returns no cell, so a mark
+// that follows is written normally.
+func (s *Screen) commitCluster(cluster []byte) lastCell {
+	pre := s.emu.CursorPosition()
+	_, _ = s.emu.Write(cluster)
+	post := s.emu.CursorPosition()
+	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
+
+	var at uv.Position
+	switch post.Y {
+	case pre.Y + 1:
+		// Wrapped onto the next row, which the cluster starts at column 0.
+		at = uv.Position{X: 0, Y: post.Y}
+	case pre.Y:
+		// Either the cluster landed at pre, or a wrap at the bottom row scrolled and
+		// it landed at column 0 of the same row. Both can leave the cursor in the
+		// last column, so the cell decides: a scrolled row is blank at pre.
+		at = pre
+		if c := s.emu.CellAt(pre.X, pre.Y); c == nil || c.Content != string(cluster) {
+			at = uv.Position{X: 0, Y: pre.Y}
+		}
+	default:
+		return lastCell{}
+	}
+	cell := s.emu.CellAt(at.X, at.Y)
+	if cell == nil || cell.Content != string(cluster) || cell.Width != width {
+		return lastCell{}
+	}
+	return lastCell{ok: true, x: at.X, y: at.Y, width: cell.Width, content: cell.Content}
+}
+
+// extendLast appends to the last committed grapheme any leading bytes of buf
+// that continue it, and returns the bytes that are left. Bytes that cannot yet
+// be classified (an incomplete UTF-8 rune at the end) keep the grapheme open.
+//
+// Each mark re-derives the whole cluster from its base, so n marks on one base
+// cost O(n^2) bytes. Terminal output does not stack marks that deep, so the
+// cost is not capped.
+//
+// A change of width is not applied. A wider grapheme needs a continuation cell
+// that cannot be placed without moving the cursor, so the grapheme is closed and
+// the bytes go to the emulator as they are. A mark that arrives alone then, such
+// as U+FE0F after a flush of its base, is zero width on its own, and the emulator
+// drops it. A mark in the same write as its base joins the base, so the split and
+// unsplit results differ. TestScreenWidthChangingMarkAfterFlush pins both.
+func (s *Screen) extendLast(buf []byte) []byte {
+	if !s.last.ok {
+		return buf
+	}
+	cut := completeUTF8Len(buf)
+	if cut == 0 {
+		return buf
+	}
+	base := []byte(s.last.content)
+	cluster, width := ansi.FirstGraphemeCluster(append(append([]byte(nil), base...), buf[:cut]...), ansi.GraphemeWidth)
+	m := len(cluster) - len(base)
+	if m <= 0 || string(cluster[:len(base)]) != s.last.content || width != s.last.width {
+		s.last = lastCell{}
+		return buf
+	}
+	cell := s.emu.CellAt(s.last.x, s.last.y)
+	cell.Content = string(cluster)
+	s.last.content = cell.Content
+	if m < cut {
+		// The next cluster starts inside buf, so this one is final.
+		s.last = lastCell{}
+	}
+	return buf[m:]
+}
+
+// completeUTF8Len returns the length of the prefix of p that does not end in
+// an incomplete UTF-8 sequence.
+func completeUTF8Len(p []byte) int {
+	for i := 1; i <= utf8.UTFMax && i <= len(p); i++ {
+		if utf8.RuneStart(p[len(p)-i]) {
+			if utf8.FullRune(p[len(p)-i:]) {
+				return len(p)
+			}
+			return len(p) - i
+		}
+	}
+	return len(p)
+}
+
+// Resize changes the screen size. Content is kept where it fits, as the
+// emulator does on a terminal resize.
+//
+// Resize does nothing after Close.
+func (s *Screen) Resize(cols, rows int) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	// The held text was written before the resize in program order, so it
+	// must land on the old screen.
+	if s.filter != nil {
+		s.commitHeld()
+	} else {
+		s.flushHeld()
+	}
+	// The anchor holds coordinates on the old screen, which a shrink can move
+	// or remove. A mark after the resize must not reach for them, so the
+	// anchor is cleared on both paths, after any commit above has set it.
+	s.last = lastCell{}
+	s.emu.Resize(cols, rows)
+	s.cols, s.rows = cols, rows
+	s.gen++
+	s.notify()
+	s.mu.Unlock()
+}
+
+// Size returns the current number of columns and rows.
+func (s *Screen) Size() (cols, rows int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cols, s.rows
+}
+
+// Generation counts the writes and resizes applied so far. It increases on
+// every non-empty Write and every Resize, so it can be used to tell whether a
+// Snapshot is newer than the last one a waiter looked at.
+func (s *Screen) Generation() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
+// Progress returns the generation and the pending flag that Observe returns,
+// read under one lock, without copying the grid. A watcher that checks for
+// changes on every write uses it, and takes Observe for the frame it judges.
+func (s *Screen) Progress() (gen uint64, pending bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen, s.pendingLocked()
+}
+
+// Subscribe registers fn to be called after the screen changes, including on
+// Resize. The callback contract is described in the package documentation.
+// Callbacks run one after another on one goroutine, in no particular order.
+// The returned cancel function removes fn; a call that was already in flight
+// may still run after cancel returns. On a closed screen nothing will change,
+// so fn is not registered and cancel does nothing.
+func (s *Screen) Subscribe(fn func()) (cancel func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return func() {}
+	}
+	id := s.nextSub
+	s.nextSub++
+	s.subs[id] = fn
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.subs, id)
+	}
+}
+
+func (s *Screen) notify() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// dispatch runs the subscribers on one goroutine, outside the screen lock.
+// A subscriber that blocks delays later notifications but cannot block Write.
+func (s *Screen) dispatch() {
+	for {
+		select {
+		case <-s.wake:
+		case <-s.done:
+			// Close notifies before it closes done, so a commit it made is still
+			// pending here. Deliver it before exiting.
+			select {
+			case <-s.wake:
+			default:
+				return
+			}
+		}
+		s.mu.Lock()
+		fns := make([]func(), 0, len(s.subs))
+		for _, fn := range s.subs {
+			fns = append(fns, fn)
+		}
+		s.mu.Unlock()
+		for _, fn := range fns {
+			fn()
+		}
+	}
+}
+
+// Snapshot returns a deep copy of the visible grid together with the
+// generation it was taken at. It shows the committed screen only and does not
+// change it: a run still held shows after Flush.
+//
+// Flush rule: Snapshot never commits held text. A caller that feeds the screen
+// from a byte stream flushes once the stream has been idle, so a trailing prompt
+// shows. A caller that writes in-process and then reads calls Flush before
+// Snapshot, the way Flush is documented for WithTextFilter.
+func (s *Screen) Snapshot() *Snapshot {
+	return s.snapshot(false)
+}
+
+// SnapshotWithScrollback is Snapshot plus the scrollback, oldest line first.
+func (s *Screen) SnapshotWithScrollback() *Snapshot {
+	return s.snapshot(true)
+}
+
+// snapshot renders the committed screen only. It never commits the held run:
+// committing at an observation would change how a following byte lands (a wide
+// grapheme that ends at the margin would be placed differently), so a snapshot
+// taken between writes would differ from one taken at the end. The held run
+// shows once Flush, a following byte, a Resize or Close commits it.
+func (s *Screen) snapshot(withScrollback bool) *Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snapshotLocked(withScrollback)
+}
+
+// snapshotLocked is snapshot for a caller that holds s.mu.
+func (s *Screen) snapshotLocked(withScrollback bool) *Snapshot {
+	emu := s.emu
+	snap := &Snapshot{
+		Generation:    s.gen,
+		Cols:          s.cols,
+		Rows:          s.rows,
+		Cells:         make([][]Cell, s.rows),
+		CursorVisible: !emu.CursorHidden(),
+		AltScreen:     emu.IsAltScreen(),
+	}
+	for y := range s.rows {
+		snap.Cells[y] = make([]Cell, s.cols)
+		for x := range s.cols {
+			snap.Cells[y][x] = convertCell(emu.CellAt(x, y))
+		}
+	}
+	pos := emu.CursorPosition()
+	snap.Cursor = Position{Col: pos.X, Row: pos.Y}
+	if withScrollback {
+		if sb := emu.Scrollback(); sb != nil {
+			for _, line := range sb.Lines() {
+				snap.Scrollback = append(snap.Scrollback, convertLine(line))
+			}
+		}
+	}
+	return snap
+}
+
+// Close makes later Writes fail and writes out any held grapheme, so Snapshot
+// still shows the final character. Replies not yet delivered are discarded, and
+// a Write already in progress on the reply sink is not interrupted. Close is
+// idempotent.
+func (s *Screen) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	// Close is the last observation point, so the held grapheme is written out
+	// rather than dropped; the emulator stays readable for Snapshot. Nothing more
+	// will arrive to complete an incomplete rune, so it is written as it is.
+	committed := false
+	if len(s.held) > 0 {
+		if s.filter != nil {
+			s.commitHeld()
+		}
+		_, _ = s.emu.Write(s.held)
+		s.held = nil
+		s.gen++
+		committed = true
+	}
+	s.closed = true
+	if committed {
+		s.notify()
+	}
+	close(s.done)
+	s.replies.close()
+	return nil
+}
+
+// maxReplyQueue bounds the replies waiting for a slow sink. A program that
+// queries faster than its sink reads gets the oldest whole replies dropped
+// instead of growing memory without limit.
+const maxReplyQueue = 64 << 10
+
+// maxReplyLen is the read buffer for the emulator's answers. The emulator writes
+// each answer in one write, so a read returns one whole answer as long as the
+// answer fits; every answer x/vt writes is a few dozen bytes.
+const maxReplyLen = 4 << 10
+
+// replyPump moves the emulator's answers to queries out of x/vt's internal
+// pipe, which blocks the emulator until it is read. Reading and writing run on
+// separate goroutines with a bounded queue between them, so a slow reply sink
+// never stalls the program's output. The queue holds whole replies, so a
+// dropped reply never leaves the sink with the tail of another.
+type replyPump struct {
+	emu  *vt.Emulator
+	w    io.Writer
+	mu   sync.Mutex
+	cond *sync.Cond
+	// queue holds one entry per reply, oldest first. queued is its total size,
+	// and queue, queued, eof, closed and dropped are guarded by mu.
+	queue   [][]byte
+	queued  int
+	eof     bool
+	closed  bool
+	dropped int
+	// writeDone is closed when the write goroutine exits, so Close's callers and
+	// tests can wait for the last delivery without sleeping.
+	writeDone chan struct{}
+}
+
+func newReplyPump(emu *vt.Emulator, w io.Writer) *replyPump {
+	p := &replyPump{emu: emu, w: w, writeDone: make(chan struct{})}
+	p.cond = sync.NewCond(&p.mu)
+	go p.read()
+	go p.write()
+	return p
+}
+
+func (p *replyPump) read() {
+	buf := make([]byte, maxReplyLen)
+	for {
+		n, err := p.emu.Read(buf)
+		p.mu.Lock()
+		if !p.closed && n > 0 {
+			p.push(append([]byte(nil), buf[:n]...))
+		}
+		p.eof = p.eof || err != nil
+		p.cond.Signal()
+		p.mu.Unlock()
+		if err != nil {
+			return
+		}
+	}
+}
+
+// push queues one reply. When the queue is over its cap, the oldest replies go
+// whole, and the newest is always kept: a reply is far smaller than the cap, so
+// the queue never ends up empty.
+func (p *replyPump) push(reply []byte) {
+	p.queue = append(p.queue, reply)
+	p.queued += len(reply)
+	for p.queued > maxReplyQueue && len(p.queue) > 1 {
+		old := p.queue[0]
+		p.queue[0] = nil
+		p.queue = p.queue[1:]
+		p.queued -= len(old)
+		p.dropped += len(old)
+	}
+}
+
+func (p *replyPump) write() {
+	defer close(p.writeDone)
+	for {
+		p.mu.Lock()
+		for len(p.queue) == 0 && !p.eof && !p.closed {
+			p.cond.Wait()
+		}
+		if p.closed {
+			p.mu.Unlock()
+			return
+		}
+		replies, eof := p.queue, p.eof
+		p.queue, p.queued = nil, 0
+		p.mu.Unlock()
+		if len(replies) == 0 && eof {
+			return
+		}
+		var b []byte
+		for _, r := range replies {
+			b = append(b, r...)
+		}
+		// A failing reply sink must not fail the program's output, so the
+		// error is dropped.
+		_, _ = p.w.Write(b)
+	}
+}
+
+// close discards queued replies and stops the write goroutine once any Write
+// already in progress returns. It does not wait for that Write: the sink is an
+// arbitrary io.Writer that may never return, and Close must not hang on it.
+// Closing the emulator's input pipe, rather than the emulator, ends the read
+// goroutine without touching x/vt's unsynchronized closed flag.
+func (p *replyPump) close() {
+	p.mu.Lock()
+	p.closed = true
+	p.queue, p.queued = nil, 0
+	p.cond.Broadcast()
+	p.mu.Unlock()
+	// x/vt's InputPipe is an *io.PipeWriter, so the check never fails today; it keeps
+	// a change to the emulator from panicking here.
+	if c, ok := p.emu.InputPipe().(io.Closer); ok {
+		_ = c.Close()
+	}
+}
+
+func (p *replyPump) queuedBytes() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.queued
+}
+
+func (p *replyPump) droppedBytes() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.dropped
+}

@@ -63,6 +63,18 @@ Any file starting with "LOG" will be logged to test log (visible with go test -v
 
 See [selftest](./selftest) for more examples.
 
+## Terminal (PTY) tests
+
+Use `ptytest` when the output depends on what is on screen: prompts, pickers, consent cards, Ctrl-C and Esc, or a program that behaves differently on a terminal. Use a plain `$CLI ...` line when stdout is enough.
+
+- How to write and update these tests: [.agents/rules/terminal-tests.md](../.agents/rules/terminal-tests.md). Design, principles and flags: [internal/ptytest/README.md](./internal/ptytest/README.md). Tape grammar: [libs/termemu/tape/doc.go](../libs/termemu/tape/doc.go).
+
+Harness behavior:
+
+- Replacements apply in two places. ptytest applies `$ACC_REPLS` to the screen before layout, and the harness writes that file before the script starts. A replacement that a script appends after ptytest starts is not in it. ptytest always indexes a lone `Distinct` value (`[NAME][0]`); the harness's post-run pass leaves a lone value bare in output ptytest did not print, so one golden can show both forms. After the run, the same rules apply once more to the other text files of the test (`doComparison` in `acceptance_test.go`); `-norepl` skips that pass.
+- A test that needs a terminal sets `GOOS.windows = false` in `test.toml`, which `getSkipReason` honors on Windows. `-forcerun` bypasses it.
+- Under `-inprocess`, a script that runs `ptytest` is skipped with a reason (`inprocessSkipReason` in `acceptance/acceptance_test.go`). The in-process CLI has no terminal, and `$CLI` is `callserver.py` in that mode, a stand-in rather than the binary. `-forcerun` runs it anyway.
+
 ## Benchmarks
 
 Benchmarks are regular acceptance test that log measurements in certain format. The output can be fed to `tools/bench_parse.py` to print a summary table.

@@ -1,0 +1,91 @@
+# ptytest
+
+ptytest runs a program on a pseudo-terminal, drives it with a tape (keys, waits and snapshots), and records the rendered screen. The text report goes to stdout, which the acceptance runner keeps as `output.txt`.
+
+How-to rules for writing and updating tests are in [.agents/rules/terminal-tests.md](../../../.agents/rules/terminal-tests.md). The tape grammar is in [libs/termemu/tape/doc.go](../../../libs/termemu/tape/doc.go).
+
+## Principles
+
+Each principle gives its rule, its bound, a check that would falsify it, and the code that enforces it.
+
+1. **Output is parsed as it arrives, and the exit status does not wait for output.** Every byte goes through the emulator, except bytes `--stdout` sends to a file. The status is available once the child is reaped. Drain bounds: `libs/termemu/ptyterm/doc.go`. *Falsified by* a snapshot that shows bytes the program never wrote. Code: `libs/termemu/ptyterm/session.go`.
+
+2. **Assertions match the rendered screen, never the raw stream.** `wait`, `wait-not` and `wait-regex` match the visible text, with trailing blanks trimmed from each row. Scrollback needs `--history`. *Falsified by* a wait that passes on escape sequences with no visible text. A `wait-not` also passes on a blank screen, so the text must be seen first. Code: `libs/termemu/tape/runner.go`.
+
+3. **A wait matches only a boundary frame.** A boundary frame has not changed for `FrameGap` (20 ms). That gap bounds a frame drawn in several writes but does not prove it complete: a pause longer than the gap inside one frame can yield a partial frame. Wait on text that only the complete frame shows. *Falsified by* a wait that passes on text that a later write removes from a frame the program had finished drawing. A later snapshot can differ from the matched frame when the program keeps running, so the claim is about the matched frame only. Code: `libs/termemu/tape/runner.go` (`FrameGap`, `NoFrameTimeout`).
+
+4. **Settle waits for quiet, and `--now` does not.** `settle` returns once boundary frames have matched for `--settle` (300 ms), and before `--max` (5 s by default). `snapshot` settles unless it has `--now`, which flushes held text and captures at once. A changing screen, such as a spinner, never settles: wait for its text, then `snapshot --now`. *Falsified by* a settle that returns while boundary frames still differ. Code: `libs/termemu/tape/runner.go` (`sameFrame`).
+
+5. **Sleeps and settles do not show that a program is ready for input.** A sleep is a fixed delay and a settle is a window of quiet. The one accepted case is the consent prompt, which discards a reply read within `typedAheadWindow` (300 ms) of its question. A settle after the question covers that window on a best-effort basis. A lone Esc waits 100 ms before the next write, twice bubbletea's 50 ms Esc timeout, so an Esc read with the next bytes is unlikely. *Falsified by* a typed reply that the program discards after the settle returned. Where a program exposes readiness, wait for that. Code: `cmd/aitools/autoinstall_ask.go`.
+
+6. **`key` and `signal` reach different targets.** A key writes a byte to the PTY, so Ctrl-C becomes SIGINT only in cooked mode. A signal is sent by the harness: KILL goes to the child's process group, and INT, TERM, HUP and WINCH go to its pid. `expect-signal` requires death by that signal, so a program that handles INT and exits with status 130 fails it. *Falsified by* an `expect-signal` that passes after a clean exit. Code: `libs/termemu/ptyterm/session_unix.go` (`Session.Signal`).
+
+7. **One cell grid, and replacements apply before layout.** The text golden renders the captured grid. Each `--repls` rule, which defaults to `$ACC_REPLS`, applies to each printable run before layout, so a value wraps at its placeholder's width. Every `Distinct` value is indexed, even a lone one: `[NAME][0]`. The harness's pass after the run finds no raw value left in `output.txt`, so it does not renumber. *Falsified by* a golden that shows a raw value a rule should have matched. Split runs are not replaced (Known quirks). Code: `acceptance/internal/ptytest/repls.go` (`loadTextFilter`).
+
+8. **The emulator answers the queries a program waits on.** It answers DSR 6 and OSC 10 and 11 itself, so termenv and huh do not wait for a reply that never comes. Replies are best effort: the queue holds 64 KiB, drops its oldest bytes beyond that, and does not report a dropped reply. *Falsified by* a program that stalls on a query the emulator should answer. Code: `libs/termemu/screen.go` (`WithReplies`).
+
+9. **The child runs in one canonical environment, and `--env` changes it.** `ptyterm.ScrubEnv` removes the 24 agent-detection variables in `agentEnvVars`, plus `COLUMNS` and `LINES`. The binary's `canonicalEnv` removes `TERM` and the color and CI variables in `pinnedEnvVars`; `--term` then sets `TERM`. `--env K=V` applies last. The maps are the authority. Probes of installed agents still read `PATH`, so a pin does not make detection machine-independent. The runner sets `LC_ALL=C`. Signal dispositions are reset at start (`libs/termemu/ptyterm/doc.go`, Signal dispositions). *Falsified by* a shell-exported `NO_COLOR` or `CI` that reaches the child. Code: `libs/termemu/ptyterm/env.go`, `acceptance/internal/ptytest/main.go`.
+
+10. **A failure leaves evidence in the test log.** A failed run prints the failing line, the screen and the raw tail to stderr, and the harness keeps stderr in `output.txt`. The tape is parsed before the program starts, so a tape that does not parse starts nothing. *Falsified by* a failed run that prints no failure block on stderr. Code: `acceptance/internal/ptytest/main.go`.
+
+11. **Layering is checked by review, not by a test.** `libs/termemu` is the screen model and never starts a process; only it imports the emulator library. `ptyterm` runs processes and knows no tapes. `tape` drives a `Terminal` and knows no PTYs. In `libs/termemu` and `acceptance/internal/ptytest`, only `ptyterm/ptytermtest` imports `testing`. *Falsified by* a non-test import that breaks these rules, which `go list -f '{{.ImportPath}}: {{.Imports}}' ./libs/termemu/...` shows. Code: `libs/termemu/tape/doc.go`.
+
+12. **Windows is gated per test, and `-inprocess` skips terminal tests with a reason.** `Start` returns `ErrUnsupported` on Windows, so tests set `GOOS.windows = false`, which `getSkipReason` honors. Under `-inprocess`, a script that runs `$CLI` through ptytest is skipped (`inprocessSkipReason`), because the in-process CLI has no terminal and `$CLI` is `acceptance/bin/callserver.py`, a stand-in rather than the binary. The check reads the `script` file only, so a ptytest call in `script.prepare` is not seen. `-forcerun` runs a skipped script anyway. *Falsified by* an `-inprocess` run that runs a `$CLI` ptytest script without `-forcerun`, or that skips one without giving the reason. Code: `acceptance/acceptance_test.go` (`getSkipReason`, `inprocessSkipReason`), `libs/termemu/ptyterm/open_windows.go`.
+
+## Writing a test
+
+A test is a quoted heredoc, so the tape reaches ptytest unexpanded. This is the spinner test's tape:
+
+```bash
+trace ptytest -- $CLI aitools install --scope global --agents cursor <<'TAPE'
+wait "Installing databricks-slow..."
+snapshot --now spinning
+wait-not "Installing databricks-slow..."
+snapshot done
+expect-exit 0
+TAPE
+```
+
+The evidence rules, the spinner pattern and the update steps are in [the rule file](../../../.agents/rules/terminal-tests.md).
+
+## Flags
+
+Defaults come from `main.go`. The last column names the tests that run each flag through the binary.
+
+| Flag | Default | Meaning | Run by |
+|---|---|---|---|
+| `--size COLSxROWS` | `120x40` | PTY size, set at start | selftest (`60x20`), `main_unix_test.go` |
+| `--term TERM` | `xterm-256color` | `TERM` for the program; `--env TERM=` wins | selftest (`vt100`), `main_unix_test.go` |
+| `--background dark\|light` | `dark` | Background the screen reports to OSC 10 and 11 queries: `dark` is white on black, `light` is black on white | selftest (both modes) |
+| `--timeout D` | `60s` | Bound on the run's tape, counted from just before the program starts. Output after the exit is still drained after this bound, within the drain limits in `libs/termemu/ptyterm/session_unix.go` | selftest (`1s`), `main_unix_test.go` |
+| `--wait-timeout D` | `10s` | Bound on each wait and on the exit wait | selftest (`500ms`), `main_unix_test.go` |
+| `--settle D` | `300ms` | Quiet window that `snapshot` waits for; must be positive | selftest (`2s`, against the default `300ms`) |
+| `--stdout FILE` | off | Program's stdout goes to FILE, not the terminal | selftest |
+| `--raw FILE` | off | Every byte the PTY delivered, escapes included, before replacements | selftest, `main_unix_test.go` |
+| `--tape FILE` | stdin | Read the tape from FILE | selftest |
+| `--env K=V` | none | Added last to the child environment; repeatable | selftest |
+| `--repls FILE` | `$ACC_REPLS` | Replacements applied before layout. A named file that cannot be read fails the run | selftest (`--repls`), and every harness run by default |
+
+`FrameGap`, `NoFrameTimeout` and the drain constants are not flags. Change a flag only in a test that needs it, with a comment.
+
+## Layout
+
+```
+acceptance/internal/ptytest    the ptytest binary: flags, tape input, canonical environment, text output
+libs/termemu                   screen model: Screen, Snapshot, Cell, Style, Color, Key, text renderer
+libs/termemu/tape              tape parser, Runner, Terminal and Sink interfaces, text sink
+libs/termemu/ptyterm           PTY session: Start, Write, Resize, Signal, Wait, Drain, ScrubEnv
+libs/termemu/ptyterm/ptytermtest  t-aware helpers for Go tests
+acceptance/selftest/ptytest    acceptance test: every tape command and every ptytest flag
+```
+
+## Known quirks
+
+- A value split by an escape sequence, a pause longer than the hold gap (20 ms), or a flush is not replaced before layout (principle 7), so the golden can show it raw. Keep such a value in one run of output, and take `snapshot --now` only once the value is complete.
+- A variation selector that arrives after a flush of its base joins it only when the base's width is unchanged. Test the exact bytes.
+- The profile name derived from a loopback host is `http://127`, which the harness does not replace, so a test that shows it adds a `[[Repls]]` entry.
+
+## Not yet
+
+- **Windows and ConPTY.** Terminal tests stay gated off on Windows until a ConPTY session implements the `ptyterm` interface.
+- **Mixed numbering.** A `Distinct` value that ptytest numbers on a screen can also appear in output the test prints without ptytest. The harness's post-run pass numbers a lone value there bare, so one text golden can show both `[NAME][0]` and `[NAME]`.

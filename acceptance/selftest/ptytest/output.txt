@@ -1,0 +1,270 @@
+
+>>> ptytest --env ANSWER=42 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
+--- snapshot: styles (120x40) ---
+ready
+out-42
+answer=42
+red bold 世 wide
+--- end snapshot ---
+--- snapshot: history (120x40, scrollback 65) ---
+ready
+out-42
+answer=42
+red bold 世 wide
+row 001
+row 002
+row 003
+row 004
+row 005
+row 006
+row 007
+row 008
+row 009
+row 010
+row 011
+row 012
+row 013
+row 014
+row 015
+row 016
+row 017
+row 018
+row 019
+row 020
+row 021
+row 022
+row 023
+row 024
+row 025
+row 026
+row 027
+row 028
+row 029
+row 030
+row 031
+row 032
+row 033
+row 034
+row 035
+row 036
+row 037
+row 038
+row 039
+row 040
+row 041
+row 042
+row 043
+row 044
+row 045
+row 046
+row 047
+row 048
+row 049
+row 050
+row 051
+row 052
+row 053
+row 054
+row 055
+row 056
+row 057
+row 058
+row 059
+row 060
+row 061
+row 062
+row 063
+row 064
+row 065
+row 066
+row 067
+row 068
+row 069
+row 070
+row 071
+row 072
+row 073
+row 074
+row 075
+row 076
+row 077
+row 078
+row 079
+row 080
+row 081
+row 082
+row 083
+row 084
+row 085
+row 086
+row 087
+row 088
+row 089
+row 090
+row 091
+row 092
+row 093
+row 094
+row 095
+row 096
+row 097
+row 098
+row 099
+row 100
+--- end snapshot ---
+--- snapshot: uuids (120x40) ---
+[UUID][0]
+[UUID][1]
+[UUID][0]
+--- end snapshot ---
+--- snapshot: 01 (100x30) ---
+[UUID][0]
+[UUID][1]
+[UUID][0]
+30 100
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --size 60x20 -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
+--- snapshot: wrap (60x20) ---
+ready
+                              [TEST_TMP_DIR]/some/long/path
+--- end snapshot ---
+--- snapshot: env (60x20) ---
+ready
+                              [TEST_TMP_DIR]/some/long/path
+[SELFTEST_VALUE]
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest -- sh -c echo ready; exec cat
+exit signal: SIGINT
+
+>>> ptytest -- sh -c echo ready; exec cat
+exit signal: SIGTERM
+
+>>> ptytest -- sh -c echo ready; exec cat
+exit signal: SIGHUP
+
+>>> ptytest -- sh -c echo ready; exec cat
+exit signal: SIGKILL
+
+>>> ptytest -- sh -c trap "echo got-winch" WINCH; echo ready; while :; do sleep 0.05; done
+--- snapshot: winch (120x40) ---
+ready
+got-winch
+--- end snapshot ---
+exit signal: SIGTERM
+
+>>> ptytest -- sh -c echo ready; cat; echo bye
+--- snapshot: erased (120x40) ---
+ready
+abc
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest -- sh -c stty -echo; printf busy; read -r line; printf "\rdone\n"; exec cat
+--- snapshot: overwritten (120x40) ---
+done
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest -- sh -c echo ready; sleep 0.5; echo late; exec cat
+--- snapshot: before-sleep (120x40) ---
+ready
+--- end snapshot ---
+--- snapshot: after-sleep (120x40) ---
+ready
+late
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest -- sh -c echo ready; exit 3
+exit code: 3
+
+>>> ptytest -- sh -c echo ready; exit 3
+exit code: 3
+
+>>> musterr ptytest -- sh -c echo ready; exec cat
+--- ptytest FAILED: line 2: wait "never shown" --timeout 1s: timed out after 1s ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
+>>> ptytest --term vt100 -- sh -c echo ready; echo "term=$TERM"; exec cat
+--- snapshot: term (120x40) ---
+ready
+term=vt100
+--- end snapshot ---
+exit code: 0
+
+>>> musterr ptytest --wait-timeout 500ms -- sh -c echo ready; exec cat
+--- ptytest FAILED: line 2: wait "never shown": timed out after 500ms ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
+>>> musterr ptytest --timeout 1s -- sh -c echo ready; exec cat
+--- ptytest FAILED: line 2: wait-exit --timeout 1m: context deadline exceeded ---
+--- screen at failure ---
+ready
+--- end screen at failure ---
+--- raw tail (escaped, last 7 bytes) ---
+"ready\r"
+
+>>> ptytest --stdout LOG.stdout -- sh -c echo to-file; echo ready >&2; exec cat
+--- snapshot: stdout (120x40) ---
+ready
+--- end snapshot ---
+exit code: 0
+to-file
+
+>>> ptytest --raw LOG.raw -- sh -c echo ready; exec cat
+exit code: 0
+ready^M
+
+>>> ptytest --tape tape.txt -- sh -c echo ready; exec cat
+--- snapshot: from-file (120x40) ---
+ready
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --repls LOG.repls -- sh -c stty -echo; echo ready; while IFS= read -r line; do eval "$line"; done
+--- snapshot: repls (120x40) ---
+ready
+[SECRET]
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest -- sh -c echo first; read -r line; echo second; exec cat
+--- snapshot: settle-default (120x40) ---
+first
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --settle 2s -- sh -c echo first; sleep 1; echo second; exec cat
+--- snapshot: settle-2s (120x40) ---
+first
+second
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --background dark -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | od -c; stty echo icanon; exec cat
+--- snapshot: background-dark (120x40) ---
+0000000 033   ]   1   1   ;   r   g   b   :   0   0   0   0   /   0   0
+0000020   0   0   /   0   0   0   0  \a
+0000030
+--- end snapshot ---
+exit code: 0
+
+>>> ptytest --background light -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | od -c; stty echo icanon; exec cat
+--- snapshot: background-light (120x40) ---
+0000000 033   ]   1   1   ;   r   g   b   :   f   f   f   f   /   f   f
+0000020   f   f   /   f   f   f   f  \a
+0000030
+--- end snapshot ---
+exit code: 0
