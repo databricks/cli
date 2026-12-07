@@ -53,7 +53,7 @@ jobs:
           "<!-- CLI_CONTRIB_FORK_NOTICE -->
           Thanks for your interest in the Databricks CLI! This pull request was opened from a fork. Pull requests from forks are no longer reviewed, so it has been closed automatically.
 
-          If you're an external contributor, please open an issue instead, as described in [CONTRIBUTING.md](https://github.com/databricks/cli/blob/main/CONTRIBUTING.md). An issue with enough detail lets the maintainers implement the change themselves.
+          If you're an external contributor, please open an issue instead, as described in [CONTRIBUTING.md](https://github.com/databricks/cli/blob/main/CONTRIBUTING.md). An issue with enough detail lets the maintainers triage it and, if accepted, implement the change themselves.
 
           If you work at Databricks, please request access to the [\`cli-contrib\` team](https://github.com/orgs/databricks/teams/cli-contrib) and open your pull request from a branch in this repository instead of a fork.
           "
