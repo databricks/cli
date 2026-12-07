@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/muesli/termenv"
 )
 
 // Capabilities represents terminal I/O capabilities detected from environment.
@@ -19,11 +20,14 @@ type Capabilities struct {
 	// keystrokes from it, so prompts and pagers are disabled there.
 	stdinIsMSYSPipe bool
 
-	// Environment flags. They are independent on purpose: NO_COLOR is a
-	// color preference only (https://no-color.org), while TERM=dumb means
-	// the terminal can't move the cursor, which rules out redrawing output.
-	noColor bool // NO_COLOR is set
-	dumb    bool // TERM=dumb
+	// dumb is TERM=dumb: the terminal can't move the cursor, which rules out
+	// redrawing output.
+	dumb bool
+
+	// termColor is whether terminal streams are colored, and termProfile is
+	// the profile they use. Both are decided once, in newCapabilities.
+	termColor   bool
+	termProfile termenv.Profile
 }
 
 // newCapabilities detects terminal capabilities from context and I/O streams.
@@ -32,10 +36,20 @@ func newCapabilities(ctx context.Context, in io.Reader, out, err io.Writer) Capa
 		stdinIsTTY:      isTTY(in),
 		stdoutIsTTY:     isTTY(out),
 		stderrIsTTY:     isTTY(err),
-		noColor:         env.Get(ctx, "NO_COLOR") != "",
 		dumb:            env.Get(ctx, "TERM") == "dumb",
 		stdinIsMSYSPipe: isMSYSPipe(in),
-	}
+	}.withTerminalColor(termenvEnv(env.All(ctx)))
+}
+
+// withTerminalColor decides color for terminal streams once, from environ.
+// Redirected streams stay plain even under CLICOLOR_FORCE. CI is applied here
+// because WithTTY bypasses termenv's own check, and termenv ignores TERM on
+// Windows.
+func (c Capabilities) withTerminalColor(environ termenv.Environ) Capabilities {
+	tty := environ.Getenv("CI") == ""
+	c.termProfile = termenv.NewOutput(io.Discard, termenv.WithEnvironment(environ), termenv.WithTTY(tty)).EnvColorProfile()
+	c.termColor = c.termProfile != termenv.Ascii
+	return c
 }
 
 // SupportsInteractive returns true if stderr can show output that redraws
@@ -45,11 +59,6 @@ func (c Capabilities) SupportsInteractive() bool {
 	return c.stderrIsTTY && !c.dumb
 }
 
-// colorAllowed reports whether the environment permits color at all.
-func (c Capabilities) colorAllowed() bool {
-	return !c.noColor && !c.dumb
-}
-
 // SupportsPrompt returns true if terminal supports user prompting.
 // Prompts write to stderr and read keystrokes from stdin, so stderr must be a
 // TTY and stdin a console rather than an MSYS2 pty pipe (see conpty.go).
@@ -57,33 +66,23 @@ func (c Capabilities) SupportsPrompt() bool {
 	return c.SupportsInteractive() && c.stdinIsTTY && !c.stdinIsMSYSPipe
 }
 
-// SupportsLinePrompt returns true if the terminal supports a plain-text line
-// prompt (see [Ask]): it writes the question to stderr and reads the answer
-// from stdin. stdout must be a terminal too: when it is piped to a pager, the
-// pager reads the same terminal, so its keystrokes could answer the prompt.
-// Unlike SupportsPrompt it does not depend on TERM=dumb or an MSYS2 pty pipe
-// (see conpty.go), which only matter for the TUI prompts.
-func (c Capabilities) SupportsLinePrompt() bool {
-	return c.stdinIsTTY && c.stdoutIsTTY && c.stderrIsTTY
-}
-
-// SupportsColor returns true if the given writer supports colored output.
-// This checks both TTY status and environment variables (NO_COLOR, TERM=dumb).
+// SupportsColor returns true if the given writer supports colored output: it
+// is a terminal and withTerminalColor decided for color.
 func (c Capabilities) SupportsColor(w io.Writer) bool {
-	return isTTY(w) && c.colorAllowed()
+	return c.termColor && isTTY(w)
 }
 
 // SupportsStdoutColor returns true if stdout supports colored output.
 // Use this when emitting colored bytes to a writer that wraps stdout (e.g.
 // a buffered flusher) where SupportsColor's isTTY check would be misled.
 func (c Capabilities) SupportsStdoutColor() bool {
-	return c.stdoutIsTTY && c.colorAllowed()
+	return c.termColor && c.stdoutIsTTY
 }
 
 // SupportsStderrColor is the stderr counterpart of SupportsStdoutColor.
 // Prompts use it; they render to stderr.
 func (c Capabilities) SupportsStderrColor() bool {
-	return c.stderrIsTTY && c.colorAllowed()
+	return c.termColor && c.stderrIsTTY
 }
 
 // SupportsPager returns true when we can drive an interactive pager.

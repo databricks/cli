@@ -45,3 +45,13 @@ func TestServerlessProxyCommandRoundTripsEnvironmentVersion(t *testing.T) {
 		})
 	}
 }
+
+// --folder only changes what the local client opens or runs, so it must stay out of the
+// ProxyCommand: that keeps the persisted SSH host config the same for every folder.
+func TestConnectFolderNotInProxyCommand(t *testing.T) {
+	opts := client.ClientOptions{ConnectionName: "conn", Folder: "/Workspace/x"}
+	proxyCommand, err := opts.ToProxyCommand()
+	require.NoError(t, err)
+	assert.NotContains(t, proxyCommand, "--folder")
+	assert.NotContains(t, proxyCommand, "/Workspace/x")
+}

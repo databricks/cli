@@ -427,12 +427,13 @@ func newUpdateComputePolicy() *cobra.Command {
       create.
     UPDATE_MASK: Fields to update, relative to compute_policy. Must contain at least one
       path; the supported paths are display_name and
-      allowed_compute_products. Supplied product arms replace their
-      constraints and omitted products remain unchanged. An empty arm clears
-      that product's limits; an absent or empty products object is invalid.
-      Removing a product requires its delete API. Nested masks and wildcards are
-      unsupported. display_name cannot be cleared: if it is in the mask it
-      must be non-empty.`
+      allowed_compute_products. Updating allowed_compute_products replaces
+      the complete product set and each supplied product's constraints. Omitted
+      products are removed; an empty arm clears that product's limits. An absent
+      or empty products object is invalid. Removed Automated compute follows its
+      recovery period. Nested masks and wildcards are unsupported.
+      display_name cannot be cleared: if it is in the mask it must be
+      non-empty.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"

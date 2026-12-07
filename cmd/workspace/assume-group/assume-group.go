@@ -79,8 +79,8 @@ Create a restricted sharing group.
   100 restricted sharing groups. Requires workspace admin.
 
   Arguments:
-    RESTRICTED_SHARING_GROUP_ID: The id of the workspace group to restrict: the numeric id of an existing
-      and non-system workspace group.`
+    RESTRICTED_SHARING_GROUP_ID: The numeric id of the group to restrict. The group must belong to the
+      caller's account and can't be a system group.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

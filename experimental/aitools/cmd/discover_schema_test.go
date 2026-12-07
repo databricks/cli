@@ -135,8 +135,8 @@ func TestSQLGateRunWrapsTransportError(t *testing.T) {
 	assert.Empty(t, gate.trackedIDs(), "no id should be recorded when ExecuteStatement fails")
 }
 
-func TestSQLGateRunRespectsCancelledContext(t *testing.T) {
-	// With ctx already cancelled, gate.run must not call any API method:
+func TestSQLGateRunRespectsCanceledContext(t *testing.T) {
+	// With ctx already canceled, gate.run must not call any API method:
 	// it bails at the semaphore-acquire select.
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	cancel()

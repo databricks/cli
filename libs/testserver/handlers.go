@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -20,6 +21,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
@@ -76,19 +78,35 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 // workspaceImport serves POST /api/2.0/workspace/import for both its JSON and
 // multipart request bodies.
 func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
+	// Dispatch, validate and store under the same clean spelling.
+	form.Path = cleanWorkspacePath(form.Path)
 	var resp Response
 	switch form.Format {
 	case string(workspace.ImportFormatRaw):
 		resp = w.WorkspaceImportRawFile(form.Path, form.Content, form.Overwrite)
 	case string(workspace.ImportFormatSource):
+		// Without a language, the real endpoint reads the content as a zip
+		// archive of source notebooks.
+		if form.Language == "" {
+			return sourceArchiveImport(form.Content)
+		}
 		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), form.Overwrite)
 	case string(workspace.ImportFormatJupyter):
 		// The real endpoint reads the language from the notebook metadata.
-		_, language, _ := notebook.DetectBytes(form.Path+notebook.ExtensionJupyter, form.Content)
+		language, ok := detectJupyterNotebook(form.Path+notebook.ExtensionJupyter, form.Content)
+		if !ok {
+			return Response{
+				StatusCode: http.StatusInternalServerError,
+				Body:       "internal error: The test server only supports importing a valid Jupyter notebook with format=JUPYTER.",
+			}
+		}
 		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, form.Overwrite)
 	case string(workspace.ImportFormatAuto):
 		if strings.HasSuffix(strings.ToLower(form.Path), ".zip") {
 			return w.WorkspaceImportZipFolder(form.Path, form.Content, form.Overwrite)
+		}
+		if resp, ok := w.WorkspaceImportOverDashboard(form.Path, form.Content, form.Overwrite); ok {
+			return resp
 		}
 		if unsupported, ok := autoImportUnsupported(form.Path); ok {
 			return unsupported
@@ -109,6 +127,26 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 		return importAlreadyExists(fmt.Sprintf("Path (%s) already exists.", form.Path))
 	}
 	return resp
+}
+
+// sourceArchiveImport answers a format=SOURCE import without a language. The
+// real endpoint rejects content that is not a zip with items (recorded for
+// source files); extracting an archive of notebooks is not modeled.
+func sourceArchiveImport(content []byte) Response {
+	zr, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
+	if err != nil || len(zr.File) == 0 {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "BAD_REQUEST",
+				"message":    "The zip archive contains no items.",
+			},
+		}
+	}
+	return Response{
+		StatusCode: http.StatusInternalServerError,
+		Body:       "internal error: The test server does not support importing a zip archive with format=SOURCE.",
+	}
 }
 
 // importAlreadyExists is the /workspace/import response for a path collision.
@@ -254,7 +292,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
-		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo)
+		returnExportInfo := req.URL.Query().Get("return_export_info") == "true"
+		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo, returnExportInfo)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/list", func(req Request) any {
@@ -277,7 +316,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/workspace/export", func(req Request) any {
 		path := req.URL.Query().Get("path")
-		data := req.Workspace.WorkspaceExport(path)
+		data, errResp := req.Workspace.WorkspaceExport(path, workspace.ExportFormat(req.URL.Query().Get("format")))
+		if errResp.StatusCode != 0 {
+			return errResp
+		}
 
 		// A missing object returns 404, matching the real API; returning the nil
 		// body otherwise trips the response normalizer.
@@ -387,9 +429,6 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
 		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
 
 		if req.Workspace.FileExists(dirPath) {
 			return Response{StatusCode: 404}
@@ -404,6 +443,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.FsListDirectory(req.Vars["path"])
 	})
 
+	server.Handle("DELETE", "/api/2.0/fs/directories/{path...}", func(req Request) any {
+		return req.Workspace.FsDeleteDirectory(req.Vars["path"])
+	})
+
 	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) any {
 		path := req.Vars["path"]
 		if req.Workspace.FileExists(path) {
@@ -413,16 +456,14 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
+		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
 
-		// The API rejects creating a directory where a file already exists; it is
-		// idempotent only over directories. Mirror that so callers observe the 409.
-		if _, isFile := req.Workspace.files[dirPath]; isFile {
+		// The API rejects creating a directory where a file already exists, at the
+		// path or above it; it is idempotent only over directories. Mirror that so
+		// callers observe the 409.
+		if req.Workspace.fileAtOrAbove(dirPath) {
 			return Response{
 				StatusCode: 409,
 				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
@@ -445,7 +486,7 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req Request) any {
 		path := req.Vars["path"]
 		overwrite := req.URL.Query().Get("overwrite") == "true"
-		return req.Workspace.WorkspaceFilesImportFile(path, req.Body, overwrite)
+		return req.Workspace.FilesUpload(path, req.Body, overwrite)
 	})
 
 	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) any {
@@ -464,6 +505,29 @@ func AddDefaultHandlers(server *Server) {
 			}
 		}
 		return data
+	})
+
+	// Sandbox lifecycle APIs share state across requests and command invocations.
+	server.Handle("POST", "/api/2.0/sandboxes", func(req Request) any {
+		return req.Workspace.SandboxesCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/sandboxes", func(req Request) any {
+		return req.Workspace.SandboxesList(req)
+	})
+	server.Handle("GET", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesGet(req.Vars["sandbox_id"])
+	})
+	server.Handle("PATCH", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesUpdate(req, req.Vars["sandbox_id"])
+	})
+	server.Handle("DELETE", "/api/2.0/sandboxes/{sandbox_id}", func(req Request) any {
+		return req.Workspace.SandboxesDelete(req.Vars["sandbox_id"])
+	})
+	server.Handle("POST", "/api/2.0/sandboxes/{sandbox_id}/start", func(req Request) any {
+		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateRunning)
+	})
+	server.Handle("POST", "/api/2.0/sandboxes/{sandbox_id}/stop", func(req Request) any {
+		return req.Workspace.SandboxesSetState(req.Vars["sandbox_id"], sandbox.SandboxStateSandboxStateStopped)
 	})
 
 	// Sandbox file APIs:
@@ -556,6 +620,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("PATCH", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}", func(req Request) any {
 		return req.Workspace.UpdateOperation(req, req.Vars["deployment_id"], req.Vars["version_id"], req.Vars["resource_key"])
 	})
+	server.Handle("POST", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations:batchUpdate", func(req Request) any {
+		return req.Workspace.BatchUpdateOperations(req, req.Vars["deployment_id"], req.Vars["version_id"])
+	})
 	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/resources", func(req Request) any {
 		return req.Workspace.ListResources(req.Vars["deployment_id"])
 	})
@@ -564,6 +631,10 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req Request) any {
 		return dmsCheckEnrollments(req.URL.Query()["features"])
+	})
+
+	server.Handle("PUT", "/api/2.0/git-webhooks", func(req Request) any {
+		return req.Workspace.GitWebhooksUpsert(req)
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/delete", func(req Request) any {
@@ -707,6 +778,20 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("DELETE", "/api/2.0/genie/spaces/{space_id}", func(req Request) any {
 		return req.Workspace.GenieSpaceTrash(req)
+	})
+
+	// Genie Agents:
+	server.Handle("GET", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentGet(req)
+	})
+	server.Handle("POST", "/api/2.0/genie/agents", func(req Request) any {
+		return req.Workspace.GenieAgentCreate(req)
+	})
+	server.Handle("PATCH", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/2.0/genie/agents/{genie_agent_id}", func(req Request) any {
+		return req.Workspace.GenieAgentDelete(req)
 	})
 
 	// Pipelines:

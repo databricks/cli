@@ -100,7 +100,7 @@ func defaultTaskRun(r *jobs.Run) *jobs.Run {
 // none, and while the run is still active after an attempt that may be
 // retried (one that failed, timed out or hit an internal error), since the task
 // may be waiting to retry and runs/get doesn't reliably report how many retries
-// are left. A cancelled or skipped task is never retried, so it keeps its own
+// are left. A canceled or skipped task is never retried, so it keeps its own
 // state.
 // A task waiting to start (pending, queued or waiting to retry, but not blocked
 // on an upstream task) reports PENDING, as a single-task run whose task waits
@@ -121,7 +121,7 @@ func taskState(r *jobs.Run, latest *jobs.RunTask) *jobs.RunState {
 
 // mayRetry reports whether a finished task attempt is one Jobs may retry: it
 // failed, timed out (with retry_on_timeout) or hit an internal error. A
-// successful, cancelled or skipped attempt is final.
+// successful, canceled or skipped attempt is final.
 func mayRetry(s *jobs.RunState) bool {
 	if !isTerminalState(s) {
 		return false

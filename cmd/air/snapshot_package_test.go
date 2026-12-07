@@ -136,7 +136,7 @@ func TestCreateGitArchiveSnapshot_GitFailureSurfacesStderr(t *testing.T) {
 	assert.ErrorContains(t, err, "fatal")
 }
 
-func TestCreateGitArchiveSnapshotStopsWhenCancelled(t *testing.T) {
+func TestCreateGitArchiveSnapshotStopsWhenCanceled(t *testing.T) {
 	repo := newTestRepo(t)
 	writeRepoFile(t, repo, "a.txt", "1")
 	sha := commitAll(t, repo, "init")
@@ -171,7 +171,7 @@ func TestCreatePlainTarball(t *testing.T) {
 	}
 }
 
-func TestCreatePlainTarballStopsWhenCancelled(t *testing.T) {
+func TestCreatePlainTarballStopsWhenCanceled(t *testing.T) {
 	repo := t.TempDir()
 	writeRepoFile(t, repo, "a.txt", "1")
 	files, err := snapshotFiles(t.Context(), repo, nil, false)

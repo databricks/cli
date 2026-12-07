@@ -9,10 +9,13 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/databricks/cli/cmd/root"
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
 // This file ports the run YAML schema and its structural validation from the
@@ -352,7 +355,7 @@ func validateSecretRefs(secrets map[string]string) error {
 // environmentConfig is the `environment` block: dependencies and runtime image
 // settings.
 type environmentConfig struct {
-	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image."`
+	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image." docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#environment"`
 	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists." docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
 	UnityCatalogImage string       `yaml:"unity_catalog_image" help:"Unity Catalog custom image to run the workload on, as <catalog>.<schema>.<image>:<tag>. Not allowed alongside dependencies or version."`
 }
@@ -400,7 +403,7 @@ type dependencies struct {
 
 func (d *dependencies) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.SequenceNode {
-		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt (see https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#reference). A direct file reference is not supported")
+		return errors.New("environment.dependencies must be a list of packages or reference a requirements.txt. A direct file reference is not supported. See: databricks air run -h config.environment.dependencies")
 	}
 	d.set = true
 	return node.Decode(&d.list)
@@ -608,13 +611,16 @@ func (p *permission) validate() error {
 // or bare `compute`).
 const configHelpRoot = "config"
 
+// runCommandPath is the command whose -h documents runConfig.
+const runCommandPath = "databricks air run"
+
 // writeConfigFieldHelp resolves a dotted config path and writes its docs.
 func writeConfigFieldHelp(w io.Writer, path string) error {
 	field, err := resolveConfigField(path)
 	if err != nil {
 		return err
 	}
-	renderConfigField(w, field, nil)
+	renderConfigField(w, runCommandPath, field, nil, true)
 	return nil
 }
 
@@ -675,8 +681,46 @@ func configSchema() configField {
 // resolveConfigField resolves a dotted YAML path against the run config schema.
 // The leading "config." is optional; an empty path describes the whole schema.
 func resolveConfigField(path string) (configField, error) {
+	return resolveSchemaField(configSchema(), path)
+}
+
+// schemaHelp is the help of a command whose YAML schema documents a field given as
+// a positional argument to -h, as in `-h config.compute`. cobra passes -h's
+// positional args to the help func before Args/required-flag validation, so a
+// field is documented without needing -f. agentSkill adds the agent skill note to
+// `air run -h config`, and computeOptions, when set, loads the workspace's compute
+// options a field's help lists. The help ends with the skill hint, as a command's
+// own help does.
+func schemaHelp(schema func() configField, commandPath string, agentSkill bool, computeOptions func(c *cobra.Command, args []string, field configField) []computeOption) func(*cobra.Command, []string) {
+	return func(c *cobra.Command, args []string) {
+		fields := c.Flags().Args()
+		if len(fields) == 0 {
+			// Parent() is nil for a detached command (unit tests).
+			if parent := c.Parent(); parent != nil {
+				parent.HelpFunc()(c, args)
+				return
+			}
+			_ = c.Usage()
+			return
+		}
+		field, err := resolveSchemaField(schema(), fields[0])
+		if err != nil {
+			c.PrintErrln("Error:", err)
+			return
+		}
+		var options []computeOption
+		if computeOptions != nil {
+			options = computeOptions(c, args, field)
+		}
+		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
+		root.WriteSkillsHint(c)
+	}
+}
+
+// resolveSchemaField resolves a dotted YAML path against a config schema rooted
+// at root, as resolveConfigField does for the run config.
+func resolveSchemaField(root configField, path string) (configField, error) {
 	trimmed := strings.TrimPrefix(strings.TrimPrefix(path, configHelpRoot), ".")
-	root := configSchema()
 	if trimmed == "" {
 		return root, nil
 	}
@@ -834,11 +878,11 @@ func describeStruct(t reflect.Type, prefix string) []configField {
 
 // configTypeName renders a field's YAML-facing type.
 func configTypeName(t reflect.Type) string {
-	if name, ok := configTypeNames[t]; ok {
-		return name
-	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
+	}
+	if name, ok := configTypeNames[t]; ok {
+		return name
 	}
 	switch t.Kind() {
 	case reflect.String:
@@ -864,11 +908,11 @@ func configTypeName(t reflect.Type) string {
 // type a field decodes into, or nil if it is not a struct. The polymorphic unions
 // are excluded: they are structs, but their YAML shape is scalar or list.
 func underlyingConfigStruct(t reflect.Type) reflect.Type {
-	if _, ok := configTypeNames[t]; ok {
-		return nil
-	}
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice {
 		t = t.Elem()
+	}
+	if _, ok := configTypeNames[t]; ok {
+		return nil
 	}
 	if t.Kind() == reflect.Struct {
 		return t
@@ -876,27 +920,49 @@ func underlyingConfigStruct(t reflect.Type) reflect.Type {
 	return nil
 }
 
+func fieldUsesComputeOptions(path string) bool {
+	return path == "config.compute" || path == "config.compute.accelerator_type" || path == "config.compute.num_accelerators"
+}
+
 // renderConfigField writes a resolved field's documentation. An object lists its
 // immediate children; a leaf gets its type, required-ness, and description.
-func renderConfigField(w io.Writer, f configField, computeOptions []computeOption) {
+// command is the command whose -h documents the schema; agentSkill adds the agent
+// skill note to `air run -h config`.
+func renderConfigField(w io.Writer, command string, f configField, computeOptions []computeOption, agentSkill bool) {
 	fmt.Fprintf(w, "%s\n", f.path)
 	if f.help != "" {
 		fmt.Fprintf(w, "  %s\n", f.help)
 	}
-	if (f.path == "config.compute" || f.path == "config.compute.accelerator_type") && computeOptions != nil {
-		fmt.Fprintln(w, "\n  Supported accelerator types:")
+	showDocs := true
+	if fieldUsesComputeOptions(f.path) && computeOptions != nil {
+		showDocs = len(computeOptions) == 0
+		heading := "Supported accelerator types:"
+		if f.path == "config.compute.num_accelerators" {
+			heading = "Supported num_accelerators by accelerator type:"
+		}
+		fmt.Fprintf(w, "\n  %s\n", heading)
 		if len(computeOptions) == 0 {
 			fmt.Fprintln(w, "    No accelerator types are currently available for AI Runtime in this workspace.")
 		}
 		for _, option := range computeOptions {
-			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, formatPerNodeAcceleratorCount(option), launchStageBadge(option.LaunchStage))
+			description := formatPerNodeAcceleratorCount(option)
+			if f.path == "config.compute.num_accelerators" {
+				var needsDocs bool
+				description, needsDocs = formatSupportedAcceleratorCounts(option)
+				showDocs = showDocs || needsDocs
+			}
+			fmt.Fprintf(w, "    %s - %s%s\n", option.HardwareAccelerator, description, launchStageBadge(option.LaunchStage))
 		}
 	}
 
-	if f.docs != "" {
+	if showDocs && f.docs != "" {
+		page, fragment, hasFragment := strings.Cut(f.docs, "#")
+		if hasFragment {
+			fragment = "#" + fragment
+		}
 		fmt.Fprintln(w, "\n  Docs:")
 		for _, d := range configDocsBases {
-			fmt.Fprintf(w, "    %-6s %s%s\n", d.cloud+":", d.base, f.docs)
+			fmt.Fprintf(w, "    %-6s %s%s%s%s\n", d.cloud+":", d.base, page, d.markdownSuffix, fragment)
 		}
 	}
 
@@ -927,10 +993,13 @@ func renderConfigField(w io.Writer, f configField, computeOptions []computeOptio
 			fmt.Fprintf(w, "    %-*s  %s\n", width, configLeafName(c.path), configFieldSummary(c))
 		}
 	}
-	fmt.Fprintf(w, "\nFor details on a field, run \"databricks air run -h %s.<field>\".\n", f.path)
-	if f.path == configHelpRoot {
+	fmt.Fprintf(w, "\nFor details on a field, run \"%s -h %s.<field>\".\n", command, f.path)
+	// The runtime and skill notes are about run YAML, so only `air run -h config` shows them.
+	if f.path == configHelpRoot && command == runCommandPath {
 		fmt.Fprint(w, runtimeEnvHelp)
-		fmt.Fprint(w, agentSkillHelp)
+		if agentSkill {
+			fmt.Fprint(w, agentSkillHelp)
+		}
 	}
 }
 
@@ -960,11 +1029,11 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-ai-runtime
 `
 
-// configDocsBases are the per-cloud docs roots; AI Runtime pages share their
-// path below these. GCP has no separate AI Runtime docs, so AWS covers it.
-var configDocsBases = []struct{ cloud, base string }{
-	{"AWS", "https://docs.databricks.com/aws/en"},
-	{"Azure", "https://learn.microsoft.com/azure/databricks"},
+// configDocsBases are the per-cloud docs roots and Markdown selectors. GCP has
+// no separate AI Runtime docs, so AWS covers it.
+var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
+	{"AWS", "https://docs.databricks.com/aws/en", ".md"},
+	{"Azure", "https://learn.microsoft.com/azure/databricks", "?accept=text/markdown"},
 }
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
@@ -1047,6 +1116,20 @@ func formatPerNodeAcceleratorCount(option computeOption) string {
 		unit = "accelerator"
 	}
 	return fmt.Sprintf("%d %s per node", *count, unit)
+}
+
+func formatSupportedAcceleratorCounts(option computeOption) (description string, needsDocs bool) {
+	if option.PerNodeAcceleratorCount == nil || *option.PerNodeAcceleratorCount <= 0 || option.MultiNodeSupported == nil {
+		return "see Docs below", true
+	}
+	count := int64(*option.PerNodeAcceleratorCount)
+	if !*option.MultiNodeSupported {
+		return strconv.FormatInt(count, 10), false
+	}
+	if count == 1 {
+		return "positive integers (1, 2, 3, ...)", false
+	}
+	return fmt.Sprintf("multiples of %d (%d, %d, %d, ...)", count, count, 2*count, 3*count), false
 }
 
 func launchStageBadge(stage string) string {

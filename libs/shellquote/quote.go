@@ -1,3 +1,11 @@
+// Package shellquote quotes arguments for shells.
+//
+// BashArg quotes for a POSIX shell that runs the result, such as a script or a
+// remote command passed to ssh: a single-quoted argument keeps every byte but
+// NUL literal there. WindowsArg quotes for cmd.exe and PowerShell, whether they
+// run the result or a user pastes it, and refuses values with control
+// characters. Arg quotes a command printed for a user to paste, with BashArg
+// or WindowsArg, and refuses values with control characters on every platform.
 package shellquote
 
 import (
@@ -8,6 +16,12 @@ import (
 // BashArg quotes a string for safe use as a bash command argument.
 // It returns the argument unquoted if it contains only safe characters,
 // otherwise it wraps it in single quotes and escapes any single quotes within.
+// Inside single quotes a POSIX shell keeps every byte but NUL literal, so a
+// script that runs the result gets one argument with the original value (no
+// argument can hold a NUL byte). Pasted at an interactive prompt, a line feed
+// stays in the argument, but the terminal and the line editor act on other
+// control characters first: a carriage return becomes a line feed, a tab
+// completes and ^C cancels the line. Arg refuses such values.
 func BashArg(s string) string {
 	if s == "" {
 		return "''"
@@ -81,8 +95,10 @@ func WindowsArg(s string) (string, bool) {
 // Arg quotes a flag value for the shell a user on goos pastes a printed command
 // into, only when it needs it, so the common case stays readable: cmd.exe or
 // PowerShell on Windows, a POSIX shell elsewhere. It reports false for a value no
-// quoting keeps literal there, and for any value with a control character: a line
-// break in a pasted command runs what follows it.
+// quoting keeps literal there, and for any value with a control character, which
+// the terminal or the shell acts on when the command is printed or pasted: a line
+// break ends the command in cmd.exe and PowerShell, and a POSIX prompt turns a
+// carriage return into a line feed and cancels the line at ^C.
 func Arg(goos, value string) (string, bool) {
 	if goos == "windows" {
 		return WindowsArg(value)

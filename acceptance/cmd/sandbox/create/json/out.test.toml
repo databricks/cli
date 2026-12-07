@@ -1,0 +1,2 @@
+Cloud = false
+EnvMatrix.JSON_FLAGS = ["--json", "-o json"]

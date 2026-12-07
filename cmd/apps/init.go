@@ -31,9 +31,10 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/yamlutil"
 	ignore "github.com/sabhiram/go-gitignore"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const (
@@ -994,12 +995,7 @@ func replaceProjectName(destDir, newName string, selectedManager pkgmanager.Mana
 	}
 
 	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
-		return fmt.Errorf("encode %s: %w", bundleConfigFile, err)
-	}
-	if err := enc.Close(); err != nil {
+	if err := yamlutil.Encode(&buf, &doc); err != nil {
 		return fmt.Errorf("encode %s: %w", bundleConfigFile, err)
 	}
 
@@ -1546,8 +1542,8 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}()
 
 	// Start install in the background so it runs while the user answers prompts.
-	// This is a Node.js-only optimisation — non-Node templates skip this.
-	// Honour --skip-install by not kicking off the background install at all.
+	// This is a Node.js-only optimization — non-Node templates skip this.
+	// Honor --skip-install by not kicking off the background install at all.
 	if isNode && !opts.skipInstall {
 		projectStarted = true
 		installCh = startBackgroundInstall(installCtx, srcProjectDir, destDir, opts.name, selectedManager)
@@ -1665,7 +1661,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}
 
 	// Warn when --features adds plugins that the pre-rendered template
-	// cannot inject (its server.ts and app.yaml are already finalised).
+	// cannot inject (its server.ts and app.yaml are already finalized).
 	if skipPluginSelection && opts.pluginsChanged {
 		mandatoryNames := m.GetMandatoryPluginNames()
 		mandatory := make(map[string]bool, len(mandatoryNames))
