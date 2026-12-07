@@ -218,7 +218,7 @@ func (locker *Locker) writeLock(ctx context.Context, buf []byte, isForced bool) 
 	// transient error did create the file, the retry fails with fs.ErrExist and
 	// assertLockHeld tells whether the lock is ours. That holds for a connection cut
 	// mid-response ("unexpected EOF") too, so this uses the wider check meant for reads.
-	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
 		return struct{}{}, locker.filer.Write(ctx, LockFileName, bytes.NewReader(buf), filer.CreateParentDirectories)
 	})
 	return err

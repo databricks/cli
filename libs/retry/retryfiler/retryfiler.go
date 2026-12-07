@@ -68,7 +68,7 @@ func (r *retryingFiler) Write(ctx context.Context, path string, reader io.Reader
 	}
 
 	// An overwrite is idempotent, so it can also retry the transport errors that retry.IsTransientRead covers.
-	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (struct{}, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
 		attempt, err := rewind()
 		if err != nil {
 			return struct{}{}, err
