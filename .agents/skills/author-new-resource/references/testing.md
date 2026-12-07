@@ -46,7 +46,7 @@ go test ./cmd/experimental -run 'TestBuildWorkspaceURL|TestWorkspaceOpenCommand'
 ## 2. The acceptance set
 
 Directory layout under `acceptance/bundle/resources/<plural>/` plus three directories elsewhere.
-Copy the most recent resource's directories and adapt; do not invent new shapes.
+Copy the applicable exemplar's directories and adapt them to the resource; do not invent new shapes.
 
 | Directory | Covers | Settings |
 |---|---|---|
@@ -92,7 +92,8 @@ Scope rule: model what the CLI's plan and apply depend on, and nothing else.
   state. Incrementing etags without checking them cannot verify concurrent-edit protection.
 - Delete removes the object. A missing object returns 404 with a JSON body carrying `error_code`
   (`RESOURCE_DOES_NOT_EXIST`), a duplicate create 409 (`RESOURCE_ALREADY_EXISTS`), bad input 400
-  (`INVALID_PARAMETER_VALUE`). The SDK maps these to typed errors only when the body is JSON.
+  (`INVALID_PARAMETER_VALUE`). Use the appropriate JSON `error_code` to preserve the API's
+  specific error contract; arbitrary plain text can map to the wrong typed error.
 
 Mechanics: one file `libs/testserver/<plural>.go`, a map on `FakeWorkspace` keyed by id, routes in
 `handlers.go` next to the neighboring service. A handler that accesses the map directly starts
@@ -101,9 +102,11 @@ either while holding it. For an asynchronous API, return a pending operation at 
 completing, so the adapter's polling runs locally. The map helpers model successful get and delete
 operations, but `MapGet` returns a missing-item body with only `message` and `MapDelete` returns
 no body. Use resource-specific handlers for the required JSON `error_code` contract; do not copy
-those missing-item responses. Expect 70 to 100 lines. A fake several times that size is modeling backend policy
-the CLI does not branch on; move that coverage to the cloud test and cite the server code in the
-PR instead.
+those missing-item responses. Input validation and error contracts needed by CLI tests belong in
+the stateful handler, as `.agents/rules/testing.md` requires. Expect 70 to 100 lines; a larger fake
+calls for inspection of unrelated service policy, not rejection by size. Keep necessary CLI test
+contracts local, and verify additional field-combination, cascade, or error-aggregation behavior
+against server source or a cloud test.
 
 Do not encode failure triggers in fixture data. Transport and response faults come from
 `acceptance/bin/fault.py` and `kill_after.py`, which the harness already provides.

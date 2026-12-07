@@ -154,12 +154,14 @@ Table: `checklist row | present? (file:line) | if absent: justified?`
 
 ### P5. Fake server
 
-Size against precedent; scope limited to create, read, update, delete and server-assigned fields;
-JSON error bodies with `error_code`; no failure triggers in fixture data; a pending operation path
-if the API is asynchronous; redaction only of fields the proto marks input-only. Every modeled
-backend rule beyond CRUD needs either a server source reference or a `Cloud = true` test that
-exercises it.
-Table: `behavior modeled | needed by the CLI? | evidence (server ref or cloud test)`
+Size against precedent; create, read, update, delete, server-assigned fields, and input validation
+and error contracts the CLI tests need in the stateful handler, including missing-parent and
+duplicate errors. JSON error bodies with `error_code`; no failure triggers in fixture data; a
+pending operation path if the API is asynchronous; redaction only of fields the proto marks
+input-only. Inspect additional field-combination, cascade, or error-aggregation policy for a CLI
+need and a server source reference or `Cloud = true` test that establishes its semantics. Do not
+reject necessary local validation merely because it goes beyond CRUD.
+Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/cloud for additional policy)`
 
 ### P6. Tests and whether they ran
 

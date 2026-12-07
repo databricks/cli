@@ -267,13 +267,17 @@ state): **ASK** for a documented completion contract; implement `IsGone` on the 
 
 ### 2.9 Read after create
 
-**Check.** GET returns the resource as soon as Create (or its operation) completes.
+**Check.** GET returns the resource when Create (or its operation) completes, or after a documented
+visibility delay covered by `WaitAfterCreate`.
 
 **Why.** The planner treats a 404 on read as "gone" and plans another create.
 
-**Verdicts.** Immediate: **NOTE**. Documented lag: **ASK**, and cover it in `WaitAfterCreate`.
+**Verdicts.** Immediate: **NOTE**. Documented lag: **ASK**, and make `WaitAfterCreate` handle the
+expected missing reads until the resource is readable. A 404 during that wait is not itself a STOP.
 Not documented either way: **ASK** the service to state it, and let the `lifecycle` test's
-create-then-plan prove it against a real workspace. A 404 observed after create is a **STOP**.
+create-then-plan prove it against a real workspace. A 404 at that check after a successful wait
+(or after successful create when no wait is needed) is a **STOP**. This check does not establish
+safe recovery if the wait is interrupted after state was saved.
 
 ### 2.10 Launch stage
 

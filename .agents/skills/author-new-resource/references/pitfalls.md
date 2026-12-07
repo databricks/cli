@@ -68,11 +68,11 @@ Never derive the mask from the planned changes.
 
 ## Fake server
 
-**Modeling backend validation.** Rules about which combinations of fields the service accepts,
-cascade semantics between members, error-code aggregation. The CLI only surfaces these errors; it
-does not branch on them. Each such rule is an untested claim about the backend that the goldens then
-pin. Model create, read, update, delete and server-assigned fields; cover service behavior with the
-cloud test.
+**Duplicating service policy without a CLI test that needs it.** Model input validation and error
+contracts the CLI tests rely on in the stateful handler, including missing-parent and duplicate
+errors. Avoid adding unrelated field-combination, cascade, or error-aggregation policy solely to
+duplicate service tests. Verify additional service-policy behavior against server source or a
+cloud test; the testing rule still requires necessary local handler contracts.
 
 **Failure triggered by a magic string in a fixture.** A feature name containing `fails` that makes
 the fake return an error is invisible to the next reader. Use `fault.py` and `kill_after.py`.
@@ -80,18 +80,18 @@ the fake return an error is invisible to the next reader. Use `fault.py` and `ki
 **Operations that are always already complete.** If the API is asynchronous, the fake should be
 able to return a pending operation at least once, or the polling loop is never exercised locally.
 
-**Plain-text error bodies.** The SDK maps errors to typed sentinels only for JSON bodies with
-`error_code`. Return JSON.
+**Plain-text error bodies.** Use JSON with the appropriate `error_code` to preserve the API's
+specific error contract; arbitrary plain text can map to the wrong typed error.
 
 ## Tests
 
 **An invariant config that is not in the matrix.** Adding the template is half the step. Register it
 under `EnvMatrix.INPUT_CONFIG`, exclude the legs it cannot run, and prove it ran.
 
-**Many directories, one behavior each.** Five or more directories under `resources/<plural>/`
+**Many directories, one behavior each.** More than five directories under `resources/<plural>/`
 usually means backend refusal cases got their own tests. The canonical set is `basic`, `lifecycle`,
 `remote-delete`, plus one directory per plan behavior the resource adds (an immutable field, a
-dependency). Fold the rest.
+dependency). Check that each covers a distinct CLI behavior; fold cases already covered elsewhere.
 
 **Plan-only coverage of a recreate.** `bundle plan` showing `recreate` proves the classifier; only
 `bundle deploy --auto-approve` proves the delete and create requests. Execute it.

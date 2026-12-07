@@ -83,8 +83,10 @@ description does not repeat them):
    config embeds a create request rather than the GET message and uses `RemapState`; choose the
    SDK embedding or documented exception in item 1 for your API. Its `Exists` returns missing-resource
    errors unchanged; use `apierr.IsMissing`. Its fake has bodyless and plain-text errors; follow the
-   JSON error contract in the testing reference instead. MCP services have a longer adapter and a flat mirror config; reuse their
-   identity and recovery pattern, but prefer the SDK embedding described in item 1 for a new type.
+   JSON error contract in the testing reference instead. MCP services have a longer adapter and
+   a flat mirror config; their fake also has plain-text errors and helper missing-item responses
+   that do not meet the JSON error contract. Reuse their identity and recovery pattern, but prefer
+   the SDK embedding described in item 1 for a new type.
    Counts identify complexity to inspect, not a reason to reject a correct implementation.
    Copy the exemplar's applicable shape block for block, test scripts and fake included, and keep that shape
    even where two resources now carry the same block: review checks that your copy matches the
