@@ -649,14 +649,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 				SingleUserName:   TestUser.UserName,
 			},
 		},
-		InstancePools: map[string]compute.GetInstancePool{
-			// Seeded so that every workspace lists these two pools, and gets them by ID.
-			TestDefaultInstancePoolId: {
-				InstancePoolId:   TestDefaultInstancePoolId,
-				InstancePoolName: "DEFAULT Test Instance Pool",
-			},
-			"1234": {InstancePoolId: "1234", InstancePoolName: "some-test-instance-pool"},
-		},
+		InstancePools:    map[string]compute.GetInstancePool{},
 		ClusterLibraries: map[string][]compute.Library{},
 		ClusterPolicies: map[string]compute.Policy{
 			// Seeded so the stateful list keeps backing the variable-lookup tests
