@@ -4,5 +4,6 @@ title "auth_type is inferred from config keys"
 trace $CLI --profile pat-implicit --output json auth profiles | jq -S '[.profiles[] | {name, auth_type}]'
 
 # --skip-validate is a no-op kept for callers that still pass it (VS Code).
+# https://github.com/databricks/databricks-vscode/blob/1dc1c4a4c53c3117242cabee77358c37d0101707/packages/databricks-vscode/src/cli/CliWrapper.ts#L701
 title "--skip-validate is accepted and changes nothing"
 trace $CLI --profile pat-implicit --output json auth profiles --skip-validate | jq -S '[.profiles[] | {name, auth_type}]'
