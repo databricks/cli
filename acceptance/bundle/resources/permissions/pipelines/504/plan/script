@@ -10,7 +10,6 @@ fault.py "GET /api/2.0/permissions/pipelines/*" 504 0 2
 trace $CLI bundle plan
 print_requests.py //api/2.0/permissions/pipelines --get --oneline | uniq -c | sed 's/^ *//' | contains.py "3 "
 
-# The read gives up after 9 attempts: libs/retry's 3, each with the transport's 3.
-fault.py "GET /api/2.0/permissions/pipelines/*" 504 0 9
+fault.py "GET /api/2.0/permissions/pipelines/*" 504 0 3
 trace musterr $CLI bundle plan
-print_requests.py //api/2.0/permissions/pipelines --get --oneline | uniq -c | sed 's/^ *//' | contains.py "9 "
+print_requests.py //api/2.0/permissions/pipelines --get --oneline | uniq -c | sed 's/^ *//' | contains.py "3 "

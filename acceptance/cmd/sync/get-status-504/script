@@ -14,10 +14,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Inject 504s on the first workspace get-status, the call that validates the sync target
-# (issue #6472). The read has no side effects, so it is retried and the sync succeeds.
-# The transport absorbs the first 2; the third reaches the sync's own get-status retry.
-fault.py "GET /api/2.0/workspace/get-status" 504 0 3
+# Inject a single 504 on the first workspace get-status, the call that validates the sync
+# target (issue #6472). The read has no side effects, so it is retried and the sync succeeds.
+fault.py "GET /api/2.0/workspace/get-status" 504 0 1
 
 # MSYS_NO_PATHCONV=1 prevents Git Bash on Windows from converting /Users/... to C:/Program Files/Git/Users/...
 MSYS_NO_PATHCONV=1 $CLI sync . "$remote_dir"
