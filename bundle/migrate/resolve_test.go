@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// state with src job having int and bool fields set and no tasks.
+// state with src job having int and bool fields set, a null description and no tasks.
 func testState() migrate.TFStateAttrs {
 	return migrate.TFStateAttrs{
 		"databricks_job": {
@@ -20,6 +20,7 @@ func testState() migrate.TFStateAttrs {
 				"id": "111",
 				"max_concurrent_runs": 4,
 				"always_running": true,
+				"description": null,
 				"task": []
 			}`),
 			"dst": json.RawMessage(`{
@@ -114,6 +115,27 @@ func TestResolveFieldRefNotDeployed(t *testing.T) {
 			name:     "source key missing, referenced field missing",
 			field:    "health.rules[0].metric",
 			template: "${resources.jobs.src.tasks[0].task_key}",
+		},
+		{
+			name:     "source field in a new task, missing field before a terraform-style reference",
+			field:    "tasks[0].description",
+			template: "${resources.jobs.src.tasks[0].task_key}-${databricks_job.src.name}",
+		},
+		{
+			name:     "source field in a new task, terraform-style reference before a missing field",
+			field:    "tasks[0].description",
+			template: "${databricks_job.src.name}-${resources.jobs.src.tasks[0].task_key}",
+		},
+		{
+			name:     "source field in a new task, missing field before a reference through a scalar",
+			field:    "tasks[0].description",
+			template: "${resources.jobs.src.tasks[0].task_key}-${resources.jobs.src.max_concurrent_runs.x}",
+		},
+		{
+			name:        "source field in a new task, referenced field null in terraform",
+			field:       "tasks[0].description",
+			template:    "${resources.jobs.src.description}",
+			notDeployed: true,
 		},
 		{
 			name:     "source field in a new task, reference through a scalar",
