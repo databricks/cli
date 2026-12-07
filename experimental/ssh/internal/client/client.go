@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -36,9 +37,11 @@ import (
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
@@ -1002,12 +1005,32 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 }
 
 // resolveBaseEnvironment maps the user-provided --base-environment value to a
-// compute.Environment.BaseEnvironment string. A leading "/" is an env.yaml path and a
-// "workspace-base-environments/" prefix is a resource ID; both are passed through
-// verbatim. Anything else is treated as a display name and resolved to its resource ID
-// via the workspace base environments listing.
-func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceClient, input string) (string, error) {
-	if strings.HasPrefix(input, "/") || strings.HasPrefix(input, "workspace-base-environments/") {
+// compute.Environment.BaseEnvironment string and validates it before the job is submitted.
+// A leading "/" is an env.yaml path: it is passed through verbatim after checking that the
+// file exists. Its CPU/GPU type can't be determined, so it isn't checked against the
+// accelerator. A "workspace-base-environments/" prefix is a resource ID and is passed through
+// verbatim after fetching it. Anything else is treated as a display name and resolved to its
+// resource ID via the workspace base environments listing. For resource IDs and display
+// names, the environment's CPU/GPU type must match whether an accelerator is requested.
+func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceClient, input, accelerator string) (string, error) {
+	if strings.HasPrefix(input, "/") {
+		if err := checkBaseEnvironmentPath(ctx, client, input); err != nil {
+			return "", err
+		}
+		return input, nil
+	}
+
+	if strings.HasPrefix(input, "workspace-base-environments/") {
+		env, err := client.Environments.GetWorkspaceBaseEnvironment(ctx, environments.GetWorkspaceBaseEnvironmentRequest{Name: input})
+		if errors.Is(err, apierr.ErrNotFound) {
+			return "", fmt.Errorf("no workspace base environment found with ID %q", input)
+		}
+		if err != nil {
+			return "", fmt.Errorf("failed to get workspace base environment %q: %w", input, err)
+		}
+		if err := checkBaseEnvironmentType(input, env.BaseEnvironmentType, accelerator); err != nil {
+			return "", err
+		}
 		return input, nil
 	}
 
@@ -1016,20 +1039,75 @@ func resolveBaseEnvironment(ctx context.Context, client *databricks.WorkspaceCli
 		return "", fmt.Errorf("failed to list workspace base environments: %w", err)
 	}
 
-	var matches []string
+	var matches []environments.WorkspaceBaseEnvironment
 	for _, e := range envs {
 		if e.DisplayName == input {
-			matches = append(matches, e.Name)
+			matches = append(matches, e)
 		}
 	}
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("no workspace base environment found with display name %q", input)
+		if len(envs) == 0 {
+			return "", fmt.Errorf("no workspace base environment found with display name %q; the workspace has no base environments", input)
+		}
+		quoted := make([]string, 0, len(envs))
+		for _, e := range envs {
+			quoted = append(quoted, strconv.Quote(e.DisplayName))
+		}
+		slices.Sort(quoted)
+		quoted = slices.Compact(quoted)
+		return "", fmt.Errorf("no workspace base environment found with display name %q; available display names: %s", input, strings.Join(quoted, ", "))
 	case 1:
-		return matches[0], nil
+		if err := checkBaseEnvironmentType(input, matches[0].BaseEnvironmentType, accelerator); err != nil {
+			return "", err
+		}
+		return matches[0].Name, nil
 	default:
 		return "", fmt.Errorf("multiple workspace base environments found with display name %q", input)
 	}
+}
+
+// checkBaseEnvironmentPath checks that the env.yaml file at path exists. Paths under
+// /Volumes/ are checked with the Files API; any other path with the Workspace API, which
+// must report a file rather than a directory, notebook or other object.
+func checkBaseEnvironmentPath(ctx context.Context, client *databricks.WorkspaceClient, path string) error {
+	if strings.HasPrefix(path, "/Volumes/") {
+		_, err := client.Files.GetMetadata(ctx, files.GetMetadataRequest{FilePath: path})
+		return baseEnvironmentPathError(path, err)
+	}
+
+	info, err := client.Workspace.GetStatusByPath(ctx, path)
+	if err != nil {
+		return baseEnvironmentPathError(path, err)
+	}
+	if info.ObjectType != workspace.ObjectTypeFile {
+		return fmt.Errorf("base environment path %q is a %s, not an env.yaml file", path, strings.ToLower(string(info.ObjectType)))
+	}
+	return nil
+}
+
+// baseEnvironmentPathError wraps the error from looking up the env.yaml file at path.
+func baseEnvironmentPathError(path string, err error) error {
+	if errors.Is(err, apierr.ErrNotFound) {
+		return fmt.Errorf("base environment file %q does not exist", path)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to check base environment file %q: %w", path, err)
+	}
+	return nil
+}
+
+// checkBaseEnvironmentType checks that a base environment of type t matches whether an
+// accelerator is requested: GPU environments need --accelerator and CPU environments reject
+// it. An empty type is treated as CPU, which is the API's documented default.
+func checkBaseEnvironmentType(label string, t environments.BaseEnvironmentType, accelerator string) error {
+	if t == environments.BaseEnvironmentTypeGpu && accelerator == "" {
+		return fmt.Errorf("base environment %q is a GPU environment; pass --accelerator with a GPU type (for example --accelerator=GPU_1xA10) to use it", label)
+	}
+	if t != environments.BaseEnvironmentTypeGpu && accelerator != "" {
+		return fmt.Errorf("base environment %q is a CPU environment and cannot be used with --accelerator=%s; remove --accelerator or choose a GPU base environment", label, accelerator)
+	}
+	return nil
 }
 
 // shellSingleQuote wraps s in single quotes for safe inclusion in a shell
@@ -1634,7 +1712,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 	var baseEnvironment string
 	if opts.IsServerlessMode() && opts.BaseEnvironment != "" {
 		var err error
-		baseEnvironment, err = resolveBaseEnvironment(ctx, client, opts.BaseEnvironment)
+		baseEnvironment, err = resolveBaseEnvironment(ctx, client, opts.BaseEnvironment, opts.Accelerator)
 		if err != nil {
 			return "", 0, "", err
 		}

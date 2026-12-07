@@ -1,0 +1,1 @@
+* `databricks ssh connect --base-environment` now fails before starting or reusing an SSH server when a GPU base environment is used without `--accelerator` or a CPU one with it, when an env.yaml path does not exist or is not a file, or when a display name is not found (listing the available names).
