@@ -1,1 +1,0 @@
-* Log `/.well-known/databricks-config` fetch failures where the connection drops, resets or hits a transient HTTP/2 error before the response is complete at debug level instead of as a warning, also when the retry fails the same way, like timeouts and transient statuses. ([#8351](https://github.com/databricks/cli/pull/8351))
