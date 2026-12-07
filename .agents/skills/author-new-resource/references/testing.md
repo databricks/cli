@@ -12,22 +12,36 @@ failure tells you which decision you have not made yet.
 | Test | What it enforces | Run alone |
 |---|---|---|
 | `TestAll` in `bundle/direct/dresources/all_test.go` | Create, read, update, delete through the adapter against the fake, round-trip of every field you set in `testConfig`. Add a `testConfig` entry with every field populated; a type without one runs with a zero config and proves nothing. Add `testDeps` if the fake needs a parent object first. | `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` |
+| `TestCreateRecoveryCoverage` in `create_recovery_coverage_test.go` | A create recovers when a request fails before or after the backend creates the object, or has a documented reason in `createRecoveryOptOut`. Use `recoverCreate` or `retrySafe` when the API supports them. | `go test ./bundle/direct/dresources -run TestCreateRecoveryCoverage -v -count=1` |
 | `TestNoUpdateResourcesCoverAllFields` (same file) | For a type without `DoUpdate`: every settable field is covered by a recreate, id or ignore rule, so no change can plan an unsupported update. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
 | `TestNameStableOrOptedOut` (same file) | A backend-assigned `name` on a type with `DoUpdate` is declared in `stable_output_fields`. | `go test ./bundle/direct/dresources -run TestNameStableOrOptedOut -v -count=1` |
-| `TestInputSubset`, `TestRemoteSuperset` in `type_test.go` | Config fields exist in the state type; state fields exist in the remote type. Exceptions are explicit lists in that file and must have a comment. | `go test ./bundle/direct/dresources -run 'TestInputSubset\|TestRemoteSuperset' -v -count=1` |
-| `TestResourceConfig`, `TestGeneratedResourceConfig`, `TestConfigFiles`, `TestResourcesYML*` in `all_test.go` and `config_test.go` | Every rule in `configs/<plural>.yml` resolves to a real field, no rule duplicates the generated file, the file name is a registered type. | `go test ./bundle/direct/dresources -run 'TestResourceConfig\|TestConfigFiles\|TestResourcesYML' -v -count=1` |
-| `TestCustomMarshallerIsImplemented`, `TestResourcesAllResourcesCompleteness`, `TestSupportedResources` in `bundle/config/resources_test.go` | The config type has value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON`; it is in `AllResources()` and `SupportedResources()`. | `go test ./bundle/config -run 'TestCustomMarshallerIsImplemented\|TestResourcesAllResourcesCompleteness\|TestSupportedResources' -v -count=1` |
+| `TestInputSubset`, `TestRemoteSuperset` in `type_test.go` | Config fields exist in the state type; state fields exist in the remote type. Exceptions are explicit lists in that file and must have a comment. | Type checks in the grouped commands below |
+| `TestResourceConfig`, `TestGeneratedResourceConfig`, `TestConfigFiles`, `TestResourcesYML*` in `all_test.go` and `config_test.go` | Every rule in `configs/<plural>.yml` resolves to a real field, no rule duplicates the generated file, the file name is a registered type. | Rule checks below |
+| `TestCustomMarshallerIsImplemented`, `TestResourcesAllResourcesCompleteness`, `TestSupportedResources` in `bundle/config/resources_test.go` | The config type has value-receiver `MarshalJSON` and pointer-receiver `UnmarshalJSON`; it is in `AllResources()` and `SupportedResources()`. | Config checks below |
 | `TestBundleResourcePluralNamesResolveInWorkspaceURLs` (same file) | The type has a URL pattern in `libs/workspaceurls`, or is listed in the test's no-URL map with a comment saying why there is no page. | `go test ./bundle/config -run TestBundleResourcePluralNamesResolveInWorkspaceURLs -v -count=1` |
 | `TestResourcesBindSupport` (same file) | `Exists` works for the type through a strict mock; add an instance to the fixture and a mock expectation for the GET call `Exists` makes. | `go test ./bundle/config -run TestResourcesBindSupport -v -count=1` |
-| `TestAllResourcesMocked`, `TestAppropriateResourcesAreRenamed`, `TestProcessTargetMode*` in `bundle/config/mutator/resourcemutator/apply_target_mode_test.go` | The dev-mode fixture has an instance of the type; a user-facing `Name` gets the dev prefix unless the type is listed as not user-named with a reason. | `go test ./bundle/config/mutator/resourcemutator -run 'TestAllResourcesMocked\|TestAppropriateResourcesAreRenamed\|TestProcessTargetMode' -v -count=1` |
+| `TestAllResourcesMocked`, `TestAppropriateResourcesAreRenamed`, `TestProcessTargetMode*` in `bundle/config/mutator/resourcemutator/apply_target_mode_test.go` | The dev-mode fixture has an instance of the type; a user-facing `Name` gets the dev prefix unless the type is listed as not user-named with a reason. | Preset checks below |
 | `TestRunAs*` in `run_as_test.go` | The type appears in the sorted list of all resource types, and is either in the run_as allow list or produces the "not supported" diagnostic. | `go test ./bundle/config/mutator/resourcemutator -run TestRunAs -v -count=1` |
 | `TestAllResourcesExplicitlyDefinedForPermissionsSupport` in `apply_bundle_permissions_test.go` | The type is in the permissions level map or in the unsupported list. | `go test ./bundle/config/mutator/resourcemutator -run TestAllResourcesExplicitlyDefinedForPermissionsSupport -v -count=1` |
-| `TestStateToBundle*` in `bundle/statemgmt/state_load_test.go` | State with the type loads back into config with id and modified status. Nothing enumerates types here, so add the fixture yourself. | `go test ./bundle/statemgmt -run TestStateToBundle -v -count=1` |
-| `cmd/experimental/workspace_open_test.go` | If you added a URL pattern: the completion list, help text and unknown-type error list it. | `go test ./cmd/experimental -run 'TestBuildWorkspaceURL\|TestWorkspaceOpenCommand' -v -count=1` |
+| `TestStateToBundle*` in `bundle/statemgmt/state_load_test.go` | State with the type loads back into config with id and modified status. `AssertFullResourceCoverage` checks that each user resource has a fixture. | `go test ./bundle/statemgmt -run TestStateToBundle -v -count=1` |
+| `cmd/experimental/workspace_open_test.go` | If you added a URL pattern: the completion list, help text and unknown-type error list it. | URL checks below |
 | `TestInvariantConfigsCoverage` in `acceptance/invariant_test.go` | An invariant config file exists for the type. It does not check the matrix; see section 2. | `go test ./acceptance -run '^TestInvariantConfigsCoverage$' -v -count=1` |
+| `TestInvariantConfigsListed` (same file) | Every template is registered in `EnvMatrix.INPUT_CONFIG` unless explicitly exempted in `UnlistedInvariantConfigs`. A new exemption is not a substitute for running the template. | `go test ./acceptance -run '^TestInvariantConfigsListed$' -v -count=1` |
 | `test_python_support_coverage`, `test_has_all_test_cases`, `test_public_api` under `python/databricks_tests/core/` | PyDABs has a support fixture, a generated test case and an updated public API snapshot for the type (only when PyDABs generates it; see readiness check 2.10). | `cd python && uv run pytest databricks_tests/core -q` |
 
-Use `-count=1` so Go does not report a cached result as a run.
+Use `-count=1` so Go does not report a cached result as a run. Require the named tests in `PASS`
+lines; exit 0 with `[no tests to run]` proves no coverage.
+
+Grouped proof commands use code blocks so the regexp alternation is copied literally. A
+backslash before a pipe makes it match a literal pipe and selects none of these test names.
+
+```bash
+go test ./bundle/direct/dresources -run '^(TestInputSubset|TestRemoteSuperset)$' -v -count=1
+go test ./bundle/direct/dresources -run '^(TestResourceConfig|TestGeneratedResourceConfig|TestConfigFiles|TestResourcesYML.*)$' -v -count=1
+go test ./bundle/config -run '^(TestCustomMarshallerIsImplemented|TestResourcesAllResourcesCompleteness|TestSupportedResources)$' -v -count=1
+go test ./bundle/config/mutator/resourcemutator -run '^(TestAllResourcesMocked|TestAppropriateResourcesAreRenamed|TestProcessTargetMode.*)$' -v -count=1
+go test ./cmd/experimental -run 'TestBuildWorkspaceURL|TestWorkspaceOpenCommand' -v -count=1
+```
 
 ## 2. The acceptance set
 
@@ -80,11 +94,12 @@ Scope rule: model what the CLI's plan and apply depend on, and nothing else.
   (`RESOURCE_DOES_NOT_EXIST`), a duplicate create 409 (`RESOURCE_ALREADY_EXISTS`), bad input 400
   (`INVALID_PARAMETER_VALUE`). The SDK maps these to typed errors only when the body is JSON.
 
-Mechanics: one file `libs/testserver/<plural>.go`, a map on `FakeWorkspace` keyed by id, every
-handler including delete starts with `defer s.LockUnlock()()`, routes registered in `handlers.go`
-next to the neighbouring service. For an asynchronous API, the fake returns a pending operation at
-least once before completing, so the adapter's polling runs locally. `MapGet` and `MapDelete` cover get and delete when the stored body is the
-request body. Expect 70 to 100 lines. A fake several times that size is modelling backend policy
+Mechanics: one file `libs/testserver/<plural>.go`, a map on `FakeWorkspace` keyed by id, routes in
+`handlers.go` next to the neighboring service. A handler that accesses the map directly starts
+with `defer s.LockUnlock()()`. `MapGet` and `MapDelete` acquire that lock themselves; do not call
+either while holding it. For an asynchronous API, return a pending operation at least once before
+completing, so the adapter's polling runs locally. The map helpers cover get and delete when the
+stored body is the request body. Expect 70 to 100 lines. A fake several times that size is modeling backend policy
 the CLI does not branch on; move that coverage to the cloud test and cite the server code in the
 PR instead.
 
@@ -108,10 +123,12 @@ cat acceptance/bundle/resources/<plural>/*/out.test.toml
 ```
 
 A test that does not appear in the first listing was not selected. Tests under `Cloud = true` also
-run locally; the cloud run is additional. On the PR, the Integration Tests check runs every changed
-`Cloud = true` test; its job log contains a line `Selected N changed tests (...)` followed by `PASS`
-and `SKIP` lines with reasons. Confirm your `lifecycle` test is in the `PASS` lines. Ask a
-maintainer for the log if you cannot open the run.
+run locally; the cloud run is additional. On the PR, the Integration Tests logs report
+`Selected N changed tests (...)`, including a selection limit, followed by `PASS` and `SKIP`
+lines. `CloudEnvs`, `CloudSlow` and other effective settings can skip a selected test. Confirm
+your `lifecycle` test is in the `PASS` lines at the reviewed head and intended environment;
+a green check alone is insufficient. If the evidence is inaccessible, report cloud execution
+as unverified and ask for the relevant log or a targeted run.
 
 ## 5. Regenerating goldens
 
@@ -129,9 +146,9 @@ Regenerate `out.test.toml` files alone with
 ## 6. The cloud run
 
 A new type needs at least one test executed against a real workspace before the PR merges.
-`Cloud = true` on the `lifecycle` directory is what makes that happen: the PR's Integration Tests
-check selects the changed cloud tests and runs them, and the check is the record. Nothing about the
-run goes in the description.
+`Cloud = true` on the `lifecycle` directory makes it eligible for the additional cloud run.
+Verify selection and passing execution in the Integration Tests logs as described above, or
+run it directly. Keep the evidence linked in the review; the description need not repeat it.
 
 To run it before the PR opens, when you have access:
 

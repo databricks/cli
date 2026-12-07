@@ -56,7 +56,7 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing: state is saved when DoCreate returns, so an interrupted inline wait leaves an untracked resource.
 
-Some older resources wait inline because their API returns the id only when the operation completes. Do not copy them. If the API you are onboarding has that shape, ask for the id in the operation metadata, and if you must wait inline in the meantime, say so in a comment on the method.
+Existing adapters such as `postgres_project.go` and `materialization_set.go` wait inline; their presence does not prove the resource id is unavailable before completion. Do not copy that timing. Check whether the id is already known and whether a wait hook can observe completion from its inputs. If the id is available only when the operation completes, ask for it in the operation metadata, and document any temporary inline wait on the method.
 
 ## No update, or a partial update
 
@@ -68,7 +68,7 @@ If the API's update can change only a subset of what create accepts, the rest mu
 
 If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.
 
-The key function returns `(fieldName, value)`, and `fieldName` must be a real field of the element: the planner resolves the resulting paths (`tasks[task_key='x'].field`) by looking that field up in the state and remote values. A key assembled from several fields, or a field name that does not exist on the element, pairs elements for the diff but can never be looked up, so every generated rule under that list stops applying. If the API gives list elements no single client-settable identity, the fix is a key field in the API (the pattern of `task_key` on job tasks), not a composite key here and not an engine change.
+The key function returns `(fieldName, value)`, and `fieldName` must be a real field of the element: the planner resolves the resulting paths (`tasks[task_key='x'].field`) by looking that field up in the state and remote values. A synthetic composite key can pair elements for the diff but cannot be looked up afterward. Pattern-based rules such as `recreate_on_changes` still match; comparisons that need old or remote values can fail, including remote-already-set and conditional ignore rules. If the API gives list elements no single client-settable identity, ask for a key field in the API (the pattern of `task_key` on job tasks), rather than a composite key or an engine change.
 
 ## Renamed parents and moved resources: IDFromState / internal_id_field
 
@@ -145,15 +145,15 @@ A new resource should not need it. When one seems to, the cause is almost always
 ## Testing
 
  - Make sure to implement CRUD for testserver in libs/testserver
-   - Model what the CLI's plan and apply depend on: create with server-assigned fields, get, update with the mask the adapter sends, delete, and JSON error bodies with `error_code`. Do not model backend validation policy; cover service behaviour with the cloud test. Recent resource fakes are 70 to 100 lines.
+   - Model what the CLI's plan and apply depend on: create with server-assigned fields, get, update with the mask the adapter sends, delete, and JSON error bodies with `error_code`. Do not model backend validation policy; cover service behavior with the cloud test. Recent resource fakes are 70 to 100 lines.
  - Test first with go test ./bundle/direct/dresources
    - Add a `testConfig` fixture in all\_test.go with every field populated; without one the CRUD test runs with a zero config and proves nothing.
  - Implement acceptance tests in acceptance/bundle/resources/<resource>/<subtest>
-   - Canonical set: `basic`, `lifecycle` (with `Cloud = true`), `remote-delete`, plus one directory per plan behaviour the resource adds. Copy the most recent resource's directories.
+   - Canonical set: `basic`, `lifecycle` (with `Cloud = true`), `remote-delete`, plus one directory per plan behavior the resource adds. Copy the most recent resource's directories.
    - Make sure bundle deploy/plan/debug plan/summary/destroy are covered, and that an immutable change is deployed with `--auto-approve`, not only planned.
  - Add an invariant test config in acceptance/bundle/invariant/configs/<resource>.yml.tmpl
    - See existing configs in that directory for the format.
-   - Register the file under `EnvMatrix.INPUT_CONFIG` in acceptance/bundle/invariant/test.toml, add exclusions for legs it cannot run (`DMS=true` if the type is not in the deployment-history allowlist, cloud if prerequisites are missing), and exclude it in `invariant/migrate` and `invariant/auto-migrate`. A config that is not in the matrix never runs; prove it ran with `go test ./acceptance -run 'TestAccept/bundle/invariant/no_drift' -v -count=1 | grep INPUT_CONFIG=<resource>`.
+   - Register the file under `EnvMatrix.INPUT_CONFIG` in acceptance/bundle/invariant/test.toml, add exclusions for legs it cannot run (`DMS=true` if the type is not in the deployment-history allowlist, cloud if prerequisites are missing), and exclude it in `invariant/migrate` and `invariant/auto-migrate`. `TestInvariantConfigsListed` enforces registration except for templates in `UnlistedInvariantConfigs`; do not add an exemption for a new type. Prove execution with the commands in the author skill's testing reference.
  - Add bind/unbind tests in acceptance/bundle/deployment/bind/<resource>/
    - These verify that binding an existing resource and then deploying/destroying works correctly.
- - For new resource types, at least one test runs on a live cloud environment: set `Cloud = true` on it (the `lifecycle` directory), and the PR's Integration Tests check runs it.
+ - For new resource types, run at least one test on a live cloud environment. Set `Cloud = true` on the lifecycle test, then verify a passing execution at the reviewed head in the Integration Tests logs or a targeted cloud run; selection limits and effective settings can skip a test despite a green aggregate check.

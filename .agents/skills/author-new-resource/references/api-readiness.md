@@ -1,16 +1,16 @@
 # API readiness gate
 
-Run this before writing any CLI code. The bundle engine derives most of its plan behaviour from
+Run this before writing any CLI code. The bundle engine derives most of its plan behavior from
 the API's proto annotations, so a gap in the API becomes hand-written resource code, and a gap in
-the API's shape becomes engine workarounds. Both are expensive to carry and neither is accepted in
-a new-resource PR. Fix the API first; the API is usually still in preview when this question comes
-up and the proto is the cheapest place to change.
+the API's shape becomes engine workarounds. Resolve shape problems upstream before implementing
+the resource; small annotation bridges are allowed by the ASK checks below. The API is often
+still in preview, when changing the proto costs less than carrying a workaround.
 
 Each check ends in one of three verdicts:
 
-- **STOP**: do not start the CLI work until the API changes. Send the note in section 4.
-- **ASK**: file the API change, continue in parallel, and carry a small, commented hand-written rule
-  until the annotation lands. The comment on the rule names the API behaviour and the request.
+- **STOP**: do not start the CLI work until the API changes. Draft the note in section 4.
+- **ASK**: record the API request, file it when authorized, continue in parallel, and carry a small,
+  commented hand-written rule until the annotation lands. The comment names the API behavior and request.
 - **NOTE**: record the decision in your notes; the code carries it from phase 2 on. No API change
   needed.
 
@@ -22,7 +22,7 @@ Each check ends in one of three verdicts:
 - `./task generate-direct` turns those into `bundle/direct/dresources/configs/<plural>.generated.yml`:
   `OUTPUT_ONLY` and `INPUT_ONLY` become `ignore_remote_changes` (reasons `spec:output_only`,
   `spec:input_only`); `IMMUTABLE` becomes `recreate_on_changes` (reason `spec:immutable`). A
-  behaviour on a container field applies to every child.
+  behavior on a container field applies to every child.
 - Only fields that are part of the resource's state (listed in
   `acceptance/bundle/refschema/output/<plural>.txt` as `STATE` or `ALL`) get rules.
 - The generator picks the API type for a resource by field overlap and writes it to
@@ -31,7 +31,7 @@ Each check ends in one of three verdicts:
 - Everything else is hand-written in `configs/<plural>.yml`: `provided_id_fields`,
   `updatable_id_fields`, `stable_output_fields`, `backend_defaults`, `ignore_local_changes`. Each
   hand-written rule is a fact about the API the proto could not express. Keep them few, and give
-  each a comment that names the API behaviour it stands in for.
+  each a comment that names the API behavior it stands in for.
 
 ## 2. Checks
 
@@ -64,8 +64,11 @@ requesting an annotation change that would contradict its role.
 - Two or more fields together identify the resource (for example an object type plus an object id
   in the URL): **ASK** for a single `name`, and in the meantime compose the engine ID from the
   components with a small pair of helpers (`<Resource>ID(...)`, `Parse<Resource>ID(...)`) on the
-  config type and list every component in `provided_id_fields`. This pattern exists in the repo and
-  needs no engine change.
+  config type. Use `provided_id_fields` for components whose user edits recreate the resource.
+  For a UC parent that moves its children when renamed, use `parent_id_fields` and implement
+  `IDFromState` plus `DoUpdateWithID` so following a parent rename only re-keys state when no
+  other change is needed. `configs/secrets.yml` and `ResourceSecret` show the distinction; test
+  parent renames as well as an explicit move to another parent. No engine change is needed.
 - No field the client can predict and the server returns: **STOP**.
 
 ### 2.2 Repeated fields of resource-like elements
@@ -83,7 +86,9 @@ an excuse.
 **Why.** The engine pairs list elements by a key (`KeyedSlices`) and then looks elements up by
 `field=value`. The key must be a real field present in config, state and the GET response. A key
 composed from several fields, or a value the client cannot set, cannot be looked up, and the
-resource then needs plan overrides that reimplement engine behaviour.
+resource then needs plan overrides that reimplement value-dependent classification. Pattern rules
+such as `recreate_on_changes: members[*].field` can still match; failed old/remote value lookups
+break comparisons such as remote-already-set and ignore-remote-changes when old equals new.
 
 **Verdicts.**
 - Keyed by one user-set field, or a list of names: **NOTE**. Declare it in `KeyedSlices`.
@@ -103,6 +108,10 @@ look for `INPUT_ONLY`. Quote the annotation line for every field you classify; a
 says "not returned" or "input only" on a field annotated `OPTIONAL` is an ASK, not a NOTE, because
 the generator reads annotations, not prose. After generation, `configs/<plural>.generated.yml` must
 list each non-echoed field under `ignore_remote_changes` with `spec:input_only`.
+
+For secret values, also declare `sensitive_fields` in `configs/<plural>.yml`, including any
+readable effective-value field. `INPUT_ONLY` does not enable redaction. Follow
+`configs/secrets.yml` and verify displayed and saved plans plus persisted state omit the secret.
 
 **Verdicts.**
 - All inputs echoed, or non-echoed ones annotated: **NOTE**.
@@ -137,14 +146,14 @@ immutable only in some states must not carry the annotation; document the condit
 
 **Verify.** Compare `IMMUTABLE` in the proto with the Update method's documentation and, if you
 have access, with the server's validation code. Internal proto comment markers such as
-`(--[Create:REQ Update:IGN]--)` describe create-only behaviour the annotation does not carry; they
+`(--[Create:REQ Update:IGN]--)` describe create-only behavior the annotation does not carry; they
 are evidence for an ASK, not a substitute for the annotation. After generation, each one appears in
 `configs/<plural>.generated.yml` under `recreate_on_changes` with `spec:immutable`.
 
 **Verdicts.**
 - Annotated: **NOTE**.
 - Not annotated but documented as create-only: **ASK** for the annotation; carry a hand-written
-  `recreate_on_changes` rule with a comment naming the API behaviour, and remove it once the
+  `recreate_on_changes` rule with a comment naming the API behavior, and remove it once the
   generated file covers it.
 - Immutable only in some states (settable once, or fixed only after a sub-object exists): no
   annotation and no recreate rule, which would also fire on the allowed transition. **NOTE** when
@@ -219,9 +228,11 @@ an interrupted deploy leaves an untracked resource.
 **Verdicts.** Id available early: **NOTE**, use the wait hooks. Id only at completion: **ASK** for
 the id in metadata; until then wait inline and say in the adapter comment why the hook does not fit.
 
-The wait hooks receive the id, not the operation, so they poll the resource, or poll the operation
-endpoint with a short loop when the SDK waiter cannot be rebuilt from the id. Either is fine inside
-the hook; neither belongs in `DoCreate`, `DoUpdate` or `DoDelete`. If the resource has no
+The wait hooks receive the resource id and configured state, not a persisted operation name.
+Poll the resource in the hook, or poll the operation only when its name can be derived from those
+inputs. If neither can report completion, **ASK** for that contract; do not assume a waiter can
+be rebuilt from a resource id. An existing inline waiter does not prove the id was unavailable.
+If the resource has no
 `state` field (AIP-216) that reports a failed or pending operation, a failure is indistinguishable
 from "still running" or, for a failed delete, from success: **ASK** for a `state` on the resource
 that the hooks can read. Also read the operation message: an operation that reports `done` without
@@ -282,9 +293,9 @@ generator gap, not evidence that the new resource needs its own permanent policy
 ### 2.11 ETag
 
 **Check.** If the resource is edited concurrently by people and automation, it has `string etag`
-(AIP-154) and Update honours it.
+(AIP-154) and Update honors it.
 
-**Verdicts.** Present, and Update or Delete honour it as a precondition (a mismatch fails with
+**Verdicts.** Present, and Update or Delete honor it as a precondition (a mismatch fails with
 `ABORTED` or 409): **ASK** the team how the bundle should use it, and write in a comment on
 `DoUpdate` which channel detects drift if the adapter does not send it. Present but recomputed by the server on its own
 schedule (content migrations, re-keying): **ASK** for a content-stable etag or a documented rule, and
@@ -349,14 +360,15 @@ adapter's doc comment. Check `apitypes.generated.yml` picked the resource type a
 "Linter clean" in universe does not mean "ready for DABs". Blocking rule groups include resource Get
 and List, output-only resource ids, Create and Update and Delete request shapes, declarative
 friendly fields (`name`, `uid`, `display_name`, `create_time`, `update_time`, `delete_time`), and
-`OUTPUT_ONLY` on state fields. Not blocking, so check them yourself: field behaviour on every field
-(2.3 to 2.5), LRO annotations (2.7), etag (2.11), singleton method rules (2.12). Every
+`OUTPUT_ONLY` on state fields. Not blocking, so check them yourself: field behavior on every field
+(2.3 to 2.5), LRO annotations (2.7), etag (2.11), singleton method rules (2.13). Every
 `method_exception`, `message_exception` or `field_exception` in the proto is a place to look
 twice; exceptions mark exactly the deviations that cost the CLI hand-written code.
 
 ## 4. Note to the API team
 
-Send this when any check is STOP or ASK. Keep each item to the field, the annotation, and the AIP.
+Draft this when any check is STOP or ASK. Send or file it through an authorized workflow; the
+skill itself does not authorize contacting API owners. Keep each item to the field, annotation, and AIP.
 
 ```
 Subject: <service> API readiness for bundle support (<resource>)

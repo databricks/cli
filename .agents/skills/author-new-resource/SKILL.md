@@ -24,11 +24,12 @@ Before writing code, run every check in `references/api-readiness.md` against yo
 pinned `.codegen/cli.json` if you have no universe checkout). Write the verdict table into your
 notes: one line per check, STOP, ASK or NOTE, with the field or RPC concerned.
 
-- Any STOP: send the note from the reference to your API owners and stop here. Do not build a
-  composite key, a plan override, or an engine change to compensate. Those will be rejected in
+- Any STOP: draft the note from the reference for your API owners and stop here. Send it only
+  through a workflow the user has authorized. Do not build a composite key, a plan override,
+  or an engine change to compensate. Those will be rejected in
   review and cost more than the proto change.
-- Any ASK: file the proto change now, before the PR, and carry the smallest commented bridge the
-  reference allows.
+- Any ASK: record the upstream request before the PR, file it when authorized, and carry the
+  smallest commented bridge the reference allows.
 - All NOTE: continue.
 
 Check: the verdict table exists and has no STOP.
@@ -51,7 +52,9 @@ description does not repeat them):
    upstream.
 2. **Identity.** Which field or fields the engine stores as the id, how `DoRead` gets from id to a
    Get request, and whether changing an identity field recreates (`provided_id_fields`) or renames
-   (`updatable_id_fields`).
+   (`updatable_id_fields`). If the API moves a child when its catalog or schema is renamed,
+   use `parent_id_fields` for those components, implement `IDFromState` and `DoUpdateWithID`,
+   and test following the parent rename without recreating the child; see the secret resource.
 3. **Mutability.** Which fields update in place, which are immutable (should already be annotated
    after phase 0), whether the update mask is `*` or a documented list, whether there is an update
    at all.
@@ -63,8 +66,8 @@ description does not repeat them):
    eligibility: no entry means a public Python package (readiness check 2.10).
 7. **Exemplar.** Pick the existing resource closest to your shape and copy its files, do not write
    from scratch. Current good choices on `main`:
-   - server-assigned id, plain CRUD: `instance_pool.go` in `bundle/direct/dresources/` and
-     `bundle/config/resources/`, fake `libs/testserver/instance_pools.go`;
+   - server-assigned id, plain CRUD: adapter `bundle/direct/dresources/instance_pool.go`,
+     config `bundle/config/resources/instance_pools.go`, fake `libs/testserver/instance_pools.go`;
    - full-name identity derived from parent fields: `feature.go` (three-line rules file);
    - parent plus leaf AIP name: `mcp_service.go` with `configs/mcp_services.yml`;
    - composed id from two user fields, no UI page: `data_quality_monitor.go` with
@@ -74,7 +77,12 @@ description does not repeat them):
    If one of these does not exist at your base commit, take the newest resource that passes the
    phase 2 rules: no `OverrideChangeDesc`, no inline wait loop, a static or `*` mask, a fake under
    150 lines. Never copy an adapter because it is recent; copy it because it is clean.
-   Copy the exemplar's shape block for block, test scripts and fake included, and keep that shape
+   These are precedents for the named parts, not exceptions to the contract. The instance-pool
+   config's `Exists` returns missing-resource errors unchanged; use `apierr.IsMissing` as the wiring
+   checklist requires. MCP services have a longer adapter and a flat mirror config; reuse their
+   identity and recovery pattern, but prefer the SDK embedding described in item 1 for a new type.
+   Counts identify complexity to inspect, not a reason to reject a correct implementation.
+   Copy the exemplar's applicable shape block for block, test scripts and fake included, and keep that shape
    even where two resources now carry the same block: review checks that your copy matches the
    sibling, not that it is unique. Use a helper when the repo already has one for the job
    (`acceptance/bin/`, `acceptance/script.prepare`, `libs/`); do not add one to remove the
@@ -86,20 +94,27 @@ Check: the seven items are written down and the exemplar's files are open side b
 
 Follow `references/wiring.md` sections 1 and 2 in order: config type, registrations, adapter,
 `all.go`, `all_test.go` fixture, `configs/<plural>.yml` with only the rules the proto cannot express
-(each with a one-line comment naming the API behaviour), fake server from section 4.
+(each with a one-line comment naming the API behavior), fake server from section 4.
 
 Rules that review enforces on the adapter:
 
-- One SDK call per `DoCreate`, `DoUpdate`, `DoDelete`. Return SDK errors unchanged; the engine adds
-  the resource key and id.
+- One SDK call on the normal create/update/delete path; return SDK errors without adding resource
+  context, which the engine supplies. Failed creates use the README's recovery contract:
+  `retrySafe(err)` for an idempotent create, `recoverCreate` for a unique client-chosen name with
+  a create-time lookup, or a justified `createRecoveryOptOut` entry when neither is possible.
+  Recovery can perform extra reads and retries; do not replace it with an unconditional retry.
 - Asynchronous waits go in `WaitAfterCreate`, `WaitAfterUpdate`, `WaitAfterDelete`, so state is
   persisted before polling.
 - `RemapState` is a field copy; any remapping lives in `DoRead`.
 - No nil checks on arguments the framework guarantees. `DoCreate` and `DoUpdateWithID` return the
   id from the API response or operation metadata; the framework rejects an empty id before saving
   state. Add an adapter check only if a more specific error would add useful context.
-- No `OverrideChangeDesc`. If you believe you need it, go back to phase 0.
+- Prefer YAML classification; a documented etag comparison is an established
+  `OverrideChangeDesc` exception. For any other override, go back to phase 0.
 - Update mask `*` when the API accepts it, otherwise a static list with a comment.
+- Write-only secrets need `sensitive_fields` in the resource YAML as well as `INPUT_ONLY`.
+  The annotation controls diffing, not plan/state redaction; follow `configs/secrets.yml` and
+  verify saved plans, displayed changes, and state do not retain the value.
 
 Check:
 
@@ -114,19 +129,24 @@ then), so they are part of the phase 3 check.
 
 Run the generators in the order given in `references/wiring.md` section 3, fill the
 `annotations.yml` placeholders for your type, run `./task generate-schema` again, then
-`./task generate-check`. Read `configs/<plural>.generated.yml` back against the API docs (section 7
+`./task generate-check` followed by `git diff --exit-code` after staging the intended generated
+changes. The task reruns generators; the diff checks reproducibility. Read
+`configs/<plural>.generated.yml` back against the API docs (section 7
 of the wiring reference); anything you had to hand-write in `configs/<plural>.yml` that should have
 been generated is an upstream annotation to request, if phase 0 did not already.
 
 Check:
 
 ```bash
-go test ./bundle/direct/dresources -run 'TestAll/^<plural>$|TestResourceConfig|TestConfigFiles|TestResourcesYML|TestInputSubset|TestRemoteSuperset|TestNameStableOrOptedOut|TestNoUpdateResourcesCoverAllFields' -v -count=1
+go test ./bundle/direct/dresources -run '^(TestAll|TestNoUpdateResourcesCoverAllFields)$/^<plural>$' -v -count=1
+go test ./bundle/direct/dresources -run '^(TestResourceConfig|TestGeneratedResourceConfig|TestConfigFiles|TestResourcesYML.*|TestInputSubset|TestRemoteSuperset|TestNameStableOrOptedOut|TestCreateRecoveryCoverage)$' -v -count=1
 ```
 
-plus: `./task generate-check` is clean, `grep -c PLACEHOLDER bundle/internal/schema/annotations.yml`
-did not grow, `acceptance/bundle/refschema/output/<plural>.txt` exists (the first
-`generate-refschema` run reports the new file as unexpected; run it again), and
+plus: the reproducibility diff is clean, the placeholder count in
+`bundle/internal/schema/annotations.yml` did not grow, and both
+`acceptance/bundle/refschema/output/<plural>.txt` and
+`acceptance/bundle/bitmap/full/output/<plural>.txt` exist (the first `generate-refschema` run
+reports the new file as unexpected; run it again).
 `python/databricks/bundles/<plural>/` exists exactly when you decided it should in phase 1 item 6:
 without a `launchStageOverrides` entry the package is generated; with a `PRIVATE_PREVIEW` or
 `PUBLIC_BETA` entry a regeneration removes it.
@@ -140,12 +160,13 @@ reference lists. Copy the exemplar's directories and adapt them; keep `title` li
 let `print_requests.py`, `replace_ids.py` and `musterr` do the work.
 
 Then prove the tests ran, with the commands in testing reference section 4. `Cloud = true` on the
-`lifecycle` directory is what gets it run against a real workspace: the PR's Integration Tests check
-selects every changed cloud test once the PR is open. Section 6 says how to run it locally first
+`lifecycle` directory makes it eligible for a real workspace run: the PR's Integration Tests check
+can select changed cloud tests once the PR is open. Section 6 says how to run it locally first
 when you have access and want a faster loop.
 
-Check: every proof command lists your tests; `./task test` passes locally; once the PR is open, its
-Integration Tests check passes.
+Check: every proof command lists passing tests, not `[no tests to run]`; `./task test` passes
+locally; once the PR is open, its Integration Tests logs show your cloud lifecycle test passing
+at the reviewed head. A green aggregate check alone does not prove it was selected or ran.
 
 ## Phase 5: bundle-wide decisions
 
@@ -153,7 +174,7 @@ Go through `references/wiring.md` section 5 and make each decision explicitly: r
 permissions, UC dependencies, approval prompts in both deploy and destroy, workspace URL, state
 fixture, deployment-history allowlist or exclusion. Each decision is recorded where the code records
 it: the entry in the test's allow or carve-out list, the approval table entry, the `EnvMatrixExclude`
-line, with a one-line comment when the reason is not obvious from its neighbours. "Not applicable"
+line, with a one-line comment when the reason is not obvious from its neighbors. "Not applicable"
 is a valid decision when that comment says why.
 
 Check: the completeness tests named in that section pass.

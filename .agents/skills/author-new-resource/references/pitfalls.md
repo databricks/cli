@@ -8,8 +8,9 @@ the PR saves a round trip.
 
 **A list key built from several fields, or from a value that is not a field.** `KeyedSlices` returns
 a field name and a value; the engine later looks elements up by that field. A key such as
-`"member", "a=x|b=y"` pairs elements for the diff but can never be looked up, so every generated
-rule under that list stops working and the resource grows plan overrides to compensate. What to do:
+`"member", "a=x|b=y"` pairs elements for the diff but cannot be looked up. Pattern-based rules
+such as `recreate_on_changes` still match, but comparisons that need the old or remote value
+can fail, including remote-already-set and conditional ignore rules. What to do:
 go back to the API readiness gate, section 2.2. The fix is a client-settable key field on the
 element, in the API. Not a composite key, not an engine change.
 
@@ -20,14 +21,16 @@ conversation. If you still need it, the comment on the override must say which y
 and why that rule could not be written. Comparing a persisted etag against the remote etag, as
 dashboards do, is an established exception; YAML ignore rules alone do not implement that check.
 
-**`DoUpdate` for an endpoint that cannot update.** If the API's update can only remove list members,
-or only touch two fields, do not implement `DoUpdate` and classify the rest; recreate on any change
-like the resources that have no update at all. An update path that needs code to decide what is
-updatable is a sign the API should mark the rest `IMMUTABLE`.
+**`DoUpdate` that promises more than the API supports.** A partial update is valid when every
+other field is classified as immutable and the adapter sends the documented static mask:
+`feature.go` updates only the description. Ask upstream for missing `IMMUTABLE` annotations and
+use commented YAML bridges until they land. If there is no usable update, or membership can only
+be removed, omit `DoUpdate` and recreate on changes; stop if recreation is unacceptable. Do not
+decide which changes are updatable in Go.
 
 **Hand-written rules that mirror annotations.** `recreate_on_changes` for a field the proto should
 mark `IMMUTABLE`; `ignore_remote_changes` for a field that should be `OUTPUT_ONLY` or `INPUT_ONLY`.
-Acceptable only as a bridge: one comment per rule naming the API behaviour, and the proto change
+Acceptable only as a bridge: one comment per rule naming the API behavior, and the proto change
 filed before the PR opens.
 
 **A mirror config struct instead of embedding the SDK type.** The bundle schema follows the API.
@@ -65,10 +68,10 @@ Never derive the mask from the planned changes.
 
 ## Fake server
 
-**Modelling backend validation.** Rules about which combinations of fields the service accepts,
+**Modeling backend validation.** Rules about which combinations of fields the service accepts,
 cascade semantics between members, error-code aggregation. The CLI only surfaces these errors; it
 does not branch on them. Each such rule is an untested claim about the backend that the goldens then
-pin. Model create, read, update, delete and server-assigned fields; cover service behaviour with the
+pin. Model create, read, update, delete and server-assigned fields; cover service behavior with the
 cloud test.
 
 **Failure triggered by a magic string in a fixture.** A feature name containing `fails` that makes
@@ -85,9 +88,9 @@ able to return a pending operation at least once, or the polling loop is never e
 **An invariant config that is not in the matrix.** Adding the template is half the step. Register it
 under `EnvMatrix.INPUT_CONFIG`, exclude the legs it cannot run, and prove it ran.
 
-**Many directories, one behaviour each.** Five or more directories under `resources/<plural>/`
+**Many directories, one behavior each.** Five or more directories under `resources/<plural>/`
 usually means backend refusal cases got their own tests. The canonical set is `basic`, `lifecycle`,
-`remote-delete`, plus one directory per plan behaviour the resource adds (an immutable field, a
+`remote-delete`, plus one directory per plan behavior the resource adds (an immutable field, a
 dependency). Fold the rest.
 
 **Plan-only coverage of a recreate.** `bundle plan` showing `recreate` proves the classifier; only
@@ -107,8 +110,9 @@ Teach the fake instead.
 
 ## Wiring
 
-**Approval prompt in deploy but not destroy.** Both groups must list the type, with a destroy
-message.
+**Approval prompt checked only for deploy.** Use `approvalTable` in `bundle/phases/approval.go`.
+Supply both messages, or document why destroy has a separate prompt or needs none, following the
+existing exceptions. `TestApprovalTableEntries` checks those entries.
 
 **A type missing from the deployment-history allowlist, silently.** Either add it (and coordinate
 the backend allowlist) or exclude the `DMS=true` leg with a comment. Never leave the leg failing or
