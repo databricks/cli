@@ -13,12 +13,18 @@ trap cleanup EXIT
 
 export RACERS=5
 
+# The CLI is a native Windows binary: under Git Bash it needs the C:/... form of the directory.
+root=$PWD
+if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" ]]; then
+    root=$(pwd -W)
+fi
+
 title "$RACERS deploys race for the lock of one bundle; the winner holds it until all others finished"
 for i in $(seq $RACERS); do
     (
         rc=0
         # Own local state per racer, as on separate machines; the debug log shows each lock create's response.
-        RACER=$i DATABRICKS_BUNDLE_TMP=$PWD/.databricks/racer-$i $CLI bundle deploy --log-file LOG.debug.$i --log-level debug > LOG.racer.$i 2>&1 || rc=$?
+        RACER=$i DATABRICKS_BUNDLE_TMP=$root/.databricks/racer-$i $CLI bundle deploy --log-file LOG.debug.$i --log-level debug > LOG.racer.$i 2>&1 || rc=$?
         echo $rc > LOG.exit.$i
     ) &
 done
