@@ -115,6 +115,14 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 
 	tmpStatePath := statePath + ".temp-bind"
 
+	// A temp state left by a bind that was killed at the prompt is not this bind's: the plan was
+	// made against the state, not against it.
+	for _, path := range []string{tmpStatePath, tmpStatePath + ".wal"} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+
 	// Copy existing state to temp location if it exists
 	if data, err := os.ReadFile(statePath); err == nil {
 		if err := os.WriteFile(tmpStatePath, data, 0o600); err != nil {
@@ -199,18 +207,17 @@ func (b *DeploymentBundle) calculateBindPlan(ctx context.Context, client *databr
 		return nil, err
 	}
 
+	// Created by the next deploy. They go before the selection: while they are in the plan, the
+	// selection keeps what they reach, and the apply reads the bound resource from the backend to
+	// resolve the references to it that these entries make.
+	delete(plan.Plan, resourceKey+".permissions")
+	delete(plan.Plan, resourceKey+".grants")
+
 	if err := plan.FilterToSelected(ctx, []string{strings.TrimPrefix(resourceKey, "resources.")}); err != nil {
 		return nil, err
 	}
 	for key, entry := range plan.Plan {
-		switch key {
-		case resourceKey:
-		case resourceKey + ".permissions", resourceKey + ".grants":
-			// Created by the next deploy. Nothing depends on them, and while they are in the plan the
-			// apply reads the bound resource from the backend, to resolve references to it that no
-			// entry makes.
-			delete(plan.Plan, key)
-		default:
+		if key != resourceKey {
 			// Deployed, and recorded in the state, by the next deploy.
 			plan.Plan[key] = &deployplan.PlanEntry{DependsOn: entry.DependsOn, Action: deployplan.Skip}
 		}
