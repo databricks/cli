@@ -223,27 +223,33 @@ func MergeToolUvBlock(target []byte, deps []string) (merged []byte, changed, rep
 	}
 	// This file is shared by every workspace member, so never return a merge that
 	// does not parse.
-	if err := checkMergedTOML("workspace root pyproject.toml", merged); err != nil {
-		return nil, false, false, err
+	if err := mergedParseError(merged); err != nil {
+		return nil, false, false, fmt.Errorf("merged workspace root pyproject.toml is not valid TOML; %s: %w", invalidMergeAdvice, err)
 	}
 	return merged, changed, replaced, nil
 }
 
-// checkMergedTOML returns an error when merged does not parse. The line-based
-// merge matches only the plain [tool.uv] spelling. Other valid spellings
-// ([ tool.uv ], [tool."uv"], a quoted key) can make it define a table or key
-// twice. name labels the file in the error.
-func checkMergedTOML(name string, merged []byte) error {
+// invalidMergeAdvice names the spellings the line-based merge matches. Other
+// valid spellings ([ tool.uv ], [tool."uv"], a quoted key) can make it define a
+// table or key twice.
+const invalidMergeAdvice = "write [tool.uv] and constraint-dependencies without quotes or spaces"
+
+// mergedParseError returns why merged does not parse, or nil. Callers report it
+// only for an input that parses, so its position, which points into merged text
+// the user never sees, is dropped.
+func mergedParseError(merged []byte) error {
 	_, err := toml.Decode(string(merged), &map[string]any{})
-	if err == nil {
-		return nil
-	}
-	// Both callers return this error only for an input that parses, so the
-	// position points into merged text that the user never sees.
 	if perr, ok := errors.AsType[toml.ParseError](err); ok {
-		err = errors.New(perr.Message)
+		return errors.New(perr.Message)
 	}
-	return fmt.Errorf("merged %s is not valid TOML; write [tool.uv] and constraint-dependencies without quotes or spaces: %w", name, err)
+	return err
+}
+
+// deleteManagedBlockAdvice is for a file whose own [tool.uv] spelling clashes with
+// the block an earlier run wrote. That block cannot move by itself, but the next
+// run writes it again to fit the file.
+func deleteManagedBlockAdvice() string {
+	return fmt.Sprintf("delete the lines from %q to %q, which an earlier run wrote, and run again", managedMarkerStart, managedMarkerEnd)
 }
 
 // mergeStandaloneToolUv is mergeToolUv with the guards of MergeToolUvBlock. The
@@ -251,20 +257,27 @@ func checkMergedTOML(name string, merged []byte) error {
 // spec forbids to define twice. A file whose own part (all but the managed
 // block) does not parse is merged as before, and uv reports its syntax error.
 func mergeStandaloneToolUv(lines, deps []string) ([]string, bool, error) {
+	_, _, managed := markerBounds(lines)
 	if definesToolUvWithoutHeader(lines) {
+		if managed {
+			return nil, false, fmt.Errorf("%w; then %s", errDottedToolUv, deleteManagedBlockAdvice())
+		}
 		return nil, false, errDottedToolUv
 	}
 	out, changed := mergeToolUv(lines, deps)
 	// Checked even when nothing changed, because an earlier run may have appended
 	// the block that breaks the file. The protected lines decode like the file:
 	// their placeholders are plain strings.
-	err := checkMergedTOML("pyproject.toml", []byte(strings.Join(out, "\n")))
+	err := mergedParseError([]byte(strings.Join(out, "\n")))
 	if err == nil {
 		return out, changed, nil
 	}
 	user, _ := removeManagedToolUv(lines)
-	if _, userErr := toml.Decode(strings.Join(user, "\n"), &map[string]any{}); userErr == nil {
-		return nil, false, err
+	if mergedParseError([]byte(strings.Join(user, "\n"))) == nil {
+		if managed {
+			return nil, false, fmt.Errorf("merged pyproject.toml is not valid TOML (%w); %s", err, deleteManagedBlockAdvice())
+		}
+		return nil, false, fmt.Errorf("merged pyproject.toml is not valid TOML; %s: %w", invalidMergeAdvice, err)
 	}
 	return out, changed, nil
 }
@@ -308,10 +321,11 @@ var errDottedToolUv = errors.New("pyproject.toml defines [tool.uv] without a [to
 
 // toolUvTopRe and toolUvInToolRe match a key that defines the [tool.uv] table
 // without its header: tool.uv.… or an inline tool = {…} at the top level, and
-// uv.… or uv = {…} inside [tool]. Keys may be quoted.
+// uv.… or uv = {…} inside [tool]. Each key part may be quoted as a whole; a
+// quoted key such as "uv.lock" is one key, not a dotted one.
 var (
-	toolUvTopRe    = regexp.MustCompile(`^\s*["']?tool["']?\s*(\.\s*["']?uv["']?\s*[.=]|=\s*\{)`)
-	toolUvInToolRe = regexp.MustCompile(`^\s*["']?uv["']?\s*[.=]`)
+	toolUvTopRe    = regexp.MustCompile(`^\s*(tool|"tool"|'tool')\s*(\.\s*(uv|"uv"|'uv')\s*[.=]|=\s*\{)`)
+	toolUvInToolRe = regexp.MustCompile(`^\s*(uv|"uv"|'uv')\s*[.=]`)
 )
 
 // definesToolUvWithoutHeader reports whether lines define the [tool.uv] table
@@ -326,7 +340,14 @@ func definesToolUvWithoutHeader(lines []string) bool {
 		}
 	}
 	table := ""
+	depth := 0
 	for _, line := range lines {
+		// A line inside a multiline array is a value, not a key or a header.
+		inArray := depth > 0
+		depth = max(0, depth+bracketDepthDelta(line))
+		if inArray {
+			continue
+		}
 		if name := headerName(line); name != "" {
 			table = name
 			continue
