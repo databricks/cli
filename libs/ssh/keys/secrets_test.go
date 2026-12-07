@@ -230,8 +230,7 @@ func TestCreateNewKeysSecretScopeCreatesScope(t *testing.T) {
 func TestCreateNewKeysSecretScopeFinishesAfterCtrlC(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	m := newScopeMock(t)
-	// The interrupt lands while the create is in flight; the create still completes, so the
-	// caller learns the scope's name and can delete it.
+	// A Ctrl-C mid-create still lets it finish, so the caller learns the name to delete.
 	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).RunAndReturn(func(ctx context.Context, _ workspace.CreateScope) error {
 		cancel()
 		return ctx.Err()
@@ -245,8 +244,7 @@ func TestCreateNewKeysSecretScopeFinishesAfterCtrlC(t *testing.T) {
 
 func TestCreateNewKeysSecretScopeRefusesExistingScope(t *testing.T) {
 	m := newScopeMock(t)
-	// Never adopts an existing scope: the caller deletes it on failure, and it could be another
-	// session's.
+	// Never adopts an existing scope: it could be another session's, and the caller deletes it on failure.
 	m.GetMockSecretsAPI().EXPECT().CreateScope(mock.Anything, workspace.CreateScope{Scope: testScopeName}).Return(&apierr.APIError{
 		StatusCode: 400,
 		ErrorCode:  "RESOURCE_ALREADY_EXISTS",

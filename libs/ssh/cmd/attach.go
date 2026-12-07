@@ -6,44 +6,38 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/databricks/cli/libs/ssh/internal/client"
-	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/internal/client"
+	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// The hook below lets a caller outside libs/ssh (cmd/air) connect to
-// an SSH server it starts itself, such as the server inside an AIR interactive run. That server
-// runs this CLI's own `ssh server`, so it reads the client key from, and publishes its host key
-// to, the secret scope `ssh connect` uses. The caller decides the order of the steps and what to
-// clean up; each step here logs its own failure under the category `ssh connect` would use.
+// The server a caller starts here runs this CLI's own `ssh server`, so it uses the secret scope
+// `ssh connect` uses. The caller decides the order of the steps and what to clean up.
 
 const scopeCleanupTimeout = 30 * time.Second
 
 // AttachOptions is a connection to an SSH server the caller starts.
 type AttachOptions struct {
-	// Connection name the server is started under. Must be new: the first server found under
-	// the name is used, so reusing one could reach an earlier server.
+	// Must be new: the first server found under the name is used.
 	ConnectionName string
 	// Returns an error once the server can no longer come up, for example when its run ended.
 	Check func(ctx context.Context) error
-	// How long to wait for the server, including time its run waits for compute.
+	// Includes the time the run waits for compute.
 	Timeout time.Duration
-	// Remote IDE to open ("vscode" or "cursor"), or empty for a terminal session.
+	// "vscode" or "cursor"; empty for a terminal session.
 	IDE string
-	// Arguments passed to the ssh client. Terminal sessions only.
+	// Terminal sessions only.
 	AdditionalArgs []string
 	// As `ssh connect --auto-approve` and `--skip-settings-check`.
 	AutoApprove       bool
 	SkipSettingsCheck bool
 }
 
-// CheckAttach checks a and runs the checks `ssh connect` makes before it starts any compute
-// (serverless port forwarding, the IDE, its extension and settings, or ssh on PATH), so the
-// caller can refuse a session that can't work before it starts the server.
+// CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
 //
 //deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
 func CheckAttach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) error {
@@ -54,8 +48,7 @@ func CheckAttach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOpt
 	return client.CheckExternalServerPreconditions(ctx, w, opts)
 }
 
-// UploadServerBinaries uploads this CLI version's server binaries, which the caller's server
-// runs. releasesDir is a local directory of binaries, as `ssh connect --releases-dir`.
+// UploadServerBinaries uploads the binaries the caller's server runs, from releasesDir if set.
 //
 //deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
 func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions, releasesDir string) error {
@@ -66,8 +59,7 @@ func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a 
 	return err
 }
 
-// CreateSessionKeys creates the connection's secret scope, always a new one, and its client key,
-// and returns the scope. If the key fails, the scope is deleted again.
+// CreateSessionKeys creates a new secret scope with the client key; it deletes the scope if the key fails.
 //
 //deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
 func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (string, error) {
@@ -85,8 +77,7 @@ func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a Att
 	return scope, nil
 }
 
-// DeleteSessionScope deletes a scope CreateSessionKeys created. Best effort, on its own bounded
-// context, since it often follows a Ctrl-C.
+// DeleteSessionScope is best effort, on its own context: it often follows a Ctrl-C.
 //
 //deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
 func DeleteSessionScope(ctx context.Context, w *databricks.WorkspaceClient, scope string) {
@@ -97,8 +88,7 @@ func DeleteSessionScope(ctx context.Context, w *databricks.WorkspaceClient, scop
 	}
 }
 
-// Attach waits for the caller's server and connects to it. IsNotConnected tells an error before
-// a session started (the IDE launched or ssh started) from the end of one that ran.
+// Attach waits for the caller's server and connects; see IsNotConnected for its errors.
 //
 //deadcode:allow called through cmd/cmd.go by `air ssh`, which comes in the next PR
 func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) error {
@@ -127,8 +117,7 @@ func logAttachFailure(ctx context.Context, w *databricks.WorkspaceClient, a Atta
 	client.LogExternalServerFailure(ctx, opts, category, err)
 }
 
-// attachOptions are the `ssh connect` options for a server this client does not start. The
-// server's own flags decide its settings; the defaults here reach only the IDE's ProxyCommand,
+// The server's own flags decide its settings; these defaults reach only the IDE's ProxyCommand,
 // which reconnects through `ssh connect`.
 func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error) {
 	// Without a check the client would submit a server job of its own instead of waiting.

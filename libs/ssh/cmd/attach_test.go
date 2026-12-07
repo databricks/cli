@@ -68,8 +68,7 @@ func TestAttachOptionsRejects(t *testing.T) {
 }
 
 func TestAttachInvalidIsNotConnected(t *testing.T) {
-	// The caller already started the server, so a rejected option must still say nobody
-	// connected, letting it stop the run.
+	// The caller already started the server, so a rejected option must still count as not connected.
 	w := &databricks.WorkspaceClient{Config: &config.Config{}}
 
 	err := Attach(t.Context(), w, AttachOptions{ConnectionName: "air-ssh-1", Check: runAlive})

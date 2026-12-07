@@ -144,9 +144,8 @@ func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 	return nil
 }
 
-// CreateNewKeysSecretScope creates the scope for a session name that must be new, and fails if it
-// already exists. Unlike CreateKeysSecretScope it never adopts an existing scope, so a caller that
-// deletes the scope after a failure can't delete another session's keys.
+// CreateNewKeysSecretScope never adopts an existing scope, so a caller that deletes it after a
+// failure can't delete another session's keys.
 func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClient, sessionID string) (string, error) {
 	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
 	if err != nil {
@@ -163,7 +162,6 @@ func CreateNewKeysSecretScope(ctx context.Context, client *databricks.WorkspaceC
 	return name, nil
 }
 
-// scopeCreateTimeout bounds CreateNewKeysSecretScope's create, which a Ctrl-C does not end.
 const scopeCreateTimeout = time.Minute
 
 // scopeName is the session's scope. The server derives the same name from its owner and session.

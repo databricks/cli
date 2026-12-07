@@ -169,19 +169,15 @@ type ClientOptions struct {
 	UsagePolicyID string
 	// Whether detached processes prevent idle shutdown of the SSH server. Bounded by --server-timeout.
 	KeepDetachedProcesses bool
-	// Set when something other than this client starts the server, such as an AIR interactive
-	// run. The client then submits no server job: it waits for the server's metadata, calling
-	// this before each poll, and an error from it (say, the run ended) stops the wait. The first
+	// ExternalServerCheck makes the client wait for a server it did not start (an AIR interactive
+	// run) instead of submitting one; an error means that server will never come up. The first
 	// metadata under the connection name is accepted, so the name must be new. Serverless only.
-	// Set only by code (see libs/ssh/cmd/attach.go), never by an `ssh connect` flag.
 	ExternalServerCheck func(ctx context.Context) error
-	// How long to wait for an externally started server, including time its run waits for
-	// compute. Required with ExternalServerCheck.
+	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
 }
 
-// validateExternalServer checks the options for an externally started server. They replace
-// Validate's other rules, which are for the server job this client would submit.
+// validateExternalServer replaces Validate's rules, which are for the job this client submits.
 func (o *ClientOptions) validateExternalServer() error {
 	if o.ClusterID != "" || o.ConnectionName == "" {
 		return errors.New("an externally started SSH server needs a connection name and no cluster")
@@ -463,8 +459,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		cmdio.LogString(ctx, fmt.Sprintf("Connecting to %s...", sessionID))
 	}
 
-	// An external server's caller ran these checks (CheckExternalServerPreconditions) before it
-	// started the server.
+	// An external server's caller ran these checks before it started the server.
 	if opts.ExternalServerCheck == nil {
 		if category, err := checkLocalPreconditions(ctx, client, opts); err != nil {
 			outcome.errorCategory = category
@@ -619,8 +614,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	}
 }
 
-// checkLocalPreconditions runs the checks a connection needs from the workspace and this machine
-// before any compute starts, and returns the telemetry category of the one that failed.
+// checkLocalPreconditions returns the telemetry category of the check that failed.
 func checkLocalPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) (protos.SshTunnelErrorCategory, error) {
 	// Skipped when reconnecting with --metadata (the ProxyCommand child): the server is already
 	// running, so there is no compute left to spare, and every IDE reconnect would repeat the read.
@@ -1997,9 +1991,8 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 	}
 }
 
-// waitForExternalServer polls fetch until it returns the server's metadata, for a server this
-// client did not start. Like the post-submit wait, it retries every fetch error except
-// errDriverProxyForbidden. An error from check, cancellation or the timeout ends the wait.
+// waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
+// fetch error but errDriverProxyForbidden is retried.
 func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -2034,16 +2027,14 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }
 
-// sshRan reports whether the ssh process ran, given what spawnSSHClient returned. Once it ran,
-// its exit status is the session's, even 255: ssh also exits 255 when a session that ran drops,
-// and that run may hold work the user left running.
+// sshRan reports whether ssh ran. Then its exit status is the session's, even 255: ssh also exits
+// 255 when a session that ran drops, and that run may hold the user's work.
 func sshRan(err error) bool {
 	_, exited := errors.AsType[*exec.ExitError](err)
 	return err == nil || exited
 }
 
-// notConnectedError marks a failure of an external-server connection before a session started:
-// before the IDE launched or the ssh process started.
+// notConnectedError marks a failure before the IDE launched or ssh started.
 type notConnectedError struct{ error }
 
 func (e notConnectedError) Unwrap() error { return e.error }
@@ -2054,10 +2045,7 @@ func IsNotConnected(err error) bool {
 	return ok
 }
 
-// CheckExternalServerPreconditions runs Run's local checks (serverless port forwarding, the IDE
-// with its extension and settings) and, for a terminal session, finds ssh on PATH, for a caller
-// to run before it starts the server; Run skips them when ExternalServerCheck is set. A failure
-// is logged to telemetry here, as Run would log it.
+// CheckExternalServerPreconditions runs, and logs, Run's local checks before the caller's server starts.
 //
 //deadcode:allow called through libs/ssh/cmd.CheckAttach by `air ssh`, which comes in the next PR
 func CheckExternalServerPreconditions(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOptions) error {
@@ -2073,8 +2061,7 @@ func CheckExternalServerPreconditions(ctx context.Context, client *databricks.Wo
 	return err
 }
 
-// LogExternalServerFailure logs a failure to prepare an externally started server in the event
-// Run logs for a connection, under the category Run gives the same step.
+// LogExternalServerFailure logs a prepare step's failure under the category Run gives that step.
 func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category protos.SshTunnelErrorCategory, err error) {
 	logSshTunnelEvent(ctx, opts, connectOutcome{errorCategory: category, err: err, ctxErr: ctx.Err()})
 }
