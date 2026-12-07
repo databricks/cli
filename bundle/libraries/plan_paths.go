@@ -112,8 +112,9 @@ func PlanLocalLibraryPaths(ctx context.Context, b *bundle.Bundle, plan *deploypl
 //     configuration declares it, or the wheels a python_wheel_wrapper notebook installs
 //     when the resource runs that notebook;
 //   - if requireUnchanged is set, the same library and notebook references in the
-//     remote state of a resource the plan leaves unchanged (its entry carries no planned
-//     state), because artifact cleanup deletes them too.
+//     remote state of a resource the plan leaves unchanged (any planned state its entry
+//     keeps for apply's reference resolution is ignored), because artifact cleanup deletes
+//     them too.
 //
 // Optional are all other references, which can name files the bundle does not
 // produce: a path the configuration names directly, or the output of a job. Files that
