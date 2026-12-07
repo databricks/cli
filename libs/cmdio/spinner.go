@@ -55,9 +55,10 @@ func newSpinnerModel(ctx context.Context, w io.Writer, opts ...SpinnerOption) sp
 	s.Style = r.NewStyle().Foreground(lipgloss.Color("10")) // Green
 
 	m := spinnerModel{
-		spinner:    s,
-		glyph:      r,
-		keepColors: fromContext(ctx).colorsInLogs(),
+		spinner: s,
+		glyph:   r,
+		// The spinner draws on stderr, with the color profile of that stream.
+		keepColors: fromContext(ctx).capabilities.termColor && fromContext(ctx).capabilities.stderrIsTTY,
 	}
 	for _, opt := range opts {
 		opt(&m)

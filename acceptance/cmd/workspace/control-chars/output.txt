@@ -7,7 +7,7 @@ Error: Scope scope\u001b]0;title\u0007\u001b[2J\u001b[31m\rname does not exist
 === list as a table
 
 >>> [CLI] jobs list
-[JOB_ID]  nightly\u001b]0;title\u0007\u001b[2J\rETL \u001b[31mred\u001b[0m
+[JOB_ID]  nightly\u001b]0;title\u0007\u001b[2J\rETL red
 
 === list as JSON: unchanged, the JSON encoder escapes the name itself
 

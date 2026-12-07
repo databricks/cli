@@ -57,12 +57,31 @@ func TestLogStringEscapesControlCharacters(t *testing.T) {
 }
 
 func TestLogRawStringWritesAsIs(t *testing.T) {
-	var stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{StderrTTY: true}))
+	// A local process's progress line, with its own colors.
+	const line = "progress 1/2\rprogress 2/2\x1b[K \x1b[32mok\x1b[0m"
+	for _, tc := range []struct {
+		name    string
+		opts    cmdio.TestOptions
+		colored bool
+	}{
+		// On a terminal with color it is passed through.
+		{"color terminal", cmdio.TestOptions{StderrTTY: true}, true},
+		// Without color, its escape sequences are removed, as LogString does.
+		{"no color", cmdio.TestOptions{StderrTTY: true, NoColor: true}, false},
+		{"stderr redirected", cmdio.TestOptions{StdoutTTY: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, tc.opts))
 
-	cmdio.LogRawString(ctx, "progress 1/2\rprogress 2/2\x1b[K")
+			cmdio.LogRawString(ctx, line)
 
-	assert.Equal(t, "progress 1/2\rprogress 2/2\x1b[K\n", stderr.String())
+			got := stderr.String()
+			assert.Equal(t, "progress 1/2\rprogress 2/2 ok\n", ansi.Strip(got))
+			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b[K"), "erase kept: %q", got)
+			assert.Equal(t, tc.colored, strings.Contains(got, "\x1b[32mok"), "color kept: %q", got)
+		})
+	}
 }
 
 // Callers style LogString input for stdout (cmdio.Yellow checks stdout), so
