@@ -5,7 +5,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Disable k in the UI
 
-=== Sync keeps k's value literal and z's reference
+=== Sync writes k's own value, not the reference of the task at its position in the file
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job

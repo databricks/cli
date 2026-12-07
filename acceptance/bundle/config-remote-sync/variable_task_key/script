@@ -15,7 +15,7 @@ for task in r["tasks"]:
         task["disabled"] = True
 EOF2
 
-title "Sync keeps k's value literal and z's reference"
+title "Sync writes k's own value, not the reference of the task at its position in the file"
 cp databricks.yml databricks.yml.backup
 $CLI bundle config-remote-sync --save
 trace diff.py databricks.yml.backup databricks.yml

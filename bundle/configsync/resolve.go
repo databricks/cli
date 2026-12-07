@@ -29,10 +29,10 @@ type FieldChange struct {
 	// when the change could not be routed to a block, i.e. when the scope had to be
 	// guessed; a routed change has exactly one correct path.
 	AltWritePath string
-	// originalPath addresses the field in the merged configuration, so restoration can
-	// read back the ${var.X} reference the original configuration wrote there, once its
-	// lists are aligned to the merged ones (see alignBySource). Unlike WritePath this path
-	// is in merged index space and has no prefix (see sequences.go). Deriving one from the
+	// originalPath addresses the field in the original configuration, before deployment
+	// replaced any ${var.X} reference with its value, so restoration can read the
+	// reference back. That configuration is merged, so unlike WritePath this path is in
+	// merged index space and has no prefix (see sequences.go). Deriving one from the
 	// other reads a different element and restores a sibling's reference.
 	originalPath string
 }
@@ -218,7 +218,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	targetName := b.Config.Bundle.Target
 	blocks := newBlockResolver(ctx, b)
 	docs := sourceDocs{}
-	aligned := alignBySource(b.Config.Value(), preResolved)
 
 	resourceKeys := slices.Sorted(maps.Keys(configChanges))
 
@@ -304,7 +303,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// The field is nested inside a value written as a variable reference (e.g.
 			// spark_conf: ${var.spark_conf}), which is a scalar in the file with no node
 			// to place the key or index under.
-			if ancestorIsVariableReference(aligned, mergedIndexPath.String()) {
+			if ancestorIsVariableReference(preResolved, mergedIndexPath.String()) {
 				leaveUnapplied(ctx, configChange, fullPath, "ancestor is a variable reference")
 				skipped++
 				continue
