@@ -42,6 +42,39 @@ func TestClassifyPersona(t *testing.T) {
 			want:   "tensor-titan",
 		},
 		{
+			name: "tensor titan at the minimum GPU hours",
+			mutate: func(s *wrapStats) {
+				s.TotalGPUHours = new(6.0)
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: titanMinShare}
+			},
+			want: "tensor-titan",
+		},
+		{
+			name: "just under the tensor titan minimum GPU hours",
+			mutate: func(s *wrapStats) {
+				s.TotalGPUHours = new(5.999)
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}
+			},
+			want: "rising-trailblazer",
+		},
+		{
+			name: "tensor titan needs known GPU hours",
+			mutate: func(s *wrapStats) {
+				s.TotalGPUHours = nil
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}
+			},
+			want: "rising-trailblazer",
+		},
+		{
+			name: "low GPU hours allow the next matching persona",
+			mutate: func(s *wrapStats) {
+				s.TotalGPUHours = new(5.0)
+				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}
+				s.ActiveWeeks = 3
+			},
+			want: "gradient-gardener",
+		},
+		{
 			name:   "tensor titan needs a top-tier GPU",
 			mutate: func(s *wrapStats) { s.FavoriteGPU = &favoriteGPU{GPUType: "A10", GPUHoursShare: 1} },
 			want:   "rising-trailblazer",
@@ -182,6 +215,7 @@ func TestConductorTagline(t *testing.T) {
 func TestPersonaThresholds(t *testing.T) {
 	assert.InDelta(t, 1_200.0, sorcererMinGPUHours, 1e-9)
 	assert.Equal(t, int64(10*3600), int64(marathonMinRunSeconds))
+	assert.Equal(t, 6, titanMinGPUHours)
 	assert.InDelta(t, 0.75, titanMinShare, 1e-9)
 	assert.Equal(t, 3, explorerMinDistinctGPUs)
 	assert.Equal(t, int64(100), int64(enthusiastMinRuns))

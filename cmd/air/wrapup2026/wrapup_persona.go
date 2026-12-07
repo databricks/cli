@@ -22,6 +22,7 @@ type personaRule struct {
 const (
 	sorcererMinGPUHours     = 1_200
 	marathonMinRunSeconds   = 10 * 3600
+	titanMinGPUHours        = 6
 	titanMinShare           = 0.75
 	explorerMinDistinctGPUs = 3
 	enthusiastMinRuns       = 100
@@ -72,7 +73,8 @@ var personaRules = []personaRule{
 		},
 		matches: func(s *wrapStats) bool {
 			g := s.FavoriteGPU
-			return g != nil && slices.Contains(titanGPUTypes, g.GPUType) && g.GPUHoursShare >= titanMinShare
+			return s.TotalGPUHours != nil && *s.TotalGPUHours >= titanMinGPUHours &&
+				g != nil && slices.Contains(titanGPUTypes, g.GPUType) && g.GPUHoursShare >= titanMinShare
 		},
 	},
 	{
