@@ -1,6 +1,6 @@
 # Next to the two pools of every workspace, which set neither a node type nor a state,
 # a pool that the test creates sets both.
-$CLI instance-pools create created r5d.large > /dev/null
+$CLI instance-pools create created r5d.large > LOG.pool
 
 trace $CLI instance-pools list
 trace $CLI instance-pools list -o json
