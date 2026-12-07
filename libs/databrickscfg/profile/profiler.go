@@ -94,6 +94,28 @@ func CanonicalHost(host string) string {
 	return u.String()
 }
 
+// PreferSameHostSpelling narrows profiles that a WithHost* matcher returned
+// for host to those whose host is also spelled like host when the default port
+// is kept. Two profiles that differ only by an explicit default port both match
+// under CanonicalHost; this keeps selecting the one written like host. If none
+// is, profiles is returned unchanged.
+func PreferSameHostSpelling(profiles Profiles, host string) Profiles {
+	if len(profiles) < 2 {
+		return profiles
+	}
+	want := (&config.Config{Host: host}).CanonicalHostName()
+	var same Profiles
+	for _, p := range profiles {
+		if (&config.Config{Host: p.Host}).CanonicalHostName() == want {
+			same = append(same, p)
+		}
+	}
+	if len(same) == 0 {
+		return profiles
+	}
+	return same
+}
+
 type Profiler interface {
 	LoadProfiles(context.Context, ProfileMatchFunction) (Profiles, error)
 	GetPath(context.Context) (string, error)

@@ -241,8 +241,10 @@ func TestLoaderMatchingHost(t *testing.T) {
 }
 
 // The loader and profile.WithHost (used by the auth commands) must agree on
-// which profiles match a host, including when only one side spells out the
-// scheme's default port.
+// whether a profile matches a host, including when only one side spells out
+// the scheme's default port. Tie-breaking between several matches differs:
+// the auth commands prefer the profile spelled like the host
+// (profile.PreferSameHostSpelling), the loader reports them all.
 func TestLoaderMatchesHostLikeProfileWithHost(t *testing.T) {
 	cases := []struct {
 		name        string

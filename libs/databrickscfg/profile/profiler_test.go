@@ -148,6 +148,55 @@ func TestCanonicalHost(t *testing.T) {
 	}
 }
 
+func TestPreferSameHostSpelling(t *testing.T) {
+	withoutPort := Profile{Name: "without-port", Host: "https://h.test"}
+	withPort := Profile{Name: "with-port", Host: "https://h.test:443"}
+	otherWithoutPort := Profile{Name: "other-without-port", Host: "https://h.test/"}
+
+	cases := []struct {
+		name     string
+		profiles Profiles
+		host     string
+		want     []string
+	}{
+		{
+			name:     "host without port picks profile without port",
+			profiles: Profiles{withoutPort, withPort},
+			host:     "https://h.test",
+			want:     []string{"without-port"},
+		},
+		{
+			name:     "host with port picks profile with port",
+			profiles: Profiles{withoutPort, withPort},
+			host:     "https://h.test:443",
+			want:     []string{"with-port"},
+		},
+		{
+			name:     "several profiles spelled like host stay ambiguous",
+			profiles: Profiles{withoutPort, withPort, otherWithoutPort},
+			host:     "h.test",
+			want:     []string{"without-port", "other-without-port"},
+		},
+		{
+			name:     "no profile spelled like host keeps all",
+			profiles: Profiles{withoutPort, otherWithoutPort},
+			host:     "https://h.test:443",
+			want:     []string{"without-port", "other-without-port"},
+		},
+		{
+			name:     "single profile is kept",
+			profiles: Profiles{withPort},
+			host:     "https://h.test",
+			want:     []string{"with-port"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, PreferSameHostSpelling(c.profiles, c.host).Names())
+		})
+	}
+}
+
 func TestMatchProfileNames(t *testing.T) {
 	fn := MatchProfileNames("dev", "staging")
 

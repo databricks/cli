@@ -10,3 +10,11 @@ port-profile-token
 >>> [CLI] auth token --host https://port.test:443
 Warn: [hostmetadata] failed to fetch host metadata for https://port.test:443, will skip for 1m0s
 port-profile-token
+
+=== profiles differ only by the default port: each --host picks the one spelled like it
+
+>>> [CLI] auth token --host https://port.test
+prod-token
+
+>>> [CLI] auth token --host https://port.test:443
+dev-token

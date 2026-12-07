@@ -39,9 +39,12 @@ func TestValidateProfileHostConflict(t *testing.T) {
 			host:        "https://logfood.cloud.databricks.com/",
 		},
 		{
-			name:        "matching hosts with default port on --host",
+			// auth login saves --host to the profile, so accepting another
+			// spelling would change the profile's host and its token cache key.
+			name:        "default port on --host conflicts",
 			profileName: "logfood",
 			host:        "https://logfood.cloud.databricks.com:443",
+			wantErr:     `--profile "logfood" has host "https://logfood.cloud.databricks.com", which conflicts with --host "https://logfood.cloud.databricks.com:443"`,
 		},
 		{
 			name:        "conflicting hosts produce error",
