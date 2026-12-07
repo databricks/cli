@@ -1,0 +1,39 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/generate inplace from subdir/default/files...
+Created dashboards.test_dashboard
+Created genie_spaces.test_genie_space
+Files: 5 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== generate from the bundle root
+
+>>> [CLI] bundle generate genie-space --resource test_genie_space --force
+Writing genie space to src/space.geniespace.json
+
+>>> [CLI] bundle generate dashboard --resource test_dashboard --force
+Writing dashboard to src/dash.lvdash.json
+
+>>> cat src/space.geniespace.json src/dash.lvdash.json
+{
+  "from": "root"
+}
+{
+  "from": "root"
+}
+
+=== generate from the resources/ subdirectory
+
+>>> [CLI] bundle generate genie-space --resource test_genie_space --force
+Writing genie space to src/space.geniespace.json
+
+>>> [CLI] bundle generate dashboard --resource test_dashboard --force
+Writing dashboard to src/dash.lvdash.json
+
+>>> cat src/space.geniespace.json src/dash.lvdash.json
+{
+  "from": "subdir"
+}
+{
+  "from": "subdir"
+}

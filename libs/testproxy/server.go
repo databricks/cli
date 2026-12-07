@@ -2,11 +2,16 @@ package testproxy
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -25,7 +30,7 @@ type ProxyServer struct {
 	ResponseCallback func(request *testserver.Request, response *testserver.EncodedResponse)
 }
 
-// This creates a reverse proxy server that sits in front of a real Databricks
+// New creates a reverse proxy server that sits in front of the upstream
 // workspace. This is useful for recording API requests and responses in
 // integration tests.
 //
@@ -36,22 +41,31 @@ type ProxyServer struct {
 // OAuth endpoints based on the nature of the URL.
 // For reference, see:
 // https://github.com/databricks/databricks-sdk-go/blob/79e4b3a6e9b0b7dcb1af9ad4025deb447b01d933/common/environment/environments.go#L57
-func New(t testutil.TestingT) *ProxyServer {
+//
+// An upstream with no fields set resolves a real workspace and its auth from the
+// environment; an explicit host and token point at a testserver instead.
+func New(t testutil.TestingT, upstream *config.Config) *ProxyServer {
 	s := &ProxyServer{
 		t: t,
 	}
 
-	// Create an API client using the current authentication context.
-	// In CI test environments this would read the appropriate environment
-	// variables.
-	var err error
-	cfg := &config.Config{}
-	clientCfg, err := config.HTTPClientConfigFromConfig(cfg)
+	// The proxies of all tests share the transport's connection pool, so a dead connection
+	// would otherwise fail requests of every test that follows (see libs/httptransport). Set
+	// before the config is resolved, so the token-refresh client uses it too. With a transport
+	// set, the SDK ignores skip_verify; the proxy doesn't use it.
+	upstream.HTTPTransport = httptransport.HealthChecked(false)
+	clientCfg, err := config.HTTPClientConfigFromConfig(upstream)
 	require.NoError(t, err)
+	// Forward every failure instead of retrying it, so the CLI under test sees and handles the
+	// same failures as without the proxy. The SDK retries some connection errors by their
+	// message regardless of ErrorRetriable, so the transport also hides their message.
+	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
+	clientCfg.TransientErrors = nil
+	clientCfg.Transport = noRetryTransport{base: upstream.HTTPTransport}
 	s.apiClient = httpclient.NewApiClient(clientCfg)
 
 	// Set up the proxy handler as the default handler for all requests.
-	server := httptest.NewServer(http.HandlerFunc(s.proxyToCloud))
+	server := testserver.NewLoopbackServer(t, http.HandlerFunc(s.proxyToUpstream))
 	t.Cleanup(server.Close)
 
 	s.Server = server
@@ -73,7 +87,7 @@ func (s *ProxyServer) reqBody(r testserver.Request) any {
 	return r.Body
 }
 
-func (s *ProxyServer) proxyToCloud(w http.ResponseWriter, r *http.Request) {
+func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 	request := testserver.NewRequest(s.t, r, nil)
 	if s.RequestCallback != nil {
 		s.RequestCallback(&request)
@@ -130,7 +144,7 @@ func (s *ProxyServer) proxyToCloud(w http.ResponseWriter, r *http.Request) {
 
 	// API errors from the SDK are of type [apierr.APIError]. Forward the raw
 	// response bytes verbatim — including any error details — so callers see
-	// exactly what the workspace returned. Re-marshalling from the parsed
+	// exactly what the workspace returned. Re-marshaling from the parsed
 	// APIError would drop fields the SDK doesn't surface (e.g. metadata in
 	// details[]) and silently break callers that inspect them.
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
@@ -152,6 +166,23 @@ func (s *ProxyServer) proxyToCloud(w http.ResponseWriter, r *http.Request) {
 			if v := rw.Response.Header.Get(header); v != "" {
 				*responseHeaders[header] = v
 			}
+		}
+	}
+
+	// The upstream connection failed before a response, or the response body failed mid-read.
+	// Fail the client's connection or cut its body short the same way.
+	if encodedResponse == nil && err != nil {
+		if _, ok := errors.AsType[*upstreamConnError](err); ok {
+			s.t.Logf("testproxy: upstream connection failed, resetting the client connection: %s", err)
+			s.notifyNoResponse(&request)
+			s.resetConnection(w)
+			return
+		}
+		if bodyErr, ok := errors.AsType[*upstreamBodyError](err); ok {
+			s.t.Logf("testproxy: upstream response body cut short, truncating the client response: %s", err)
+			s.notifyNoResponse(&request)
+			s.truncateResponse(w, bodyErr.status)
+			return
 		}
 	}
 
@@ -186,4 +217,107 @@ func (s *ProxyServer) proxyToCloud(w http.ResponseWriter, r *http.Request) {
 	if s.ResponseCallback != nil {
 		s.ResponseCallback(&request, encodedResponse)
 	}
+}
+
+// noRetryTransport hides the message of a connection failure, because the SDK retries a request
+// whose error says e.g. "connection reset by peer". Other errors pass through, so the client sees
+// them as upstream returned them, e.g. an HTTP/2 stream error on a create that the CLI recovers from.
+type noRetryTransport struct {
+	base http.RoundTripper
+}
+
+func (t noRetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(r)
+	if err != nil {
+		if _, ok := errors.AsType[*net.OpError](err); ok && !isContextError(err) {
+			return nil, &upstreamConnError{err: err}
+		}
+		return resp, err
+	}
+	resp.Body = &upstreamBody{ReadCloser: resp.Body, status: resp.StatusCode}
+	return resp, nil
+}
+
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+type upstreamConnError struct {
+	err error
+}
+
+func (e *upstreamConnError) Error() string {
+	return "upstream connection failed"
+}
+
+func (e *upstreamConnError) Unwrap() error {
+	return e.err
+}
+
+// upstreamBody reports a failed body read as upstreamBodyError, which keeps the upstream status
+// so the truncated client response can repeat it.
+type upstreamBody struct {
+	io.ReadCloser
+	status int
+}
+
+func (b *upstreamBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || errors.Is(err, io.EOF) || isContextError(err) {
+		return n, err
+	}
+	return n, &upstreamBodyError{status: b.status, err: err}
+}
+
+type upstreamBodyError struct {
+	status int
+	err    error
+}
+
+func (e *upstreamBodyError) Error() string {
+	return "upstream response body cut short"
+}
+
+func (e *upstreamBodyError) Unwrap() error {
+	return e.err
+}
+
+// notifyNoResponse reports a request the client got no response to, as status 0.
+func (s *ProxyServer) notifyNoResponse(request *testserver.Request) {
+	if s.ResponseCallback != nil {
+		s.ResponseCallback(request, &testserver.EncodedResponse{})
+	}
+}
+
+// resetConnection closes the client connection with RST, so the client reads
+// "connection reset by peer".
+func (s *ProxyServer) resetConnection(w http.ResponseWriter) {
+	conn := s.hijack(w)
+	if conn == nil {
+		return
+	}
+	_ = conn.SetLinger(0)
+	_ = conn.Close()
+}
+
+// truncateResponse promises a body with the upstream status and closes the connection before
+// sending it, so the client reads "unexpected EOF".
+func (s *ProxyServer) truncateResponse(w http.ResponseWriter, status int) {
+	conn := s.hijack(w)
+	if conn == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: 1\r\n\r\n", status, http.StatusText(status))
+	_ = conn.Close()
+}
+
+// hijack takes over the client connection. httptest serves plain HTTP/1.1 over TCP, so the
+// writer is always an http.Hijacker and the connection is always a *net.TCPConn.
+func (s *ProxyServer) hijack(w http.ResponseWriter) *net.TCPConn {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		s.t.Errorf("testproxy: hijack failed: %s", err)
+		return nil
+	}
+	return conn.(*net.TCPConn)
 }

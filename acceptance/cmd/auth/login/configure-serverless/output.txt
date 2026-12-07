@@ -5,6 +5,7 @@ host = [DATABRICKS_URL]
 cluster_id = existing-cluster-123
 
 === Run auth login with --configure-serverless
+
 >>> [CLI] auth login --host [DATABRICKS_URL] --profile DEFAULT --configure-serverless
 Profile DEFAULT was successfully saved
 
@@ -12,5 +13,5 @@ Profile DEFAULT was successfully saved
 [DEFAULT]
 host                  = [DATABRICKS_URL]
 serverless_compute_id = auto
-workspace_id          = [NUMID]
+workspace_id          = [WORKSPACE_ID]
 auth_type             = databricks-cli

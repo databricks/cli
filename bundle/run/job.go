@@ -5,12 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/run/output"
 	"github.com/databricks/cli/bundle/run/progress"
@@ -99,7 +98,7 @@ func (m *jobRunMonitor) onProgress(info *jobs.Run) {
 
 	// First time we see this run.
 	if m.prevState == nil {
-		runURL := runPageURL(m.ctx, info.RunPageUrl)
+		runURL := workspaceurls.ModernizeJobRunPageURL(info.RunPageUrl)
 		log.Infof(m.ctx, "Run available at %s", runURL)
 		cmdio.Log(m.ctx, progress.NewJobRunUrlEvent(runURL))
 	}
@@ -126,48 +125,9 @@ func (m *jobRunMonitor) onProgress(info *jobs.Run) {
 	log.Info(m.ctx, event.String())
 }
 
-// runPageURL converts the legacy run URL returned by the Jobs API
-//
-//	https://<host>/?o=<id>#job/<jobID>/run/<runID>
-//
-// into the modern path form
-//
-//	https://<host>/jobs/<jobID>/runs/<runID>?o=<id>
-//
-// so that non-admin users permitted to view the run are not redirected to the
-// workspace homepage. See https://github.com/databricks/cli/issues/5142. The
-// workspace selector query param (o) is preserved as-is. The conversion is
-// cosmetic, so the original URL is returned on the rare chance the format is
-// unexpected.
-func runPageURL(ctx context.Context, raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		log.Debugf(ctx, "could not parse run URL %q: %v", raw, err)
-		return raw
-	}
-
-	jobID, runID, ok := parseLegacyRunFragment(u.Fragment)
-	if !ok {
-		log.Debugf(ctx, "unexpected run URL fragment %q", u.Fragment)
-		return raw
-	}
-
-	u.Fragment = ""
-	u.Path = "/" + workspaceurls.JobRunPath(jobID, runID)
-	return u.String()
-}
-
-// parseLegacyRunFragment extracts the job and run IDs from a legacy run URL
-// fragment of the form "job/<jobID>/run/<runID>".
-func parseLegacyRunFragment(fragment string) (jobID, runID string, ok bool) {
-	parts := strings.Split(fragment, "/")
-	if len(parts) != 4 || parts[0] != "job" || parts[2] != "run" || parts[1] == "" || parts[3] == "" {
-		return "", "", false
-	}
-	return parts[1], parts[3], true
-}
-
-func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, error) {
+// runNowRequest builds the run-now request from the command line flags. It
+// must be called once per run: convertPythonParams modifies opts.
+func (r *jobRunner) runNowRequest(opts *Options) (*jobs.RunNow, error) {
 	jobID, err := strconv.ParseInt(r.job.ID, 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("job ID is not an integer: %s", r.job.ID)
@@ -178,12 +138,18 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 		return nil, err
 	}
 
-	// construct request payload from cmd line flags args
-	req, err := opts.Job.toPayload(r.job, jobID)
+	return opts.Job.toPayload(r.job, jobID)
+}
+
+func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, error) {
+	req, err := r.runNowRequest(opts)
 	if err != nil {
 		return nil, err
 	}
+	return r.runNow(ctx, req, opts)
+}
 
+func (r *jobRunner) runNow(ctx context.Context, req *jobs.RunNow, opts *Options) (output.RunOutput, error) {
 	// Include resource key in logger.
 	ctx = log.NewContext(ctx, log.GetLogger(ctx).With("resource", r.Key()))
 
@@ -205,7 +171,7 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 		if err != nil {
 			return nil, err
 		}
-		cmdio.Log(ctx, progress.NewJobRunUrlEvent(runPageURL(ctx, details.RunPageUrl)))
+		cmdio.Log(ctx, progress.NewJobRunUrlEvent(workspaceurls.ModernizeJobRunPageURL(details.RunPageUrl)))
 		return nil, nil
 	}
 
@@ -224,7 +190,7 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 	switch run.State.ResultState {
 	// The run was canceled at user request.
 	case jobs.RunResultStateCanceled:
-		log.Infof(ctx, "Run was cancelled!")
+		log.Infof(ctx, "Run was canceled!")
 		return nil, fmt.Errorf("run canceled: %s", run.State.StateMessage)
 
 	// The task completed with an error.
@@ -250,7 +216,7 @@ func (r *jobRunner) Run(ctx context.Context, opts *Options) (output.RunOutput, e
 }
 
 func (r *jobRunner) convertPythonParams(opts *Options) error {
-	if r.bundle.Config.Experimental != nil && !r.bundle.Config.Experimental.PythonWheelWrapper {
+	if r.bundle.Config.Experimental != nil && !config.IsExplicitlyEnabled(r.bundle.Config.Experimental.PythonWheelWrapper) {
 		return nil
 	}
 
@@ -327,6 +293,13 @@ func (r *jobRunner) Cancel(ctx context.Context) error {
 }
 
 func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutput, error) {
+	// Reject invalid arguments before canceling anything, so a typo doesn't
+	// leave the job with no run at all.
+	req, err := r.runNowRequest(opts)
+	if err != nil {
+		return nil, err
+	}
+
 	// We don't need to cancel existing runs if the job is continuous and unpaused.
 	// the /jobs/run-now API will automatically cancel any existing runs before starting a new one.
 	//
@@ -335,18 +308,18 @@ func (r *jobRunner) Restart(ctx context.Context, opts *Options) (output.RunOutpu
 	// In this case, we need to cancel the existing runs before starting a new one.
 	continuous := r.job.Continuous
 	if continuous != nil && continuous.PauseStatus == jobs.PauseStatusUnpaused {
-		return r.Run(ctx, opts)
+		return r.runNow(ctx, req, opts)
 	}
 
 	sp := cmdio.NewSpinner(ctx)
-	sp.Update("Cancelling all active job runs")
-	err := r.Cancel(ctx)
+	sp.Update("Canceling all active job runs")
+	err = r.Cancel(ctx)
 	sp.Close()
 	if err != nil {
 		return nil, err
 	}
 
-	return r.Run(ctx, opts)
+	return r.runNow(ctx, req, opts)
 }
 
 func (r *jobRunner) ParseArgs(args []string, opts *Options) error {

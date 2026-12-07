@@ -3,6 +3,7 @@
 package consumer_installations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,21 +19,23 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "consumer-installations",
-		Short: `*Public Preview* Installations are entities that allow consumers to interact with Databricks Marketplace listings.`,
-		Long: `This command is in Public Preview and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "consumer-installations",
+	Short:   `Installations are entities that allow consumers to interact with Databricks Marketplace listings.`,
+	GroupID: "marketplace",
+	Build:   buildCommand,
+}
 
-Installations are entities that allow consumers to interact with Databricks
-  Marketplace listings.`,
-		GroupID: "marketplace",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Installations are entities that allow consumers to interact with Databricks
+  Marketplace listings.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
 
 	// Add methods
 	cmd.AddCommand(newCreate())
@@ -45,8 +48,6 @@ Installations are entities that allow consumers to interact with Databricks
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -73,16 +74,14 @@ func newCreate() *cobra.Command {
 	cmd.Flags().StringVar(&createReq.ShareName, "share-name", createReq.ShareName, ``)
 
 	cmd.Use = "create LISTING_ID"
-	cmd.Short = `*Public Preview* Install from a listing.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Install from a listing.
+	cmd.Short = `Install from a listing.`
+	cmd.Long = `Install from a listing.
 
   Install payload associated with a Databricks Marketplace listing.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -143,16 +142,14 @@ func newDelete() *cobra.Command {
 	var deleteReq marketplace.DeleteInstallationRequest
 
 	cmd.Use = "delete LISTING_ID INSTALLATION_ID"
-	cmd.Short = `*Public Preview* Uninstall from a listing.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Uninstall from a listing.
+	cmd.Short = `Uninstall from a listing.`
+	cmd.Long = `Uninstall from a listing.
 
   Uninstall an installation associated with a Databricks Marketplace listing.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)
@@ -214,16 +211,14 @@ func newList() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list"
-	cmd.Short = `*Public Preview* List all installations.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-List all installations.
+	cmd.Short = `List all installations.`
+	cmd.Long = `List all installations.
 
   List all installations across all listings.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -286,16 +281,14 @@ func newListListingInstallations() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-listing-installations LISTING_ID"
-	cmd.Short = `*Public Preview* List installations for a listing.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-List installations for a listing.
+	cmd.Short = `List installations for a listing.`
+	cmd.Long = `List installations for a listing.
 
   List all installations for a particular listing.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -352,10 +345,8 @@ func newUpdate() *cobra.Command {
 	cmd.Flags().BoolVar(&updateReq.RotateToken, "rotate-token", updateReq.RotateToken, ``)
 
 	cmd.Use = "update LISTING_ID INSTALLATION_ID"
-	cmd.Short = `*Public Preview* Update an installation.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Update an installation.
+	cmd.Short = `Update an installation.`
+	cmd.Long = `Update an installation.
 
   This is a update API that will update the part of the fields defined in the
   installation table as well as interact with external services according to the
@@ -364,8 +355,8 @@ Update an installation.
   rotateToken flag is true and the tokenInfo field is empty`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)

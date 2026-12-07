@@ -6,11 +6,11 @@ export DATABRICKS_CACHE_DIR="$TEST_TMP_DIR/cache"
 # exercise the cache; describe resolves the config and does.
 envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
 
-title "First invocation populates the cache\n"
-$CLI auth describe --profile cached &> LOG.describe
+title "First invocation populates the cache"
+$CLI --profile cached auth describe &> LOG.describe
 
-title "Second invocation should read from the cache\n"
-$CLI auth describe --profile cached &> LOG.describe
+title "Second invocation should read from the cache"
+$CLI --profile cached auth describe &> LOG.describe
 
-title "Only one /.well-known/databricks-config request recorded\n"
+title "Only one /.well-known/databricks-config request recorded"
 print_requests.py //.well-known/databricks-config --get --sort

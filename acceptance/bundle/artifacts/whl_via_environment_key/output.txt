@@ -1,17 +1,10 @@
 
->>> [CLI] bundle deploy
-Building my_test_code...
-Uploading my_test_code/dist/my_test_code-0.0.1-py3-none-any.whl...
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
-
 >>> find.py --expect 1 whl
 my_test_code/dist/my_test_code-0.0.1-py3-none-any.whl
 
 === Expecting 1 wheel in environments section in /jobs/create
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body out.requests.txt
+
+>>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body [OUTPUT_DIR]/out.requests.txt
 {
   "deployment": {
     "kind": "BUNDLE",
@@ -49,6 +42,7 @@ my_test_code/dist/my_test_code-0.0.1-py3-none-any.whl
 }
 
 === Expecting 1 wheel to be uploaded
+
 >>> jq .path
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal/my_test_code-0.0.1-py3-none-any.whl"
 "/api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/my_test_code/dist/my_test_code-0.0.1-py3-none-any.whl"

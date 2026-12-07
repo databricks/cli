@@ -1,0 +1,10 @@
+sethome "./home"
+
+title "Missing config returns no profiles"
+trace $CLI --profile unused --output json auth profiles
+
+title "Empty config returns no profiles"
+trace DATABRICKS_CONFIG_FILE=./empty.databrickscfg $CLI --profile unused --output json auth profiles
+
+title "Malformed config still reports an error"
+trace DATABRICKS_CONFIG_FILE=./invalid.databrickscfg musterr $CLI --profile unused --output json auth profiles

@@ -1,0 +1,50 @@
+
+=== SPOG account metadata is listed offline
+
+>>> [CLI] --profile spog-account --output json auth profiles
+{
+  "profiles": [
+    {
+      "name": "spog-account",
+      "host": "[DATABRICKS_URL]",
+      "account_id": "spog-acct-123",
+      "workspace_id": "none",
+      "cloud": "aws",
+      "auth_type": "pat"
+    }
+  ]
+}
+
+=== Legacy flag values do not enable validation
+
+>>> [CLI] --profile spog-account --output json auth profiles --skip-validate
+{
+  "profiles": [
+    {
+      "name": "spog-account",
+      "host": "[DATABRICKS_URL]",
+      "account_id": "spog-acct-123",
+      "workspace_id": "none",
+      "cloud": "aws",
+      "auth_type": "pat"
+    }
+  ]
+}
+
+>>> [CLI] --profile spog-account --output json auth profiles --skip-validate=false
+{
+  "profiles": [
+    {
+      "name": "spog-account",
+      "host": "[DATABRICKS_URL]",
+      "account_id": "spog-acct-123",
+      "workspace_id": "none",
+      "cloud": "aws",
+      "auth_type": "pat"
+    }
+  ]
+}
+
+=== No HTTP requests
+
+>>> find.py out[.]requests[.]txt$ --expect 0

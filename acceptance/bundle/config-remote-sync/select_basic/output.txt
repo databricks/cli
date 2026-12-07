@@ -1,9 +1,11 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created jobs.job_one
+Created jobs.job_two
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Modify both jobs remotely
+
 === Sync only job_one, selected by its type and deployed resource id
 Detected changes in 1 resource(s):
 
@@ -59,22 +61,17 @@ Resource: resources.jobs.job_two
 === An unknown resource id alone is rejected (no match at all must not silently succeed)
 
 >>> [CLI] bundle config-remote-sync --select-ids jobs:no-such-id-123
-Error: no deployed jobs resource with id no-such-id-123
-
-Exit code: 1
+Error: no deployed jobs resource with id no-such-id-123; deployed jobs ids in state: [JOB_ID], [JOB_ID]
 
 === An id that exists under a different type matches nothing and is rejected too
 
 >>> [CLI] bundle config-remote-sync --select-ids pipelines:[JOB_ONE_ID]
-Error: no deployed pipelines resource with id [JOB_ONE_ID]
-
-Exit code: 1
+Error: no deployed pipelines resource with id [JOB_ONE_ID]; the deployment state contains no pipelines resources (deployed resources by type: jobs=2)
 
 === A selector without a type is still rejected
->>> [CLI] bundle config-remote-sync --select-ids no-such-id-123
-Error: invalid --select-ids value "no-such-id-123", expected <type>:<id> (e.g. jobs:[NUMID])
 
-Exit code: 1
+>>> [CLI] bundle config-remote-sync --select-ids no-such-id-123
+Error: invalid --select-ids value "no-such-id-123", expected <type>:<id> (e.g. jobs:123456789)
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -83,5 +80,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 2 deleted

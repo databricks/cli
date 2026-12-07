@@ -1,5 +1,7 @@
 
 === auth_type is inferred from config keys
+
+>>> [CLI] --profile pat-implicit --output json auth profiles
 [
   {
     "auth_type": "databricks-cli",
@@ -24,6 +26,8 @@
 ]
 
 === --skip-validate is accepted and changes nothing
+
+>>> [CLI] --profile pat-implicit --output json auth profiles --skip-validate
 [
   {
     "auth_type": "databricks-cli",

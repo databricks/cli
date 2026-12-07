@@ -1,0 +1,34 @@
+# The mock server replaces raw.githubusercontent.com: the skills manifest and
+# the version file of the latest skills release.
+Env.DATABRICKS_SKILLS_BASE_URL = "$DATABRICKS_HOST"
+# Use the skills ref and the compat manifest that each test sets, even if the
+# shell sets other values.
+Env.DATABRICKS_SKILLS_REF = ""
+Env.DATABRICKS_FORCE_EMBEDDED_COMPAT = "false"
+Env.DATABRICKS_CACHE_ENABLED = "true"
+RecordRequests = true
+
+Ignore = [
+    "home",
+]
+
+[[Server]]
+Pattern = "GET /{ref}/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "test-skill": {
+      "version": "1.0.0",
+      "description": "Test skill",
+      "files": ["SKILL.md"],
+      "repo_dir": "skills"
+    }
+  }
+}
+'''
+
+# The lookup checks that the release it names is published before using it.
+[[Server]]
+Pattern = "HEAD /{ref}/manifest.json"

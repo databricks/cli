@@ -53,20 +53,20 @@ type copy struct {
 //
 // The method does not take care of retrying on error; this is considered to
 // be the responsibility of the Filer implementation. If a file copy fails,
-// the error is returned and the other copies are cancelled.
+// the error is returned and the other copies are canceled.
 func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) error {
 	if !c.recursive {
 		return fmt.Errorf("source path %s is a directory. Please specify the --recursive flag", sourceDir)
 	}
 
-	// Create a cancellable context purely for the purpose of having a way to
+	// Create a cancelable context purely for the purpose of having a way to
 	// cancel the goroutines in case of error walking the directory.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	// Pool of workers to process copy operations in parallel. The created
 	// context is the real context for this operation. It is shared by the
-	// walking function and the goroutines and can be cancelled manually
+	// walking function and the goroutines and can be canceled manually
 	// by calling the cancel() function of its parent context.
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(c.concurrency)
@@ -97,7 +97,7 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 
 		g.Go(func() error {
 			// Goroutines are queued and may start after the context is already
-			// cancelled (e.g. a prior copy failed). This check aims to avoid
+			// canceled (e.g. a prior copy failed). This check aims to avoid
 			// starting work that will inevitably fail.
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -206,13 +206,13 @@ func trimTrailingDirSeparators(path string) string {
 	return strings.TrimRight(path, string(os.PathSeparator))
 }
 
-func newCpCommand() *cobra.Command {
+func newCpCommand(filerForPath PathResolver) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cp SOURCE_PATH TARGET_PATH",
 		Short: "Copy files and directories.",
-		Long: `Copy files and directories to and from any paths on DBFS, UC Volumes or your local filesystem.
+		Long: `Copy files and directories to and from any paths on DBFS, UC Volumes, UC Skills or your local filesystem.
 
-	  For paths in DBFS and UC Volumes, it is required that you specify the "dbfs" scheme.
+	  For paths in DBFS, UC Volumes and UC Skills, it is required that you specify the "dbfs" scheme.
 	  For example: dbfs:/foo/bar.
 
 	  Recursively copying a directory will copy all files inside directory
@@ -253,14 +253,8 @@ func newCpCommand() *cobra.Command {
 			return err
 		}
 
-		c.sourceScheme = ""
-		if isDbfsPath(fullSourcePath) {
-			c.sourceScheme = "dbfs"
-		}
-		c.targetScheme = ""
-		if isDbfsPath(fullTargetPath) {
-			c.targetScheme = "dbfs"
-		}
+		c.sourceScheme, _ = SplitPath(fullSourcePath)
+		c.targetScheme, _ = SplitPath(fullTargetPath)
 
 		c.sourceFiler = sourceFiler
 		c.targetFiler = targetFiler
@@ -296,6 +290,7 @@ func newCpCommand() *cobra.Command {
 	}
 
 	v := newValidArgs()
+	v.filerForPathFunc = filerForPath
 	// The copy command has two paths that can be completed (SOURCE_PATH & TARGET_PATH)
 	v.pathArgCount = 2
 	cmd.ValidArgsFunction = v.Validate

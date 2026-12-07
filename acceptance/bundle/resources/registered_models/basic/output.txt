@@ -8,6 +8,7 @@
 >>> export SCHEMA_NAME=default
 
 === create catalog and schema to test diff functionality
+
 >>> [CLI] catalogs create mycatalog-[UNIQUE_NAME]
 {
   "full_name": "mycatalog-[UNIQUE_NAME]"
@@ -19,6 +20,7 @@
 }
 
 === create the registered model
+
 >>> [CLI] bundle plan
 create registered_models.my_registered_model
 
@@ -26,9 +28,9 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created registered_models.my_registered_model
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] registered-models get main.default.my-registered-model-[UNIQUE_NAME]
 {
@@ -39,6 +41,7 @@ Deployment complete!
 }
 
 === update the comment, this should not recreate
+
 >>> [CLI] bundle plan
 update registered_models.my_registered_model
 
@@ -46,9 +49,9 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Updated registered_models.my_registered_model
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] registered-models get main.default.my-registered-model-[UNIQUE_NAME]
 {
@@ -58,17 +61,18 @@ Deployment complete!
   "schema_name": "default"
 }
 
-=== update the name, this should recreate
->>> [CLI] bundle plan
-recreate registered_models.my_registered_model
+=== update the name, this renames the model in place
 
-Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
+>>> [CLI] bundle plan
+update registered_models.my_registered_model
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Updated registered_models.my_registered_model
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] registered-models get main.default.my-registered-model-updated-[UNIQUE_NAME]
 {
@@ -79,6 +83,7 @@ Deployment complete!
 }
 
 === update the catalog name, this should recreate
+
 >>> [CLI] bundle plan
 recreate registered_models.my_registered_model
 
@@ -86,9 +91,9 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Recreated registered_models.my_registered_model
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] registered-models get mycatalog-[UNIQUE_NAME].default.my-registered-model-updated-[UNIQUE_NAME]
 {
@@ -99,6 +104,7 @@ Deployment complete!
 }
 
 === update the schema name, this should recreate
+
 >>> [CLI] bundle plan
 recreate registered_models.my_registered_model
 
@@ -106,9 +112,9 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-basic-[UNIQUE_NAME]/default/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Recreated registered_models.my_registered_model
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> [CLI] registered-models get mycatalog-[UNIQUE_NAME].myschema-[UNIQUE_NAME].my-registered-model-updated-[UNIQUE_NAME]
 {
@@ -124,8 +130,7 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-registered-models-basic-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted
 
 >>> [CLI] schemas delete mycatalog-[UNIQUE_NAME].myschema-[UNIQUE_NAME] --force
 

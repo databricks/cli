@@ -3,6 +3,7 @@
 package users_v2
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
@@ -17,11 +18,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "users-v2",
-		Short: `User identities recognized by Databricks and represented by email addresses.`,
-		Long: `User identities recognized by Databricks and represented by email addresses.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "users-v2",
+	Short:   `User identities recognized by Databricks and represented by email addresses.`,
+	GroupID: "iam",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `User identities recognized by Databricks and represented by email addresses.
 
   Databricks recommends using SCIM provisioning to sync users and groups
   automatically from your identity provider to your Databricks account. SCIM
@@ -31,14 +37,13 @@ func New() *cobra.Command {
   access to Databricks account, admins can terminate the user in your identity
   provider and that user’s account will also be removed from Databricks
   account. This ensures a consistent offboarding process and prevents
-  unauthorized users from accessing sensitive data.`,
-		GroupID: "iam",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  unauthorized users from accessing sensitive data.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreate())
@@ -52,8 +57,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -363,7 +366,8 @@ func newPatch() *cobra.Command {
 	cmd.Long = `Update user details.
 
   Partially updates a user resource by applying the supplied operations on
-  specific user attributes.
+  specific user attributes. The userName and emails attributes cannot be
+  updated through this API; any supplied changes to them are ignored (no-op).
 
   Arguments:
     ID: Unique ID in the Databricks workspace.`
@@ -444,7 +448,9 @@ func newUpdate() *cobra.Command {
 	cmd.Short = `Replace a user.`
 	cmd.Long = `Replace a user.
 
-  Replaces a user's information with the data supplied in request.
+  Replaces a user's information with the data supplied in request. The
+  userName and emails attributes cannot be updated through this API; any
+  supplied changes to them are ignored (no-op).
 
   Arguments:
     ID: Databricks user ID.`

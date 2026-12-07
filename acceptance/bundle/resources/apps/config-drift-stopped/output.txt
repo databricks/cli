@@ -1,13 +1,15 @@
 
 === Deploy with started=true so the app has an active deployment
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-drift-stopped-[UNIQUE_NAME]/default/files...
-Deploying resources...
 ✓ Deployment succeeded
-Updating deployment state...
-Deployment complete!
+Created apps.myapp
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change config while running: drift is detected (active deployment present)
+
 >>> update_file.py databricks.yml original_value changed_value
 
 >>> [CLI] bundle plan -o json
@@ -15,16 +17,17 @@ Deployment complete!
   "config.env[0].value": {
     "action": "update",
     "old": "original_value",
-    "new": "changed_value",
-    "remote": "original_value"
+    "new": "changed_value"
   }
 }
 
 === Stop the app: the backend clears the active deployment
+
 >>> [CLI] apps stop [UNIQUE_NAME]
 "STOPPED"
 
 === Same config change is now skipped: no active deployment to compare against
+
 >>> [CLI] bundle plan -o json
 {
   "config": {
@@ -69,5 +72,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/config-drift-stopped-[UNIQUE_NAME]/default
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted

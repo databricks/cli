@@ -1,0 +1,21 @@
+parent_id_fields:
+  - field: catalog_name
+    reason: parent
+updatable_id_fields:
+  # UC lowercases identifier names; remote returns "myschema" for config "MySchema".
+  - field: name
+    reason: id_changes
+recreate_on_changes:
+  - field: storage_root
+    reason: immutable
+normalize_slash:
+  - field: storage_root
+    reason: uc_strips_trailing_slash
+backend_defaults:
+  # UC auto-populates unity.catalog.managed.<format>.defaults.* keys after create.
+  # Without this, every subsequent plan produces an Update whose payload is empty,
+  # and UC rejects it with "UpdateSchema Nothing to update".
+  - field: properties['unity.catalog.managed.*.defaults.*']
+# Assigned by the backend and kept across renames: lets the plan find a schema renamed outside the
+# bundle or by an interrupted deploy (see InternalIDField).
+internal_id_field: schema_id

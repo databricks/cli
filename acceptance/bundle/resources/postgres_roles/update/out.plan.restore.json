@@ -1,0 +1,33 @@
+{
+  "depends_on": [
+    {
+      "node": "resources.postgres_branches.main",
+      "label": "${resources.postgres_branches.main.id}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "attributes": {
+        "createdb": false
+      },
+      "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/main",
+      "postgres_role": "app_role",
+      "role_id": "test-role"
+    }
+  },
+  "changes": {
+    "attributes.createdb": {
+      "action": "update",
+      "old": true,
+      "new": false,
+      "remote": true
+    },
+    "postgres_role": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": "app_role",
+      "new": "app_role"
+    }
+  }
+}

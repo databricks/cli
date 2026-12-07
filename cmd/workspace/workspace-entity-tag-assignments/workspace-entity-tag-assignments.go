@@ -3,6 +3,7 @@
 package workspace_entity_tag_assignments
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,20 +19,22 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "workspace-entity-tag-assignments",
-		Short: `*Beta* Manage tag assignments on workspace-scoped objects.`,
-		Long: `This command is in Beta and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "workspace-entity-tag-assignments",
+	Short:   `Manage tag assignments on workspace-scoped objects.`,
+	GroupID: "tags",
+	Build:   buildCommand,
+}
 
-Manage tag assignments on workspace-scoped objects.`,
-		GroupID: "tags",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Manage tag assignments on workspace-scoped objects.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	// Add methods
 	cmd.AddCommand(newCreateTagAssignment())
@@ -44,8 +47,6 @@ Manage tag assignments on workspace-scoped objects.`,
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-tag-assignment command
@@ -69,10 +70,8 @@ func newCreateTagAssignment() *cobra.Command {
 	cmd.Flags().StringVar(&createTagAssignmentReq.TagAssignment.TagValue, "tag-value", createTagAssignmentReq.TagAssignment.TagValue, `The value of the tag.`)
 
 	cmd.Use = "create-tag-assignment ENTITY_TYPE ENTITY_ID TAG_KEY"
-	cmd.Short = `*Beta* Create a tag assignment for an entity.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Create a tag assignment for an entity.
+	cmd.Short = `Create a tag assignment for an entity.`
+	cmd.Long = `Create a tag assignment for an entity.
 
   Create a tag assignment
 
@@ -85,8 +84,8 @@ Create a tag assignment for an entity.
       are not allowed`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -162,10 +161,8 @@ func newDeleteTagAssignment() *cobra.Command {
 	var deleteTagAssignmentReq tags.DeleteTagAssignmentRequest
 
 	cmd.Use = "delete-tag-assignment ENTITY_TYPE ENTITY_ID TAG_KEY"
-	cmd.Short = `*Beta* Delete a tag assignment for an entity.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Delete a tag assignment for an entity.
+	cmd.Short = `Delete a tag assignment for an entity.`
+	cmd.Long = `Delete a tag assignment for an entity.
 
   Delete a tag assignment
 
@@ -178,8 +175,8 @@ Delete a tag assignment for an entity.
       are not allowed`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(3)
@@ -229,10 +226,8 @@ func newGetTagAssignment() *cobra.Command {
 	var getTagAssignmentReq tags.GetTagAssignmentRequest
 
 	cmd.Use = "get-tag-assignment ENTITY_TYPE ENTITY_ID TAG_KEY"
-	cmd.Short = `*Beta* Get a tag assignment for an entity.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Get a tag assignment for an entity.
+	cmd.Short = `Get a tag assignment for an entity.`
+	cmd.Long = `Get a tag assignment for an entity.
 
   Get a tag assignment
 
@@ -245,8 +240,8 @@ Get a tag assignment for an entity.
       are not allowed`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(3)
@@ -310,10 +305,8 @@ func newListTagAssignments() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-tag-assignments ENTITY_TYPE ENTITY_ID"
-	cmd.Short = `*Beta* List tag assignments for an entity.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-List tag assignments for an entity.
+	cmd.Short = `List tag assignments for an entity.`
+	cmd.Long = `List tag assignments for an entity.
 
   List the tag assignments for an entity
 
@@ -324,8 +317,8 @@ List tag assignments for an entity.
       entity_id is the app name`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(2)
@@ -384,10 +377,8 @@ func newUpdateTagAssignment() *cobra.Command {
 	cmd.Flags().StringVar(&updateTagAssignmentReq.TagAssignment.TagValue, "tag-value", updateTagAssignmentReq.TagAssignment.TagValue, `The value of the tag.`)
 
 	cmd.Use = "update-tag-assignment ENTITY_TYPE ENTITY_ID TAG_KEY UPDATE_MASK"
-	cmd.Short = `*Beta* Update a tag assignment for an entity.`
-	cmd.Long = `This command is in Beta and may change without notice.
-
-Update a tag assignment for an entity.
+	cmd.Short = `Update a tag assignment for an entity.`
+	cmd.Long = `Update a tag assignment for an entity.
 
   Update a tag assignment
 
@@ -398,21 +389,13 @@ Update a tag assignment for an entity.
       entity_id is the app name
     TAG_KEY: The key of the tag. The characters , . : / - = and leading/trailing spaces
       are not allowed
-    UPDATE_MASK: The field mask must be a single string, with multiple fields separated by
-      commas (no spaces). The field path is relative to the resource object,
-      using a dot (.) to navigate sub-fields (e.g., author.given_name).
-      Specification of elements in sequence or map fields is not allowed, as
-      only the entire collection field can be specified. Field names must
-      exactly match the resource field names.
-
-      A field mask of * indicates full replacement. It’s recommended to
-      always explicitly list the fields being updated and avoid using *
-      wildcards, as it can lead to unintended results if the API changes in the
-      future.`
+    UPDATE_MASK: The comma-separated list of fields to update. Only tag_value can be
+      updated, because the entity type, entity ID and tag key identify the tag
+      assignment.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(4)

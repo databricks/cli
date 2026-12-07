@@ -303,3 +303,81 @@ resources:
 		})
 	}
 }
+
+func TestBuildStateFromTFRefToUndeployedResourceIsUnset(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  alerts:
+    new_alert:
+      display_name: "new"
+  jobs:
+    my_job:
+      name: "hello"
+      tasks:
+        - task_key: t
+          alert_task:
+            alert_id: "${resources.alerts.new_alert.id}"
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {"my_job": json.RawMessage(`{"id": "1", "name": "hello", "task": [{"task_key": "t"}]}`)},
+		},
+		map[string]string{"resources.jobs.my_job": "1"},
+	)
+
+	entry, ok := state["resources.jobs.my_job"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "new_alert")
+	assert.Contains(t, string(entry.State), `"alert_id": ""`)
+	assert.NotContains(t, state, "resources.alerts.new_alert")
+}
+
+func TestBuildStateFromTFRefToUndeployedResourceInNumberField(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    new_job:
+      name: "new"
+    my_job:
+      name: "hello"
+      timeout_seconds: "${resources.jobs.new_job.timeout_seconds}"
+`,
+		migrate.TFStateAttrs{"databricks_job": {"my_job": json.RawMessage(`{"id": "1", "name": "hello"}`)}},
+		map[string]string{"resources.jobs.my_job": "1"},
+	)
+	assert.Contains(t, state, "resources.jobs.my_job")
+}
+
+func TestBuildStateFromTFNonResourceRefIsNotUndeployed(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    my_job:
+      name: "${var.x}"
+`,
+		migrate.TFStateAttrs{"databricks_job": {"my_job": json.RawMessage(`{"id": "1", "name": "hello"}`)}},
+		map[string]string{"resources.jobs.my_job": "1"},
+	)
+	assert.Contains(t, string(state["resources.jobs.my_job"].State), `"name": "hello"`)
+}
+
+// A reference in a secret scope name is not resolved into the state (the state field is
+// "scope", not "name"), so there is nothing to compare: keep the config value instead of
+// recording a recreate of an unchanged scope.
+func TestBuildStateFromTFSecretScopeNameWithReferenceIsKept(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    j:
+      name: job
+  secret_scopes:
+    s:
+      name: scope-${resources.jobs.j.id}
+`,
+		migrate.TFStateAttrs{
+			"databricks_job":          {"j": json.RawMessage(`{"id": "42", "name": "job"}`)},
+			"databricks_secret_scope": {"s": json.RawMessage(`{"id": "scope-42", "name": "scope-42", "backend_type": "DATABRICKS"}`)},
+		},
+		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
+	)
+	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
+}

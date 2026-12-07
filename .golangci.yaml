@@ -7,7 +7,6 @@ linters:
     - gocritic
     - govet
     - ineffassign
-    - intrange
     - mirror
     - perfsprint
     - revive
@@ -15,7 +14,7 @@ linters:
     - testifylint
     - unconvert
     - unused
-    - exhaustruct
+    - exhaustruct_v5
     - exhaustive
     - copyloopvar
     - forbidigo
@@ -35,7 +34,14 @@ linters:
     - asciicheck
     - reassign
     - modernize
+    - makezero
+    - errorlint
   settings:
+    errorlint:
+      # errorf is on: switching %v to %w changes which errors callers can
+      # match with errors.Is/As, so keep %v with a nolint reason where the
+      # cause must not be visible to callers.
+      errorf: true
     modernize:
       # omitzero changes JSON wire format for nested structs (unlike omitempty),
       # so each site needs per-site review rather than a bulk rewrite.
@@ -55,6 +61,56 @@ linters:
           deny:
             - pkg: "github.com/databricks/cli/experimental"
               desc: "must not import experimental/ packages; use an interface or move the dependency"
+        # aitools layers: cmd/aitools (cobra commands) -> libs/aitools -> shared
+        # libs. Lower layers must not reach up. The aitools rules anchor their
+        # files patterns at ${config-path} (the repository root) so that a
+        # libs or cmd directory above the checkout does not match.
+        aitools-libs-no-commands:
+          files:
+            - "${config-path}/libs/aitools/**"
+          deny:
+            - pkg: "github.com/databricks/cli/cmd$"
+              desc: "libs/aitools must not import command packages; pass what it needs in from cmd/aitools"
+            - pkg: "github.com/databricks/cli/cmd/"
+              desc: "libs/aitools must not import command packages; pass what it needs in from cmd/aitools"
+        aitools-commands-only-root:
+          # lax: allow everything except cmd and cmd/*; the longer allow entries
+          # win over the cmd/ deny.
+          list-mode: lax
+          files:
+            - "${config-path}/cmd/aitools/**"
+          allow:
+            - "github.com/databricks/cli/cmd/root$"
+            - "github.com/databricks/cli/cmd/root/"
+            - "github.com/databricks/cli/cmd/aitools$"
+            - "github.com/databricks/cli/cmd/aitools/"
+          deny:
+            - pkg: "github.com/databricks/cli/cmd$"
+              desc: "cmd/aitools may import only cmd/root and itself; share code through libs/aitools instead of another command group"
+            - pkg: "github.com/databricks/cli/cmd/"
+              desc: "cmd/aitools may import only cmd/root and itself; share code through libs/aitools instead of another command group"
+        libs-no-aitools:
+          files:
+            - "${config-path}/libs/**"
+            - "!${config-path}/libs/aitools/**"
+          deny:
+            - pkg: "github.com/databricks/cli/libs/aitools$"
+              desc: "shared libs must not depend on the aitools feature packages"
+            - pkg: "github.com/databricks/cli/libs/aitools/"
+              desc: "shared libs must not depend on the aitools feature packages"
+        # cmd/root/root.go calls the aitools user-agent and hint hooks from the
+        # root pre-run and the auto-install hook from the root post-run; keep
+        # those calls in that one file. Tests may import aitools to stub them.
+        root-aitools-hooks-in-root-go:
+          files:
+            - "${config-path}/cmd/root/**"
+            - "!${config-path}/cmd/root/root.go"
+            - "!$test"
+          deny:
+            - pkg: "github.com/databricks/cli/libs/aitools$"
+              desc: "aitools hooks belong in cmd/root/root.go only"
+            - pkg: "github.com/databricks/cli/libs/aitools/"
+              desc: "aitools hooks belong in cmd/root/root.go only"
         no-legacy-rand:
           deny:
             - pkg: "math/rand$"
@@ -63,7 +119,6 @@ linters:
           files:
             - "**"
             - "!**/bundle/internal/schema/**"
-            - "!**/bundle/internal/tf/codegen/**"
             - "!**/bundle/internal/validation/**"
             - "!**/internal/cligen/**"
           deny:
@@ -101,7 +156,21 @@ linters:
           msg: Use sync.OnceFunc, sync.OnceValue, or sync.OnceValues instead.
         - pattern: 'errors\.As\b'
           msg: 'Use errors.AsType[T](err) for type-safe error unwrapping (Go 1.26+).'
+        - pattern: '^yaml\.NewEncoder$'
+          pkg: '^go\.yaml\.in/yaml/v4$'
+          msg: Use yamlutil.Encode from libs/yamlutil instead; yaml.NewEncoder wraps lines at 80 columns in go-yaml v4 (yaml/go-yaml#525).
       analyze-types: true
+    recvcheck:
+      # recvcheck v0.3 switched its built-in exclusions from Marshal* to
+      # Unmarshal*. Value-receiver MarshalJSON paired with pointer-receiver
+      # UnmarshalJSON is the idiomatic pattern, so keep excluding both.
+      exclusions:
+        - "*.MarshalText"
+        - "*.MarshalJSON"
+        - "*.MarshalYAML"
+        - "*.MarshalXML"
+        - "*.MarshalBinary"
+        - "*.GobEncode"
     copyloopvar:
       check-alias: true
     errcheck:
@@ -116,16 +185,12 @@ linters:
         - name: context-as-argument
           exclude:
             - TEST
-            - "**/integration/**"
             - "**/internal/testcli/**"
             - "**/internal/testutil/**"
             - "**/libs/testdiff/**"
             - "**/libs/python/pythontest/**"
-        - name: context-keys-type
         - name: error-return
         - name: errorf
-        - name: range-val-in-closure
-        - name: waitgroup-by-value
         - name: unconditional-recursion
         - name: use-waitgroup-go
     gocritic:
@@ -161,6 +226,8 @@ linters:
         - encoded-compare # Always replaces Equal() with JSONEq, but sometimes exact string match is wanted for JSON
     exhaustive:
       default-signifies-exhaustive: true
+    misspell:
+      locale: US
   exclusions:
     generated: lax
     presets:
@@ -169,12 +236,15 @@ linters:
       - legacy
       - std-error-handling
     rules:
+      - linters:
+          - misspell
+        text: '`CANCELL(ED|ING)` is a misspelling' # API and telemetry wire values
       - path-except: bundle/direct/dresources|bundle/config/mutator/load_dbalert_files.go
         linters:
-          - exhaustruct
+          - exhaustruct_v5
       - path: bundle/direct/dresources/.*_test.go
         linters:
-          - exhaustruct
+          - exhaustruct_v5
       - text: "Use env\\.Get"
         path: "_test\\.go$"
         linters:
@@ -196,6 +266,7 @@ formatters:
           replacement: any
     gofumpt:
       module-path: github.com/databricks/cli
-      extra-rules: true
+      extra:
+        group-params: true
   exclusions:
     generated: lax

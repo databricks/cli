@@ -29,6 +29,9 @@ type renderer struct {
 	// this "dot" value
 	config map[string]any
 
+	// Exposed to templates as .workspace when set, see templateData.
+	workspace *workspaceContext
+
 	// A base template with helper functions and user defined templates in the
 	// library directory loaded. This is cloned for each project template computation
 	// during file tree walk
@@ -59,6 +62,11 @@ type renderer struct {
 	// where to define bundle resources. Empty directories are only omitted if there's
 	// an explicit {{skip}} directive for that directory in the template.
 	visitedDirs []string
+
+	// Slash-separated paths of the files persisted by persistToDisk, relative to
+	// the output directory. Only files that survived the skip patterns are
+	// recorded, so a file removed by a {{skip}} directive is not listed here.
+	persistedPaths []string
 
 	// [fs.FS] that holds the template's file tree.
 	srcFS fs.FS
@@ -141,7 +149,7 @@ func (r *renderer) executeTemplate(templateDefinition string) (string, error) {
 
 	// Execute template and get result
 	result := strings.Builder{}
-	err = tmpl.Execute(&result, r.config)
+	err = tmpl.Execute(&result, templateData(r.config, r.workspace))
 	if err != nil {
 		// Parse and return a more readable error for missing values that are used
 		// by the template definition but are not provided in the passed config.
@@ -353,6 +361,7 @@ func (r *renderer) persistToDisk(ctx context.Context, out filer.Filer) error {
 		if err != nil {
 			return err
 		}
+		r.persistedPaths = append(r.persistedPaths, file.RelPath())
 	}
 
 	// Ensure all visited directories exist, preserving the template's directory structure.

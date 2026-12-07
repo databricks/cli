@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -17,12 +18,29 @@ import (
 
 type OutputHandler func(context.Context, <-chan Event)
 
+// FileCounts reports how many files a sync run uploaded and deleted. A file
+// whose remote name changed (e.g. a script converted to a notebook) is counted
+// as both an upload and a delete, because that is what the sync performs.
+type FileCounts struct {
+	Uploaded int
+	Deleted  int
+}
+
 type SyncOptions struct {
 	WorktreeRoot vfs.Path
 	LocalRoot    vfs.Path
 	Paths        []string
 	Include      []string
 	Exclude      []string
+
+	// ProtectedPaths are slash-separated paths, relative to LocalRoot and
+	// RemotePath, whose remote copies another writer owns (for example, a
+	// deployment's state and lock under the synced directory). Sync never
+	// uploads or deletes them, or anything under them. New cleans them and
+	// rejects entries that name no path under the root: empty, ".", absolute,
+	// or leaving it through "..". On Windows it also rejects entries with a
+	// backslash or a drive letter.
+	ProtectedPaths []string
 
 	RemotePath string
 
@@ -41,6 +59,8 @@ type SyncOptions struct {
 	OutputHandler OutputHandler
 
 	DryRun bool
+
+	NoValidateRemotePath bool
 }
 
 type Sync struct {
@@ -55,6 +75,11 @@ type Sync struct {
 	notifier EventNotifier
 	seq      int
 
+	// fileCounts holds the counts from the most recent run. Kept here rather than
+	// derived from the event stream because the notifier is a no-op unless the
+	// caller supplies an OutputHandler.
+	fileCounts FileCounts
+
 	// WaitGroup is automatically created when an output handler is provided in the SyncOptions.
 	// Close call is required to ensure the output handler goroutine handles all events in time.
 	outputWaitGroup *stdsync.WaitGroup
@@ -62,6 +87,12 @@ type Sync struct {
 
 // New initializes and returns a new [Sync] instance.
 func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
+	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
+	if err != nil {
+		return nil, err
+	}
+	opts.ProtectedPaths = protected
+
 	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, opts.Include, opts.Exclude)
 	if err != nil {
 		return nil, err
@@ -69,10 +100,12 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 
 	WriteGitIgnore(ctx, opts.LocalRoot.Native())
 
-	// Verify that the remote path we're about to synchronize to is valid and allowed.
-	err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
-	if err != nil {
-		return nil, err
+	if !opts.NoValidateRemotePath {
+		// Verify that the remote path we're about to synchronize to is valid and allowed.
+		err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// TODO: The host may be late-initialized in certain Azure setups where we
@@ -97,10 +130,11 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		}
 	}
 
-	filer, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
+	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
 	if err != nil {
 		return nil, err
 	}
+	filer := retry.Filer(workspaceFiler)
 
 	var notifier EventNotifier
 	outputWaitGroup := &stdsync.WaitGroup{}
@@ -167,13 +201,14 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 		return files, err
 	}
 
-	change, err := s.snapshot.diff(ctx, files)
+	change, err := s.snapshot.diff(ctx, files, s.ProtectedPaths)
 	if err != nil {
 		return files, err
 	}
+	s.fileCounts = FileCounts{Uploaded: len(change.put), Deleted: len(change.delete)}
 
 	s.notifyStart(ctx, change)
-	if change.IsEmpty() {
+	if change.IsEmpty() && !change.resetMtimes {
 		s.notifyComplete(ctx, change)
 		return files, nil
 	}
@@ -195,9 +230,18 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 	return files, nil
 }
 
+// FileCounts returns the upload and delete counts from the most recent run.
+func (s *Sync) FileCounts() FileCounts {
+	return s.fileCounts
+}
+
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
-	return s.fileList.Files(ctx)
+	files, err := s.fileList.Files(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return withoutProtected(files, s.ProtectedPaths), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {

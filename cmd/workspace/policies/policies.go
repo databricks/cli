@@ -3,6 +3,7 @@
 package policies
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,25 +19,29 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "policies",
-		Short: `Attribute-Based Access Control (ABAC) provides high leverage governance for enforcing compliance policies in Unity Catalog.`,
-		Long: `Attribute-Based Access Control (ABAC) provides high leverage governance for
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "policies",
+	Short:   `Attribute-Based Access Control (ABAC) provides high leverage governance for enforcing compliance policies in Unity Catalog.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Attribute-Based Access Control (ABAC) provides high leverage governance for
   enforcing compliance policies in Unity Catalog. With ABAC policies, access is
   controlled in a hierarchical and scalable manner, based on data attributes
   rather than specific resources, enabling more flexible and comprehensive
   access control. ABAC policies in Unity Catalog support conditions on securable
   properties, governance tags, and environment contexts. Callers must have the
   MANAGE privilege on a securable to view, create, update, or delete ABAC
-  policies.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  policies.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreatePolicy())
@@ -49,8 +54,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-policy command
@@ -73,30 +76,41 @@ func newCreatePolicy() *cobra.Command {
 
 	// TODO: complex arg: column_mask
 	cmd.Flags().StringVar(&createPolicyReq.PolicyInfo.Comment, "comment", createPolicyReq.PolicyInfo.Comment, `Optional description of the policy.`)
+	// TODO: complex arg: deny
 	// TODO: array: except_principals
+	// TODO: array: governed_tags
+	// TODO: complex arg: grant
 	// TODO: array: match_columns
 	cmd.Flags().StringVar(&createPolicyReq.PolicyInfo.Name, "name", createPolicyReq.PolicyInfo.Name, `Name of the policy.`)
 	cmd.Flags().StringVar(&createPolicyReq.PolicyInfo.OnSecurableFullname, "on-securable-fullname", createPolicyReq.PolicyInfo.OnSecurableFullname, `Full name of the securable on which the policy is defined.`)
 	cmd.Flags().Var(&createPolicyReq.PolicyInfo.OnSecurableType, "on-securable-type", `Type of the securable on which the policy is defined. Supported values: [
+  AGENT_SERVICE,
   CATALOG,
   CLEAN_ROOM,
   CONNECTION,
   CREDENTIAL,
   EXTERNAL_LOCATION,
   EXTERNAL_METADATA,
+  FEATURE,
   FUNCTION,
+  MCP_SERVICE,
   METASTORE,
+  MODEL,
+  MODEL_PROVIDER_SERVICE,
+  MODEL_SERVICE,
   PIPELINE,
   PROVIDER,
   RECIPIENT,
   SCHEMA,
   SHARE,
+  SKILL,
   STAGING_TABLE,
   STORAGE_CREDENTIAL,
   TABLE,
   VOLUME,
 ]`)
 	// TODO: complex arg: row_filter
+	// TODO: complex arg: service
 	cmd.Flags().StringVar(&createPolicyReq.PolicyInfo.WhenCondition, "when-condition", createPolicyReq.PolicyInfo.WhenCondition, `Optional condition when the policy should take effect.`)
 
 	cmd.Use = "create-policy TO_PRINCIPALS FOR_SECURABLE_TYPE POLICY_TYPE"
@@ -109,29 +123,36 @@ func newCreatePolicy() *cobra.Command {
   Arguments:
     TO_PRINCIPALS: List of user or group names that the policy applies to. Required on create
       and optional on update.
-    FOR_SECURABLE_TYPE: Type of securables that the policy should take effect on. Only TABLE is
-      supported at this moment. Required on create and optional on update.
+    FOR_SECURABLE_TYPE: Type of securables that the policy should take effect on. Required on
+      create and optional on update.
       Supported values: [
+        AGENT_SERVICE,
         CATALOG,
         CLEAN_ROOM,
         CONNECTION,
         CREDENTIAL,
         EXTERNAL_LOCATION,
         EXTERNAL_METADATA,
+        FEATURE,
         FUNCTION,
+        MCP_SERVICE,
         METASTORE,
+        MODEL,
+        MODEL_PROVIDER_SERVICE,
+        MODEL_SERVICE,
         PIPELINE,
         PROVIDER,
         RECIPIENT,
         SCHEMA,
         SHARE,
+        SKILL,
         STAGING_TABLE,
         STORAGE_CREDENTIAL,
         TABLE,
         VOLUME,
       ]
     POLICY_TYPE: Type of the policy. Required on create.
-      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_ROW_FILTER]`
+      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_DENY, POLICY_TYPE_GRANT, POLICY_TYPE_ROW_FILTER, POLICY_TYPE_SERVICE]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -440,30 +461,41 @@ func newUpdatePolicy() *cobra.Command {
 	cmd.Flags().StringVar(&updatePolicyReq.UpdateMask, "update-mask", updatePolicyReq.UpdateMask, `Optional.`)
 	// TODO: complex arg: column_mask
 	cmd.Flags().StringVar(&updatePolicyReq.PolicyInfo.Comment, "comment", updatePolicyReq.PolicyInfo.Comment, `Optional description of the policy.`)
+	// TODO: complex arg: deny
 	// TODO: array: except_principals
+	// TODO: array: governed_tags
+	// TODO: complex arg: grant
 	// TODO: array: match_columns
 	cmd.Flags().StringVar(&updatePolicyReq.PolicyInfo.Name, "name", updatePolicyReq.PolicyInfo.Name, `Name of the policy.`)
 	cmd.Flags().StringVar(&updatePolicyReq.PolicyInfo.OnSecurableFullname, "on-securable-fullname", updatePolicyReq.PolicyInfo.OnSecurableFullname, `Full name of the securable on which the policy is defined.`)
 	cmd.Flags().Var(&updatePolicyReq.PolicyInfo.OnSecurableType, "on-securable-type", `Type of the securable on which the policy is defined. Supported values: [
+  AGENT_SERVICE,
   CATALOG,
   CLEAN_ROOM,
   CONNECTION,
   CREDENTIAL,
   EXTERNAL_LOCATION,
   EXTERNAL_METADATA,
+  FEATURE,
   FUNCTION,
+  MCP_SERVICE,
   METASTORE,
+  MODEL,
+  MODEL_PROVIDER_SERVICE,
+  MODEL_SERVICE,
   PIPELINE,
   PROVIDER,
   RECIPIENT,
   SCHEMA,
   SHARE,
+  SKILL,
   STAGING_TABLE,
   STORAGE_CREDENTIAL,
   TABLE,
   VOLUME,
 ]`)
 	// TODO: complex arg: row_filter
+	// TODO: complex arg: service
 	cmd.Flags().StringVar(&updatePolicyReq.PolicyInfo.WhenCondition, "when-condition", updatePolicyReq.PolicyInfo.WhenCondition, `Optional condition when the policy should take effect.`)
 
 	cmd.Use = "update-policy ON_SECURABLE_TYPE ON_SECURABLE_FULLNAME NAME TO_PRINCIPALS FOR_SECURABLE_TYPE POLICY_TYPE"
@@ -479,29 +511,36 @@ func newUpdatePolicy() *cobra.Command {
     NAME: Required. The name of the policy to update.
     TO_PRINCIPALS: List of user or group names that the policy applies to. Required on create
       and optional on update.
-    FOR_SECURABLE_TYPE: Type of securables that the policy should take effect on. Only TABLE is
-      supported at this moment. Required on create and optional on update.
+    FOR_SECURABLE_TYPE: Type of securables that the policy should take effect on. Required on
+      create and optional on update.
       Supported values: [
+        AGENT_SERVICE,
         CATALOG,
         CLEAN_ROOM,
         CONNECTION,
         CREDENTIAL,
         EXTERNAL_LOCATION,
         EXTERNAL_METADATA,
+        FEATURE,
         FUNCTION,
+        MCP_SERVICE,
         METASTORE,
+        MODEL,
+        MODEL_PROVIDER_SERVICE,
+        MODEL_SERVICE,
         PIPELINE,
         PROVIDER,
         RECIPIENT,
         SCHEMA,
         SHARE,
+        SKILL,
         STAGING_TABLE,
         STORAGE_CREDENTIAL,
         TABLE,
         VOLUME,
       ]
     POLICY_TYPE: Type of the policy. Required on create.
-      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_ROW_FILTER]`
+      Supported values: [POLICY_TYPE_COLUMN_MASK, POLICY_TYPE_DENY, POLICY_TYPE_GRANT, POLICY_TYPE_ROW_FILTER, POLICY_TYPE_SERVICE]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "GET /main/metaplugin/version.meta.json"
+Response.Body = '{"current_version": "0.2.33", "next_version": "0.2.34"}'

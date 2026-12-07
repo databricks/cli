@@ -1,10 +1,11 @@
 
 === Deploy with started=true: cluster created and running
->>> errcode [CLI] bundle deploy
+
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Created clusters.mycluster
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //clusters
 {
@@ -19,11 +20,12 @@ Deployment complete!
   }
 }
 
->>> errcode [CLI] clusters get [UUID]
+>>> [CLI] clusters get [UUID]
 "RUNNING"
 
 === Stop cluster externally while config says started=true: plan detects drift
->>> errcode [CLI] clusters delete [UUID]
+
+>>> [CLI] clusters delete [UUID]
 "TERMINATED"
 
 >>> [CLI] bundle plan
@@ -32,11 +34,12 @@ update clusters.mycluster
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 === Deploy fixes the drift: cluster restarted
->>> errcode [CLI] bundle deploy
+
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Updated clusters.mycluster
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //clusters
 {
@@ -54,20 +57,20 @@ Deployment complete!
   }
 }
 
->>> errcode [CLI] clusters get [UUID]
+>>> [CLI] clusters get [UUID]
 "RUNNING"
 
 === Deploy with started=false while cluster is stopped: cluster stays terminated
->>> errcode [CLI] clusters delete [UUID]
+
+>>> [CLI] clusters delete [UUID]
 "TERMINATED"
 
 >>> update_file.py databricks.yml started: true started: false
 
->>> errcode [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //clusters
 {
@@ -78,17 +81,18 @@ Deployment complete!
   }
 }
 
->>> errcode [CLI] clusters get [UUID]
+>>> [CLI] clusters get [UUID]
 "TERMINATED"
 
 === Deploy with started=true: cluster restarted
+
 >>> update_file.py databricks.yml started: false started: true
 
->>> errcode [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
-Deploying resources...
-Updating deployment state...
-Deployment complete!
+Updated clusters.mycluster
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //clusters
 {
@@ -99,7 +103,7 @@ Deployment complete!
   }
 }
 
->>> errcode [CLI] clusters get [UUID]
+>>> [CLI] clusters get [UUID]
 "RUNNING"
 
 >>> [CLI] bundle destroy --auto-approve
@@ -108,5 +112,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 
-Deleting files...
-Destroy complete!
+Destroy: 1 deleted

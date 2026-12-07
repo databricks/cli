@@ -1,9 +1,11 @@
 sethome "./home"
 
 # home/.databrickscfg is a checked-in input with profiles including one with workspace_id.
-# auth profiles is a pure config listing: no validation, no network calls.
-title "Profiles with workspace_id (JSON output)\n"
-$CLI auth profiles --output json
+title "Profiles with workspace_id (JSON output)"
+trace $CLI --profile workspace-profile --output json auth profiles
 
-title "Profiles with workspace_id (table output)\n"
-$CLI auth profiles
+title "Profiles with workspace_id (text output)"
+trace $CLI --profile workspace-profile auth profiles
+
+title "Legacy --skip-validate flag"
+trace $CLI --profile workspace-profile auth profiles --skip-validate

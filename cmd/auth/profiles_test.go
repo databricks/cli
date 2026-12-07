@@ -13,30 +13,23 @@ func TestProfileMetadataIsEmpty(t *testing.T) {
 		meta  profileMetadata
 		empty bool
 	}{
-		{"no host or account", profileMetadata{Name: "p"}, true},
-		{"host set", profileMetadata{Name: "p", Host: "https://x.cloud.databricks.test"}, false},
-		{"account set", profileMetadata{Name: "p", AccountID: "acct"}, false},
+		{
+			name:  "no host or account",
+			meta:  profileMetadata{Name: "p"},
+			empty: true,
+		},
+		{
+			name: "host set",
+			meta: profileMetadata{Name: "p", Host: "https://x.cloud.databricks.test"},
+		},
+		{
+			name: "account set",
+			meta: profileMetadata{Name: "p", AccountID: "acct"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.empty, tc.meta.IsEmpty())
-		})
-	}
-}
-
-func TestCloudFromHost(t *testing.T) {
-	cases := []struct {
-		host  string
-		cloud string
-	}{
-		{"https://abc.cloud.databricks.com", "aws"},
-		{"https://adb-123.4.azuredatabricks.net", "azure"},
-		{"https://123.4.gcp.databricks.com", "gcp"},
-		{"", ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.host, func(t *testing.T) {
-			assert.Equal(t, tc.cloud, cloudFromHost(tc.host))
 		})
 	}
 }
@@ -49,21 +42,54 @@ func TestAuthTypeFromKeys(t *testing.T) {
 		authType string
 	}{
 		{
-			// databricks auth login writes auth_type explicitly.
-			"explicit auth_type wins over inference",
-			map[string]string{"host": host, "token": "dapi", "auth_type": "databricks-cli"},
-			"databricks-cli",
+			name:     "explicit auth_type wins over inference",
+			keys:     map[string]string{"host": host, "token": "dapi", "auth_type": "databricks-cli"},
+			authType: "databricks-cli",
 		},
-		{"explicit pat", map[string]string{"host": host, "token": "dapi", "auth_type": "pat"}, "pat"},
-		{"token implies pat", map[string]string{"host": host, "token": "dapi"}, "pat"},
-		{"username and password imply basic", map[string]string{"host": host, "username": "u", "password": "p"}, "basic"},
-		// PAT and basic both need a host, matching the SDK's strategies.
-		{"token without host", map[string]string{"token": "dapi"}, ""},
-		{"password without username", map[string]string{"host": host, "password": "p"}, ""},
-		// oauth-m2m needs an OIDC round trip to confirm, so it stays empty here
-		// just as it did when the command validated.
-		{"client credentials stay empty", map[string]string{"host": host, "client_id": "c", "client_secret": "s"}, ""},
-		{"host only", map[string]string{"host": host}, ""},
+		{
+			name:     "explicit pat",
+			keys:     map[string]string{"host": host, "token": "dapi", "auth_type": "pat"},
+			authType: "pat",
+		},
+		{
+			name:     "token implies pat",
+			keys:     map[string]string{"host": host, "token": "dapi"},
+			authType: "pat",
+		},
+		{
+			name:     "username and password imply basic",
+			keys:     map[string]string{"host": host, "username": "u", "password": "p"},
+			authType: "basic",
+		},
+		{
+			name:     "pat takes precedence over basic",
+			keys:     map[string]string{"host": host, "token": "dapi", "username": "u", "password": "p"},
+			authType: "pat",
+		},
+		{
+			name: "token without host",
+			keys: map[string]string{"token": "dapi"},
+		},
+		{
+			name: "password without username",
+			keys: map[string]string{"host": host, "password": "p"},
+		},
+		{
+			name: "username without password",
+			keys: map[string]string{"host": host, "username": "u"},
+		},
+		{
+			name: "basic without host",
+			keys: map[string]string{"username": "u", "password": "p"},
+		},
+		{
+			name: "client credentials require resolution",
+			keys: map[string]string{"host": host, "client_id": "c", "client_secret": "s"},
+		},
+		{
+			name: "host only",
+			keys: map[string]string{"host": host},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,13 +98,10 @@ func TestAuthTypeFromKeys(t *testing.T) {
 	}
 }
 
-// The flag is a no-op kept for callers that still pass it (e.g. the VS Code
-// extension); it must parse without error and change nothing.
 func TestProfilesSkipValidateFlagIsAcceptedAndHidden(t *testing.T) {
 	cmd := newProfilesCommand()
 	flag := cmd.Flags().Lookup("skip-validate")
-	if assert.NotNil(t, flag, "--skip-validate must still be accepted") {
-		assert.True(t, flag.Hidden, "--skip-validate should be hidden")
-	}
+	require.NotNil(t, flag, "--skip-validate must still be accepted")
+	assert.True(t, flag.Hidden, "--skip-validate should be hidden")
 	require.NoError(t, cmd.Flags().Parse([]string{"--skip-validate"}))
 }

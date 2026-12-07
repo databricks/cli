@@ -13,14 +13,18 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+	"uuid"
 
+	"github.com/databricks/cli/bundle/bitmap"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/metadata"
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/log"
@@ -30,37 +34,72 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-exec/tfexec"
 )
 
-const internalFolder = ".internal"
+// InternalDirName is the name of the directory InternalDir returns, under the target's cache directory.
+const InternalDirName = ".internal"
+
+// QuietLevel is how much of the informational output to suppress, controlled by
+// repeating -q. Warnings and errors are never suppressed.
+type QuietLevel int
+
+const (
+	// QuietNone prints everything.
+	QuietNone QuietLevel = iota
+
+	// QuietSummary (-q) drops the per-resource action lines, keeping the summary.
+	QuietSummary
+
+	// QuietAll (-qq) also drops the summary and the progress lines ("Uploading
+	// bundle files to ...", "Building ...", "Executing 'postdeploy' script"), so
+	// only warnings and errors remain.
+	QuietAll
+)
+
+// SuppressProgress reports whether progress and summary output should be skipped.
+func (b *Bundle) SuppressProgress() bool {
+	return b.Quiet >= QuietAll
+}
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=direct
-const resourcesFilename = "resources.json"
+const ResourcesFilename = "resources.json"
 
 // Filename where resources are stored for DATABRICKS_BUNDLE_ENGINE=terraform
-const terraformStateFilename = "terraform.tfstate"
+const TerraformStateFilename = "terraform.tfstate"
 
-// Filename where config snapshot is stored for experimental YAML sync
-const configSnapshotFilename = "resources-config-sync-snapshot.json"
+// Filename the remote terraform state is moved to once the bundle uses DATABRICKS_BUNDLE_ENGINE=direct
+const TerraformStateBackupFilename = TerraformStateFilename + ".backup"
 
 // This struct is used as a communication channel to collect metrics
 // from all over the bundle codebase to finally be emitted as telemetry.
 type Metrics struct {
-	ConfigurationFileCount      int64
-	TargetCount                 int64
-	DeploymentId                uuid.UUID
-	BoolValues                  []protos.BoolMapEntry
-	PythonAddedResourcesCount   int64
-	PythonUpdatedResourcesCount int64
-	ExecutionTimes              []protos.IntMapEntry
-	LocalCacheMeasurementsMs    []protos.IntMapEntry // Local cache measurements stored as milliseconds
+	ConfigurationFileCount int64
+	TargetCount            int64
+	DeploymentId           uuid.UUID
+	// BoolValues holds bool keys that are not fields of Telemetry: the dynamic
+	// has_<task_type> keys and the local.cache.* keys written by libs/cache.
+	BoolValues               []protos.BoolMapEntry
+	ExecutionTimes           []protos.IntMapEntry
+	LocalCacheMeasurementsMs []protos.IntMapEntry // Local cache measurements stored as milliseconds
+
+	// Number of resources added and updated by the Python mutator, keyed by resource type.
+	PythonAddedResources   map[string]int64
+	PythonUpdatedResources map[string]int64
+
+	// Configuration section Python support is declared in.
+	PythonConfigSection protos.PydabsConfigSection
+
+	// StateEngine is the engine that ran (or would have run) the deploy. Set to the
+	// requested engine as soon as it is resolved, then refined to the state's engine
+	// once the state is pulled, so deploy telemetry reports it even when the deploy
+	// fails or is canceled before applying resources. Empty only when the deploy
+	// fails before the engine is resolved.
+	StateEngine engine.EngineType
 
 	// ResourceState is the direct engine's per-resource deployment state
 	// captured right after the deploy. It carries each resource's state-size in
 	// bytes so deploy telemetry can be derived without re-reading or re-parsing
-	// the state file. Nil for terraform deploys.
+	// the state file.
 	ResourceState resourcestate.ExportedResourcesMap
 }
 
@@ -75,10 +114,6 @@ func (m *Metrics) SetBoolValue(key string, value bool) {
 			return
 		}
 	}
-	m.BoolValues = append(m.BoolValues, protos.BoolMapEntry{Key: key, Value: value})
-}
-
-func (m *Metrics) AddBoolValue(key string, value bool) {
 	m.BoolValues = append(m.BoolValues, protos.BoolMapEntry{Key: key, Value: value})
 }
 
@@ -112,6 +147,10 @@ type Bundle struct {
 	// https://git-scm.com/docs/git-worktree
 	WorktreeRoot vfs.Path
 
+	// InGitRepo reports whether the bundle root is inside a git repository.
+	// Nil when git detection did not run or failed.
+	InGitRepo *bool
+
 	// Config contains the bundle configuration.
 	// It is loaded from the bundle configuration files and mutators may update it.
 	Config config.Root
@@ -122,8 +161,36 @@ type Bundle struct {
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string
 
+	// ComputeIdWrittenIn lists where the deprecated bundle.compute_id was written
+	// before ComputeIdToClusterId renamed it to cluster_id: "" for the root
+	// configuration, otherwise the target's name. ClusterIdWrittenIn lists where
+	// cluster_id was written next to it. The bundle bitmap counts what the user
+	// wrote, not what the rename produced.
+	ComputeIdWrittenIn []string
+	ClusterIdWrittenIn []string
+
+	// TargetComputeIdWarnings holds the compute_id deprecation warning of each
+	// target that sets it. The rename runs for every target before one is
+	// selected; SelectTarget reports only the selected target's warning.
+	TargetComputeIdWarnings map[string]diag.Diagnostics
+
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
+
+	// RootPathIsNameTargetScoped reports whether workspace.root_path ends in the bundle
+	// name and target. Recorded before variable resolution, so a path that only happens
+	// to end in those two segments does not count.
+	RootPathIsNameTargetScoped bool
+
+	// JobRunValueTriggers maps each job_run's resolved on_value_change values to the
+	// expressions that resolved to them, recorded around every variable resolution of
+	// resources. ResolveJobRunValueTriggers keys triggers_state by these expressions.
+	JobRunValueTriggers map[string]map[string][]string
+
+	// JobRunValueTriggerExpressions holds, from SnapshotJobRunValueTriggers until
+	// RecordJobRunValueTriggers, the unresolved on_value_change expressions per job_run
+	// and trigger index.
+	JobRunValueTriggerExpressions map[string]map[int]string
 
 	// Metadata about the bundle deployment. This is the interface Databricks services
 	// rely on to integrate with bundles when they need additional information about
@@ -139,17 +206,12 @@ type Bundle struct {
 	// Files that are synced to the workspace.file_path
 	Files []fileset.File
 
-	// Stores an initialized copy of this bundle's Terraform wrapper.
-	Terraform *tfexec.Terraform
+	// FileCounts is how many files the deploy uploaded and deleted. Unlike Files,
+	// which lists everything tracked, this counts only what actually changed.
+	FileCounts libsync.FileCounts
 
 	// Stores the locker responsible for acquiring/releasing a deployment lock.
 	Locker *locker.Locker
-
-	// TerraformPlanPath is the path to the plan from the terraform CLI
-	TerraformPlanPath string
-
-	// If true, the plan is empty and applying it will not do anything
-	TerraformPlanIsEmpty bool
 
 	// (direct only) deployment implementation and state
 	DeploymentBundle direct.DeploymentBundle
@@ -162,12 +224,29 @@ type Bundle struct {
 	// When non-empty, only the specified resources are included in deployment.
 	Select []string
 
+	// MigratingToDirect is set when the existing state still uses terraform, so it is
+	// migrated to the direct engine in memory before the command runs (statemgmt.Migrate).
+	// Deploy and destroy commit the migration (statemgmt.CommitMigration); other commands
+	// leave the terraform state untouched.
+	MigratingToDirect bool
+
+	// AllowTerraformEngineConfig reports a terraform bundle.engine as a warning instead
+	// of an error and skips the DATABRICKS_BUNDLE_ENGINE check. Set by read-only commands
+	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
+	AllowTerraformEngineConfig bool
+
+	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
+	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally
+	// drops the summary and progress lines, leaving warnings and errors.
+	Quiet QuietLevel
+
 	// SkipLocalFileValidation makes path translation tolerant of missing local files.
 	// When set, TranslatePaths computes workspace paths without verifying files exist.
 	// Used by config-remote-sync: a user may modify resource paths remotely (e.g.,
 	// rename a pipeline root folder in the UI), and the updated paths may not exist
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
+	// An artifact file that matches nothing is reported as a warning and kept as written.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.
@@ -179,6 +258,17 @@ type Bundle struct {
 	Cache *cache.Cache
 
 	Metrics Metrics
+
+	// Telemetry holds the boolean deploy telemetry flags; they feed both the
+	// deploy event's bool_values and the bundle bitmap.
+	Telemetry Telemetry
+
+	// Bitmap holds the config bits of the bundle bitmap: what users configure,
+	// not what the CLI derives. Loading with a target creates it from the files
+	// with the target merged in, before flags or Initialize set any field; the
+	// Python mutator adds the resources Python defines, and the end of Initialize
+	// adds the values of fields set through ${var.*} references.
+	Bitmap *bitmap.Builder
 }
 
 func Load(ctx context.Context, path string) (*Bundle, error) {
@@ -337,13 +427,35 @@ func (b *Bundle) InternalDir(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	dir := filepath.Join(cacheDir, internalFolder)
+	dir := filepath.Join(cacheDir, InternalDirName)
 	err = os.MkdirAll(dir, 0o700)
 	if err != nil {
 		return dir, err
 	}
 
 	return dir, nil
+}
+
+// GetSyncFiles lists files matching the bundle sync configuration.
+func (b *Bundle) GetSyncFiles(ctx context.Context) ([]fileset.File, error) {
+	includes, err := b.GetSyncIncludePatterns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.Config.Sync.Exclude)
+	if err != nil {
+		return nil, err
+	}
+	return list.Files(ctx)
+}
+
+// RemoteFilePath returns the workspace root for bundle files:
+// the sync root for in-place deployments, otherwise workspace.file_path.
+func (b *Bundle) RemoteFilePath() string {
+	if b.IsSourceLinkedDeployment() {
+		return filepath.ToSlash(b.SyncRootPath)
+	}
+	return b.Config.Workspace.FilePath
 }
 
 // GetSyncIncludePatterns returns a list of user defined includes
@@ -358,7 +470,8 @@ func (b *Bundle) GetSyncIncludePatterns(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(b.Config.Sync.Include, filepath.ToSlash(filepath.Join(internalDirRel, "*.*"))), nil
+	includes := append(b.Config.Sync.Include, filepath.ToSlash(filepath.Join(internalDirRel, "*.*")))
+	return includes, nil
 }
 
 // AuthEnv returns a map with environment variables and their values
@@ -378,19 +491,39 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state
 func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string) {
-	return resourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), resourcesFilename))
+	return ResourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), ResourcesFilename))
 }
 
 func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
-	return terraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", terraformStateFilename))
+	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
 }
 
-// StateFilenameConfigSnapshot returns (relative remote path, relative local path) for config snapshot state
-func (b *Bundle) StateFilenameConfigSnapshot(ctx context.Context) (string, string) {
-	return configSnapshotFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), configSnapshotFilename))
+// SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the
+// deprecated experimental.immutable_folder or presets.source_linked_deployment setting, in that
+// order of precedence. It returns "" if none of them is set.
+func (b *Bundle) SyncMode() config.SyncMode {
+	sourceLinked := b.Config.Presets.SourceLinkedDeployment
+	switch {
+	case b.Config.Workspace.SyncMode != "":
+		return b.Config.Workspace.SyncMode
+	case b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.ImmutableFolder):
+		return config.SyncModeImmutable
+	case config.IsExplicitlyEnabled(sourceLinked):
+		return config.SyncModeInPlace
+	case config.IsExplicitlyDisabled(sourceLinked):
+		return config.SyncModeOverwrite
+	default:
+		return ""
+	}
 }
 
-// IsImmutableFolder reports whether experimental.immutable_folder is enabled.
+// IsImmutableFolder reports whether bundle files and artifacts are deployed as an immutable snapshot.
 func (b *Bundle) IsImmutableFolder() bool {
-	return b.Config.Experimental != nil && b.Config.Experimental.ImmutableFolder
+	return b.SyncMode() == config.SyncModeImmutable
+}
+
+// IsSourceLinkedDeployment reports whether deployed resources reference the source files in the
+// workspace directly instead of uploaded copies.
+func (b *Bundle) IsSourceLinkedDeployment() bool {
+	return b.SyncMode() == config.SyncModeInPlace
 }

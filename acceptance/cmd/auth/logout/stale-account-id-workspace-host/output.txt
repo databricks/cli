@@ -1,4 +1,10 @@
 
+=== Profiles before logout
+
+>>> [CLI] --profile logfood auth profiles
+Name               Host
+logfood (Default)  [DATABRICKS_URL]
+
 === Token cache keys before logout
 [
   "[DATABRICKS_URL]",
@@ -6,6 +12,7 @@
 ]
 
 === Logout without --delete
+
 >>> [CLI] auth logout --profile logfood --auto-approve
 Logged out of profile "logfood". Use --delete to also remove it from the config file.
 
@@ -24,6 +31,13 @@ default_profile = logfood
 === Token cache keys after logout — both entries should be removed
 []
 
+=== Profiles after logout
+
+>>> [CLI] --profile logfood auth profiles
+Name               Host
+logfood (Default)  [DATABRICKS_URL]
+
 === Logged out profile should no longer return a token
+
 >>> musterr [CLI] auth token --profile logfood
 Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in

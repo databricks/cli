@@ -21,7 +21,7 @@ trace $CLI bundle run my_app
 
 title "Get app details and verify git_source configuration"
 app_name=$(trace $CLI bundle summary --output json | jq -r '.resources.apps.my_app.name')
-echo "$app_name:APP_NAME" >> ACC_REPLS
+add_repl "$app_name" APP_NAME
 
 trace $CLI apps get $app_name --output json | jq '{name, description, git_repository, git_source}'
 
@@ -29,7 +29,7 @@ title "Verify no drift after deployment"
 trace $CLI bundle plan
 
 title "Run the app to verify it works"
-$CLI bundle run my_app &> tmp.app-run || true
+$CLI bundle run my_app &> tmp.app-run
 trace cat tmp.app-run | head -20
 
 title "Update git_source branch and redeploy"

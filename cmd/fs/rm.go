@@ -6,11 +6,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newRmCommand() *cobra.Command {
+func newRmCommand(filerForPath PathResolver) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "rm PATH",
 		Short:   "Remove files and directories.",
-		Long:    `Remove files and directories from DBFS and UC Volumes.`,
+		Long:    `Remove files and directories from DBFS, UC Volumes and UC Skills.`,
 		Args:    root.ExactArgs(1),
 		PreRunE: root.MustWorkspaceClient,
 	}
@@ -33,6 +33,7 @@ func newRmCommand() *cobra.Command {
 	}
 
 	v := newValidArgs()
+	v.filerForPathFunc = filerForPath
 	cmd.ValidArgsFunction = v.Validate
 
 	return cmd

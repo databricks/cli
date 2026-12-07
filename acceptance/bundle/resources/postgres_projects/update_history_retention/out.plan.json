@@ -1,0 +1,17 @@
+{
+  "action": "update",
+  "changes": {
+    "history_retention_duration": {
+      "action": "update",
+      "old": "604800s",
+      "new": "259200s",
+      "remote": "604800s"
+    },
+    "pg_version": {
+      "action": "skip",
+      "reason": "spec:input_only",
+      "old": 16,
+      "new": 16
+    }
+  }
+}

@@ -26,6 +26,7 @@ const (
 	cacheKeyCatalogs          = "_catalogs"
 	cacheKeyDatabaseInstances = "_database_instances"
 	cacheKeyPostgresProjects  = "_postgres_projects"
+	cacheKeySystemAIModels    = "_system_ai_model_services"
 )
 
 // firstStepPrefetch maps multi-step resource types to the cache key and
@@ -34,10 +35,11 @@ var firstStepPrefetch = map[string]struct {
 	cacheKey string
 	ctor     pagedConstructor
 }{
-	ResourceTypeVolume:     {cacheKeyCatalogs, ListCatalogs},
-	ResourceTypeUCFunction: {cacheKeyCatalogs, ListCatalogs},
-	ResourceTypeDatabase:   {cacheKeyDatabaseInstances, ListDatabaseInstances},
-	ResourceTypePostgres:   {cacheKeyPostgresProjects, ListPostgresProjects},
+	ResourceTypeVolume:       {cacheKeyCatalogs, ListCatalogs},
+	ResourceTypeUCFunction:   {cacheKeyCatalogs, ListCatalogs},
+	ResourceTypeModelService: {cacheKeySystemAIModels, listSystemAIModelServices},
+	ResourceTypeDatabase:     {cacheKeyDatabaseInstances, ListDatabaseInstances},
+	ResourceTypePostgres:     {cacheKeyPostgresProjects, ListPostgresProjects},
 }
 
 // PrefetchResources kicks off a background goroutine for every resource type
@@ -53,7 +55,7 @@ var firstStepPrefetch = map[string]struct {
 //
 // Goroutine lifecycle: each goroutine makes one SDK API call to fetch the
 // first page. The goroutines respect the provided context — when the context
-// is cancelled (e.g. Ctrl+C), the SDK HTTP client aborts the request and the
+// is canceled (e.g. Ctrl+C), the SDK HTTP client aborts the request and the
 // goroutine terminates shortly after. Callers do not need to explicitly join
 // the goroutines; they are short-lived and self-draining.
 func PrefetchResources(ctx context.Context, resources []manifest.Resource) context.Context {

@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/storage"
+	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
@@ -21,19 +25,47 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/config/experimental/auth/authconv"
-	"github.com/databricks/databricks-sdk-go/credentials/u2m"
 	"github.com/spf13/cobra"
 	"golang.org/x/oauth2"
 )
 
-func promptForProfile(ctx context.Context, defaultValue string) (string, error) {
+// promptForProfile prompts for a profile name, rejecting the names in
+// takenNames. A taken defaultValue is not suggested.
+func promptForProfile(ctx context.Context, defaultValue string, takenNames []string) (string, error) {
 	if !cmdio.IsPromptSupported(ctx) {
 		return "", nil
 	}
 
+	label := "Databricks profile name"
+	if slices.Contains(takenNames, defaultValue) {
+		defaultValue = ""
+	} else {
+		label += " [" + defaultValue + "]"
+	}
 	result, err := cmdio.RunPrompt(ctx, cmdio.PromptOptions{
-		Label: "Databricks profile name [" + defaultValue + "]",
+		Label: label,
+		Validate: func(input string) error {
+			input = strings.TrimSpace(input)
+			if input == "" {
+				input = defaultValue
+			}
+			if input == "" {
+				return errors.New("profile name is required")
+			}
+			// Fail here rather than after the OAuth flow, in SaveToProfile.
+			if err := databrickscfg.ValidateProfileName(input); err != nil {
+				return err
+			}
+			if err := validateLoginProfileName(input); err != nil {
+				return err
+			}
+			if slices.Contains(takenNames, input) {
+				return fmt.Errorf("profile %s already exists. Choose a different name, or rerun with --profile %s to use it", input, input)
+			}
+			return nil
+		},
 	})
+	result = strings.TrimSpace(result)
 	if result == "" {
 		return defaultValue, err
 	}
@@ -47,8 +79,7 @@ const (
 	discoveryFallbackTip    = "\n\nTip: you can specify a workspace directly with: databricks auth login --host <url>"
 	// discoveryHostEnvVar overrides the default https://login.databricks.com
 	// host used by the discovery login flow. Intended for testing and
-	// development against non-production environments. See WithDiscoveryHost
-	// in github.com/databricks/databricks-sdk-go/credentials/u2m.
+	// development against non-production environments.
 	discoveryHostEnvVar = "DATABRICKS_DISCOVERY_HOST"
 )
 
@@ -62,8 +93,7 @@ func discoveryErr(msg string, err error) error {
 }
 
 type discoveryPersistentAuth interface {
-	Challenge() error
-	Token() (*oauth2.Token, error)
+	Challenge() (*oauth2.Token, error)
 	Close() error
 }
 
@@ -89,6 +119,27 @@ func (d *defaultDiscoveryClient) IntrospectToken(ctx context.Context, host, acce
 	return auth.IntrospectToken(ctx, host, accessToken, nil)
 }
 
+// storeLoginToken persists a token after login has finished any optional
+// profile update.
+func storeLoginToken(ctx context.Context, tokenStore storage.Store, mode storage.StorageMode, arg u2m.OAuthArgument, token *oauth2.Token) error {
+	tokenStore = storage.WrapForOAuthArgument(ctx, tokenStore, mode, arg)
+	key := arg.GetCacheKey()
+	if err := tokenStore.Put(key, storage.Entry{Token: token}); err != nil {
+		// This includes storage.ErrAccessTokenNotStored, which a refresh treats
+		// as stored: a failed login can be run again, while a refresh has to
+		// keep the refresh token that the server just replaced.
+		storeErr := fmt.Errorf("store token: %w", err)
+		// The profile is already saved, but the old token may still be present.
+		// Delete it so later commands cannot use it with the updated profile.
+		if deleteErr := tokenStore.Delete(key); deleteErr != nil {
+			return errors.Join(storeErr, fmt.Errorf("delete stale token: %w", deleteErr))
+		}
+		return storeErr
+	}
+	storage.PinSecureMode(ctx, mode, storage.StorageModeUnknown)
+	return nil
+}
+
 func newLoginCommand(authArguments *auth.AuthArguments) *cobra.Command {
 	defaultConfigPath := "~/.databrickscfg"
 	if runtime.GOOS == "windows" {
@@ -109,6 +160,9 @@ information, see:
 
 If no host is provided, the CLI opens login.databricks.com where you can
 authenticate and select a workspace.
+
+On a machine that cannot open a browser, use --use-device-code to approve
+the login in a browser on another device.
 
 The positional argument is resolved as a profile name first. If no profile
 with that name exists and the argument looks like a URL, it is used as a
@@ -133,6 +187,11 @@ a new profile is created.
 	var configureServerless bool
 	var skipWorkspace bool
 	var scopes string
+	var clientID string
+	var resources []string
+	var useDeviceCode bool
+	var userCode string
+	var confirmationCode string
 	cmd.Flags().DurationVar(&loginTimeout, "timeout", defaultTimeout,
 		"Timeout for completing login challenge in the browser")
 	cmd.Flags().BoolVar(&configureCluster, "configure-cluster", false,
@@ -143,6 +202,21 @@ a new profile is created.
 		"Skip workspace selection for account-level access")
 	cmd.Flags().StringVar(&scopes, "scopes", "",
 		"Comma-separated list of OAuth scopes to request (defaults to 'all-apis')")
+	cmd.Flags().StringVar(&clientID, "client-id", "",
+		"OAuth client ID to use for U2M authentication")
+	cmd.Flags().StringArrayVar(&resources, "resource", nil,
+		"RFC 8707 resource indicator to scope the login to (repeatable). Requires --host.")
+	cmd.Flags().BoolVar(&useDeviceCode, "use-device-code", false,
+		"Log in with a device code, using a browser on another device")
+	// The non-interactive device code login tells the user to rerun the
+	// command with these flags, which completes the login. Hidden because only
+	// that rerun uses them.
+	cmd.Flags().StringVar(&userCode, "user-code", "",
+		"User code of the device code login to complete")
+	cmd.Flags().StringVar(&confirmationCode, "confirmation-code", "",
+		"Confirmation code that completes a device code login")
+	cmd.Flags().MarkHidden("user-code")
+	cmd.Flags().MarkHidden("confirmation-code")
 
 	cmd.PreRunE = profileHostConflictCheck
 
@@ -175,6 +249,40 @@ a new profile is created.
 			}
 		}
 
+		// setHostAndAccountId normalizes the host only after the keyring probe and the
+		// profile name prompt, so reject an invalid host before them. Only trim
+		// it here: an account ID from the query params would make the prompt
+		// suggest ACCOUNT-<id> for a workspace login.
+		if authArguments.Host != "" {
+			if err := normalizeLoginHost(&auth.AuthArguments{Host: authArguments.Host}); err != nil {
+				return err
+			}
+			authArguments.Host = strings.TrimSpace(authArguments.Host)
+		}
+
+		if err := validateDeviceCodeCompletionFlags(cmd); err != nil {
+			return err
+		}
+		completeLogin := cmd.Flags().Changed("confirmation-code")
+		// Device code login reads the confirmation code from stdin. When stdin
+		// is not a terminal, e.g. when an AI agent runs the login as a one-off
+		// command, nobody can type the code in. The non-interactive login then
+		// stores the device code, and a rerun of the command with --user-code
+		// and --confirmation-code completes the login. Neither step prompts
+		// for the profile or the host.
+		var nonInteractive bool
+		if useDeviceCode {
+			if err := validateDeviceCodeLogin(cmd); err != nil {
+				return err
+			}
+			nonInteractive = completeLogin || !cmdio.IsInputTTY(ctx)
+			if nonInteractive && configureCluster {
+				return errDeviceCodeNonInteractiveCluster
+			}
+		}
+		// Before the profile picker and the profile name prompt set the name.
+		asksAboutAITools := loginAsksAboutAITools(profileName, nonInteractive)
+
 		// Resolve the cache before the browser step so an unavailable
 		// keyring surfaces here rather than after OAuth. The probe also
 		// triggers the OS unlock prompt, which the user can answer during
@@ -189,9 +297,16 @@ a new profile is created.
 		// the user re-login to an existing profile, create a new one, or enter
 		// a host URL. With no profiles configured the picker still shows the
 		// two action entries so the user can choose between web-based discovery
-		// (Create a new profile) and a manual host URL.
-		if profileName == "" && authArguments.Host == "" && len(args) == 0 && cmdio.IsPromptSupported(ctx) {
-			allProfiles, err := profile.DefaultProfiler.LoadProfiles(ctx, profile.MatchAllProfiles)
+		// (Create a new profile) and a manual host URL. Device code login skips
+		// discovery, so its "Create a new profile" asks for the host after the
+		// profile name.
+		var takenProfileNames []string
+		if profileName == "" && authArguments.Host == "" && len(args) == 0 && cmdio.IsPromptSupported(ctx) && !nonInteractive {
+			matchProfiles := profile.MatchAllProfiles
+			if useDeviceCode {
+				matchProfiles = matchDeviceCodeProfiles
+			}
+			allProfiles, err := profile.DefaultProfiler.LoadProfiles(ctx, matchProfiles)
 			if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 				return err
 			}
@@ -218,7 +333,14 @@ a new profile is created.
 				}
 				authArguments.Host = host
 			case profilePickerCreateNew:
-				// Fall through to the profile name prompt below.
+				// Reject the names of existing profiles, including those the
+				// picker hid and sections without a host, so that the profile
+				// name prompt below cannot log in to an existing profile and
+				// reuse its host or keys.
+				takenProfileNames, err = databrickscfg.GetSectionNames(ctx, env.Get(ctx, "DATABRICKS_CONFIG_FILE"))
+				if err != nil {
+					return err
+				}
 			}
 		}
 
@@ -228,28 +350,33 @@ a new profile is created.
 		// only populated by setHostAndAccountId further down, which runs after
 		// the profile-name prompt.
 		if skipWorkspace && profileName == "" && authArguments.Host != "" && authArguments.AccountID == "" {
-			params := auth.ExtractHostQueryParams(authArguments.Host)
-			authArguments.Host = params.Host
-			if authArguments.AccountID == "" {
-				authArguments.AccountID = params.AccountID
-			}
-			if authArguments.WorkspaceID == "" {
-				authArguments.WorkspaceID = params.WorkspaceID
+			if err := normalizeLoginHost(authArguments); err != nil {
+				return err
 			}
 			runHostDiscovery(ctx, authArguments)
 		}
 
-		// If the user has not specified a profile name, prompt for one.
-		if profileName == "" {
+		// If the user has not specified a profile name, prompt for one. Without
+		// a profile, the non-interactive login stores the token under the host.
+		if profileName == "" && !nonInteractive {
 			var err error
 			profileName = getProfileName(authArguments)
 			if profileName == "" {
 				profileName = "DEFAULT"
 			}
-			profileName, err = promptForProfile(ctx, profileName)
+			profileName, err = promptForProfile(ctx, profileName, takenProfileNames)
 			if err != nil {
 				return err
 			}
+		}
+		if err := validateLoginProfileName(profileName); err != nil {
+			return err
+		}
+		// A login that saves the profile DATABRICKS_CONFIG_PROFILE names counts
+		// as naming it. The login itself does not read the variable, so only
+		// the profile the picker or the name prompt set is compared with it.
+		if envProfile := env.Get(ctx, "DATABRICKS_CONFIG_PROFILE"); envProfile != "" && profileName == envProfile {
+			asksAboutAITools = false
 		}
 
 		// Load parameters from the existing profile if any.
@@ -257,23 +384,50 @@ a new profile is created.
 		if err != nil {
 			return err
 		}
+		if clientID == "" {
+			clientID = u2mClientIDFromProfile(existingProfile)
+		}
+		if len(resources) == 0 {
+			resources = u2mResourcesFromProfile(existingProfile)
+			// Device code login cannot scope the token to these resources, so
+			// the profile would claim a scoping its token does not have.
+			if useDeviceCode && len(resources) > 0 {
+				return fmt.Errorf("--use-device-code cannot be used with profile %s because its login is scoped to resources. Log in without --use-device-code", profileName)
+			}
+		}
+
+		// The non-interactive login cannot answer the host prompt of setHostAndAccountId.
+		if nonInteractive && shouldUseDiscovery(authArguments.Host, args, existingProfile) {
+			return errDeviceCodeNeedsHost
+		}
 
 		// If no host is available from any source, use the discovery flow
-		// via login.databricks.com.
-		if shouldUseDiscovery(authArguments.Host, args, existingProfile) {
+		// via login.databricks.com. Discovery opens a browser on this machine,
+		// and device code login is meant for machines without one, so it skips
+		// discovery and setHostAndAccountId resolves the host instead.
+		if !useDeviceCode && shouldUseDiscovery(authArguments.Host, args, existingProfile) {
 			if err := validateDiscoveryFlagCompatibility(cmd); err != nil {
 				return err
 			}
-			return discoveryLogin(ctx, discoveryLoginInputs{
+			err = discoveryLogin(ctx, discoveryLoginInputs{
 				dc:              &defaultDiscoveryClient{},
 				profileName:     profileName,
 				timeout:         loginTimeout,
 				scopes:          scopes,
+				clientID:        clientID,
 				existingProfile: existingProfile,
 				browserFunc:     getBrowserFunc(cmd),
 				tokenStore:      tokenStore,
 				mode:            mode,
 			})
+			if err != nil {
+				return err
+			}
+			// discoveryLogin printed that the profile was saved.
+			if asksAboutAITools {
+				askAboutAITools(cmd, profileName)
+			}
+			return nil
 		}
 
 		err = setHostAndAccountId(ctx, existingProfile, authArguments, args)
@@ -301,45 +455,75 @@ a new profile is created.
 		persistentAuthOpts := []u2m.PersistentAuthOption{
 			u2m.WithOAuthArgument(oauthArgument),
 			u2m.WithBrowser(getBrowserFunc(cmd)),
-			u2m.WithTokenCache(storage.WrapForOAuthArgument(ctx, tokenStore, mode, oauthArgument)),
+		}
+		if clientID != "" {
+			persistentAuthOpts = append(persistentAuthOpts, u2m.WithClientID(clientID))
 		}
 		if len(scopesList) > 0 {
 			persistentAuthOpts = append(persistentAuthOpts, u2m.WithScopes(scopesList))
 		}
+		if len(resources) > 0 {
+			persistentAuthOpts = append(persistentAuthOpts, u2m.WithResources(resources))
+		}
+		// Apply timeout before creating PersistentAuth so Challenge() respects it.
+		ctx, cancel := context.WithTimeout(ctx, loginTimeout)
+		defer cancel()
+
 		persistentAuth, err := u2m.NewPersistentAuth(ctx, persistentAuthOpts...)
 		if err != nil {
 			return err
 		}
 		defer persistentAuth.Close()
 
-		ctx, cancel := context.WithTimeout(ctx, loginTimeout)
-		defer cancel()
-
-		if err = persistentAuth.Challenge(); err != nil {
+		nonInteractiveLogin := nonInteractiveDeviceCodeLogin{
+			persistentAuth: persistentAuth,
+			tokenStore:     tokenStore,
+			key:            pendingLoginKey(oauthArgument.GetCacheKey()),
+			profile:        profileName,
+			host:           (&config.Config{Host: authArguments.Host}).CanonicalHostName(),
+			accountID:      oauthAccountID(oauthArgument),
+			clientID:       clientID,
+			scopes:         slices.Sorted(slices.Values(scopesList)),
+		}
+		var token *oauth2.Token
+		switch {
+		case completeLogin:
+			token, err = nonInteractiveLogin.complete(ctx, userCode, confirmationCode)
+		case nonInteractive:
+			return nonInteractiveLogin.start(ctx)
+		case useDeviceCode:
+			token, err = deviceCodeLogin(ctx, persistentAuth)
+		default:
+			token, err = persistentAuth.Challenge()
+		}
+		if err != nil {
 			return err
 		}
-		// Lock secure mode in after a successful keyring write so a later
-		// transient keyring probe failure cannot silently demote this user
-		// to plaintext.
-		storage.PinSecureMode(ctx, mode, storage.StorageModeUnknown)
+		tokenSource := oauth2.StaticTokenSource(token)
 
-		// At this point, an OAuth token has been successfully minted and stored
-		// in the CLI cache. The rest of the command focuses on:
+		// At this point, an OAuth token has been successfully minted. The rest of
+		// the command focuses on:
 		// 1. Workspace selection for SPOG hosts (best-effort);
 		// 2. Configuring cluster and serverless;
 		// 3. Saving the profile.
 
 		if shouldPromptWorkspace(authArguments, existingProfile, skipWorkspace) {
-			wsID, wsErr := promptForWorkspaceSelection(ctx, authArguments, persistentAuth)
-			if wsErr != nil {
-				log.Warnf(ctx, "Workspace selection failed: %v", wsErr)
-			} else if wsID != "" {
-				authArguments.WorkspaceID = wsID
+			// The non-interactive login never prompts, even when its second
+			// step runs in a terminal.
+			if nonInteractive {
+				cmdio.LogString(ctx, workspaceIDHint)
+			} else {
+				wsID, wsErr := promptForWorkspaceSelection(ctx, authArguments, tokenSource)
+				if wsErr != nil {
+					log.Warnf(ctx, "Workspace selection failed: %v", wsErr)
+				} else if wsID != "" {
+					authArguments.WorkspaceID = wsID
+				}
+				// If wsID is empty, the user picked "Skip" — leave WorkspaceID empty.
+				// SaveToProfile omits the workspace_id key entirely for account-level
+				// profiles; MatchAccountProfiles treats absent workspace_id the same
+				// as the legacy "none" sentinel.
 			}
-			// If wsID is empty, the user picked "Skip" — leave WorkspaceID empty.
-			// SaveToProfile omits the workspace_id key entirely for account-level
-			// profiles; MatchAccountProfiles treats absent workspace_id the same
-			// as the legacy "none" sentinel.
 		}
 
 		var clusterID, serverlessComputeID string
@@ -360,7 +544,7 @@ a new profile is created.
 				Host:        authArguments.Host,
 				AccountID:   authArguments.AccountID,
 				WorkspaceID: authArguments.WorkspaceID,
-				Credentials: config.NewTokenSourceStrategy("login-token", authconv.AuthTokenSource(persistentAuth)),
+				Credentials: config.NewTokenSourceStrategy("login-token", authconv.AuthTokenSource(tokenSource)),
 			})
 			if err != nil {
 				return err
@@ -394,18 +578,53 @@ a new profile is created.
 				ConfigFile:          env.Get(ctx, "DATABRICKS_CONFIG_FILE"),
 				ServerlessComputeID: serverlessComputeID,
 				Scopes:              scopesList,
+				ClientID:            clientID,
 			}, clearKeys...)
 			if err != nil {
 				return err
 			}
+			// TODO: resources is not supported in the SDK yet. This function is
+			// a short-cut to add the property to the profile until it is supported
+			// in the SDK.
+			if err := databrickscfg.SaveResourcesToProfile(ctx, profileName, env.Get(ctx, "DATABRICKS_CONFIG_FILE"), resources); err != nil {
+				return err
+			}
+		}
 
+		if err := storeLoginToken(ctx, tokenStore, mode, oauthArgument, token); err != nil {
+			return err
+		}
+		if profileName != "" {
 			cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", profileName))
+			if asksAboutAITools {
+				askAboutAITools(cmd, profileName)
+			}
 		}
 
 		return nil
 	}
 
 	return cmd
+}
+
+// loginAsksAboutAITools reports whether a login asks about installing
+// Databricks AI tools after it saved the profile, given namedProfile, the
+// profile that the command named with --profile or with a positional argument
+// that resolved to one. Only a login that named no profile asks. The
+// non-interactive device code login never asks. A login that saves the
+// profile DATABRICKS_CONFIG_PROFILE names does not ask either; the caller
+// checks that once the login has its profile name.
+func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
+	return namedProfile == "" && !nonInteractive
+}
+
+// askAboutAITools asks the user about installing Databricks AI tools, where
+// that question applies. A login that showed it uploads its telemetry with
+// profile, the profile it saved (see autoinstall.AskAtLogin). It never fails.
+func askAboutAITools(cmd *cobra.Command, profile string) {
+	if autoinstall.AskAtLogin != nil {
+		autoinstall.AskAtLogin(cmd, profile)
+	}
 }
 
 // shouldPromptWorkspace reports whether the login flow should ask the user to
@@ -429,20 +648,77 @@ func shouldPromptWorkspace(authArguments *auth.AuthArguments, existingProfile *p
 	}
 	if existingProfile != nil &&
 		existingProfile.AccountID == authArguments.AccountID &&
-		(existingProfile.WorkspaceID == "" || existingProfile.WorkspaceID == auth.WorkspaceIDNone) {
+		(existingProfile.WorkspaceID == "" || existingProfile.WorkspaceID == profile.WorkspaceIDNone) {
 		return false
 	}
 	return true
 }
 
-// Sets the host in the persistentAuth object based on the provided arguments and flags.
-// Follows the following precedence:
+var errInvalidHost = errors.New("invalid host")
+
+const exampleHost = "https://<databricks-instance>.cloud.databricks.com"
+
+// normalizeLoginHost strips the trailing slash and the query params from the
+// host and moves the workspace and account ID query params into WorkspaceID and
+// AccountID unless they are set.
+// It fails if the host is not a URL with a hostname, e.g. for "/", "?o=123",
+// "https://" or "https://my workspace.test", because login would then use discovery
+// or DATABRICKS_HOST, connect to a host named "https", or fail later.
+func normalizeLoginHost(authArguments *auth.AuthArguments) error {
+	params, err := parseLoginHost(authArguments.Host)
+	if err != nil {
+		// The host may come from a profile or DATABRICKS_HOST, so say what
+		// shape is expected.
+		return fmt.Errorf("%w. Expected a URL like %s", err, exampleHost)
+	}
+	authArguments.Host = params.Host
+	if authArguments.WorkspaceID == "" {
+		authArguments.WorkspaceID = params.WorkspaceID
+	}
+	if authArguments.AccountID == "" {
+		authArguments.AccountID = params.AccountID
+	}
+	return nil
+}
+
+// parseLoginHost trims host and extracts its query params. It returns
+// errInvalidHost if host is not a URL with a hostname.
+func parseLoginHost(host string) (auth.HostParams, error) {
+	// Extract query parameters from the host URL (?o=workspace_id, ?a=account_id).
+	// URL params from explicit --host override stale profile values.
+	params := auth.ExtractHostQueryParams(strings.TrimSuffix(strings.TrimSpace(host), "/"))
+	if !hasHostname(params.Host) {
+		return auth.HostParams{}, fmt.Errorf("%w %q", errInvalidHost, host)
+	}
+	return params, nil
+}
+
+// hasHostname reports whether host, with or without a scheme, is an http or
+// https URL with a hostname.
+func hasHostname(host string) bool {
+	u, err := url.Parse(host)
+	// url.Parse can't read a host without a scheme, e.g. "localhost:8080", so
+	// check it as an https host. A host with "//" has a scheme, possibly a
+	// malformed one like in "https//x.test", so it is checked as is.
+	if (err != nil || !isHTTPScheme(u.Scheme)) && !strings.Contains(host, "//") {
+		u, err = url.Parse("https://" + host)
+	}
+	return err == nil && isHTTPScheme(u.Scheme) && u.Hostname() != ""
+}
+
+func isHTTPScheme(scheme string) bool {
+	return scheme == "http" || scheme == "https"
+}
+
+// setHostAndAccountId sets the host and, for account and unified hosts, the
+// account ID of authArguments.
+//
+// The host is taken in this precedence:
 // 1. [HOST] (first positional argument) or --host flag. Error if both are specified.
 // 2. Profile host, if available.
 // 3. Prompt the user for the host.
 //
-// Set the account in the persistentAuth object based on the flags.
-// Follows the following precedence:
+// The account ID is taken in this precedence:
 // 1. --account-id flag.
 // 2. account-id from the specified profile, if available.
 // 3. Prompt the user for the account-id.
@@ -472,17 +748,8 @@ func setHostAndAccountId(ctx context.Context, existingProfile *profile.Profile, 
 		}
 	}
 
-	authArguments.Host = strings.TrimSuffix(authArguments.Host, "/")
-
-	// Extract query parameters from the host URL (?o=workspace_id, ?a=account_id).
-	// URL params from explicit --host override stale profile values.
-	params := auth.ExtractHostQueryParams(authArguments.Host)
-	authArguments.Host = params.Host
-	if authArguments.WorkspaceID == "" {
-		authArguments.WorkspaceID = params.WorkspaceID
-	}
-	if authArguments.AccountID == "" {
-		authArguments.AccountID = params.AccountID
+	if err := normalizeLoginHost(authArguments); err != nil {
+		return err
 	}
 
 	// Inherit workspace_id from the existing profile AFTER URL param extraction.
@@ -614,6 +881,10 @@ var discoveryIncompatibleFlags = []string{
 	"workspace-id",
 	"configure-cluster",
 	"configure-serverless",
+	// A resource indicator scopes the login to a protected resource on a
+	// specific workspace's /oidc, which the login.databricks.com discovery
+	// flow does not target.
+	"resource",
 }
 
 // validateDiscoveryFlagCompatibility returns an error if any flags that require
@@ -635,6 +906,7 @@ type discoveryLoginInputs struct {
 	profileName     string
 	timeout         time.Duration
 	scopes          string
+	clientID        string
 	existingProfile *profile.Profile
 	browserFunc     func(string) error
 	tokenStore      storage.Store
@@ -659,7 +931,9 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		u2m.WithOAuthArgument(arg),
 		u2m.WithBrowser(in.browserFunc),
 		u2m.WithDiscoveryLogin(),
-		u2m.WithTokenCache(storage.WrapForOAuthArgument(ctx, in.tokenStore, in.mode, arg)),
+	}
+	if in.clientID != "" {
+		opts = append(opts, u2m.WithClientID(in.clientID))
 	}
 	if len(scopesList) > 0 {
 		opts = append(opts, u2m.WithScopes(scopesList))
@@ -684,10 +958,10 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		displayHost = discoveryHost
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Opening %s in your browser...", displayHost))
-	if err := persistentAuth.Challenge(); err != nil {
+	tok, err := persistentAuth.Challenge()
+	if err != nil {
 		return discoveryErr("login via login.databricks.com failed", err)
 	}
-	storage.PinSecureMode(ctx, in.mode, storage.StorageModeUnknown)
 
 	discoveredHost := arg.GetDiscoveredHost()
 	if discoveredHost == "" {
@@ -705,11 +979,6 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 
 	// Best-effort introspection as a fallback for workspace_id when host
 	// metadata discovery didn't return it (e.g. classic workspace hosts).
-	tok, err := persistentAuth.Token()
-	if err != nil {
-		return fmt.Errorf("retrieving token after login: %w", err)
-	}
-
 	introspection, err := in.dc.IntrospectToken(ctx, discoveredHost, tok.AccessToken)
 	if err != nil {
 		log.Debugf(ctx, "token introspection failed (non-fatal): %v", err)
@@ -735,7 +1004,8 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	// cluster_id, serverless_compute_id) from a prior login to a different host
 	// type must be cleared so they don't leak into the new profile. account_id
 	// and workspace_id are re-added from discovery/introspection results.
-	clearKeys = append(clearKeys,
+	clearKeys = append(
+		clearKeys,
 		"account_id",
 		"workspace_id",
 		databrickscfg.ExperimentalIsUnifiedHostKey,
@@ -750,12 +1020,16 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		WorkspaceID: workspaceID,
 		Scopes:      scopesList,
 		ConfigFile:  configFile,
+		ClientID:    in.clientID,
 	}, clearKeys...)
 	if err != nil {
 		if configFile != "" {
 			return fmt.Errorf("saving profile %q to %s: %w", in.profileName, configFile, err)
 		}
 		return fmt.Errorf("saving profile %q: %w", in.profileName, err)
+	}
+	if err := storeLoginToken(ctx, in.tokenStore, in.mode, arg, tok); err != nil {
+		return err
 	}
 
 	cmdio.LogString(ctx, fmt.Sprintf("Profile %s was successfully saved", in.profileName))
@@ -785,39 +1059,65 @@ func oauthLoginClearKeys() []string {
 	return databrickscfg.AuthCredentialKeys()
 }
 
+// u2mClientIDFromProfile excludes client IDs belonging to other auth types.
+func u2mClientIDFromProfile(p *profile.Profile) string {
+	if p == nil || p.AuthType != authTypeDatabricksCLI {
+		return ""
+	}
+	return p.ClientID
+}
+
+// u2mResourcesFromProfile returns the RFC 8707 resource indicators saved on a
+// databricks-cli-auth profile, so `login`/`auth token` re-request the same ones.
+func u2mResourcesFromProfile(p *profile.Profile) []string {
+	if p == nil || p.AuthType != authTypeDatabricksCLI {
+		return nil
+	}
+	return splitScopes(p.Resources)
+}
+
+// workspaceIDHint tells the user how to use workspace commands after an
+// account-level login on a unified host.
+const workspaceIDHint = "To use workspace commands, set workspace_id in your profile or pass --workspace-id."
+
+// workspaceListTimeoutSeconds bounds the optional workspace lookup during login.
+// It is a variable only so tests can shorten it.
+var workspaceListTimeoutSeconds = 5
+
 // promptForWorkspaceSelection lists workspaces for a SPOG account and lets the
 // user pick one. Returns the selected workspace ID or empty string if skipped.
 // This is best-effort: errors are returned to the caller for logging, not shown
 // to the user.
-func promptForWorkspaceSelection(ctx context.Context, authArguments *auth.AuthArguments, persistentAuth *u2m.PersistentAuth) (string, error) {
+func promptForWorkspaceSelection(ctx context.Context, authArguments *auth.AuthArguments, tokenSource oauth2.TokenSource) (string, error) {
 	if !cmdio.IsPromptSupported(ctx) {
-		cmdio.LogString(ctx, "To use workspace commands, set workspace_id in your profile or pass --workspace-id.")
+		cmdio.LogString(ctx, workspaceIDHint)
 		return "", nil
 	}
 
 	a, err := databricks.NewAccountClient(&databricks.Config{
 		Host:        authArguments.Host,
 		AccountID:   authArguments.AccountID,
-		Credentials: config.NewTokenSourceStrategy("login-token", authconv.AuthTokenSource(persistentAuth)),
+		Credentials: config.NewTokenSourceStrategy("login-token", authconv.AuthTokenSource(tokenSource)),
+
+		// The workspace list is only a convenience with a manual fallback, so
+		// don't spend the SDK's default 5 minute retry budget on a 503 here.
+		HTTPTimeoutSeconds:  workspaceListTimeoutSeconds,
+		RetryTimeoutSeconds: workspaceListTimeoutSeconds,
 	})
 	if err != nil {
 		return "", err
 	}
 
+	cmdio.LogString(ctx, "Looking up workspaces for your account...")
 	workspaces, err := a.Workspaces.List(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Failed to load workspaces (this can happen if the user has no account-level access): %v", err)
+		cmdio.LogString(ctx, "Could not list workspaces for this account. To skip this step, pass a host with the workspace ID, e.g. --host \"<host>?w=<workspace_id>\".")
 		return promptForWorkspaceID(ctx)
 	}
 
 	if len(workspaces) == 0 {
 		return "", nil
-	}
-
-	const maxWorkspaces = 50
-	if len(workspaces) > maxWorkspaces {
-		cmdio.LogString(ctx, fmt.Sprintf("Account has %d workspaces. Showing first %d. Use --workspace-id to specify directly.", len(workspaces), maxWorkspaces))
-		workspaces = workspaces[:maxWorkspaces]
 	}
 
 	if len(workspaces) == 1 {
@@ -839,11 +1139,38 @@ func promptForWorkspaceSelection(ctx context.Context, authArguments *auth.AuthAr
 		Id:   "",
 	})
 
-	selected, err := cmdio.SelectOrdered(ctx, items, "Select a workspace")
+	idx, err := cmdio.RunSelect(ctx, cmdio.SelectOptions{
+		Label:             "Select a workspace (search by name or ID)",
+		Items:             items,
+		HideSelected:      true,
+		StartInSearchMode: true,
+		Searcher:          newWorkspaceSearcher(items),
+		Active:            `▸ {{if .Name}}{{.Name | bold}}{{if .Id}} ({{.Id | faint}}){{end}}{{else}}{{.Id | bold}}{{end}}`,
+		Inactive:          `  {{if .Name}}{{.Name}}{{if .Id}} ({{.Id | faint}}){{end}}{{else}}{{.Id}}{{end}}`,
+	})
 	if err != nil {
 		return "", err
 	}
-	return selected, nil
+	return items[idx].Id, nil
+}
+
+// newWorkspaceSearcher gives exact workspace IDs precedence over substring matches.
+func newWorkspaceSearcher(items []cmdio.Tuple) func(string, int) bool {
+	ids := make(map[string]struct{}, len(items))
+	names := make([]string, len(items))
+	for idx, item := range items {
+		names[idx] = strings.ToLower(item.Name)
+		if item.Id != "" {
+			ids[item.Id] = struct{}{}
+		}
+	}
+	return func(input string, idx int) bool {
+		input = strings.TrimSpace(input)
+		if _, exact := ids[input]; exact {
+			return items[idx].Id == input
+		}
+		return strings.Contains(names[idx], strings.ToLower(input)) || strings.Contains(items[idx].Id, input)
+	}
 }
 
 // promptForWorkspaceID asks the user to manually enter a workspace ID.

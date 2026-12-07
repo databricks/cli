@@ -1,0 +1,14 @@
+sethome "./home"
+
+# Listing an account profile must not resolve its host metadata or authenticate.
+envsubst < "./home/.databrickscfg.tmpl" > "./home/.databrickscfg"
+
+title "SPOG account metadata is listed offline"
+trace $CLI --profile spog-account --output json auth profiles
+
+title "Legacy flag values do not enable validation"
+trace $CLI --profile spog-account --output json auth profiles --skip-validate
+trace $CLI --profile spog-account --output json auth profiles --skip-validate=false
+
+title "No HTTP requests"
+trace find.py 'out[.]requests[.]txt$' --expect 0

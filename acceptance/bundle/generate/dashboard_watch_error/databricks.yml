@@ -1,0 +1,9 @@
+bundle:
+  name: dashboard watch error
+
+resources:
+  dashboards:
+    test_dashboard:
+      display_name: "test dashboard"
+      warehouse_id: "my-warehouse-1234"
+      file_path: ./dash.lvdash.json

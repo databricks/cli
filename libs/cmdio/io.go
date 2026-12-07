@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"sync"
 
@@ -11,9 +12,9 @@ import (
 	"github.com/databricks/cli/libs/flags"
 )
 
-// errCtrlC is returned when the user cancels a TUI prompt with Ctrl+C. The
+// ErrCtrlC is returned when the user cancels a TUI prompt with Ctrl+C. The
 // "^C" string matches the historical wire format; goldens depend on it.
-var errCtrlC = errors.New("^C")
+var ErrCtrlC = errors.New("^C")
 
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
@@ -21,7 +22,7 @@ func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
 	p := tea.NewProgram(m,
 		tea.WithInput(c.in),
 		tea.WithOutput(c.err),
-		// Ctrl+C is delivered as a key event so the model can return errCtrlC.
+		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
 	)
 	c.acquireTeaProgram(p)
@@ -67,6 +68,13 @@ type cmdIO struct {
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
+	// Styled output written outside a Bubble Tea program needs VT processing
+	// on Windows consoles. Temporary; see enableVirtualTerminalProcessing.
+	for _, w := range []io.Writer{out, err} {
+		if f, ok := w.(*os.File); ok {
+			enableVirtualTerminalProcessing(f)
+		}
+	}
 	return &cmdIO{
 		capabilities:   newCapabilities(ctx, in, out, err),
 		outputFormat:   outputFormat,
@@ -83,6 +91,27 @@ func IsPromptSupported(ctx context.Context) bool {
 	return c.capabilities.SupportsPrompt()
 }
 
+// DiscardInput discards what was typed at the stdin terminal but not read
+// yet, so that a prompt asked after a long-running command reads only what is
+// typed after the question.
+func DiscardInput(ctx context.Context) error {
+	c := fromContext(ctx)
+	f, ok := c.in.(*os.File)
+	if !ok || !c.capabilities.stdinIsTTY {
+		return nil
+	}
+	return discardInput(f)
+}
+
+// IsInputTTY reports whether stdin is a terminal, so that a user can type
+// input into the command. Unlike IsPromptSupported, it does not depend on
+// stderr or TERM=dumb, which only matter for rendering prompts, and it accepts
+// MSYS2 pty pipes, which carry line input but not keystrokes.
+func IsInputTTY(ctx context.Context) bool {
+	c := fromContext(ctx)
+	return c.capabilities.stdinIsTTY
+}
+
 // IsPagerSupported reports whether stdin, stdout, and stderr are all interactive
 // terminals. This is the requirement for a full-screen or navigable output
 // program: unlike IsPromptSupported it also checks stdout, so it returns false
@@ -92,8 +121,14 @@ func IsPagerSupported(ctx context.Context) bool {
 	return c.capabilities.SupportsPager()
 }
 
+// HasTerminal reports whether stdin, stdout or stderr is a terminal. Unlike
+// GetInteractiveMode it ignores TERM=dumb.
+func HasTerminal(ctx context.Context) bool {
+	c := fromContext(ctx)
+	return c.capabilities.stdinIsTTY || c.capabilities.stdoutIsTTY || c.capabilities.stderrIsTTY
+}
+
 // SupportsColor returns true if the given writer supports colored output.
-// This checks both TTY status and environment variables (NO_COLOR, TERM=dumb).
 func SupportsColor(ctx context.Context, w io.Writer) bool {
 	c := fromContext(ctx)
 	return c.capabilities.SupportsColor(w)
@@ -157,8 +192,6 @@ func MockDiscard(ctx context.Context) context.Context {
 			stdinIsTTY:  false,
 			stdoutIsTTY: false,
 			stderrIsTTY: false,
-			color:       false,
-			isGitBash:   false,
 		},
 		outputFormat: flags.OutputText,
 		in:           io.NopCloser(strings.NewReader("")),

@@ -53,14 +53,27 @@ artifacts:
         "source":
           "description": |-
             Required. The artifact source file.
+    "git":
+      "description": |-
+        For a `tgz` artifact, snapshot this git ref instead of the working tree. Mutually exclusive with `build`.
+      "$fields":
+        "branch":
+          "description": |-
+            The git branch to snapshot.
+        "commit":
+          "description": |-
+            The git commit to snapshot. Takes precedence over `branch` when both are set.
+    "include":
+      "description": |-
+        For a `tgz` artifact, subpaths of `path` to pack, relative to it; empty packs the whole `path`. `.gitignore` is honored; the bundle-wide sync include/exclude do not apply. Archive entries are named relative to `path`. Mutually exclusive with `build`.
     "path":
       "description": |-
         The local path of the directory for the artifact.
     "type":
       "description": |-
-        Required if the artifact is a Python wheel. The type of the artifact. Valid values are `whl` and `jar`.
+        The type of the artifact. Valid values are `whl`, `jar`, and `tgz`. Required if the artifact is a Python wheel.
       "markdown_description": |-
-        Required if the artifact is a Python wheel. The type of the artifact. Valid values are `whl` and `jar`.
+        The type of the artifact. Valid values are `whl`, `jar`, and `tgz`. Required if the artifact is a Python wheel.
 bundle:
   "description": |-
     The bundle attributes when deploying to this target.
@@ -86,9 +99,15 @@ bundle:
       "markdown_description": |-
         The definition of the bundle deployment. For supported attributes see [\_](/dev-tools/bundles/deployment-modes.md).
       "$fields":
+        "deployment_id":
+          "description": |-
+            The ID the deployment metadata service assigned to this bundle's deployment. Output only.
         "fail_on_active_runs":
           "description": |-
             Whether to fail on active runs. If this is set to true a deployment that is running can be interrupted.
+        "latest_version_id":
+          "description": |-
+            The most recent version the deployment metadata service recorded for this deployment. Output only.
         "lock":
           "description": |-
             The deployment lock attributes.
@@ -101,13 +120,14 @@ bundle:
                 Whether to force this lock if it is enabled.
     "engine":
       "description": |-
-        The deployment engine to use. Valid values are `terraform` and `direct`. Takes priority over `DATABRICKS_BUNDLE_ENGINE` environment variable. Default is "terraform".
+        The deployment engine to use. Valid values are `direct`. Takes priority over `DATABRICKS_BUNDLE_ENGINE` environment variable. Default is "direct".
       "$type":
         "enum":
           - |-
-            terraform
-          - |-
             direct
+        "x-databricks-enum-descriptions":
+          "direct": |-
+            Deploy by calling the Databricks APIs directly. This is the default.
     "git":
       "description": |-
         The Git version control details that are associated with your bundle.
@@ -139,9 +159,14 @@ experimental:
   "description": |-
     Defines attributes for experimental features.
   "$fields":
+    "deployment_history":
+      "description": |-
+        Whether to record deployment history using the deployment metadata service (DMS), which tracks what changed across deployments. When not set, history is recorded if Databricks has enrolled the workspace.
     "immutable_folder":
       "description": |-
         Whether to deploy bundle files and artifacts as a single immutable snapshot. When true, all files are packaged into a content-addressed archive and workspace.file_path and workspace.artifact_path are set to the resulting location.
+      "deprecation_message": |-
+        Deprecated: please set workspace.sync_mode to immutable instead
     "pydabs":
       "description": |-
         The PyDABs configuration.
@@ -168,16 +193,14 @@ experimental:
             Example: ["my_project.resources:load_resources"]
         "venv_path":
           "description": |-
-            VEnvPath is path to the virtual environment.
+            VEnvPath is path to the virtual environment. A relative path is relative
+            to the bundle root.
 
             If enabled, Python code will execute within this environment. If disabled,
             it defaults to using the Python interpreter available in the current shell.
     "python_wheel_wrapper":
       "description": |-
         Whether to use a Python wheel wrapper.
-    "record_deployment_history":
-      "description": |-
-        Whether to record deployment history using the deployment metadata service (DMS), which tracks what changed across deployments.
     "scripts":
       "description": |-
         The commands to run.
@@ -238,48 +261,6 @@ resources:
       "description": |-
         PLACEHOLDER
       "$fields":
-        "evaluation":
-          "description": |-
-            PLACEHOLDER
-          "$fields":
-            "notification":
-              "$fields":
-                "subscriptions":
-                  "description": |-
-                    PLACEHOLDER
-                  "$fields":
-                    "destination_id":
-                      "description": |-
-                        PLACEHOLDER
-                    "user_email":
-                      "description": |-
-                        PLACEHOLDER
-            "source":
-              "$fields":
-                "display":
-                  "description": |-
-                    PLACEHOLDER
-                "name":
-                  "description": |-
-                    PLACEHOLDER
-            "threshold":
-              "$fields":
-                "column":
-                  "description": |-
-                    PLACEHOLDER
-                "value":
-                  "description": |-
-                    PLACEHOLDER
-                  "$fields":
-                    "bool_value":
-                      "description": |-
-                        PLACEHOLDER
-                    "double_value":
-                      "description": |-
-                        PLACEHOLDER
-                    "string_value":
-                      "description": |-
-                        PLACEHOLDER
         "file_path":
           "description": |-
             PLACEHOLDER
@@ -290,7 +271,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -303,27 +284,12 @@ resources:
               - level: CAN_RUN
                 service_principal_name: 123456-abcdef
             ```
-        "schedule":
-          "description": |-
-            PLACEHOLDER
     "apps":
       "description": |-
         The app resource defines a Databricks app.
       "markdown_description": |-
         The app resource defines a [Databricks app](/api/workspace/apps/create). For information about Databricks Apps, see [\_](/dev-tools/databricks-apps/index.md).
       "$fields":
-        "app_status":
-          "description": |-
-            PLACEHOLDER
-        "budget_policy_id":
-          "description": |-
-            PLACEHOLDER
-        "compute_size":
-          "description": |-
-            PLACEHOLDER
-        "compute_status":
-          "description": |-
-            PLACEHOLDER
         "config":
           "description": |-
             PLACEHOLDER
@@ -344,12 +310,13 @@ resources:
                 "value_from":
                   "description": |-
                     PLACEHOLDER
-        "effective_budget_policy_id":
-          "description": |-
-            PLACEHOLDER
-        "effective_usage_policy_id":
-          "description": |-
-            PLACEHOLDER
+        "effective_resources":
+          "$fields":
+            "genie_space":
+              "$fields":
+                "name":
+                  "description": |-
+                    PLACEHOLDER
         "git_source":
           "description": |-
             Git source configuration for app deployments. Specifies which git reference (branch, tag, or commit)
@@ -358,17 +325,11 @@ resources:
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "oauth2_app_client_id":
-          "description": |-
-            PLACEHOLDER
-        "oauth2_app_integration_id":
-          "description": |-
-            PLACEHOLDER
         "permissions":
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -394,113 +355,9 @@ resources:
             "user_name":
               "description": |-
                 The name of the user granted the permission level.
-        "resources":
-          "$fields":
-            "app":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "name":
-                  "description": |-
-                    PLACEHOLDER
-                "permission":
-                  "description": |-
-                    PLACEHOLDER
-            "database":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "database_name":
-                  "description": |-
-                    PLACEHOLDER
-                "instance_name":
-                  "description": |-
-                    PLACEHOLDER
-                "permission":
-                  "description": |-
-                    PLACEHOLDER
-            "experiment":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "experiment_id":
-                  "description": |-
-                    PLACEHOLDER
-                "permission":
-                  "description": |-
-                    PLACEHOLDER
-            "genie_space":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "name":
-                  "description": |-
-                    PLACEHOLDER
-                "permission":
-                  "description": |-
-                    PLACEHOLDER
-                "space_id":
-                  "description": |-
-                    PLACEHOLDER
-            "job":
-              "description": |-
-                PLACEHOLDER
-            "postgres":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "branch":
-                  "description": |-
-                    PLACEHOLDER
-                "database":
-                  "description": |-
-                    PLACEHOLDER
-                "permission":
-                  "description": |-
-                    PLACEHOLDER
-            "secret":
-              "description": |-
-                PLACEHOLDER
-            "serving_endpoint":
-              "description": |-
-                PLACEHOLDER
-            "sql_warehouse":
-              "description": |-
-                PLACEHOLDER
-            "uc_securable":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "permission":
-                  "description": |-
-                    PLACEHOLDER
-                "securable_full_name":
-                  "description": |-
-                    PLACEHOLDER
-                "securable_type":
-                  "description": |-
-                    PLACEHOLDER
-        "service_principal_client_id":
+        "thumbnail_path":
           "description": |-
-            PLACEHOLDER
-        "service_principal_id":
-          "description": |-
-            PLACEHOLDER
-        "service_principal_name":
-          "description": |-
-            PLACEHOLDER
-        "source_code_path":
-          "description": |-
-            PLACEHOLDER
-        "telemetry_export_destinations":
-          "description": |-
-            PLACEHOLDER
-        "usage_policy_id":
-          "description": |-
-            PLACEHOLDER
-        "user_api_scopes":
-          "description": |-
-            PLACEHOLDER
+            The local path of a PNG or JPEG image of at most 250 KB to show as the app's thumbnail in the Apps UI, relative to the defining YAML file. Removing it deletes the thumbnail.
     "catalogs":
       "description": |-
         PLACEHOLDER
@@ -522,6 +379,9 @@ resources:
                 privileges:
                   - ALL_PRIVILEGES
             ```
+        "isolation_mode":
+          "description": |-
+            Whether the catalog is accessible from all workspaces (`OPEN`) or only from the workspaces it is bound to (`ISOLATED`). Workspace bindings are not managed by the bundle. When omitted, the catalog keeps its current isolation mode.
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
@@ -538,6 +398,33 @@ resources:
                 "azure_tenant_id":
                   "description": |-
                     PLACEHOLDER
+    "cluster_policies":
+      "description": |-
+        PLACEHOLDER
+      "$fields":
+        "lifecycle":
+          "description": |-
+            PLACEHOLDER
+        "permissions":
+          "description": |-
+            The permissions to apply to this resource.
+          "markdown_description": |-
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`.
+
+            See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
+          "$fields":
+            "group_name":
+              "description": |-
+                The name of the group granted the permission level.
+            "level":
+              "description": |-
+                The permission level to apply. Cluster policies only support `CAN_USE`.
+            "service_principal_name":
+              "description": |-
+                The name of the service principal granted the permission level.
+            "user_name":
+              "description": |-
+                The name of the user granted the permission level.
     "clusters":
       "description": |-
         The cluster definitions for the bundle, where each key is the name of a cluster.
@@ -573,21 +460,27 @@ resources:
                       notebook_path: "./src/my_notebook.py"
           ```
       "$fields":
+        "libraries":
+          "description": |-
+            A list of libraries to install on the cluster. Installed via the Libraries API after the cluster is created.
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
           "$fields":
+            "depends_on":
+              "description": |-
+                Resources that must be deployed before this resource and deleted after it. Unlike variable references, this only affects ordering.
             "prevent_destroy":
               "description": |-
                 Lifecycle setting to prevent the resource from being destroyed.
             "started":
               "description": |-
-                Lifecycle setting to deploy the resource in started mode. Only supported for apps, clusters, and sql_warehouses in direct deployment mode.
+                Lifecycle setting to deploy the resource in started mode. Only supported for apps, clusters, and sql_warehouses.
         "permissions":
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -682,7 +575,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -723,19 +616,43 @@ resources:
         "warehouse_id":
           "description": |-
             The warehouse ID used to run the dashboard.
+    "data_quality_monitors":
+      "description": |-
+        The data quality monitor definitions for the bundle, where each key is the name of the data quality monitor.
+      "markdown_description": |-
+        The data quality monitor definitions for the bundle, where each key is the name of the data quality monitor. See [\_](/dev-tools/bundles/resources.md#data_quality_monitors).
+      "$type":
+        "markdown_description": |-
+          The data_quality_monitor resource allows you to define a [data quality monitor](/api/workspace/dataquality/createmonitor) on a Unity Catalog schema (anomaly detection) or table (data profiling). It supersedes the `quality_monitor` resource. For information about data quality monitoring, see [_](/data-governance/unity-catalog/data-quality-monitoring/index.md).
+
+          The bundle manages the schema alert in `anomaly_detection_config.notification_settings`. If it is omitted, deploying an update removes any alert set in the Data Quality Monitoring UI, so define alerts for bundle-managed monitors in the bundle.
+        "markdown_examples": |-
+          The following example defines an anomaly detection monitor on a schema:
+
+          ```yaml
+          resources:
+            schemas:
+              my_schema:
+                catalog_name: main
+                name: my_schema
+
+            data_quality_monitors:
+              my_schema_monitor:
+                object_type: schema
+                object_id: ${resources.schemas.my_schema.schema_id}
+                anomaly_detection_config: {}
+          ```
+      "$fields":
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
     "database_catalogs":
       "description": |-
         PLACEHOLDER
       "$fields":
-        "create_database_if_not_exists":
-          "description": |-
-            PLACEHOLDER
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "uid":
-          "description": |-
-            PLACEHOLDER
     "database_instances":
       "description": |-
         PLACEHOLDER
@@ -747,7 +664,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -789,7 +706,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -867,6 +784,134 @@ resources:
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+    "feature_specs":
+      "description": |-
+        The feature spec definitions for the bundle, where each key is the name of the feature spec.
+      "markdown_description": |-
+        The feature spec definitions for the bundle, where each key is the name of the feature spec.
+      "$fields":
+        "grants":
+          "description": |-
+            The Unity Catalog privileges to grant to principals on this securable.
+          "markdown_description": |-
+            A Sequence of Unity Catalog privilege grants on this securable, where each item grants a set of `privileges` to a `principal` (a user, group, or service principal).
+
+            See [\_](/data-governance/unity-catalog/manage-privileges/index.md).
+          "markdown_examples": |-
+            ```yaml
+            grants:
+              - principal: account users
+                privileges:
+                  - EXECUTE
+              - principal: data-engineers
+                privileges:
+                  - ALL_PRIVILEGES
+            ```
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+    "features":
+      "description": |-
+        The feature definitions for the bundle, where each key is the name of the feature.
+      "markdown_description": |-
+        The feature definitions for the bundle, where each key is the name of the feature.
+      "$fields":
+        "filter_condition":
+          "description": |-
+            PLACEHOLDER
+        "function":
+          "$fields":
+            "aggregation_function":
+              "$fields":
+                "time_window":
+                  "$fields":
+                    "continuous":
+                      "description": |-
+                        PLACEHOLDER
+                    "sliding":
+                      "description": |-
+                        PLACEHOLDER
+                    "tumbling":
+                      "description": |-
+                        PLACEHOLDER
+            "extra_parameters":
+              "description": |-
+                PLACEHOLDER
+            "function_type":
+              "description": |-
+                PLACEHOLDER
+        "inputs":
+          "description": |-
+            PLACEHOLDER
+        "lifecycle":
+          "description": |-
+            PLACEHOLDER
+        "source":
+          "$fields":
+            "delta_table_source":
+              "$fields":
+                "entity_columns":
+                  "description": |-
+                    PLACEHOLDER
+                "timeseries_column":
+                  "description": |-
+                    PLACEHOLDER
+            "kafka_source":
+              "$fields":
+                "entity_column_identifiers":
+                  "description": |-
+                    PLACEHOLDER
+                "timeseries_column_identifier":
+                  "description": |-
+                    PLACEHOLDER
+        "time_window":
+          "description": |-
+            PLACEHOLDER
+    "genie_agents":
+      "description": |-
+        The Genie agent definitions for the bundle, where each key is the name of the agent.
+      "$fields":
+        "definition":
+          "description": |-
+            The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.
+        "description":
+          "description": |-
+            Description of the Genie Agent. The maximum length is 4,096 characters.
+        "display_name":
+          "description": |-
+            Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.
+        "genie_agent_id":
+          "description": |-
+            Client-specified ID for the agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all zeros. Assigned by the server if omitted. Immutable: changing this field recreates the resource. After bundle destroy or deletion, the agent remains in trash with its ID reserved until permanently removed. Omit this field to let the server assign an ID.
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "name":
+          "x-databricks-field-behaviors_output_only": |-
+            true
+        "parent_path":
+          "description": |-
+            Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.
+        "permissions":
+          "description": |-
+            The permissions to apply to this resource.
+          "markdown_description": |-
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+
+            See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
+          "markdown_examples": |-
+            ```yaml
+            permissions:
+              - level: CAN_VIEW
+                group_name: test-group
+              - level: CAN_MANAGE
+                user_name: someone@example.com
+              - level: CAN_RUN
+                service_principal_name: 123456-abcdef
+            ```
+        "warehouse_id":
+          "description": |-
+            ID of the SQL warehouse used by this Genie Agent.
     "genie_spaces":
       "description": |-
         PLACEHOLDER
@@ -890,7 +935,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -905,7 +950,7 @@ resources:
             ```
         "serialized_space":
           "description": |-
-            Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshalled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
+            Serialized Genie space body. May be provided inline as a JSON string (or YAML that will be marshaled to JSON) or referenced via `file_path`. To round-trip an existing space into a bundle, use `databricks bundle generate genie-space`.
         "title":
           "description": |-
             Title of the Genie space shown in the Databricks UI.
@@ -949,7 +994,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "$fields":
@@ -968,10 +1013,32 @@ resources:
     "job_runs":
       "description": |-
         The job run definitions for the bundle, where each key is the name of the job run. Each job run triggers a run of an existing job as part of bundle deployment.
+
+        The deployment waits for the run to finish and fails if it does not succeed, so other resources can reference the run's outcome, for example `${resources.job_runs.<name>.state.result_state}`. A run that did not succeed is run again on the next deployment.
       "$fields":
         "lifecycle":
           "description": |-
-            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed and when the run re-fires.
+          "$fields":
+            "depends_on":
+              "description": |-
+                Resources that must be deployed before this resource and deleted after it. Unlike variable references, this only affects ordering.
+            "prevent_destroy":
+              "description": |-
+                Lifecycle setting to prevent the resource from being destroyed.
+            "triggers":
+              "description": |-
+                Conditions that re-fire this job run (in addition to configuration changes).
+              "$fields":
+                "on_bundle_deploy":
+                  "description": |-
+                    If true, re-fire the run on every bundle deploy.
+                "on_file_change":
+                  "description": |-
+                    Path or glob relative to the defining YAML file. It must resolve under the sync root. Re-fire the run when a matched file's content hash changes, or when the set of matches appears or disappears. Only files the bundle syncs are hashed, so .gitignore and sync.exclude apply. Use * to match a single directory level; ** is not supported.
+                "on_value_change":
+                  "description": |-
+                    Interpolated expression. Re-fire the run when its resolved value changes. A value that is a map or a list is compared as JSON with sorted keys; a resource field, which resolves at deploy time, must hold a single value. The resolved value is stored in the deployment state, in plaintext, under the expression: adding a watch re-fires the run, while removing or reordering watches does not. Resource references in the expression become deployment dependencies. A field that only the backend sets is unknown while its resource is updated, so the run re-fires even when that field keeps its value.
         "python_named_params":
           "description": |-
             PLACEHOLDER
@@ -1006,16 +1073,6 @@ resources:
                 "dependencies":
                   "description": |-
                     List of pip dependencies, as supported by the version of pip in this environment.
-        "git_source":
-          "$fields":
-            "sparse_checkout":
-              "description": |-
-                PLACEHOLDER
-        "health":
-          "$fields":
-            "rules":
-              "description": |-
-                PLACEHOLDER
         "job_clusters":
           "$fields":
             "new_cluster":
@@ -1039,6 +1096,13 @@ resources:
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
           "$fields":
+            "depends_on":
+              "description": |-
+                Resources that must be deployed before this resource and deleted after it. Unlike variable references, this only affects ordering.
+              "$fields":
+                "resource":
+                  "description": |-
+                    Key of the resource to depend on, as `foo` or `jobs.foo`, or of its grants or permissions, as `schemas.foo.grants`.
             "prevent_destroy":
               "description": |-
                 Lifecycle setting to prevent the resource from being destroyed.
@@ -1046,7 +1110,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -1112,21 +1176,91 @@ resources:
                 "python_named_params":
                   "description": |-
                     PLACEHOLDER
-            "webhook_notifications":
-              "$fields":
-                "on_duration_warning_threshold_exceeded":
-                  "$fields":
-                    "id":
-                      "description": |-
-                        PLACEHOLDER
         "trigger":
           "$fields":
             "model":
               "description": |-
                 PLACEHOLDER
-            "table_update":
+    "materialization_sets":
+      "description": |-
+        The materialization set definitions for the bundle, where each key is the name of the materialization set.
+      "markdown_description": |-
+        The materialization set definitions for the bundle, where each key is the name of the materialization set.
+      "$fields":
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "materialized_features":
+          "$fields":
+            "cron_schedule":
               "description": |-
-                PLACEHOLDER
+                Deprecated: setting this field is rejected. Use `cron_schedule_trigger` instead.
+    "mcp_services":
+      "description": |-
+        PLACEHOLDER
+      "$fields":
+        "comment":
+          "description": |-
+            PLACEHOLDER
+        "config":
+          "description": |-
+            PLACEHOLDER
+        "grants":
+          "description": |-
+            PLACEHOLDER
+        "lifecycle":
+          "description": |-
+            PLACEHOLDER
+        "mcp_service_id":
+          "description": |-
+            PLACEHOLDER
+        "parent":
+          "description": |-
+            PLACEHOLDER
+    "model_provider_services":
+      "description": |-
+        PLACEHOLDER
+      "$fields":
+        "comment":
+          "description": |-
+            PLACEHOLDER
+        "config":
+          "description": |-
+            PLACEHOLDER
+        "grants":
+          "description": |-
+            PLACEHOLDER
+        "lifecycle":
+          "description": |-
+            PLACEHOLDER
+        "model_provider_service_id":
+          "description": |-
+            PLACEHOLDER
+        "parent":
+          "description": |-
+            PLACEHOLDER
+    "model_services":
+      "description": |-
+        PLACEHOLDER
+      "$fields":
+        "comment":
+          "description": |-
+            PLACEHOLDER
+        "config":
+          "description": |-
+            PLACEHOLDER
+        "grants":
+          "description": |-
+            PLACEHOLDER
+        "lifecycle":
+          "description": |-
+            PLACEHOLDER
+        "model_service_id":
+          "description": |-
+            PLACEHOLDER
+        "parent":
+          "description": |-
+            PLACEHOLDER
     "model_serving_endpoints":
       "description": |-
         The model serving endpoint definitions for the bundle, where each key is the name of the model serving endpoint.
@@ -1158,31 +1292,6 @@ resources:
                   value: "data science"
           ```
       "$fields":
-        "config":
-          "$fields":
-            "served_entities":
-              "$fields":
-                "entity_version":
-                  "description": |-
-                    PLACEHOLDER
-            "served_models":
-              "$fields":
-                "model_name":
-                  "description": |-
-                    PLACEHOLDER
-                "model_version":
-                  "description": |-
-                    PLACEHOLDER
-            "traffic_config":
-              "$fields":
-                "routes":
-                  "$fields":
-                    "served_entity_name":
-                      "description": |-
-                        PLACEHOLDER
-        "description":
-          "description": |-
-            PLACEHOLDER
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
@@ -1190,7 +1299,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -1232,7 +1341,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -1287,6 +1396,9 @@ resources:
                       path: ./pipeline.py
           ```
       "$fields":
+        "cascade_on_destroy":
+          "description": |-
+            Whether destroying the pipeline also deletes its datasets (MVs, STs, Views). Defaults to true (the server default). Set to false to retain the datasets when the pipeline is deleted. Only affects the delete operation.
         "ingestion_definition":
           "$fields":
             "objects":
@@ -1327,9 +1439,18 @@ resources:
                           "$fields":
                             "key_transformer":
                               "$fields":
+                                "avro_options":
+                                  "description": |-
+                                    PLACEHOLDER
                                 "json_options":
                                   "description": |-
                                     PLACEHOLDER
+                                "protobuf_options":
+                                  "description": |-
+                                    PLACEHOLDER
+                        "onedrive_options":
+                          "description": |-
+                            PLACEHOLDER
                         "sharepoint_options":
                           "description": |-
                             PLACEHOLDER
@@ -1350,7 +1471,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -1395,150 +1516,88 @@ resources:
                 PLACEHOLDER
     "postgres_branches":
       "description": |-
-        PLACEHOLDER
+        The Postgres branch definitions for the bundle, where each key is the name of the branch. Each entry defines a branch of a Lakebase Autoscaling project, holding its own copy of the project's databases and roles.
       "$fields":
         "branch_id":
           "description": |-
-            PLACEHOLDER
-        "expire_time":
-          "description": |-
-            PLACEHOLDER
-        "is_protected":
-          "description": |-
-            PLACEHOLDER
+            The ID to use for the branch; becomes the final component of the branch's resource name. Must be 1-63 characters long, start with a lowercase letter, and contain only lowercase letters, numbers, and hyphens. For example, `development` becomes `projects/my-app/branches/development`.
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "no_expiry":
-          "description": |-
-            PLACEHOLDER
         "parent":
           "description": |-
-            PLACEHOLDER
+            The project containing this branch (API resource hierarchy). Format: projects/{project_id}
+
+            This field indicates where the branch exists in the resource hierarchy. For point-in-time branching from another branch, see `source_branch`.
         "purge_on_delete":
           "description": |-
-            PLACEHOLDER
+            When true, permanently delete the branch when the bundle is destroyed. When false or unset, the branch is soft deleted and can be restored within its retention window.
         "replace_existing":
           "description": |-
-            PLACEHOLDER
-        "source_branch":
-          "description": |-
-            PLACEHOLDER
-        "source_branch_lsn":
-          "description": |-
-            PLACEHOLDER
-        "source_branch_time":
-          "description": |-
-            PLACEHOLDER
-        "ttl":
-          "description": |-
-            PLACEHOLDER
+            When true, take over an existing branch with the same ID instead of failing with an ALREADY_EXISTS error. Use it to bring a branch that already exists on the project (for example, the production branch created with the project) under bundle management. Only takes effect when the branch is created.
     "postgres_catalogs":
       "description": |-
         The Postgres catalog definitions for the bundle, where each key is the name of the catalog. Each entry binds a Unity Catalog catalog to a Postgres database on a Lakebase Autoscaling branch.
       "$fields":
-        "branch":
-          "description": |-
-            PLACEHOLDER
         "catalog_id":
           "description": |-
-            PLACEHOLDER
-        "create_database_if_missing":
-          "description": |-
-            PLACEHOLDER
+            The ID of the catalog in Unity Catalog; becomes the full resource name. For example, `my_catalog` becomes `catalogs/my_catalog`.
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "postgres_database":
+    "postgres_data_apis":
+      "description": |-
+        The Postgres Data API definitions for the bundle, where each key is the name of the Data API. Each entry enables and configures the Data API (a REST interface) of a database on a Lakebase Autoscaling branch. Removing an entry turns off the Data API; the database and its data are not affected.
+      "$type":
+        "description": |-
+          The Data API (a PostgREST-compatible REST interface) of a Postgres database on a Lakebase Autoscaling branch. A database has at most one Data API. At least one setting besides `parent` is required, such as `db_schemas`. Its serving URL is available as `status.url`; reference it as `${resources.postgres_data_apis.<key>.status.url}`. Durations use the protobuf seconds format, such as `300s`.
+      "$fields":
+        "lifecycle":
           "description": |-
-            PLACEHOLDER
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "openapi_mode":
+          "$type":
+            "description": |-
+              Controls how the Data API exposes the OpenAPI documentation endpoint. `OPEN_API_MODE_IGNORE_PRIVILEGES` serves the OpenAPI document without filtering it by the caller's privileges; `OPEN_API_MODE_DISABLED` turns the endpoint off.
+        "parent":
+          "description": |-
+            The database whose Data API this manages. Format: projects/{project_id}/branches/{branch_id}/databases/{database_id}
     "postgres_databases":
       "description": |-
-        PLACEHOLDER
+        The Postgres database definitions for the bundle, where each key is the name of the database. Each entry defines a database on a Lakebase Autoscaling branch.
       "$fields":
         "database_id":
           "description": |-
-            PLACEHOLDER
+            The ID to use for the database; becomes the final component of the database's resource name and the database name in Postgres. Must be 4-63 characters and use only characters available in DNS names, as defined by RFC 1123. If not specified, it is generated automatically.
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
         "parent":
           "description": |-
-            PLACEHOLDER
-        "postgres_database":
-          "description": |-
-            PLACEHOLDER
+            The branch containing this database. Format: projects/{project_id}/branches/{branch_id}
         "replace_existing":
           "description": |-
             When true, take over an existing database with the same ID instead of failing with an ALREADY_EXISTS error. Use it to bring a database that already exists on the branch under bundle management. Only takes effect when the database is created.
-        "role":
-          "description": |-
-            PLACEHOLDER
     "postgres_endpoints":
       "description": |-
-        PLACEHOLDER
+        The Postgres endpoint definitions for the bundle, where each key is the name of the endpoint. Each entry defines a compute endpoint that serves queries for a Lakebase Autoscaling branch.
       "$fields":
-        "autoscaling_limit_max_cu":
-          "description": |-
-            PLACEHOLDER
-        "autoscaling_limit_min_cu":
-          "description": |-
-            PLACEHOLDER
-        "disabled":
-          "description": |-
-            PLACEHOLDER
         "endpoint_id":
           "description": |-
-            PLACEHOLDER
-        "endpoint_type":
-          "description": |-
-            PLACEHOLDER
-        "group":
-          "description": |-
-            PLACEHOLDER
+            The ID to use for the endpoint; becomes the final component of the endpoint's resource name. Must be 1-63 characters long, start with a lowercase letter, and contain only lowercase letters, numbers, and hyphens. For example, `primary` becomes `projects/my-app/branches/development/endpoints/primary`.
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "no_suspension":
-          "description": |-
-            PLACEHOLDER
         "parent":
           "description": |-
-            PLACEHOLDER
+            The branch containing this endpoint (API resource hierarchy). Format: projects/{project_id}/branches/{branch_id}
         "replace_existing":
           "description": |-
-            PLACEHOLDER
-        "settings":
-          "description": |-
-            PLACEHOLDER
-        "suspend_timeout_duration":
-          "description": |-
-            PLACEHOLDER
+            When true, take over an existing endpoint with the same ID instead of failing with an ALREADY_EXISTS error. Use it to bring an endpoint that already exists on the branch (for example, the primary read-write endpoint created with the branch) under bundle management. Only takes effect when the endpoint is created.
     "postgres_projects":
       "description": |-
-        PLACEHOLDER
+        The Postgres project definitions for the bundle, where each key is the name of the project. Each entry defines a Lakebase Autoscaling project, the top-level container for branches, endpoints, databases, and roles.
       "$fields":
-        "budget_policy_id":
-          "description": |-
-            PLACEHOLDER
-        "custom_tags":
-          "description": |-
-            PLACEHOLDER
-        "default_branch":
-          "description": |-
-            PLACEHOLDER
-        "default_endpoint_settings":
-          "description": |-
-            PLACEHOLDER
-        "display_name":
-          "description": |-
-            PLACEHOLDER
-        "enable_pg_native_login":
-          "description": |-
-            PLACEHOLDER
-        "history_retention_duration":
-          "description": |-
-            PLACEHOLDER
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
@@ -1546,7 +1605,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -1559,18 +1618,15 @@ resources:
               - level: CAN_RUN
                 service_principal_name: 123456-abcdef
             ```
-        "pg_version":
-          "description": |-
-            PLACEHOLDER
         "project_id":
           "description": |-
-            PLACEHOLDER
+            The ID to use for the project; becomes the final component of the project's resource name. Must be 1-63 characters long, start with a lowercase letter, and contain only lowercase letters, numbers, and hyphens. For example, `my-app` becomes `projects/my-app`.
         "purge_on_delete":
           "description": |-
-            PLACEHOLDER
+            When true, permanently delete the project when the bundle is destroyed. When false or unset, the project is soft deleted and can be restored within its retention window.
     "postgres_roles":
       "description": |-
-        PLACEHOLDER
+        The Postgres role definitions for the bundle, where each key is the name of the role. Each entry defines a role on a Lakebase Autoscaling branch, optionally backed by a Databricks identity.
       "$fields":
         "attributes":
           "description": |-
@@ -1578,13 +1634,13 @@ resources:
           "$fields":
             "bypassrls":
               "description": |-
-                PLACEHOLDER
+                Grants the Postgres `BYPASSRLS` attribute, which lets the role bypass every row-level security policy.
             "createdb":
               "description": |-
-                PLACEHOLDER
+                Grants the Postgres `CREATEDB` attribute, which lets the role create databases.
             "createrole":
               "description": |-
-                PLACEHOLDER
+                Grants the Postgres `CREATEROLE` attribute, which lets the role create, alter, and drop other roles.
         "auth_method":
           "description": |-
             How the role is authenticated when connecting to Postgres. If left unspecified, a meaningful authentication method is derived from the identity_type.
@@ -1609,52 +1665,31 @@ resources:
         "role_id":
           "description": |-
             The user-specified role ID; becomes the final component of the role's resource name. Must be 4-63 characters, lowercase letters, numbers, and hyphens (RFC 1123).
+    "postgres_snapshot_schedules":
+      "description": |-
+        The Postgres snapshot schedule definitions for the bundle, where each key is the name of the snapshot schedule. Each entry configures the automatic-snapshot cadences for a branch of a Lakebase Autoscaling project.
+      "$fields":
+        "branch":
+          "description": |-
+            The branch whose automatic-snapshot schedule this manages. Format: projects/{project_id}/branches/{branch_id}
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "schedule":
+          "description": |-
+            The cadences at which automatic snapshots are taken. An empty set disables automatic snapshots. When several cadences fire together, one snapshot is taken and retained for the longest of their retentions.
     "postgres_synced_tables":
       "description": |-
         The Postgres synced table definitions for the bundle, where each key is the name of the synced table. Each entry continuously replicates a Unity Catalog Delta source table into a Postgres table on a Lakebase Autoscaling instance.
       "$fields":
-        "accelerated_sync":
-          "description": |-
-            PLACEHOLDER
-        "branch":
-          "description": |-
-            PLACEHOLDER
-        "create_database_objects_if_missing":
-          "description": |-
-            PLACEHOLDER
-        "existing_pipeline_id":
-          "description": |-
-            PLACEHOLDER
-        "extra_columns":
-          "description": |-
-            PLACEHOLDER
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
-        "new_pipeline_spec":
-          "description": |-
-            PLACEHOLDER
-        "postgres_database":
-          "description": |-
-            PLACEHOLDER
-        "primary_key_columns":
-          "description": |-
-            PLACEHOLDER
-        "scheduling_policy":
-          "description": |-
-            PLACEHOLDER
-        "source_table_full_name":
-          "description": |-
-            PLACEHOLDER
         "synced_table_id":
           "description": |-
-            PLACEHOLDER
-        "timeseries_key":
-          "description": |-
-            PLACEHOLDER
-        "type_overrides":
-          "description": |-
-            PLACEHOLDER
+            The ID to use for the synced table; becomes the final component of the synced table's resource name. It is the synced table name, a `{catalog}.{schema}.{table}` tuple of Unity Catalog entity names.
+
+            It names both an online view in Unity Catalog, accessible through Lakehouse Federation, and a Postgres table named `{table}` in schema `{schema}` in the connected Postgres database.
     "quality_monitors":
       "description": |-
         The quality monitor definitions for the bundle, where each key is the name of the quality monitor.
@@ -1840,7 +1875,7 @@ resources:
             Scope name requested by the user. Scope names are unique.
         "permissions":
           "description": |-
-            The permissions to apply to the secret scope. Permissions are managed via secret scope ACLs.
+            The permissions to apply to the secret scope. Permissions are managed via secret scope ACLs. For the same principal, resource permissions take precedence over top-level or target permissions.
           "$fields":
             "group_name":
               "description": |-
@@ -1862,20 +1897,42 @@ resources:
             "user_name":
               "description": |-
                 The name of the user granted the permission level. This field translates to a `principal` field in secret scope ACL.
+    "secrets":
+      "description": |-
+        The Unity Catalog secret definitions for the bundle, where each key is the name of the secret.
+      "markdown_description": |-
+        The Unity Catalog secret definitions for the bundle, where each key is the name of the secret. See [\_](/dev-tools/bundles/resources.md#secrets).
+      "$fields":
+        "catalog_name":
+          "description": |-
+            The name of the catalog where the schema and the secret reside.
+        "comment":
+          "description": |-
+            User-provided free-form text description of the secret.
+        "expire_time":
+          "description": |-
+            User-provided expiration time of the secret. Purely informational; does not trigger automatic actions.
+        "grants":
+          "description": |-
+            The grants to apply on this secret.
+        "lifecycle":
+          "description": |-
+            Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
+        "name":
+          "description": |-
+            The name of the secret, relative to its parent schema.
+        "schema_name":
+          "description": |-
+            The name of the schema where the secret resides.
+        "value":
+          "description": |-
+            The secret value to store. Must be a variable reference (e.g. ${var.my_secret}) to prevent plain-text secrets in configuration files.
     "sql_warehouses":
       "description": |-
         The SQL warehouse definitions for the bundle, where each key is the name of the warehouse.
       "markdown_description": |-
         The SQL warehouse definitions for the bundle, where each key is the name of the warehouse. See [\_](/dev-tools/bundles/resources.md#sql_warehouses).
       "$fields":
-        "channel":
-          "$fields":
-            "dbsql_version":
-              "description": |-
-                PLACEHOLDER
-            "name":
-              "description": |-
-                PLACEHOLDER
         "enable_photon":
           "description": |-
             Configures whether the warehouse should use Photon optimized clusters.
@@ -1888,7 +1945,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -1914,29 +1971,10 @@ resources:
             "user_name":
               "description": |-
                 The name of the user granted the permission level.
-        "tags":
-          "$fields":
-            "custom_tags":
-              "description": |-
-                PLACEHOLDER
-              "$fields":
-                "key":
-                  "description": |-
-                    PLACEHOLDER
-                "value":
-                  "description": |-
-                    PLACEHOLDER
     "synced_database_tables":
       "description": |-
         PLACEHOLDER
       "$fields":
-        "data_synchronization_status":
-          "$fields":
-            "last_sync":
-              "$fields":
-                "delta_table_sync_info":
-                  "description": |-
-                    PLACEHOLDER
         "lifecycle":
           "description": |-
             Settings that control the deployment lifecycle of the resource, such as preventing it from being destroyed.
@@ -1951,7 +1989,7 @@ resources:
           "description": |-
             The permissions to apply to this resource.
           "markdown_description": |-
-            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.
+            A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. For the same principal, resource permissions take precedence over top-level or target permissions.
 
             See [\_](/dev-tools/bundles/settings.md#permissions) and [\_](/dev-tools/bundles/permissions.md).
           "markdown_examples": |-
@@ -2120,6 +2158,8 @@ targets:
         "source_linked_deployment":
           "description": |-
             Whether to link the deployment to the bundle source.
+          "deprecation_message": |-
+            Deprecated: please set workspace.sync_mode to in-place instead
         "tags":
           "description": |-
             The tags for the bundle deployment.
@@ -2160,6 +2200,9 @@ targets:
         "lookup":
           "description": |-
             The name of the alert, cluster_policy, cluster, dashboard, instance_pool, job, metastore, pipeline, query, service_principal, or warehouse object for which to retrieve an ID.
+        "sensitive":
+          "description": |-
+            Whether the variable holds a secret. A variable used as the value of a secret is sensitive by default. The value of a sensitive variable is redacted in the output of `bundle validate -o json`, and the variable can only be used as the value of a sensitive resource field, such as the value of a secret, or in the definition of another sensitive variable.
         "type":
           "description": |-
             The type of the variable.
@@ -2223,6 +2266,9 @@ variables:
         "warehouse":
           "description": |-
             The name of the warehouse for which to retrieve an ID.
+    "sensitive":
+      "description": |-
+        Whether the variable holds a secret. A variable used as the value of a secret is sensitive by default. The value of a sensitive variable is redacted in the output of `bundle validate -o json`, and the variable can only be used as the value of a sensitive resource field, such as the value of a secret, or in the definition of another sensitive variable.
     "type":
       "description": |-
         The type of the variable.
@@ -2286,6 +2332,24 @@ workspace:
     "state_path":
       "description": |-
         The workspace state path
+    "sync_mode":
+      "description": |-
+        How bundle files are made available to deployed resources. Valid values are `overwrite`, `in-place`, and `immutable`. Defaults to `in-place` for development deployments from the Databricks Workspace and to `overwrite` otherwise.
+      "$type":
+        "enum":
+          - |-
+            overwrite
+          - |-
+            in-place
+          - |-
+            immutable
+        "x-databricks-enum-descriptions":
+          "immutable": |-
+            Upload bundle files and artifacts as a single immutable snapshot and set workspace.file_path and workspace.artifact_path to its location.
+          "in-place": |-
+            Do not upload bundle files. Deployed resources reference the source files in the workspace directly. Available only when deploying from the Databricks Workspace.
+          "overwrite": |-
+            Upload bundle files to workspace.file_path, replacing the files of the previous deployment.
     "workspace_id":
       "description": |-
         The Databricks workspace ID

@@ -6,11 +6,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newCatCommand() *cobra.Command {
+func newCatCommand(filerForPath PathResolver) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "cat FILE_PATH",
 		Short:   "Show file content.",
-		Long:    `Show the contents of a file in DBFS or a UC Volume.`,
+		Long:    `Show the contents of a file in DBFS, a UC Volume or a UC Skill.`,
 		Args:    root.ExactArgs(1),
 		PreRunE: root.MustWorkspaceClient,
 	}
@@ -27,10 +27,12 @@ func newCatCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		defer r.Close()
 		return cmdio.Render(ctx, r)
 	}
 
 	v := newValidArgs()
+	v.filerForPathFunc = filerForPath
 	cmd.ValidArgsFunction = v.Validate
 
 	return cmd

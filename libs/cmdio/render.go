@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"strings"
 	"text/tabwriter"
 	"text/template"
@@ -117,7 +118,11 @@ func (ir iteratorRenderer[T]) renderJson(ctx context.Context, w writeFlusher) er
 		if err != nil {
 			return err
 		}
-		res, err := json.MarshalIndent(n, "  ", "  ")
+		v, err := sortedKeys(ctx, n)
+		if err != nil {
+			return err
+		}
+		res, err := json.MarshalIndent(v, "  ", "  ")
 		if err != nil {
 			return err
 		}
@@ -178,7 +183,11 @@ type defaultRenderer struct {
 
 func (d defaultRenderer) renderJson(ctx context.Context, w writeFlusher) error {
 	c := fromContext(ctx)
-	pretty, err := marshalJSON(d.t, c.capabilities.SupportsStdoutColor())
+	v, err := sortedKeys(ctx, d.t)
+	if err != nil {
+		return err
+	}
+	pretty, err := marshalJSON(v, c.capabilities.SupportsStdoutColor())
 	if err != nil {
 		return err
 	}
@@ -280,11 +289,48 @@ func Render(ctx context.Context, v any) error {
 // locked from the first batch so columns stay aligned across pages).
 // Piped output and JSON output keep the existing non-paged behavior.
 func RenderIterator[T any](ctx context.Context, i listing.Iterator[T]) error {
+	return renderAnyIterator(ctx, anyIterator[T]{i})
+}
+
+// anyIterator erases the element type so that the renderers and pager below
+// are instantiated once rather than once per listed SDK type, which
+// otherwise adds megabytes to the binary.
+type anyIterator[T any] struct {
+	listing.Iterator[T]
+}
+
+func (a anyIterator[T]) Next(ctx context.Context) (any, error) {
+	return a.Iterator.Next(ctx)
+}
+
+func renderAnyIterator(ctx context.Context, i listing.Iterator[any]) error {
 	c := fromContext(ctx)
 	if c.capabilities.SupportsPager() && c.outputFormat == flags.OutputText && c.template != "" {
 		return renderIteratorPagedTemplate(ctx, i, c.in, c.out, c.headerTemplate, c.template)
 	}
 	return renderWithTemplate(ctx, newIteratorRenderer(i), c.outputFormat, c.out, c.headerTemplate, c.template)
+}
+
+// RenderJSONBytes writes already-serialized JSON to the command's output,
+// re-indented and (on a color-capable stdout) colorized. Unlike Render it does
+// not decode the input into Go values, so it preserves the input's exact
+// tokens — integer literals beyond float64 precision and object key order
+// included.
+func RenderJSONBytes(ctx context.Context, raw []byte) error {
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, raw, "", "  "); err != nil {
+		return err
+	}
+	out := buf.Bytes()
+	if colorEnabled(ctx) {
+		out = colorizeJSON(out)
+	}
+	c := fromContext(ctx)
+	if _, err := c.out.Write(out); err != nil {
+		return err
+	}
+	_, err := c.out.Write([]byte{'\n'})
+	return err
 }
 
 func RenderWithTemplate(ctx context.Context, v any, headerTemplate, template string) error {
@@ -329,6 +375,21 @@ var staticTemplateFuncs = template.FuncMap{
 		}
 		return string(out), nil
 	},
+	"value": templateValue,
+}
+
+// templateValue returns v, or the value that v points to. A nil pointer reads as the zero
+// value of the type it points to, such as "", 0 or false for an optional field that a
+// response left out, which is what the classic SDK holds for it.
+func templateValue(v any) any {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer {
+		return v
+	}
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type().Elem()).Interface()
+	}
+	return rv.Elem().Interface()
 }
 
 // renderFuncMap returns the template helpers used by cmdio's rendering

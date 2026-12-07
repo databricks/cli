@@ -11,6 +11,8 @@ import (
 	"github.com/databricks/cli/bundle/internal/validation/generated"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type required struct{}
@@ -49,7 +51,22 @@ func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 			return nil
 		}
 
-		cloneP := slices.Clone(p)
+		// A pure reference (e.g. "${resources.jobs.base.schedule}") has no fields of its own;
+		// the referenced value is checked where it is defined.
+		if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
+			return nil
+		}
+
+		// A null optional field (e.g. a job's "schedule: null") converts to a nil pointer and is not
+		// sent, so its children are not checked. A null required non-pointer block (e.g. an alert's
+		// "schedule") is sent as a zero struct; the parent's "required field" warning covers it.
+		// Null map entries and sequence items (wildcard pattern components) are still checked:
+		// they become zero-valued elements.
+		if v.Kind() == dyn.KindNil {
+			if _, key := pattern.SplitKey(); key != "" {
+				return nil
+			}
+		}
 
 		fields := generated.RequiredFields[pattern.String()]
 		for _, field := range fields {
@@ -59,7 +76,7 @@ func warnForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostic
 					Severity:  diag.Warning,
 					Summary:   fmt.Sprintf("required field %q is not set", field),
 					Locations: v.Locations(),
-					Paths:     []dyn.Path{cloneP},
+					Paths:     dyn.ToStructPaths(p),
 				})
 			}
 		}
@@ -83,28 +100,35 @@ func sortDiagnostics(diags diag.Diagnostics) {
 			return n
 		}
 
-		// Finally sort by locations as a tie breaker if summaries are the same.
-		return cmp.Compare(fmt.Sprintf("%v", a.Locations), fmt.Sprintf("%v", b.Locations))
+		// Then sort by locations as a tie breaker if summaries are the same.
+		if n := cmp.Compare(fmt.Sprintf("%v", a.Locations), fmt.Sprintf("%v", b.Locations)); n != 0 {
+			return n
+		}
+
+		// Sibling entries can share a location; fall back to path for a stable order.
+		return cmp.Compare(fmt.Sprintf("%v", a.Paths), fmt.Sprintf("%v", b.Paths))
 	})
 }
 
 // Bespoke code to error for fields that are not marked as required in the Go SDK / OpenAPI spec.
 func errorForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// Dashboards should always have a name and warehouse_id.
-	var nameLocations []dyn.Location
-	var namePaths []dyn.Path
-	var warehouseIdLocations []dyn.Location
-	var warehouseIdPaths []dyn.Path
+	var nameLocations []diag.Location
+	var namePaths []*structpath.PathNode
+	var warehouseIdLocations []diag.Location
+	var warehouseIdPaths []*structpath.PathNode
 
 	diags := diag.Diagnostics{}
 	for key, dashboard := range b.Config.Resources.Dashboards {
 		if dashboard.DisplayName == "" {
-			nameLocations = append(nameLocations, b.Config.GetLocations("resources.dashboards."+key)...)
-			namePaths = append(namePaths, dyn.MustPathFromString("resources.dashboards."+key))
+			path := structpath.NewPath(nil, "resources", "dashboards", key)
+			nameLocations = append(nameLocations, b.Config.GetLocationsOf(path)...)
+			namePaths = append(namePaths, path)
 		}
 		if dashboard.WarehouseId == "" {
-			warehouseIdLocations = append(warehouseIdLocations, b.Config.GetLocations("resources.dashboards."+key)...)
-			warehouseIdPaths = append(warehouseIdPaths, dyn.MustPathFromString("resources.dashboards."+key))
+			path := structpath.NewPath(nil, "resources", "dashboards", key)
+			warehouseIdLocations = append(warehouseIdLocations, b.Config.GetLocationsOf(path)...)
+			warehouseIdPaths = append(warehouseIdPaths, path)
 		}
 	}
 
@@ -129,12 +153,12 @@ func errorForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	// by the backend, which rejects whitespace-only names (name.trim.nonEmpty).
 	for key, warehouse := range b.Config.Resources.SqlWarehouses {
 		if strings.TrimSpace(warehouse.Name) == "" {
-			path := "resources.sql_warehouses." + key
+			path := structpath.NewPath(nil, "resources", "sql_warehouses", key)
 			diags = diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
 				Summary:   "sql_warehouse name is required",
-				Locations: b.Config.GetLocations(path),
-				Paths:     []dyn.Path{dyn.MustPathFromString(path)},
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
 			})
 		}
 	}
@@ -161,7 +185,7 @@ func errorForInvalidGrants(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 					Severity:  diag.Error,
 					Summary:   "grant principal is required",
 					Locations: v.Locations(),
-					Paths:     []dyn.Path{slices.Clone(p)},
+					Paths:     dyn.ToStructPaths(p),
 				})
 			}
 			if isMissingOrEmptySequence(v.Get("privileges")) {
@@ -169,7 +193,7 @@ func errorForInvalidGrants(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 					Severity:  diag.Error,
 					Summary:   "grant privileges is required",
 					Locations: v.Locations(),
-					Paths:     []dyn.Path{slices.Clone(p)},
+					Paths:     dyn.ToStructPaths(p),
 				})
 			}
 			return v, nil
@@ -177,6 +201,33 @@ func errorForInvalidGrants(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 	)
 	if err != nil {
 		return diag.FromErr(err)
+	}
+
+	sortDiagnostics(diags)
+
+	return diags
+}
+
+// errorForInvalidSecretScopePermissions errors when a permission names no principal.
+// Wrong-typed values are already empty here (normalization only warns and drops them).
+func errorForInvalidSecretScopePermissions(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+
+	for key, scope := range b.Config.Resources.SecretScopes {
+		for i, perm := range scope.Permissions {
+			if perm.UserName != "" || perm.GroupName != "" || perm.ServicePrincipalName != "" {
+				continue
+			}
+			// ApplyBundlePermissions rebuilds permissions via convert.FromTyped and drops
+			// per-entry locations, so point at the scope.
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "secret scope permission principal is required",
+				Detail:    "Set one of user_name, group_name or service_principal_name",
+				Locations: b.Config.GetLocationsOf(structpath.NewPath(nil, "resources", "secret_scopes", key)),
+				Paths:     structpath.NewPathSlice("resources", "secret_scopes", key, "permissions", i),
+			})
+		}
 	}
 
 	sortDiagnostics(diags)
@@ -211,6 +262,7 @@ func isMissingOrEmptySequence(v dyn.Value) bool {
 func (f *required) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	diags := errorForMissingFields(ctx, b)
 	diags = diags.Extend(errorForInvalidGrants(ctx, b))
+	diags = diags.Extend(errorForInvalidSecretScopePermissions(ctx, b))
 	if diags.HasError() {
 		return diags
 	}

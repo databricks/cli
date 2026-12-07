@@ -1,0 +1,5 @@
+# The skills host refuses the version file of the latest release.
+[[Server]]
+Pattern = "GET /main/metaplugin/version.meta.json"
+Response.StatusCode = 403
+Response.Body = '{"message": "Forbidden"}'

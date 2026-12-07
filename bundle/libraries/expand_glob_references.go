@@ -14,12 +14,12 @@ import (
 
 type expand struct{}
 
-func matchError(p dyn.Path, l []dyn.Location, message string) diag.Diagnostic {
+func matchError(p dyn.Path, l []diag.Location, message string) diag.Diagnostic {
 	return diag.Diagnostic{
 		Severity:  diag.Error,
 		Summary:   message,
 		Locations: l,
-		Paths:     []dyn.Path{p},
+		Paths:     dyn.ToStructPaths(p),
 	}
 }
 
@@ -116,6 +116,9 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 			continue
 		}
 
+		// Strip extras before globbing so "[...]" isn't read as a glob class, then re-append.
+		path, extras := patchwheel.SplitWheelExtras(path)
+
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
 			diags = diags.Append(matchError(lp, dep.Locations(), err.Error()))
@@ -123,7 +126,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 		}
 
 		for _, match := range matches {
-			output = append(output, dyn.NewValue(match, dep.Locations()))
+			output = append(output, dyn.NewValue(match+extras, dep.Locations()))
 		}
 	}
 
@@ -195,6 +198,37 @@ var pipelineEnvDepsPattern = dyn.NewPattern(
 	dyn.Key("dependencies"),
 )
 
+var pipelineTestingEnvDepsPattern = dyn.NewPattern(
+	dyn.Key("resources"),
+	dyn.Key("pipelines"),
+	dyn.AnyKey(),
+	dyn.Key("testing"),
+	dyn.Key("environment"),
+	dyn.Key("dependencies"),
+)
+
+var clusterLibrariesPattern = dyn.NewPattern(
+	dyn.Key("resources"),
+	dyn.Key("clusters"),
+	dyn.AnyKey(),
+	dyn.Key("libraries"),
+)
+
+// FieldPatterns returns the fields that hold library paths, which the build points at
+// the uploaded libraries.
+func FieldPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		taskLibrariesPattern,
+		forEachTaskLibrariesPattern,
+		aiRuntimeCodeSourcePattern,
+		forEachAiRuntimeCodeSourcePattern,
+		envDepsPattern,
+		pipelineEnvDepsPattern,
+		pipelineTestingEnvDepsPattern,
+		clusterLibrariesPattern,
+	}
+}
+
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{
 		{
@@ -212,6 +246,14 @@ func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		{
 			pattern: pipelineEnvDepsPattern,
 			fn:      expandEnvironmentDeps,
+		},
+		{
+			pattern: pipelineTestingEnvDepsPattern,
+			fn:      expandEnvironmentDeps,
+		},
+		{
+			pattern: clusterLibrariesPattern,
+			fn:      expandLibraries,
 		},
 	}
 

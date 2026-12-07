@@ -2,12 +2,14 @@ envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
     trace $CLI bundle destroy --auto-approve
-    rm -f out.requests.txt
+    rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
 
 print_app_requests() {
-    print_requests.py //apps
+    # --unique: appdeploy.Deploy retries POST .../deployments after waiting when the first
+    # attempt fails, so on cloud the same request is occasionally recorded twice.
+    print_requests.py //apps --unique
 }
 
 title "(started omitted) -> deploy: app created with no_compute=true, no start/stop requests"
@@ -79,6 +81,6 @@ trace $CLI bundle deploy
 trace print_app_requests
 
 title "(started omitted, app running) -> bundle plan shows no drift"
-$CLI bundle plan -o json > LOG.planjson
+$CLI bundle plan -o json | nostamp > LOG.planjson
 verify_no_drift.py LOG.planjson
 echo "Plan: no drift detected"
