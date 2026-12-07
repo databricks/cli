@@ -15,7 +15,7 @@ Pick the matching [issue template](https://github.com/databricks/cli/issues/new/
 1. **Reproduction steps.** The exact commands, and for bundles the smallest `databricks.yml` that triggers the problem. A reader should be able to reproduce the bug without asking you anything. Remove anything unrelated.
 2. **Actual behavior.** What happened, including the full error message or output.
 3. **Expected behavior.** What you thought should have happened, and why.
-4. **Environment.** Output of `databricks --version`, your operating system, and how you authenticate (for example OAuth, PAT, or a service principal). Say whether it is a regression and, if so, the last version that worked.
+4. **Environment.** Output of `databricks --version`, your operating system, and the authentication type (the `Authenticated with:` line of `databricks auth describe`). Say whether it is a regression and, if so, the last version that worked.
 5. **Debug logs.** Re-run the failing command with `--log-level=debug` and attach the output. Redact tokens, hostnames and other secrets first.
 
 6. **Prompt.** A prompt that lets a coding agent reproduce the bug and find the cause. See [Include a prompt](#include-a-prompt).
