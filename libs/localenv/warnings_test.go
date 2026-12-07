@@ -882,7 +882,9 @@ func TestUserConstraintsReplacedWarnings(t *testing.T) {
 			in:   head + strings.Join(renderToolUvBlock([]string{"foo==1"}, true), "\n") + "\n",
 		},
 		{
-			// The line-based merge does not see a dotted key, so it does not remove it.
+			// The line-based merge does not see a dotted key, so it keeps it and
+			// appends a second [tool.uv] table. The merged file does not parse, and
+			// no pin is named as removed.
 			name: "dotted key under [tool]",
 			in:   head + "[tool]\nuv.constraint-dependencies = [\"foo==1\"]\n",
 		},
@@ -902,7 +904,7 @@ func TestUserConstraintsReplacedWarnings(t *testing.T) {
 			}
 			require.Len(t, got, 1)
 			assert.Equal(t, WarnUvUserConstraintsReplaced, got[0].Code)
-			assert.Equal(t, "constraint-dependencies "+tc.wantPins+" in pyproject.toml are removed: the environment's list replaces the whole key (the run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", got[0].Message)
+			assert.Equal(t, "the environment's list replaces constraint-dependencies in pyproject.toml, which removes these pins: "+tc.wantPins+" (a real run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", got[0].Message)
 		})
 	}
 }

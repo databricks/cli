@@ -184,13 +184,11 @@ func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []War
 }
 
 // userConstraintsReplacedWarnings returns W_UV_USER_CONSTRAINTS_REPLACED when the
-// standalone merge of base into merged drops pins the user wrote. Without the
+// standalone merge of base into merged drops pins the user wrote: without the
 // current managed markers, constraint-dependencies are the user's (see
-// removeManagedToolUv; this includes blocks under the older "local-env python
-// sync" markers), and mergeToolUv replaces them with the managed list, because a
-// table cannot hold the key twice. The removed pins come from merged, so a pin the
-// merge kept, or a file it left unparseable, is not reported as removed.
-// Like detectMergeWarnings, an unparseable file yields no warning.
+// removeManagedToolUv), and mergeToolUv replaces them. The removed pins are read
+// from merged, so a pin the merge kept is not named. Like detectMergeWarnings, an
+// unparseable file yields no warning.
 func userConstraintsReplacedWarnings(base, merged []byte, path string) []Warning {
 	protected, _, err := ProtectMultilineStrings(string(base))
 	if err != nil {
@@ -215,7 +213,7 @@ func userConstraintsReplacedWarnings(base, merged []byte, path string) []Warning
 	}
 	return []Warning{{
 		Code:    WarnUvUserConstraintsReplaced,
-		Message: fmt.Sprintf("constraint-dependencies %s in %s are removed: the environment's list replaces the whole key (the run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", strings.Join(removed, ", "), filepath.ToSlash(path)),
+		Message: fmt.Sprintf("the environment's list replaces constraint-dependencies in %s, which removes these pins: %s (a real run backs up the file first); to manage constraint-dependencies yourself, run with --no-constraints, which also leaves requires-python unmanaged", filepath.ToSlash(path), strings.Join(removed, ", ")),
 	}}
 }
 
