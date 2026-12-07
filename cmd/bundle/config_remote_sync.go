@@ -140,13 +140,15 @@ Examples:
 					// A selected resource planned as a delete was renamed or removed in the
 					// config, so its remote changes have nowhere to be written back. It is
 					// skipped until the next deploy; the other selected resources still sync.
-					selected = slices.DeleteFunc(selected, func(key string) bool {
-						if plan.Plan[key].Action != deployplan.Delete {
-							return false
+					var inConfig []string
+					for _, key := range selected {
+						if plan.Plan[key].Action == deployplan.Delete {
+							notInConfig = append(notInConfig, configsync.SkippedChange{ResourceKey: key, Reason: configsync.SkipReasonResourceNotInConfig})
+						} else {
+							inConfig = append(inConfig, key)
 						}
-						notInConfig = append(notInConfig, configsync.SkippedChange{ResourceKey: key, Reason: configsync.SkipReasonResourceNotInConfig})
-						return true
-					})
+					}
+					selected = inConfig
 					if len(notInConfig) > 0 {
 						stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResourceNotInConfig
 					}
