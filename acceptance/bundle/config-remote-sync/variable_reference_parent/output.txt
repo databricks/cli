@@ -6,6 +6,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Edit fields under complex variables
 
 === Detect and save all changes
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job

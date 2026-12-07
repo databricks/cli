@@ -197,32 +197,12 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
   databricks air run -f workload.yaml --override compute.accelerator_type=GPU_1xH100`,
 	}
 
-	// cobra passes -h's positional args to the help func before Args/required-flag
-	// validation, so a config path documents a field without needing -f.
-	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
-		fields := c.Flags().Args()
-		if len(fields) == 0 {
-			// Parent() is nil for a detached command (unit tests).
-			if parent := c.Parent(); parent != nil {
-				parent.HelpFunc()(c, args)
-				return
-			}
-			_ = c.Usage()
-			return
+	cmd.SetHelpFunc(schemaHelp(configSchema, runCommandPath, agentSkill, func(c *cobra.Command, args []string, field configField) []computeOption {
+		if !fieldUsesComputeOptions(field.path) {
+			return nil
 		}
-		field, err := resolveConfigField(fields[0])
-		if err != nil {
-			c.PrintErrln("Error:", err)
-			return
-		}
-
-		var computeOptions []computeOption
-		if fieldUsesComputeOptions(field.path) {
-			computeOptions = loadComputeOptionsForHelp(c, args)
-		}
-		renderConfigField(c.OutOrStdout(), field, computeOptions, agentSkill)
-		root.WriteSkillsHint(c)
-	})
+		return loadComputeOptionsForHelp(c, args)
+	}))
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false
@@ -270,7 +250,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				}
 				snapshotFileCount = &count
 			}
-			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg)
+			idempotencyToken := effectiveIdempotencyToken(idempotencyKey, cfg.IdempotencyToken)
 			ctx, validationErr := validateDryRunInWorkspace(ctx, cmd, args, cfg, idempotencyToken, validationTimeout)
 			if err := validateIdempotencyToken(idempotencyToken); err != nil {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -340,13 +320,14 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		// `air logs <run>` (Bricklens with MLflow fallback).
 		maxRetries := cfg.maxRetries()
 		req := logRequest{
-			runID:        runID,
-			runURL:       dashboardURL,
-			attempt:      -1,
-			tailLines:    -1,
-			jsonOutput:   jsonOut,
-			maxRetries:   &maxRetries,
-			retryTracker: newRetryTracker(logRunStatus{}),
+			runID:             runID,
+			runURL:            dashboardURL,
+			attempt:           -1,
+			tailLines:         -1,
+			jsonOutput:        jsonOut,
+			maxRetries:        &maxRetries,
+			retryTracker:      newRetryTracker(logRunStatus{}),
+			preemptionTracker: newLogPreemptionTracker(w),
 		}
 
 		watchCtx, stop := notifyInterrupt(ctx)
@@ -387,7 +368,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		// the Bricklens path, so the terminal status must come from the run's
 		// actual state — correct whether Bricklens or the MLflow fallback served
 		// the logs.
-		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, runID), dashboardURL)
+		printTerminalEvent(out, runIDStr, watchTerminalStatus(ctx, w, req), dashboardURL)
 		return err
 	}
 
@@ -489,8 +470,7 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 // styled (blue, underlined) and clickable, matching the `air get` view, and
 // degrades to plain text on non-rich terminals.
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 
 	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
 	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
@@ -503,8 +483,7 @@ const logsDividerWidth = 60
 // --watch logs begin, separating them from the submit summary. The dim color is
 // dropped on non-rich terminals; the rule characters are always printed.
 func printLogsDivider(ctx context.Context, out io.Writer) {
-	renderer, _ := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, _ := newPalette(ctx, out)
 
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
@@ -515,8 +494,8 @@ func printLogsDivider(ctx context.Context, out io.Writer) {
 // watchTerminalStatus resolves a watched run's final display state for the
 // closing --watch envelope. The run is terminal once streaming returns; if the
 // status can't be re-fetched, "UNKNOWN" is reported rather than guessing.
-func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, runID int64) string {
-	status, err := resolveRunStatus(ctx, w, runID)
+func watchTerminalStatus(ctx context.Context, w *databricks.WorkspaceClient, req logRequest) string {
+	status, err := req.resolveStatus(ctx, w)
 	if err != nil {
 		return "UNKNOWN"
 	}

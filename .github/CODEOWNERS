@@ -94,6 +94,7 @@
 
 # Internal
 /internal/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
+/.codegen/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 
 # AI tools
 /cmd/aitools/                           @databricks/eng-deco-cli @databricks/eng-apps-devex @databricks/eng-deco-ax @lennartkats-db

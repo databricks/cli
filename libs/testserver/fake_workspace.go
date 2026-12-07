@@ -188,6 +188,11 @@ func nextDashboardID() string {
 type FileEntry struct {
 	Info workspace.ObjectInfo
 	Data []byte
+
+	// exportFormat is the format a notebook was imported in (SOURCE or JUPYTER), which the real
+	// API keeps: it reports it as repos_export_format and converts from it on export. The same
+	// bytes can be either, e.g. an ipynb document imported with format=SOURCE stays source.
+	exportFormat workspace.ExportFormat
 }
 
 type fakeDashboard struct {
@@ -342,6 +347,9 @@ type FakeWorkspace struct {
 	// it. An ID appears here before DmsDeployments has a record, which its first version
 	// creates, so the node is what makes the ID valid in between.
 	DmsDeploymentNodes map[string]string
+
+	// GitWebhookTriggers holds auto-deploy triggers, keyed by trigger ID.
+	GitWebhookTriggers map[string]*fakeWebhookTrigger
 
 	// sshTunnelHostKeyPEM is the SSH host key every sshd of this workspace's tunnel
 	// serves, generated on first use. See sshTunnelHostKey.
@@ -617,6 +625,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		clusterVenvs:              map[string]*clusterEnv{},
 		DmsDeployments:            map[string]*DmsDeployment{},
 		DmsDeploymentNodes:        map[string]string{},
+		GitWebhookTriggers:        map[string]*fakeWebhookTrigger{},
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
@@ -773,7 +782,7 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 		info = dirInfo
 	} else if entry, ok := s.files[cleaned]; ok {
 		info = entry.Info
-		exportFormat = notebookExportFormat(cleaned, entry)
+		exportFormat = notebookExportFormat(entry)
 	} else if entry, ok := s.dashboardEntry(cleaned); ok {
 		info = entry.Info
 	} else {
@@ -826,17 +835,12 @@ func (s *FakeWorkspace) WorkspaceGetStatus(requestPath string, returnGitInfo, re
 }
 
 // notebookExportFormat returns the format get-status reports as repos_export_format
-// for a notebook: JUPYTER for one imported from a Jupyter notebook, SOURCE otherwise.
-// It is empty for objects other than notebooks.
-func notebookExportFormat(objectPath string, entry FileEntry) workspace.ExportFormat {
+// for a notebook: the format it was imported in. It is empty for objects other than notebooks.
+func notebookExportFormat(entry FileEntry) workspace.ExportFormat {
 	if entry.Info.ObjectType != workspace.ObjectTypeNotebook {
 		return ""
 	}
-	// Use the check that made the import store this body as a Jupyter notebook.
-	if _, isJupyter := detectJupyterNotebook(objectPath+".ipynb", entry.Data); isJupyter {
-		return workspace.ExportFormatJupyter
-	}
-	return workspace.ExportFormatSource
+	return entry.exportFormat
 }
 
 func (s *FakeWorkspace) WorkspaceList(listPath string) Response {
@@ -1078,11 +1082,18 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	defer s.LockUnlock()()
 	// The real API collapses duplicate slashes, as in get-status.
 	cleaned := cleanWorkspacePath(requestPath)
+	// Resolve the dashboard alias the way get-status does: only when no object is at the path itself.
+	_, fileExists := s.files[cleaned]
+	_, dirExists := s.directories[cleaned]
+	if !fileExists && !dirExists && strings.HasPrefix(cleaned, "/") {
+		if dashboard, ok := s.dashboardEntry(cleaned); ok {
+			cleaned = dashboard.Info.Path
+		}
+	}
 	_, isFile := s.files[cleaned]
 	_, isDir := s.directories[cleaned]
 	_, isRepo := s.repoIdByPath[cleaned]
-	_, isDashboard := s.dashboardEntry(cleaned)
-	if !isFile && !isDir && !isRepo && !isDashboard {
+	if !isFile && !isDir && !isRepo {
 		return Response{
 			StatusCode: 404,
 			Body: map[string]string{
@@ -1092,7 +1103,9 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 		}
 	}
 	if !recursive {
-		if _, isDir := s.directories[cleaned]; isDir && s.hasChildren(cleaned) {
+		// A Git folder holds its clone, which the fake doesn't model; the real API answers
+		// a non-recursive delete of one with a cloned repository like this.
+		if isRepo || (isDir && s.hasChildren(cleaned)) {
 			return Response{
 				StatusCode: 400,
 				Body: map[string]string{
@@ -1106,24 +1119,47 @@ func (s *FakeWorkspace) WorkspaceDelete(requestPath string, recursive bool) Resp
 	} else {
 		// Only the path and what lives under it: a sibling sharing the name as a
 		// prefix ("dir2" next to "dir") stays.
-		for key := range s.files {
-			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
-				delete(s.files, key)
-			}
-		}
-		for key := range s.directories {
-			if key == cleaned || strings.HasPrefix(key, cleaned+"/") {
-				delete(s.directories, key)
+		s.removePathsUnder(cleaned)
+		for repoPath, repoId := range s.repoIdByPath {
+			if isAtOrUnder(repoPath, cleaned) {
+				delete(s.repoIdByPath, repoPath)
+				delete(s.Repos, strconv.FormatInt(repoId, 10))
 			}
 		}
 	}
 	return Response{}
 }
 
-// hasChildren reports whether any file or directory lives under dirPath. Callers must
-// hold the lock.
+// isAtOrUnder reports whether p is root or a path below it. A sibling that only shares
+// root's name as a prefix ("dir2" next to "dir") is neither.
+func isAtOrUnder(p, root string) bool {
+	return p == root || strings.HasPrefix(p, root+"/")
+}
+
+// removePathsUnder deletes the files and directories at root and below it. The caller
+// must hold the lock.
+func (s *FakeWorkspace) removePathsUnder(root string) {
+	for p := range s.files {
+		if isAtOrUnder(p, root) {
+			delete(s.files, p)
+		}
+	}
+	for p := range s.directories {
+		if isAtOrUnder(p, root) {
+			delete(s.directories, p)
+		}
+	}
+}
+
+// hasChildren reports whether any file, directory or Git folder lives under dirPath. Callers
+// must hold the lock.
 func (s *FakeWorkspace) hasChildren(dirPath string) bool {
 	prefix := dirPath + "/"
+	for repoPath := range s.repoIdByPath {
+		if strings.HasPrefix(repoPath, prefix) {
+			return true
+		}
+	}
 	for key := range s.files {
 		if strings.HasPrefix(key, prefix) {
 			return true
@@ -1324,11 +1360,14 @@ func importFileNotebookTaken(filePath string) Response {
 // FilesUpload mirrors PUT /api/2.0/fs/files: the Files API stores the body as
 // uploaded, without turning notebooks into notebook objects or extracting zips.
 // In a UC Volume the upload creates missing parent directories, which FilesClient.Write
-// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails as
-// before, on the missing parent.
+// relies on for CreateParentDirectories. A path in a volume that doesn't exist fails with
+// the volume's 404.
 func (s *FakeWorkspace) FilesUpload(filePath string, body []byte, overwrite bool) Response {
 	filePath = cleanFilesPath(filePath)
 	defer s.LockUnlock()()
+	if resp, missing := s.missingVolume(filePath); missing {
+		return resp
+	}
 	s.createVolumeParents(filePath)
 	return s.importFileLocked(filePath, body, overwrite, nil, importFileConflicts)
 }
@@ -1562,7 +1601,11 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 		if language, isNotebook := detect(filePath, body); isNotebook {
 			// Notebooks are stripped of their extension by the workspace import API.
 			notebookPath := strings.TrimSuffix(filePath, path.Ext(filePath))
-			return s.storeNotebook(filePath, notebookPath, body, language, overwrite, conflicts)
+			format := workspace.ExportFormatSource
+			if strings.EqualFold(path.Ext(filePath), notebook.ExtensionJupyter) {
+				format = workspace.ExportFormatJupyter
+			}
+			return s.storeNotebook(filePath, notebookPath, body, language, format, overwrite, conflicts)
 		}
 	}
 
@@ -1586,7 +1629,7 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 // storeNotebook stores a notebook at notebookPath unless a file or directory
 // holds its source name, or a file or notebook is at notebookPath and overwrite
 // is not set. The caller must hold the lock.
-func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []byte, language workspace.Language, overwrite bool, conflicts importConflicts) Response {
+func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []byte, language workspace.Language, format workspace.ExportFormat, overwrite bool, conflicts importConflicts) Response {
 	if _, exists := s.files[notebookPath]; exists && !overwrite {
 		return conflicts.notebookExists(requestPath, notebookPath)
 	}
@@ -1603,7 +1646,8 @@ func (s *FakeWorkspace) storeNotebook(requestPath, notebookPath string, body []b
 			Path:       notebookPath,
 			Language:   language,
 		}),
-		Data: body,
+		Data:         body,
+		exportFormat: format,
 	}
 	return Response{}
 }
@@ -1656,11 +1700,11 @@ func (s *FakeWorkspace) requireParentDirectory(objectPath string) (Response, boo
 	return Response{}, true
 }
 
-// WorkspaceImportNotebook stores a notebook imported with the SOURCE format.
-// Unlike AUTO format, SOURCE keeps the path as-is (no extension stripping) and
+// WorkspaceImportNotebook stores a notebook imported with the SOURCE or JUPYTER format.
+// Unlike AUTO format, these keep the path as-is (no extension stripping) and
 // the notebook language is provided explicitly rather than sniffed from a
 // "# Databricks notebook source" header.
-func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, language workspace.Language, overwrite bool) Response {
+func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, language workspace.Language, format workspace.ExportFormat, overwrite bool) Response {
 	filePath = cleanFilesPath(filePath)
 
 	defer s.LockUnlock()()
@@ -1669,7 +1713,7 @@ func (s *FakeWorkspace) WorkspaceImportNotebook(filePath string, body []byte, la
 		return resp
 	}
 
-	return s.storeNotebook(filePath, filePath, body, language, overwrite, workspaceImportConflicts)
+	return s.storeNotebook(filePath, filePath, body, language, format, overwrite, workspaceImportConflicts)
 }
 
 func (s *FakeWorkspace) WorkspaceFilesExportFile(path string) []byte {

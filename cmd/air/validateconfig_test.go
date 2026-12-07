@@ -451,20 +451,24 @@ func TestValidateConfigRequestShape(t *testing.T) {
 }
 
 func TestValidateConfigRequestCarriesPriorityClass(t *testing.T) {
-	var gotReq map[string]any
-	srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
+	for _, priorityClass := range []string{"NORMAL", "HIGH", "PREEMPTABLE"} {
+		t.Run(priorityClass, func(t *testing.T) {
+			var gotReq map[string]any
+			srv := validateServer(t, http.StatusOK, `{}`, &gotReq)
 
-	cfg := baseRunConfig()
-	cfg.Compute.AcceleratorPoolID = new("cap-8xh100-res")
-	cfg.Compute.PriorityClass = new("NORMAL")
-	_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/Users/me/cmd.sh", nil, "token")
-	require.NoError(t, err)
+			cfg := baseRunConfig()
+			cfg.Compute.AcceleratorPoolID = new("cap-8xh100-res")
+			cfg.Compute.PriorityClass = new(priorityClass)
+			require.NoError(t, cfg.Compute.validate())
+			_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), cfg, "/Workspace/Users/me/cmd.sh", nil, "token")
+			require.NoError(t, err)
 
-	task := gotReq["task"].(map[string]any)
-	// priority_class is task-level; accelerator_pool_id stays on the compute spec.
-	assert.Equal(t, "NORMAL", task["priority_class"])
-	compute := task["deployments"].([]any)[0].(map[string]any)["compute"].(map[string]any)
-	assert.Equal(t, "cap-8xh100-res", compute["accelerator_pool_id"])
+			task := gotReq["task"].(map[string]any)
+			assert.Equal(t, priorityClass, task["priority_class"])
+			compute := task["deployments"].([]any)[0].(map[string]any)["compute"].(map[string]any)
+			assert.Equal(t, "cap-8xh100-res", compute["accelerator_pool_id"])
+		})
+	}
 }
 
 func TestValidateConfigRequestOmitsUnsetOptions(t *testing.T) {

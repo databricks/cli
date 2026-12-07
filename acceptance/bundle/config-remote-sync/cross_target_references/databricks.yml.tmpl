@@ -1,0 +1,58 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  region:
+    default: us-west-1
+  cfg:
+    type: complex
+    default:
+      bucket: shared-bucket
+
+resources:
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+            base_parameters:
+              bucket: ${var.cfg.bucket}
+          new_cluster:
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+            num_workers: 1
+
+targets:
+  dev:
+    default: true
+    variables:
+      cfg:
+        bucket: shared-bucket
+        dev_bucket: dev-bucket
+    resources:
+      jobs:
+        # Only dev deploys the helper job.
+        helper:
+          name: helper-$UNIQUE_NAME
+        my_job:
+          parameters:
+            - name: helper
+              default: ${resources.jobs.helper.id}
+          tasks:
+            - task_key: dev_task
+              notebook_task:
+                notebook_path: /Users/{{workspace_user_name}}/notebook
+                base_parameters:
+                  region: ${var.region}
+                  scratch: ${var.cfg.dev_bucket}
+              new_cluster:
+                spark_version: $DEFAULT_SPARK_VERSION
+                node_type_id: $NODE_TYPE_ID
+                num_workers: 1
+  prod:
+    variables:
+      region: eu-west-1
+      cfg:
+        bucket: prod-bucket

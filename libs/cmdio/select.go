@@ -9,7 +9,8 @@ import (
 	"text/template"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 )
 
 const (
@@ -127,7 +128,7 @@ func RunSelect(ctx context.Context, opts SelectOptions) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return c.runSelectModel(m)
+	return c.runSelectModel(ctx, m)
 }
 
 // Tuple pairs a human-friendly Name with an internal Id, used as the row type
@@ -245,19 +246,33 @@ func parsePromptTemplate(funcs template.FuncMap, name, src string) (*template.Te
 	return t, nil
 }
 
-func (m *selectModel) Init() tea.Cmd { return tea.HideCursor }
+// Init is a no-op: Bubble Tea hides the cursor while a program runs.
+func (m *selectModel) Init() tea.Cmd { return nil }
 
 func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	key, ok := msg.(tea.KeyMsg)
+	in, ok := teainput.Decode(msg)
 	if !ok {
 		return m, nil
 	}
-	switch key.Type {
-	case tea.KeyCtrlC:
+	if in.Paste {
+		// A paste is literal filter text: it doesn't navigate or toggle
+		// search the way typed "j", "k" or "/" do. One with an empty first
+		// line adds nothing, and appending nothing would still recompute
+		// the matches and reset the cursor.
+		if m.searchActive {
+			if line := teainput.FirstLine(in.Text); line != "" {
+				m.appendFilter(line)
+			}
+		}
+		return m, nil
+	}
+
+	switch in.Key {
+	case "ctrl+c":
 		m.canceled = true
 		return m, tea.Quit
 
-	case tea.KeyEnter, tea.KeyCtrlJ:
+	case "enter", "ctrl+j":
 		// Enter on an empty filtered list is intentionally inert; only
 		// Ctrl+C escapes from a "No results" panel.
 		if len(m.matches) == 0 {
@@ -266,25 +281,22 @@ func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.submitted = true
 		return m, tea.Quit
 
-	case tea.KeyUp, tea.KeyCtrlP:
+	case "up", "ctrl+p":
 		m.cursorUp()
 
-	case tea.KeyDown, tea.KeyCtrlN:
+	case "down", "ctrl+n":
 		m.cursorDown()
 
-	case tea.KeyLeft, tea.KeyCtrlB:
+	case "left", "ctrl+b":
 		m.pageUp()
 
-	case tea.KeyRight, tea.KeyCtrlF:
+	case "right", "ctrl+f":
 		m.pageDown()
 
-	case tea.KeyBackspace, tea.KeyCtrlH:
+	case "backspace", "ctrl+h":
 		// Backspace sends DEL, Ctrl+H sends BS; treat both as filter
-		// backspace. Alt+Backspace (word-delete) is dropped rather than
-		// deleting a single rune.
-		if key.Alt {
-			return m, nil
-		}
+		// backspace. Alt+Backspace (word-delete) is named "alt+backspace"
+		// and falls to the default branch rather than deleting a rune.
 		if !m.searchActive || m.filter == "" {
 			return m, nil
 		}
@@ -293,68 +305,65 @@ func (m *selectModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.recomputeMatches()
 
-	case tea.KeyTab, tea.KeyRunes, tea.KeySpace:
-		// Alt+<rune> are word-nav combos; drop them rather than letting
-		// the rune sneak into the filter buffer. The baseline tests pin
-		// this as a no-op for parity with the previous prompt library.
-		if key.Alt {
+	case "tab":
+		if m.searchActive {
+			m.appendFilter("\t")
+		}
+
+	default:
+		// Alt+<rune> are word-nav combos and carry no Text, so they can't
+		// sneak into the filter buffer. The baseline tests pin this as a
+		// no-op for parity with the previous prompt library. Other keys
+		// (Esc, Home/End, Ctrl+U/W, function keys, …) carry no Text either.
+		if in.Text == "" {
 			return m, nil
 		}
 		if !m.searchActive {
 			// Outside search mode, vim-style shortcuts navigate the list and
 			// "/" toggles search when a Searcher is configured. Anything
-			// else is dropped. Multiple runes can arrive in a single KeyMsg
+			// else is dropped. Multiple runes can arrive in a single event
 			// when the user types quickly, so dispatch per-rune.
-			if key.Type == tea.KeyRunes {
-				for _, r := range key.Runes {
-					switch r {
-					case 'j':
-						m.cursorDown()
-					case 'k':
-						m.cursorUp()
-					case 'l':
-						m.pageDown()
-					case 'h':
-						m.pageUp()
-					case '/':
-						if m.searcher != nil {
-							m.searchActive = true
-						}
+			for _, r := range in.Text {
+				switch r {
+				case 'j':
+					m.cursorDown()
+				case 'k':
+					m.cursorUp()
+				case 'l':
+					m.pageDown()
+				case 'h':
+					m.pageUp()
+				case '/':
+					if m.searcher != nil {
+						m.searchActive = true
 					}
 				}
 			}
 			return m, nil
 		}
-		switch key.Type {
-		case tea.KeyTab:
-			m.filter += "\t"
-		case tea.KeySpace:
-			m.filter += " "
-		default:
-			// "/" toggles search off: clear the filter and exit search
-			// mode. Any other runes batched in the same KeyMsg are dropped
-			// — when the user types "/" the surrounding characters almost
-			// certainly belong to a toggle, not the filter.
-			if slices.Contains(key.Runes, '/') {
-				m.filter = ""
-				m.searchActive = false
-				m.recomputeMatches()
-				return m, nil
-			}
-			m.filter += string(key.Runes)
+		// "/" toggles search off: clear the filter and exit search mode.
+		// Any other runes batched in the same event are dropped — when the
+		// user types "/" the surrounding characters almost certainly belong
+		// to a toggle, not the filter.
+		if strings.ContainsRune(in.Text, '/') {
+			m.filter = ""
+			m.searchActive = false
+			m.recomputeMatches()
+			return m, nil
 		}
-		m.recomputeMatches()
-
-	case tea.KeyEsc:
-		// Esc is intentionally inert.
-
-	default:
-		// Other key types (Home/End, Ctrl+U/W, function keys, …) are no-ops.
+		m.appendFilter(in.Text)
 	}
 	return m, nil
 }
 
-func (m *selectModel) View() string {
+func (m *selectModel) appendFilter(s string) {
+	m.filter += s
+	m.recomputeMatches()
+}
+
+func (m *selectModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *selectModel) render() string {
 	var b strings.Builder
 
 	// After submission render only the Selected template; the post-quit
@@ -533,8 +542,8 @@ func expandTabsFromCol(s string, startCol int) string {
 	return b.String()
 }
 
-func (c *cmdIO) runSelectModel(m *selectModel) (int, error) {
-	final, err := c.runTUI(m)
+func (c *cmdIO) runSelectModel(ctx context.Context, m *selectModel) (int, error) {
+	final, err := c.runTUI(ctx, m)
 	if err != nil {
 		return 0, err
 	}
