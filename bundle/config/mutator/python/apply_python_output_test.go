@@ -270,7 +270,7 @@ func TestMergeOutput_wholeFloatAsInt_inSequence(t *testing.T) {
 
 func TestMergeOutput_wholeFloatAsInt_otherFieldUpdated(t *testing.T) {
 	job := func(timeout, retries string) string {
-		return "resources:\n  jobs:\n    job_1:\n      timeout_seconds: " + timeout + "\n      max_retries: " + retries + "\n"
+		return "resources:\n  jobs:\n    job_1:\n      timeout_seconds: " + timeout + "\n      max_concurrent_runs: " + retries + "\n"
 	}
 	input := loadYAML(t, job("60.0", "1"))
 	output := loadYAML(t, job("60", "2"))
