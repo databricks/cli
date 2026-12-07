@@ -1,11 +1,58 @@
 package cmdio
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// An empty bracketed paste in search mode resets the cursor to the first match,
+// as it did before key decoding moved to teainput.
+func TestSelectSearchEmptyPasteResetsCursor(t *testing.T) {
+	items := []Tuple{{"a", "1"}, {"b", "2"}, {"c", "3"}}
+	m, err := newSelectModel(SelectOptions{
+		Label:             "Pick",
+		Items:             items,
+		StartInSearchMode: true,
+		Searcher: func(input string, idx int) bool {
+			return strings.Contains(items[idx].Name, input)
+		},
+	}, false)
+	require.NoError(t, err)
+
+	m.Update(teainput.Press("down"))
+	require.Equal(t, 1, m.cursor)
+
+	m.Update(teainput.Paste(""))
+	assert.Equal(t, 0, m.cursor)
+	assert.Empty(t, m.filter)
+}
+
+// Outside search mode a paste runs through the same per-rune shortcuts as
+// typed text, so pasted "j" moves the cursor and pasted "/" opens search.
+func TestSelectPasteOutsideSearchActsAsKeys(t *testing.T) {
+	items := []Tuple{{"alpha", "1"}, {"beta", "2"}, {"gamma", "3"}}
+	opts := SelectOptions{
+		Label: "Pick",
+		Items: items,
+		Searcher: func(input string, idx int) bool {
+			return strings.Contains(items[idx].Name, input)
+		},
+	}
+	m, err := newSelectModel(opts, false)
+	require.NoError(t, err)
+
+	next, _ := m.Update(teainput.Paste("j"))
+	m = next.(*selectModel)
+	assert.Equal(t, 1, m.cursor)
+
+	next, _ = m.Update(teainput.Paste("/"))
+	m = next.(*selectModel)
+	assert.True(t, m.searchActive)
+}
 
 func TestSelectModelNoColor(t *testing.T) {
 	opts := SelectOptions{Label: "Pick", Items: []Tuple{{"a", "1"}}}
