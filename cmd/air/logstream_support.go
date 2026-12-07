@@ -2,13 +2,49 @@ package aircmd
 
 import (
 	"container/list"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/cmdio"
 )
+
+type logCompletionEvent struct {
+	Type    string `json:"type"`
+	TS      string `json:"ts"`
+	Reason  string `json:"reason"`
+	Nodes   int    `json:"nodes"`
+	Attempt int    `json:"attempt"`
+	Status  string `json:"status"`
+}
+
+func (req logRequest) reportLogCompletion(ctx context.Context, out io.Writer, status logRunStatus, attempt int) {
+	nodes := req.completion.nodes
+	if req.jsonOutput {
+		b, err := json.Marshal(logCompletionEvent{
+			Type:    "COMPLETED",
+			TS:      time.Now().UTC().Format(time.RFC3339),
+			Reason:  "ALL_NODES_SUCCEEDED",
+			Nodes:   nodes,
+			Attempt: attempt,
+			Status:  status.displayState(),
+		})
+		if err == nil {
+			fmt.Fprintln(out, string(b))
+		}
+		return
+	}
+	subject := fmt.Sprintf("All %d nodes", nodes)
+	if nodes == 1 {
+		subject = "The node"
+	}
+	cmdio.LogString(ctx, fmt.Sprintf("%s finished successfully.\nThe job run is still finalizing. Run %q for its final status.", subject,
+		airGetCommand(req.profile, strconv.FormatInt(req.runID, 10))))
+}
 
 // seenRecord keys the dedup set. Older responses without record IDs fall back
 // to timestamp and body, since distinct lines can share a timestamp.
