@@ -1,6 +1,7 @@
 package localenv
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -842,6 +843,59 @@ func TestMemberConstraintsWarnings(t *testing.T) {
 			} else {
 				assert.Empty(t, got)
 			}
+		})
+	}
+}
+
+func TestUserConstraintsReplacedWarnings(t *testing.T) {
+	const head = "[project]\nname = \"a\"\n\n"
+	deps := []string{"pandas<3"}
+	tests := []struct {
+		name     string
+		in       string
+		wantPins string
+	}{
+		{
+			name: "no tool.uv",
+			in:   head,
+		},
+		{
+			name: "empty list",
+			in:   head + "[tool.uv]\nconstraint-dependencies = []\n",
+		},
+		{
+			name:     "user pins",
+			in:       head + "[tool.uv]\nconstraint-dependencies = [\"foo==1\", \"pandas<3\"]\n",
+			wantPins: `"foo==1"`,
+		},
+		{
+			name:     "user pins beside other keys",
+			in:       head + "[tool.uv]\npackage = false\nconstraint-dependencies = [\n    \"foo==1\",\n    \"bar<2\",\n]\n",
+			wantPins: `"foo==1", "bar<2"`,
+		},
+		{
+			name: "user pins all in the managed list",
+			in:   head + "[tool.uv]\nconstraint-dependencies = [\"pandas<3\"]\n",
+		},
+		{
+			name: "managed block from an earlier run",
+			in:   head + strings.Join(renderToolUvBlock([]string{"foo==1"}, true), "\n") + "\n",
+		},
+		{
+			name: "invalid TOML",
+			in:   "[project\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := userConstraintsReplacedWarnings([]byte(tc.in), deps, "pyproject.toml")
+			if tc.wantPins == "" {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, WarnUvUserConstraintsReplaced, got[0].Code)
+			assert.Equal(t, "constraint-dependencies "+tc.wantPins+" in pyproject.toml are removed: the environment's constraint-dependencies replace them; run with --no-constraints to keep your own", got[0].Message)
 		})
 	}
 }

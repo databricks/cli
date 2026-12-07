@@ -182,6 +182,39 @@ func memberConstraintsWarnings(merged []byte, memberPath, rootPath string) []War
 	}}
 }
 
+// userConstraintsReplacedWarnings returns W_UV_USER_CONSTRAINTS_REPLACED when the
+// standalone merge of base drops pins the user wrote. Without the current managed
+// markers, constraint-dependencies are the user's (see removeManagedToolUv), and
+// mergeToolUv replaces them with the managed list, because a table cannot hold the
+// key twice. A pin the managed list also holds still applies, so it is not named.
+// Like detectMergeWarnings, an unparseable file yields no warning.
+func userConstraintsReplacedWarnings(base []byte, deps []string, path string) []Warning {
+	protected, _, err := ProtectMultilineStrings(string(base))
+	if err != nil {
+		return nil
+	}
+	if _, _, found := markerBounds(strings.Split(protected, "\n")); found {
+		return nil
+	}
+	var p userPyprojectTOML
+	if err := toml.Unmarshal(base, &p); err != nil {
+		return nil
+	}
+	var removed []string
+	for _, pin := range stringEntries(p.Tool.Uv.ConstraintDependencies) {
+		if !slices.Contains(deps, pin) {
+			removed = append(removed, strconv.Quote(pin))
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	return []Warning{{
+		Code:    WarnUvUserConstraintsReplaced,
+		Message: fmt.Sprintf("constraint-dependencies %s in %s are removed: the environment's constraint-dependencies replace them; run with --no-constraints to keep your own", strings.Join(removed, ", "), filepath.ToSlash(path)),
+	}}
+}
+
 // detectMergeWarnings compares a user's existing pyproject.toml against the
 // fetched env constraints and returns the categorical warnings the merge phase
 // surfaces (spec §6 warnings[]). It is a read-only comparison run alongside the
