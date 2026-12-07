@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,4 +135,41 @@ func TestRunRejectsNonPositiveSettle(t *testing.T) {
 	code := run([]string{"--settle", "-1s", "--", "sh", "-c", "exit 0"}, strings.NewReader("expect-exit 0\n"), &stdout, &stderr)
 	require.Equal(t, 1, code)
 	assert.Contains(t, stderr.String(), "--settle -1s must be positive")
+}
+
+// The harness script unsets the CI variables for the runs that do not use a
+// terminal, and pinnedEnvVars removes them from the children ptytest starts. The
+// two lists must match, or a golden can pass on one path and fail on the other.
+// The color and terminal variables are pinned for ptytest only, so they are not
+// in the script.
+func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
+	colorAndTerminal := []string{"TERM", "COLORTERM", "COLORFGBG", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM", "GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER"}
+
+	script, err := os.ReadFile(filepath.Join("..", "..", "cmd", "aitools", "auto-install", "script.prepare"))
+	require.NoError(t, err)
+	var fromScript []string
+	found := false
+	for _, line := range strings.Split(string(script), "\n") {
+		words := strings.Fields(line)
+		if len(words) < 2 || words[0] != "unset" || words[1] != "CI" {
+			continue
+		}
+		found = true
+		for _, name := range words[1:] {
+			if name != "DATABRICKS_AITOOLS_AUTO_INSTALL" {
+				fromScript = append(fromScript, name)
+			}
+		}
+	}
+	require.True(t, found, "script.prepare has no unset line for the CI variables")
+
+	var pinnedCI []string
+	for name := range pinnedEnvVars {
+		if !slices.Contains(colorAndTerminal, name) {
+			pinnedCI = append(pinnedCI, name)
+		}
+	}
+	slices.Sort(pinnedCI)
+	slices.Sort(fromScript)
+	assert.Equal(t, pinnedCI, fromScript)
 }
