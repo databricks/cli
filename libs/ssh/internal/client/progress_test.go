@@ -29,18 +29,32 @@ func TestRunStepHidesOutputOnSuccess(t *testing.T) {
 }
 
 func TestRunStepShowsOutputOnFailure(t *testing.T) {
-	var w bytes.Buffer
-	mockCmdio := cmdio.NewIO(t.Context(), "text", io.NopCloser(strings.NewReader("")), &w, &w, "", "")
+	for _, tc := range []struct {
+		name   string
+		opts   cmdio.TestOptions
+		output string
+	}{
+		// On a terminal with color the captured output is printed as is.
+		{"color terminal", cmdio.TestOptions{StderrTTY: true}, "line to stdout\nline to stderr\rprogress\x1b[K\n"},
+		// Without color (NO_COLOR, or stderr redirected), escape sequences are removed.
+		{"no color", cmdio.TestOptions{StderrTTY: true, NoColor: true}, "line to stdout\nline to stderr\rprogress\n"},
+		{"redirected", cmdio.TestOptions{}, "line to stdout\nline to stderr\rprogress\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var w bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &w, &w, tc.opts))
 
-	sentinel := errors.New("install failed")
-	err := runStep(cmdio.InContext(t.Context(), mockCmdio), "Installing ucode", func(out io.Writer) error {
-		_, _ = io.WriteString(out, "line to stdout\nline to stderr\rprogress\x1b[K")
-		return sentinel
-	})
-	require.ErrorIs(t, err, sentinel)
+			sentinel := errors.New("install failed")
+			err := runStep(ctx, "Installing ucode", func(out io.Writer) error {
+				_, _ = io.WriteString(out, "line to stdout\nline to stderr\rprogress\x1b[K")
+				return sentinel
+			})
+			require.ErrorIs(t, err, sentinel)
 
-	// On failure the cross line and the full captured output are printed as is,
-	// with a trailing newline added.
-	assert.Contains(t, w.String(), "✗ Installing ucode")
-	assert.Contains(t, w.String(), "line to stdout\nline to stderr\rprogress\x1b[K\n")
+			// On failure the cross line and the full captured output are printed,
+			// with a trailing newline added.
+			assert.Contains(t, w.String(), "✗ Installing ucode")
+			assert.Contains(t, w.String(), tc.output)
+		})
+	}
 }

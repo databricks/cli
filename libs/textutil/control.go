@@ -47,6 +47,29 @@ func EscapeControlKeepColors(s string) string {
 	return escapeControl(s, true)
 }
 
+// EscapeControlStripColors is [EscapeControlKeepColors] for text the CLI
+// composed where colors are off: SGR sequences are removed rather than shown as
+// escapes, as cmdio's writers do for a stream without color. The CLI's own
+// styles can be in the string even then (lipgloss styles always emit SGR), and
+// they should not reach the reader as text.
+func EscapeControlStripColors(s string) string {
+	s = escapeControl(s, true)
+	if !strings.Contains(s, "\x1b") {
+		return s
+	}
+	// Every escape sequence left is SGR: escapeControl escaped all others.
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if n := sgrLen(s[i:]); n > 0 {
+			i += n
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
 func escapeControl(s string, keepColors bool) string {
 	var b strings.Builder
 	// s[flushed:i] is text that needs no escaping and is not in b yet.
