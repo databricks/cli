@@ -1,9 +1,9 @@
 
 === the get response has no definition
 
->>> [CLI] cluster-policies get [UUID] -o json
-false
+>>> [CLI] cluster-policies get [POLICY_ID] -o json
+null
 
 === get prints nothing for a policy without a definition
 
->>> [CLI] cluster-policies get [UUID]
+>>> [CLI] cluster-policies get [POLICY_ID]

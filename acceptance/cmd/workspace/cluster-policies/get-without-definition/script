@@ -1,9 +1,18 @@
-# Created with neither a definition nor a policy family, so the get response has no
-# definition.
-ID=$($CLI cluster-policies create --name no-definition | jq -r .policy_id)
+# Created with only a name, without a definition or a policy family. Printing the
+# definition shows whether the backend fills one in.
+ID=""
+cleanup() {
+    if [ -n "$ID" ]; then
+        $CLI cluster-policies delete "$ID" >> LOG.cleanup 2>&1 || true
+    fi
+}
+trap cleanup EXIT
+
+ID=$($CLI cluster-policies create --name "get-without-definition-$UNIQUE_NAME" | jq -er .policy_id)
+add_repl "$ID" POLICY_ID
 
 title "the get response has no definition"
-trace $CLI cluster-policies get $ID -o json | jq 'has("definition")'
+trace $CLI cluster-policies get $ID -o json | jq .definition
 
 title "get prints nothing for a policy without a definition"
 trace $CLI cluster-policies get $ID
