@@ -16,7 +16,7 @@ func DetectPackageManager(ctx context.Context, workDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d, err := pkgmanager.Detect(ctx, workDir, npm)
+	d, err := pkgmanager.Detect(ctx, workDir, npm, false)
 	if err != nil {
 		return "", err
 	}

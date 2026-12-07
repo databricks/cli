@@ -110,8 +110,10 @@ type Detection struct {
 // An npm or pnpm packageManager declaration in package.json wins. Otherwise the first
 // lockfile found selects the manager, checking fallback's lockfiles first, so lockfiles
 // for both managers select fallback. Without either, Detect selects fallback.
+// With lockfileRequired, for callers that install from the lockfile, the declaration
+// wins only when its manager's lockfile exists or no supported lockfile exists.
 // Warning about ignored lockfiles and declarations is left to the caller.
-func Detect(ctx context.Context, dir string, fallback Manager) (Detection, error) {
+func Detect(ctx context.Context, dir string, fallback Manager, lockfileRequired bool) (Detection, error) {
 	d := Detection{Manager: fallback}
 	readDeclaredManager(ctx, dir, &d)
 
@@ -121,6 +123,11 @@ func Detect(ctx context.Context, dir string, fallback Manager) (Detection, error
 			order = append(order, managers[name])
 		}
 	}
+	type lockfile struct {
+		name    string
+		manager Manager
+	}
+	var found []lockfile
 	for _, m := range order {
 		for _, name := range m.LockfileNames {
 			info, err := os.Stat(filepath.Join(dir, name))
@@ -133,12 +140,20 @@ func Detect(ctx context.Context, dir string, fallback Manager) (Detection, error
 			if !info.Mode().IsRegular() {
 				return Detection{}, fmt.Errorf("lockfile %s must be a regular file", name)
 			}
-			if d.Source == "" {
-				d.Manager, d.Source = m, name
-			}
-			if m.Name != d.Manager.Name {
-				d.Ignored = append(d.Ignored, name)
-			}
+			found = append(found, lockfile{name: name, manager: m})
+		}
+	}
+
+	if lockfileRequired && d.Source != "" && len(found) > 0 &&
+		!slices.ContainsFunc(found, func(l lockfile) bool { return l.manager.Name == d.Manager.Name }) {
+		d.Manager, d.Source = fallback, ""
+	}
+	for _, l := range found {
+		if d.Source == "" {
+			d.Manager, d.Source = l.manager, l.name
+		}
+		if l.manager.Name != d.Manager.Name {
+			d.Ignored = append(d.Ignored, l.name)
 		}
 	}
 

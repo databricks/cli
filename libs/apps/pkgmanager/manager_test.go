@@ -136,6 +136,8 @@ func TestDetect(t *testing.T) {
 		unsupported []string
 		declaration string
 		invalid     bool
+		// lockfileRequired is how init calls Detect.
+		lockfileRequired bool
 	}{
 		{
 			name:     "neither uses the fallback",
@@ -230,6 +232,42 @@ func TestDetect(t *testing.T) {
 			invalid:  true,
 		},
 		{
+			name:             "required lockfile: declaration wins over both lockfiles",
+			manifest:         `{"packageManager":"npm@10.9.2"}`,
+			files:            []string{"package-lock.json", "pnpm-lock.yaml"},
+			fallback:         pnpm,
+			lockfileRequired: true,
+			want:             "npm",
+			source:           "package.json",
+			ignored:          []string{"pnpm-lock.yaml"},
+		},
+		{
+			name:             "required lockfile: declaration wins without lockfiles",
+			manifest:         `{"packageManager":"npm@10.9.2"}`,
+			fallback:         pnpm,
+			lockfileRequired: true,
+			want:             "npm",
+			source:           "package.json",
+		},
+		{
+			name:             "required lockfile: pnpm declaration loses to the only npm lockfile",
+			manifest:         `{"packageManager":"pnpm@11.0.8"}`,
+			files:            []string{"package-lock.json"},
+			fallback:         pnpm,
+			lockfileRequired: true,
+			want:             "npm",
+			source:           "package-lock.json",
+		},
+		{
+			name:             "required lockfile: npm declaration loses to the only pnpm lockfile",
+			manifest:         `{"packageManager":"npm@10.9.2"}`,
+			files:            []string{"pnpm-lock.yaml"},
+			fallback:         pnpm,
+			lockfileRequired: true,
+			want:             "pnpm",
+			source:           "pnpm-lock.yaml",
+		},
+		{
 			name:        "unsupported lockfiles are reported",
 			files:       []string{"yarn.lock", "bun.lockb", "pnpm-lock.yaml"},
 			fallback:    npm,
@@ -246,7 +284,7 @@ func TestDetect(t *testing.T) {
 			for _, name := range tt.files {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o644))
 			}
-			d, err := pkgmanager.Detect(t.Context(), dir, tt.fallback)
+			d, err := pkgmanager.Detect(t.Context(), dir, tt.fallback, tt.lockfileRequired)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, d.Manager.Name)
 			assert.Equal(t, tt.source, d.Source)
@@ -261,7 +299,7 @@ func TestDetect(t *testing.T) {
 func TestDetectLockfileDirectory(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "pnpm-lock.yaml"), 0o755))
-	_, err := pkgmanager.Detect(t.Context(), dir, pkgmanager.Default())
+	_, err := pkgmanager.Detect(t.Context(), dir, pkgmanager.Default(), true)
 	assert.EqualError(t, err, "lockfile pnpm-lock.yaml must be a regular file")
 }
 

@@ -1486,7 +1486,8 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 	}
 	if isNode {
 		if !opts.packageManagerChanged {
-			detected, err := pkgmanager.Detect(ctx, srcProjectDir, selectedManager)
+			// Init installs with a frozen lockfile, so the template's lockfile outranks its declaration.
+			detected, err := pkgmanager.Detect(ctx, srcProjectDir, selectedManager, true)
 			if err != nil {
 				return err
 			}

@@ -23,6 +23,7 @@ title "A packageManager declaration selects npm over the default pnpm"
 trace $CLI apps init --name declared-npm-app --template declared-npm-template --skip-install
 ls -1 declared-npm-app/ | grep -E "lock|shrinkwrap|workspace"
 
-title "A packageManager declaration without its lockfile is rejected"
-musterr trace $CLI apps init --name declared-npm-pnpm-lock-app --template declared-npm-pnpm-lock-template --skip-install
-test ! -e declared-npm-pnpm-lock-app
+title "The only lockfile wins over a packageManager declaration for another manager"
+trace $CLI apps init --name declared-pnpm-npm-lock-app --template declared-pnpm-npm-lock-template --skip-install
+ls -1 declared-pnpm-npm-lock-app/ | grep -E "lock|shrinkwrap|workspace"
+contains.py '!pnpm@' < declared-pnpm-npm-lock-app/package.json

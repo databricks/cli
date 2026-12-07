@@ -4,4 +4,5 @@ Ignore = [
     "test-app-npm",
     "shrinkwrap-app",
     "declared-npm-app",
+    "declared-pnpm-npm-lock-app",
 ]
