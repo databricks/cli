@@ -7,8 +7,9 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/databricks/cli/libs/flags"
 )
 
@@ -18,20 +19,20 @@ var ErrCtrlC = errors.New("^C")
 
 // runTUI runs a tea.Program through cmdIO's tea program slot so spinners and
 // pagers can't fight a prompt for the terminal. Blocks until the model quits.
-func (c *cmdIO) runTUI(m tea.Model) (tea.Model, error) {
-	p := tea.NewProgram(m,
+func (c *cmdIO) runTUI(ctx context.Context, m tea.Model) (tea.Model, error) {
+	opts := []tea.ProgramOption{
 		tea.WithInput(c.in),
-		tea.WithOutput(c.err),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.SupportsStderrColor())),
 		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
-	)
+	}
+	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
+	// doesn't fire on pipe-backed streams. It must be set up front: Run
+	// renders the first frame before any sent message arrives.
+	opts = append(opts, teaContextOptions(ctx, c.err, c.teaWindowSize)...)
+	p := NewTeaProgram(m, c.in, c.err, nil, opts...)
 	c.acquireTeaProgram(p)
 	defer c.releaseTeaProgram()
-	// NewTestIO sets a synthetic window size because bubbletea's auto-detect
-	// doesn't fire on pipe-backed streams. Nil in production.
-	if c.teaWindowSize != nil {
-		go p.Send(*c.teaWindowSize)
-	}
 	return p.Run()
 }
 
@@ -62,9 +63,32 @@ type cmdIO struct {
 	teaDone    chan struct{}
 
 	// teaWindowSize, when non-nil, is delivered to the tea.Program before any
-	// user input is processed. Populated only by NewTestIO so pipe-backed
-	// test runs receive a synthetic WindowSizeMsg.
+	// user input is processed. Set by NewTestIO and SetupTest so pipe-backed
+	// test runs receive a synthetic WindowSizeMsg; nil in production.
 	teaWindowSize *tea.WindowSizeMsg
+
+	// errWriter caches the wrapper LogString writes through; see stderrWriter.
+	errWriter atomic.Pointer[stderrWrapper]
+}
+
+// stderrWrapper holds the writer stderrWriter caches. Interfaces can't be
+// stored in an atomic.Pointer directly.
+type stderrWrapper struct {
+	w io.Writer
+}
+
+// stderrWriter returns err wrapped to match its color support. Color follows
+// the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
+// Capabilities don't change over the cmdIO's life, so the wrapper is built on
+// first use and kept. Two concurrent first callers build equivalent wrappers
+// and one wins; this avoids a lock on every LogString call.
+func (c *cmdIO) stderrWriter() io.Writer {
+	if w := c.errWriter.Load(); w != nil {
+		return w.w
+	}
+	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)}
+	c.errWriter.CompareAndSwap(nil, w)
+	return c.errWriter.Load().w
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {

@@ -23,6 +23,12 @@ resources.materialization_sets.*.materialized_features[*].latest_backfill_operat
 resources.materialization_sets.*.materialized_features[*].materialization_set_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].materialized_feature_id	string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications	*ml.MaterializationNotifications	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning	*ml.MaterializationDurationWarningNotification	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.destination_ids	[]string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.destination_ids[*]	string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses	[]string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses[*]	string	ALL
+resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.threshold	duration.Duration	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure	*ml.MaterializationFailureNotification	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.destination_ids	[]string	ALL
 resources.materialization_sets.*.materialized_features[*].notifications.on_failure.destination_ids[*]	string	ALL

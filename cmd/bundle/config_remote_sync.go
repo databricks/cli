@@ -118,7 +118,6 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
-				stats.CollectChangeStats(ctx, detected)
 
 				// Record the ids present in state and the ids requested: on failure
 				// they are what classifies the miss.
@@ -155,6 +154,9 @@ Examples:
 					})
 				}
 
+				// Counted after the selector filter, like the file and skip counters.
+				stats.CollectChangeStats(ctx, detected)
+
 				detected, policySkipped, err := configsync.FilterClusterPolicyValues(ctx, b, plan, detected)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
@@ -166,7 +168,7 @@ Examples:
 				// RestoreVariableReferences to restore refs.
 				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
 
-				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
+				fieldChanges, resolveSkipped, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResolveFailed
 					return fmt.Errorf("failed to resolve field changes: %w", err)
@@ -196,7 +198,7 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = append(policySkipped, extractSkipped...)
+				skippedChanges = slices.Concat(policySkipped, extractSkipped, resolveSkipped)
 				return nil
 			},
 		})

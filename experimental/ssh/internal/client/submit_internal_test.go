@@ -60,6 +60,9 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 
 				require.Len(t, got.Environments, 1)
 				assert.Equal(t, tt.want, got.Environments[0].Spec.EnvironmentVersion)
+				// The server records the submitted version so a reconnect can compare it.
+				assert.Equal(t, tt.want, got.Tasks[0].NotebookTask.BaseParameters["environmentVersion"])
+				assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["baseEnvironment"])
 			})
 		}
 	})
@@ -73,6 +76,7 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		got := buildSSHServerSubmitRun("v1", "scope", notebookPath, "", opts)
 
 		assert.Equal(t, compute.HardwareAcceleratorType("GPU_1xA10"), got.Tasks[0].Compute.HardwareAccelerator)
+		assert.Equal(t, "GPU_1xA10", got.Tasks[0].NotebookTask.BaseParameters["accelerator"])
 	})
 
 	t.Run("serverless with unknown accelerator", func(t *testing.T) {
@@ -99,6 +103,8 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		require.Len(t, got.Environments, 1)
 		assert.Equal(t, "workspace-base-environments/dbe_123", got.Environments[0].Spec.BaseEnvironment)
 		assert.Empty(t, got.Environments[0].Spec.EnvironmentVersion)
+		assert.Equal(t, "workspace-base-environments/dbe_123", got.Tasks[0].NotebookTask.BaseParameters["baseEnvironment"])
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["environmentVersion"])
 	})
 
 	t.Run("dedicated cluster", func(t *testing.T) {
@@ -114,6 +120,9 @@ func TestBuildSSHServerSubmitRun(t *testing.T) {
 		assert.Equal(t, "abc-123", got.Tasks[0].ExistingClusterId)
 		assert.Empty(t, got.Tasks[0].EnvironmentKey)
 		assert.Empty(t, got.Environments)
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["baseEnvironment"])
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["environmentVersion"])
+		assert.Empty(t, got.Tasks[0].NotebookTask.BaseParameters["accelerator"])
 		// False is what tells the bootstrap to sweep detached work as it always has.
 		assert.Equal(t, "false", got.Tasks[0].NotebookTask.BaseParameters["keepDetachedProcesses"])
 	})
