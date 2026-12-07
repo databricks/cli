@@ -10,16 +10,17 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0 // MIT
 	github.com/charmbracelet/bubbles v1.0.0 // MIT
 	github.com/charmbracelet/bubbletea v1.3.10 // MIT
+	github.com/charmbracelet/colorprofile v0.4.1 // MIT
 	github.com/charmbracelet/huh v1.0.0 // MIT
 	github.com/charmbracelet/lipgloss v1.1.0 // MIT
 	github.com/charmbracelet/x/ansi v0.11.10 // MIT
-	github.com/databricks/databricks-sdk-go v0.207.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.208.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
-	github.com/databricks/sdk-go/clusterpolicies v0.12.0 // Apache-2.0
+	github.com/databricks/sdk-go/clusterpolicies v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
-	github.com/databricks/sdk-go/files v0.11.0 // Apache-2.0
+	github.com/databricks/sdk-go/files v0.12.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
-	github.com/databricks/sdk-go/postgres v0.17.0 // Apache-2.0
+	github.com/databricks/sdk-go/postgres v0.18.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // BSD-2-Clause
 	github.com/hexops/gotextdiff v1.0.3 // BSD-3-Clause
@@ -57,7 +58,6 @@ require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/charmbracelet/colorprofile v0.4.1 // indirect
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect
 	github.com/charmbracelet/x/exp/strings v0.0.0-20240722160745-212f7b056ed0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/databricks/cli/libs/flags"
@@ -65,6 +66,29 @@ type cmdIO struct {
 	// user input is processed. Populated only by NewTestIO so pipe-backed
 	// test runs receive a synthetic WindowSizeMsg.
 	teaWindowSize *tea.WindowSizeMsg
+
+	// errWriter caches the wrapper LogString writes through; see stderrWriter.
+	errWriter atomic.Pointer[stderrWrapper]
+}
+
+// stderrWrapper holds the writer stderrWriter caches. Interfaces can't be
+// stored in an atomic.Pointer directly.
+type stderrWrapper struct {
+	w io.Writer
+}
+
+// stderrWriter returns err wrapped to match its color support. Color follows
+// the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
+// Capabilities don't change over the cmdIO's life, so the wrapper is built on
+// first use and kept. Two concurrent first callers build equivalent wrappers
+// and one wins; this avoids a lock on every LogString call.
+func (c *cmdIO) stderrWriter() io.Writer {
+	if w := c.errWriter.Load(); w != nil {
+		return w.w
+	}
+	w := &stderrWrapper{w: rendererFor(c.err, c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)}
+	c.errWriter.CompareAndSwap(nil, w)
+	return c.errWriter.Load().w
 }
 
 func NewIO(ctx context.Context, outputFormat flags.Output, in io.Reader, out, err io.Writer, headerTemplate, template string) *cmdIO {
