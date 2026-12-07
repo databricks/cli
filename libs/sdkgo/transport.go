@@ -48,7 +48,9 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 		base = httptransport.NewDefault(cfg.InsecureSkipVerify)
 	}
 	clientCfg.Transport = sendTransport{base: base}
-	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
+	// Each call appends its own visitors to these, so the slice has no spare capacity that
+	// concurrent calls would write into.
+	clientCfg.Visitors = slices.Clip(append(clientCfg.Visitors, copyRequest))
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
 		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
@@ -135,6 +137,10 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.maskAuthorization {
 		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
 	}
+	// The classic client reads a JSON response in full before it returns, so sdk-go gets the
+	// body the classic client hands back: a reader over the bytes it read, or the unread stream.
+	var body io.ReadCloser
+	opts = append(opts, httpclient.WithResponseUnmarshal(&body))
 	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
@@ -142,6 +148,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = ex.stream.Close()
 	}
 	if err == nil {
+		ex.response.Body = body
 		return ex.response, nil
 	}
 
