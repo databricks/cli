@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
@@ -47,6 +46,11 @@ func tasksView(t *testing.T, tasks ...string) []structvar.View {
 		out = append(out, elem)
 	}
 	return out
+}
+
+// treeView returns the view of a configuration tree of maps, sequences and scalars.
+func treeView(tree any) structvar.View {
+	return structvar.NewView(&tree, nil, nil)
 }
 
 // variablesConfig returns a resolved configuration with the given variable values.
@@ -154,19 +158,15 @@ func TestRestoreCompoundInterpolation(t *testing.T) {
 }
 
 func TestExistsInEveryTarget(t *testing.T) {
-	m := func(kv ...any) dyn.Value {
-		out := map[string]dyn.Value{}
+	m := func(kv ...any) any {
+		out := map[string]any{}
 		for i := 0; i < len(kv); i += 2 {
-			v, ok := kv[i+1].(dyn.Value)
-			if !ok {
-				v = dyn.V(kv[i+1])
-			}
-			out[kv[i].(string)] = v
+			out[kv[i].(string)] = kv[i+1]
 		}
-		return dyn.V(out)
+		return out
 	}
 	job := m("name", "job")
-	unselected := m(
+	unselected := treeView(m(
 		"variables", m(
 			"region", m("default", "us-west-1"),
 			"cfg", m("default", m("bucket", "shared")),
@@ -211,7 +211,7 @@ func TestExistsInEveryTarget(t *testing.T) {
 				"resources", m("jobs", m("everywhere", job)),
 			),
 		),
-	)
+	))
 
 	tests := []struct {
 		reference string
@@ -374,31 +374,31 @@ func TestWritesToOverride(t *testing.T) {
 }
 
 func TestWithoutTargetScopedReferences(t *testing.T) {
-	unselected := dyn.V(map[string]dyn.Value{
-		"variables": dyn.V(map[string]dyn.Value{
-			"region": dyn.V(map[string]dyn.Value{"default": dyn.V("us-west-1")}),
-			"cfg":    dyn.V(map[string]dyn.Value{"default": dyn.V(map[string]dyn.Value{})}),
-		}),
-		"targets": dyn.V(map[string]dyn.Value{"dev": dyn.V(map[string]dyn.Value{}), "prod": dyn.V(map[string]dyn.Value{})}),
+	unselected := treeView(map[string]any{
+		"variables": map[string]any{
+			"region": map[string]any{"default": "us-west-1"},
+			"cfg":    map[string]any{"default": map[string]any{}},
+		},
+		"targets": map[string]any{"dev": map[string]any{}, "prod": map[string]any{}},
 	})
-	sibling := dyn.V(map[string]dyn.Value{
-		"path":    dyn.V("/mnt/${var.cfg.dev_bucket}/x"),
-		"deps":    dyn.V([]dyn.Value{dyn.V("${var.cfg.dev_dep}"), dyn.V("${var.region}")}),
-		"scratch": dyn.V("${var.cfg.dev_bucket}/${bundle.target}"),
-		"job_id":  dyn.V("${resources.jobs.from_python.id}"),
+	sibling := treeView(map[string]any{
+		"path":    "/mnt/${var.cfg.dev_bucket}/x",
+		"deps":    []any{"${var.cfg.dev_dep}", "${var.region}"},
+		"scratch": "${var.cfg.dev_bucket}/${bundle.target}",
+		"job_id":  "${resources.jobs.from_python.id}",
 	})
-	resolved := dyn.V(map[string]dyn.Value{
-		"bundle": dyn.V(map[string]dyn.Value{"target": dyn.V("dev")}),
-		"variables": dyn.V(map[string]dyn.Value{
-			"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-west-1")}),
-			"cfg":    dyn.V(map[string]dyn.Value{"value": dyn.V(map[string]dyn.Value{"dev_bucket": dyn.V("dev-bucket"), "dev_dep": dyn.V("d")})}),
-		}),
-		"resources": dyn.V(map[string]dyn.Value{
-			"jobs": dyn.V(map[string]dyn.Value{"from_python": dyn.V(map[string]dyn.Value{"id": dyn.V("123")})}),
-		}),
-	})
+	resolved := resolvedConfig{view: treeView(map[string]any{
+		"bundle": map[string]any{"target": "dev"},
+		"variables": map[string]any{
+			"region": map[string]any{"value": "us-west-1"},
+			"cfg":    map[string]any{"value": map[string]any{"dev_bucket": "dev-bucket", "dev_dep": "d"}},
+		},
+		"resources": map[string]any{
+			"jobs": map[string]any{"from_python": map[string]any{"id": "123"}},
+		},
+	}), overrides: map[string]any{}}
 
-	siblings := withoutTargetScopedReferences([]dyn.Value{sibling}, unselected)
+	siblings := withoutTargetScopedReferences([]structvar.View{sibling}, unselected)
 	value := map[string]any{"path": "/mnt/dev-bucket/x", "deps": []any{"d", "us-west-1"}, "scratch": "dev-bucket/dev", "job_id": "123"}
 	result := restoreFromSiblings(value, siblings, resolved, &RestoreStats{}).(map[string]any)
 

@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -346,9 +347,7 @@ resources:
 			b, err := bundle.Load(ctx, tmpDir)
 			require.NoError(t, err)
 			mutator.DefaultMutators(ctx, b)
-			require.NoError(t, b.Config.MarkMutatorEntry(ctx))
 			b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
-			require.NoError(t, b.Config.MarkMutatorExit(ctx))
 			bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
 			require.False(t, logdiag.HasError(ctx))
 
@@ -386,9 +385,7 @@ resources:
 		b, err := bundle.Load(ctx, tmpDir)
 		require.NoError(t, err)
 		mutator.DefaultMutators(ctx, b)
-		require.NoError(t, b.Config.MarkMutatorEntry(ctx))
 		b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
-		require.NoError(t, b.Config.MarkMutatorExit(ctx))
 		bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
 		require.False(t, logdiag.HasError(ctx))
 
@@ -504,7 +501,7 @@ resources:
           libraries:
             - whl: ./dist/other.whl
 `
-	loadBundle := func(t *testing.T) (*bundle.Bundle, dyn.Value) {
+	loadBundle := func(t *testing.T) (*bundle.Bundle, structvar.View) {
 		t.Helper()
 		ctx := logdiag.InitContext(t.Context())
 		tmpDir := t.TempDir()
@@ -518,7 +515,7 @@ resources:
 
 	t.Run("deleted task covers its skipped unresolved library", func(t *testing.T) {
 		b, preResolved := loadBundle(t)
-		unresolved := []dyn.Path{dyn.MustPathFromString("resources.jobs.my_job.tasks[0].libraries")}
+		unresolved := []*structpath.PathNode{structpath.MustParsePath("resources.jobs.my_job.tasks[0].libraries")}
 		changes := Changes{
 			"resources.jobs.my_job": ResourceChanges{
 				"tasks[task_key='main']":                  {Operation: OperationRemove},
@@ -535,9 +532,9 @@ resources:
 
 	t.Run("sibling unresolved library still reports partial", func(t *testing.T) {
 		b, preResolved := loadBundle(t)
-		unresolved := []dyn.Path{
-			dyn.MustPathFromString("resources.jobs.my_job.tasks[0].libraries"),
-			dyn.MustPathFromString("resources.jobs.my_job.tasks[1].libraries"),
+		unresolved := []*structpath.PathNode{
+			structpath.MustParsePath("resources.jobs.my_job.tasks[0].libraries"),
+			structpath.MustParsePath("resources.jobs.my_job.tasks[1].libraries"),
 		}
 		changes := Changes{
 			"resources.jobs.my_job": ResourceChanges{
