@@ -302,6 +302,11 @@ const (
 	// earlier run (for example for another bundle) or written by the user. Every
 	// member of the workspace now resolves against the new pins.
 	WarnUvWorkspaceConstraintsReplaced = "W_UV_WORKSPACE_CONSTRAINTS_REPLACED"
+	// WarnUvMemberConstraintsIgnored: the project is a uv workspace member and its
+	// own pyproject.toml has constraint-dependencies outside the managed block. The
+	// merge keeps them, but uv reads constraint-dependencies only from the workspace
+	// root, so they have no effect.
+	WarnUvMemberConstraintsIgnored = "W_UV_MEMBER_CONSTRAINTS_IGNORED"
 )
 
 // Result is the full outcome of a sync run and the root of the --json object

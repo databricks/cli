@@ -204,5 +204,5 @@
 3154 resources.model_serving_endpoints.*.permissions[*].user_name
 3155 resources.model_serving_endpoints.*.permissions[*].service_principal_name
 3156 resources.model_serving_endpoints.*.permissions[*].group_name
-5473 resources.model_serving_endpoints.*.config.served_entities[*].max_replicas
-5474 resources.model_serving_endpoints.*.config.served_entities[*].min_replicas
+5474 resources.model_serving_endpoints.*.config.served_entities[*].max_replicas
+5475 resources.model_serving_endpoints.*.config.served_entities[*].min_replicas

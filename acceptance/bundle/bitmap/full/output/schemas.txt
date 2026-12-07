@@ -22,6 +22,6 @@
 3666 resources.schemas.*.grants[*].principal
 3667 resources.schemas.*.grants[*].privileges
 3668 resources.schemas.*.grants[*].privileges[*]
-5475 resources.schemas.*.secret_storage
-5476 resources.schemas.*.secret_storage.connection_name
-5477 resources.schemas.*.secret_storage.storage_type
+5476 resources.schemas.*.secret_storage
+5477 resources.schemas.*.secret_storage.connection_name
+5478 resources.schemas.*.secret_storage.storage_type
