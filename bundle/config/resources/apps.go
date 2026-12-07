@@ -62,7 +62,8 @@ type App struct {
 
 	// Thumbnail is the base64-encoded image read from ThumbnailPath (see ConfigureAppThumbnail).
 	// It has the same name as in the state (dresources.AppState) and the API (apps.AppThumbnail).
-	Thumbnail string `json:"thumbnail,omitempty" bundle:"internal"`
+	// It was thumbnail_content in v1.28.0 to v1.30.0, and keeps that field's bitmap bit.
+	Thumbnail string `json:"thumbnail,omitempty" bundle:"internal" bitmap:"renamed_from=thumbnail_content"`
 
 	// SourceCodeDigest is the content digest of the files file sync uploads to SourceCodePath,
 	// set for apps the bundle may start (see ResolveAppSourceCodeDigests).
