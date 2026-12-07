@@ -1,4 +1,4 @@
-title "Create waits and reports progress on stderr; stdout is the endpoint JSON"
+title "Create waits and prints only the endpoint JSON when the endpoint settles on the first poll"
 trace $CLI serving-endpoints create --json @input.json > out.create.json
 jq '{name, state}' out.create.json
 rm out.create.json

@@ -27,6 +27,7 @@ import (
 // stderr each time the message changes. Stdout is unchanged either way.
 type waitProgress struct {
 	start   time.Time
+	now     func() time.Time
 	spinner interface {
 		Update(string)
 		Close()
@@ -35,18 +36,17 @@ type waitProgress struct {
 }
 
 func newWaitProgress(ctx context.Context) *waitProgress {
-	p := &waitProgress{start: time.Now()}
+	p := &waitProgress{start: time.Now(), now: time.Now}
 	if cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone {
-		p.spinner = cmdio.NewSpinner(ctx)
+		p.spinner = cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
 	}
 	return p
 }
 
 func (p *waitProgress) report(ctx context.Context, i *serving.ServingEndpointDetailed) {
 	msg := endpointProgressMessage(i)
-	line := fmt.Sprintf("%s (%s)", msg, time.Since(p.start).Truncate(time.Second))
 	if p.spinner != nil {
-		p.spinner.Update(line)
+		p.spinner.Update(msg)
 		return
 	}
 	// Without a spinner, print a line only when the message changes, not on every
@@ -57,7 +57,8 @@ func (p *waitProgress) report(ctx context.Context, i *serving.ServingEndpointDet
 	}
 	if msg != p.last {
 		p.last = msg
-		cmdio.LogProgress(ctx, line)
+		elapsed := p.now().Sub(p.start).Truncate(time.Second)
+		cmdio.LogProgress(ctx, fmt.Sprintf("%s (%s)", msg, elapsed))
 	}
 }
 
@@ -69,15 +70,16 @@ func (p *waitProgress) close() {
 
 // endpointProgressMessage describes where the endpoint is in its update. It
 // prefers the per-entity state of the pending config, falls back to the active
-// config, and falls back to the generated "current status" text when no entity
-// reports a state.
+// config once no update is running, and otherwise falls back to the generated
+// "current status" text.
 func endpointProgressMessage(i *serving.ServingEndpointDetailed) string {
 	var parts []string
 	if i != nil {
 		var entities []serving.ServedEntityOutput
 		if i.PendingConfig != nil {
 			entities = i.PendingConfig.ServedEntities
-		} else if i.Config != nil {
+		} else if i.Config != nil && i.State != nil && i.State.ConfigUpdate == serving.EndpointStateConfigUpdateNotUpdating {
+			// The active config only describes the endpoint once no update is running.
 			entities = i.Config.ServedEntities
 		}
 		for _, e := range entities {
@@ -143,6 +145,24 @@ const waitHelp = `
   to stderr. Use --no-wait to return immediately, then check progress with
   "databricks serving-endpoints get NAME".`
 
+// waitAndRender waits for a create or update-config to settle, showing progress
+// while it does, and renders the endpoint. With --no-wait it renders the response
+// as soon as the request is accepted.
+func waitAndRender(ctx context.Context, wait *serving.WaitGetServingEndpointNotUpdating[serving.ServingEndpointDetailed], skipWait bool, timeout time.Duration) error {
+	if skipWait {
+		return cmdio.Render(ctx, wait.Response)
+	}
+	p := newWaitProgress(ctx)
+	info, err := wait.OnProgress(func(i *serving.ServingEndpointDetailed) {
+		p.report(ctx, i)
+	}).GetWithTimeout(timeout)
+	p.close()
+	if err != nil {
+		return err
+	}
+	return cmdio.Render(ctx, info)
+}
+
 func createOverride(createCmd *cobra.Command, createReq *serving.CreateServingEndpoint) {
 	createCmd.Long += waitHelp
 	createCmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -164,18 +184,7 @@ func createOverride(createCmd *cobra.Command, createReq *serving.CreateServingEn
 		if err != nil {
 			return err
 		}
-		if skipWait {
-			return cmdio.Render(ctx, wait.Response)
-		}
-		p := newWaitProgress(ctx)
-		info, err := wait.OnProgress(func(i *serving.ServingEndpointDetailed) {
-			p.report(ctx, i)
-		}).GetWithTimeout(timeout)
-		p.close()
-		if err != nil {
-			return err
-		}
-		return cmdio.Render(ctx, info)
+		return waitAndRender(ctx, wait, skipWait, timeout)
 	}
 }
 
@@ -198,18 +207,7 @@ func updateConfigOverride(updateConfigCmd *cobra.Command, updateConfigReq *servi
 		if err != nil {
 			return err
 		}
-		if skipWait {
-			return cmdio.Render(ctx, wait.Response)
-		}
-		p := newWaitProgress(ctx)
-		info, err := wait.OnProgress(func(i *serving.ServingEndpointDetailed) {
-			p.report(ctx, i)
-		}).GetWithTimeout(timeout)
-		p.close()
-		if err != nil {
-			return err
-		}
-		return cmdio.Render(ctx, info)
+		return waitAndRender(ctx, wait, skipWait, timeout)
 	}
 }
 
