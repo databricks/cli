@@ -1309,7 +1309,7 @@ func TestEnvironmentVersionHelpLinksPackagePins(t *testing.T) {
 
 func assertNoInlineDocsLinks(t *testing.T, f configField) {
 	t.Helper()
-	// The preinstalled-package links are AWS-only (Azure has none), so they cannot use the per-cloud docs tag.
+	// environment.version links the preinstalled-package lists, which exist only on the AWS docs site, so its help is exempt.
 	if f.path != "config.environment.version" {
 		assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
 	}
