@@ -80,7 +80,7 @@ remote_status() {
         if status=$($CLI workspace get-status "$remote_dir/$name" -o json 2> LOG.status); then
             echo "$status" | jq -r --arg root "$remote_dir/" '[.object_type, (.path | ltrimstr($root))] | join(" ")'
         else
-            contains.py "doesn't exist" < LOG.status > /dev/null
+            grep -q "doesn't exist" LOG.status
             echo "$name does not exist"
         fi
     done
