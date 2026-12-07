@@ -86,6 +86,38 @@ func TestServerNamedHost(t *testing.T) {
 	}, requests, "the request log sees every host's requests")
 }
 
+// Every host answers a port-classification probe with a 200 and leaves it out
+// of the request log, as the workspace host does. See IsLocalhostProbe.
+func TestServerHostsIgnoreLocalhostProbes(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	var mu sync.Mutex
+	var requests []string
+	server.RequestCallback = func(req *testserver.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		requests = append(requests, req.Method+" "+req.URL.Path)
+	}
+	other := server.AddHost("other", func(testserver.Request) any {
+		return testserver.Response{StatusCode: http.StatusNotFound}
+	})
+
+	for _, url := range []string{server.URL, other} {
+		req, err := http.NewRequest(http.MethodHead, url+"/", nil)
+		require.NoError(t, err)
+		req.Host = "localhost"
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode, url)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Empty(t, requests)
+}
+
 // A fault rule that names a host fires only on that host; one that names none
 // fires on every host.
 func TestServerFaultOnHost(t *testing.T) {

@@ -431,6 +431,12 @@ func (s *Server) AddHost(name string, notFound HandlerFunc) string {
 		s.serve(name, w, r, handler, vars)
 	}
 	router.NotFound = func(w http.ResponseWriter, r *http.Request) {
+		// As on the workspace host: answer a port-classification probe without
+		// recording it as a test request. See IsLocalhostProbe.
+		if IsLocalhostProbe(r) {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		s.serve(name, w, r, notFound, nil)
 	}
 	server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
