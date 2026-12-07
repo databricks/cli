@@ -1,6 +1,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
-LOCK=/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle-$UNIQUE_NAME/default/state/deploy.lock
+STATE=/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle-$UNIQUE_NAME/default/state
+LOCK=$STATE/deploy.lock
 
 cleanup() {
     touch LOG.release
@@ -12,6 +13,10 @@ cleanup() {
 trap cleanup EXIT
 
 export RACERS=5
+
+# Without the state directory every racer's first create fails and is retried after a mkdirs, so the
+# creates that count would follow that round trip rather than the start barrier.
+MSYS_NO_PATHCONV=1 $CLI workspace mkdirs $STATE
 
 # The CLI is a native Windows binary: under Git Bash it needs the C:/... form of the directory.
 root=$PWD
