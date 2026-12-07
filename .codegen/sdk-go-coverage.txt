@@ -542,20 +542,24 @@ environments list-workspace-base-environments: modular
 environments refresh-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go
 environments update-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
 experiments create-issue: modular
 experiments create-logged-model: modular
 experiments create-run: modular
 experiments delete-experiment: modular
+experiments delete-issue: modular
 experiments delete-logged-model-tag: modular
 experiments delete-logged-model: modular
 experiments delete-run: modular
 experiments delete-runs: modular
 experiments delete-tag: modular
+experiments detect-issues: modular
 experiments finalize-logged-model: modular
 experiments get-by-name: modular
 experiments get-experiment: modular
 experiments get-history: modular
+experiments get-issue-detection-run: modular
 experiments get-issue: modular
 experiments get-logged-model: modular
 experiments get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/experiments/{}/permissionLevels

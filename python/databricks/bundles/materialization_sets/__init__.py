@@ -15,6 +15,9 @@ __all__ = [
     "Lifecycle",
     "LifecycleDict",
     "LifecycleParam",
+    "MaterializationDurationWarningNotification",
+    "MaterializationDurationWarningNotificationDict",
+    "MaterializationDurationWarningNotificationParam",
     "MaterializationFailureNotification",
     "MaterializationFailureNotificationDict",
     "MaterializationFailureNotificationParam",
@@ -75,6 +78,11 @@ from databricks.bundles.materialization_sets._models.lifecycle import (
     Lifecycle,
     LifecycleDict,
     LifecycleParam,
+)
+from databricks.bundles.materialization_sets._models.materialization_duration_warning_notification import (
+    MaterializationDurationWarningNotification,
+    MaterializationDurationWarningNotificationDict,
+    MaterializationDurationWarningNotificationParam,
 )
 from databricks.bundles.materialization_sets._models.materialization_failure_notification import (
     MaterializationFailureNotification,
