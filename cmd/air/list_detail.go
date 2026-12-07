@@ -62,7 +62,7 @@ func runLogsSnapshot(ctx context.Context, w *databricks.WorkspaceClient, runID i
 		}
 		return "", fmt.Errorf("failed to fetch run status: %w", err)
 	}
-	status := projectRunStatus(run)
+	status := newLogPreemptionTracker(w).project(ctx, run)
 
 	req := logRequest{
 		runID:      runID,
