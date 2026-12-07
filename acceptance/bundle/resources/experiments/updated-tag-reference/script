@@ -6,3 +6,15 @@ update_file.py databricks.yml "userName}/updated-tag-reference" "userName}/updat
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace $CLI bundle plan
+
+title "Change the configured tag: experiment tag changes are ignored, so the experiment keeps its tag and the model keeps its name"
+update_file.py databricks.yml "value: initial" "value: changed"
+trace $CLI bundle plan
+
+title "Rename the experiment again: the update does not send tags, so the model still reads the tag the experiment holds and is not recreated"
+update_file.py databricks.yml "userName}/updated-tag-reference-renamed" "userName}/updated-tag-reference-renamed-again"
+trace $CLI bundle plan
+print_requests.py > /dev/null
+trace $CLI bundle deploy
+trace print_requests.py //registered-models
+trace $CLI bundle plan

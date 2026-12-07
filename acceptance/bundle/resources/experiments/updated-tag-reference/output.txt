@@ -23,3 +23,26 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Change the configured tag: experiment tag changes are ignored, so the experiment keeps its tag and the model keeps its name
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Rename the experiment again: the update does not send tags, so the model still reads the tag the experiment holds and is not recreated
+
+>>> [CLI] bundle plan
+update experiments.e
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/updated-tag-reference/default/files...
+Updated experiments.e
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //registered-models
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

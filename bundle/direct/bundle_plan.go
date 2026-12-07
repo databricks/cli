@@ -1410,11 +1410,13 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 
 	_, isUnresolved := sv.Refs[fieldPathS]
 	isIgnored := ignoresLocalChanges(adapter, fieldPath)
+	keptByUpdate := isIgnored && !updateChangesIgnoredField(adapter, fieldPath)
 	switch {
-	case targetAction == deployplan.Skip && (isUnresolved || isIgnored):
+	case (targetAction == deployplan.Skip && (isUnresolved || isIgnored)) || (targetAction.KeepsID() && keptByUpdate):
 		// A skipped target is not deployed, so its field keeps the value in its remote state: one that is
 		// still a reference, or one whose local changes the resource ignores (its configured value may be
-		// a reference that now resolves, or point at another skipped resource, and never reaches it).
+		// a reference that now resolves, or point at another skipped resource, and never reaches it). An
+		// update in place does not send such a field either (experiment and model tags), so the same holds.
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
 		if !ok {
 			return nil, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
@@ -1491,17 +1493,10 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	value, err := structaccess.Get(localConfig, fieldPath)
 
 	if err == nil && value != nil {
-		if isIgnored && targetAction != deployplan.Skip && targetAction.KeepsID() {
-			// The target is updated in place, which may leave an ignored field as it is (experiment and
-			// model tags are not sent) or change it (a job's deployment version_id). When the remote value
-			// differs from the configured one, only the read after the update knows which.
-			changed, err := b.remoteDiffers(targetResourceKey, sv, fieldPath, value)
-			if err != nil {
-				return nil, err
-			}
-			if changed {
-				return nil, errDelayed
-			}
+		if isIgnored && !keptByUpdate && targetAction != deployplan.Skip && targetAction.KeepsID() {
+			// The update in place sets the field (a job's deployment version_id), so only the read after
+			// it knows the value.
+			return nil, errDelayed
 		}
 		return value, nil
 	}
@@ -1553,20 +1548,21 @@ func remoteListPath(sv *structvar.StructVar, path *structpath.PathNode) (*struct
 	return remotePath, true
 }
 
-// remoteDiffers reports whether the target's remote state holds a value other than configured for the
-// field, matching list elements by key. A field the remote state lacks does not differ: the configured
-// value applies then, before and after an update (see LookupReferencePostDeploy).
-func (b *DeploymentBundle) remoteDiffers(targetResourceKey string, sv *structvar.StructVar, fieldPath *structpath.PathNode, configured any) (bool, error) {
-	remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
-	if !ok {
-		return false, fmt.Errorf("internal error: no entry in remote state cache for %q", targetResourceKey)
+// ignoredFieldsChangedByUpdate are the ignore_local_changes reasons of fields an update in place sets
+// or the backend changes on it; an update leaves the other ignored fields as the remote state holds them.
+var ignoredFieldsChangedByUpdate = []string{"auto", "output_only"}
+
+// updateChangesIgnoredField reports whether an update in place changes the ignored field.
+func updateChangesIgnoredField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
+		if cfg == nil {
+			continue
+		}
+		if reason, ok := findMatchingRule(path, cfg.IgnoreLocalChanges); ok && slices.Contains(ignoredFieldsChangedByUpdate, reason) {
+			return true
+		}
 	}
-	remotePath, ok := remoteListPath(sv, fieldPath)
-	if !ok {
-		return true, nil
-	}
-	remote, err := structaccess.Get(remoteState, remotePath)
-	return err == nil && remote != nil && !structdiff.IsEqual(remote, configured), nil
+	return false
 }
 
 // ignoresLocalChanges reports whether the adapter's resource type ignores local changes to the field,
