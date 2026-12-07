@@ -1,3 +1,12 @@
+# The sibling tests share the fixtures in this directory; each test runs in its own copy of its own directory.
+cp -r "$TESTDIR/../fixtures" "$TESTDIR/../import_dir" .
+
+DIR="/Users/$CURRENT_USER_NAME/import-export-$UNIQUE_NAME"
+
+cleanup() {
+    $CLI workspace delete --recursive "$DIR" >> LOG.cleanup 2>&1 || true
+}
+
 # workspace_object_fields is the allow-list of get-status fields this test asserts on.
 workspace_object_fields() {
     jq -c '{object_type, language}'
