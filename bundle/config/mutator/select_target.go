@@ -35,7 +35,11 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	// Get specified target
 	target, ok := b.Config.Targets[m.name]
 	if !ok {
-		return diag.Errorf("%s: no such target. Available targets: %s", m.name, strings.Join(slices.Collect(maps.Keys(b.Config.Targets)), ", "))
+		return diag.Diagnostics{{
+			Severity: diag.Error,
+			Summary:  fmt.Sprintf("%s: no such target. Available targets: %s", m.name, strings.Join(slices.Collect(maps.Keys(b.Config.Targets)), ", ")),
+			ID:       diag.NoSuchTarget,
+		}}
 	}
 
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])

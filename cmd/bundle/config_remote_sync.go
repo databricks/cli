@@ -123,6 +123,7 @@ Examples:
 				// they are what classifies the miss.
 				stats.CollectStateIDs(slices.Collect(maps.Keys(configsync.IndexDeployedResources(&deployBundle.StateDB))))
 
+				var notInConfig []configsync.SkippedChange
 				if len(selectIDs) > 0 {
 					stats.CollectSelectedIDs(selectIDs)
 					// Filter after planning, never before: the plan must cover every
@@ -137,16 +138,17 @@ Examples:
 						return err
 					}
 					// A selected resource planned as a delete was renamed or removed in the
-					// config, so its remote changes have nowhere to be written back.
-					var missing []string
-					for _, key := range selected {
-						if plan.Plan[key].Action == deployplan.Delete {
-							missing = append(missing, key)
+					// config, so its remote changes have nowhere to be written back. It is
+					// skipped until the next deploy; the other selected resources still sync.
+					selected = slices.DeleteFunc(selected, func(key string) bool {
+						if plan.Plan[key].Action != deployplan.Delete {
+							return false
 						}
-					}
-					if len(missing) > 0 {
+						notInConfig = append(notInConfig, configsync.SkippedChange{ResourceKey: key, Reason: configsync.SkipReasonResourceNotInConfig})
+						return true
+					})
+					if len(notInConfig) > 0 {
 						stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResourceNotInConfig
-						return fmt.Errorf("deployed resources missing from the bundle configuration (renamed or removed since the last deploy): %s", strings.Join(missing, ", "))
 					}
 					detected = configsync.FilterChanges(detected, selected)
 					extractSkipped = slices.DeleteFunc(extractSkipped, func(skip configsync.SkippedChange) bool {
@@ -197,7 +199,7 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = slices.Concat(policySkipped, extractSkipped, resolveSkipped)
+				skippedChanges = slices.Concat(notInConfig, policySkipped, extractSkipped, resolveSkipped)
 				return nil
 			},
 		})
@@ -210,6 +212,11 @@ Examples:
 		// The diagnostics are already on stderr; record the first one instead of the sentinel.
 		if errors.Is(err, root.ErrAlreadyPrinted) {
 			stats.ErrorMessage = telemetry.ScrubErrorMessage(logdiag.GetFirstErrorSummary(cmd.Context()))
+			// The target was renamed or removed since the last deploy: like a removed
+			// resource, there is nothing to sync into until the next deploy.
+			if logdiag.GetFirstErrorID(cmd.Context()) == diag.NoSuchTarget {
+				stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryTargetNotInConfig
+			}
 		}
 
 		return configsync.WriteResult(cmd.OutOrStdout(), root.OutputType(cmd) == flags.OutputJSON, &stats, files, changes, skippedChanges, err)

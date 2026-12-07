@@ -13,6 +13,7 @@ const (
 	BundleConfigRemoteSyncErrorCategoryOutputFailed        BundleConfigRemoteSyncErrorCategory = "OUTPUT_FAILED"
 	BundleConfigRemoteSyncErrorCategoryResourceNotInConfig BundleConfigRemoteSyncErrorCategory = "RESOURCE_NOT_IN_CONFIG"
 	BundleConfigRemoteSyncErrorCategoryNoMatchingSelector  BundleConfigRemoteSyncErrorCategory = "NO_MATCHING_SELECTOR"
+	BundleConfigRemoteSyncErrorCategoryTargetNotInConfig   BundleConfigRemoteSyncErrorCategory = "TARGET_NOT_IN_CONFIG"
 )
 
 // BundleConfigRemoteSyncEvent is emitted on every execution of the
@@ -123,9 +124,11 @@ type BundleConfigRemoteSyncEvent struct {
 	// stays in-region and is stripped from centralized logfood. Unset on success.
 	ErrorMessage string `json:"error_message,omitempty"`
 
-	// Category of the failure when the command exits with an error, or
-	// NO_MATCHING_SELECTOR when no selector matched (reported as skipped in JSON
-	// output).
+	// Category of the failure when the command exits with an error, or the
+	// reason it skipped resources: NO_MATCHING_SELECTOR when no selector matched
+	// and TARGET_NOT_IN_CONFIG when the target was renamed or removed (both
+	// reported as skipped in JSON output), RESOURCE_NOT_IN_CONFIG when a selected
+	// resource was (reported as partial).
 	// Unset on success.
 	ErrorCategory BundleConfigRemoteSyncErrorCategory `json:"error_category,omitempty"`
 }
