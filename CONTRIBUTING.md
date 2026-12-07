@@ -2,7 +2,7 @@
 
 Thank you for your interest in the Databricks CLI.
 
-**We do not accept pull requests from outside Databricks.** Please open an issue instead. A good issue contains enough detail, ideally a prompt a coding agent can act on, for the maintainers to implement the change themselves.
+**We do not accept pull requests from outside Databricks.** Please open an issue instead. Every issue must contain enough detail for the maintainers to implement the change themselves, and must end with a prompt a coding agent can act on.
 
 Pull requests from outside Databricks will be closed without review, even if the change is correct. Please don't take it personally. Every change has to fit the CLI's design, test infrastructure and release process, and we have found it faster to build from a precise description than to adapt an outside patch.
 
@@ -10,7 +10,7 @@ If you work at Databricks, request access to the [`cli-contrib` team](https://gi
 
 ## Reporting a bug
 
-Use the [CLI issue](https://github.com/databricks/cli/issues/new?template=cli-issue.md) or [bundles (DABs) issue](https://github.com/databricks/cli/issues/new?template=dabs-issue.md) template. A bug report needs:
+Pick the matching [issue template](https://github.com/databricks/cli/issues/new/choose). A bug report needs:
 
 1. **Reproduction steps.** The exact commands, and for bundles the smallest `databricks.yml` that triggers the problem. A reader should be able to reproduce the bug without asking you anything. Remove anything unrelated.
 2. **Actual behavior.** What happened, including the full error message or output.
@@ -18,7 +18,7 @@ Use the [CLI issue](https://github.com/databricks/cli/issues/new?template=cli-is
 4. **Environment.** Output of `databricks --version`, your operating system, and how you authenticate (for example OAuth, PAT, or a service principal). Say whether it is a regression and, if so, the last version that worked.
 5. **Debug logs.** Re-run the failing command with `--log-level=debug` and attach the output. Redact tokens, hostnames and other secrets first.
 
-If you can, finish the report with a prompt that would let a coding agent reproduce the bug and locate the cause. See [Include a prompt](#include-a-prompt).
+6. **Prompt.** A prompt that lets a coding agent reproduce the bug and find the cause. See [Include a prompt](#include-a-prompt).
 
 ## Requesting a feature
 
@@ -30,12 +30,13 @@ Open an issue with a detailed specification. A one-line wish like "support X" is
 4. **Compatibility.** Whether it changes existing behavior, and how scripts and existing bundles keep working.
 5. **Alternatives considered.** Other designs, and why you prefer the one you propose.
 6. **Acceptance criteria.** How someone can check the feature works, for example, the commands to run and their expected output.
+7. **Prompt.** A prompt that lets a coding agent implement the feature. See [Include a prompt](#include-a-prompt).
 
 If a feature would call an API that the CLI doesn't expose yet, link the API documentation.
 
 ## Include a prompt
 
-Whenever you can, end the issue with a self-contained prompt that a coding agent could follow to implement the change or fix the bug. The prompt should have the issue's context in it. It can't rely on a conversation the maintainers never saw. It should state the goal, the expected behavior, the constraints, and how to verify the result. If you used an AI assistant to investigate, include what it found, but separate verified facts (reproduced output) from guesses.
+End every issue with a self-contained prompt that a coding agent could follow to implement the change or fix the bug. The prompt should have the issue's context in it. It can't rely on a conversation the maintainers never saw. It should state the goal, the expected behavior, the constraints, and how to verify the result. If you used an AI assistant to investigate, include what it found, but separate verified facts (reproduced output) from guesses.
 
 ## Before you file
 
