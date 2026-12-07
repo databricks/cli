@@ -46,7 +46,7 @@ $CLI bundle deploy
 trace $CLI bundle plan
 
 title "Rename GREETING in the UI"
-deploy_in_ui '[{"name": "SALUTATION", "value": "hello"}, {"name": "API_TOKEN", "value_from": "my-secret"}]'
+deploy_in_ui '[{"name": "SALUTATION", "value": "hi"}, {"name": "API_TOKEN", "value_from": "my-secret"}]'
 
 title "Sync leaves the env vars whole, since SALUTATION would keep GREETING's value"
 sync
