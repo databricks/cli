@@ -2,9 +2,10 @@
 //
 // BashArg quotes for a POSIX shell that runs the result, such as a script or a
 // remote command passed to ssh: a single-quoted argument keeps every byte but
-// NUL literal there. Arg and WindowsArg quote a command printed for a user to
-// paste, in a POSIX shell, cmd.exe or PowerShell, and refuse values with
-// control characters.
+// NUL literal there. WindowsArg quotes for cmd.exe and PowerShell, whether they
+// run the result or a user pastes it, and refuses values with control
+// characters. Arg quotes a command printed for a user to paste, with BashArg
+// or WindowsArg, and refuses values with control characters on every platform.
 package shellquote
 
 import (
