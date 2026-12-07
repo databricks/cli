@@ -996,17 +996,8 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	var accountID, workspaceID string
 	var tokenArg u2m.OAuthArgument = arg
 	spogProfile, ok, err := resolveSpogProfile(ctx, in.dc, arg, discoveredHost)
-	accountLevelFallback := err != nil
-	if accountLevelFallback {
-		// The lookup can also fail on a transient metadata error, so don't
-		// replace a profile that names a workspace with an account-level one.
-		if in.existingProfile != nil && in.existingProfile.WorkspaceID != "" && in.existingProfile.WorkspaceID != profile.WorkspaceIDNone {
-			return discoveryErr("could not find the SPOG host for workspace "+arg.GetTargetWorkspaceID(), err)
-		}
-		log.Debugf(ctx, "SPOG host lookup failed: %v", err)
-		cmdio.LogString(ctx, fmt.Sprintf(
-			"Could not find the SPOG host for workspace %s, so the profile is for %s. To use workspace commands, log in with --host <workspace URL>.",
-			arg.GetTargetWorkspaceID(), discoveredHost))
+	if err != nil {
+		return discoveryErr("could not find the SPOG host for workspace "+arg.GetTargetWorkspaceID(), err)
 	}
 	if ok {
 		// The login picked a workspace on a SPOG host and the token is
@@ -1050,27 +1041,6 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 				in.existingProfile.AccountID != introspection.AccountID {
 				log.Warnf(ctx, "detected account ID %q differs from existing profile account ID %q",
 					introspection.AccountID, in.existingProfile.AccountID)
-			}
-		}
-		if accountLevelFallback {
-			// Only introspection says which account issued the token; host
-			// metadata alone could name another account.
-			if err != nil || introspection.AccountID == "" {
-				return discoveryErr("could not find the account for workspace "+arg.GetTargetWorkspaceID(), err)
-			}
-			if introspection.AccountID != accountID {
-				return discoveryErr(fmt.Sprintf("the token is for account %s, but %s names account %s",
-					introspection.AccountID, discoveredHost, accountID), nil)
-			}
-			// The token is account-level, so the profile for the accounts host
-			// must not name a workspace.
-			workspaceID = ""
-			// Store the token under the account host key too, as a --host login
-			// for this account would.
-			accountArgs := auth.AuthArguments{Host: discoveredHost, AccountID: accountID, Profile: in.profileName}
-			tokenArg, err = accountArgs.ToOAuthArgument()
-			if err != nil {
-				return discoveryErr("setting up the account token", err)
 			}
 		}
 	}
@@ -1119,9 +1089,9 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 // target_workspace_id. It returns false when the callback has no
 // target_workspace_id, so the token is workspace-level and the login saves the
 // profile for the iss host. With target_workspace_id the token is account-level
-// and only reaches the workspace through the SPOG host. When that host can't be
-// resolved it returns an error, and the login saves an account-level profile
-// for the iss host: the token still works for account commands there.
+// and only works on the SPOG host, so an unusable per_account_url is an error:
+// a profile for the iss host couldn't run commands in the workspace the user
+// picked, and saving one would overwrite the profile they had.
 func resolveSpogProfile(ctx context.Context, dc discoveryClient, arg u2m.DiscoveryOAuthArgument, issuerHost string) (auth.AuthArguments, bool, error) {
 	workspaceID := arg.GetTargetWorkspaceID()
 	if workspaceID == "" {
