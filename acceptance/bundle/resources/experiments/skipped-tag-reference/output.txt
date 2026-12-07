@@ -37,3 +37,55 @@ tag is initial
 update jobs.reader
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+=== The entry the second plan updates
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.experiments.e",
+      "label": "${resources.experiments.e.tags[0].value}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/skipped-tag-reference/default/state/metadata.json"
+      },
+      "description": "tag is [NEW_JOB_ID]",
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "reader",
+      "queue": {
+        "enabled": true
+      }
+    }
+  },
+  "changes": {
+    "description": {
+      "action": "update",
+      "old": "tag is initial",
+      "new": "tag is [NEW_JOB_ID]",
+      "remote": "tag is initial"
+    },
+    "email_notifications": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": {}
+    },
+    "timeout_seconds": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": 0
+    },
+    "webhook_notifications": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": {}
+    }
+  }
+}

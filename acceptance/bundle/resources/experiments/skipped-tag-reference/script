@@ -15,3 +15,6 @@ trace $CLI jobs get $reader_id | jq -r .settings.description
 
 title "Plan after the deploy"
 trace $CLI bundle plan
+
+title "The entry the second plan updates"
+trace $CLI bundle plan -o json | plan_filter.py resources.jobs.reader
