@@ -40,7 +40,7 @@ func isViteReady(port int) bool {
 	return true
 }
 
-// detectAppNameFromBundle tries to extract the app name from a databricks.yml bundle config.
+// detectAppNameFromBundle tries to extract the app name from the bundle configuration.
 // Returns the app name if found, or empty string if no bundle or no apps found.
 // This properly loads and initializes the bundle to resolve variables and apply prefixes.
 func detectAppNameFromBundle(cmd *cobra.Command) string {

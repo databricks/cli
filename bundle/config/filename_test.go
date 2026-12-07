@@ -29,16 +29,26 @@ func TestConfigFileNames_FindInPath(t *testing.T) {
 			err:      "",
 		},
 		{
+			name:     "JSON file found",
+			files:    []string{"databricks.json"},
+			expected: "BASE/databricks.json",
+		},
+		{
 			name:     "multiple files found",
 			files:    []string{"databricks.yaml", "bundle.yml"},
 			expected: "",
 			err:      "multiple bundle root configuration files found",
 		},
 		{
+			name:  "JSON and YAML files found",
+			files: []string{"databricks.json", "databricks.yml"},
+			err:   "multiple bundle root configuration files found",
+		},
+		{
 			name:     "file not found",
 			files:    []string{},
 			expected: "",
-			err:      "databricks.yml not found",
+			err:      ErrConfigFileNotFound.Error(),
 		},
 	}
 

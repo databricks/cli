@@ -37,7 +37,7 @@ func tryLoad(t *testing.T) (*Bundle, []diag.Diagnostic) {
 
 func TestLoadNotExists(t *testing.T) {
 	b, err := Load(t.Context(), "/doesntexist")
-	assert.ErrorContains(t, err, "databricks.yml not found")
+	assert.ErrorIs(t, err, config.ErrConfigFileNotFound)
 	assert.Nil(t, b)
 }
 

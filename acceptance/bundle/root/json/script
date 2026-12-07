@@ -1,0 +1,12 @@
+mkdir project/nested
+
+title "Discover databricks.json in the current directory and its ancestors"
+trace withdir project $CLI --profile DEFAULT bundle debug list-targets
+trace withdir project/nested $CLI --profile DEFAULT bundle debug list-targets
+
+title "Directory and file overrides load the same root and relative includes once"
+trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle validate -o json | jq '{name: .bundle.name, include, sync: .sync.include, jobs: (.resources.jobs | keys)}'
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle validate -o json | jq '{name: .bundle.name, include, sync: .sync.include, jobs: (.resources.jobs | keys)}'
+
+title "Plan the resources loaded from the discovered JSON root"
+trace withdir project/nested $CLI --profile DEFAULT bundle plan

@@ -147,7 +147,7 @@ func TestMissingAppNameError(t *testing.T) {
 
 		err := missingAppNameError(nil)
 		assert.Contains(t, err.Error(), "APP_NAME")
-		assert.Contains(t, err.Error(), "databricks.yml")
+		assert.Contains(t, err.Error(), "bundle configuration file")
 		assert.NotContains(t, err.Error(), "Did you mean")
 	})
 

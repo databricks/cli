@@ -1,0 +1,44 @@
+envsubst < databricks.json.tmpl > databricks.json
+
+mkdir -p .databricks
+export DATABRICKS_CONFIG_FILE="$PWD/.databricks/test-profile"
+cat > "$DATABRICKS_CONFIG_FILE" <<EOF
+[DEFAULT]
+host = $DATABRICKS_HOST
+token = $DATABRICKS_TOKEN
+EOF
+
+cleanup() {
+  trace $CLI --profile DEFAULT bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "Deploy the discovered JSON root"
+trace $CLI --profile DEFAULT bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Save remote changes as JSON"
+edit_resource.py jobs "$job_id" <<EOF
+r["max_concurrent_runs"] = 5
+EOF
+trace $CLI --profile DEFAULT bundle config-remote-sync --save
+trace cat databricks.json
+trace jq -e '.resources.jobs.my_job.max_concurrent_runs == 5' databricks.json
+
+title "A second sync finds no changes"
+trace $CLI --profile DEFAULT bundle config-remote-sync --save
+
+title "An explicit JSON root ignores the conventional YAML sibling"
+mv databricks.json custom.json
+cp other.txt databricks.yml
+export DATABRICKS_BUNDLE_ROOT="$PWD/custom.json"
+edit_resource.py jobs "$job_id" <<EOF
+r["max_concurrent_runs"] = 10
+EOF
+trace $CLI --profile DEFAULT bundle config-remote-sync --save
+trace cat custom.json
+trace jq -e '.resources.jobs.my_job.max_concurrent_runs == 10' custom.json
+trace diff.py other.txt databricks.yml
+
+title "The updated JSON configuration can be loaded again"
+trace $CLI --profile DEFAULT bundle config-remote-sync --save

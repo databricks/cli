@@ -1,0 +1,45 @@
+
+=== Discover databricks.json in the current directory and its ancestors
+
+>>> withdir project [CLI] --profile DEFAULT bundle debug list-targets
+from_json (default)
+
+>>> withdir project/nested [CLI] --profile DEFAULT bundle debug list-targets
+from_json (default)
+
+=== Directory and file overrides load the same root and relative includes once
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle validate -o json
+{
+  "name": "automatic-json",
+  "include": [
+    "resources.json"
+  ],
+  "sync": [
+    "keep.txt"
+  ],
+  "jobs": [
+    "selected_job"
+  ]
+}
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle validate -o json
+{
+  "name": "automatic-json",
+  "include": [
+    "resources.json"
+  ],
+  "sync": [
+    "keep.txt"
+  ],
+  "jobs": [
+    "selected_job"
+  ]
+}
+
+=== Plan the resources loaded from the discovered JSON root
+
+>>> withdir project/nested [CLI] --profile DEFAULT bundle plan
+create jobs.selected_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

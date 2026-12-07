@@ -91,7 +91,7 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 
 		deployCmd.Long = `Create an app deployment.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
+When run from a Databricks Apps project directory (containing a bundle configuration file)
 without an APP_NAME argument, this command runs an enhanced deployment pipeline:
 1. Validates the project (build, typecheck, lint for Node.js projects)
 2. Deploys the project to the workspace

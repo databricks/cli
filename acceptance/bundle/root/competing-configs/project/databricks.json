@@ -1,0 +1,4 @@
+{
+  "bundle": {"name": "json"},
+  "targets": {"from_json": {"default": true}}
+}

@@ -57,7 +57,7 @@ func getRootWithTraversal() (string, diag.Diagnostics) {
 
 	return "", diag.Diagnostics{{
 		Severity: diag.Error,
-		Summary:  fmt.Sprintf("Unable to locate the bundle root: %s not found.", config.FileNames[0]),
+		Summary:  "Unable to locate the bundle root: bundle configuration file not found.",
 		Detail:   fmt.Sprintf("Run this command from a directory that contains a bundle, or set %s to the bundle directory or configuration file.\nAlternatively, create a new bundle with 'databricks bundle init'.", env.RootVariable),
 	}}
 }

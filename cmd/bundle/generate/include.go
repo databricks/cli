@@ -12,7 +12,7 @@ import (
 )
 
 // warnIfNotIncluded warns when the freshly generated configuration file is not
-// matched by any pattern in the root databricks.yml 'include' section. Such a
+// matched by any pattern in the root configuration's 'include' section. Such a
 // file is written to disk but silently ignored during deploy, so without a
 // matching 'include' entry the generate command is effectively a no-op.
 func warnIfNotIncluded(ctx context.Context, b *bundle.Bundle, filename string) {

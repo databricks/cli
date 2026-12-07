@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/apps/validation"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/spf13/cobra"
@@ -87,7 +88,10 @@ func runValidate(cmd *cobra.Command) error {
 	}
 
 	if configFile == "" {
-		configFile = filepath.Join(projectPath, "databricks.yml")
+		configFile, err = config.FileNames.FindInPath(projectPath)
+		if err != nil && !errors.Is(err, config.ErrConfigFileNotFound) {
+			return err
+		}
 	}
 	if err := validation.ValidateAuthModes(projectPath, configFile); err != nil {
 		return err

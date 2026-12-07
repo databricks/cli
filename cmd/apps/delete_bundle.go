@@ -32,7 +32,7 @@ func BundleDeleteOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 
 		deleteCmd.Long = `Delete an app.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
+When run from a Databricks Apps project directory (containing a bundle configuration file)
 without a NAME argument, this command destroys all resources deployed by the project.
 
 When a NAME argument is provided (or when not in a project directory),

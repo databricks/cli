@@ -14,3 +14,16 @@ trace VALIDATION_TEST_FAIL="run --if-present build" musterr $CLI apps deploy
 
 title "Commands executed in the project directory"
 trace cat commands.log
+
+title "Validate a project without a bundle configuration"
+trace withdir app $CLI --profile DEFAULT apps validate
+
+title "Auth mode validation discovers databricks.json"
+musterr trace withdir json-root $CLI --profile DEFAULT apps validate
+musterr trace $CLI --profile DEFAULT apps validate --path json-root
+
+title "App commands reject competing JSON and YAML roots"
+cp databricks.yml json-root/databricks.yml
+musterr trace withdir json-root $CLI --profile DEFAULT apps validate
+musterr trace withdir json-root $CLI --profile DEFAULT apps deploy
+rm json-root/databricks.yml

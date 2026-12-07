@@ -126,9 +126,7 @@ func resolveProfileAmbiguity(cmd *cobra.Command, b *bundle.Bundle, originalErr e
 		return "", fmt.Errorf(
 			"%w\n\nMatching workspace profiles: %s\n\n"+
 				"Fix (pick one):\n"+
-				"  1. Set profile in databricks.yml:\n"+
-				"       workspace:\n"+
-				"         profile: %s\n"+
+				"  1. Set workspace.profile to %s in the bundle configuration.\n"+
 				"  2. Pass a flag:\n"+
 				"       %s --profile %s\n"+
 				"  3. Set env var:\n"+

@@ -1,0 +1,4 @@
+{
+  "bundle": {"name": "nested"},
+  "targets": {"nested_json": {"default": true}}
+}

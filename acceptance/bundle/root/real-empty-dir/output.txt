@@ -1,6 +1,6 @@
 
 >>> DATABRICKS_BUNDLE_ROOT=emptydir [CLI] bundle validate
-Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="emptydir": databricks.yml not found
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="emptydir": bundle configuration file not found
 
 Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
 

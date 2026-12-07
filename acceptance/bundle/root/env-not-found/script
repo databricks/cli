@@ -1,2 +1,4 @@
 # DATABRICKS_BUNDLE_ROOT points at a path that does not exist: os.Stat fails.
 musterr trace DATABRICKS_BUNDLE_ROOT=doesnotexist $CLI bundle validate
+musterr trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT bundle validate
+musterr trace DATABRICKS_BUNDLE_ROOT= $CLI --profile DEFAULT bundle validate

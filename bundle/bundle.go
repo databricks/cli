@@ -159,7 +159,7 @@ type Bundle struct {
 	Config config.Root
 
 	// includePatterns holds the raw (unexpanded) 'include' patterns from the root
-	// databricks.yml. ProcessRootIncludes overwrites Config.Include with the
+	// configuration file. ProcessRootIncludes overwrites Config.Include with the
 	// expanded list of loaded files, so this preserves the original patterns for
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string

@@ -1,0 +1,4 @@
+RecordRequests = false
+Ignore = ["databricks.json", "custom.json", "databricks.yml"]
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"
+GOOS.windows = false

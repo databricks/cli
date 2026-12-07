@@ -1,0 +1,13 @@
+for filename in databricks.yml databricks.yaml bundle.yml bundle.yaml; do
+    title "databricks.json competes with $filename"
+    cp competing.yml "project/$filename"
+    musterr trace withdir project $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle debug list-targets
+    trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle debug list-targets
+    trace DATABRICKS_BUNDLE_ROOT="project/$filename" $CLI --profile DEFAULT bundle debug list-targets
+    rm "project/$filename"
+done
+
+title "Preserve filename priority across ancestors"
+trace withdir precedence/nested $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=precedence/nested $CLI --profile DEFAULT bundle debug list-targets

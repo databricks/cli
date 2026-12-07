@@ -3,6 +3,7 @@ package configsync
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/tailscale/hujson"
@@ -28,6 +29,8 @@ func jsonFromYAMLNode(n *yaml.Node) (hujson.Value, error) {
 	switch n.Kind {
 	case yaml.DocumentNode:
 		return jsonFromYAMLNode(n.Content[0])
+	case yaml.StreamNode:
+		return hujson.Value{}, errors.New("cannot represent a YAML stream in JSON")
 	case yaml.AliasNode:
 		return hujson.Value{}, fmt.Errorf("cannot represent YAML alias %q in JSON", n.Value)
 	case yaml.MappingNode, yaml.SequenceNode:

@@ -5,6 +5,18 @@ conventional (default)
 >>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle debug list-targets
 from_json (default)
 
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.yml [CLI] --profile DEFAULT bundle debug list-targets
+from_json (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.yaml [CLI] --profile DEFAULT bundle debug list-targets
+from_json (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=[TEST_TMP_DIR]/project/custom.json [CLI] --profile DEFAULT bundle debug list-targets
+from_json (default)
+
+>>> BUNDLE_ROOT=project DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle debug list-targets
+from_json (default)
+
 >>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT --target missing workspace list /
 Error: missing: no such target. Available targets: from_json
 

@@ -128,7 +128,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	}
 
 	// Track number of bundle YAML (or JSON) files in the configuration. The +1 is there
-	// to account for the root databricks.yaml file.
+	// to account for the root configuration file.
 	b.Metrics.ConfigurationFileCount = int64(len(files)) + 1
 
 	// ProcessInclude merges into the configuration via [config.Root.Merge], so it does

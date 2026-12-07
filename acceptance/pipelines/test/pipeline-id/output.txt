@@ -46,7 +46,7 @@ Update: [UUID][3]
 === Outside a project, --pipeline-id is required
 
 >>> musterr [CLI] pipelines test tests
-Error: Unable to locate the bundle root: databricks.yml not found.
+Error: Unable to locate the bundle root: bundle configuration file not found.
 
 Run this command from a directory that contains a bundle, or set DATABRICKS_BUNDLE_ROOT to the bundle directory or configuration file.
 Alternatively, create a new bundle with 'databricks bundle init'.

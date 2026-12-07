@@ -1,0 +1,4 @@
+bundle:
+  name: custom_yml
+include:
+  - targets.json

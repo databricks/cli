@@ -50,7 +50,7 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 
 	// Include specifies a list of patterns of file names to load and
 	// merge into the this configuration. Only includes defined in the root
-	// `databricks.yml` are processed. Defaults to an empty list.
+	// configuration file are processed. Defaults to an empty list.
 	Include []string `json:"include,omitempty"`
 
 	// Workspace contains details about the workspace to connect to

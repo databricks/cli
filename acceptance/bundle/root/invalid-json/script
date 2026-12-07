@@ -1,0 +1,10 @@
+title "Report malformed JSON for discovered, directory, and file roots"
+musterr trace withdir malformed $CLI --profile DEFAULT bundle validate
+musterr trace DATABRICKS_BUNDLE_ROOT=malformed $CLI --profile DEFAULT bundle validate
+musterr trace DATABRICKS_BUNDLE_ROOT=malformed/databricks.json $CLI --profile DEFAULT bundle validate
+
+title "Apply the bundle schema to JSON input"
+musterr trace withdir wrong-type $CLI --profile DEFAULT bundle validate
+
+title "Include warnings name the selected JSON root"
+trace DATABRICKS_BUNDLE_ROOT=include-warning/custom.json $CLI --profile DEFAULT bundle validate

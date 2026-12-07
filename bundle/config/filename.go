@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,9 +13,13 @@ type ConfigFileNames []string
 var FileNames = ConfigFileNames{
 	"databricks.yml",
 	"databricks.yaml",
+	"databricks.json",
 	"bundle.yml",
 	"bundle.yaml",
 }
+
+// ErrConfigFileNotFound indicates that a directory contains no conventional root configuration.
+var ErrConfigFileNotFound = errors.New("bundle configuration file not found")
 
 // IsConfigFile reports whether path has a supported bundle configuration extension.
 func IsConfigFile(path string) bool {
@@ -33,14 +38,14 @@ func (c ConfigFileNames) FindInPath(path string) (string, error) {
 		_, err := os.Stat(filePath)
 		if err == nil {
 			if result != "" {
-				return "", fmt.Errorf("multiple bundle root configuration files found in %s", path)
+				return "", fmt.Errorf("multiple bundle root configuration files found in %s", filepath.ToSlash(path))
 			}
 			result = filePath
 		}
 	}
 
 	if result == "" {
-		return "", fmt.Errorf("%s not found", c[0])
+		return "", ErrConfigFileNotFound
 	}
 
 	return result, nil

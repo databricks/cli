@@ -37,10 +37,11 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 		if err != nil || file != "" {
 			return err
 		}
-		if _, err := config.FileNames.FindInPath("."); err != nil {
+		_, err = config.FileNames.FindInPath(".")
+		if errors.Is(err, config.ErrConfigFileNotFound) {
 			return missingAppNameError(cmd)
 		}
-		return nil
+		return err
 	}
 }
 
@@ -66,7 +67,7 @@ Usage: %s %s
 
 %s is the name of the Databricks app to operate on.
 Alternatively, run this command from a project directory containing
-databricks.yml to auto-detect the app name.`, argName, commandPath, argName, argName)
+a bundle configuration file to auto-detect the app name.`, argName, commandPath, argName, argName)
 
 	if hint != "" {
 		msg += fmt.Sprintf("\n\nDid you mean?\n  %s %s", commandPath, hint)
@@ -122,7 +123,7 @@ func getAppNameFromArgs(cmd *cobra.Command, args []string) (string, bool, error)
 func updateCommandHelp(cmd *cobra.Command, commandVerb, commandName string) {
 	cmd.Long = fmt.Sprintf(`%s an app.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
+When run from a Databricks Apps project directory (containing a bundle configuration file)
 without a NAME argument, this command automatically detects the app name from
 the project configuration and %ss it.
 

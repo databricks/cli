@@ -53,14 +53,14 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 
 	var result []FileChange
 	for filePath, doc := range docs {
+		// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
+		// when all of their keys/items are removed, but this should be tested for edge cases.
+		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
 		var normalized []byte
 		var err error
 		if filepath.Ext(filePath) == ".json" {
 			normalized, err = formatPatchedJSON(doc)
 		} else {
-			// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
-			// when all of their keys/items are removed, but this should be tested for edge cases.
-			// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
 			for _, fieldChange := range fileFieldChanges[filePath] {
 				for _, candidate := range fieldChange.writePaths() {
 					clearFlowStyleAlongPath(doc, candidate)
