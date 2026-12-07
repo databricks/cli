@@ -37,6 +37,11 @@ hunks the description does not explain: a fix riding along with the main
 change belongs in its own PR (`AGENTS.md`: one change per PR), so ask for
 the split.
 
+Check the description's factual claims as you would a doc comment. A claim
+about an input must still hold after the defaults applied during
+`Initialize`, and a "behaves as before" claim must hold on every caller
+path, not only the common one.
+
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
 read it and check the new text answers the ask made there; if it answers a
@@ -107,7 +112,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    write down what bounds the number live at once and what each allocates;
    if the change ships a benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
-   scratch directory and quote the real output in the comment.
+   scratch directory and quote the real output in the comment. When a fix
+   lets an invalid input pass, check that the downstream consumer still
+   rejects it, or the failure only moves to run time.
    Table: `line | input or state | what happens | is that right?`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
@@ -177,6 +184,9 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
    describe the mechanism but not the intent. Offer the sharper sentence.
+   Check how an external tool behaves (a shell, a terminal, an API) by
+   running it, not by reading only the Go code. An example a comment cites
+   as its reason must exist in a released version of the code it describes.
    Also look for code that works around surprising behavior of an API or
    tool (adds a suffix, strips a prefix, retries a specific error) without
    a comment saying why; ask why it happens. When a new comment states such
