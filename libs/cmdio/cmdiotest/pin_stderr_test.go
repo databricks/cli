@@ -13,8 +13,9 @@ import (
 // TestStderrPin_LogStringStyles pins the bytes cmdio.LogString writes to
 // stderr for strings styled by the color helpers (which check stdout) and by
 // a renderer bound to stderr. The cases vary which streams are terminals and
-// whether NO_COLOR is set. The renderer follows stderr, the helpers follow
-// stdout, so the goldens show which stream each decision tracks.
+// whether NO_COLOR is set. LogString strips escapes when stderr has no color,
+// so the goldens show the renderer's styles when stderr is a color terminal
+// and the helpers' only when stdout and stderr both are.
 func TestStderrPin_LogStringStyles(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

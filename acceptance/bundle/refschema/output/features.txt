@@ -126,6 +126,9 @@ resources.features.*.schema_name	string	ALL
 resources.features.*.source	ml.DataSource	ALL
 resources.features.*.source.delta_table_source	*ml.DeltaTableSource	ALL
 resources.features.*.source.delta_table_source.dataframe_schema	string	ALL
+resources.features.*.source.delta_table_source.date_partition	*ml.DatePartition	ALL
+resources.features.*.source.delta_table_source.date_partition.column	string	ALL
+resources.features.*.source.delta_table_source.date_partition.spark_datetime_format	string	ALL
 resources.features.*.source.delta_table_source.entity_columns	[]string	ALL
 resources.features.*.source.delta_table_source.entity_columns[*]	string	ALL
 resources.features.*.source.delta_table_source.filter_condition	string	ALL
@@ -138,6 +141,9 @@ resources.features.*.source.feature_view_source.feature_references[*]	ml.Feature
 resources.features.*.source.feature_view_source.feature_references[*].feature	string	ALL
 resources.features.*.source.iceberg_table_source	*ml.IcebergTableSource	ALL
 resources.features.*.source.iceberg_table_source.dataframe_schema	string	ALL
+resources.features.*.source.iceberg_table_source.date_partition	*ml.DatePartition	ALL
+resources.features.*.source.iceberg_table_source.date_partition.column	string	ALL
+resources.features.*.source.iceberg_table_source.date_partition.spark_datetime_format	string	ALL
 resources.features.*.source.iceberg_table_source.filter_condition	string	ALL
 resources.features.*.source.iceberg_table_source.full_name	string	ALL
 resources.features.*.source.iceberg_table_source.transformation_sql	string	ALL
@@ -160,6 +166,9 @@ resources.features.*.source.request_source.flat_schema.fields[*].data_type	ml.Sc
 resources.features.*.source.request_source.flat_schema.fields[*].name	string	ALL
 resources.features.*.source.sdp_source	*ml.SdpSource	ALL
 resources.features.*.source.sdp_source.dataframe_schema	string	ALL
+resources.features.*.source.sdp_source.date_partition	*ml.DatePartition	ALL
+resources.features.*.source.sdp_source.date_partition.column	string	ALL
+resources.features.*.source.sdp_source.date_partition.spark_datetime_format	string	ALL
 resources.features.*.source.sdp_source.filter_condition	string	ALL
 resources.features.*.source.sdp_source.input_tables	[]string	ALL
 resources.features.*.source.sdp_source.input_tables[*]	string	ALL
@@ -169,6 +178,9 @@ resources.features.*.source.sdp_source.pipeline_state	ml.SdpSourceState	ALL
 resources.features.*.source.sdp_source.transformation_sql	string	ALL
 resources.features.*.source.stream_source	*ml.StreamSource	ALL
 resources.features.*.source.stream_source.dataframe_schema	string	ALL
+resources.features.*.source.stream_source.date_partition	*ml.DatePartition	ALL
+resources.features.*.source.stream_source.date_partition.column	string	ALL
+resources.features.*.source.stream_source.date_partition.spark_datetime_format	string	ALL
 resources.features.*.source.stream_source.filter_condition	string	ALL
 resources.features.*.source.stream_source.full_name	string	ALL
 resources.features.*.source.stream_source.transformation_sql	string	ALL
