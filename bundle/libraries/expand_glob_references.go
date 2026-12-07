@@ -81,7 +81,7 @@ func expandLibraries(ctx context.Context, b *bundle.Bundle, p dyn.Path, v dyn.Va
 	for i, lib := range libs {
 		lp := p.Append(dyn.Index(i))
 		path, libType, supported := getLibDetails(lib)
-		if !supported || !IsLibraryLocal(path) {
+		if !supported || !config.IsLibraryLocal(path) {
 			output = append(output, lib)
 			continue
 		}
@@ -112,7 +112,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 	for i, dep := range deps {
 		lp := p.Append(dyn.Index(i))
 		path := dep.MustString()
-		if !IsLibraryLocal(path) {
+		if !config.IsLibraryLocal(path) {
 			output = append(output, dep)
 			continue
 		}

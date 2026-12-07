@@ -147,7 +147,7 @@ func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, err
 					return v, fmt.Errorf("expected string, got %s", v.Kind())
 				}
 
-				if !IsLibraryLocal(source) {
+				if !config.IsLibraryLocal(source) {
 					return v, nil
 				}
 

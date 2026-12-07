@@ -1,7 +1,7 @@
 package paths
 
 import (
-	"github.com/databricks/cli/bundle/libraries"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 )
 
@@ -45,7 +45,7 @@ func jobLibrariesRewritePatterns() []jobRewritePattern {
 			),
 			TranslateModeLocalRelativeWithPrefix,
 			func(s string) bool {
-				return !libraries.IsLibraryLocal(s)
+				return !config.IsLibraryLocal(s)
 			},
 		},
 	}
@@ -64,7 +64,7 @@ func jobLibrariesRewritePatterns() []jobRewritePattern {
 			),
 			TranslateModeEnvironmentPipFlag,
 			func(s string) bool {
-				_, _, ok := libraries.IsLocalPathInPipFlag(s)
+				_, _, ok := config.IsLocalPathInPipFlag(s)
 				return !ok
 			},
 		},

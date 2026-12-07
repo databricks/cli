@@ -47,7 +47,7 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 				}
 
 				// If not local library, skip the check
-				if !IsLibraryLocal(libPath) {
+				if !config.IsLibraryLocal(libPath) {
 					return libraryValue, nil
 				}
 
