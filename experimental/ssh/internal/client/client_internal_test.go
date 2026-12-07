@@ -26,10 +26,13 @@ import (
 	"github.com/databricks/cli/libs/iamutil/iamutiltest"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/environments"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -140,61 +143,252 @@ func terminatedRun(runID, taskRunID int64, message, pageURL string) *jobs.Run {
 func TestResolveBaseEnvironment(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 
-	// Paths and resource IDs are passed through without hitting the API.
-	t.Run("env.yaml path passthrough", func(t *testing.T) {
+	listReturns := func(m *mocks.MockWorkspaceClient, envs []environments.WorkspaceBaseEnvironment) {
+		m.GetMockEnvironmentsAPI().EXPECT().
+			ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
+			Return(envs, nil)
+	}
+	getReturns := func(m *mocks.MockWorkspaceClient, id string, env *environments.WorkspaceBaseEnvironment, err error) {
+		m.GetMockEnvironmentsAPI().EXPECT().
+			GetWorkspaceBaseEnvironment(mock.Anything, environments.GetWorkspaceBaseEnvironmentRequest{Name: id}).
+			Return(env, err)
+	}
+
+	t.Run("workspace env.yaml path exists", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/path/to/env.yaml")
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(mock.Anything, "/Workspace/path/to/env.yaml").
+			Return(&workspace.ObjectInfo{Path: "/Workspace/path/to/env.yaml", ObjectType: workspace.ObjectTypeFile}, nil)
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/path/to/env.yaml", "")
 		require.NoError(t, err)
 		assert.Equal(t, "/Workspace/path/to/env.yaml", got)
 	})
 
-	t.Run("resource ID passthrough", func(t *testing.T) {
+	t.Run("workspace path missing", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_123")
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(mock.Anything, "/Workspace/missing/env.yaml").
+			Return(nil, apierr.ErrResourceDoesNotExist)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/missing/env.yaml", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment file "/Workspace/missing/env.yaml" does not exist`)
+	})
+
+	t.Run("workspace path is a directory", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(mock.Anything, "/Workspace/path/to").
+			Return(&workspace.ObjectInfo{Path: "/Workspace/path/to", ObjectType: workspace.ObjectTypeDirectory}, nil)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/path/to", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment path "/Workspace/path/to" is a directory, not an env.yaml file`)
+	})
+
+	t.Run("workspace path is a notebook", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(mock.Anything, "/Workspace/path/to/env").
+			Return(&workspace.ObjectInfo{Path: "/Workspace/path/to/env", ObjectType: workspace.ObjectTypeNotebook}, nil)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/path/to/env", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment path "/Workspace/path/to/env" is a notebook, not an env.yaml file`)
+	})
+
+	t.Run("volume path exists", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		m.GetMockFilesAPI().EXPECT().GetMetadata(mock.Anything, files.GetMetadataRequest{FilePath: "/Volumes/c/s/v/env.yaml"}).
+			Return(&files.GetMetadataResponse{}, nil)
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Volumes/c/s/v/env.yaml", "")
+		require.NoError(t, err)
+		assert.Equal(t, "/Volumes/c/s/v/env.yaml", got)
+	})
+
+	t.Run("volume path missing", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		m.GetMockFilesAPI().EXPECT().GetMetadata(mock.Anything, files.GetMetadataRequest{FilePath: "/Volumes/c/s/v/env.yaml"}).
+			Return(nil, apierr.ErrNotFound)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Volumes/c/s/v/env.yaml", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment file "/Volumes/c/s/v/env.yaml" does not exist`)
+	})
+
+	t.Run("path check other error", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(mock.Anything, "/Workspace/path/to/env.yaml").
+			Return(nil, errors.New("boom"))
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/path/to/env.yaml", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `failed to check base environment file "/Workspace/path/to/env.yaml"`)
+		assert.Contains(t, err.Error(), "boom")
+	})
+
+	// The CPU/GPU type of an env.yaml file can't be determined, so paths aren't type-checked.
+	t.Run("path skips type check", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(mock.Anything, "/Workspace/path/to/env.yaml").
+			Return(&workspace.ObjectInfo{Path: "/Workspace/path/to/env.yaml", ObjectType: workspace.ObjectTypeFile}, nil)
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "/Workspace/path/to/env.yaml", "GPU_1xA10")
+		require.NoError(t, err)
+		assert.Equal(t, "/Workspace/path/to/env.yaml", got)
+	})
+
+	t.Run("resource ID with CPU type and no accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		getReturns(m, "workspace-base-environments/dbe_123", &environments.WorkspaceBaseEnvironment{
+			Name:                "workspace-base-environments/dbe_123",
+			BaseEnvironmentType: environments.BaseEnvironmentTypeCpu,
+		}, nil)
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_123", "")
 		require.NoError(t, err)
 		assert.Equal(t, "workspace-base-environments/dbe_123", got)
 	})
 
+	t.Run("resource ID GPU without accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		getReturns(m, "workspace-base-environments/dbe_gpu", &environments.WorkspaceBaseEnvironment{
+			Name:                "workspace-base-environments/dbe_gpu",
+			BaseEnvironmentType: environments.BaseEnvironmentTypeGpu,
+		}, nil)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_gpu", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment "workspace-base-environments/dbe_gpu" is a GPU environment; pass --accelerator`)
+	})
+
+	t.Run("resource ID GPU with accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		getReturns(m, "workspace-base-environments/dbe_gpu", &environments.WorkspaceBaseEnvironment{
+			Name:                "workspace-base-environments/dbe_gpu",
+			BaseEnvironmentType: environments.BaseEnvironmentTypeGpu,
+		}, nil)
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_gpu", "GPU_1xA10")
+		require.NoError(t, err)
+		assert.Equal(t, "workspace-base-environments/dbe_gpu", got)
+	})
+
+	t.Run("resource ID not found", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		getReturns(m, "workspace-base-environments/dbe_missing", nil, apierr.ErrResourceDoesNotExist)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "workspace-base-environments/dbe_missing", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `no workspace base environment found with ID "workspace-base-environments/dbe_missing"`)
+	})
+
 	t.Run("display name resolves to resource ID", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		m.GetMockEnvironmentsAPI().EXPECT().
-			ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
-			Return([]environments.WorkspaceBaseEnvironment{
-				{DisplayName: "other", Name: "workspace-base-environments/dbe_other"},
-				{DisplayName: "my-env", Name: "workspace-base-environments/dbe_mine"},
-			}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other"},
+			{DisplayName: "my-env", Name: "workspace-base-environments/dbe_mine"},
+		})
 
-		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env")
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env", "")
 		require.NoError(t, err)
 		assert.Equal(t, "workspace-base-environments/dbe_mine", got)
 	})
 
+	t.Run("display name GPU without accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "gpu-env", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment "gpu-env" is a GPU environment; pass --accelerator`)
+	})
+
+	t.Run("display name CPU with accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "cpu-env", Name: "workspace-base-environments/dbe_cpu", BaseEnvironmentType: environments.BaseEnvironmentTypeCpu},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "cpu-env", "GPU_1xA10")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment "cpu-env" is a CPU environment and cannot be used with --accelerator=GPU_1xA10`)
+	})
+
+	// The API documents CPU as the default type, so an unset type is treated as CPU.
+	t.Run("display name with empty type and accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "my-env", Name: "workspace-base-environments/dbe_mine"},
+		})
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env", "GPU_1xA10")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `base environment "my-env" is a CPU environment and cannot be used with --accelerator=GPU_1xA10`)
+	})
+
+	t.Run("display name GPU with accelerator", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		})
+
+		got, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "gpu-env", "GPU_1xA10")
+		require.NoError(t, err)
+		assert.Equal(t, "workspace-base-environments/dbe_gpu", got)
+	})
+
 	t.Run("display name not found", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		m.GetMockEnvironmentsAPI().EXPECT().
-			ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
-			Return([]environments.WorkspaceBaseEnvironment{
-				{DisplayName: "other", Name: "workspace-base-environments/dbe_other"},
-			}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "other", Name: "workspace-base-environments/dbe_other"},
+			{DisplayName: "another", Name: "workspace-base-environments/dbe_another"},
+		})
 
-		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env")
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env", "")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), `no workspace base environment found with display name "my-env"`)
+		assert.Contains(t, err.Error(), `no workspace base environment found with display name "my-env"; available display names: "another", "other"`)
+	})
+
+	t.Run("display name not found in empty workspace", func(t *testing.T) {
+		m := mocks.NewMockWorkspaceClient(t)
+		listReturns(m, nil)
+
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `no workspace base environment found with display name "my-env"; the workspace has no base environments`)
 	})
 
 	t.Run("display name ambiguous", func(t *testing.T) {
 		m := mocks.NewMockWorkspaceClient(t)
-		m.GetMockEnvironmentsAPI().EXPECT().
-			ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
-			Return([]environments.WorkspaceBaseEnvironment{
-				{DisplayName: "my-env", Name: "workspace-base-environments/dbe_1"},
-				{DisplayName: "my-env", Name: "workspace-base-environments/dbe_2"},
-			}, nil)
+		listReturns(m, []environments.WorkspaceBaseEnvironment{
+			{DisplayName: "my-env", Name: "workspace-base-environments/dbe_1"},
+			{DisplayName: "my-env", Name: "workspace-base-environments/dbe_2"},
+		})
 
-		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env")
+		_, err := resolveBaseEnvironment(ctx, m.WorkspaceClient, "my-env", "")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), `multiple workspace base environments found with display name "my-env"`)
 	})
+}
+
+// An invalid --base-environment is rejected before the running server is looked up, so it is
+// rejected even when that server would be reused. The mock fails the test on any call other
+// than the base environments listing, including the workspace metadata lookup.
+func TestEnsureSSHServerIsRunningValidatesBaseEnvironmentFirst(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	opts := ClientOptions{ConnectionName: "my-conn", BaseEnvironment: "gpu-env"}
+
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockEnvironmentsAPI().EXPECT().
+		ListWorkspaceBaseEnvironmentsAll(mock.Anything, environments.ListWorkspaceBaseEnvironmentsRequest{}).
+		Return([]environments.WorkspaceBaseEnvironment{
+			{DisplayName: "gpu-env", Name: "workspace-base-environments/dbe_gpu", BaseEnvironmentType: environments.BaseEnvironmentTypeGpu},
+		}, nil)
+
+	_, _, _, err := ensureSSHServerIsRunning(ctx, m.WorkspaceClient, "1.0.0", "scope", opts)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `base environment "gpu-env" is a GPU environment; pass --accelerator`)
 }
 
 func TestDescribeRunFailureIncludesMessageTraceAndURL(t *testing.T) {
