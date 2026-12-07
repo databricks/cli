@@ -1,16 +1,13 @@
 package auth
 
 import (
-	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
-	"gopkg.in/ini.v1"
 )
 
 type profileMetadata struct {
@@ -67,12 +64,7 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		var profiles []*profileMetadata
 		iniFile, err := profile.DefaultProfiler.Get(cmd.Context())
-		if errors.Is(err, profile.ErrNoConfiguration) {
-			// return empty list for non-configured machines
-			iniFile = &config.File{
-				File: ini.Empty(),
-			}
-		} else if err != nil {
+		if err != nil {
 			return fmt.Errorf("cannot parse config file: %w", err)
 		}
 
@@ -80,12 +72,26 @@ To verify credentials for one profile, run "databricks --profile NAME auth descr
 
 		for _, v := range iniFile.Sections() {
 			hash := v.KeysHash()
+			cfg := &config.Config{
+				Host:            hash["host"],
+				AzureResourceID: hash["azure_workspace_resource_id"],
+			}
+			host := cfg.CanonicalHostName()
+			var cloud string
+			switch {
+			case cfg.IsAws():
+				cloud = "aws"
+			case cfg.IsAzure():
+				cloud = "azure"
+			case cfg.IsGcp():
+				cloud = "gcp"
+			}
 			profile := &profileMetadata{
 				Name:        v.Name(),
-				Host:        (&config.Config{Host: hash["host"]}).CanonicalHostName(),
+				Host:        host,
 				AccountID:   hash["account_id"],
 				WorkspaceID: hash["workspace_id"],
-				Cloud:       strings.ToLower((profile.Profile{Host: hash["host"]}).Cloud()),
+				Cloud:       cloud,
 				AuthType:    authTypeFromKeys(hash),
 				Default:     v.Name() == defaultProfile,
 			}

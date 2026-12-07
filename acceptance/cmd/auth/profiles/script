@@ -8,4 +8,9 @@ title "Profiles with workspace_id (text output)"
 trace $CLI --profile workspace-profile auth profiles
 
 title "Legacy --skip-validate flag"
+# VS Code keeps this flag for compatibility with older CLIs.
+# https://github.com/databricks/databricks-vscode/blob/1dc1c4a4c53c3117242cabee77358c37d0101707/packages/databricks-vscode/src/cli/CliWrapper.ts#L701
 trace $CLI --profile workspace-profile auth profiles --skip-validate
+
+title "No HTTP requests"
+trace find.py 'out[.]requests[.]txt$' --expect 0

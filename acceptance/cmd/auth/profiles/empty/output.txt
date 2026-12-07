@@ -1,10 +1,8 @@
 
-=== Missing config returns no profiles
+=== Missing config still reports an error
 
->>> [CLI] --profile unused --output json auth profiles
-{
-  "profiles": null
-}
+>>> musterr [CLI] --profile unused --output json auth profiles
+Error: cannot parse config file: no configuration file found at [TEST_TMP_DIR]/home/.databrickscfg; please create one by running 'databricks auth login'
 
 === Empty config returns no profiles
 
