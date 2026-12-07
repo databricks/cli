@@ -155,3 +155,35 @@ func TestDashboardCreateRecoveryRepeatsCreateForTrashedDashboard(t *testing.T) {
 	assert.Equal(t, 2, creates)
 	assert.Equal(t, 1, publishes)
 }
+
+// A dashboard found at the path after a create request that timed out, but created before this
+// deployment, is not taken over; the error names it by its workspace file, not its opaque ID.
+func TestDashboardCreateRecoveryNamesForeignDashboardByPath(t *testing.T) {
+	server := testserver.New(t)
+	creates := 0
+	server.Handle("POST", "/api/2.0/lakeview/dashboards", func(req testserver.Request) any {
+		creates++
+		return testserver.Response{StatusCode: 504, Body: map[string]string{"error_code": "DEADLINE_EXCEEDED", "message": ""}}
+	})
+	server.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+		return workspace.ObjectInfo{ObjectType: workspace.ObjectTypeDashboard, ResourceId: "old", Path: "/Workspace/Users/someone/folder/d.lvdash.json"}
+	})
+	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}", func(req testserver.Request) any {
+		return dashboards.Dashboard{DashboardId: "old", LifecycleState: dashboards.LifecycleStateActive, CreateTime: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)}
+	})
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	_, _, err = createLikeDeploy[DashboardState](t, ctx, "dashboards", client, &DashboardState{
+		DisplayName:         "d",
+		WarehouseId:         "w",
+		ParentPath:          "/Workspace/Users/someone/folder",
+		SerializedDashboard: "{}",
+		Published:           true,
+	})
+
+	require.ErrorContains(t, err, "/Workspace/Users/someone/folder/d.lvdash.json exists but was not created by this deployment")
+	assert.Equal(t, 1, creates)
+}
