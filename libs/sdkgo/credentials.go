@@ -2,6 +2,7 @@ package sdkgo
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/databricks/databricks-sdk-go/config"
@@ -37,7 +38,9 @@ func (c configCredentials) AuthHeaders(ctx context.Context) ([]sdkauth.Header, e
 		return nil, err
 	}
 	if err := c.cfg.Authenticate(req); err != nil {
-		return nil, err
+		// The classic client gives a failed authentication this text, so the same failure reads
+		// the same through either SDK.
+		return nil, fmt.Errorf("failed during request visitor: %w", err)
 	}
 
 	headers := make([]sdkauth.Header, 0, len(req.Header))
