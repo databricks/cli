@@ -24,5 +24,5 @@ trace $CLI apps init --name declared-npm-app --template declared-npm-template --
 ls -1 declared-npm-app/ | grep -E "lock|shrinkwrap|workspace"
 
 title "A packageManager declaration without its lockfile is rejected"
-musterr $CLI apps init --name declared-npm-pnpm-lock-app --template declared-npm-pnpm-lock-template --skip-install
+musterr trace $CLI apps init --name declared-npm-pnpm-lock-app --template declared-npm-pnpm-lock-template --skip-install
 test ! -e declared-npm-pnpm-lock-app
