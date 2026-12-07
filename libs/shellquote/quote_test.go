@@ -151,7 +151,8 @@ func TestArg(t *testing.T) {
 }
 
 // BashArg's result is one argument with the original value when a POSIX shell
-// runs it, control characters included.
+// runs it, control characters included. Pasting at a prompt is not covered:
+// the terminal and the line editor change control characters first.
 func TestBashArgRoundTripsThroughShell(t *testing.T) {
 	// Git Bash on Windows rebuilds argv from the Windows command line, which
 	// would test that conversion rather than BashArg.
@@ -159,9 +160,7 @@ func TestBashArgRoundTripsThroughShell(t *testing.T) {
 		t.Skip("needs a native POSIX shell")
 	}
 	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no POSIX shell on PATH")
-	}
+	require.NoError(t, err)
 	for _, value := range []string{
 		"",
 		"plain",
