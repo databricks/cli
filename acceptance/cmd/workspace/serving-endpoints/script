@@ -11,3 +11,6 @@ trace $CLI serving-endpoints update-config iris-clf --json @update.json | jq '{n
 
 title "Help mentions the wait and --no-wait"
 trace $CLI serving-endpoints create --help | contains.py "Use --no-wait to return immediately" > /dev/null
+
+title "A wait that times out explains the entities still updating and their log commands"
+trace errcode $CLI serving-endpoints update-config iris-clf --timeout 1ms --json '{"served_entities": [{"name": "iris-2", "entity_name": "main.default.iris", "entity_version": "2", "workload_size": "Small", "scale_to_zero_enabled": true}]}'
