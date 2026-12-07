@@ -1,6 +1,8 @@
 package softwareartifacts
 
 import (
+	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -15,24 +17,59 @@ func TestResolveNamesRequiresFlagsWithoutPrompt(t *testing.T) {
 	assert.ErrorContains(t, err, "--source is required when prompting is unavailable")
 }
 
-func TestResolveNamesDefaultsWithoutPrompt(t *testing.T) {
-	ctx := cmdio.MockDiscard(t.Context())
+func TestResolveNamesArtifactAndTagWithoutPrompt(t *testing.T) {
 	tests := []struct {
-		name    string
-		source  string
-		want    Names
-		wantErr string
+		name         string
+		source       string
+		artifact     string
+		wantArtifact string
+		wantTag      string
+		wantErr      string
 	}{
 		{
-			name:   "artifact and tag from source",
-			source: "registry.example.test:5000/nvidia/cuda:13.4.1",
-			want: Names{
-				Source:   "registry.example.test:5000/nvidia/cuda:13.4.1",
-				Catalog:  "main",
-				Schema:   "training",
-				Artifact: "cuda",
-				Tag:      "13.4.1",
-			},
+			name:         "artifact and tag from source",
+			source:       "registry.example.test:5000/nvidia/cuda:13.4.1",
+			wantArtifact: "cuda",
+			wantTag:      "13.4.1",
+		},
+		{
+			name:         "untagged source defaults to latest",
+			source:       "registry.example.test:5000/nvidia/cuda",
+			wantArtifact: "cuda",
+			wantTag:      "latest",
+		},
+		{
+			name:         "digest source defaults to latest",
+			source:       "nvidia/cuda@sha256:abc123",
+			wantArtifact: "cuda",
+			wantTag:      "latest",
+		},
+		{
+			name:         "tagged digest source keeps its tag",
+			source:       "nvidia/cuda:13.4.1@sha256:abc123",
+			wantArtifact: "cuda",
+			wantTag:      "13.4.1",
+		},
+		{
+			name:         "artifact tag wins over source tag",
+			source:       "nvidia/cuda:13.4.1",
+			artifact:     "trainer:v2",
+			wantArtifact: "trainer",
+			wantTag:      "v2",
+		},
+		{
+			name:         "untagged artifact takes the source tag",
+			source:       "nvidia/cuda:13.4.1",
+			artifact:     "trainer",
+			wantArtifact: "trainer",
+			wantTag:      "13.4.1",
+		},
+		{
+			name:         "untagged artifact and source default to latest",
+			source:       "nvidia/cuda",
+			artifact:     "trainer",
+			wantArtifact: "trainer",
+			wantTag:      "latest",
 		},
 		{
 			name:    "invalid default artifact",
@@ -42,17 +79,155 @@ func TestResolveNamesDefaultsWithoutPrompt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, io.Discard, cmdio.TestOptions{}))
 			got, err := ResolveNames(ctx, NameOptions{
-				Source:  tt.source,
-				Catalog: "main",
-				Schema:  "training",
+				Source:   tt.source,
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: tt.artifact,
 			})
 			if tt.wantErr != "" {
-				assert.ErrorContains(t, err, tt.wantErr)
+				assert.EqualError(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, Names{
+				Source:   tt.source,
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: tt.wantArtifact,
+				Tag:      tt.wantTag,
+			}, got)
+		})
+	}
+}
+
+func TestResolveNamesPrompts(t *testing.T) {
+	tests := []struct {
+		name        string
+		opts        NameOptions
+		stdin       string
+		want        Names
+		wantPrompts string
+		wantErr     string
+	}{
+		{
+			name:  "missing values are asked and defaults accepted",
+			stdin: "nvidia/cuda:13.4.1\nmain\ntraining\n\n\n",
+			want: Names{
+				Source:   "nvidia/cuda:13.4.1",
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: "cuda",
+				Tag:      "13.4.1",
+			},
+			wantPrompts: "Source image: Unity Catalog catalog: Unity Catalog schema: Artifact name [cuda]: Tag [13.4.1]: ",
+		},
+		{
+			name: "answers replace the defaults",
+			opts: NameOptions{
+				Source:  "nvidia/cuda:13.4.1",
+				Catalog: "main",
+				Schema:  "training",
+			},
+			stdin: "trainer\nv2\n",
+			want: Names{
+				Source:   "nvidia/cuda:13.4.1",
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: "trainer",
+				Tag:      "v2",
+			},
+			wantPrompts: "Artifact name [cuda]: Tag [13.4.1]: ",
+		},
+		{
+			name: "invalid default artifact is asked with no default",
+			opts: NameOptions{
+				Source:  "team/image.with-dot:v1",
+				Catalog: "main",
+				Schema:  "training",
+			},
+			stdin: "image\n\n",
+			want: Names{
+				Source:   "team/image.with-dot:v1",
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: "image",
+				Tag:      "v1",
+			},
+			wantPrompts: "Artifact name: Tag [v1]: ",
+		},
+		{
+			name: "values from flags are not asked",
+			opts: NameOptions{
+				Source:   "nvidia/cuda:13.4.1",
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: "trainer:v2",
+			},
+			want: Names{
+				Source:   "nvidia/cuda:13.4.1",
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: "trainer",
+				Tag:      "v2",
+			},
+		},
+		{
+			name:        "empty answer for a required value",
+			stdin:       "\n",
+			wantPrompts: "Source image: ",
+			wantErr:     "--source is required",
+		},
+		{
+			name: "empty answer for an invalid default artifact",
+			opts: NameOptions{
+				Source:  "team/image.with-dot:v1",
+				Catalog: "main",
+				Schema:  "training",
+			},
+			stdin:       "\n",
+			wantPrompts: "Artifact name: ",
+			wantErr:     "--artifact is required",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(tt.stdin), io.Discard, &stderr, cmdio.TestOptions{PromptSupported: true}))
+			got, err := ResolveNames(ctx, tt.opts)
+			assert.Equal(t, tt.wantPrompts, stderr.String())
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
 				return
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestResolveNamesPromptsOnlyWhenStdinAndStderrAreTerminals(t *testing.T) {
+	tests := []struct {
+		name string
+		opts cmdio.TestOptions
+	}{
+		{
+			name: "stdin only",
+			opts: cmdio.TestOptions{StdinTTY: true},
+		},
+		{
+			name: "stderr only",
+			opts: cmdio.TestOptions{StderrTTY: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader("nvidia/cuda:13.4.1\n"), io.Discard, &stderr, tt.opts))
+			_, err := ResolveNames(ctx, NameOptions{})
+			assert.EqualError(t, err, "--source is required when prompting is unavailable")
+			assert.Empty(t, stderr.String())
 		})
 	}
 }
