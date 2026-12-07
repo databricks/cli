@@ -115,7 +115,7 @@ func TestSelectModelEscapesControlCharacters(t *testing.T) {
 
 	for _, submitted := range []bool{false, true} {
 		m.submitted = submitted
-		v := m.View()
+		v := m.render()
 		assert.NotContains(t, v, "\x1b]")
 		assert.NotContains(t, v, "\x1b[2J")
 		assert.NotContains(t, v, "\x07")
@@ -147,7 +147,7 @@ func TestSelectModelEscapesControlCharactersInTemplateErrors(t *testing.T) {
 	m, err := newSelectModel(opts, true)
 	require.NoError(t, err)
 
-	v := m.View()
+	v := m.render()
 	assert.NotContains(t, v, "\x1b[31m")
 	assert.NotContains(t, v, "\x1b[2J")
 	assert.Contains(t, v, "[label template error: ")
@@ -155,7 +155,7 @@ func TestSelectModelEscapesControlCharactersInTemplateErrors(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(v, escaped))
 
 	m.submitted = true
-	v = m.View()
+	v = m.render()
 	assert.NotContains(t, v, "\x1b[31m")
 	assert.Contains(t, v, "[selected template error: ")
 	assert.Equal(t, 1, strings.Count(v, escaped))
@@ -172,5 +172,5 @@ func TestPromptFunctionsStyleEachLine(t *testing.T) {
 	m, err := newSelectModel(opts, false)
 	require.NoError(t, err)
 	// The active item is underlined; it is shown as the tuple it is.
-	assert.Contains(t, m.View(), ansiUnderline+"{one"+ansiReset+"\n"+ansiUnderline+"two 1}"+ansiReset)
+	assert.Contains(t, m.render(), ansiUnderline+"{one"+ansiReset+"\n"+ansiUnderline+"two 1}"+ansiReset)
 }

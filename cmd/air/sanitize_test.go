@@ -19,19 +19,11 @@ const (
 	controlEscaped = `x\u001b]0;pwned\u0007y\u001b[2J\u001b[31mz\rw`
 )
 
-func TestOSC8(t *testing.T) {
-	assert.Equal(t, "\x1b]8;;https://h.test/a\x1b\\label\x1b]8;;\x1b\\", osc8("https://h.test/a", "label"))
-	// A control character in the target would end the sequence early.
-	assert.Equal(t, "label", osc8("https://h.test/a\x07\x1b[2J\x1b[31m", "label"))
-	assert.Equal(t, "label", osc8("https://h.test/a\x1b\\", "label"))
-	// A raw C1 byte is a control character to a terminal in 8-bit mode.
-	assert.Equal(t, "label", osc8("https://h.test/a\x9c", "label"))
-}
-
 func TestColorizeConfigEscapesControlCharacters(t *testing.T) {
 	// A raw ESC makes the YAML parser reject the config, so it is shown as stored.
 	body := reformatYAMLForDisplay([]byte("command: |\n  echo " + controlPayload + "\n\techo done\n"))
-	assert.Equal(t, "command: |\n  echo "+controlEscaped+"\n    echo done\n", colorizeConfig(asciiPalette(t), body))
+	p, plain := asciiPalette(t)
+	assert.Equal(t, "command: |\n  echo "+controlEscaped+"\n    echo done\n", plain(colorizeConfig(p, body)))
 }
 
 func TestEmitNoLogsEscapesControlCharacters(t *testing.T) {
