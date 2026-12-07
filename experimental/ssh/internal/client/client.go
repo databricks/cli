@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -111,6 +112,9 @@ type ClientOptions struct {
 	ProxyMode bool
 	// Open remote IDE window with a specific ssh config (empty, 'vscode', or 'cursor')
 	IDE string
+	// Remote folder the IDE opens and the interactive shell starts in. Empty means the user's
+	// workspace home folder (/Workspace/Users/<user>/). Client-side only: not part of the ProxyCommand.
+	Folder string
 	// Expected format: "<user_name>,<port>,<cluster_id>".
 	// If present, the CLI won't attempt to start the server.
 	ServerMetadata string
@@ -184,6 +188,16 @@ func (o *ClientOptions) Validate() error {
 	}
 	if o.IDE != "" && o.IDE != vscode.VSCodeOption && o.IDE != vscode.CursorOption {
 		return fmt.Errorf("invalid IDE value: %q, expected %q or %q", o.IDE, vscode.VSCodeOption, vscode.CursorOption)
+	}
+	// The folder is a path on the Linux compute, so check it with path, not filepath: on a
+	// Windows client filepath.IsAbs rejects "/Workspace/...".
+	if o.Folder != "" && !path.IsAbs(o.Folder) {
+		return fmt.Errorf("--folder must be an absolute path on the remote compute, got %q", o.Folder)
+	}
+	// A remote command is passed to ssh verbatim and never changes directory, so --folder
+	// would be silently ignored. With --ide the remote command is unused and the folder applies.
+	if o.Folder != "" && len(o.AdditionalArgs) > 0 && o.IDE == "" {
+		return errors.New("--folder cannot be used with a remote command; it applies to the interactive shell and --ide")
 	}
 	if o.EnvironmentVersion != 0 && o.EnvironmentVersion < minEnvironmentVersion {
 		return fmt.Errorf("environment version must be >= %d, got %d", minEnvironmentVersion, o.EnvironmentVersion)
@@ -629,10 +643,14 @@ func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, k
 		return errors.New("connection name is required for IDE integration")
 	}
 
-	// Get Databricks user name for the workspace path
-	currentUser, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
-	if err != nil {
-		return fmt.Errorf("failed to get current user: %w", err)
+	// Open the workspace home folder unless --folder names another one.
+	remotePath := opts.Folder
+	if remotePath == "" {
+		currentUser, err := client.CurrentUser.Me(ctx, iam.MeRequest{})
+		if err != nil {
+			return fmt.Errorf("failed to get current user: %w", err)
+		}
+		remotePath = "/Workspace/Users/" + currentUser.UserName + "/"
 	}
 
 	// Ensure SSH config entry exists
@@ -646,7 +664,7 @@ func runIDE(ctx context.Context, client *databricks.WorkspaceClient, userName, k
 		return fmt.Errorf("failed to ensure SSH config entry: %w", err)
 	}
 
-	return vscode.LaunchIDE(ctx, opts.IDE, connectionName, currentUser.UserName)
+	return vscode.LaunchIDE(ctx, opts.IDE, connectionName, remotePath)
 }
 
 func ensureSSHConfigEntry(ctx context.Context, configPath, hostName, userName, keyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
@@ -1014,7 +1032,7 @@ func shellSingleQuote(s string) string {
 // -i avoids that reset; the server's ~/.bashrc snippet (see seedEnvActivation) then
 // re-prepends the environment bin after /etc/bash.bashrc runs, so bare `python`/`pip`
 // resolve to the environment interpreter. When wsHome is set, the shell first changes
-// into the user's workspace home folder; if that directory is missing the cd is
+// into wsHome (the --folder value or the user's workspace home folder); if that directory is missing the cd is
 // ignored and the shell still launches from $HOME.
 //
 // For the non-interactive case (e.g. `databricks ssh connect ... -- ls -la`),
@@ -1062,6 +1080,10 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 	return sshArgs
 }
 
+// runSSHClient runs the local ssh client. It is a variable so tests can record the command
+// spawnSSHClient builds instead of running a real ssh.
+var runSSHClient = (*exec.Cmd).Run
+
 func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
@@ -1075,11 +1097,14 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	hostName := opts.SessionIdentifier()
 
 	// For an interactive session (no remote command supplied), land the shell in
-	// the user's workspace home folder (/Workspace/Users/<email>) instead of the
-	// OS home. Only needed for an interactive session; skip the lookup otherwise.
+	// the --folder value, or else the user's workspace home folder
+	// (/Workspace/Users/<email>), instead of the OS home. Only needed for an
+	// interactive session; skip the lookup otherwise.
 	var wsHome string
 	if len(opts.AdditionalArgs) == 0 {
-		if homeDir, err := sshWorkspace.GetWorkspaceHomeDir(ctx, client); err != nil {
+		if opts.Folder != "" {
+			wsHome = opts.Folder
+		} else if homeDir, err := sshWorkspace.GetWorkspaceHomeDir(ctx, client); err != nil {
 			log.Warnf(ctx, "Failed to resolve workspace home directory: %v", err)
 		} else {
 			wsHome = homeDir
@@ -1098,7 +1123,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	stderrTail := &tailWriter{maxBytes: hostKeyStderrTailBytes}
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
-	err = sshCmd.Run()
+	err = runSSHClient(sshCmd)
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
