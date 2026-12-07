@@ -30,3 +30,21 @@ func TestPromptBaseline_CtrlC(t *testing.T) {
 	assert.EqualError(t, err, "^C")
 	assert.Empty(t, v)
 }
+
+// TestPromptBaseline_EscCtrlC pins that Esc followed by Ctrl+C cancels when
+// both arrive in one read, as they do under tmux's escape-time or over a slow
+// link. Bubble Tea parses the pair as Alt+Ctrl+C.
+func TestPromptBaseline_EscCtrlC(t *testing.T) {
+	t.Parallel()
+	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+		Label: "Workspace name",
+	})
+	tm.WaitFor("Workspace name")
+
+	tm.Type("partial input")
+	tm.Type(termtest.KeyEsc + termtest.KeyCtrlC)
+
+	v, err := tm.Result()
+	assert.EqualError(t, err, "^C")
+	assert.Empty(t, v)
+}
