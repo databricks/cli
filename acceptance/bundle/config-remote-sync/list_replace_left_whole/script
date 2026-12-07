@@ -34,11 +34,21 @@ EOF2
 title "The list is still left whole"
 sync
 
-title "Remove third_job's trigger that fourth_job shares in the UI"
+title "Remove third_job's own trigger and the one fourth_job shares in the UI"
 third_job_id="$(read_id.py third_job)"
 edit_resource.py jobs $third_job_id <<EOF2
 r["triggers"].pop(1)
+r["triggers"].pop(0)
 EOF2
 
-title "Removing the shared trigger would change fourth_job too, so the list is left whole"
+title "Removing the shared trigger would change fourth_job too, so the list is left whole, its own trigger too"
+sync
+
+title "Add a trigger at the end of fifth_job in the UI, whose triggers the target extends"
+fifth_job_id="$(read_id.py fifth_job)"
+edit_resource.py jobs $fifth_job_id <<EOF2
+r["triggers"].append({"table_update": {"table_names": ["main.default.new"]}})
+EOF2
+
+title "The end of the resource's triggers is not the end of the list, so it is left whole"
 sync

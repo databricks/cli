@@ -705,6 +705,11 @@ func (r *blockResolver) insertIndexWithinBlock(block sourceBlock, change resolve
 		}
 		return index, nil
 	}
+	// The merged sequence holds the other blocks' elements after this block's, so the end of
+	// this block is not the end of the list.
+	if len(r.blocksDefiningSequence(change, step.sequencePath)) > 1 {
+		return 0, fmt.Errorf("%w: a new element at the end of a sequence several blocks write has no position in %s", errAmbiguousBlock, block.file)
+	}
 	sequence, _ := dyn.GetByPath(r.blocks[block], r.regionPath(block, sequencePath))
 	entries, ok := sequence.AsSequence()
 	if !ok {

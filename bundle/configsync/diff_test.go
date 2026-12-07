@@ -374,6 +374,30 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// The Jobs API does not return conditions, so the remote cannot tell which trigger is new.
+			name:        "trigger added in the UI before one on the same tables",
+			resourceKey: "resources.jobs.my_job",
+			path:        "triggers",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}, "condition": "ALL_UPDATED"}},
+				},
+				Remote: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+					map[string]any{"table_update": map[string]any{"table_names": []any{"a"}}},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
 			// Moving B would remove it and add it again without its value_from.
 			name:        "app env var moved in the UI while another is added",
 			resourceKey: "resources.apps.my_app",

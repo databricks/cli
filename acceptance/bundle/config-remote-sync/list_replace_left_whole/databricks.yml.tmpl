@@ -38,6 +38,10 @@ resources:
             table_names:
               - main.default.shared
             condition: ALL_UPDATED
+        - table_update:
+            table_names:
+              - main.default.other
+            condition: ALL_UPDATED
     fourth_job:
       tasks:
         - task_key: main
@@ -45,3 +49,25 @@ resources:
             notebook_path: /Users/{{workspace_user_name}}/notebook
       triggers:
         - *shared_trigger
+    fifth_job:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+      triggers:
+        - table_update:
+            table_names:
+              - main.default.top
+            condition: ALL_UPDATED
+
+targets:
+  default:
+    default: true
+    resources:
+      jobs:
+        fifth_job:
+          triggers:
+            - table_update:
+                table_names:
+                  - main.default.override
+                condition: ALL_UPDATED

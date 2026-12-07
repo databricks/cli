@@ -181,6 +181,15 @@ func alignElements(resourceKey, path string, cd *deployplan.ChangeDesc, owner, n
 			}
 		}
 	}
+	// An added element the remote cannot tell from a kept one, such as a trigger added on the
+	// same tables, may be the one the config element is, with the fields only the config sets.
+	for _, j := range addedIndices {
+		for _, i := range kept {
+			if len(edits[i][j].changes) == 0 && !edits[i][j].dropsConfigOnlyFields {
+				return nil, false, nil
+			}
+		}
+	}
 	return slices.Concat(fields, removed, added), true, nil
 }
 

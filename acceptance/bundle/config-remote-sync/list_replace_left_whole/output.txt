@@ -1,10 +1,11 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.fifth_job
 Created jobs.first_job
 Created jobs.fourth_job
 Created jobs.second_job
 Created jobs.third_job
 Files: 2 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Remove the first trigger of first_job in the UI
 
@@ -56,9 +57,9 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> diff.py databricks.yml.backup databricks.yml
 
-=== Remove third_job's trigger that fourth_job shares in the UI
+=== Remove third_job's own trigger and the one fourth_job shares in the UI
 
-=== Removing the shared trigger would change fourth_job too, so the list is left whole
+=== Removing the shared trigger would change fourth_job too, so the list is left whole, its own trigger too
 
 >>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
 {
@@ -91,8 +92,54 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> diff.py databricks.yml.backup databricks.yml
 
+=== Add a trigger at the end of fifth_job in the UI, whose triggers the target extends
+
+=== The end of the resource's triggers is not the end of the list, so it is left whole
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values({operation, reason})))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.first_job",
+      "reason": "config_only_fields"
+    },
+    {
+      "resourceKey": "resources.jobs.fifth_job",
+      "reason": "config_only_fields"
+    },
+    {
+      "resourceKey": "resources.jobs.third_job",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.jobs.fifth_job": {
+      "triggers": {
+        "operation": "skip",
+        "reason": "change cannot be attributed to a single source block: a new element at the end of a sequence several blocks write has no position in [TEST_TMP_DIR]/databricks.yml"
+      }
+    },
+    "resources.jobs.first_job": {
+      "triggers": {
+        "operation": "skip",
+        "reason": "replacing it as a whole would drop fields only the config sets"
+      }
+    },
+    "resources.jobs.third_job": {
+      "triggers": {
+        "operation": "skip",
+        "reason": "the list or its element is shared through a YAML anchor"
+      }
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.jobs.fifth_job
   delete resources.jobs.first_job
   delete resources.jobs.fourth_job
   delete resources.jobs.second_job
@@ -100,4 +147,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Destroy: 4 deleted
+Destroy: 5 deleted
