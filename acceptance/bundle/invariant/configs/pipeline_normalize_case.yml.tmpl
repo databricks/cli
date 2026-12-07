@@ -8,10 +8,10 @@ resources:
       # channel/edition are stored by the backend in canonical upper case and catalog in
       # lower case. Declaring them in a different case here must still converge
       # (normalize_case), otherwise every deploy replays an update -- which cancels a
-      # continuous pipeline's running update.
+      # continuous pipeline's running update. The planner does not read `continuous`, so it
+      # is left out: on cloud it would start a real update writing into the target schema.
       catalog: MAIN
       target: test_schema_$UNIQUE_NAME
-      continuous: true
       channel: current
       edition: pro
       libraries:

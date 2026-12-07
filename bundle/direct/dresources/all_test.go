@@ -1468,6 +1468,12 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	for _, p := range cfg.BackendDefaults {
 		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "BackendDefaults: %s", p.Field)
 	}
+	for _, p := range cfg.NormalizeSlash {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeSlash: %s", p.Field)
+	}
+	for _, p := range cfg.NormalizeCase {
+		assert.NoError(t, structaccess.ValidatePattern(stateType, p.Field), "NormalizeCase: %s", p.Field)
+	}
 	// stable_output_fields must be valid paths in RemoteType: the reference
 	// resolver reads their value from the remote cache. The backend owns the
 	// value, but the field may or may not also appear in StateType, so we only

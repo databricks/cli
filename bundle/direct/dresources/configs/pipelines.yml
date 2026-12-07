@@ -43,9 +43,10 @@ ignore_remote_changes:
 
 # The backend stores these in a canonical case and normalizes whatever the request sent,
 # so a config value in a different case reads back changed and never converges. The
-# terraform provider suppresses the same diffs (channel via SetSuppressDiff; edition and
-# catalog via EqualFoldDiffSuppress), so this is not a regression when migrating to direct.
-# https://github.com/databricks/terraform-provider-databricks/blob/4eba541abe1a9f50993ea7b9dd83874207e224a1/pipelines/resource_pipeline.go#L176-L181
+# terraform provider ignored case for edition and catalog (EqualFoldDiffSuppress); for
+# channel it only suppressed a diff when the config left it empty (SetSuppressDiff), so a
+# channel in a different case drifted there too.
+# https://github.com/databricks/terraform-provider-databricks/blob/4eba541abe1a9f50993ea7b9dd83874207e224a1/pipelines/resource_pipeline.go#L233-L243
 normalize_case:
   - field: channel
     reason: backend_normalizes_case
