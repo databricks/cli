@@ -12,13 +12,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -93,12 +92,15 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		// The Warn text is stable (host only) for user visibility. The raw
 		// error is env-dependent (DNS vs TLS vs HTTP) and would make
 		// acceptance goldens brittle, so it stays at Debug.
-		// A host that doesn't answer in time or answers with a transient
-		// status (408, 429, 5xx other than 501) is still cached, so the next commands don't wait
+		// A host that doesn't answer in time, answers with a transient
+		// status (408, 429, 5xx other than 501) or drops the connection before
+		// the response is complete is still cached, so the next commands don't wait
 		// on it again, but such a failure says nothing about the host's config
 		// and the SDK falls back to the user config, so it is logged at Debug
-		// too.
-		if isSDKInactivityTimeout(err) || isTransientHTTPError(err) {
+		// too. retry.IsTransientRead covers the SDK inactivity timeout and the
+		// HTTP/2 connection errors it knows by message; isClosedConnection
+		// covers what it doesn't see, e.g. a truncated body.
+		if retry.IsTransientRead(ctx, err) || isTransientHTTPError(err) || isClosedConnection(err) {
 			log.Debugf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
 		} else {
 			log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
@@ -170,23 +172,6 @@ func isClosedConnection(err error) bool {
 	}
 	opErr, ok := errors.AsType[*net.OpError](err)
 	return ok && opErr.Op == "read"
-}
-
-// sdkInactivityTimeoutPrefix starts the error the SDK puts in a url.Error when
-// a request sees no activity for HTTPTimeout (httpclient/api_client.go).
-const sdkInactivityTimeoutPrefix = "request timed out after "
-
-// isSDKInactivityTimeout reports whether err is the SDK's HTTP inactivity
-// timeout. The SDK replaces the url.Error cause with a new unwrapped error, so
-// there is no sentinel or type to match and the message text is the only
-// signal; TestNewResolver_Timeout_LogsAtDebugAndCachesNegative runs the real
-// SDK client and catches a change in that wording.
-func isSDKInactivityTimeout(err error) bool {
-	uerr, ok := errors.AsType[*url.Error](err)
-	if !ok || uerr.Err == nil {
-		return false
-	}
-	return strings.HasPrefix(uerr.Err.Error(), sdkInactivityTimeoutPrefix)
 }
 
 // transientAPIErrors are the sentinels the SDK's refresh client unwraps a
