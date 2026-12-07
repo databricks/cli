@@ -1152,7 +1152,7 @@ service-principals-v2 patch: modular
 service-principals-v2 update: modular
 serving-endpoints build-logs: modular
 serving-endpoints create-provisioned-throughput-endpoint: classic-only: the command waits for a state, which the modular path doesn't do yet
-serving-endpoints create: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints create: classic-only: the override hook in overrides.go has no modular counterpart
 serving-endpoints delete: modular
 serving-endpoints export-metrics: classic-only: the response is a byte stream
 serving-endpoints get-open-api: classic-only: the response is a byte stream
@@ -1168,7 +1168,7 @@ serving-endpoints put-ai-gateway: classic-only: request field rate_limits[*].key
 serving-endpoints put: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
 serving-endpoints query: classic-only: sdk-go's modelservingquery/v1.QueryEndpointResponse has no JSON methods
 serving-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints update-config: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints update-config: classic-only: the override hook in overrides.go has no modular counterpart
 serving-endpoints update-notifications: modular
 serving-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/serving-endpoints/{}
 serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: the command waits for a state, which the modular path doesn't do yet
