@@ -133,9 +133,11 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 			continue
 		}
 		delete(s.Volumes, key)
+		oldRoot := volumeRootPath(volume)
 		volume.SchemaName = newSchemaName
 		volume.FullName = catalogName + "." + newSchemaName + "." + volume.Name
 		s.Volumes[volumeKey(volume.FullName)] = volume
+		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
 	for key, model := range s.RegisteredModels {
 		if model.CatalogName != catalogName || model.SchemaName != oldSchemaName {
@@ -167,7 +169,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	if req.URL.Query().Get("force") == "true" {
 		for key, volume := range s.Volumes {
 			if volume.CatalogName == schema.CatalogName && volume.SchemaName == schema.Name {
-				delete(s.Volumes, key)
+				s.removeVolume(key)
 			}
 		}
 		for key, model := range s.RegisteredModels {

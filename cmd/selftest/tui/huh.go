@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/databricks/cli/libs/apps/prompt"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/spf13/cobra"
@@ -77,20 +76,15 @@ so this checks the theme, not the production prompt flows.`,
 			}
 			cmdio.LogString(ctx, "answer: "+answer)
 
-			// Only the confirm field draws the theme's AdaptiveColor (the blurred
-			// button), so only there did the form resolve the background. For the
-			// other fields a query here would be the probe's own, so none is sent.
+			// Only the confirm field draws the blurred button, whose color the
+			// appkit theme picked for cmdio's background when it was built. cmdio
+			// caches that answer, so this is the value the form used and no query
+			// of the probe's own is sent.
 			if field == "confirm" {
-				// The form resolved the color against the default renderer's
-				// background while it drew; lipgloss caches that answer.
-				dark := lipgloss.HasDarkBackground()
+				dark := cmdio.HasDarkBackground()
 				cmdio.LogString(ctx, fmt.Sprintf("dark_background=%t (as the form resolved it)", dark))
-				adaptive := theme.Focused.BlurredButton.GetForeground().(lipgloss.AdaptiveColor)
-				resolved := adaptive.Light
-				if dark {
-					resolved = adaptive.Dark
-				}
-				cmdio.LogString(ctx, "blurred_button="+resolved+" (resolved)")
+				fg := theme.Focused.BlurredButton.GetForeground()
+				cmdio.LogString(ctx, fmt.Sprintf("blurred_button=%v (resolved)", fg))
 			}
 			return nil
 		},
