@@ -10,7 +10,7 @@ Error: dev: no such target. Available targets: renamed
 
 {
   "status": "skipped",
-  "error": "AlreadyPrinted",
+  "error": "dev: no such target. Available targets: renamed",
   "errorCode": "TARGET_NOT_IN_CONFIG",
   "files": null,
   "changes": {}
@@ -20,4 +20,20 @@ Error: dev: no such target. Available targets: renamed
 {
   "error_message": "dev: no such target. Available targets: renamed",
   "error_category": "TARGET_NOT_IN_CONFIG"
+}
+
+>>> [CLI] bundle config-remote-sync -t typo -p myprofile -o json
+Error: typo: no such target. Available targets: renamed
+
+{
+  "status": "failed",
+  "error": "AlreadyPrinted",
+  "files": null,
+  "changes": {}
+}
+
+>>> print_requests.py //telemetry-ext
+{
+  "error_message": "typo: no such target. Available targets: renamed",
+  "error_category": "BUNDLE_LOAD_FAILED"
 }
