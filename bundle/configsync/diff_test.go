@@ -455,6 +455,14 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			},
 		},
 		{
+			// The plan compares lists of the same length by position: C would get A's value.
+			name:        "app env var replaced in the UI by one with another name in a list of the same length",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env[0].name",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "A", New: "A", Remote: "C"},
+			want:        &ConfigChangeDesc{Operation: OperationReplace, Value: "C", dropsConfigOnlyFields: true},
+		},
+		{
 			name:        "app env var added in the UI while the config sets no env",
 			resourceKey: "resources.apps.my_app",
 			path:        "config.env",

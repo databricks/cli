@@ -223,17 +223,20 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
-	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && writesAppEnvWithoutSource(fullPath, change.Value))
+	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && unwritableAppEnv(fullPath, change.Value))
 	change.elements = elements
 	return change, nil
 }
 
-// writesAppEnvWithoutSource reports whether value, the normalized value written at fullPath,
-// holds an app env var with neither value nor value_from. The Apps API returns env vars with
-// their name only, so one added in the UI would be written so, and deploy rejects it.
-func writesAppEnvWithoutSource(fullPath string, value any) bool {
+// unwritableAppEnv reports whether value, the normalized value written at fullPath, holds an
+// app env var with neither value nor value_from, or renames one. The Apps API returns env vars
+// with their name only, so one added in the UI would be written without them, which deploy
+// rejects, and a renamed one would keep the value of the env var it replaces.
+func unwritableAppEnv(fullPath string, value any) bool {
 	var env []any
 	switch {
+	case matchPattern("resources.apps.*.config.env[*].name", fullPath):
+		return true
 	case matchPattern("resources.apps.*.config", fullPath):
 		config, _ := value.(map[string]any)
 		env, _ = config["env"].([]any)
