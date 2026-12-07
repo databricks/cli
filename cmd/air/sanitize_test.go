@@ -39,6 +39,30 @@ func TestEmitNoLogsEscapesControlCharacters(t *testing.T) {
 	assert.Contains(t, js.String(), `x\u001b]0;pwned\u0007y\u001b[2J\u001b[31mz\rw`)
 }
 
+func TestEmitNoLogsEscapesControlCharactersInThePreemptedOutcome(t *testing.T) {
+	// Attempt 0 was preempted; its message is the task's termination details or
+	// state message, as the server sent it.
+	status := logRunStatus{lifeCycleState: "RUNNING", latestAttempt: 1, attemptOutcomes: map[int]attemptOutcome{
+		0: {resultState: string(resultStatePreempted), message: controlPayload},
+	}}
+
+	var text bytes.Buffer
+	emitNoLogs(&text, logRequest{runID: 1, attempt: 0}, status)
+	assert.Equal(t, "No logs available for run 1, attempt 0. That attempt was preempted and requeued as a new attempt: "+controlEscaped+"\n", text.String())
+
+	// JSON output keeps the message as the server sent it, escaped by the encoder.
+	var js bytes.Buffer
+	emitNoLogs(&js, logRequest{runID: 1, attempt: 0, jsonOutput: true}, status)
+	assert.Contains(t, js.String(), `requeued as a new attempt: x\u001b]0;pwned\u0007y\u001b[2J\u001b[31mz\rw`)
+}
+
+func TestTerminationReasonLineEscapesControlCharacters(t *testing.T) {
+	p, plain := asciiPalette(t)
+	assert.Equal(t, "Failure reason: "+controlEscaped, plain(terminationReasonLine(p, "FAILED", controlPayload)))
+	assert.Equal(t, "Cancel reason: "+controlEscaped, plain(terminationReasonLine(p, "CANCELED", controlPayload)))
+	assert.Equal(t, "Preemption reason: "+controlEscaped, plain(terminationReasonLine(p, "PREEMPTED", controlPayload)))
+}
+
 func TestDisplayCancelPreviewEscapesControlCharacters(t *testing.T) {
 	// Colors on, so that the color code in each value is not escaped by LogString.
 	var stderr bytes.Buffer
