@@ -8,6 +8,20 @@ trace $CLI bundle deploy
 title "After the initial deploy the python_file exists"
 trace $CLI workspace get-status "$BUNDLE_PATH/files/hello_world.py" | get_status_fields
 
+title "A sync snapshot from an older CLI: a deploy without changes saves the object ID, so a deploy after the files directory is created again by hand uploads the files again"
+# The object IDs differ between runs, so the key is deleted rather than matched.
+for f in .databricks/bundle/default/sync-snapshots/*.json; do
+    jq 'del(.remote_object_id)' "$f" > tmp.json
+    mv tmp.json "$f"
+done
+trace $CLI bundle deploy
+# Not traced: the snapshot's file name depends on the test server's address.
+env -u MSYS_NO_PATHCONV contains.py '"remote_object_id"' < .databricks/bundle/default/sync-snapshots/*.json > LOG.snapshot
+trace $CLI workspace delete --recursive "$BUNDLE_PATH/files"
+trace $CLI workspace mkdirs "$BUNDLE_PATH/files"
+trace $CLI bundle deploy
+trace $CLI workspace get-status "$BUNDLE_PATH/files/hello_world.py" | get_status_fields
+
 title "Delete the remote bundle directory out-of-band (simulates deleting it in the UI)"
 trace $CLI workspace delete --recursive "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/out-of-band-delete"
 
