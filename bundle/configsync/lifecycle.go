@@ -1,6 +1,7 @@
 package configsync
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -11,29 +12,47 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// applyLifecycle applies the direct engine's lifecycle metadata to a change, whatever
-// action the plan gave it, and returns nil when nothing is left to sync. The plan action
-// is not enough on its own: it is still an update when the config has an undeployed edit
-// to such a field, or when a resource's OverrideChangeDesc promotes it (a genie space etag).
+// applyLifecycle applies the direct engine's lifecycle metadata, and config-remote-sync's own
+// rules in defaults.yml, to a change, whatever action the plan gave it, and returns nil when
+// nothing is left to sync. The plan action is not enough on its own: it is still an update when
+// the config has an undeployed edit to such a field, or when a resource's OverrideChangeDesc
+// promotes it (a genie space etag). gitSource reports whether the job has git_source.
 //
 // A remote value under ignore_remote_changes (output-only, input-only or backend-managed)
-// is never written back, and neither is a backend default the config does not set. When
-// the plan reports a whole object (one side is nil), these fields are left out of it, and
+// is never written back, and neither is a backend default the config does not set. An empty
+// default the config sets, such as disabled: false, is kept when the remote leaves it out.
+// When the plan reports a whole object (one side is nil), these fields are left out of it, and
 // the change is skipped if nothing else differs. Inside a remote-only object, only
 // defaults pinned to allowed values are left out: a field like node_type_id may be what
-// the user picked in the UI.
-func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*deployplan.ChangeDesc, error) {
+// the user picked in the UI. A value both sides hold that the plan reports as a whole, such as
+// a list whose length changed, would lose the ignored fields the config sets in it, so such a
+// change returns errConfigOnlyFields.
+func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
 		return nil, err
 	}
 	resourceType := config.GetResourceTypeFromKey(resourceKey)
 	backendDefault := cd.New == nil && cd.Remote != nil && !isJobRunAsPath(resourceKey+"."+fieldPath)
+	newValue, err := normalizeValue(cd.New)
+	if err != nil {
+		return nil, fmt.Errorf("failed to normalize config value: %w", err)
+	}
+	remoteValue, err := normalizeValue(cd.Remote)
+	if err != nil {
+		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
+	}
+	// A zero scalar, such as false, normalizes to nil.
+	configValue := newValue
+	if configValue == nil {
+		configValue = cd.New
+	}
 
 	var f nestedFieldFilter
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
 		dresources.GetGeneratedResourceConfig(resourceType),
+		syncRules(resourceType, gitSource),
 	} {
 		for _, rule := range rc.IgnoreRemoteChanges {
 			if path.HasPatternPrefix(rule.Field) {
@@ -43,7 +62,10 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 				f.ignored = append(f.ignored, rule.Field)
 			}
 		}
-		if backendDefault && rc.IsBackendDefault(path, cd.Remote) {
+		if backendDefault && remoteValue != nil && rc.IsBackendDefault(path, remoteValue) {
+			return nil, nil
+		}
+		if cd.New != nil && remoteValue == nil && isEmptyValue(configValue) && isPinnedDefault(rc, path, configValue) {
 			return nil, nil
 		}
 		if cd.New == nil {
@@ -58,13 +80,8 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 		return cd, nil
 	}
 
-	newValue, err := normalizeValue(cd.New)
-	if err != nil {
-		return nil, fmt.Errorf("failed to normalize config value: %w", err)
-	}
-	remoteValue, err := normalizeValue(cd.Remote)
-	if err != nil {
-		return nil, fmt.Errorf("failed to normalize remote value: %w", err)
+	if remoteValue != nil && setsField(path, newValue, f.dropFromConfig) {
+		return nil, errConfigOnlyFields
 	}
 	newValue = stripFields(path, newValue, f.dropFromConfig)
 	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
@@ -76,6 +93,59 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc) (*
 	stripped.New = newValue
 	stripped.Remote = remoteValue
 	return &stripped, nil
+}
+
+var errConfigOnlyFields = errors.New("replacing it as a whole would drop fields only the config sets")
+
+// isPinnedDefault reports whether value, the config's value at path, is one of the values a
+// backend default rule of rc pins for it.
+func isPinnedDefault(rc *dresources.ResourceLifecycleConfig, path *structpath.PathNode, value any) bool {
+	pinned := dresources.ResourceLifecycleConfig{BackendDefaults: slices.DeleteFunc(slices.Clone(rc.BackendDefaults), func(rule dresources.BackendDefaultRule) bool {
+		return len(rule.Values) == 0
+	})}
+	return pinned.IsBackendDefault(path, value)
+}
+
+// isEmptyValue reports whether value, a value the config sets, is false, zero, an empty string
+// or a normalized map of such values. The API leaves such values out.
+func isEmptyValue(value any) bool {
+	if m, ok := value.(map[string]any); ok {
+		for _, val := range m {
+			if !isEmptyValue(val) {
+				return false
+			}
+		}
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Bool, reflect.String, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		return v.IsZero()
+	default:
+		return false
+	}
+}
+
+// setsField reports whether value, the normalized value at path, holds a field for which match
+// returns true.
+func setsField(path *structpath.PathNode, value any, match func(*structpath.PathNode, any) bool) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, val := range v {
+			child := structpath.NewStringKey(path, key)
+			if match(child, val) || setsField(child, val, match) {
+				return true
+			}
+		}
+	case []any:
+		for i, elem := range v {
+			if setsField(structpath.NewIndex(path, i), elem, match) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isNestedPattern reports whether pattern names a field inside the value at path.

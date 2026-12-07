@@ -17,11 +17,23 @@ import (
 // the remote ones against libs/testserver, which answers the workspace, DBFS and
 // Files APIs the way the real backend does for these operations.
 
+func newTestserverClient(t *testing.T, server *testserver.Server) *databricks.WorkspaceClient {
+	t.Helper()
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "testtoken",
+		// The SDK's default rate limit would throttle the sandbox tests' concurrent writes.
+		RateLimitPerSecond: 10000,
+	})
+	require.NoError(t, err)
+	return w
+}
+
 func newTestserverWorkspaceClient(t *testing.T) *databricks.WorkspaceClient {
 	t.Helper()
 	server := testserver.New(t)
 	testserver.AddDefaultHandlers(server)
-	return newSandboxTestClient(t, server)
+	return newTestserverClient(t, server)
 }
 
 // newTestFiler returns a filer rooted at an existing, empty directory.

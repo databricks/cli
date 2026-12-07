@@ -463,8 +463,9 @@ targets:
 		},
 	}
 
-	fieldChanges, skipped, err := ResolveChanges(ctx, devBundle, changes, preResolved, nil)
+	fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, devBundle, changes, preResolved, nil)
 	require.NoError(t, err)
+	require.Empty(t, skippedResources)
 	require.Empty(t, skipped)
 
 	require.NoError(t, RestoreVariableReferences(ctx, devBundle, fieldChanges, preResolved, unselected, nil))
