@@ -175,7 +175,10 @@ func stripFields(path *structpath.PathNode, value any, drop func(*structpath.Pat
 		result := make(map[string]any, len(v))
 		for key, val := range v {
 			child := structpath.NewStringKey(path, key)
-			if drop(child, val) {
+			// A normalized value holds struct fields and map keys alike. The rules name a map key
+			// in bracket form, as properties['owner'], and NewStringKey only picks that form for
+			// a key that is not a valid field name, so match the bracket form too.
+			if drop(child, val) || drop(structpath.NewBracketString(path, key), val) {
 				continue
 			}
 			if s := stripFields(child, val, drop); s != nil || val == nil {

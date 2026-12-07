@@ -437,6 +437,16 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: "SINGLE_USER"},
 		},
 		{
+			name:        "cluster custom_tags added in the UI next to the single-node default",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"ResourceClass": "SingleNode",
+				"team":          "data",
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"team": "data"}},
+		},
+		{
 			name:        "registered model owner default once the config drops it",
 			resourceKey: "resources.registered_models.my_model",
 			path:        "owner",
