@@ -25,7 +25,8 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // config's dyn.Value tree.
 //
 // For Replace operations, restoration consults the pre-resolved YAML at the
-// exact field position and tries three steps in order:
+// field, in the list elements defined where the resolved ones are (see
+// alignBySource), and tries three steps in order:
 //  1. If the YAML had a pure ref (${var.X}, ${bundle.X}, ${resources.X.Y.id})
 //     and its resolved value equals the new value, the original ref is kept.
 //  2. If the YAML had a compound string (e.g., "/mnt/${var.account}/raw/X"),
@@ -60,6 +61,7 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 		return errors.New("pre-resolved config unavailable; variable-backed fields will be hardcoded")
 	}
 	resolved := b.Config.Value()
+	aligned := alignBySource(resolved, preResolved)
 
 	// Mirror mutator.lookup's source-linked deployment override: when enabled,
 	// ${workspace.file_path} resolves to b.SyncRootPath rather than the typed
@@ -94,17 +96,17 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 		var newValue any
 		switch fc.Change.Operation {
 		case OperationReplace:
-			fieldValue, ok := preResolvedValueAt(preResolved, fc.originalPath)
+			fieldValue, ok := preResolvedValueAt(aligned, fc.originalPath)
 			if !ok {
 				continue
 			}
 			newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
 		case OperationAdd:
-			if fieldValue, ok := definedField(preResolved, fc.originalPath); ok {
+			if fieldValue, ok := definedField(aligned, fc.originalPath); ok {
 				newValue = restoreOriginalRefs(fc.Change.Value, fieldValue, resolved, stats)
 				break
 			}
-			siblings, ok := sequenceSiblings(preResolved, fc.originalPath)
+			siblings, ok := sequenceSiblings(aligned, fc.originalPath)
 			if !ok {
 				continue
 			}
@@ -585,11 +587,58 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 	return v, true
 }
 
+// alignBySource returns preResolved with the elements of each list in the order of
+// the same list in config, the resolved config, each matched to the element of config
+// defined at the same source location. Tasks are sorted by key, and a key written as a
+// reference sorts elsewhere once it is resolved, so the same position can hold another
+// task in each. An element of config that matches none, or several, is left invalid.
+func alignBySource(config, preResolved dyn.Value) dyn.Value {
+	switch preResolved.Kind() {
+	case dyn.KindMap:
+		m, _ := preResolved.AsMap()
+		out := dyn.NewMapping()
+		for _, pair := range m.Pairs() {
+			key := pair.Key.MustString()
+			out.SetLoc(key, pair.Key.Locations(), alignBySource(config.Get(key), pair.Value))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	case dyn.KindSequence:
+		configElems, ok := config.AsSequence()
+		if !ok {
+			return preResolved
+		}
+		elems, _ := preResolved.AsSequence()
+		out := make([]dyn.Value, len(configElems))
+		for i, configElem := range configElems {
+			out[i] = alignBySource(configElem, sameSource(elems, configElem))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	default:
+		return preResolved
+	}
+}
+
+// sameSource returns the one element of elems defined where elem is, or an invalid value.
+func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
+	match := dyn.InvalidValue
+	for _, e := range elems {
+		if len(e.Locations()) == 0 || !slices.Equal(e.Locations(), elem.Locations()) {
+			continue
+		}
+		if match.IsValid() {
+			return dyn.InvalidValue
+		}
+		match = e
+	}
+	return match
+}
+
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a
 // scalar variable reference in the pre-resolved config (e.g. spark_conf:
 // ${var.spark_conf}). A nested key or index cannot be written into such a scalar,
 // so config-remote-sync skips the change. fieldPath is a merged-index path, the
-// same space as FieldChange.originalPath.
+// same space as FieldChange.originalPath, so preResolved is aligned to it (see
+// alignBySource).
 func ancestorIsVariableReference(preResolved dyn.Value, fieldPath string) bool {
 	node, err := structpath.ParsePattern(fieldPath)
 	if err != nil {

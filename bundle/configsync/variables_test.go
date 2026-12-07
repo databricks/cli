@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
@@ -496,4 +497,80 @@ targets:
 	require.True(t, foundCopy, "copy task not found in prod bundle")
 	assert.Equal(t, "prod-bucket", copyBucket)
 	assert.Equal(t, "dev-scratch", copyScratch)
+}
+
+// TestRestoreVariableReferences_TaskKeyReference fences a task whose key is a reference: it
+// sorts first in the file and last once resolved, so each change reads the references of its
+// own task, found by source location, not those of the task at its position in the file.
+func TestRestoreVariableReferences_TaskKeyReference(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+
+	yamlContent := `bundle:
+  name: task-key-reference-test
+
+variables:
+  late:
+    default: z
+  disabled:
+    default: true
+  renamed:
+    default: k2
+  cluster:
+    type: complex
+    default:
+      num_workers: 1
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: k
+          disabled: false
+          new_cluster:
+            num_workers: 1
+        - task_key: ${var.late}
+          disabled: ${var.disabled}
+          new_cluster: ${var.cluster}
+`
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+
+	b, err := bundle.Load(ctx, tmpDir)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	bundle.ApplySeqContext(ctx, b,
+		mutator.SetVariables(),
+		mutator.ResolveVariableReferencesWithoutResources(),
+		mutator.ResolveVariableReferencesOnlyResources(),
+		resourcemutator.MergeJobTasks(),
+	)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.my_job": ResourceChanges{
+			"tasks[task_key='k'].disabled":                {Operation: OperationReplace, Value: true},
+			"tasks[task_key='k'].new_cluster.num_workers": {Operation: OperationReplace, Value: int64(2)},
+		},
+	}
+	preResolved, unselected := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	assert.Zero(t, skipped)
+
+	// A rename of k to the value of a variable is written as its key, as renameKeyChange writes it.
+	fieldChanges = append(fieldChanges, FieldChange{
+		Change:       &ConfigChangeDesc{Operation: OperationReplace, Value: "k2"},
+		originalPath: "resources.jobs.my_job.tasks[0].task_key",
+	})
+	require.NoError(t, RestoreVariableReferences(ctx, b, fieldChanges, preResolved, unselected, nil))
+
+	values := map[string]any{}
+	for _, fc := range fieldChanges {
+		values[fc.originalPath] = fc.Change.Value
+	}
+	assert.Equal(t, map[string]any{
+		"resources.jobs.my_job.tasks[0].disabled":                true,
+		"resources.jobs.my_job.tasks[0].new_cluster.num_workers": int64(2),
+		"resources.jobs.my_job.tasks[0].task_key":                "k2",
+	}, values)
 }
