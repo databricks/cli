@@ -13,8 +13,8 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.etl.id}
 
-    beta:
-      name: beta
+    beta: # REMOVE_BETA
+      name: beta # REMOVE_BETA
 
   pipelines:
     etl:

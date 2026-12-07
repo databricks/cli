@@ -72,10 +72,10 @@ Error: no resources match x*
 === bundle deploy --select 'etl_*'
 
 >>> [CLI] bundle deploy --select etl_*
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-patterns-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-patterns/default/files...
 Created jobs.etl_daily
 Created pipelines.etl_raw
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan
@@ -96,6 +96,6 @@ This action will result in the deletion of the following Lakeflow Spark Declarat
 Streaming Tables (STs) and Materialized Views (MVs) managed by them. Set 'cascade_on_destroy: false' on a pipeline to retain datasets on pipeline deletion:
   delete resources.pipelines.etl_raw
 
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-patterns-[UNIQUE_NAME]/default
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/select-patterns/default
 
 Destroy: 2 deleted

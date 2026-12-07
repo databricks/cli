@@ -17,10 +17,7 @@ trace $CLI bundle deploy --select 'jobs.*'
 
 # Remove beta from config. It now lives only in state and is planned for deletion; the
 # type selector still covers it, next to the unchanged alpha.
-update_file.py databricks.yml '    beta:
-      name: beta
-
-' ''
+grep -v REMOVE_BETA databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle plan --select 'jobs.*'
 
 title "bundle deploy --select 'jobs.*' deletes beta"
