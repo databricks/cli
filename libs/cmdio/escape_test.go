@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"testing"
@@ -189,20 +190,29 @@ func TestLogStringKeepsColorsOnlyOnAColorStderr(t *testing.T) {
 	cases := []struct {
 		name         string
 		capabilities Capabilities
-		expected     string
+		colored      bool
 	}{
-		// The stderr writer re-encodes the reset for the stream's profile.
-		{"stderr", TestOptions{StderrTTY: true}.capabilities(), "\x1b[32mdone\x1b[m\n"},
-		{"stdout", TestOptions{StdoutTTY: true}.capabilities(), "done\n"},
-		{"neither", TestOptions{}.capabilities(), "done\n"},
-		{"NO_COLOR", TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(), "done\n"},
+		{"stderr", TestOptions{StderrTTY: true}.capabilities(), true},
+		{"stdout", TestOptions{StdoutTTY: true}.capabilities(), false},
+		{"neither", TestOptions{}.capabilities(), false},
+		{"NO_COLOR", TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			// A colored line is what the stderr writer makes of it: it re-encodes
+			// SGR for the stream's profile, so the form of the reset differs.
+			expected := "done\n"
+			if c.colored {
+				var want bytes.Buffer
+				_, err := io.WriteString(rendererFor(c.capabilities, true).Writer(&want), line+"\n")
+				require.NoError(t, err)
+				expected = want.String()
+				require.Contains(t, expected, "\x1b[32mdone")
+			}
 			var stderr bytes.Buffer
 			ctx := InContext(t.Context(), &cmdIO{capabilities: c.capabilities, err: &stderr})
 			LogString(ctx, line)
-			assert.Equal(t, c.expected, stderr.String())
+			assert.Equal(t, expected, stderr.String())
 		})
 	}
 }
