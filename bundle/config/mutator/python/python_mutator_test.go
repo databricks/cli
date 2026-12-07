@@ -615,15 +615,16 @@ func TestCreateCacheDir(t *testing.T) {
 		}
 	})
 
-	t.Run("DATABRICKS_BUNDLE_TMP is empty", func(t *testing.T) {
+	t.Run("empty DATABRICKS_BUNDLE_TMP uses a private directory", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		t.Setenv(env.TempDirVariable, "")
 
 		cacheDir, cleanup, err := createCacheDir(t.Context(), &bundle.Bundle{})
 		require.NoError(t, err)
-		assert.Equal(t, filepath.Join("default", "python"), cacheDir)
+		assert.Equal(t, filepath.Clean(os.TempDir()), filepath.Dir(cacheDir))
+		require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "input.json"), []byte("{}"), 0o600))
 		cleanup()
-		assert.DirExists(t, cacheDir)
+		assert.NoDirExists(t, cacheDir)
 
 		require.NoError(t, os.WriteFile("custom.json", []byte("{}"), 0o600))
 		t.Setenv(env.RootVariable, "custom.json")
@@ -634,9 +635,10 @@ func TestCreateCacheDir(t *testing.T) {
 
 		cacheDir, cleanup, err = createCacheDir(ctx, b)
 		require.NoError(t, err)
-		assert.Equal(t, filepath.Join("entrypoints", "custom.json", "default", "python"), cacheDir)
+		assert.Equal(t, filepath.Clean(os.TempDir()), filepath.Dir(cacheDir))
+		require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "input.json"), []byte("{}"), 0o600))
 		cleanup()
-		assert.DirExists(t, cacheDir)
+		assert.NoDirExists(t, cacheDir)
 	})
 
 	t.Run("DATABRICKS_BUNDLE_TMP is not set", func(t *testing.T) {

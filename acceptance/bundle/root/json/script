@@ -5,8 +5,8 @@ trace withdir project $CLI --profile DEFAULT bundle debug list-targets
 trace withdir project/nested $CLI --profile DEFAULT bundle debug list-targets
 
 title "Directory and file overrides load the same root and relative includes once"
-trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle validate -o json | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
-trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle validate -o json | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
+trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT -o json bundle validate | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT -o json bundle validate | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
 
 title "Plan the resources loaded from the discovered JSON root"
 trace withdir project/nested $CLI --profile DEFAULT bundle plan

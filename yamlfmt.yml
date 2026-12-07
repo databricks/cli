@@ -1,6 +1,7 @@
 exclude:
   - libs/dyn/yamlloader/testdata
   - acceptance/selftest/bundleconfig # https://github.com/google/yamlfmt/issues/254
+  - acceptance/bundle/root/competing-configs/invalid-yaml/databricks.yml # intentionally malformed YAML
   - acceptance/bundle/artifacts/nil_artifacts/databricks.yml # https://github.com/google/yamlfmt/issues/253
   - bundle/direct/dresources/apitypes.yml # remove comments
   - acceptance/bundle/resources/permissions/jobs/update/databricks.yml # comment indentation is significant: it is uncommented into a top-level permissions: [] key

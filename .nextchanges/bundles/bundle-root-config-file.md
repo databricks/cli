@@ -1,1 +1,1 @@
-* Support `databricks.json` bundle configuration files and selecting a YAML or JSON entrypoint by path with `DATABRICKS_BUNDLE_ROOT`, with separate local deployment caches for exact file overrides. ([#8057](https://github.com/databricks/cli/pull/8057))
+* Support `databricks.json` as a fallback bundle root when no YAML root is present and selecting a YAML or JSON entrypoint by path with `DATABRICKS_BUNDLE_ROOT`, with separate local deployment caches for exact file overrides. ([#8057](https://github.com/databricks/cli/pull/8057))

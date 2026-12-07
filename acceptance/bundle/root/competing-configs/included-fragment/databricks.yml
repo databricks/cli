@@ -1,0 +1,4 @@
+bundle:
+  name: yaml_with_json_fragment
+include:
+  - '*.json'

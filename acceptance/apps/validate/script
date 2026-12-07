@@ -26,14 +26,21 @@ title "An explicit project path takes precedence over the bundle root override"
 musterr trace DATABRICKS_BUNDLE_ROOT=scoped.json $CLI --profile DEFAULT apps validate --path json-root
 trace DATABRICKS_BUNDLE_ROOT=missing.json $CLI --profile DEFAULT apps validate --path app
 
-title "App commands reject competing JSON and YAML roots"
-cp scoped.json json-root/databricks.yml
-musterr trace withdir json-root $CLI --profile DEFAULT apps validate
-musterr trace withdir json-root $CLI --profile DEFAULT apps deploy
+title "App commands select YAML when JSON is also present"
+trace withdir mixed-roots $CLI --profile DEFAULT apps validate
+musterr trace withdir mixed-roots $CLI --profile DEFAULT --target missing apps deploy
+
+title "App commands reject multiple YAML roots"
+musterr trace withdir ambiguous-roots $CLI --profile DEFAULT apps validate
+musterr trace withdir ambiguous-roots $CLI --profile DEFAULT apps deploy
+
+title "Auth mode validation includes databricks.json as a YAML bundle fragment"
+trace withdir fragment-root $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=fragment-root $CLI --profile DEFAULT apps validate
+trace DATABRICKS_BUNDLE_ROOT=fragment-root/databricks.yml $CLI --profile DEFAULT apps validate
 
 title "An exact entrypoint excludes conventional siblings from scope validation"
-musterr trace DATABRICKS_BUNDLE_ROOT=json-root/custom.json $CLI --profile DEFAULT apps validate
+musterr trace DATABRICKS_BUNDLE_ROOT=mixed-roots/custom.json $CLI --profile DEFAULT apps validate
 
 title "Nested fragments named like conventional roots are still included"
-trace DATABRICKS_BUNDLE_ROOT=json-root/custom-includes-nested.json $CLI --profile DEFAULT apps validate
-rm json-root/databricks.yml
+trace DATABRICKS_BUNDLE_ROOT=mixed-roots/custom-includes-nested.json $CLI --profile DEFAULT apps validate

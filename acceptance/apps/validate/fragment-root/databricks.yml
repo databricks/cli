@@ -1,0 +1,4 @@
+bundle:
+  name: json-fragment-app
+include:
+  - '*.json'

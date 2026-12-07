@@ -97,7 +97,7 @@ func runValidate(cmd *cobra.Command) error {
 			return err
 		}
 	}
-	if err := validation.ValidateAuthModes(projectPath, configFile, config.FileNames...); err != nil {
+	if err := validation.ValidateAuthModes(projectPath, configFile, config.YAMLFileNames...); err != nil {
 		return err
 	}
 

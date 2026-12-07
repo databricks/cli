@@ -51,7 +51,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === The first deployment's job survives the second deployment
 
->>> [CLI] --profile DEFAULT jobs list --name selected job -o json
+>>> [CLI] --profile DEFAULT -o json jobs list --name selected job
 json[0].settings.name = "selected job";
 json[1].settings.name = "independent job";
 
@@ -65,7 +65,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> DATABRICKS_BUNDLE_ROOT=project/independent.yaml [CLI] --profile DEFAULT bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> [CLI] --profile DEFAULT jobs list --name independent job -o json
+>>> [CLI] --profile DEFAULT -o json jobs list --name independent job
 json[0].settings.name = "selected job";
 json[1].settings.name = "independent job";
 

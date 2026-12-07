@@ -46,9 +46,8 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 	// Map with files we've already seen to avoid loading them twice.
 	seen := map[string]bool{filepath.Base(b.ConfigFilePath): true}
-	// Conventional roots are never included as fragments, even when a custom
-	// entrypoint was selected explicitly.
-	for _, name := range config.FileNames {
+	// Legacy YAML roots are never fragments. JSON remains includable unless selected.
+	for _, name := range config.YAMLFileNames {
 		seen[name] = true
 	}
 
