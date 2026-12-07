@@ -45,8 +45,8 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 
 	oldID := db.GetResourceID(d.ResourceKey)
 	if planEntry.ID != "" {
-		// The plan found the resource through adoption or at its renamed ID, or a bind records it at
-		// the ID it was bound to.
+		// The entry carries the ID to address: where adoption found the resource, where a rename moved
+		// it, or the ID a bind records it at.
 		oldID = planEntry.ID
 	}
 	if oldID == "" {

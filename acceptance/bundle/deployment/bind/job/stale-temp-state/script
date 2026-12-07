@@ -1,0 +1,14 @@
+title "Create the job to bind"
+job_id=$($CLI jobs create --json '{"name": "external job"}' | jq -r '.job_id')
+add_repl "$job_id" JOB_ID
+
+title "Leave a temp state and its WAL behind, as a bind killed at the prompt would"
+mkdir -p .databricks/bundle/default
+echo '{"lineage": "left-behind", "serial": 7, "state": {}}' > .databricks/bundle/default/resources.json.temp-bind
+echo '{"lineage": "left-behind", "serial": 8}' > .databricks/bundle/default/resources.json.temp-bind.wal
+
+title "Bind ignores them"
+trace $CLI bundle deployment bind foo $job_id --auto-approve
+trace jq '{serial, lineage_left_behind: (.lineage == "left-behind"), keys: (.state | keys)}' .databricks/bundle/default/resources.json
+trace assert_not_exists.py .databricks/bundle/default/resources.json.temp-bind
+trace assert_not_exists.py .databricks/bundle/default/resources.json.temp-bind.wal
