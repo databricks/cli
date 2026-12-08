@@ -11,7 +11,9 @@ from codegen.generated_dataclass import (
     str_type,
     variable_or_type,
 )
-from codegen.jsonschema import Property, Schema, SchemaType
+from codegen.generated_enum import generate_enum
+from codegen.generated_enum import get_code as get_enum_code
+from codegen.jsonschema import Property, Schema, SchemaType, get_schemas
 
 
 def test_generate_type_string():
@@ -84,37 +86,54 @@ def test_get_class_name_string():
 
 
 @pytest.mark.parametrize(
-    ("source", "expected"),
+    ("schema_name", "field", "old", "expected"),
     [
         (
-            "[Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables)",
-            "[Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references)",
+            name,
+            field,
+            "https://docs.databricks.com/jobs.html#parameter-variables",
+            "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
+        )
+        for name, field in [
+            ("jobs.NotebookTask", "base_parameters"),
+            ("jobs.SparkJarTask", "parameters"),
+            ("jobs.SparkPythonTask", "parameters"),
+            ("jobs.SparkSubmitTask", "parameters"),
+        ]
+    ]
+    + [
+        (
+            "compute.DiskType",
+            "azure_disk_volume_type",
+            "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
+            "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
         ),
         (
-            "See https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
-            "See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
+            "compute.DiskTypeAzureDiskVolumeType",
+            None,
+            "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
+            "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
         ),
         (
-            "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto\nMonitoring workflow schedule pause status.",
+            "catalog.MonitorCronSchedulePauseStatus",
+            None,
+            "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto",
             "Monitoring workflow schedule pause status.",
         ),
     ],
 )
-def test_generated_docstrings_use_public_documentation_links(source, expected):
-    generated = generate_dataclass(
-        namespace="example",
-        schema_name="example.Resource",
-        schema=Schema(
-            type=SchemaType.OBJECT,
-            description=source,
-            properties={
-                "name": Property(description=source, ref="#/$defs/string"),
-            },
-            required=["name"],
-        ),
-    )
+def test_generated_docstrings_use_public_documentation_links(
+    schema_name, field, old, expected
+):
+    schema = get_schemas()[schema_name]
+    description = schema.properties[field].description if field else schema.description
+    assert expected in description
+    assert old not in description
 
-    code = get_code(generated)
-
-    assert source.splitlines()[0] not in code
-    assert code.count(expected) == 3
+    namespace = schema_name.split(".")[0]
+    if field:
+        code = get_code(generate_dataclass(namespace, schema_name, schema))
+    else:
+        code = get_enum_code(generate_enum(namespace, schema_name, schema))
+    assert expected in code
+    assert old not in code

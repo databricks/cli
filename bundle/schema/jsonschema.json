@@ -7138,7 +7138,7 @@
               "oneOf": [
                 {
                   "type": "string",
-                  "description": "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto\nMonitoring workflow schedule pause status.",
+                  "description": "Monitoring workflow schedule pause status.",
                   "enum": [
                     "UNSPECIFIED",
                     "UNPAUSED",
@@ -8370,7 +8370,7 @@
                   "description": "Describes the disk type.",
                   "properties": {
                     "azure_disk_volume_type": {
-                      "description": "All Azure Disk types that Databricks supports.\nSee https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
+                      "description": "All Azure Disk types that Databricks supports.\nSee https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/compute.DiskTypeAzureDiskVolumeType",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -8392,7 +8392,7 @@
               "oneOf": [
                 {
                   "type": "string",
-                  "description": "All Azure Disk types that Databricks supports.\nSee https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
+                  "description": "All Azure Disk types that Databricks supports.\nSee https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
                   "enum": [
                     "PREMIUM_LRS",
                     "STANDARD_LRS"
@@ -13076,7 +13076,7 @@
                   "type": "object",
                   "properties": {
                     "base_parameters": {
-                      "description": "Base parameters to be used for each run of this job. If the run is initiated by a call to :method:jobs/run\nNow with parameters specified, the two parameters maps are merged. If the same key is specified in\n`base_parameters` and in `run-now`, the value from `run-now` is used.\nUse [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.\n\nIf the notebook takes a parameter that is not specified in the job’s `base_parameters` or the `run-now` override parameters,\nthe default value from the notebook is used.\n\nRetrieve these parameters in a notebook using [dbutils.widgets.get](https://docs.databricks.com/dev-tools/databricks-utils.html#dbutils-widgets).\n\nThe JSON representation of this field cannot exceed 1MB.",
+                      "description": "Base parameters to be used for each run of this job. If the run is initiated by a call to :method:jobs/run\nNow with parameters specified, the two parameters maps are merged. If the same key is specified in\n`base_parameters` and in `run-now`, the value from `run-now` is used.\nUse [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.\n\nIf the notebook takes a parameter that is not specified in the job’s `base_parameters` or the `run-now` override parameters,\nthe default value from the notebook is used.\n\nRetrieve these parameters in a notebook using [dbutils.widgets.get](https://docs.databricks.com/dev-tools/databricks-utils.html#dbutils-widgets).\n\nThe JSON representation of this field cannot exceed 1MB.",
                       "$ref": "#/$defs/map/string",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -13678,7 +13678,7 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "parameters": {
-                      "description": "Parameters passed to the main method.\n\nUse [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.",
+                      "description": "Parameters passed to the main method.\n\nUse [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.",
                       "$ref": "#/$defs/slice/string",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -13704,7 +13704,7 @@
                   "type": "object",
                   "properties": {
                     "parameters": {
-                      "description": "Command line parameters passed to the Python file.\n\nUse [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.",
+                      "description": "Command line parameters passed to the Python file.\n\nUse [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.",
                       "$ref": "#/$defs/slice/string",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -13736,7 +13736,7 @@
                   "type": "object",
                   "properties": {
                     "parameters": {
-                      "description": "Command-line parameters passed to spark submit.\n\nUse [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.",
+                      "description": "Command-line parameters passed to spark submit.\n\nUse [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.",
                       "$ref": "#/$defs/slice/string",
                       "x-databricks-launch-stage": "GA"
                     }
