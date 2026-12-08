@@ -16,3 +16,10 @@ func newLocalTestClient(t *testing.T) filer.Filer {
 func TestLocalClientConcurrentExclusiveWrite(t *testing.T) {
 	assertConcurrentExclusiveWrite(t, newLocalTestClient(t))
 }
+
+func TestLocalClientErrorsPrintForwardSlashes(t *testing.T) {
+	f := newLocalTestClient(t)
+	_, err := f.Read(t.Context(), "a/b.txt")
+	require.ErrorContains(t, err, "a/b.txt")
+	require.NotContains(t, err.Error(), `\`, "error has a backslash: %s", err)
+}
