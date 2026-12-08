@@ -159,7 +159,7 @@ per target environment.`,
 			return err
 		}
 
-		cmdio.LogString(ctx, "App configuration successfully saved to "+filename)
+		cmdio.LogString(ctx, "App configuration successfully saved to "+filepath.ToSlash(filename))
 
 		warnIfNotIncluded(ctx, b, filename)
 
