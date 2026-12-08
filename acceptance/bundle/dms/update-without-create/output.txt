@@ -12,6 +12,7 @@ Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 >>> fault.py PUT /api/2.0/permissions/jobs/* 400 0 1 INVALID_PARAMETER_VALUE
 
 >>> musterr [CLI] bundle deploy --auto-approve
+Bundle "dms-update-without-create-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Error: cannot update resources.jobs.job.permissions: updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
@@ -126,7 +127,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 >>> [CLI] bundle plan -o json
 {
   "action": "update",
-  "import": null
+  "adopt": null
 }
 
 >>> [CLI] bundle deploy
@@ -175,6 +176,7 @@ Destroy: 1 deleted
 >>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
 
 >>> musterr [CLI] bundle deploy --auto-approve
+Bundle "dms-update-without-create-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Error: cannot update resources.jobs.job.permissions: failed to refresh remote state id=/jobs/[JOB_ID_3]: Fault injected by test. (403 PERMISSION_DENIED)

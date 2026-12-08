@@ -20,7 +20,7 @@
         }
       ],
       "action": "update",
-      "import": true,
+      "adopt": true,
       "new_state": {
         "value": {
           "object_id": "/database-[FOO_ID]",

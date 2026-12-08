@@ -19,7 +19,7 @@ print_state.py --no-dms | jq '.features = {"deployment_history": {}} | .state = 
 trace MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 rm -rf .databricks
 trace $CLI bundle plan
-trace $CLI bundle plan -o json | jq '.plan["resources.jobs.job.permissions"] | {action, import}'
+trace $CLI bundle plan -o json | jq '.plan["resources.jobs.job.permissions"] | {action, adopt}'
 trace $CLI bundle deploy
 trace print_state.py | jq '.state["resources.jobs.job.permissions"]'
 trace $CLI bundle plan

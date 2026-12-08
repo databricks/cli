@@ -40,7 +40,7 @@
         }
       ],
       "action": "update",
-      "import": true,
+      "adopt": true,
       "new_state": {
         "value": {
           "object_id": "/pipelines/[FOO_ID]",

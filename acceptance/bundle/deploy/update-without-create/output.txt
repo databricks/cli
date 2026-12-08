@@ -32,6 +32,7 @@ Error: cannot recreate resources.jobs.job.permissions: resource does not support
 === Create the parents and apply their dependent updates
 
 >>> [CLI] bundle deploy
+Bundle "update-without-create-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-without-create-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-without-create-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Created schemas.schema
