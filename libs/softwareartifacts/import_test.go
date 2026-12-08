@@ -179,7 +179,7 @@ func TestPushKeepsDigest(t *testing.T) {
 			want, err := partial.Digest(tt.source)
 			require.NoError(t, err)
 
-			got, err := push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil)
+			got, err := push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil, progressInterval)
 			require.NoError(t, err)
 
 			registryImage := dar.host + "/main.training.cuda:13.4.1"
@@ -216,7 +216,7 @@ func TestPushOverwritesExistingTag(t *testing.T) {
 	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
 	require.NoError(t, remote.Push(srcRef, img))
 
-	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil)
+	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil, progressInterval)
 	require.NoError(t, err)
 
 	want, err := img.Digest()
@@ -243,7 +243,7 @@ func TestPushGetsTokenForEachRequest(t *testing.T) {
 		}
 		return &oauth2.Token{AccessToken: "token-2"}, nil
 	})
-	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: tokens}, nil)
+	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: tokens}, nil, progressInterval)
 	require.NoError(t, err)
 
 	assert.Contains(t, dar.authorizations(dar.host, ""), basicAuthorization("oauthtoken", "token-1"))
@@ -272,7 +272,7 @@ func TestPushReadsSourceCredentialsFromDockerConfig(t *testing.T) {
 			databricksConfigBefore, err := os.ReadFile(databricksConfig)
 			require.NoError(t, err)
 
-			_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil)
+			_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil, progressInterval)
 			require.NoError(t, err)
 
 			dockerConfigAfter, err := os.ReadFile(dockerConfig)
@@ -294,7 +294,7 @@ func TestPushSendsTokenOnlyToDARHost(t *testing.T) {
 	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
 	require.NoError(t, remote.Push(srcRef, index))
 
-	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil)
+	_, err = push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: dar.host, tokens: staticTokens(darToken)}, nil, progressInterval)
 	require.NoError(t, err)
 
 	token := basicAuthorization("oauthtoken", darToken)
@@ -357,7 +357,7 @@ func TestPushErrors(t *testing.T) {
 				tokens:    staticTokens(darToken),
 				identity:  `profile "dev"`,
 				limitsURL: limitsURL,
-			}, nil)
+			}, nil, progressInterval)
 			require.ErrorContains(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: ")
 			assert.NotContains(t, err.Error(), signature)
 			transportErr, ok := errors.AsType[*transport.Error](err)
@@ -379,7 +379,7 @@ func TestPushRedactsSignedQueryWhenStorageClosesConnection(t *testing.T) {
 	srcRef := newSourceImage(t)
 	darHost, storageHost := newStorageRegistry(t, closeConnection(t))
 
-	_, err := push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: darHost, tokens: staticTokens(darToken)}, nil)
+	_, err := push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: darHost, tokens: staticTokens(darToken)}, nil, progressInterval)
 	require.ErrorContains(t, err, `"http://`+storageHost+`/upload?X-Amz-Expires=REDACTED&X-Amz-Signature=REDACTED"`)
 	assert.NotContains(t, err.Error(), signature)
 	_, ok := errors.AsType[*url.Error](err)
@@ -398,7 +398,7 @@ func TestPushRedactsSignedQueryWhenSourceRedirectFails(t *testing.T) {
 	t.Cleanup(source.Close)
 	srcRef := parseReference(t, source.Listener.Addr().String()+"/nvidia/cuda:13.4.1")
 
-	_, err := push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: "dar.invalid", tokens: staticTokens(darToken)}, nil)
+	_, err := push(cmdio.MockDiscard(t.Context()), srcRef, testNames, destination{host: "dar.invalid", tokens: staticTokens(darToken)}, nil, progressInterval)
 	require.ErrorContains(t, err, `read source image `)
 	assert.ErrorContains(t, err, `"`+storage.URL+`/manifest?X-Amz-Signature=REDACTED"`)
 	assert.NotContains(t, err.Error(), signature)
@@ -610,7 +610,7 @@ func TestPushRefusesDARCredentialsForBearerRealmOnAnotherHost(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := push(cmdio.MockDiscard(t.Context()), parseReference(t, tt.source), testNames, destination{host: darHost, tokens: staticTokens(darToken)}, nil)
+			_, err := push(cmdio.MockDiscard(t.Context()), parseReference(t, tt.source), testNames, destination{host: darHost, tokens: staticTokens(darToken)}, nil, progressInterval)
 			require.ErrorContains(t, err, "refusing to send Databricks Artifact Registry credentials to "+realmHost)
 			assert.NotContains(t, err.Error(), darToken)
 		})

@@ -55,7 +55,7 @@ func TestPushLocalImageKeepsTheExportedConfig(t *testing.T) {
 			var stderr bytes.Buffer
 			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
 
-			got, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon})
+			got, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon}, progressInterval)
 			require.NoError(t, err)
 
 			assert.Equal(t, "Exporting "+localSource+" from the local Docker image store\nReading "+localSource+" from the local Docker image store (linux/arm64/v8)\n", stderr.String())
@@ -96,7 +96,7 @@ func TestPushGivesTheDaemonAnExplicitReference(t *testing.T) {
 			n := localNames()
 			n.source = tt.source
 
-			_, err := push(cmdio.MockDiscard(t.Context()), parseReference(t, tt.source), n, destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon})
+			_, err := push(cmdio.MockDiscard(t.Context()), parseReference(t, tt.source), n, destination{host: dar.host, tokens: staticTokens(darToken)}, &localStore{client: daemon}, progressInterval)
 			require.NoError(t, err)
 
 			assert.Equal(t, []string{tt.want}, daemon.inspected)
@@ -149,7 +149,7 @@ func TestPushReadsRegistryWhenTheLocalStoreCannotServe(t *testing.T) {
 			n := localNames()
 			n.source = srcRef.String()
 
-			got, err := push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, store)
+			got, err := push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, store, progressInterval)
 			require.NoError(t, err)
 
 			assert.Equal(t, "Reading "+srcRef.String()+" from its registry\n", stderr.String())
@@ -190,7 +190,7 @@ func TestPushFailsWhenTheDaemonCannotBeUsed(t *testing.T) {
 			var stderr bytes.Buffer
 			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
 
-			_, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store)
+			_, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store, progressInterval)
 
 			require.ErrorContains(t, err, "connect to the Docker daemon at "+store.endpoint.host+": ")
 			assert.ErrorContains(t, err, tt.wantErr)
@@ -230,7 +230,7 @@ func TestPushDialsAgainOnlyWithoutAProxy(t *testing.T) {
 			n := localNames()
 			n.source = srcRef.String()
 
-			_, err = push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, store)
+			_, err = push(ctx, srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, store, progressInterval)
 
 			if tt.wantFallback {
 				require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestPushFailsOnOtherDaemonErrors(t *testing.T) {
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), io.Discard, &stderr, cmdio.TestOptions{}))
 	store := &localStore{client: &fakeDocker{inspectErr: daemonErr}}
 
-	_, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store)
+	_, err := push(ctx, parseReference(t, localSource), localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store, progressInterval)
 
 	assert.EqualError(t, err, "inspect "+localSource+" in the local Docker image store: the daemon broke")
 	assert.ErrorIs(t, err, daemonErr)
@@ -307,7 +307,7 @@ func TestPushReportsTheLocalStoreAndTheRegistryFailure(t *testing.T) {
 			srcRef := parseReference(t, src.host+"/"+localSource)
 			store := tt.store(t)
 
-			_, err := push(cmdio.MockDiscard(t.Context()), srcRef, localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store)
+			_, err := push(cmdio.MockDiscard(t.Context()), srcRef, localNames(), destination{host: "dar.invalid", tokens: staticTokens(darToken)}, store, progressInterval)
 
 			require.ErrorContains(t, err, "read source image "+srcRef.String()+": ")
 			assert.ErrorContains(t, err, tt.local(store))
@@ -367,7 +367,7 @@ func TestPushRemovesTheExportFile(t *testing.T) {
 				daemon.export = tt.export(t, cancel, tempDir)
 			}
 
-			_, err = push(ctx, parseReference(t, localSource), localNames(), destination{host: tt.newDAR(t), tokens: staticTokens(darToken)}, &localStore{client: daemon})
+			_, err = push(ctx, parseReference(t, localSource), localNames(), destination{host: tt.newDAR(t), tokens: staticTokens(darToken)}, &localStore{client: daemon}, progressInterval)
 			if tt.wantErr == "" {
 				require.NoError(t, err)
 			} else {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
@@ -70,7 +71,7 @@ func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*
 		tokens:    w.Config.GetTokenSource(),
 		identity:  profileOrHost(w.Config),
 		limitsURL: darLimitationsURL(w.Config),
-	}, store)
+	}, store, progressInterval)
 }
 
 func checkAuthType(authType string) error {
@@ -112,7 +113,7 @@ func profileOrHost(cfg *config.Config) string {
 	return "host " + cfg.Host
 }
 
-func push(ctx context.Context, src name.Reference, n names, d destination, store *localStore) (*Result, error) {
+func push(ctx context.Context, src name.Reference, n names, d destination, store *localStore, interval time.Duration) (*Result, error) {
 	repository := n.catalog + "." + n.schema + "." + n.artifact
 	unityCatalogImage := repository + ":" + n.tag
 	dst, err := name.NewTag(d.host + "/" + unityCatalogImage)
@@ -125,6 +126,8 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 	defer stop()
 	// After the first signal, the default handling comes back, so that a second Ctrl-C stops the process at once.
 	context.AfterFunc(ctx, stop)
+	progress := startProgress(ctx, interval)
+	defer progress.stop()
 	keychain := authn.NewMultiKeychain(darKeychain{host: d.host, tokens: d.tokens}, authn.DefaultKeychain)
 	options := []remote.Option{
 		remote.WithContext(ctx),
@@ -139,7 +142,7 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 		readOptions = append(readOptions, guard)
 	}
 
-	local, err := lookUpLocal(ctx, store, src)
+	local, err := lookUpLocal(ctx, store, src, progress)
 	if local.tempFile != "" {
 		defer removeTempFile(ctx, local.tempFile)
 	}
@@ -164,9 +167,10 @@ func push(ctx context.Context, src name.Reference, n names, d destination, store
 		}
 		image = desc
 	}
+	progress.enter(phasePush)
 	// Push writes an index with its children, and writes each manifest byte for byte, so the digest of a registry source
 	// stays the same.
-	if err := remote.Push(dst, image, append(options, guard)...); err != nil {
+	if err := remote.Push(dst, image, append(options, guard, remote.WithProgress(progress.updates))...); err != nil {
 		return nil, pushError(redactQuery(err), dst, n, d)
 	}
 	digest, err := partial.Digest(image)

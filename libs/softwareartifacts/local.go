@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -81,7 +82,7 @@ type localImage struct {
 
 // lookUpLocal exports src from the local Docker image store, if the store has it. A nil store, as with --pull, is
 // never checked.
-func lookUpLocal(ctx context.Context, store *localStore, src name.Reference) (localImage, error) {
+func lookUpLocal(ctx context.Context, store *localStore, src name.Reference, progress *importProgress) (localImage, error) {
 	if store == nil {
 		return localImage{}, nil
 	}
@@ -101,7 +102,8 @@ func lookUpLocal(ctx context.Context, store *localStore, src name.Reference) (lo
 		return localImage{}, fmt.Errorf("inspect %s in the local Docker image store: %w", src, err)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Exporting %s from the local Docker image store", src))
-	tempFile, err := exportImage(ctx, store.client, src)
+	progress.enter(phaseExport)
+	tempFile, err := exportImage(ctx, store.client, src, &progress.exported)
 	if err != nil {
 		return localImage{tempFile: tempFile}, err
 	}
@@ -178,7 +180,7 @@ func dialDaemon(ctx context.Context, c dockerClient) error {
 
 // exportImage streams the export of a local image to a temp file, so that a large image does not go through memory.
 // It returns the path of the file, also when the export fails.
-func exportImage(ctx context.Context, c dockerClient, src name.Reference) (string, error) {
+func exportImage(ctx context.Context, c dockerClient, src name.Reference, exported *atomic.Int64) (string, error) {
 	file, err := os.CreateTemp("", exportFilePattern)
 	if err != nil {
 		return "", fmt.Errorf("create a temp file for the export of %s: %w", src, err)
@@ -186,7 +188,7 @@ func exportImage(ctx context.Context, c dockerClient, src name.Reference) (strin
 	// Name gives an explicit tag. Without a tag, the export holds every tag of the repository.
 	saved, err := c.ImageSave(ctx, []string{src.Name()})
 	if err == nil {
-		_, err = io.Copy(file, saved)
+		_, err = io.Copy(file, io.TeeReader(saved, byteCounter{n: exported}))
 		err = errors.Join(err, saved.Close())
 	}
 	if err != nil && ctx.Err() != nil {
