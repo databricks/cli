@@ -13,4 +13,4 @@ fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USE
 trace musterr $CLI bundle deploy
 
 title "The created job exists despite the state-upload failure"
-trace $CLI jobs list --name my-job -o json | job_names | gron.py | contains.py 'name = "my-job"'
+trace $CLI jobs list --name my-job -o json | job_fields | gron.py | contains.py 'name = "my-job"'

@@ -150,7 +150,9 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	// MANAGED_BY_PARENT is still disregarded — the subsequent Create with
 	// replace_existing=true will reconfigure the parent-managed resource in
 	// place, matching the Terraform provider's recreate behavior.
+	deleteAttempts := 0
 	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+		deleteAttempts++
 		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	deleted := d.Adapter.HasDoDelete() && err == nil
@@ -160,7 +162,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
 		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
-		deleted = true
+		deleted = deleteAttempts > 1
 	}
 
 	// Drop the state entry so a subsequent failure of Create or WaitAfterDelete
@@ -386,10 +388,13 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 
 	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
 	// otherwise the read in deleteConfirmedGone settles it.
+	deleteAttempts := 0
 	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+		deleteAttempts++
 		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
 	deleted := d.Adapter.HasDoDelete() && err == nil
+	waitAfterDelete := deleted
 	deleteErr := err
 	// A parent-managed resource may remain if its parent is kept or fails to delete.
 	unbound := isManagedByParent(err)
@@ -403,7 +408,8 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 			log.Warnf(ctx, "Ignoring permission error when deleting %s id=%s: %s", d.ResourceKey, oldID, err)
 		} else if d.deleteConfirmedGone(ctx, oldID) {
 			logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
-			deleted = true
+			deleted = deleteAttempts > 1
+			waitAfterDelete = true
 		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
 			db.RecordFailure(d.ResourceKey, oldID, err)
@@ -420,15 +426,14 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		entry.UnboundReason = deleteErr
 		return nil
 	}
-	if !deleted {
+	if !waitAfterDelete {
 		return nil
 	}
 
-	// Wait for asynchronous teardown after dropping state. Mirrors Recreate so
-	// the contract is the same regardless of whether the user triggered
-	// `bundle destroy` or a recreate.
-	// The two diverge once MaxWait is set: this wait is capped, Recreate's is not,
-	// because only Recreate needs the name released for the create that follows.
+	// Successful deletes and accepted non-missing-error recovery can need teardown waiting,
+	// even when a rejected first attempt cannot be counted. First missing and known unbinding
+	// skip the wait. Unlike Recreate's general wait, this one is capped: only Recreate needs
+	// the name released for the create that follows.
 	_, err = waitCapped(ctx, d.MaxWait, "deletion of "+d.ResourceKey, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.WaitAfterDelete(ctx, oldID)
 	})
@@ -436,7 +441,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil && !apierr.IsMissing(err) {
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
-	entry.Deleted = true
+	entry.Deleted = deleted
 
 	return nil
 }

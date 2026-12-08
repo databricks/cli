@@ -2,6 +2,7 @@
 === The first app deployment fails
 
 >>> [CLI] bundle deploy
+Bundle "source-code-change-create-not-deployed" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files...
 Error: cannot create resources.apps.myapp: waiting after creating id=myapp: Fault injected by test. (400 INJECTED)
 
@@ -89,6 +90,7 @@ Destroy: 1 deleted
 >>> update_file.py databricks.yml name: myapp name: myapp-nowait
 
 >>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] bundle deploy
+Bundle "source-code-change-create-not-deployed" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-create-not-deployed/default/files...
 Warn: deploying resources.apps.myapp: Not waiting for creation of resources.apps.myapp (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0); it may still be in progress
 Created apps.myapp

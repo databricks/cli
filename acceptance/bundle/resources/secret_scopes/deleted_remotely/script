@@ -23,7 +23,7 @@ trace $CLI secrets delete-scope test-scope
 
 title "apply the saved plan without counting a missing resource as deleted"
 trace $CLI bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 1 changed, 0 deleted, 0 unchanged"
-trace $CLI secrets list-scopes -o json | scope_names | gron.py | contains.py "test-scope-renamed"
+trace $CLI secrets list-scopes -o json | scope_fields | gron.py | contains.py "test-scope-renamed"
 
 title "save a delete plan before remote deletion"
 trace cp databricks-empty.yml databricks.yml
@@ -33,5 +33,5 @@ trace $CLI secrets delete-scope test-scope-renamed
 
 title "apply the saved delete plan without reporting a backend deletion"
 trace $CLI bundle deploy --plan .databricks/delete-plan.json 2>&1 | contains.py "Resources: 0 created, 0 changed, 0 deleted, 0 unchanged" "!Deleted secret_scopes.my_scope" "!Removed secret_scopes.my_scope from state"
-trace print_state.py | jq '.state'
-trace $CLI secrets list-scopes -o json | scope_names
+trace print_state.py | contains.py '!__id__'
+trace $CLI secrets list-scopes -o json | scope_fields

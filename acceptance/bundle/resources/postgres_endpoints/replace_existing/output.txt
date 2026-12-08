@@ -9,6 +9,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-replace-endpoint-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-endpoint-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-endpoint-[UNIQUE_NAME]/default/files...
 Created postgres_branches.develop
 Created postgres_endpoints.primary
@@ -38,7 +39,6 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-replace-endpoint-[UNIQUE_NAME]/default/files...
 Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent, but it still exists
-Removed postgres_endpoints.primary from state
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 

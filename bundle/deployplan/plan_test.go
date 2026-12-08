@@ -133,16 +133,23 @@ func TestCountActionsRecreateWithoutDelete(t *testing.T) {
 
 func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
 	entry := &deployplan.PlanEntry{
-		Action:        deployplan.Delete,
-		Attempted:     true,
-		Applied:       true,
-		Deleted:       true,
-		Unbound:       true,
-		UnboundReason: assert.AnError,
+		Action:          deployplan.Delete,
+		Gone:            true,
+		StateOnly:       true,
+		DeleteStateOnly: true,
+		Attempted:       true,
+		Applied:         true,
+		Deleted:         true,
+		RecreateDeleted: true,
+		Unbound:         true,
+		UnboundReason:   assert.AnError,
 	}
 	serialized, err := json.Marshal(entry)
 	require.NoError(testingT, err)
-	assert.JSONEq(testingT, `{"action":"delete"}`, string(serialized))
+	assert.JSONEq(testingT, `{"action":"delete","gone":true,"state_only":true}`, string(serialized))
+	var restoredEntry deployplan.PlanEntry
+	require.NoError(testingT, json.Unmarshal(serialized, &restoredEntry))
+	assert.Equal(testingT, deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, StateOnly: true}, restoredEntry)
 
 	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.a": entry}}
 	actions := plan.GetActions()
@@ -150,6 +157,8 @@ func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
 	assert.Equal(testingT, deployplan.Action{
 		ResourceKey: "resources.jobs.a",
 		ActionType:  deployplan.Delete,
+		Gone:        true,
+		StateOnly:   true,
 		Attempted:   true,
 		Applied:     true,
 		Deleted:     true,
@@ -157,7 +166,15 @@ func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
 	}, actions[0])
 	serialized, err = json.Marshal(actions[0])
 	require.NoError(testingT, err)
-	assert.NotContains(testingT, string(serialized), "Deleted")
+	assert.JSONEq(testingT, `{"ResourceKey":"resources.jobs.a","ActionType":"delete","Gone":true,"StateOnly":true}`, string(serialized))
+	var restoredAction deployplan.Action
+	require.NoError(testingT, json.Unmarshal(serialized, &restoredAction))
+	assert.Equal(testingT, deployplan.Action{
+		ResourceKey: "resources.jobs.a",
+		ActionType:  deployplan.Delete,
+		Gone:        true,
+		StateOnly:   true,
+	}, restoredAction)
 }
 
 func TestCountApplied(t *testing.T) {
@@ -205,6 +222,14 @@ func TestCountApplied(t *testing.T) {
 		},
 		{
 			name: "already-missing delete only clears state",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+			},
+		},
+		{
+			name: "uncounted recovery is neither unbound nor failed",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,

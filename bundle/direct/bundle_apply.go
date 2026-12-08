@@ -59,7 +59,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		return
 	}
 
-	// DMS-only state drops deleted entries immediately; retain their original IDs for verification.
+	// DeleteState drops IDs in every writing mode; retain their original IDs for verification.
 	initialDeleteIDs := make(map[string]string)
 	for resourceKey, entry := range plan.Plan {
 		if entry.Action == deployplan.Delete && !entry.IsStateOnly() {
@@ -257,12 +257,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		default:
 			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent, but it still exists", action.ResourceKey, id)
 		}
-		if reportApplied {
-			if entry.Unbound {
-				cmdio.LogString(ctx, deployplan.RemovedFromStateLine(action.ResourceKey))
-			} else {
-				cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
-			}
+		if reportApplied && !entry.Unbound {
+			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
 		}
 	}
 }

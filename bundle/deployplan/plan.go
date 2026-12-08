@@ -242,7 +242,11 @@ type PlanEntry struct {
 	// the graph ran) has neither set and is reported as neither applied nor failed.
 	Attempted bool `json:"-"`
 	Applied   bool `json:"-"`
-	Deleted   bool `json:"-"`
+	// Deleted records a completed, countable delete: a successful adapter delete, an engine retry
+	// that could have landed before safe recovery, or a strictly missing post-graph managed resource.
+	// It is not causal proof. First-missing or first-error cleanup can be Applied without Deleted
+	// or Unbound; strict cascade verification can set Deleted later.
+	Deleted bool `json:"-"`
 	// RecreateDeleted records completion of a recreate's backend delete step, even if
 	// creating the replacement subsequently fails.
 	RecreateDeleted bool `json:"-"`

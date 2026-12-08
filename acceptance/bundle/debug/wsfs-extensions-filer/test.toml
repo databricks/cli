@@ -1,0 +1,9 @@
+# The filer's own logic composed with the real workspace's answers (notebook
+# detection, export formats, error codes) is what this checks.
+Cloud = true
+
+# Not a bundle test: the deployment metadata service plays no part.
+EnvMatrix.DMS = []
+
+# Keep Git Bash from rewriting the /Workspace paths.
+Env.MSYS_NO_PATHCONV = "1"

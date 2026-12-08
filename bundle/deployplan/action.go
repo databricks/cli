@@ -17,11 +17,13 @@ type Action struct {
 	StateOnly bool
 	// Attempted and Applied mirror the same PlanEntry fields: Attempted means Apply
 	// reached this resource, Applied means its operation completed (including unbinding).
-	Attempted bool
-	Applied   bool
-	Deleted   bool `json:"-"`
+	Attempted bool `json:"-"`
+	Applied   bool `json:"-"`
+	// Deleted mirrors PlanEntry.Deleted's completed, countable outcome, not causal proof.
+	// Applied can be true without Deleted or Unbound when a first delete finds it already gone.
+	Deleted bool `json:"-"`
 	// Unbound mirrors PlanEntry.Unbound: only the state entry was removed.
-	Unbound bool
+	Unbound bool `json:"-"`
 }
 
 func (a Action) String() string {

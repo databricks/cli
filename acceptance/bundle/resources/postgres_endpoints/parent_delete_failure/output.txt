@@ -2,6 +2,7 @@
 === Manage a primary endpoint and its parents
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-parent-failure-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
 Created postgres_branches.develop
 Created postgres_endpoints.primary
@@ -84,7 +85,6 @@ Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
 Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent; could not confirm remote deletion: Fault injected by test.
-Removed postgres_endpoints.primary from state
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
 
@@ -114,6 +114,44 @@ json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-pro
     "suspend_timeout_duration": "600s"
   }
 }
+
+=== Quiet retained-parent removal keeps one warning and its summary
+
+>>> [CLI] bundle deploy -q
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle deploy --auto-approve -q
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent, but it still exists
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+=== Quiet-all inconclusive removal keeps one warning without a summary
+
+>>> [CLI] bundle deploy -qq
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 403 1 1 PERMISSION_DENIED
+
+>>> [CLI] bundle deploy --auto-approve -qq
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent; could not confirm remote deletion: Fault injected by test.
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
 
 === Retry a transient verification read after a successful cascade
 
@@ -157,6 +195,7 @@ GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpo
 === Exhausted verification retries leave the endpoint outcome unbound
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-parent-failure-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
 Created postgres_branches.develop
 Created postgres_endpoints.primary

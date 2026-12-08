@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created genie_agents.agent1
 Files: 1 uploaded, 0 deleted
@@ -36,6 +37,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 0 deleted
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: cannot create resources.genie_agents.agent1: Genie Agent 01f0a1b2c3d4e5f60718293a4b5c6d7e already exists (409 ALREADY_EXISTS)
 

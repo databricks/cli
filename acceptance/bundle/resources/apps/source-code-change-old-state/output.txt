@@ -2,6 +2,7 @@
 === Deploy a started app
 
 >>> [CLI] bundle deploy
+Bundle "source-code-change-old-state" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-old-state/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-old-state/default/files...
 Created apps.myapp
 Files: 2 uploaded, 0 deleted

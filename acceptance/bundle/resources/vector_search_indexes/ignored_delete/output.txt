@@ -2,6 +2,7 @@
 === Manage an index with a deletion wait
 
 >>> [CLI] bundle deploy
+Bundle "deploy-vs-index-ignored-delete-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-ignored-delete-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-ignored-delete-[UNIQUE_NAME]/default/files...
 Created vector_search_endpoints.my_endpoint
 Created vector_search_indexes.my_index
