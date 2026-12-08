@@ -25,7 +25,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
@@ -351,7 +350,11 @@ func (d *dashboard) generateForExisting(ctx context.Context, b *bundle.Bundle, d
 	// The "key" flag is a persistent flag on the parent "generate" command.
 	key := d.cmd.Flag("key").Value.String()
 	if key == "" {
-		key = textutil.NormalizeString(dashboard.DisplayName)
+		key, err = resourceKeyFromName(dashboard.DisplayName)
+		if err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
 	}
 	err = d.saveConfiguration(ctx, b, dashboard, key)
 	if err != nil {
