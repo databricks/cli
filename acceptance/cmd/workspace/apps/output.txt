@@ -100,7 +100,7 @@ Flags:
       --compute-size ComputeSize                 Size of the compute instances the app runs on. Supported values: [LARGE, MEDIUM, XLARGE]
       --description string                       The description of the app.
       --forward-user-access-token[=true|false]   Forward the user's access token to the app.
-      --generate-skeleton mode[=full]            Print a JSON template and exit without authentication (full may include output-only fields; required keeps fields always included in JSON).
+      --generate-skeleton mode[=full]            Print a JSON template and exit without authentication (full may include output-only fields; required includes only fields the request type never omits; the API may require more).
       --git-auto-deploy[=true|false]             Automatically redeploy the app on pushes to the configured Git branch. Requires --git-url and --git-provider.
       --git-branch string                        Git branch to deploy from.
       --git-commit string                        Git commit SHA to deploy from.

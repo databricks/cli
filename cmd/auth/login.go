@@ -162,7 +162,8 @@ If no host is provided, the CLI opens login.databricks.com where you can
 authenticate and select a workspace.
 
 On a machine that cannot open a browser, use --use-device-code to approve
-the login in a browser on another device.
+the login in a browser on another device. Device code login is in Beta and
+may change without notice.
 
 The positional argument is resolved as a profile name first. If no profile
 with that name exists and the argument looks like a URL, it is used as a
@@ -207,7 +208,7 @@ a new profile is created.
 	cmd.Flags().StringArrayVar(&resources, "resource", nil,
 		"RFC 8707 resource indicator to scope the login to (repeatable). Requires --host.")
 	cmd.Flags().BoolVar(&useDeviceCode, "use-device-code", false,
-		"Log in with a device code, using a browser on another device")
+		"*Beta* Log in with a device code, using a browser on another device")
 	// The non-interactive device code login tells the user to rerun the
 	// command with these flags, which completes the login. Hidden because only
 	// that rerun uses them.

@@ -9,7 +9,7 @@ Usage:
 
 Flags:
       --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
-      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full may include output-only fields; required keeps fields always included in JSON).
+      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full may include output-only fields; required includes only fields the request type never omits; the API may require more).
   -h, --help[=true|false]               help for create-endpoint
       --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
       --no-wait[=true|false]            do not wait to reach ONLINE state
@@ -32,7 +32,7 @@ Usage:
 
 Flags:
       --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
-      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full may include output-only fields; required keeps fields always included in JSON).
+      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full may include output-only fields; required includes only fields the request type never omits; the API may require more).
   -h, --help[=true|false]               help for create-endpoint
       --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
       --no-wait[=true|false]            do not wait to reach ONLINE state

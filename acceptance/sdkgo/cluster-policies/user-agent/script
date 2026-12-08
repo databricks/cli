@@ -1,0 +1,6 @@
+$CLI cluster-policies create --name agent --definition '{}' > LOG.create
+$CLI cluster-policies list > LOG.list
+
+# KD-7: the User-Agent of a request.
+title "the User-Agent of a create and a list"
+print_requests.py --get //policies/clusters &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

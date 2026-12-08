@@ -48,6 +48,44 @@
   "storage_configuration_name": ""
 }
 
+=== Modular-enabled commands support both skeleton modes
+
+>>> [CLI] cluster-policies create --generate-skeleton=full
+{
+  "definition": "",
+  "description": "",
+  "libraries": [
+    {
+      "cran": {
+        "package": "",
+        "repo": ""
+      },
+      "egg": "",
+      "jar": "",
+      "maven": {
+        "coordinates": "",
+        "exclusions": [
+          ""
+        ],
+        "repo": ""
+      },
+      "pypi": {
+        "package": "",
+        "repo": ""
+      },
+      "requirements": "",
+      "whl": ""
+    }
+  ],
+  "max_clusters_per_user": 0,
+  "name": "",
+  "policy_family_definition_overrides": "",
+  "policy_family_id": ""
+}
+
+>>> [CLI] cluster-policies create --generate-skeleton=required
+{}
+
 === Maps have no example keys
 
 >>> [CLI] --output json instance-pools create --generate-skeleton=full
