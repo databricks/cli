@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common"
+	"github.com/databricks/databricks-sdk-go/config"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 )
@@ -101,6 +103,45 @@ func TestDescribeSDKGoAPIError(t *testing.T) {
 			got := describeSDKGoAPIError(tc.err)
 			assert.Equal(t, tc.want, got.Error())
 			assert.ErrorIs(t, got, tc.err)
+		})
+	}
+}
+
+// The files client, which serves databricks fs on /Volumes and /Skills on the default SDK,
+// returns the errors of sdk-go's files/v2 as they come. files/v2 makes them with
+// apierr.FromHTTPError, and Execute describes and then enriches them.
+func TestDescribeAndEnrichFilesClientError(t *testing.T) {
+	cfg := &config.Config{Host: "https://example.test", AuthType: auth.AuthTypePat}
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{
+			name:   "message",
+			status: http.StatusBadRequest,
+			body:   `{"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid path."}`,
+			want:   "Invalid path.",
+		},
+		{
+			name:   "401",
+			status: http.StatusUnauthorized,
+			body:   `{"error_code": "UNAUTHENTICATED", "message": "Invalid access token."}`,
+			want: "Invalid access token.\n" +
+				"\nHost:      https://example.test" +
+				"\nAuth type: Personal Access Token (pat)" +
+				"\n\nNext steps:" +
+				"\n  - Regenerate your access token" +
+				"\n  - Check your identity: databricks auth describe" +
+				"\n  - Consider setting up a profile: databricks auth login --profile <name>",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := sdkgoapierr.FromHTTPError(tc.status, nil, []byte(tc.body))
+			got := auth.EnrichAuthError(t.Context(), cfg, describeSDKGoAPIError(original))
+			assert.Equal(t, tc.want, got.Error())
+			assert.ErrorIs(t, got, original)
 		})
 	}
 }
