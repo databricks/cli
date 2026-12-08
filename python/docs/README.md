@@ -52,15 +52,15 @@ versions as `python/uv.lock`, including the Alabaster theme. After changing the
 documentation dependencies, regenerate it from `python/`:
 
 ```sh
-uv export --frozen --only-group dev --no-hashes --no-header \
-  --no-emit-project --prune pyright --prune pytest-cov --prune pytest \
-  --prune typing-extensions | grep -v '^[[:space:]]*#' > docs/requirements.txt
+uv export --frozen --only-group docs --no-hashes --no-header \
+  --no-emit-project | grep -v '^[[:space:]]*#' > docs/requirements.txt
 ```
 
-The pruned packages are unrelated development tools; the export retains the
-Sphinx dependency tree without adding them to the RTD environment. The import
-paths are resolved from `conf.py`, so building from the repository root and from
-`python/` has the same behavior.
+The `docs` dependency group contains Sphinx and Alabaster, so unrelated
+development tools do not enter the RTD requirements. Both `dev` and `docs`
+install by default, keeping the build commands unchanged. Import paths are
+resolved from `conf.py`, so building from the repository root or from `python/`
+has the same behavior.
 The documentation test suite compares the complete requirements file with this
 export, including transitive dependencies. Comment annotations are omitted so
 the pins do not depend on the installed uv version's annotation format.

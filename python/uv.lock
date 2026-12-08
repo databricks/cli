@@ -174,8 +174,11 @@ dev = [
     { name = "pyright" },
     { name = "pytest" },
     { name = "pytest-cov" },
-    { name = "sphinx" },
     { name = "typing-extensions" },
+]
+docs = [
+    { name = "alabaster" },
+    { name = "sphinx" },
 ]
 
 [package.metadata]
@@ -185,8 +188,11 @@ dev = [
     { name = "pyright", specifier = "==1.1.380" },
     { name = "pytest", specifier = "==9.0.3" },
     { name = "pytest-cov", specifier = "==5.0.0" },
-    { name = "sphinx", specifier = "==8.0.2" },
     { name = "typing-extensions", specifier = "==4.12.2" },
+]
+docs = [
+    { name = "alabaster", specifier = "==1.0.0" },
+    { name = "sphinx", specifier = "==8.0.2" },
 ]
 
 [[package]]
