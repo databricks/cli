@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -1694,4 +1695,26 @@ func TestPermissionIDFieldsStable(t *testing.T) {
 				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
 		})
 	}
+}
+
+// TestNoAnonymousPointerEmbedsInStateAndRemote is bundle/config's TestNoAnonymousPointerEmbeds for
+// the state and remote types: structaccess reads them too (references, drift), so a nil embedded
+// pointer would hide its promoted fields there in the same way.
+func TestNoAnonymousPointerEmbedsInStateAndRemote(t *testing.T) {
+	var offenders []string
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		for _, typ := range []reflect.Type{adapter.StateType(), adapter.RemoteType()} {
+			err := structwalk.WalkType(typ, func(path *structpath.PatternNode, ft reflect.Type, sf *reflect.StructField) bool {
+				if sf != nil && sf.Anonymous && ft.Kind() == reflect.Pointer {
+					offenders = append(offenders, fmt.Sprintf("%s: %s%s embeds %s by pointer", resourceType, typ, path.String(), ft))
+				}
+				return true
+			})
+			require.NoError(t, err)
+		}
+	}
+	slices.Sort(offenders)
+	assert.Empty(t, offenders, "embed by value instead: a nil embedded pointer hides its promoted fields from structaccess")
 }
