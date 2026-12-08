@@ -111,23 +111,43 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 		return err
 	}
 
-	err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
+	// Recorded before the wait so the new resource stays tracked if the wait fails, without
+	// what only the wait does (see StateBeforeWait).
+	stateBeforeWait, err := d.Adapter.StateBeforeWait(newState)
+	if err != nil {
+		return err
+	}
+	err = d.saveState(ctx, db, newID, stateBeforeWait, d.DependsOn, nil)
 	if err != nil {
 		return fmt.Errorf("saving state after creating id=%s: %w", newID, err)
 	}
 
+	// waitCapped returns no error for a wait it skipped or cut short, so this records whether
+	// WaitAfterCreate itself succeeded.
+	waited := false
 	waitRemoteState, err := waitCapped(ctx, d.MaxWait, "creation of "+d.ResourceKey, func(ctx context.Context) (any, error) {
-		return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return d.Adapter.WaitAfterCreate(ctx, newID, newState)
 		})
+		waited = err == nil
+		return remoteState, err
 	})
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
+	d.createNotWaited = !waited
 
 	err = d.SetRemoteState(waitRemoteState)
 	if err != nil {
 		return err
+	}
+
+	// State types are pointers, so this is false when StateBeforeWait returned newState itself.
+	if waited && stateBeforeWait != newState {
+		err = d.saveState(ctx, db, newID, newState, d.DependsOn, nil)
+		if err != nil {
+			return fmt.Errorf("saving state after waiting for id=%s: %w", newID, err)
+		}
 	}
 
 	return nil
@@ -495,8 +515,12 @@ func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
 	return compacted, nil
 }
 
+// DMS requires state for a failed UPDATE, unlike a CREATE that never landed.
+// A later DMS-backed read or recovery adopts this snapshot; emptying grants
+// then revokes the previously unmanaged assignments.
 func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
 	var adoptedState *dstate.ResourceEntry
+	// Empty for a create that never got an ID, and for a recreate whose delete step already dropped it.
 	resourceID := db.GetResourceID(d.ResourceKey)
 	if resourceID == "" && !d.Adapter.HasDoCreate() && db.RecordsHistory() {
 		if entry.RemoteState == nil {

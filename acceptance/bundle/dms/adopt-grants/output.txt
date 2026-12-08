@@ -4,8 +4,10 @@
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] grants update schema main.dms_adopt_grants_[UNIQUE_NAME] --json @seed_grants.rendered.json
 
 === A failed first adoption records the remote grants, not the desired grants
 
@@ -13,6 +15,9 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> musterr [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
 Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
 
 Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]
@@ -20,7 +25,7 @@ HTTP Status: 400 Bad Request
 API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
-Files: 3 uploaded, 0 deleted
+Files: 5 uploaded, 0 deleted
 
 >>> print_requests.py --dms --fold-pending //api/2.0/bundle
 {
@@ -50,7 +55,7 @@ Files: 3 uploaded, 0 deleted
   "body": {
     "error_message": "updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
     "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
-    "state": "{\"state\":{\"securable_type\":\"schema\",\"full_name\":\"main.dms_adopt_grants_[UNIQUE_NAME]\"},\"depends_on\":[{\"node\":\"resources.schemas.grants_schema\",\"label\":\"${resources.schemas.grants_schema.id}\"}]}",
+    "state": "{\"state\":{\"securable_type\":\"schema\",\"full_name\":\"main.dms_adopt_grants_[UNIQUE_NAME]\",\"__embed__\":[{\"principal\":\"[USERNAME]\",\"privileges\":[\"CREATE_TABLE\"]}]},\"depends_on\":[{\"node\":\"resources.schemas.grants_schema\",\"label\":\"${resources.schemas.grants_schema.id}\"}]}",
     "status": "OPERATION_STATUS_FAILED"
   }
 }
@@ -73,7 +78,15 @@ Files: 3 uploaded, 0 deleted
     "state": {
       "state": {
         "securable_type": "schema",
-        "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]"
+        "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+        "__embed__": [
+          {
+            "principal": "[USERNAME]",
+            "privileges": [
+              "CREATE_TABLE"
+            ]
+          }
+        ]
       },
       "depends_on": [
         {
@@ -90,7 +103,15 @@ Files: 3 uploaded, 0 deleted
   "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
   "state": {
     "securable_type": "schema",
-    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]"
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      }
+    ]
   },
   "depends_on": [
     {
@@ -104,6 +125,44 @@ Files: 3 uploaded, 0 deleted
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
 
+=== Emptying recovered grants plans revocation of the adopted snapshot
+
+>>> [CLI] bundle plan -o json
+{
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]"
+    }
+  },
+  "changes": {
+    "[principal='[USERNAME]']": {
+      "action": "update",
+      "old": {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      },
+      "remote": {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "CREATE_TABLE"
+        ]
+      }
+    }
+  }
+}
+
+=== Retry the update using the recovered remote snapshot
+
 >>> [CLI] bundle plan
 update schemas.grants_schema.grants
 
@@ -111,14 +170,41 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
 {
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
   "action": "update",
-  "import": null
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  },
+  "changes": {
+    "[principal='[USERNAME]'].privileges[0]": {
+      "action": "update",
+      "old": "CREATE_TABLE",
+      "new": "USE_SCHEMA",
+      "remote": "CREATE_TABLE"
+    }
+  }
 }
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 Updated schemas.grants_schema.grants
-Files: 4 uploaded, 0 deleted
+Files: 7 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --dms --fold-pending //api/2.0/bundle

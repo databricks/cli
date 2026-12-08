@@ -5,6 +5,7 @@ Ignore = [
     ".databricks",
     "databricks.yml",
     "plan.json",
+    "seed_grants.rendered.json",
 ]
 
 [[Repls]]

@@ -4,7 +4,7 @@
 
  - See adapter.go on what methods are needed and what constraints are present.
  - Return SDK errors directly, no need to wrap them. Things like current operation, resource key, id are already added by the caller and will be part of the error message.
- - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The passed id argument is never empty string.
+ - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The exception is OverrideChangeDesc's remoteState, which is nil when the resource is in state but missing remotely (see adapter.go). The passed id argument is never empty string.
  - When returning id from DoCreate() and from DoUpdateWithID() there is no need to check that returned id is non-empty, this will be done by the framework and converted to error.
    An exception could be made if default error message lacks the necessary context.
  - The arguments point to actual struct that will be persisted in state, any changes to it will affect what is stored in state. Usually there is no need to change it, but if there is, there should always be detailed explanation.
@@ -52,6 +52,8 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
 
+If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
+
 ## Slice ordering: KeyedSlices
 
 If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.
@@ -87,8 +89,12 @@ remote already matches: a state-only update records it without a backend call,
 including for saved plans.
 
 The first deployment reconciles all grants with the configuration, revoking
-principals and privileges absent from it. A failed update records the remote
-snapshot read by the plan in deployment history, not the unapplied desired grants.
+principals and privileges absent from it. Nonmatching adoption requires approval
+or `--auto-approve`; matching state-only adoption does not. A failed update records
+the remote snapshot read by the plan in deployment history, not the unapplied
+desired grants. Reading that snapshot from DMS, including through recovery, makes
+the grants tracked state. A later empty grants configuration then revokes those
+assignments, unlike a failed adoption that left no state or history snapshot.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 

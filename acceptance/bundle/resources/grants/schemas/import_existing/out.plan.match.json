@@ -22,17 +22,5 @@
         }
       ]
     }
-  },
-  "remote_state": {
-    "securable_type": "schema",
-    "full_name": "main.schema_grants_import_[UNIQUE_NAME]",
-    "__embed__": [
-      {
-        "principal": "[USERNAME]",
-        "privileges": [
-          "CREATE_TABLE"
-        ]
-      }
-    ]
   }
 }

@@ -38,18 +38,69 @@ null
 
 >>> [CLI] bundle plan -o json
 {
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
   "action": "update",
-  "id": null,
-  "import": null
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.schema_grants_import_errors_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  }
 }
 
 === A transient read failure is retried before planning the import
 
 >>> [CLI] bundle plan -o json
 {
-  "action": "update",
   "id": "schema/main.schema_grants_import_errors_[UNIQUE_NAME]",
-  "import": true
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ],
+  "action": "update",
+  "import": true,
+  "new_state": {
+    "value": {
+      "securable_type": "schema",
+      "full_name": "main.schema_grants_import_errors_[UNIQUE_NAME]",
+      "__embed__": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  },
+  "changes": {
+    "": {
+      "action": "update",
+      "new": [
+        {
+          "principal": "[USERNAME]",
+          "privileges": [
+            "USE_SCHEMA"
+          ]
+        }
+      ]
+    }
+  }
 }
 
 >>> print_requests.py //unity-catalog/permissions --get

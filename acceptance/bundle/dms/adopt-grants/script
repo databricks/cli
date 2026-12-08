@@ -3,6 +3,8 @@ trap '$CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true; rm -f "$OU
 
 title "Deploy the schema without managing grants"
 trace $CLI bundle deploy
+envsubst < seed_grants.json > seed_grants.rendered.json
+trace $CLI grants update schema "main.dms_adopt_grants_$UNIQUE_NAME" --json @seed_grants.rendered.json > LOG.seed
 print_requests.py --dms //api/2.0/bundle > LOG.initial_requests
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-adopt-grants-${UNIQUE_NAME}/default/state/resources.deployment.json" -o json | jq -r '.object_id')
 add_repl "$deployment_id" DEPLOYMENT_ID
@@ -20,8 +22,15 @@ title "Read the failed snapshot as legacy service-backed state and retry"
 print_state.py --no-dms | jq '.features = {"deployment_history": {}} | .state = {}' > .databricks/service-marker.json
 trace MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-adopt-grants-${UNIQUE_NAME}/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
 rm -rf .databricks
+
+title "Emptying recovered grants plans revocation of the adopted snapshot"
+update_file.py databricks.yml "grants: [{principal: $CURRENT_USER_NAME, privileges: [USE_SCHEMA]}]" 'grants: []'
+trace $CLI bundle plan -o json | plan_filter.py resources.schemas.grants_schema.grants
+update_file.py databricks.yml 'grants: []' "grants: [{principal: $CURRENT_USER_NAME, privileges: [USE_SCHEMA]}]"
+
+title "Retry the update using the recovered remote snapshot"
 trace $CLI bundle plan
-trace $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"] | {action, import}'
+trace $CLI bundle plan -o json | plan_filter.py resources.schemas.grants_schema.grants
 trace $CLI bundle deploy
 trace print_requests.py --dms --fold-pending //api/2.0/bundle
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/3" -o json | jq 'map({resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)})'
