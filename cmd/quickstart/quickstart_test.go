@@ -225,6 +225,7 @@ func TestQuickstartForInteractiveAitoolsLine(t *testing.T) {
 func TestQuickstartForInteractiveGenieCodeLine(t *testing.T) {
 	out := quickstartFor(true, false, true)
 	assert.Contains(t, out, geniecode.Pitch)
-	assert.Contains(t, out, "`"+geniecode.InstallCommand+"`")
+	assert.Contains(t, out, "`"+geniecode.InstallCommand()+"`")
+	assert.NotContains(t, out, genieInstallPlaceholder)
 	assert.Contains(t, out, "`"+geniecode.Binary+"`")
 }

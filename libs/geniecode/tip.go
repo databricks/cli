@@ -10,6 +10,8 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
@@ -65,8 +67,9 @@ type TipInputs struct {
 // that a person ran, unless Genie Code CLI is on PATH or the tip was shown
 // within tipInterval. cmd/root calls it once the command's output, and its
 // error, have been written, so the tip never lands inside them. It is
-// best-effort and makes no network calls: a state it cannot read, lock or save
-// shows no tip, and it never fails the command.
+// best-effort and makes no network calls of its own: a state it cannot read,
+// lock or save shows no tip, it never fails the command, and a tip it shows is
+// logged as a hint event that goes out with the run's telemetry upload.
 func MaybeShowTip(ctx context.Context, cmd *cobra.Command, runErr error, in TipInputs) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -91,14 +94,21 @@ func MaybeShowTip(ctx context.Context, cmd *cobra.Command, runErr error, in TipI
 	}
 	if show {
 		cmdio.LogString(ctx, "\n"+tipText(ctx))
+		telemetry.Log(ctx, protos.DatabricksCliLog{
+			AitoolsHintEvent: &protos.AitoolsHintEvent{HintKind: protos.AitoolsHintKindGenieCodeCliTip},
+		})
 	}
 }
 
 // tipText is the tip. It names no way to turn it off; the agent features
 // switch (see Disabled) turns it off silently, with the other agent nudges.
+// The install command is longer than tipWidth and cannot be broken without
+// breaking a copy and paste of it, so it gets a line of its own, which the
+// terminal wraps.
 func tipText(ctx context.Context) string {
 	return ansi.Wordwrap(cmdio.Bold(ctx, "Tip:")+" "+Pitch, tipWidth, "") + "\n" +
-		"  Install: " + cmdio.Cyan(ctx, InstallCommand) + "\n" +
+		"  Install:\n" +
+		"    " + cmdio.Cyan(ctx, InstallCommand()) + "\n" +
 		"  Then run " + cmdio.Cyan(ctx, Binary) + " in your project folder.\n" +
 		"  Learn more: " + DocsURL
 }

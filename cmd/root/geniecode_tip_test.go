@@ -12,16 +12,18 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/geniecode"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const genieCodeTip = `
+var genieCodeTip = `
 Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
 Use it to edit local files, build resources like apps and pipelines, and answer
 natural language questions about your data.
-  Install: brew install genie
+  Install:
+    ` + geniecode.InstallCommand() + `
   Then run genie in your project folder.
   Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
 `

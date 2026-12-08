@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/geniecode"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 )
@@ -40,6 +41,10 @@ const (
 	plainMarker   = "<!--plain-->"
 	endMarker     = "<!--end-->"
 )
+
+// genieInstallPlaceholder in humanQuickstart stands for the Genie Code CLI
+// install command for the OS the CLI runs on.
+const genieInstallPlaceholder = "<genie-install-command>"
 
 // Spec declares the quickstart command.
 var Spec = root.CommandSpec{
@@ -88,7 +93,8 @@ denser, agent-oriented version instead.`
 // it is false the plain blocks are kept instead.
 func quickstartFor(interactive, skillsVariant, aitoolsNudge bool) string {
 	if interactive {
-		return strings.TrimRight(variantText(humanQuickstart, false, aitoolsNudge), "\n")
+		text := strings.ReplaceAll(variantText(humanQuickstart, false, aitoolsNudge), genieInstallPlaceholder, geniecode.InstallCommand())
+		return strings.TrimRight(text, "\n")
 	}
 	return stripFrontmatter(variantText(agentQuickstart, skillsVariant, aitoolsNudge))
 }

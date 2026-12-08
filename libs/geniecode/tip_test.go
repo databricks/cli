@@ -17,16 +17,20 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-const wantTip = `
+// wantTip is the tip as printed, after the blank line that sets it apart.
+var wantTip = `
 Tip: Try Genie Code CLI, a local coding agent specialized for data and AI work.
 Use it to edit local files, build resources like apps and pipelines, and answer
 natural language questions about your data.
-  Install: brew install genie
+  Install:
+    ` + InstallCommand() + `
   Then run genie in your project folder.
   Learn more: https://docs.databricks.com/aws/en/genie-code/genie-code-cli
 `
@@ -134,10 +138,22 @@ func TestTipTextFitsEightyColumns(t *testing.T) {
 	text := tipText(ctx)
 	assert.Equal(t, strings.TrimPrefix(strings.TrimSuffix(wantTip, "\n"), "\n"), ansi.Strip(text))
 	assert.Contains(t, text, cmdio.Bold(ctx, "Tip:"))
-	assert.Contains(t, text, cmdio.Cyan(ctx, InstallCommand))
+	assert.Contains(t, text, "\n    "+cmdio.Cyan(ctx, InstallCommand())+"\n")
+	// Every line but the install command's, which the terminal wraps.
 	for line := range strings.SplitSeq(ansi.Strip(text), "\n") {
+		if strings.TrimSpace(line) == InstallCommand() {
+			continue
+		}
 		assert.LessOrEqual(t, ansi.StringWidth(line), tipWidth, line)
 	}
+}
+
+func TestInstallCommandForTheOS(t *testing.T) {
+	want := InstallCommandUnix
+	if runtime.GOOS == "windows" {
+		want = InstallCommandWindows
+	}
+	assert.Equal(t, want, InstallCommand())
 }
 
 // memStore stands in for the auto-install state file, which this package
@@ -178,8 +194,14 @@ func humanContext(t *testing.T) (context.Context, *bytes.Buffer) {
 	return cmdio.InContext(t.Context(), io), &stderr
 }
 
+// tipEvents is what MaybeShowTip logs for one tip shown.
+var tipEvents = []protos.DatabricksCliLog{{
+	AitoolsHintEvent: &protos.AitoolsHintEvent{HintKind: protos.AitoolsHintKindGenieCodeCliTip},
+}}
+
 func TestMaybeShowTipAfterThreeHumanRuns(t *testing.T) {
 	ctx, stderr := humanContext(t)
+	ctx = telemetry.WithNewLogger(ctx)
 	_, leaf := newCommands()
 	store := &memStore{}
 	in := TipInputs{Update: store.update}
@@ -188,9 +210,11 @@ func TestMaybeShowTipAfterThreeHumanRuns(t *testing.T) {
 	MaybeShowTip(ctx, leaf, nil, in)
 	assert.Empty(t, stderr.String())
 	assert.Equal(t, 2, store.state.HumanRuns)
+	assert.Empty(t, telemetry.BufferedEvents(ctx))
 
 	MaybeShowTip(ctx, leaf, nil, in)
 	assert.Equal(t, wantTip, stderr.String())
+	assert.Equal(t, tipEvents, telemetry.BufferedEvents(ctx))
 	assert.Equal(t, 0, store.state.HumanRuns)
 	assert.WithinDuration(t, time.Now(), store.state.LastShown, time.Minute)
 
@@ -200,6 +224,7 @@ func TestMaybeShowTipAfterThreeHumanRuns(t *testing.T) {
 		MaybeShowTip(ctx, leaf, nil, in)
 	}
 	assert.Empty(t, stderr.String())
+	assert.Equal(t, tipEvents, telemetry.BufferedEvents(ctx))
 	assert.Equal(t, humanRunsForTip, store.state.HumanRuns)
 	// No write once the count reached the threshold: 3 for the first tip, 3 after it.
 	assert.Equal(t, 6, store.writes)
