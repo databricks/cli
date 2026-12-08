@@ -172,11 +172,17 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			dependsOn = entry.DependsOn
 		}
 
-		// Copy etag from remote state for resources that use etag-based drift
-		// detection (dashboards, genie spaces, and genie agents). The etag comes
-		// from remote, not the user. If we don't store it in state, we won't
-		// detect remote drift correctly and the next plan shows a bogus update.
-		if (strings.Contains(resourceKey, ".dashboards.") || strings.Contains(resourceKey, ".genie_spaces.") || strings.Contains(resourceKey, ".genie_agents.")) && entry != nil && entry.RemoteState != nil {
+		adapter, err := b.getAdapterForKey(resourceKey)
+		if err != nil {
+			os.Remove(tmpStatePath)
+			return nil, err
+		}
+
+		// Copy the remote etag for opted-in resources and for Genie Spaces,
+		// whose existing plan diffs also need the bound baseline. The etag
+		// comes from remote, not the user. Without it, consent checks miss
+		// remote edits and the next plan can show a bogus update.
+		if (adapter.ResourceConfig().RequireEtag || config.GetResourceTypeFromKey(resourceKey) == "genie_spaces") && entry != nil && entry.RemoteState != nil {
 			etag, err := structaccess.Get(entry.RemoteState, structpath.NewStringKey(nil, "etag"))
 			if err == nil && etag != nil {
 				if etagStr, ok := etag.(string); ok && etagStr != "" {
@@ -187,11 +193,6 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 
 		// Compact hashed_fields fields so the persisted state stays small. Not needed for
 		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
-		adapter, err := b.getAdapterForKey(resourceKey)
-		if err != nil {
-			os.Remove(tmpStatePath)
-			return nil, err
-		}
 		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
 		if err != nil {
 			os.Remove(tmpStatePath)

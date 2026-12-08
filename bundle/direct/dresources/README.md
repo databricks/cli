@@ -58,7 +58,8 @@ When onboarding another compatible resource:
    the predeploy check. Read only what is needed for the token, not related state
    such as a dashboard's published content. The shared `RemoteEtag` helper accepts
    typed state and saved-plan maps. State export copies top-level etags for opted-in
-   resources without a resource-name list.
+   resources without a resource-name list. Binding also records the remote etag
+   automatically for resources that opt in.
 2. Preserve the etag returned by a successful create or update in the state that
    the engine persists. Do not replace the deployment baseline during a later
    read-only plan. Mark server-derived etags as output-only; they are not bundle
