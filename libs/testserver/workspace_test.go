@@ -544,6 +544,40 @@ func TestWorkspaceImportNotebookKeepsExistingNotebook(t *testing.T) {
 	assert.Equal(t, "# Databricks notebook source\nprint(3)", body)
 }
 
+// A notebook upload whose source name is a file fails with the name taken, also
+// without overwrite, on both import endpoints; the file is kept. These are the
+// messages the real API returned on AWS.
+func TestWorkspaceImportNotebookOverFileNameTaken(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	mkdirs(t, server.URL, "/d")
+
+	const notebookSource = "# Databricks notebook source\nprint(1)"
+	status, body := doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/x.py?overwrite=false", "print(0)")
+	require.Equal(t, 200, status, body)
+
+	for _, overwrite := range []string{"false", "true"} {
+		status, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/x.py?overwrite="+overwrite, notebookSource)
+		assert.Equal(t, 400, status)
+		assert.Contains(t, body, "Request failed for POST /d/x.py: RESOURCE_ALREADY_EXISTS: Node named 'x.py' already exists")
+
+		status, body = workspaceImport(t, server.URL, map[string]any{"path": "/d/x.py", "content": notebookSource, "format": "AUTO", "overwrite": overwrite == "true"})
+		assert.Equal(t, 400, status)
+		assert.Contains(t, body, "Node named 'x.py' already exists")
+	}
+
+	_, body = workspaceExport(t, server.URL, "/d/x.py", "SOURCE")
+	assert.Equal(t, "print(0)", body)
+	assert.Equal(t, 404, getStatus(t, server.URL, "/d/x"))
+
+	// Any other occupied upload path, here a different extension case, is still a 409.
+	status, body = doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/y.PY?overwrite=false", "print(0)")
+	require.Equal(t, 200, status, body)
+	status, _ = doRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/d/y.PY?overwrite=false", notebookSource)
+	assert.Equal(t, 409, status)
+	assert.Equal(t, 404, getStatus(t, server.URL, "/d/y"))
+}
+
 // A Jupyter notebook's object info reports PYTHON, while its export uses the
 // content language: language_info.name, else the Databricks metadata language,
 // else Python. These pairs are what the real API returned on AWS for both

@@ -3,6 +3,7 @@ package experimental
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/workspaceurls"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
 var resolveWorkspaceID = func(ctx context.Context) (string, error) {
@@ -56,6 +58,17 @@ Examples:
 			resourceType := args[0]
 			id := args[1]
 
+			if resourceType == "notebooks" && strings.HasPrefix(id, "/") {
+				objectInfo, err := w.Workspace.GetStatusByPath(ctx, id)
+				if err != nil {
+					return fmt.Errorf("cannot open notebook %q: %w", id, err)
+				}
+				if objectInfo.ObjectType != workspace.ObjectTypeNotebook {
+					return fmt.Errorf("expected a notebook at %q, got %s", id, objectInfo.ObjectType)
+				}
+				id = strconv.FormatInt(objectInfo.ObjectId, 10)
+			}
+
 			workspaceID, err := resolveWorkspaceID(ctx)
 			if err != nil {
 				log.Warnf(ctx, "Could not determine workspace ID: %v", err)
@@ -73,7 +86,7 @@ Examples:
 			}
 
 			if !browser.IsDisabled(ctx) {
-				cmdio.LogString(ctx, fmt.Sprintf("Opening %s %s in the browser...", resourceType, id))
+				cmdio.LogString(ctx, fmt.Sprintf("Opening %s %s in the browser...", resourceType, args[1]))
 			}
 
 			return openWorkspaceURL(ctx, resourceURL)

@@ -491,6 +491,14 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			path:        "min_num_clusters",
 			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 1, Remote: 2},
 		},
+		{
+			// The digest has no remote value, so a local source change (an update with a nil
+			// remote) must not be reported as a field to remove from the config.
+			name:        "app source_code_digest after a local source change",
+			resourceKey: "resources.apps.my_app",
+			path:        "source_code_digest",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "sha256:old", New: "sha256:new"},
+		},
 	}
 
 	for _, tt := range tests {

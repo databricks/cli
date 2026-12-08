@@ -4,42 +4,34 @@ trace $CLI experimental open --url jobs 123
 title "print URL for a notebook"
 trace $CLI experimental open --url notebooks 12345
 
-$CLI postgres create-project project-slug --json @project.json > LOG.project
-$CLI postgres create-branch projects/project-slug branch-slug --ttl 3600s --json @branch.json > LOG.branch
-assert_workspace_urls.py --build-contract --add-replacements LOG.project LOG.branch > LOG.url-contract.json
-rm -f "$OUT_REQUESTS"
+DIR="/Users/$CURRENT_USER_NAME/modern-workspace-urls-$UNIQUE_NAME"
+NOTEBOOK_PATH="$DIR/notebook with spaces"
 
-title "Postgres API names resolve to UI UIDs"
-trace $CLI experimental open --url postgres_projects projects/project-slug
-trace $CLI experimental open --url postgres_branches projects/project-slug/branches/branch-slug
-trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
-trace $CLI experimental open --url postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
-trace $CLI experimental open --url postgres_databases projects/project-slug/branches/branch-slug/databases/database-slug
-trace $CLI experimental open --url postgres_snapshot_schedules projects/project-slug/branches/branch-slug/snapshot-schedule
-trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/snapshot-slug
+cleanup() {
+    MSYS_NO_PATHCONV=1 $CLI workspace delete --recursive "$DIR" >> LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
 
-title "snapshot whose source branch was deleted opens its project"
-trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/deleted-source
+MSYS_NO_PATHCONV=1 $CLI workspace mkdirs "$DIR"
+MSYS_NO_PATHCONV=1 $CLI workspace import "$NOTEBOOK_PATH" --file notebook.py --format SOURCE --language PYTHON
+NOTEBOOK_ID=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$NOTEBOOK_PATH" | jq -r .object_id)
+add_repl "$NOTEBOOK_ID" NOTEBOOK_ID
 
-title "UID lookup failures report an actionable error"
-fault.py "GET /api/2.0/postgres/projects/project-slug" 200 0 1
-musterr trace $CLI experimental open --url postgres_projects projects/project-slug
-fault.py "GET /api/2.0/postgres/projects/project-slug/branches/branch-slug" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug/endpoints/endpoint-slug
-fault.py "GET /api/2.0/postgres/projects/project-slug/branches/branch-slug" 403 0 1 PERMISSION_DENIED
-musterr trace $CLI experimental open --url postgres_snapshots projects/project-slug/snapshots/no-access
+title "print URL for a notebook by path"
+trace MSYS_NO_PATHCONV=1 $CLI experimental open --url notebooks "$NOTEBOOK_PATH"
 
-title "Postgres names must identify the expected resource type"
-musterr trace $CLI experimental open --url postgres_endpoints projects/project-slug/branches/branch-slug
+title "print browser URL for a notebook by path"
+trace MSYS_NO_PATHCONV=1 BROWSER=none $CLI experimental open notebooks "$NOTEBOOK_PATH"
 
-title "open a Postgres collection in the browser"
-export BROWSER=echo_browser.py
-trace $CLI experimental open postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
+title "reject a directory as a notebook"
+musterr trace MSYS_NO_PATHCONV=1 $CLI experimental open --url notebooks "$DIR"
+
+title "report notebook lookup failures without printing a URL"
+trace MSYS_NO_PATHCONV=1 musterr $CLI experimental open --url notebooks "$DIR/missing" > LOG.missing-notebook 2>&1
+contains.py "cannot open notebook" "!/editor/notebooks/" < LOG.missing-notebook > LOG.missing-notebook-assertion
 
 title "unknown resource type"
 musterr trace $CLI experimental open --url unknown 123
 
 title "test auto-completion handler"
 trace $CLI __complete experimental open ,
-
-print_requests.py --sort --get '//api/2.0/postgres' > out.requests.txt

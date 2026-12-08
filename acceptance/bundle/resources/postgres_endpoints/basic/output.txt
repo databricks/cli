@@ -35,6 +35,7 @@ Resources:
       URL:  (not deployed)
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-endpoint-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-endpoint-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-endpoint-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_endpoints.custom

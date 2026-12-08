@@ -25,7 +25,7 @@ const (
 // NewDefault returns a new transport that mirrors the SDK's default transport
 // (httpclient.makeDefaultTransport, which is unexported), which the SDK uses when the config has no
 // HTTPTransport. Keep the two in sync on SDK upgrades.
-// experimental/ssh/internal/client/releases.go (newHTTP11Transport) is another hand copy of the
+// libs/ssh/internal/client/releases.go (newHTTP11Transport) is another hand copy of the
 // same defaults, HTTP/1.1-only; check it too.
 func NewDefault(insecureSkipVerify bool) *http.Transport {
 	t := &http.Transport{

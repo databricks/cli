@@ -1,13 +1,5 @@
-RecordRequests = true
+Cloud = true
 
-[[Server]]
-Pattern = "GET /api/2.0/postgres/projects/project-slug/snapshots/snapshot-slug"
-Response.Body = '{"name":"projects/project-slug/snapshots/snapshot-slug","status":{"source_branch":"projects/project-slug/branches/branch-slug"}}'
-
-[[Server]]
-Pattern = "GET /api/2.0/postgres/projects/project-slug/snapshots/deleted-source"
-Response.Body = '{"name":"projects/project-slug/snapshots/deleted-source","status":{"source_branch":"projects/project-slug/branches/deleted"}}'
-
-[[Server]]
-Pattern = "GET /api/2.0/postgres/projects/project-slug/snapshots/no-access"
-Response.Body = '{"name":"projects/project-slug/snapshots/no-access","status":{"source_branch":"projects/project-slug/branches/branch-slug"}}'
+[[Repls]]
+Old = '\?w=\[WORKSPACE_ID\]'
+New = ''

@@ -23,6 +23,7 @@ Error: resource does not have a URL associated with it (has it been deployed?)
 === pipelines deploy skips unavailable URLs but keeps other hints
 
 >>> [CLI] pipelines deploy
+Bundle "postgres-project-urls-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Created postgres_projects.project
