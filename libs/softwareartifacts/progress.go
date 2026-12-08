@@ -102,99 +102,51 @@ func formatBytes(n, total int64) string {
 	return fmt.Sprintf("%.1f/%.1f %s", float64(n)/size, float64(total)/size, unit)
 }
 
-// pushSize estimates the bytes that a push of t uploads: each unique manifest, config and layer once. A blob that
-// DAR has already, or a retried request, makes the bytes sent differ from the estimate.
+// pushSize estimates the bytes that a push of t uploads: the manifest, the config and each layer once, or 0 for an
+// index. Blobs that DAR has already and retried requests make the bytes sent differ from the estimate.
 func pushSize(t remote.Taggable) (int64, error) {
-	sizes := map[v1.Hash]int64{}
-	if err := addPushSizes(t, sizes); err != nil {
-		return 0, err
-	}
-	var total int64
-	for _, size := range sizes {
-		total += size
-	}
-	return total, nil
-}
-
-// addPushSizes adds the size of t and of each manifest and blob that it refers to, by digest.
-func addPushSizes(t remote.Taggable, sizes map[v1.Hash]int64) error {
+	var img v1.Image
 	switch t := t.(type) {
 	case *remote.Descriptor:
-		sizes[t.Digest] = t.Size
-		switch {
-		case t.MediaType.IsIndex():
-			idx, err := t.ImageIndex()
-			if err != nil {
-				return err
-			}
-			return addIndexSizes(idx, sizes)
-		case t.MediaType.IsImage():
-			img, err := t.Image()
-			if err != nil {
-				return err
-			}
-			return addBlobSizes(img, sizes)
+		// The sizes in an index need a request for each child manifest, and Docker Hub counts each one as a pull.
+		if !t.MediaType.IsImage() {
+			return 0, nil
 		}
-		return nil
+		var err error
+		if img, err = t.Image(); err != nil {
+			return 0, err
+		}
 	case v1.Image:
-		// For a local image, this computes the manifest that the push uses, so no layer is compressed again.
-		digest, err := t.Digest()
-		if err != nil {
-			return err
-		}
-		size, err := t.Size()
-		if err != nil {
-			return err
-		}
-		sizes[digest] = size
-		return addBlobSizes(t, sizes)
+		img = t
 	default:
-		return fmt.Errorf("cannot estimate the size of a %T", t)
+		return 0, fmt.Errorf("cannot estimate the size of a %T", t)
 	}
-}
-
-func addIndexSizes(idx v1.ImageIndex, sizes map[v1.Hash]int64) error {
-	manifest, err := idx.IndexManifest()
+	// A registry image has its fetched manifest. For a local image, this computes the manifest that the push uses, so
+	// no layer is compressed again.
+	digest, err := img.Digest()
 	if err != nil {
-		return err
+		return 0, err
 	}
-	for _, child := range manifest.Manifests {
-		sizes[child.Digest] = child.Size
-		switch {
-		case child.MediaType.IsIndex():
-			nested, err := idx.ImageIndex(child.Digest)
-			if err != nil {
-				return err
-			}
-			if err := addIndexSizes(nested, sizes); err != nil {
-				return err
-			}
-		case child.MediaType.IsImage():
-			img, err := idx.Image(child.Digest)
-			if err != nil {
-				return err
-			}
-			if err := addBlobSizes(img, sizes); err != nil {
-				return err
-			}
-		}
+	size, err := img.Size()
+	if err != nil {
+		return 0, err
 	}
-	return nil
-}
-
-func addBlobSizes(img v1.Image, sizes map[v1.Hash]int64) error {
 	manifest, err := img.Manifest()
 	if err != nil {
-		return err
+		return 0, err
 	}
-	sizes[manifest.Config.Digest] = manifest.Config.Size
+	sizes := map[v1.Hash]int64{digest: size, manifest.Config.Digest: manifest.Config.Size}
 	for _, layer := range manifest.Layers {
 		// The push skips a foreign layer, as of a Windows base image.
 		if layer.MediaType.IsDistributable() {
 			sizes[layer.Digest] = layer.Size
 		}
 	}
-	return nil
+	var total int64
+	for _, size := range sizes {
+		total += size
+	}
+	return total, nil
 }
 
 // byteCounter adds the length of each write to n.

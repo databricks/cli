@@ -732,6 +732,12 @@ func (r *testRegistry) authorizations(host, routePrefix string) []string {
 	return got
 }
 
+func (r *testRegistry) requestCount() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.requests)
+}
+
 func acceptBasic(username string, passwords ...string) func(*http.Request) bool {
 	return func(req *http.Request) bool {
 		user, password, ok := req.BasicAuth()

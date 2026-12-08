@@ -205,43 +205,91 @@ func TestPushStopsProgressLinesOnEveryReturn(t *testing.T) {
 func TestPushSizeMatchesTheUploadToAnEmptyRegistry(t *testing.T) {
 	base, err := random.Image(1024, 2)
 	require.NoError(t, err)
-	layer, err := random.Layer(1024, types.DockerLayer)
+	layers, err := base.Layers()
 	require.NoError(t, err)
-	derived, err := mutate.AppendLayers(base, layer)
+	repeated, err := mutate.AppendLayers(base, layers[0])
 	require.NoError(t, err)
 	foreign, err := random.Layer(1024, types.DockerForeignLayer)
 	require.NoError(t, err)
 	withForeign, err := mutate.AppendLayers(base, foreign)
 	require.NoError(t, err)
-	nestedOnly, err := random.Image(1024, 1)
+	child, err := random.Image(1024, 1)
 	require.NoError(t, err)
-	nested := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: derived}, mutate.IndexAddendum{Add: nestedOnly})
-	// derived shares the layers of base, and nested holds derived again and an image of its own.
-	index := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: base}, mutate.IndexAddendum{Add: derived}, mutate.IndexAddendum{Add: nested})
+	index := mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: base}, mutate.IndexAddendum{Add: mutate.AppendManifests(empty.Index, mutate.IndexAddendum{Add: child})})
 
 	for _, tt := range []struct {
-		name  string
-		image func(*testing.T) remote.Taggable
+		name string
+		// image returns the source to push, and the registry that holds it, or nil for a local image.
+		image     func(*testing.T) (remote.Taggable, *testRegistry)
+		wantTotal bool
 	}{
-		{name: "registry image", image: func(t *testing.T) remote.Taggable { return sourceDescriptor(t, base) }},
-		{name: "registry image with a foreign layer", image: func(t *testing.T) remote.Taggable { return sourceDescriptor(t, withForeign) }},
-		{name: "registry index with shared layers and a nested index", image: func(t *testing.T) remote.Taggable { return sourceDescriptor(t, index) }},
-		{name: "local image", image: func(t *testing.T) remote.Taggable { return exportedImage(t, base) }},
+		{name: "registry image", image: func(t *testing.T) (remote.Taggable, *testRegistry) { return sourceDescriptor(t, base) }, wantTotal: true},
+		{name: "registry image with a repeated layer", image: func(t *testing.T) (remote.Taggable, *testRegistry) { return sourceDescriptor(t, repeated) }, wantTotal: true},
+		{name: "registry image with a foreign layer", image: func(t *testing.T) (remote.Taggable, *testRegistry) { return sourceDescriptor(t, withForeign) }, wantTotal: true},
+		{name: "registry index with a nested index", image: func(t *testing.T) (remote.Taggable, *testRegistry) { return sourceDescriptor(t, index) }},
+		{name: "local image", image: func(t *testing.T) (remote.Taggable, *testRegistry) { return exportedImage(t, base), nil }, wantTotal: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateHome(t)
-			image := tt.image(t)
-			want, err := pushSize(image)
+			image, source := tt.image(t)
+			requests := func() int { return 0 }
+			if source != nil {
+				requests = source.requestCount
+			}
+			before := requests()
+
+			total, err := pushSize(image)
+
 			require.NoError(t, err)
+			assert.Equal(t, before, requests(), "the estimate sent a request to the source registry")
 			dar := newTestRegistry(t, nil)
 			var uploaded atomic.Int64
-
 			err = remote.Push(parseReference(t, dar.host+"/main.training.cuda:13.4.1"), image, remote.WithTransport(darTransport{host: dar.host, inner: remote.DefaultTransport, uploaded: &uploaded}))
-
 			require.NoError(t, err)
-			assert.Equal(t, want, uploaded.Load())
+			if !tt.wantTotal {
+				assert.Zero(t, total)
+				assert.Positive(t, uploaded.Load())
+				return
+			}
+			assert.Equal(t, total, uploaded.Load())
 		})
 	}
+}
+
+func TestPushWritesProgressLinesWithoutATotalForAnIndex(t *testing.T) {
+	const interval = 20 * time.Millisecond
+	isolateHome(t)
+	index, err := random.Index(1024, 1, 2)
+	require.NoError(t, err)
+	source := newTestRegistry(t, nil)
+	srcRef := parseReference(t, source.host+"/"+localSource)
+	require.NoError(t, remote.Push(srcRef, index))
+	// The DAR test registry holds each upload until release, so the push stalls after it sends the bytes.
+	uploads := make(chan struct{})
+	releaseUploads := sync.OnceFunc(func() { close(uploads) })
+	authorize := acceptBasic("oauthtoken", darToken)
+	dar := newTestRegistry(t, func(req *http.Request) bool {
+		if req.Method == http.MethodPatch {
+			<-uploads
+		}
+		return authorize(req)
+	})
+	// Cleanups run in reverse order, so this one ends the held uploads before the test server waits for them.
+	t.Cleanup(releaseUploads)
+	n := localNames()
+	n.source = srcRef.String()
+	stderr := &syncBuffer{}
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := push(progressContext(t.Context(), stderr), srcRef, n, destination{host: dar.host, tokens: staticTokens(darToken)}, nil, interval)
+		done <- err
+	}()
+
+	waitForLines(t, stderr, `^Pushed [0-9]+\.[0-9] kB$`, 3)
+	releaseUploads()
+	require.NoError(t, <-done)
+	assert.Zero(t, countLines(stderr.lines(), regexp.MustCompile(`^Pushed .*/`)), "a line had a total")
 }
 
 func TestPushOfAFailingNestedIndexFailsWithoutAPanic(t *testing.T) {
@@ -374,13 +422,13 @@ func countLines(lines []string, pattern *regexp.Regexp) int {
 }
 
 // sourceDescriptor pushes image to a new test registry and reads it back, as an import reads a registry source.
-func sourceDescriptor(t *testing.T, image remote.Taggable) *remote.Descriptor {
+func sourceDescriptor(t *testing.T, image remote.Taggable) (*remote.Descriptor, *testRegistry) {
 	source := newTestRegistry(t, nil)
 	ref := parseReference(t, source.host+"/"+localSource)
 	require.NoError(t, remote.Push(ref, image))
 	desc, err := remote.Get(ref)
 	require.NoError(t, err)
-	return desc
+	return desc, source
 }
 
 // exportedImage reads img from a docker save export on disk, as an import reads a local image.
