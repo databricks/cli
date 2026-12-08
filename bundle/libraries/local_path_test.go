@@ -112,8 +112,14 @@ func TestIsLibraryLocal(t *testing.T) {
 		{path: "requests [security] @ https://github.com/psf/requests/archive/refs/heads/main.zip", expected: false},
 
 		// Path-only fields keep extensionless globs and non-pip archive extensions local.
-		{path: "my_pkg-*", expected: true},
-		{path: "snapshot.gz", expected: true},
+		{
+			path:     "my_pkg-*",
+			expected: true,
+		},
+		{
+			path:     "snapshot.gz",
+			expected: true,
+		},
 	}
 
 	for i, tc := range testCases {
@@ -126,33 +132,102 @@ func TestIsEnvironmentDependencyLocal(t *testing.T) {
 		path     string
 		expected bool
 	}{
-		{path: "local/*.whl", expected: true},
-		{path: "./acme-*", expected: true},
-		{path: "acme-*", expected: true},
-		{path: "acme-?", expected: true},
-		{path: "../local/*.whl", expected: true},
-		{path: "test.whl", expected: true},
-		{path: "test.whl[train]", expected: true},
-		{path: "Test.JAR", expected: true},
-		{path: "requirements.txt", expected: true},
-		{path: "package-1.0.tar.bz2", expected: true},
-		{path: "local/a:b:1.0.jar", expected: true},
+		{
+			path:     "local/*.whl",
+			expected: true,
+		},
+		{
+			path:     "./acme-*",
+			expected: true,
+		},
+		{
+			path:     "acme-*",
+			expected: true,
+		},
+		{
+			path:     "acme-?",
+			expected: true,
+		},
+		{
+			path:     "../local/*.whl",
+			expected: true,
+		},
+		{
+			path:     "test.whl",
+			expected: true,
+		},
+		{
+			path:     "test.whl[train]",
+			expected: true,
+		},
+		{
+			path:     "Test.JAR",
+			expected: true,
+		},
+		{
+			path:     "requirements.txt",
+			expected: true,
+		},
+		{
+			path:     "package-1.0.tar.bz2",
+			expected: true,
+		},
+		{
+			path:     "local/a:b:1.0.jar",
+			expected: true,
+		},
 
 		// Surrounding whitespace.
-		{path: " azure-communication-email==1.0.0b1", expected: false},
-		{path: "beautifulsoup4==4.12.3 ", expected: false},
-		{path: " pip @ https://github.com/pypa/pip/archive/22.0.2.zip", expected: false},
-		{path: "  ", expected: false},
+		{
+			path:     " azure-communication-email==1.0.0b1",
+			expected: false,
+		},
+		{
+			path:     "beautifulsoup4==4.12.3 ",
+			expected: false,
+		},
+		{
+			path:     " pip @ https://github.com/pypa/pip/archive/22.0.2.zip",
+			expected: false,
+		},
+		{
+			path:     "  ",
+			expected: false,
+		},
 
 		// Without a path separator, only a library file is local.
-		{path: "com.databricks:spark-xml_2.12:0.17.0", expected: false},
-		{path: "com.example:my-lib:jar:tests:1.0.0-SNAPSHOT", expected: false},
-		{path: "org.example:lib:[1.0, 2.0)", expected: false},
-		{path: "ruamel.yaml", expected: false},
-		{path: "ruamel.yaml==0.18.*", expected: false},
-		{path: "-r ../requirements.txt", expected: false},
-		{path: "/Workspace/my_project/dist.whl", expected: false},
-		{path: "s3://mybucket/path/to/package", expected: false},
+		{
+			path:     "com.databricks:spark-xml_2.12:0.17.0",
+			expected: false,
+		},
+		{
+			path:     "com.example:my-lib:jar:tests:1.0.0-SNAPSHOT",
+			expected: false,
+		},
+		{
+			path:     "org.example:lib:[1.0, 2.0)",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml",
+			expected: false,
+		},
+		{
+			path:     "ruamel.yaml==0.18.*",
+			expected: false,
+		},
+		{
+			path:     "-r ../requirements.txt",
+			expected: false,
+		},
+		{
+			path:     "/Workspace/my_project/dist.whl",
+			expected: false,
+		},
+		{
+			path:     "s3://mybucket/path/to/package",
+			expected: false,
+		},
 	}
 
 	for i, tc := range testCases {

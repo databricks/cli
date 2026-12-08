@@ -94,10 +94,10 @@ var libraryFileExtensions = []string{
 	".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tar.lz", ".tar.lzma", ".tlz",
 }
 
-// looksLikePath tells a file from a requirement the way pip does: a name without a
-// path separator is a file only with a library file extension (or a bare file glob),
-// so a Maven coordinate such as com.databricks:spark-xml_2.12:0.17.0 or a dotted
-// package name is not one.
+// looksLikePath reports whether a dependency names a local file: it contains a path
+// separator, is a glob with no version operator, or ends with an extension in
+// libraryFileExtensions. A Maven coordinate such as com.databricks:spark-xml_2.12:0.17.0
+// or a dotted package name is not one.
 func looksLikePath(dep string) bool {
 	dep = strings.Trim(dep, `"'`)
 	if strings.ContainsAny(dep, `/\`) {

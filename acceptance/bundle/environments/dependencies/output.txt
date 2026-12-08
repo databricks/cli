@@ -20,7 +20,7 @@ Created volumes.libs
 Files: 8 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.environments [OUTPUT_DIR]/out.requests.txt
+>>> print_requests.py --keep //api/2.2/jobs/create
 [
   {
     "environment_key": "test_env",
@@ -63,8 +63,6 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     }
   }
 ]
-
->>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | .body.tasks [OUTPUT_DIR]/out.requests.txt
 [
   {
     "libraries": [
@@ -93,7 +91,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   }
 ]
 
->>> jq -s .[] | select(.path=="/api/2.0/pipelines") [OUTPUT_DIR]/out.requests.txt
+>>> print_requests.py --keep --nostamp //api/2.0/pipelines
 {
   "method": "POST",
   "path": "/api/2.0/pipelines",

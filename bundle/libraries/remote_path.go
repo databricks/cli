@@ -139,24 +139,15 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, error) {
 	libs := make(map[string]([]LocationToUpdate))
 
-	patterns := []libraryPattern{
-		{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-		{taskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-		{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-		{forEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-		{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
-		{clusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
-		{envDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-		{pipelineEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
-		{pipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()), IsEnvironmentDependencyLocal},
+	uploadPatterns := append(slices.Clone(patterns),
 		// The AI Runtime task's code_source_path is a local archive (typically an
 		// artifact-built .tar.gz) that must be uploaded and referenced by its remote
 		// path, exactly like a wheel or jar library.
-		{aiRuntimeCodeSourcePattern, IsLibraryLocal},
-		{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
-	}
+		libraryPattern{aiRuntimeCodeSourcePattern, IsLibraryLocal},
+		libraryPattern{forEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
+	)
 
-	for _, lp := range patterns {
+	for _, lp := range uploadPatterns {
 		err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 			return dyn.MapByPattern(v, lp.pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 				source, ok := v.AsString()
