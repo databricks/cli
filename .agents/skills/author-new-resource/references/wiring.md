@@ -28,11 +28,11 @@ Use `<singular>` and `<plural>` for the resource names, `<Type>` for the Go iden
 | Entry `"<plural>": (*Resource<Type>)(nil)` | `bundle/direct/dresources/all.go` | Config-file tests can catch an omission when a config file exists; otherwise it can survive until plan time. Run `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` and require `--- PASS: TestAll/<plural>`, not just its parent PASS |
 | Derived `"<plural>.grants"` or `"<plural>.permissions"` registration when the config exposes that surface | `all.go`, using `ResourceGrants` or `ResourcePermissions`; `grantResourceToSecurableType` in `grants.go` or `permissionResourceToObjectType` in `permissions.go` | Exercise the derived resource with `TestAll` and acceptance coverage; `Configure` needs the service mapping |
 | Permission identity mapping for a nonstandard ID field, with stable output declared when config does not set it | `permissionIDFields` in `permissions.go` and the parent resource YAML | `TestPermissionIDFieldsStable` |
-| `testConfig["<plural>"]` with every field populated; `testDeps` if a parent object must exist first | `bundle/direct/dresources/all_test.go` | Check the entry and its values explicitly; a passing CRUD run with unset fields does not establish their round-trip behavior |
+| Populate every field in `testConfig["<plural>"]`, or in the input returned by `testDeps` when a parent object must exist first | `bundle/direct/dresources/all_test.go` | `prepareTestState` uses the callback return instead of `testConfig` when `testDeps` exists. Inspect that actual fixture; a CRUD pass with unset fields does not establish their round-trip behavior |
 | `configs/<plural>.yml` with rules the proto cannot express: `provided_id_fields` for recreate-on-edit identity, `parent_id_fields` for a UC parent's identity that follows its rename, `stable_output_fields` for stable server output, `backend_defaults`, and commented annotation bridges | `bundle/direct/dresources/configs/<plural>.yml` (omit if empty) | `TestConfigFiles`, `TestResourceConfig`, `TestResourcesYMLNoRedundantRules`, `TestNameStableOrOptedOut`, `TestNoUpdateResourcesCoverAllFields` |
 | `IDFromState` and `DoUpdateWithID` when the backend moves a child with its renamed parent; separate parent fields from fields whose own edits recreate or rename the object. Without an override, `NewAdapter` also requires genuine `updatable_id_fields`; parent fields alone fail validation. Resolve unsupported combinations separately, never with a dummy rule or unrelated override | Adapter and `parent_id_fields` in its YAML; readiness check 2.1 explains why secret's independent value override is not a general recipe | `TestAll` checks construction; add acceptance coverage for a parent rename, an explicit move to another parent, and subsequent clean plans |
 | `sensitive_fields` for secret values and readable effective-value fields; `INPUT_ONLY` alone does not redact them | Resource YAML, following `configs/secrets.yml`; commented `READPLAN=1` invariant exclusion while saved-plan reload cannot recover stripped inputs | Inspect displayed/saved plans and persisted state, and verify ordinary deploy still creates the value |
-| `KeyedSlices()` for unordered message lists, keyed by one real field of the element; normalize scalar lists on input and read when their order is insignificant | adapter file | **Nothing catches a wrong key**; the readiness gate decides whether a key exists |
+| `KeyedSlices()` for unordered message lists, keyed by one real string field and its actual value; normalize unordered scalar input/read lists only when they cannot contain unresolved references | adapter file | **Nothing catches a wrong key**; preserve reference-bearing indices through input/state preparation, and apply readiness check 2.2 when GET reorders them |
 | `apitypes.yml` pin only when `apitypes.generated.yml` picked a request type instead of the resource type | `bundle/direct/dresources/apitypes.yml` | **Nothing catches a wrong or misspelled pin**; a typo yields an empty generated config. Verify `configs/<plural>.generated.yml` lists the behaviors you expect |
 
 ## 3. Generated files
@@ -136,8 +136,12 @@ See `testing.md` for the content of each. Registration points only:
 After `./task generate-direct`, open `configs/<plural>.generated.yml` and compare with the API docs:
 
 - Every `INPUT_ONLY` field should be under `ignore_remote_changes` with `spec:input_only`.
-  Verified non-echoed settings awaiting that annotation need a commented hand-written bridge;
-  remove it once generated rules cover it, and test the fake omission through a resource-specific plan.
+  For a setting awaiting that annotation, add a commented bridge only if the field exists in
+  `RemoteType` but GET omits it. If it is absent from `RemoteType`, the planner suppresses remote
+  differences when old equals new; `TestResourcesYMLNoRedundantMissingInRemote` rejects redundant
+  manual ignores. Values echoed under another path must be exposed by `DoRead` in `RemoteType`.
+  Remove bridges once generated rules cover them, and test the omission and local changes through
+  resource-specific plans.
 - Every server-computed field should be there with `spec:output_only`.
 - Every create-only field should be under `recreate_on_changes` with `spec:immutable`.
 

@@ -6,8 +6,9 @@ the PR saves a round trip.
 
 ## Design
 
-**A list key built from several fields, or from a value that is not a field.** `KeyedSlices` returns
-a field name and a value; the engine later looks elements up by that field. A key such as
+**A list key built from several fields, or from a value that is not a string field.** `KeyedSlices`
+returns the name and value of a real string field; the engine later looks elements up by that field.
+Non-string fields are skipped by lookup. A key such as
 `"member", "a=x|b=y"` pairs elements for the diff but cannot be looked up. Pattern-based rules
 such as `recreate_on_changes` still match, but comparisons that need the old or remote value
 can fail, including remote-already-set and conditional ignore rules. What to do:
@@ -66,8 +67,9 @@ one line. Return SDK errors as they are.
 **Checking what the framework guarantees.** Receivers, the arguments to `DoCreate`, `DoUpdate` and
 `DoDelete`, and the id passed in are never nil or empty; a check "just in case" is dead code. The
 framework also rejects an empty id returned by `DoCreate` or `DoUpdateWithID` before saving state.
-Take the id from the API response or operation metadata; repeat the check in the adapter only if
-a more specific error would add useful context.
+Take the id from the response or operation metadata, or return the stable client-chosen identity
+when Create returns no body, as secret scopes do. Repeat the check in the adapter only if a more
+specific error would add useful context.
 
 **Logic in `RemapState`.** It is a field-by-field copy. Remapping a differently named field there
 hides real drift. Put the remap in `DoRead` and make the field part of the remote type.

@@ -11,7 +11,7 @@ failure tells you which decision you have not made yet.
 
 | Test | What it enforces | Run alone |
 |---|---|---|
-| `TestAll` in `bundle/direct/dresources/all_test.go` | Create, read, update, delete through the adapter against the fake, comparing populated fields except those filtered by ignore rules. Add a `testConfig` entry with every field populated and `testDeps` when needed. Require `--- PASS: TestAll/<plural>`; parent success does not prove registration. Ignored fields need resource-specific plan coverage. | `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` |
+| `TestAll` in `bundle/direct/dresources/all_test.go` | Create, read, supported update and delete through the adapter against the fake, comparing populated fields except those filtered by ignore rules. Populate every field in the input returned by `testDeps` when dependencies are needed, otherwise in `testConfig`; the callback replaces that entry. Require `--- PASS: TestAll/<plural>`; parent success does not prove registration. Ignored fields need resource-specific plan coverage. | `go test ./bundle/direct/dresources -run 'TestAll/^<plural>$' -v -count=1` |
 | `TestCreateRecoveryCoverage` in `create_recovery_coverage_test.go` | A create recovers when a request fails before or after the backend creates the object, or has a documented reason in `createRecoveryOptOut`. Use `recoverCreate` or `retrySafe` when the API supports them. | `go test ./bundle/direct/dresources -run TestCreateRecoveryCoverage -v -count=1` |
 | `TestNoUpdateResourcesCoverAllFields` in `bundle/direct/dresources/all_test.go` | Skips adapters with `DoUpdate` or an override; record those as inapplicable. Otherwise require its `<plural>` subtest PASS: every settable field must have a `recreate_on_changes`, `provided_id_fields`, `ignore_local_changes`, or output-only `ignore_remote_changes` rule. Input-only ignores and parent-id rules are not counted. | `go test ./bundle/direct/dresources -run 'TestNoUpdateResourcesCoverAllFields/^<plural>$' -v -count=1` |
 | `TestNameStableOrOptedOut` in `bundle/direct/dresources/all_test.go` | A backend-assigned `name` on a type with `DoUpdate` is declared in `stable_output_fields`. | `go test ./bundle/direct/dresources -run TestNameStableOrOptedOut -v -count=1` |
@@ -54,8 +54,8 @@ all use this directory layout.
 
 | Directory | Covers | Settings |
 |---|---|---|
-| `resources/<plural>/basic/` | `bundle summary` before and after deploy with id and URL, the create request body via `print_requests.py`, a redeploy that plans nothing, an in-place update, an immutable change that plans a recreate and is then deployed with `--auto-approve`, destroy with the delete request. | Local only. `RecordRequests` is inherited from the parent `resources/test.toml`. |
-| `resources/<plural>/lifecycle/` | Create, update, plan clean, destroy against a real workspace. Uses `$UNIQUE_NAME` in every name, creates its own prerequisites, cleans up in a trap. | `Cloud = true`, `RecordRequests = false`. This is the live run the resource README requires. |
+| `resources/<plural>/basic/` | `bundle summary` before and after deploy with id and URL, the create request body via `print_requests.py`, a redeploy that plans nothing, an in-place update when supported, a recreate-triggering change when one exists (plan it and deploy with `--auto-approve`), destroy with the delete request when supported. Document inapplicable operations. | Local only. `RecordRequests` is inherited from the parent `resources/test.toml`. |
+| `resources/<plural>/lifecycle/` | Create, supported update or recreate, plan clean, destroy/reset against a real workspace. Document inapplicable operations. Uses `$UNIQUE_NAME` in every name, creates its own prerequisites, cleans up in a trap. | `Cloud = true`, `RecordRequests = false`. This is the live run the resource README requires. |
 | `resources/<plural>/remote-delete/` | Delete the object out of band with the CLI's own command, then `bundle plan` must detect it is gone and plan a create. | Local only. |
 | `deployment/bind/<singular>/` | Create the object outside the bundle with the CLI's own create command, `bundle deployment bind` it, summary, `unbind`, summary. | Inherits `Cloud = true` from `deployment/test.toml` unless a leaf opts out. Decide how DMS recording/history affects output: `bind/feature_spec/test.toml` uses an `OUTPUT_MODE` matrix, paired exclusions and `EnvVaryOutput`. Older bind tests stub GET with a `[[Server]]` block; use the stateful fake when it models the route. |
 | `invariant/configs/<singular>.yml.tmpl` | The generic no-drift, delete-idempotent and destroy-idempotent suites run your config. Add `-init.sh` and `-cleanup.sh` next to it if the resource needs a parent object the harness does not provide. | Register under `EnvMatrix.INPUT_CONFIG` in `invariant/test.toml`. Add commented exclusions for unsupported DMS/cloud legs. Write-only inputs stripped from saved plans also need a `READPLAN=1` exclusion in `invariant/no_drift/test.toml`, following `secret.yml.tmpl`, until reload can recover them. Exclude new direct-only types from `migrate` and `auto-migrate`: those replay captured Terraform-state fixtures for a closed migration set, not an old-engine deploy. |
@@ -94,7 +94,8 @@ Scope rule: model what the CLI's plan and apply depend on, and nothing else.
 
 - Create returns the object with server-assigned fields filled (id, timestamps, derived names).
 - Get omits fields verified not to be returned by the API, including those awaiting an
-  `INPUT_ONLY` annotation. Document that evidence and retain the appropriate temporary bridge.
+  `INPUT_ONLY` annotation. Document that evidence; apply readiness check 2.3's `RemoteType` check
+  before retaining a temporary bridge.
   Generic CRUD equality filters ignored fields; add a resource-specific deploy-then-plan case
   for the intended no-drift behavior, and exercise a local field change where applicable.
 - Update applies the mask the adapter sends (`*` means replace the writable fields and keep the
@@ -164,6 +165,12 @@ your `lifecycle` test is in the `PASS` lines at the reviewed head and intended e
 a green check alone is insufficient. If the evidence is inaccessible, report cloud execution
 as unverified and ask for the relevant log or a targeted run.
 
+To force a named test past the PR's changed-test selection limit, follow
+[`acceptance/README.md#running-named-tests-on-a-pr`](../../../../acceptance/README.md#running-named-tests-on-a-pr):
+put an `aws:`, `azure:`, `gcp:` or `cloud:` line naming the full `TestAccept/...` test in the PR's
+last commit message. Named tests still require `Cloud = true` and matching `CloudEnvs`; verify
+their actual PASS lines. The merge queue ignores these commit-message selectors.
+
 ## 5. Regenerating goldens
 
 ```bash
@@ -184,6 +191,7 @@ A new type needs at least one test executed against a real workspace before the 
 `Cloud = true` on the `lifecycle` directory makes it eligible for the additional cloud run.
 Verify selection and passing execution in the Integration Tests logs as described above, or
 run it directly. Keep the evidence linked in the review; the description need not repeat it.
+Use the named-test procedure in section 4 if PR selection does not include the intended test.
 
 To run it before the PR opens, when you have access:
 

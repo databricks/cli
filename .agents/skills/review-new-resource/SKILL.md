@@ -89,14 +89,21 @@ Table: `file | belongs to the new resource? | if not, what it changes`
 
 Apply the readiness gate to the result. For each row, cite the file and line.
 
+- Lifecycle: `DoCreate` and `DoRead` are required. A Get/List-only API cannot be onboarded as a
+  managed resource; check documented singleton update/reset semantics separately.
 - Identity: how the engine id is obtained. Client-settable identity fields have matching
   `provided_id_fields` or `updatable_id_fields`; a backend-only id returned by Create needs neither.
   A composed id has a composer and a parser on the config type.
-- `KeyedSlices`: a new key function returns a real field and its actual value on the element.
+- `KeyedSlices`: a new key function returns a real string field and its actual value on the element;
+  non-string fields cannot be looked up.
   A new key built from several fields or from a value the client does not send is a redesign
   comment, pointing at the gate. Preserve the existing `MaterializedFeatureMemberKey` and cluster
   `libraryKey` exceptions in the [engine contract](../../../bundle/direct/dresources/README.md#slice-ordering-keyedslices)
   during maintenance.
+- Scalar ordering: input/read normalization is valid only when the list cannot contain unresolved
+  references. `PrepareInputConfig` and `PrepareState` must preserve reference-bearing indices;
+  paths extracted from original config are later resolved in state. Positional comparison assumes
+  GET preserves order; resolve a reordered reference-bearing list's comparison/API shape explicitly.
 - `OverrideChangeDesc`: present? Each branch explains why YAML alone cannot express its behavior
   and names the replaced rule when one exists. Check the engine contract's
   [documented comparison and maintenance exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc).
@@ -104,8 +111,11 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   the API-readiness discussion.
 - `configs/<plural>.yml`: every hand-written rule has a comment naming the API behavior; rules
   that mirror `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` are bridges, so the comment also names
-  the annotation the proto lacks. Whether the upstream request was filed is a question to the
-  author, not something the description has to state.
+  the annotation the proto lacks. For a non-echoed setting, distinguish automatic suppression when
+  absent from `RemoteType` and old equals new from a field present there that needs an ignore rule.
+  Values echoed under another path must be exposed by `DoRead`, not hidden with an ignore.
+  Whether the upstream request was filed is a question to the author, not something the description
+  has to state.
 - `configs/<plural>.generated.yml` and `apitypes.generated.yml`: the type picked is the resource
   type, not a request type; input-only and output-only fields match the API docs.
 - `DoUpdate`: a documented partial update is valid when all other fields have immutable rules;
@@ -153,10 +163,11 @@ one SDK call on the normal create/update/delete path; SDK errors without duplica
 context; `recoverCreate` or `retrySafe(err)` on applicable failed creates, or a justified
 `createRecoveryOptOut` entry. These recovery helpers may read and retry; check
 `TestCreateRecoveryCoverage` rather than flagging them as extra calls or wrapped errors. No nil checks on
-arguments the framework guarantees; `DoCreate` and `DoUpdateWithID` return the API's id (the framework
-rejects an empty id before saving state, so no duplicate check is needed unless it adds useful error
-context). `OverrideChangeDesc` receives nil remote state when the object is in state but missing
-remotely; check that path rather than applying the non-nil argument rule to it.
+arguments the framework guarantees; `DoCreate` and `DoUpdateWithID` return a nonempty id from the
+response/operation or a stable client-chosen identity when Create has no body (secret scopes).
+The framework rejects an empty id before saving state, so no duplicate check is needed unless it
+adds useful error context. `OverrideChangeDesc` receives nil remote state when the object is in
+state but missing remotely; check that path rather than applying the non-nil argument rule to it.
 `RemapState` is a trivial copy; remapping lives in `DoRead`;
 `Exists` uses `apierr.IsMissing`; an unsupported `GetURL` returns `"", false` with the actual reason,
 which may be a missing API-name/UI-UID mapping even when a UI page exists. Marshal methods on the
@@ -185,9 +196,10 @@ Size against precedent; create, read, update, delete, server-assigned fields, an
 and error contracts the CLI tests need in the stateful handler, including missing-parent and
 duplicate errors. JSON error bodies with `error_code`; no failure triggers in fixture data; a
 pending operation path if the API is asynchronous. GET omits fields verified not to be returned by
-the API, including those awaiting an `INPUT_ONLY` annotation; check the evidence and temporary
-bridge. Generic CRUD comparisons filter ignored fields, so require a resource-specific plan/no-drift
-case and an applicable local-change case for that bridge. Inspect additional field-combination,
+the API, including those awaiting an `INPUT_ONLY` annotation; check the evidence and whether
+`RemoteType` needs a temporary bridge under readiness check 2.3. Generic CRUD comparisons filter
+ignored fields, so require a resource-specific plan/no-drift case and an applicable local-change
+case for that bridge. Inspect additional field-combination,
 cascade, or error-aggregation policy for a CLI need and a server source reference or `Cloud = true`
 test that establishes its semantics. Keep necessary local validation even when it goes beyond CRUD.
 Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/cloud for additional policy)`
@@ -203,7 +215,8 @@ Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/c
   `RecordRequests`, and multi-condition exclusions are evaluated at runtime; inspect inherited
   `test.toml` files and actual variant output too. Bind tests inherit cloud eligibility from
   `deployment/test.toml` unless overridden and need a deliberate DMS/history-output decision.
-- The recreate is executed, not only planned; `print_requests.py` shows the delete and create.
+- Where a field triggers recreate, it is executed, not only planned; `print_requests.py` shows
+  the delete and create. In-place updates are required only when supported.
 - Scripts: `trace`, one-line `title`, `musterr`, `print_requests.py`, `replace_ids.py`, projection
   of API output; no inline `jq` on the request log; no `[[Server]]` stub for a route the fake models.
 - Goldens: no unresolved `${resources...}`; no full API dumps. A golden that shows a failed
@@ -213,7 +226,8 @@ Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/c
   `dmsResourceTypes` in `libs/testserver/bundledeployments.go`, ask whether the backend allowlist
   change is tracked. Other exclusions may concern a particular config or operation; do not infer
   service support from the exclusion alone. Missing justification is a question.
-- Unit tests: `testConfig` entry populates every field; completeness-list tests updated rather than
+- Unit tests: the input returned by `testDeps`, or `testConfig` when no callback exists, populates
+  every field; the callback replaces `testConfig`. Completeness-list tests updated rather than
   special-cased (`run_as_test.go`, `apply_bundle_permissions_test.go`, `workspace_open_test.go`,
   `all_test.go`). Check whether a new type-specific harness branch can use the existing fixture
   or registration mechanism before requesting a special case be removed.

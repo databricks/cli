@@ -136,9 +136,10 @@ Rules that review enforces on the adapter:
 - Asynchronous waits go in `WaitAfterCreate`, `WaitAfterUpdate`, `WaitAfterDelete`, so state is
   persisted before polling.
 - `RemapState` is a field copy; any remapping lives in `DoRead`.
-- No nil checks on arguments the framework guarantees. `DoCreate` and `DoUpdateWithID` return the
-  id from the API response or operation metadata; the framework rejects an empty id before saving
-  state. Add an adapter check only if a more specific error would add useful context.
+- No nil checks on arguments the framework guarantees. `DoCreate` and `DoUpdateWithID` return a
+  nonempty id from the response or operation metadata, or the stable client-chosen identity when
+  the API returns no body (secret scopes). The framework rejects an empty id before saving state;
+  add an adapter check only if a more specific error would add useful context.
 - Prefer YAML classification. Use `OverrideChangeDesc` only for the
   [documented exceptions](../../../bundle/direct/dresources/README.md#overridechangedesc);
   for any other override, go back to phase 0.

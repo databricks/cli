@@ -38,6 +38,17 @@ Each check ends in one of three verdicts:
 
 ## 2. Checks
 
+### 2.0 Managed lifecycle
+
+**Check.** The API supports creating and reading the managed object, or the singleton
+update/reset lifecycle in check 2.13. `NewAdapter` requires `DoCreate` and `DoRead` even when
+singleton creation maps to Update.
+
+**Verdicts.** Get/List-only APIs without Create or a documented singleton update/reset lifecycle:
+**STOP**. They cannot supply the required `DoCreate`. For an existing object, use a lookup variable
+only when `bundle/config/variable/lookup.go` already has a resolver for that type; new lookup
+support is a separate change. An API with no Update can still qualify under check 2.6.
+
 ### 2.1 Identity
 
 **Check.** The resource has one stable identifier the server returns on GET and accepts on GET,
@@ -58,7 +69,8 @@ later; it does not replace `ID`. A proto `name` annotated `IDENTIFIER` is not a 
 requesting an annotation change that would contradict its role.
 
 **Verdicts.**
-- One client-settable identity field, returned on GET: **NOTE**. Declare that state field in
+- One client-settable identity field, returned on GET: **NOTE**. Return the known identity from
+  `DoCreate` when Create returns no body, as secret scopes do. Declare that state field in
   `provided_id_fields` (recreate on user edits) or `updatable_id_fields` (rename in place, needs
   `DoUpdateWithID`).
 - A stable server-assigned id returned by Create or its operation and accepted by the resource
@@ -100,7 +112,8 @@ preserved by GET? The API docs often say "order is not significant"; that is a k
 an excuse.
 
 **Why.** The engine pairs list elements by a key (`KeyedSlices`) and then looks elements up by
-`field=value`. The key must be a real field present in config, state and the GET response. A key
+`field=value`. The key must be a real string field present in config, state and the GET response;
+non-string fields are skipped by lookup. A key
 composed from several fields, or a value the client cannot set, cannot be looked up, and the
 resource then needs plan overrides that reimplement value-dependent classification. Pattern rules
 such as `recreate_on_changes: members[*].field` can still match; failed old/remote value lookups
@@ -111,15 +124,20 @@ in the [engine contract](../../../../bundle/direct/dresources/README.md#slice-or
 A new resource still needs the key shape checked here.
 
 **Verdicts.**
-- Message elements keyed by one user-set field: **NOTE**. Declare it in `KeyedSlices`.
+- Message elements keyed by one user-set string field: **NOTE**. Declare it in `KeyedSlices`.
 - Scalar resource-name lists: **NOTE**, but do not use a field-based `KeyedSlices` key for a
   scalar element. When order is insignificant and GET reorders, normalize both the input and
-  remote paths, as grants does for scalar privileges; preserve meaningful order.
+  remote paths only for lists that cannot contain unresolved references, as grants does for
+  privilege enums. Preserve reference-bearing indices through `PrepareInputConfig` and
+  `PrepareState`: references are extracted from original config and resolved by those paths.
+  If GET reorders a reference-bearing list, resolve that comparison/API shape before onboarding;
+  sorting unresolved input, even a copy, is unsafe. Preserve meaningful order.
 - Elements with a lifecycle but no single key, order not preserved: **STOP**. Ask for a
   client-settable key field on the element (the pattern of `task_key` on job tasks), or for the
   list to become resource names. Do not build a composite key. Do not propose an engine change.
 - Elements that only exist as part of this resource and have no identity at all (pure config):
-  **NOTE**, positional diff is fine.
+  **NOTE**, positional diff is fine when GET preserves order. Otherwise apply the reference-safe
+  normalization constraint above.
 
 ### 2.3 Inputs round-trip
 
@@ -131,8 +149,12 @@ look for `INPUT_ONLY`. Quote the annotation line for every field you classify; a
 says "not returned" or "input only" on a field annotated `OPTIONAL` is an ASK, not a NOTE, because
 the generator reads annotations, not prose. After generation, `configs/<plural>.generated.yml`
 lists annotated non-echoed fields under `ignore_remote_changes` with `spec:input_only`.
-Verified non-echoed settings awaiting that annotation need the commented hand-written bridge
-described below until the generated rule covers them.
+For a non-echoed setting awaiting that annotation, inspect `RemoteType` before adding a bridge.
+If the field is absent, the planner already suppresses its remote difference when old equals new;
+`TestResourcesYMLNoRedundantMissingInRemote` rejects a redundant manual ignore. If the field exists
+in `RemoteType` but GET omits it, a commented `ignore_remote_changes` bridge can be needed until
+the generated rule covers it. A field echoed under another path belongs in `RemoteType`, populated
+by `DoRead`; hiding it as missing would discard real drift.
 
 For secret values, also declare `sensitive_fields` in `configs/<plural>.yml`, including any
 readable effective-value field. `INPUT_ONLY` does not enable redaction. Follow
@@ -153,9 +175,9 @@ and test value creation through ordinary deploy.
   Preserve explicit clearing semantics: when an empty input stops managing that setting, replacing
   it unconditionally with the effective value would introduce permanent drift after clearing.
 - A field is not echoed and not annotated: **ASK** for the annotation (or for the field to be
-  echoed). Until then a hand-written `ignore_remote_changes` rule with a comment is acceptable for
-  a setting, never for the resource's main content: ignoring a content field disables drift
-  detection for exactly what the user cares about.
+  echoed). Apply the `RemoteType` check above before adding a hand-written ignore for a setting.
+  Do not hide the resource's main content: ignoring it disables drift detection for exactly what
+  the user cares about.
 - The main content is echoed but re-serialized by the server (reformatted document, re-keyed ids):
   **ASK** for a stable representation. Decide with the API team, before the PR, how drift is
   detected: a canonical form the adapter produces in `DoRead`, a server-provided hash, or an
@@ -164,7 +186,8 @@ and test value creation through ordinary deploy.
   from the public surface or to implement it; check the create and update validators, not only
   the proto.
 - Whole configuration blocks are not echoed (the server keeps the intent private): **ASK** loudly.
-  The engine cannot detect drift on them at all; say so in a comment on the rule that ignores them.
+  The engine cannot detect drift on them at all; document that limitation alongside the adapter's
+  field classification, whether suppression is automatic or declared.
 - A field is returned only when a query flag asks for it: **NOTE**, and `DoRead` must pass the
   flag. If the server also rewrites the value (reformats a document, re-keys ids), the round-trip
   can never settle: **ASK** for a stable representation, and decide with the API team whether the
@@ -455,10 +478,12 @@ Items marked STOP block the bundle work; items marked ASK can land after the fir
 - A server-assigned id that is stable and returned on GET. Identity is that id.
 - A user-chosen id that is `OUTPUT_ONLY` on the resource and supplied as `<resource>_id` on Create.
 - Hierarchical names (`parents/{p}/things/{t}`) as long as `name` alone is what GET accepts.
-- Read-only resources (Get and List only). They need no Create or Update rules.
+- Singletons with documented update/reset semantics, mapped to the required adapter lifecycle
+  methods (check 2.13).
 - `IMMUTABLE` deliberately absent on a conditionally immutable field. Check the condition is
   documented instead.
 - `OPTIONAL` where you expected `INPUT_ONLY`, as long as the field is echoed.
-- A repeated field of plain values or settings with no identity. Positional diffing is correct.
+- A repeated field of plain values or settings with no identity when GET preserves order.
+  Otherwise apply check 2.2's reference-safe normalization constraints.
 - A whole request-only block such as an initial sub-resource spec that is consumed on Create and
   never echoed, annotated `INPUT_ONLY`.
