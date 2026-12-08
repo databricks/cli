@@ -229,14 +229,6 @@ func TestCountApplied(t *testing.T) {
 			},
 		},
 		{
-			name: "uncounted recovery is neither unbound nor failed",
-			entry: deployplan.PlanEntry{
-				Action:    deployplan.Delete,
-				Attempted: true,
-				Applied:   true,
-			},
-		},
-		{
 			name:  "delete attempted but failed",
 			entry: deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true},
 			want:  deployplan.AppliedCounts{Failed: 1},

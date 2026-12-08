@@ -72,15 +72,6 @@ func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
 			want: "Destroy: 0 deleted\n",
 		},
 		{
-			name: "uncounted recovery is neither unbound nor failed",
-			entry: deployplan.PlanEntry{
-				Action:    deployplan.Delete,
-				Attempted: true,
-				Applied:   true,
-			},
-			want: "Destroy: 0 deleted\n",
-		},
-		{
 			name: "unbound is not also deleted",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,

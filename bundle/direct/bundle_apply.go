@@ -241,12 +241,14 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 		id := initialDeleteIDs[action.ResourceKey]
 		adapter, err := b.getAdapterForKey(action.ResourceKey)
-		if err == nil {
-			readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
-			_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
-				return adapter.DoRead(ctx, id)
-			})
+		if err != nil {
+			logdiag.LogError(ctx, fmt.Errorf("%s: internal error: cannot get adapter for delete verification: %w", action.ResourceKey, err))
+			continue
 		}
+		readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
+		_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+			return adapter.DoRead(ctx, id)
+		})
 		switch {
 		case apierr.IsMissing(err):
 			entry.Unbound = false

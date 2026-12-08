@@ -96,6 +96,8 @@ func AppliedLine(resourceKey string, action ActionType) string {
 	return strings.ToUpper(verb[:1]) + verb[1:] + " " + strings.TrimPrefix(resourceKey, "resources.")
 }
 
+// RemovedFromStateLine renders the user-facing line reporting that resourceKey
+// was removed from deployment state without a confirmed remote deletion.
 func RemovedFromStateLine(resourceKey string) string {
 	return "Removed " + strings.TrimPrefix(resourceKey, "resources.") + " from state"
 }
