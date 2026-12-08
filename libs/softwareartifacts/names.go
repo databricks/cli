@@ -27,7 +27,8 @@ type Options struct {
 	Source  string
 	Catalog string
 	Schema  string
-	// Artifact is ARTIFACT[:TAG]. When empty, it defaults to the name and tag of Source.
+	// Artifact is ARTIFACT[:TAG]. When empty, it defaults to the name and tag of Source, and on a terminal it is
+	// asked, with those as the defaults.
 	Artifact string
 }
 
@@ -88,7 +89,7 @@ func promptValue(ctx context.Context, value, label, defaultValue, flag string) (
 		}
 		return "", fmt.Errorf("%s is required when prompting is unavailable", flag)
 	}
-	value, err := cmdio.Ask(ctx, label, defaultValue)
+	value, err := cmdio.AskCancelable(ctx, label, defaultValue)
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +109,7 @@ func resolveArtifactAndTag(ctx context.Context, image, defaultArtifact, defaultT
 			return "", "", err
 		}
 		if cmdio.IsPromptSupported(ctx) {
-			tag, err = cmdio.Ask(ctx, "Tag", defaultTag)
+			tag, err = cmdio.AskCancelable(ctx, "Tag", defaultTag)
 			if err != nil {
 				return "", "", err
 			}

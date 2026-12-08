@@ -2,6 +2,7 @@ package softwareartifacts
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"strings"
 	"testing"
@@ -349,4 +350,48 @@ func TestResolveNamesPromptsOnlyWhenStdinAndStderrAreTerminals(t *testing.T) {
 			assert.Empty(t, stderr.String())
 		})
 	}
+}
+
+func TestResolveNamesReturnsWhenContextIsCanceledDuringPrompt(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		opts     Options
+		answers  string
+		cancelAt string
+	}{
+		{
+			name:     "value prompt",
+			cancelAt: "Source image",
+		},
+		{
+			name:     "tag prompt",
+			opts:     Options{Source: "nvidia/cuda:13.4.1", Catalog: "main", Schema: "training"},
+			answers:  "trainer\n",
+			cancelAt: "Tag",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stdin, stdinWriter := io.Pipe()
+			t.Cleanup(func() { assert.NoError(t, stdinWriter.Close()) })
+			ctx, cancel := context.WithCancel(t.Context())
+			// The prompt cancels the context when it is written, while the read of the answer still waits.
+			stderr := cancelOnWrite{prefix: tt.cancelAt, cancel: cancel}
+			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(io.MultiReader(strings.NewReader(tt.answers), stdin), io.Discard, stderr, cmdio.TestOptions{PromptSupported: true}))
+
+			_, err := resolveNames(ctx, tt.opts)
+			assert.ErrorIs(t, err, context.Canceled)
+		})
+	}
+}
+
+type cancelOnWrite struct {
+	prefix string
+	cancel context.CancelFunc
+}
+
+func (c cancelOnWrite) Write(p []byte) (int, error) {
+	if bytes.HasPrefix(p, []byte(c.prefix)) {
+		c.cancel()
+	}
+	return len(p), nil
 }

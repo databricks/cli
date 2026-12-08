@@ -36,6 +36,9 @@ type Result struct {
 
 // Import copies a source image or index as is into Databricks Artifact Registry, authenticated as w.
 func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*Result, error) {
+	if err := checkAuthType(w.Config.AuthType); err != nil {
+		return nil, err
+	}
 	n, err := resolveNames(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -43,9 +46,6 @@ func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*
 	src, err := name.ParseReference(n.source)
 	if err != nil {
 		return nil, fmt.Errorf("invalid source image %q: %w", n.source, err)
-	}
-	if err := checkAuthType(w.Config.AuthType); err != nil {
-		return nil, err
 	}
 	host, err := registryHost(ctx, w)
 	if err != nil {

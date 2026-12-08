@@ -1,11 +1,13 @@
 package softwareartifacts
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -55,7 +57,7 @@ func TestCheckAuthTypeAllowsDatabricksOAuth(t *testing.T) {
 	}
 }
 
-func TestImportRejectsOtherAuthTypesBeforeAnyRequest(t *testing.T) {
+func TestImportRejectsOtherAuthTypesBeforePromptsAndRequests(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -65,13 +67,13 @@ func TestImportRejectsOtherAuthTypesBeforeAnyRequest(t *testing.T) {
 
 	for _, authType := range []string{"pat", "basic", "azure-cli", "google-id", "metadata-service"} {
 		t.Run(authType, func(t *testing.T) {
+			var stderr bytes.Buffer
+			answers := strings.NewReader(server.Listener.Addr().String() + "/team/trainer:1.4\nmain\ntraining\n\n\n")
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(answers, io.Discard, &stderr, cmdio.TestOptions{PromptSupported: true}))
 			w := &databricks.WorkspaceClient{Config: &config.Config{Host: server.URL, AuthType: authType}}
-			_, err := Import(cmdio.MockDiscard(t.Context()), w, Options{
-				Source:  server.Listener.Addr().String() + "/team/trainer:1.4",
-				Catalog: "main",
-				Schema:  "training",
-			})
+			_, err := Import(ctx, w, Options{})
 			assert.EqualError(t, err, `auth type "`+authType+`" is not supported: Databricks Artifact Registry requires OAuth. Run databricks auth login, or use OAuth M2M with DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET`)
+			assert.Empty(t, stderr.String())
 		})
 	}
 	assert.Zero(t, requests.Load())
