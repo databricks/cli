@@ -8,6 +8,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/geniecode"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -214,6 +215,16 @@ func TestQuickstartForInteractiveAitoolsLine(t *testing.T) {
 	assert.Contains(t, quickstartFor(true, false, true), "databricks aitools install")
 	out := quickstartFor(true, false, false)
 	assert.NotContains(t, out, "aitools install")
+	assert.NotContains(t, out, "Genie Code CLI")
 	assert.Contains(t, out, "## Where to go next")
 	assert.Contains(t, out, "Full docs:")
+}
+
+// The guide's Genie Code CLI line is in markdown, so this keeps it in step with
+// the copy every other surface takes from libs/geniecode.
+func TestQuickstartForInteractiveGenieCodeLine(t *testing.T) {
+	out := quickstartFor(true, false, true)
+	assert.Contains(t, out, geniecode.Pitch)
+	assert.Contains(t, out, "`"+geniecode.InstallCommand+"`")
+	assert.Contains(t, out, "`"+geniecode.Binary+"`")
 }

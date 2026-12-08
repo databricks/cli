@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/geniecode"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/skills"
@@ -261,6 +262,20 @@ Stack Trace:
 	// before the telemetry upload, which sends its hint-shown event.
 	if deferredHint != nil {
 		deferredHint()
+	}
+
+	// Last, after the command's output, its error and the hints above, so that
+	// it never lands inside them. A run that asked the AI tools question at
+	// login, or that a signal stopped, leaves the tip alone: one command shows
+	// one nudge at most.
+	if caught == nil && !autoinstall.ConsentAskedNow() {
+		tipCtx := cmd.Context()
+		geniecode.MaybeShowTip(tipCtx, cmd, err, geniecode.TipInputs{
+			CI:             agents.InCI(tipCtx),
+			CalledByTool:   agents.IsCredentialHelperCommand(cmd) || agents.IsSelfExec(tipCtx),
+			RootInUserHome: autoinstall.RootInUserHome(tipCtx),
+			Update:         autoinstall.UpdateGenieCodeTip,
+		})
 	}
 
 	exitCode := ExitStatus(err)
