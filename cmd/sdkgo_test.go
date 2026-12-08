@@ -87,5 +87,11 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 			built = append(built, path)
 		}
 	}
-	assert.Empty(t, built, "no command runs on the modular Go SDK yet")
+	assert.ElementsMatch(t, []string{
+		"cluster-policies create",
+		"cluster-policies delete",
+		"cluster-policies edit",
+		"cluster-policies get",
+		"cluster-policies list",
+	}, built)
 }
