@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/agentlauncher"
 	"github.com/databricks/cli/libs/telemetry"
@@ -354,6 +355,7 @@ func newProbeAPIClient(cfg *config.Config) (*client.DatabricksClient, error) {
 	}
 	clientCfg.ErrorRetriable = func(context.Context, error) bool { return false }
 	clientCfg.TransientErrors = nil
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
 	return client.NewWithClient(cfg, httpclient.NewApiClient(clientCfg))
 }
 

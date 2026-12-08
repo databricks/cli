@@ -1,0 +1,7 @@
+ID=$($CLI cluster-policies create --name debug --definition '{}' | jq -r .policy_id)
+
+# KD-3: the request headers that --debug logs with DATABRICKS_DEBUG_HEADERS. The
+# user-agent case shows the User-Agent, which the log truncates at a length that depends
+# on the OS.
+title "the logged request headers"
+DATABRICKS_DEBUG_HEADERS=true $CLI cluster-policies get $ID --debug 2>&1 | grep -E '^> \* [A-Za-z-]+:' | grep -vE 'Traceparent|User-Agent' &> out.headers.$DATABRICKS_CLI_GO_SDK.txt

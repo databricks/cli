@@ -1,0 +1,10 @@
+bundle:
+  name: source-code-change-create-not-deployed
+
+resources:
+  apps:
+    myapp:
+      name: myapp
+      source_code_path: ./app
+      lifecycle:
+        started: true
