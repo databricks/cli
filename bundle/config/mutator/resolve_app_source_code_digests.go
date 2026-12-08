@@ -14,7 +14,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type resolveAppSourceCodeDigests struct{}
@@ -82,9 +82,7 @@ func appMayBeStarted(b *bundle.Bundle, name string, app *resources.App) bool {
 	if *app.Lifecycle.Started {
 		return true
 	}
-	started := b.Config.Value().Get("resources").Get("apps").Get(name).Get("lifecycle").Get("started")
-	ref, ok := started.AsString()
-	return ok && dynvar.IsPureVariableReference(ref)
+	return b.Config.IsReferenceAt(structpath.NewPath(nil, "resources", "apps", name, "lifecycle", "started"))
 }
 
 // appSourcePrefix returns the path prefix, relative to the sync root, of the files that file
