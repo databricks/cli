@@ -37,7 +37,7 @@ class SparkJarTask:
     """
     Parameters passed to the main method.
     
-    Use [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.
+    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     """
 
     run_as_repl: VariableOrOptional[bool] = None
@@ -74,7 +74,7 @@ class SparkJarTaskDict(TypedDict, total=False):
     """
     Parameters passed to the main method.
     
-    Use [Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables) to set parameters containing information about job runs.
+    Use [Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references) to set parameters containing information about job runs.
     """
 
     run_as_repl: VariableOrOptional[bool]

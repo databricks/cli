@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from codegen.generated_docs import write_docs
 
 
@@ -49,14 +47,3 @@ def test_write_docs_preserves_authored_pages_and_tracks_public_packages(tmp_path
     first_output = {page.name: page.read_text() for page in docs.glob("*.rst")}
     write_docs(str(tmp_path))
     assert {page.name: page.read_text() for page in docs.glob("*.rst")} == first_output
-
-
-def test_docs_sphinx_pin_matches_development_dependency():
-    python_root = Path(__file__).resolve().parents[2]
-    requirements = (python_root / "docs" / "requirements.txt").read_text().splitlines()
-    sphinx_pin = next(
-        requirement
-        for requirement in requirements
-        if requirement.startswith("sphinx==")
-    )
-    assert f'"{sphinx_pin}"' in (python_root / "pyproject.toml").read_text()

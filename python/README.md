@@ -14,7 +14,7 @@ getting-started guides, resource examples, and the complete Python API reference
 
 To use `databricks-bundles`, you must first:
 
-1. Install the [Databricks CLI](https://github.com/databricks/cli), version 0.275.0 or above
+1. Install the [Databricks CLI](https://github.com/databricks/cli), version 1.30.0 or above
 2. Authenticate to your Databricks workspace if you have not done so already:
 
    ```bash

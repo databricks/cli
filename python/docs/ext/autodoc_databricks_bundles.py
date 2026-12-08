@@ -224,19 +224,9 @@ def simplify_from_dict_sig(sig: Signature):
     )
 
 
-documentation_link_replacements = {
-    "https://docs.databricks.com/jobs.html#parameter-variables": "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
-    "https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks": "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
-    "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto": "",
-}
-
-
 def process_docstring(app, what, name, obj, options, lines):
     for i in range(len(lines)):
         line = lines[i]
-        for source, target in documentation_link_replacements.items():
-            line = line.replace(source, target)
-
         lines[i] = re.sub(
             # turn markdown links into reST links
             r"\[([^\]]+)\]\((https?://[^\)]+)\)",

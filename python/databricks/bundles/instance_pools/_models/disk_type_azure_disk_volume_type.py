@@ -7,7 +7,7 @@ from typing import Literal
 class DiskTypeAzureDiskVolumeType(Enum):
     """
     All Azure Disk types that Databricks supports.
-    See https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks
+    See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types
     """
 
     PREMIUM_LRS = "PREMIUM_LRS"

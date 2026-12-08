@@ -1,4 +1,5 @@
 import codegen.packages as packages
+import pytest
 from codegen.generated_dataclass import (
     GeneratedDataclass,
     GeneratedField,
@@ -6,6 +7,7 @@ from codegen.generated_dataclass import (
     dict_type,
     generate_dataclass,
     generate_type,
+    get_code,
     str_type,
     variable_or_type,
 )
@@ -79,3 +81,40 @@ def test_get_class_name_string():
     class_name = packages.get_class_name("#/$defs/string")
 
     assert class_name == "str"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "[Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables)",
+            "[Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references)",
+        ),
+        (
+            "See https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
+            "See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
+        ),
+        (
+            "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto\nMonitoring workflow schedule pause status.",
+            "Monitoring workflow schedule pause status.",
+        ),
+    ],
+)
+def test_generated_docstrings_use_public_documentation_links(source, expected):
+    generated = generate_dataclass(
+        namespace="example",
+        schema_name="example.Resource",
+        schema=Schema(
+            type=SchemaType.OBJECT,
+            description=source,
+            properties={
+                "name": Property(description=source, ref="#/$defs/string"),
+            },
+            required=["name"],
+        ),
+    )
+
+    code = get_code(generated)
+
+    assert source.splitlines()[0] not in code
+    assert code.count(expected) == 3

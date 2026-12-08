@@ -67,7 +67,7 @@ tasks:
       - docs/_build/doctest/**
     cmds:
       - "uv run --python 3.12 --frozen python -m pytest docs/tests"
-      - "uv run --python 3.12 --frozen sphinx-build -d docs/_build/doctrees/html docs docs/_output --show-traceback --nitpicky --fresh-env --keep-going -W"
+      - "uv run --python 3.12 --frozen sphinx-build -d docs/_build/doctrees/html docs docs/_output --show-traceback --fresh-env --keep-going -W"
       - "uv run --python 3.12 --frozen sphinx-build -b doctest -d docs/_build/doctrees/doctest docs docs/_build/doctest --show-traceback --fresh-env --keep-going -W"
 
   pydabs-codegen:

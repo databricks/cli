@@ -24,8 +24,8 @@ HTML and assets go in `docs/_output`. Test results and intermediate doctrees go
 in `docs/_build`, outside the directory uploaded or published by CI.
 
 The existing Python docs CI job uploads a `pydabs-docs-preview` artifact after a
-successful build. Download it from the PR's Python build workflow, extract it,
-and serve the extracted directory with `python -m http.server`. It includes the
+successful pull request build. Download it from the PR's Python build workflow,
+extract it, and serve the extracted directory with `python -m http.server`. It includes the
 whole site, search index, and favicon, not just screenshots. No PR build publishes
 to the live site.
 
@@ -38,6 +38,8 @@ uv run --python 3.12 --frozen sphinx-build -b linkcheck docs docs/_output/linkch
 Review failures rather than ignoring whole domains: an HTTP error can mean a dead
 link, a rate limit, or a transport/authentication problem. Internal document and
 class references are checked by the normal nitpicky HTML build.
+The shared `conf.py` enables nitpicky reference checks for both local and hosted
+builds, not only the task command line.
 
 ## Read the Docs deployment
 
@@ -50,15 +52,18 @@ versions as `python/uv.lock`, including the Alabaster theme. After changing the
 documentation dependencies, regenerate it from `python/`:
 
 ```sh
-uv export --frozen --only-group dev --no-hashes --no-header --no-annotate \
+uv export --frozen --only-group dev --no-hashes --no-header \
   --no-emit-project --prune pyright --prune pytest-cov --prune pytest \
-  --prune typing-extensions > docs/requirements.txt
+  --prune typing-extensions | grep -v '^[[:space:]]*#' > docs/requirements.txt
 ```
 
 The pruned packages are unrelated development tools; the export retains the
 Sphinx dependency tree without adding them to the RTD environment. The import
 paths are resolved from `conf.py`, so building from the repository root and from
 `python/` has the same behavior.
+The documentation test suite compares the complete requirements file with this
+export, including transitive dependencies. Comment annotations are omitted so
+the pins do not depend on the installed uv version's annotation format.
 
 An authorized Databricks Read the Docs project owner must complete these steps;
 committing YAML does not create a hosted project or webhook:

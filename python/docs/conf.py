@@ -33,6 +33,7 @@ extensions = [
 ]
 
 autodoc_typehints = "signature"
+nitpicky = True
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "_output", "Thumbs.db", ".DS_Store", "__generated__"]

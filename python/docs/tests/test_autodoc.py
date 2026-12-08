@@ -9,16 +9,12 @@ from docs.ext import autodoc_databricks_bundles
     ("source", "expected"),
     [
         (
-            "[Task parameter variables](https://docs.databricks.com/jobs.html#parameter-variables)",
+            "[Task parameter variables](https://docs.databricks.com/aws/en/jobs/dynamic-value-references)",
             "`Task parameter variables <https://docs.databricks.com/aws/en/jobs/dynamic-value-references>`_",
         ),
         (
-            "See https://docs.microsoft.com/en-us/azure/storage/storage-about-disks-and-vhds-linux#types-of-disks",
             "See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
-        ),
-        (
-            "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto",
-            "",
+            "See https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
         ),
         (
             "Monitoring workflow schedule pause status.",

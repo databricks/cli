@@ -8,7 +8,7 @@ Before you start
 ----------------
 
 * Install the `Databricks CLI <https://docs.databricks.com/aws/en/dev-tools/cli/install>`_
-  version 0.275.0 or above and `uv <https://docs.astral.sh/uv/getting-started/installation/>`_.
+  and `uv <https://docs.astral.sh/uv/getting-started/installation/>`_.
 * `Authenticate the CLI <https://docs.databricks.com/aws/en/dev-tools/cli/authentication>`_
   to your workspace. The examples use the ``DEFAULT`` profile; substitute your
   configured profile name if it differs.
