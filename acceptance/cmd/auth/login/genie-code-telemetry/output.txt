@@ -1,15 +1,22 @@
 
-=== A login whose page suggested Genie Code CLI uploads the event with the profile it saved
+=== A login whose page showed the Genie Code CLI install card uploads its hint event with the profile it saved
 
 >>> [CLI] auth login --host [DATABRICKS_URL] --profile test
 Profile test was successfully saved
 
->>> print_telemetry_events {command: .execution_context.command, genie_code_suggestion_event}
-{"command":"auth_login","genie_code_suggestion_event":{"surface":"AUTH_LOGIN_PAGE","already_installed":true}}
+>>> print_telemetry_events {command: .execution_context.command, aitools_hint_event}
+{"command":"auth_login","aitools_hint_event":{"hint_kind":"GENIE_CODE_CLI_AUTH_PAGE"}}
 
-=== With agent features disabled, the page suggests nothing and nothing is uploaded
+=== With agent features disabled, the page shows no card and nothing is uploaded
 
 >>> DATABRICKS_CLI_DISABLE_AGENT_FEATURES=true [CLI] auth login --host [DATABRICKS_URL] --profile test
 Profile test was successfully saved
 
->>> print_telemetry_events {command: .execution_context.command, genie_code_suggestion_event}
+>>> print_telemetry_events {command: .execution_context.command, aitools_hint_event}
+
+=== With genie on PATH, the page only says Genie Code CLI is ready and nothing is uploaded
+
+>>> [CLI] auth login --host [DATABRICKS_URL] --profile test
+Profile test was successfully saved
+
+>>> print_telemetry_events {command: .execution_context.command, aitools_hint_event}

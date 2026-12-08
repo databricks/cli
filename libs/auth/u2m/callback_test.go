@@ -255,20 +255,20 @@ func TestCallbackServer_IssuerWithAccountPath(t *testing.T) {
 }
 
 // serveCallbackPage sends one redirect with the given query to a real callback
-// server. It returns the page it rendered and the values it passed to the
-// WithGenieCodeCardShown function.
-func serveCallbackPage(t *testing.T, ctx context.Context, query string) (int, string, []bool) {
+// server. It returns the page it rendered and whether it called the
+// WithGenieCodeInstallCardShown function.
+func serveCallbackPage(t *testing.T, ctx context.Context, query string) (int, string, bool) {
 	t.Helper()
 	arg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test")
 	require.NoError(t, err)
-	shown := make(chan bool, 1)
+	shown := make(chan struct{}, 1)
 	p, err := NewPersistentAuth(
 		ctx,
 		WithTokenStore(&tokenStoreMock{}),
 		WithBrowser(func(string) error { return nil }),
 		WithOAuthEndpointSupplier(MockOAuthEndpointSupplier{}),
 		WithOAuthArgument(arg),
-		WithGenieCodeCardShown(func(installed bool) { shown <- installed }),
+		WithGenieCodeInstallCardShown(func() { shown <- struct{}{} }),
 	)
 	require.NoError(t, err)
 	defer p.Close()
@@ -286,13 +286,12 @@ func serveCallbackPage(t *testing.T, ctx context.Context, query string) (int, st
 	require.NoError(t, err)
 
 	// The handler calls the function before it returns, so before the body ends.
-	var calls []bool
 	select {
-	case installed := <-shown:
-		calls = append(calls, installed)
+	case <-shown:
+		return resp.StatusCode, string(body), true
 	default:
+		return resp.StatusCode, string(body), false
 	}
-	return resp.StatusCode, string(body), calls
 }
 
 // defaultInstallTab returns the ID of the install tab the page selects on this
@@ -323,7 +322,8 @@ func TestCallbackServer_GenieCodeCard(t *testing.T) {
 		wantStatus int
 		want       []string
 		notWant    []string
-		wantShown  []bool
+		// wantReported is whether the server reported the install card.
+		wantReported bool
 	}{
 		{
 			name:       "suggests installing Genie Code CLI with a tab per OS",
@@ -342,8 +342,8 @@ func TestCallbackServer_GenieCodeCard(t *testing.T) {
 				fmt.Sprintf(`id="genie-code-install-%s" aria-labelledby="genie-code-tab-%s">`, selected, selected),
 				fmt.Sprintf(`id="genie-code-install-%s" aria-labelledby="genie-code-tab-%s" hidden>`, other, other),
 			},
-			notWant:   []string{ready},
-			wantShown: []bool{false},
+			notWant:      []string{ready},
+			wantReported: true,
 		},
 		{
 			name:       "says Genie Code CLI is ready when it is installed",
@@ -352,7 +352,6 @@ func TestCallbackServer_GenieCodeCard(t *testing.T) {
 			wantStatus: http.StatusOK,
 			want:       []string{ready},
 			notWant:    []string{heading, unix, windows},
-			wantShown:  []bool{true},
 		},
 		{
 			name:       "stays silent when agent features are disabled",
@@ -383,7 +382,7 @@ func TestCallbackServer_GenieCodeCard(t *testing.T) {
 
 			// Set either way so the runner's own environment can't flip the case.
 			ctx := env.Set(t.Context(), skills.AgentFeaturesDisabledEnv, strconv.FormatBool(tc.disabled))
-			status, page, shown := serveCallbackPage(t, ctx, tc.query)
+			status, page, reported := serveCallbackPage(t, ctx, tc.query)
 
 			assert.Equal(t, tc.wantStatus, status)
 			for _, s := range tc.want {
@@ -392,7 +391,7 @@ func TestCallbackServer_GenieCodeCard(t *testing.T) {
 			for _, s := range tc.notWant {
 				assert.NotContains(t, page, s)
 			}
-			assert.Equal(t, tc.wantShown, shown)
+			assert.Equal(t, tc.wantReported, reported)
 		})
 	}
 }

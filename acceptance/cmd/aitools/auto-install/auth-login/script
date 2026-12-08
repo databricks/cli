@@ -23,10 +23,10 @@ contains.py "auto-install: skipped: no_consent" "!Using cached manifest" < LOG.p
 trace auto_install_state
 trace cursor_skills
 
-# A login that showed the question, or whose page suggested Genie Code CLI,
+# A login that showed the question, or whose page showed the Genie Code CLI install card,
 # uploads its telemetry with the profile it saved; the unit tests in
 # cmd/aitools cover the question's upload.
-title "after the user agreed, the run after a login that asked nothing installs, and the login uploads its telemetry because its page suggested Genie Code CLI"
+title "after the user agreed, the run after a login that asked nothing installs, and the login uploads its telemetry because its page showed the Genie Code CLI install card"
 trace $CLI aitools auto-install enable
 trace print_telemetry
 trace $CLI auth login --host $DATABRICKS_HOST --profile test --log-file LOG.consented --log-level debug

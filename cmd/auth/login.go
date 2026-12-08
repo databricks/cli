@@ -919,7 +919,7 @@ type discoveryLoginInputs struct {
 	tokenStore      storage.Store
 	mode            storage.StorageMode
 
-	// genieCode, when set, logs the Genie Code CLI suggestion of the success page.
+	// genieCode, when set, logs the Genie Code CLI install card of the success page.
 	genieCode *genieCodeSuggestion
 }
 

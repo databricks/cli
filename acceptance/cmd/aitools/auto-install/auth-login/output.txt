@@ -20,13 +20,13 @@ Profile test was successfully saved
 >>> cursor_skills
 (no skills)
 
-=== after the user agreed, the run after a login that asked nothing installs, and the login uploads its telemetry because its page suggested Genie Code CLI
+=== after the user agreed, the run after a login that asked nothing installs, and the login uploads its telemetry because its page showed the Genie Code CLI install card
 
 >>> [CLI] aitools auto-install enable
 Automatic installation of Databricks AI tools is enabled.
 
 >>> print_telemetry
-{"command":"auth_login","exit_code":0,"genie_code_suggestion_event":{"surface":"AUTH_LOGIN_PAGE","already_installed":false}}
+{"command":"auth_login","exit_code":0,"aitools_hint_event":{"hint_kind":"GENIE_CODE_CLI_AUTH_PAGE"}}
 {"command":"aitools_auto-install_enable","exit_code":0,"aitools_consent_event":{"occasion":"AUTO_INSTALL_ENABLE","answer":"CONSENTED","previous":"UNKNOWN"}}
 
 >>> [CLI] auth login --host [DATABRICKS_URL] --profile test --log-file LOG.consented --log-level debug
@@ -34,7 +34,7 @@ Profile test was successfully saved
 Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
 
 >>> print_telemetry
-{"command":"auth_login","exit_code":0,"genie_code_suggestion_event":{"surface":"AUTH_LOGIN_PAGE","already_installed":false}}
+{"command":"auth_login","exit_code":0,"aitools_hint_event":{"hint_kind":"GENIE_CODE_CLI_AUTH_PAGE"}}
 {"command":"auth_login","exit_code":0,"aitools_install_event":{"agents":["CURSOR"],"scope":"GLOBAL","error_category":"TYPE_UNSPECIFIED","trigger":"AUTO_FIRST_RUN"}}
 {"command":"auth_login","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
 

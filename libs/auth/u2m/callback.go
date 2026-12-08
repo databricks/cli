@@ -97,8 +97,8 @@ type callbackServer struct {
 	// redirected back to the callback server.
 	tmpl *template.Template
 
-	// genieCodeCardShown is WithGenieCodeCardShown's function, or nil.
-	genieCodeCardShown func(installed bool)
+	// genieCodeInstallCardShown is WithGenieCodeInstallCardShown's function, or nil.
+	genieCodeInstallCardShown func()
 }
 
 // newCallbackServer creates a new callback server that listens for the redirect
@@ -121,7 +121,7 @@ func (a *PersistentAuth) newCallbackServer() (*callbackServer, error) {
 		browser:     a.browser,
 		arg:         a.oAuthArgument,
 
-		genieCodeCardShown: a.genieCodeCardShown,
+		genieCodeInstallCardShown: a.genieCodeInstallCardShown,
 	}
 	cb.srv.Handler = cb
 	go func() {
@@ -154,8 +154,8 @@ func (cb *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	err := cb.tmpl.Execute(w, res)
 	if err != nil {
 		cb.renderErrCh <- err
-	} else if res.GenieCode != nil && cb.genieCodeCardShown != nil {
-		cb.genieCodeCardShown(res.GenieCode.Installed)
+	} else if res.GenieCode != nil && !res.GenieCode.Installed && cb.genieCodeInstallCardShown != nil {
+		cb.genieCodeInstallCardShown()
 	}
 	cb.feedbackCh <- res
 }

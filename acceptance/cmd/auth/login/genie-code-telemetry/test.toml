@@ -1,4 +1,5 @@
-# The Genie Code CLI stand-in is a shell script, which Windows does not find on PATH.
+# The genie stand-in is a shell script, which Windows does not find on PATH,
+# and the PATH filter assumes a ':'-separated PATH.
 GOOS.windows = false
 RecordRequests = true
 

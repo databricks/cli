@@ -144,8 +144,8 @@ type PersistentAuth struct {
 	// valid, and never refresh it.
 	noRefresh bool
 
-	// genieCodeCardShown is set by WithGenieCodeCardShown.
-	genieCodeCardShown func(installed bool)
+	// genieCodeInstallCardShown is set by WithGenieCodeInstallCardShown.
+	genieCodeInstallCardShown func()
 }
 
 type PersistentAuthOption func(*PersistentAuth)
@@ -179,14 +179,13 @@ func WithOAuthArgument(arg OAuthArgument) PersistentAuthOption {
 	}
 }
 
-// WithGenieCodeCardShown sets a function that the callback server calls after
-// it rendered a success page that suggests Genie Code CLI, with whether Genie
-// Code CLI is already installed. It runs on the server's goroutine, before
-// Challenge returns. This package can't log telemetry itself: libs/telemetry
-// imports it.
-func WithGenieCodeCardShown(f func(installed bool)) PersistentAuthOption {
+// WithGenieCodeInstallCardShown sets a function that the callback server
+// calls after it rendered a success page with the Genie Code CLI install card.
+// It runs on the server's goroutine, before Challenge returns. This package
+// can't log telemetry itself: libs/telemetry imports it.
+func WithGenieCodeInstallCardShown(f func()) PersistentAuthOption {
 	return func(a *PersistentAuth) {
-		a.genieCodeCardShown = f
+		a.genieCodeInstallCardShown = f
 	}
 }
 

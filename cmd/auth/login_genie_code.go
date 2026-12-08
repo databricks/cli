@@ -12,27 +12,26 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// genieCodeSuggestion tracks the Genie Code CLI suggestion on the page the
-// browser shows after a login, so that the login logs it and uploads the event
-// with the profile it saved.
+// genieCodeSuggestion tracks the Genie Code CLI install card on the page the
+// browser shows after a login, so that the login logs it as a hint and uploads
+// the event with the profile it saved.
 type genieCodeSuggestion struct {
 	// shown is set on the callback server's goroutine before Challenge
 	// returns, and read after it returned.
 	shown bool
 }
 
-// option makes the callback server log the suggestion each time the page shows it.
+// option makes the callback server log a hint event each time the page shows the install card.
 func (s *genieCodeSuggestion) option(ctx context.Context) u2m.PersistentAuthOption {
-	return u2m.WithGenieCodeCardShown(func(installed bool) {
+	return u2m.WithGenieCodeInstallCardShown(func() {
 		s.shown = true
-		telemetry.Log(ctx, protos.DatabricksCliLog{GenieCodeSuggestionEvent: &protos.GenieCodeSuggestionEvent{
-			Surface:          protos.GenieCodeSuggestionSurfaceAuthLoginPage,
-			AlreadyInstalled: installed,
-		}})
+		telemetry.Log(ctx, protos.DatabricksCliLog{
+			AitoolsHintEvent: &protos.AitoolsHintEvent{HintKind: protos.AitoolsHintKindGenieCodeCliAuthPage},
+		})
 	})
 }
 
-// upload makes a login that showed the suggestion upload its telemetry with
+// upload makes a login that showed the install card upload its telemetry with
 // profile, the profile it saved: `auth login` resolves no auth of its own, so
 // the event would not upload otherwise. An upload that the AI tools question
 // already set up is kept. Resolving the profile waits at most
