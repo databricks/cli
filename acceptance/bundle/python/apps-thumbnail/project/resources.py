@@ -9,7 +9,7 @@ def load_resources() -> Resources:
         {
             "name": "my-app-2",
             "source_code_path": "./app2",
-            "thumbnail_path": "thumbnail.png",
+            "thumbnail_path": "./thumbnail.png",
         },
     )
 

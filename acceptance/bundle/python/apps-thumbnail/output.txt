@@ -1,9 +1,9 @@
 
-=== Python sees thumbnail_path, and both apps get the image after the Python mutators
+=== Python sees thumbnail_path, and both apps get the image next to their definition
 
 >>> uv run [UV_ARGS] -q [CLI] bundle validate -o json
-{"key":"my_app_1","description":"updated by a mutator","thumbnail_path":"thumbnail.png","thumbnail":"iVBORw0KGgoA"}
-{"key":"my_app_2","description":"updated by a mutator","thumbnail_path":"thumbnail.png","thumbnail":"iVBORw0KGgoA"}
+{"key":"my_app_1","description":"updated by a mutator","thumbnail_path":"project/thumbnail.png","thumbnail_length":116}
+{"key":"my_app_2","description":"updated by a mutator","thumbnail_path":"project/thumbnail.png","thumbnail_length":116}
 
 === Deploy uploads the thumbnail of each app
 
@@ -11,12 +11,12 @@
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/my_project/default/files...
 Created apps.my_app_1
 Created apps.my_app_2
-Files: 7 uploaded, 0 deleted
+Files: 9 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --oneline --sort //thumbnail ^//workspace-files
-{"method":"PATCH","path":"/api/2.0/apps/my-app-1/thumbnail","thumbnail":"iVBORw0KGgoA"}
-{"method":"PATCH","path":"/api/2.0/apps/my-app-2/thumbnail","thumbnail":"iVBORw0KGgoA"}
+{"method":"PATCH","path":"/api/2.0/apps/my-app-1/thumbnail","thumbnail_length":116}
+{"method":"PATCH","path":"/api/2.0/apps/my-app-2/thumbnail","thumbnail_length":116}
 
 >>> uv run [UV_ARGS] -q [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -26,3 +26,14 @@ The following resources will be deleted:
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/my_project/default
 
 Destroy: 2 deleted
+
+=== thumbnail written in the config fails before Python sees it
+
+>>> musterr uv run [UV_ARGS] -q [CLI] bundle validate
+Error: thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead
+  in databricks.yml:22:18
+
+Name: my_project
+Target: default
+
+Found 1 error

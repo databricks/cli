@@ -31,26 +31,12 @@ func TestConfigureAppThumbnail(t *testing.T) {
 		// contents is written to thumbnail.png when non-nil.
 		contents      []byte
 		thumbnailPath string
-		// thumbnail is set on the app before the mutator runs, as if the config set it.
-		thumbnail string
-		wantErr   string
+		wantErr       string
 	}{
 		{name: "png", contents: padTo(pngHeader, 100), thumbnailPath: "thumbnail.png"},
 		{name: "jpeg", contents: padTo(jpegHeader, 100), thumbnailPath: "thumbnail.png"},
 		{name: "png at the size limit", contents: padTo(pngHeader, 250_000), thumbnailPath: "thumbnail.png"},
 		{name: "no thumbnail_path", thumbnailPath: ""},
-		{
-			name:      "thumbnail without thumbnail_path",
-			thumbnail: "./logo.png",
-			wantErr:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
-		},
-		{
-			name:          "thumbnail with thumbnail_path",
-			contents:      padTo(pngHeader, 100),
-			thumbnailPath: "thumbnail.png",
-			thumbnail:     "./logo.png",
-			wantErr:       "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
-		},
 		{
 			name:          "png over the size limit",
 			contents:      padTo(pngHeader, 250_001),
@@ -83,7 +69,7 @@ func TestConfigureAppThumbnail(t *testing.T) {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, "thumbnail.png"), tt.contents, 0o600))
 			}
 
-			app := &resources.App{ThumbnailPath: tt.thumbnailPath, Thumbnail: tt.thumbnail}
+			app := &resources.App{ThumbnailPath: tt.thumbnailPath}
 			b := &bundle.Bundle{
 				SyncRootPath:   dir,
 				BundleRootPath: dir,
@@ -107,6 +93,37 @@ func TestConfigureAppThumbnail(t *testing.T) {
 				want = base64.StdEncoding.EncodeToString(tt.contents)
 			}
 			assert.Equal(t, want, b.Config.Resources.Apps["my_app"].Thumbnail)
+		})
+	}
+}
+
+func TestRejectConfiguredAppThumbnail(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		app     resources.App
+		wantErr bool
+	}{
+		{name: "thumbnail_path only", app: resources.App{ThumbnailPath: "thumbnail.png"}},
+		{name: "neither", app: resources.App{}},
+		{name: "thumbnail", app: resources.App{Thumbnail: "./logo.png"}, wantErr: true},
+		{name: "thumbnail with thumbnail_path", app: resources.App{ThumbnailPath: "thumbnail.png", Thumbnail: "./logo.png"}, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := &bundle.Bundle{
+				Config: config.Root{
+					Resources: config.Resources{
+						Apps: map[string]*resources.App{"my_app": &tt.app},
+					},
+				},
+			}
+
+			diags := bundle.ApplySeq(t.Context(), b, resourcemutator.RejectConfiguredAppThumbnail())
+
+			if tt.wantErr {
+				assert.ErrorContains(t, diags.Error(), "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead")
+				return
+			}
+			assert.NoError(t, diags.Error())
 		})
 	}
 }

@@ -38,17 +38,6 @@ func (c configureAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.D
 
 	err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
 		return dyn.MapByPattern(v, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-			// This mutator is the only one that sets thumbnail and runs once, so a value here came
-			// from the user's config and would reach the API without the checks below.
-			if thumbnail := v.Get("thumbnail"); thumbnail.Kind() != dyn.KindInvalid && thumbnail.Kind() != dyn.KindNil {
-				diags = diags.Append(diag.Diagnostic{
-					Severity:  diag.Error,
-					Summary:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
-					Locations: thumbnail.Locations(),
-				})
-				return v, nil
-			}
-
 			pathValue := v.Get("thumbnail_path")
 			thumbnailPath, ok := pathValue.AsString()
 			if !ok || thumbnailPath == "" {
@@ -89,5 +78,35 @@ func (c configureAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.D
 		})
 	})
 
+	return diags.Extend(diag.FromErr(err))
+}
+
+type rejectConfiguredAppThumbnail struct{}
+
+// RejectConfiguredAppThumbnail fails on resources.apps.*.thumbnail in the user's config. Only
+// ConfigureAppThumbnail sets it, from thumbnail_path, and a value written by hand would reach the
+// API without its checks. It runs before the Python mutators, which would otherwise fail first on
+// a field the PyDABs App model does not declare.
+func RejectConfiguredAppThumbnail() bundle.Mutator {
+	return &rejectConfiguredAppThumbnail{}
+}
+
+func (r rejectConfiguredAppThumbnail) Name() string {
+	return "RejectConfiguredAppThumbnail"
+}
+
+func (r rejectConfiguredAppThumbnail) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	pattern := dyn.NewPattern(dyn.Key("resources"), dyn.Key("apps"), dyn.AnyKey(), dyn.Key("thumbnail"))
+	_, err := dyn.MapByPattern(b.Config.Value(), pattern, func(_ dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if v.Kind() != dyn.KindNil {
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "thumbnail is not a configuration field; set thumbnail_path to a PNG or JPEG file instead",
+				Locations: v.Locations(),
+			})
+		}
+		return v, nil
+	})
 	return diags.Extend(diag.FromErr(err))
 }

@@ -29,6 +29,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
 		// Warns and removes any internal resource fields set by the user.
 		mutator.RejectInternalResources(),
+		resourcemutator.RejectConfiguredAppThumbnail(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
@@ -171,13 +172,6 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// model, so exposing it to Python would fail resource loading.
 		mutator.ResolveJobRunValueTriggers(),
 
-		// Reads (dynamic): resources.apps.*.thumbnail_path
-		// Updates (dynamic): resources.apps.*.thumbnail
-		// Must run after PythonMutator: thumbnail is internal and not declared by the PyDABs App
-		// model, so exposing it to Python would fail resource loading. Runs once, for the apps of
-		// YAML and Python alike.
-		resourcemutator.ConfigureAppThumbnail(),
-
 		// Compute resources.volumes.*.volume_path and resolve references to it. Must run after
 		// PythonMutator: volume_path is computed and read-only, not declared by the PyDABs Volume
 		// model, so exposing it to Python would fail resource loading (like "deployment" below).
@@ -250,6 +244,13 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		permissions.PermissionDiagnostics(),
 
 		mutator.TranslatePaths(),
+
+		// Reads (dynamic): resources.apps.*.thumbnail_path
+		// Updates (dynamic): resources.apps.*.thumbnail
+		// Must run after PythonMutator: thumbnail is internal and not declared by the PyDABs App
+		// model, so exposing it to Python would fail resource loading. And after TranslatePaths,
+		// which makes thumbnail_path relative to the sync root for apps from YAML and Python alike.
+		resourcemutator.ConfigureAppThumbnail(),
 
 		// Reads (typed): b.Config.Experimental.PythonWheelWrapper, b.Config.Workspace.SyncMode (checks Python wheel wrapper and deployment mode settings)
 		// Reads (dynamic): resources.jobs.*.tasks (checks for tasks with local libraries and incompatible DBR versions)

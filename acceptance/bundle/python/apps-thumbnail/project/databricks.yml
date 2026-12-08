@@ -1,6 +1,13 @@
 bundle:
   name: my_project
 
+# The sync root is the parent directory, which has another thumbnail.png: each app must read
+# the image next to the file that defines it.
+sync:
+  paths:
+    - .
+    - ..
+
 python:
   resources:
     - "resources:load_resources"

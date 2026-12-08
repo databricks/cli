@@ -49,8 +49,5 @@ Error: thumbnail is not a configuration field; set thumbnail_path to a PNG or JP
 
 Name: test-bundle
 Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Found 1 error
