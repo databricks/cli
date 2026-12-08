@@ -1253,6 +1253,28 @@ func prepareTestState(t *testing.T, group string, adapter *Adapter, client *data
 	return newState
 }
 
+// savesBeforeCreateWait lists the resources whose DoCreate waits and so saves state before the
+// wait (StateSaver). sql_warehouses and registered_models wait only with lifecycle.started or
+// aliases set, which their test states do not have; sql_warehouses/create-wait-fails and
+// registered_models/aliases_converge cover those.
+var savesBeforeCreateWait = map[string]bool{
+	"apps":                    true,
+	"clusters":                true,
+	"database_instances":      true,
+	"job_runs":                true,
+	"model_serving_endpoints": true,
+	"postgres_branches":       true,
+	"postgres_catalogs":       true,
+	"postgres_data_apis":      true,
+	"postgres_databases":      true,
+	"postgres_endpoints":      true,
+	"postgres_projects":       true,
+	"postgres_roles":          true,
+	"postgres_synced_tables":  true,
+	"vector_search_endpoints": true,
+	"vector_search_indexes":   true,
+}
+
 func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
 	newState := prepareTestState(t, group, adapter, client)
 
@@ -1277,6 +1299,9 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	for _, id := range savedIDs {
 		require.Equal(t, createdID, id, "DoCreate saved intermediate state under a different id")
 	}
+	// A create that waits saves before the wait, so an interrupted deploy still tracks the resource.
+	assert.Equal(t, savesBeforeCreateWait[group], len(savedIDs) > 0,
+		"DoCreate of %s: intermediate save does not match savesBeforeCreateWait", group)
 
 	remote, err = adapter.DoRead(ctx, createdID)
 	require.NoError(t, err)
