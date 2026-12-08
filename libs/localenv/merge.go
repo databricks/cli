@@ -11,9 +11,11 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// errMultilineString and errNoProjectTable are conditions under which
-// MergeManaged refuses to merge rather than risk corrupting the file. The caller
-// surfaces both as E_MERGE.
+// errNoProjectTable is a condition under which MergeManaged refuses to merge
+// rather than risk corrupting the file; the caller surfaces it as E_MERGE.
+// errMultilineString is returned by ProtectMultilineStrings. MergeManaged and
+// MergeToolUvBlock never return it, because inputParseError refuses an
+// unterminated multi-line string first.
 var (
 	errMultilineString = errors.New("pyproject.toml has an unterminated TOML multi-line string")
 	errNoProjectTable  = errors.New("pyproject.toml has no [project] table to hold requires-python")
