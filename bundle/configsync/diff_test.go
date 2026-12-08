@@ -448,6 +448,38 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"team": "data"}},
 		},
 		{
+			name:        "cluster custom_tags saved by an earlier sync and changed in the UI",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"team": "data"},
+				Remote: map[string]any{"ResourceClass": "SingleNode", "team": "ops"},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{"team": "ops"}},
+		},
+		{
+			name:        "schema properties saved by an earlier sync and not deployed yet",
+			resourceKey: "resources.schemas.my_schema",
+			path:        "properties",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"team": "data"},
+				Remote: map[string]any{"owner": "root", "team": "data"},
+			},
+		},
+		{
+			name:        "schema owner property set in config and not deployed yet",
+			resourceKey: "resources.schemas.my_schema",
+			path:        "properties",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"owner": "alice"},
+				Remote: map[string]any{"owner": "root"},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{"owner": "root"}},
+		},
+		{
 			name:        "registered model owner default once the config drops it",
 			resourceKey: "resources.registered_models.my_model",
 			path:        "owner",

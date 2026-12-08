@@ -20,3 +20,9 @@ $CLI bundle config-remote-sync --save
 title "Configuration changes: owner is a backend default, so only team is saved"
 trace diff.py databricks.yml.backup databricks.yml
 rm databricks.yml.backup
+
+title "A second save before a deploy changes nothing: owner is still a backend default"
+cp databricks.yml databricks.yml.backup2
+$CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup2 databricks.yml
+rm databricks.yml.backup2

@@ -33,6 +33,12 @@ Resource: resources.schemas.schema1
 +      properties:
 +        team: data
 
+=== A second save before a deploy changes nothing: owner is still a backend default
+No changes detected.
+
+
+>>> diff.py databricks.yml.backup2 databricks.yml
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.schemas.schema1

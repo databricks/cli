@@ -21,12 +21,13 @@ import (
 // A remote value under ignore_remote_changes (output-only, input-only or backend-managed)
 // is never written back, and neither is a backend default the config does not set. An empty
 // default the config sets, such as disabled: false, is kept when the remote leaves it out.
-// When the plan reports a whole object (one side is nil), these fields are left out of it, and
-// the change is skipped if nothing else differs. Inside a remote-only object, only
-// defaults pinned to allowed values are left out: a field like node_type_id may be what
-// the user picked in the UI. A value both sides hold that the plan reports as a whole, such as
-// a list whose length changed, would lose the ignored fields the config sets in it, so such a
-// change returns errConfigOnlyFields.
+// When the plan reports a whole object, these fields are left out of it, and the change is
+// skipped if nothing else differs. Inside the object, only defaults pinned to allowed values
+// are left out, since a field like node_type_id may be what the user picked in the UI, and only
+// those the config does not set in it: a map an earlier sync saved and no deploy has recorded
+// yet must not get its pinned defaults back. A value both sides hold that the plan reports as a
+// whole, such as a list whose length changed, would lose the ignored fields the config sets in
+// it, so such a change returns errConfigOnlyFields.
 func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gitSource bool) (*deployplan.ChangeDesc, error) {
 	path, err := structpath.ParsePath(fieldPath)
 	if err != nil {
@@ -68,11 +69,9 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 		if cd.New != nil && remoteValue == nil && isEmptyValue(configValue) && isPinnedDefault(rc, path, configValue) {
 			return nil, nil
 		}
-		if cd.New == nil {
-			for _, rule := range rc.BackendDefaults {
-				if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
-					f.defaults.BackendDefaults = append(f.defaults.BackendDefaults, rule)
-				}
+		for _, rule := range rc.BackendDefaults {
+			if len(rule.Values) > 0 && isNestedPattern(path, rule.Field) {
+				f.defaults.BackendDefaults = append(f.defaults.BackendDefaults, rule)
 			}
 		}
 	}
@@ -83,6 +82,8 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 	if remoteValue != nil && setsField(path, newValue, f.dropFromConfig) {
 		return nil, errConfigOnlyFields
 	}
+	f.configFields = map[string]bool{}
+	addFieldPaths(f.configFields, path, newValue)
 	newValue = stripFields(path, newValue, f.dropFromConfig)
 	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
 	if reflect.DeepEqual(newValue, remoteValue) {
@@ -165,14 +166,38 @@ func isNestedPattern(path *structpath.PathNode, pattern *structpath.PatternNode)
 type nestedFieldFilter struct {
 	ignored  []*structpath.PatternNode
 	defaults dresources.ResourceLifecycleConfig
+	// configFields holds the paths of the fields the config sets in the object.
+	configFields map[string]bool
 }
 
 func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) bool {
 	return slices.ContainsFunc(f.ignored, path.HasPatternPrefix)
 }
 
+// dropFromRemote keeps a pinned default the config sets, so a config that sets it to another
+// value, such as a schema's owner property set to alice, still reports the change.
 func (f *nestedFieldFilter) dropFromRemote(path *structpath.PathNode, value any) bool {
-	return f.dropFromConfig(path, value) || f.defaults.IsBackendDefault(path, value)
+	return f.dropFromConfig(path, value) || (!f.configFields[path.String()] && f.defaults.IsBackendDefault(path, value))
+}
+
+// addFieldPaths adds to paths the path of each field that value, the normalized value at path,
+// holds, in both forms matchesKey tries for a map key.
+func addFieldPaths(paths map[string]bool, path *structpath.PathNode, value any) {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, val := range v {
+			child := structpath.NewStringKey(path, key)
+			paths[child.String()] = true
+			paths[structpath.NewBracketString(path, key).String()] = true
+			addFieldPaths(paths, child, val)
+		}
+	case []any:
+		for i, elem := range v {
+			child := structpath.NewIndex(path, i)
+			paths[child.String()] = true
+			addFieldPaths(paths, child, elem)
+		}
+	}
 }
 
 // stripFields drops the fields of value, the normalized value at path, for which drop
