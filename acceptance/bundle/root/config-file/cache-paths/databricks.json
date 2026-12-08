@@ -1,0 +1,9 @@
+{
+  "bundle": {"name": "reserved-json"},
+  "variables": {
+    "order": {"description": "Deployment creation order"}
+  },
+  "workspace": {
+    "root_path": "/Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}-${var.order}"
+  }
+}

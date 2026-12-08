@@ -123,20 +123,28 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 json[0].settings.name = "selected job";
 json[1].settings.name = "JSON sibling job";
 
-=== Removing the YAML sibling cannot move the JSON cache
+=== A missing YAML owner blocks deployment without moving either cache
 
 >>> rm project/databricks.yml
 
 >>> DATABRICKS_BUNDLE_ROOT=project [CLI] --profile DEFAULT bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
-Files: 0 uploaded, 1 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Error: local cache [TEST_TMP_DIR]/project/.databricks/bundle belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
 
 >>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
 
 >>> assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.yml
 
+>>> assert_exists.py project/.databricks/bundle/from_json/resources.json
+
 >>> cp competing.yml project/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/automatic-json/from_json/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [SELECTED_JOB_ID] = [SELECTED_JOB_ID]
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.json [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:

@@ -54,10 +54,14 @@ RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/entrypoint
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
 trace $CLI --profile DEFAULT -o json jobs list --name 'JSON sibling job' | gron.py | grep settings.name | contains.py 'JSON sibling job'
 
-title "Removing the YAML sibling cannot move the JSON cache"
+title "A missing YAML owner blocks deployment without moving either cache"
 trace rm project/databricks.yml
-trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
 RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/entrypoints/databricks.json.d/from_json/resources.json selected_job)
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
 trace assert_exists.py project/.databricks/bundle/entrypoints/.bundle-root/databricks.yml
+trace assert_exists.py project/.databricks/bundle/from_json/resources.json
 trace cp competing.yml project/databricks.yml
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
+RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/entrypoints/databricks.json.d/from_json/resources.json selected_job)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"

@@ -172,7 +172,7 @@ func TestLocalCacheRemembersUnselectedYAMLSibling(t *testing.T) {
 	require.NoError(t, os.WriteFile(sibling, nil, 0o600))
 	_, err := (&Bundle{ConfigFilePath: owner}).ScopeLocalCacheDir(base)
 	require.NoError(t, err)
-	assert.DirExists(t, filepath.Join(base, "entrypoints", "bundle.yaml.d"))
+	assert.FileExists(t, filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheSiblingsDir, "bundle.yaml"))
 	require.NoError(t, os.Mkdir(filepath.Join(base, "default"), 0o700))
 	wal := filepath.Join(base, "default", ResourcesFilename+".wal")
 	require.NoError(t, os.WriteFile(wal, []byte("retained recovery"), 0o600))
@@ -182,6 +182,113 @@ func TestLocalCacheRemembersUnselectedYAMLSibling(t *testing.T) {
 	data, err := os.ReadFile(wal)
 	require.NoError(t, err)
 	assert.Equal(t, "retained recovery", string(data))
+}
+
+func TestLocalCacheReservedJSONCannotAbandonMissingOwner(t *testing.T) {
+	for _, recovery := range []string{ResourcesFilename, ResourcesFilename + ".wal"} {
+		t.Run(recovery, func(t *testing.T) {
+			root := t.TempDir()
+			base := t.TempDir()
+			owner := filepath.Join(root, "databricks.yml")
+			sibling := filepath.Join(root, "databricks.json")
+			for _, path := range []string{owner, sibling} {
+				require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+			}
+			_, err := (&Bundle{ConfigFilePath: owner}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			_, err = (&Bundle{ConfigFilePath: sibling}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			require.DirExists(t, filepath.Join(base, "entrypoints", "databricks.json.d"))
+			state := filepath.Join(base, "default", recovery)
+			require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
+			require.NoError(t, os.WriteFile(state, []byte("retained recovery"), 0o600))
+			require.NoError(t, os.Remove(owner))
+			_, err = (&Bundle{ConfigFilePath: sibling}).ScopeLocalCacheDir(base)
+			require.ErrorContains(t, err, "belongs to missing bundle root databricks.yml")
+			data, err := os.ReadFile(state)
+			require.NoError(t, err)
+			assert.Equal(t, "retained recovery", string(data))
+		})
+	}
+}
+
+func TestLocalCacheRenameWithIndependentSibling(t *testing.T) {
+	for _, sibling := range []string{"bundle.yaml", "databricks.json"} {
+		t.Run(sibling, func(t *testing.T) {
+			root := t.TempDir()
+			base := t.TempDir()
+			owner := filepath.Join(root, "databricks.yml")
+			for _, name := range []string{"databricks.yml", sibling} {
+				require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(`{"bundle":{"name":"test"}}`), 0o600))
+			}
+			_, err := (&Bundle{ConfigFilePath: owner}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			state := filepath.Join(base, "default", ResourcesFilename)
+			require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
+			require.NoError(t, os.WriteFile(state, []byte("retained recovery"), 0o600))
+			selected := filepath.Join(root, "bundle.yml")
+			require.NoError(t, os.Rename(owner, selected))
+			got, err := (&Bundle{ConfigFilePath: selected}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			assert.Equal(t, base, got)
+			data, err := os.ReadFile(state)
+			require.NoError(t, err)
+			assert.Equal(t, "retained recovery", string(data))
+		})
+	}
+}
+
+func TestLocalCacheReservationSurvivesPrunedNamespace(t *testing.T) {
+	root := t.TempDir()
+	base := t.TempDir()
+	owner := filepath.Join(root, "databricks.yml")
+	sibling := filepath.Join(root, "bundle.yaml")
+	for _, path := range []string{owner, sibling} {
+		require.NoError(t, os.WriteFile(path, nil, 0o600))
+	}
+	_, err := (&Bundle{ConfigFilePath: owner}).ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	_, err = (&Bundle{ConfigFilePath: sibling}).ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	state := filepath.Join(base, "retained", ResourcesFilename+".wal")
+	require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
+	require.NoError(t, os.WriteFile(state, []byte("retained recovery"), 0o600))
+	// Destroying the legacy target "entrypoints" prunes empty namespace dirs.
+	require.NoError(t, os.Remove(filepath.Join(base, "entrypoints", "bundle.yaml.d")))
+	require.NoError(t, os.Remove(owner))
+	_, err = (&Bundle{ConfigFilePath: sibling}).ScopeLocalCacheDir(base)
+	require.ErrorContains(t, err, "belongs to missing bundle root databricks.yml")
+	data, err := os.ReadFile(state)
+	require.NoError(t, err)
+	assert.Equal(t, "retained recovery", string(data))
+}
+
+func TestLocalCacheDestroyLeftoversDoNotBlockNewRoot(t *testing.T) {
+	for _, name := range []string{"databricks.yml", "databricks.json"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			base := t.TempDir()
+			original := filepath.Join(root, name)
+			require.NoError(t, os.WriteFile(original, []byte(`{"bundle":{"name":"test"}}`), 0o600))
+			cache, err := (&Bundle{ConfigFilePath: original}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			require.NoError(t, os.MkdirAll(filepath.Join(cache, "default"), 0o700))
+			for _, filename := range []string{"deployment.json", "released-deploy-locks.json"} {
+				require.NoError(t, os.WriteFile(filepath.Join(cache, "default", filename), []byte("destroy leftover"), 0o600))
+			}
+			require.NoError(t, os.Remove(original))
+			selected := filepath.Join(root, "custom.yaml")
+			require.NoError(t, os.WriteFile(selected, nil, 0o600))
+			got, err := (&Bundle{ConfigFilePath: selected}).ScopeLocalCacheDir(base)
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(base, "entrypoints", "custom.yaml.d"), got)
+			for _, filename := range []string{"deployment.json", "released-deploy-locks.json"} {
+				data, err := os.ReadFile(filepath.Join(cache, "default", filename))
+				require.NoError(t, err)
+				assert.Equal(t, "destroy leftover", string(data))
+			}
+		})
+	}
 }
 
 func TestLocalCachePreservesConventionalRenames(t *testing.T) {
@@ -222,7 +329,7 @@ func TestLocalCachePreservesConventionalRenames(t *testing.T) {
 func TestLocalCacheConversionPreservesOrRejectsRecovery(t *testing.T) {
 	for _, recorded := range []bool{false, true} {
 		for _, name := range []string{"databricks.json", "custom.json", "custom.yaml"} {
-			for _, recovery := range []string{ResourcesFilename, ResourcesFilename + ".wal", "deployment.json", "released-deploy-locks.json", "snapshots/snapshot.json"} {
+			for _, recovery := range []string{ResourcesFilename, ResourcesFilename + ".wal", "terraform/" + TerraformStateFilename, "terraform/" + TerraformStateBackupFilename, "sync-snapshots/snapshot.json"} {
 				t.Run(fmt.Sprintf("%t/%s/%s", recorded, name, recovery), func(t *testing.T) {
 					root := t.TempDir()
 					base := t.TempDir()
@@ -374,7 +481,7 @@ func TestLocalCacheConcurrentInitialization(t *testing.T) {
 
 func TestLocalCacheDoesNotAbandonMissingEntrypointRecovery(t *testing.T) {
 	for _, name := range []string{"databricks.yml", "databricks.json", "custom.yaml", "custom.json"} {
-		for _, recovery := range []string{ResourcesFilename, ResourcesFilename + ".wal", "deployment.json", "released-deploy-locks.json", "snapshots/snapshot.json"} {
+		for _, recovery := range []string{ResourcesFilename, ResourcesFilename + ".wal", "terraform/" + TerraformStateFilename, "terraform/" + TerraformStateBackupFilename, "sync-snapshots/snapshot.json"} {
 			t.Run(name+"/"+recovery, func(t *testing.T) {
 				root := t.TempDir()
 				base := t.TempDir()
@@ -415,7 +522,10 @@ func TestLocalCacheEstablishedYAMLKeepsItsOwnRecovery(t *testing.T) {
 	require.Equal(t, base, got)
 	jsonCache := filepath.Join(base, "entrypoints", "databricks.json.d")
 	// Observing the sibling reserves its independent identity even before use.
-	require.DirExists(t, jsonCache)
+	require.FileExists(t, filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheSiblingsDir, "databricks.json"))
+	got, err = (&Bundle{ConfigFilePath: json}).ScopeLocalCacheDir(base)
+	require.NoError(t, err)
+	require.Equal(t, jsonCache, got)
 	state := filepath.Join(base, "default", ResourcesFilename)
 	require.NoError(t, os.MkdirAll(filepath.Dir(state), 0o700))
 	require.NoError(t, os.WriteFile(state, []byte("YAML recovery"), 0o600))

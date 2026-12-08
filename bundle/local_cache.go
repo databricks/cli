@@ -14,6 +14,7 @@ import (
 const (
 	localCacheOwnerDir         = ".bundle-root"
 	localCacheLockFile         = ".lock"
+	localCacheSiblingsDir      = "siblings"
 	localCacheEntrypointSuffix = ".d"
 )
 
@@ -56,12 +57,11 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 	// A legacy target named "entrypoints" also stores resources.json here.
 	// Keep namespace directories distinct from that target's state files.
 	namespace := filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix)
-	reserved, namespaceErr := os.Lstat(namespace)
-	if namespaceErr != nil && !errors.Is(namespaceErr, os.ErrNotExist) {
-		return "", namespaceErr
+	reserved, err := localCacheReserved(base, name)
+	if err != nil {
+		return "", err
 	}
-	unreserved := errors.Is(namespaceErr, os.ErrNotExist)
-	if owner != name && unreserved {
+	if owner != name && !reserved {
 		if err := checkAbandonedLocalCacheNamespaces(base, root); err != nil {
 			return "", err
 		}
@@ -78,7 +78,7 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 		// the owner cannot make an existing independent file look like a rename.
 		for _, candidate := range candidates {
 			if candidate != owner {
-				if err := os.MkdirAll(filepath.Join(base, "entrypoints", candidate+localCacheEntrypointSuffix), 0o700); err != nil {
+				if err := reserveLocalCache(base, candidate); err != nil {
 					return "", err
 				}
 			}
@@ -87,18 +87,23 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 	if owner == name {
 		return base, nil
 	}
-	// An established JSON/custom entrypoint keeps its independent recovery when
-	// a sibling disappears. Only a new namespace could strand existing state.
-	if !yaml && namespaceErr == nil && reserved.IsDir() {
-		return namespace, nil
-	}
 	if owner != "" {
 		_, err := os.Stat(filepath.Join(root, owner))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 		if errors.Is(err, os.ErrNotExist) {
-			if unreserved && len(candidates) == 1 && candidates[0] == name {
+			var unreserved []string
+			for _, candidate := range candidates {
+				known, err := localCacheReserved(base, candidate)
+				if err != nil {
+					return "", err
+				}
+				if !known {
+					unreserved = append(unreserved, candidate)
+				}
+			}
+			if !reserved && len(unreserved) == 1 && unreserved[0] == name {
 				// An unambiguous rename or YAML/JSON conversion keeps the whole
 				// cache, including state whose upload failed after WAL commit.
 				// Known independent siblings have already reserved a namespace.
@@ -128,7 +133,34 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 	}
 	// Reserve before releasing the lock, even if the caller has not written state
 	// yet. Otherwise a concurrent rename could give this file two cache paths.
+	if err := reserveLocalCache(base, name); err != nil {
+		return "", err
+	}
 	return namespace, os.MkdirAll(namespace, 0o700)
+}
+
+func localCacheReserved(base, name string) (bool, error) {
+	for _, path := range []string{
+		filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheSiblingsDir, name),
+		filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix),
+	} {
+		if _, err := os.Lstat(path); err == nil {
+			return true, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func reserveLocalCache(base, name string) error {
+	path := filepath.Join(base, "entrypoints", localCacheOwnerDir, localCacheSiblingsDir)
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	// Empty namespace directories can be pruned by destroy's cleanup of a legacy
+	// target named "entrypoints". Keep the reservation in protected metadata.
+	return createLocalCacheRecord(filepath.Join(path, name))
 }
 
 func localCacheConfigName(path string) (string, error) {
@@ -168,7 +200,9 @@ func readLocalCacheOwner(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == localCacheLockFile })
+		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return entry.Name() == localCacheLockFile || entry.Name() == localCacheSiblingsDir && entry.IsDir()
+		})
 		if len(entries) == 0 {
 			// Initialization may have stopped after creating the metadata directory.
 			return "", os.ErrNotExist
@@ -244,6 +278,14 @@ func hasLocalCacheFiles(path string) (bool, error) {
 		return false, err
 	}
 	if !info.IsDir() {
+		if info.Mode().IsRegular() {
+			// Successful destroy leaves these two metadata files after removing
+			// resources, WAL and sync snapshots. They need no recovery on their own.
+			switch info.Name() {
+			case "deployment.json", "released-deploy-locks.json":
+				return false, nil
+			}
+		}
 		return true, nil
 	}
 	entries, err := os.ReadDir(path)
@@ -291,13 +333,19 @@ func localCacheOwner(base, root string) (string, error) {
 	// The filename is the complete record, published atomically without hard links.
 	// A file also keeps destroy's empty-directory cleanup from removing ownership
 	// when the legacy target is named "entrypoints".
-	file, err := os.OpenFile(filepath.Join(path, candidates[0]), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err == nil {
-		if err := file.Close(); err != nil {
-			return "", err
-		}
-	} else if !errors.Is(err, os.ErrExist) {
+	if err := createLocalCacheRecord(filepath.Join(path, candidates[0])); err != nil {
 		return "", err
 	}
 	return readLocalCacheOwner(path)
+}
+
+func createLocalCacheRecord(path string) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err == nil {
+		return file.Close()
+	}
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return err
 }

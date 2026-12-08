@@ -97,12 +97,30 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> assert_exists.py project/.databricks/yaml-first/entrypoints/resources.json.wal
 
+=== A reserved JSON sibling cannot bypass the missing YAML owner's WAL
+
+>>> mv cache-paths/databricks.yml cache-paths/databricks.saved
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> assert_exists.py project/.databricks/yaml-first/entrypoints/resources.json.wal
+
+>>> assert_not_exists.py project/.databricks/yaml-first/entrypoints/databricks.json.d/default/resources.json
+
+>>> mv cache-paths/databricks.saved cache-paths/databricks.yml
+
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/resources.json [CLI] --profile DEFAULT bundle deploy
 Bundle "cache-json" path: /Workspace/Users/[USERNAME]/.bundle/cache-json-yaml-first/entrypoints
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-json-yaml-first/entrypoints/files...
 Created jobs.json_job
 Created jobs.json_next
-Files: 3 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recover the first entrypoint's WAL without changing either job ID (yaml-first)
@@ -143,9 +161,26 @@ Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
 Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
 >>> test [YAML_JOB_ID] = [YAML_JOB_ID]
 
 >>> mv cache-paths/databricks.saved cache-paths/databricks.yml
+
+=== A YAML rename keeps recovery alongside reserved siblings (yaml-first)
+
+>>> mv cache-paths/databricks.yml cache-paths/databricks.yaml
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yaml [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/entrypoints/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [YAML_JOB_ID] = [YAML_JOB_ID]
+
+>>> mv cache-paths/databricks.yaml cache-paths/databricks.yml
 
 === Destroying target entrypoints preserves the YAML cache owner (yaml-first)
 
@@ -154,7 +189,7 @@ Bundle "cache-yaml" path: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-fi
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-yaml-first/retained/files...
 Created jobs.yaml_job
 Created jobs.yaml_next
-Files: 3 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
@@ -168,10 +203,28 @@ Destroy: 2 deleted
 
 >>> assert_exists.py project/.databricks/yaml-first/entrypoints/.bundle-root/databricks.yml
 
+>>> assert_exists.py project/.databricks/yaml-first/entrypoints/.bundle-root/siblings/bundle.yaml
+
+>>> assert_not_exists.py project/.databricks/yaml-first/entrypoints/bundle.yaml.d
+
+>>> mv cache-paths/databricks.yml cache-paths/databricks.saved
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/yaml-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/yaml-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> assert_exists.py project/.databricks/yaml-first/entrypoints/.bundle-root/databricks.yml
+
+>>> mv cache-paths/databricks.saved cache-paths/databricks.yml
+
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> test [YAML_JOB_ID_5] = [YAML_JOB_ID_5]
+>>> test [YAML_JOB_ID_6] = [YAML_JOB_ID_6]
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle destroy --auto-approve
 The following resources will be deleted:
@@ -200,7 +253,7 @@ Bundle "cache-yaml" path: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-fi
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints/files...
 Created jobs.yaml_job
 Created jobs.yaml_next
-Files: 3 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Recover the first entrypoint's WAL without changing either job ID (json-first)
@@ -220,10 +273,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-fi
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
->>> test [YAML_JOB_ID_7] = [YAML_JOB_ID_7]
+>>> test [YAML_JOB_ID_8] = [YAML_JOB_ID_8]
 
->>> [CLI] --profile DEFAULT -o json jobs get [YAML_JOB_ID_7]
-json.job_id = [YAML_JOB_ID_7];
+>>> [CLI] --profile DEFAULT -o json jobs get [YAML_JOB_ID_8]
+json.job_id = [YAML_JOB_ID_8];
 json.settings.name = "yaml-json-first";
 
 >>> [CLI] --profile DEFAULT -o json jobs get [JSON_JOB_ID_4]
@@ -241,9 +294,26 @@ Plan: 0 to add, 0 to change, 0 to delete, 0 unchanged
 Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
->>> test [YAML_JOB_ID_7] = [YAML_JOB_ID_7]
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> test [YAML_JOB_ID_8] = [YAML_JOB_ID_8]
 
 >>> mv cache-paths/databricks.saved cache-paths/databricks.yml
+
+=== A YAML rename keeps recovery alongside reserved siblings (json-first)
+
+>>> mv cache-paths/databricks.yml cache-paths/databricks.yaml
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yaml [CLI] --profile DEFAULT bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/entrypoints/files...
+Files: 1 uploaded, 1 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> test [YAML_JOB_ID_8] = [YAML_JOB_ID_8]
+
+>>> mv cache-paths/databricks.yaml cache-paths/databricks.yml
 
 === Destroying target entrypoints preserves the YAML cache owner (json-first)
 
@@ -252,7 +322,7 @@ Bundle "cache-yaml" path: /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-fi
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cache-yaml-json-first/retained/files...
 Created jobs.yaml_job
 Created jobs.yaml_next
-Files: 3 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT bundle destroy --auto-approve
@@ -266,10 +336,28 @@ Destroy: 2 deleted
 
 >>> assert_exists.py project/.databricks/json-first/entrypoints/.bundle-root/databricks.yml
 
+>>> assert_exists.py project/.databricks/json-first/entrypoints/.bundle-root/siblings/bundle.yaml
+
+>>> assert_not_exists.py project/.databricks/json-first/entrypoints/bundle.yaml.d
+
+>>> mv cache-paths/databricks.yml cache-paths/databricks.saved
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/project/.databricks/json-first belongs to missing bundle root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/project/.databricks/json-first or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> assert_exists.py project/.databricks/json-first/entrypoints/.bundle-root/databricks.yml
+
+>>> mv cache-paths/databricks.saved cache-paths/databricks.yml
+
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> test [YAML_JOB_ID_11] = [YAML_JOB_ID_11]
+>>> test [YAML_JOB_ID_13] = [YAML_JOB_ID_13]
 
 >>> DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml [CLI] --profile DEFAULT --target retained bundle destroy --auto-approve
 The following resources will be deleted:
@@ -463,6 +551,29 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 json.job_id = [MY_JOB_ID_7];
 json.settings.name = "json-origin-rename";
 
+=== Successful JSON destroy leaves no recovery that prevents a YAML root
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.dependent_job
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
+
+Destroy: 2 deleted
+
+>>> assert_not_exists.py json-rename/.databricks/bundle/entrypoints/databricks.json.d/default/resources.json
+
+>>> mv json-rename/databricks.json json-rename/databricks.yml
+
+>>> DATABRICKS_BUNDLE_ROOT=json-rename [CLI] --profile DEFAULT bundle plan
+create jobs.dependent_job
+create jobs.my_job
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> mv json-rename/databricks.yml json-rename/databricks.json
+
 >>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.selected_job
@@ -480,10 +591,4 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 1 deleted
 
 >>> DATABRICKS_BUNDLE_ROOT=json-rename/databricks.json [CLI] --profile DEFAULT bundle destroy --auto-approve --force-lock
-The following resources will be deleted:
-  delete resources.jobs.dependent_job
-  delete resources.jobs.my_job
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/json-origin-rename/default
-
-Destroy: 2 deleted
+No active deployment found to destroy!

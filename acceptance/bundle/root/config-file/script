@@ -76,6 +76,16 @@ for order in yaml-first json-first; do
     trace assert_exists.py "$first_state.wal"
     created_id=$(read_id.py --state-file "$first_state.wal" "$first_job")
 
+    if [ "$order" = yaml-first ]; then
+        title "A reserved JSON sibling cannot bypass the missing YAML owner's WAL"
+        trace mv cache-paths/databricks.yml cache-paths/databricks.saved
+        musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle plan
+        musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle deploy --force-lock
+        trace assert_exists.py "$first_state.wal"
+        trace assert_not_exists.py "project/.databricks/$order/entrypoints/databricks.json.d/default/resources.json"
+        trace mv cache-paths/databricks.saved cache-paths/databricks.yml
+    fi
+
     trace DATABRICKS_BUNDLE_ROOT="cache-paths/$second" $CLI --profile DEFAULT bundle deploy
     second_id=$(read_id.py --state-file "$second_state" "$second_job")
 
@@ -96,9 +106,17 @@ for order in yaml-first json-first; do
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
     trace mv cache-paths/databricks.yml cache-paths/databricks.saved
     musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
+    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle plan
     recovered_id=$(read_id.py --state-file "$yaml_state" yaml_job)
     trace test "$yaml_id" = "$recovered_id"
     trace mv cache-paths/databricks.saved cache-paths/databricks.yml
+
+    title "A YAML rename keeps recovery alongside reserved siblings ($order)"
+    trace mv cache-paths/databricks.yml cache-paths/databricks.yaml
+    trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yaml $CLI --profile DEFAULT bundle deploy
+    recovered_id=$(read_id.py --state-file "$yaml_state" yaml_job)
+    trace test "$yaml_id" = "$recovered_id"
+    trace mv cache-paths/databricks.yaml cache-paths/databricks.yml
 
     title "Destroying target entrypoints preserves the YAML cache owner ($order)"
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle deploy
@@ -106,6 +124,13 @@ for order in yaml-first json-first; do
     retained_id=$(read_id.py --state-file "$retained_state" yaml_job)
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT bundle destroy --auto-approve
     trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/databricks.yml"
+    trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/siblings/bundle.yaml"
+    trace assert_not_exists.py "project/.databricks/$order/entrypoints/bundle.yaml.d"
+    trace mv cache-paths/databricks.yml cache-paths/databricks.saved
+    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/bundle.yaml $CLI --profile DEFAULT bundle plan
+    musterr trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.json $CLI --profile DEFAULT bundle plan
+    trace assert_exists.py "project/.databricks/$order/entrypoints/.bundle-root/databricks.yml"
+    trace mv cache-paths/databricks.saved cache-paths/databricks.yml
     trace DATABRICKS_BUNDLE_ROOT=cache-paths/databricks.yml $CLI --profile DEFAULT --target retained bundle plan
     recovered_id=$(read_id.py --state-file "$retained_state" yaml_job)
     trace test "$retained_id" = "$recovered_id"
@@ -168,3 +193,10 @@ trace DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle deploy --
 recovered_id=$(read_id.py --state-file "$json_state" my_job)
 trace test "$created_id" = "$recovered_id"
 trace $CLI --profile DEFAULT -o json jobs get "$created_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $created_id;" '"json-origin-rename"'
+
+title "Successful JSON destroy leaves no recovery that prevents a YAML root"
+trace DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle destroy --auto-approve
+trace assert_not_exists.py "$json_state"
+trace mv json-rename/databricks.json json-rename/databricks.yml
+trace DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle plan
+trace mv json-rename/databricks.yml json-rename/databricks.json
