@@ -21,6 +21,7 @@ Resources:
       URL:  (not deployed)
 
 >>> [CLI] bundle deploy
+Bundle "deploy-lakebase-single-instance-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-lakebase-single-instance-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-lakebase-single-instance-[UNIQUE_NAME]/default/files...
 Created database_instances.my_database
 Files: 2 uploaded, 0 deleted

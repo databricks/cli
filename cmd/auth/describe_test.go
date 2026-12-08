@@ -41,8 +41,17 @@ func TestResolveProfileFromHostFlag(t *testing.T) {
 	profiler := profile.InMemoryProfiler{
 		Profiles: profile.Profiles{
 			{Name: "dev", Host: "https://dev.cloud.databricks.com", AuthType: "databricks-cli"},
+			{Name: "ws1", Host: "https://spog.test", AccountID: "acc-1", WorkspaceID: "1001"},
+			{Name: "ws2", Host: "https://spog.test", AccountID: "acc-1", WorkspaceID: "1002"},
 		},
 	}
+
+	t.Run("--host with ?o= wires the profile of that workspace", func(t *testing.T) {
+		cmd := newHostProfileCmd(t)
+		require.NoError(t, cmd.Flags().Set("host", "https://spog.test/?o=1002"))
+		require.NoError(t, resolveProfileFromHostFlag(cmd, profiler))
+		assert.Equal(t, "ws2", cmd.Flag("profile").Value.String())
+	})
 
 	t.Run("no flags set is a no-op", func(t *testing.T) {
 		cmd := newHostProfileCmd(t)
