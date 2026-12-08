@@ -284,7 +284,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 
 		// Record the engine the resolved state uses now, so deploy telemetry reports
-		// it even when the deploy fails or is cancelled before deployCore runs.
+		// it even when the deploy fails or is canceled before deployCore runs.
 		b.Metrics.StateEngine = stateDesc.Engine.ThisOrDefault()
 	}
 

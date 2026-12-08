@@ -97,7 +97,7 @@ func TestEOFEndsTheSessionWhenThePeerStopsAcknowledging(t *testing.T) {
 }
 
 // The same wait on the server side, where it costs more: the session holds a client slot and keeps
-// the shutdown timer cancelled, so a session that is never released keeps the compute alive with
+// the shutdown timer canceled, so a session that is never released keeps the compute alive with
 // nobody attached to it.
 func TestServerReleasesASessionWhenTheClientStopsAcknowledging(t *testing.T) {
 	restore := proxyEOFDrainTimeout

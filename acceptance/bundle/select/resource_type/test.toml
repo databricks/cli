@@ -1,0 +1,2 @@
+# Local-only, like grants_permissions: the schema needs a UC metastore.
+Ignore = [".databricks", ".gitignore"]

@@ -12,7 +12,7 @@ import (
 // The create request was already accepted, so polling again cannot create a second resource,
 // whereas a failure returned from DoCreate is not retried at all.
 func waitCreateOperation[T any](ctx context.Context, wait func(context.Context, ...api.Option) (T, error)) (T, error) {
-	return retry.With(ctx, retry.IsTransientRead, func() (T, error) {
+	return retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (T, error) {
 		return wait(ctx)
 	})
 }

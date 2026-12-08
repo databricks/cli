@@ -29,25 +29,11 @@ import (
 )
 
 func promptRunArgument(ctx context.Context, b *bundle.Bundle) (string, error) {
-	// Compute map of "Human readable name of resource" -> "resource key".
-	inv := make(map[string]string)
-	for k, ref := range resources.Completions(b, run.IsRunnable) {
-		title := fmt.Sprintf("%s: %s", ref.Description.SingularTitle, ref.Resource.GetName())
-		inv[title] = k
-	}
-
-	// Include scripts in the prompt options
+	var scripts []cmdio.Tuple
 	for k := range b.Config.Scripts {
-		title := "Script: " + k
-		inv[title] = k
+		scripts = append(scripts, cmdio.Tuple{Name: "Script: " + k, Id: k})
 	}
-
-	key, err := cmdio.Select(ctx, inv, "Resource to run")
-	if err != nil {
-		return "", err
-	}
-
-	return key, nil
+	return utils.PromptResource(ctx, b, "Resource to run", scripts, run.IsRunnable)
 }
 
 // resolveRunArgument resolves the resource key to run.

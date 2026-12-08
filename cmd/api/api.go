@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -109,6 +110,7 @@ func makeCommand(method string) *cobra.Command {
 			}
 			// Skips the default profile when DATABRICKS_HOST is set (#5616).
 			root.ResolveDefaultProfile(cmd.Context(), cfg)
+			httptransport.RetryReads(cfg)
 
 			api, err := client.New(cfg)
 			if err != nil {
@@ -187,7 +189,10 @@ func buildRequest(method, path string, payload *flags.JsonFlag) (string, []byte,
 	if err := payload.Validate(); err != nil {
 		return "", nil, err
 	}
-	raw := payload.Raw()
+	raw, err := payload.Raw()
+	if err != nil {
+		return "", nil, err
+	}
 	if raw == nil {
 		return path, nil, nil
 	}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -54,8 +55,12 @@ func (out *JobOutput) String() (string, error) {
 }
 
 func GetJobOutput(ctx context.Context, w *databricks.WorkspaceClient, runId int64) (*JobOutput, error) {
-	jobRun, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{
-		RunId: runId,
+	// The run has finished, so these reads only fetch its result; failing on a dropped
+	// connection would turn a successful run into a failed command.
+	jobRun, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*jobs.Run, error) {
+		return w.Jobs.GetRun(ctx, jobs.GetRunRequest{
+			RunId: runId,
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -64,8 +69,10 @@ func GetJobOutput(ctx context.Context, w *databricks.WorkspaceClient, runId int6
 		TaskOutputs: make([]TaskOutput, 0),
 	}
 	for _, task := range jobRun.Tasks {
-		jobRunOutput, err := w.Jobs.GetRunOutput(ctx, jobs.GetRunOutputRequest{
-			RunId: task.RunId,
+		jobRunOutput, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*jobs.RunOutput, error) {
+			return w.Jobs.GetRunOutput(ctx, jobs.GetRunOutputRequest{
+				RunId: task.RunId,
+			})
 		})
 		if err != nil {
 			return nil, err

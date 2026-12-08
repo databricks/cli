@@ -78,3 +78,26 @@ func WriteGroupHint(ctx context.Context, w io.Writer, path string) {
 		fmt.Fprintf(w, "  databricks skills read %s\n", name)
 	}
 }
+
+// GroupPath returns commandPath below rootPath, such as "bundle deploy" for
+// "databricks bundle deploy", the form CommandSkills takes. The help footer
+// and the first-use hint both use it, so they map a command to skills alike.
+func GroupPath(commandPath, rootPath string) string {
+	return strings.TrimPrefix(commandPath, rootPath+" ")
+}
+
+// ReadHintSkill returns the one skill the first-use hint should tell an agent
+// to read for the command at path (see CommandSkills for the path form). It
+// returns "" unless the closest mapped path lists exactly one skill, so a
+// group that several skills claim, or one no skill claims, keeps the generic
+// hint rather than guessing which skill fits the task.
+func ReadHintSkill(ctx context.Context, path string) string {
+	if !ContextualHintEnabled(ctx) {
+		return ""
+	}
+	names := CommandSkills(ctx, path)
+	if len(names) != 1 {
+		return ""
+	}
+	return names[0]
+}

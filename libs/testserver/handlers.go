@@ -78,6 +78,8 @@ func autoImportUnsupported(filePath string) (Response, bool) {
 // workspaceImport serves POST /api/2.0/workspace/import for both its JSON and
 // multipart request bodies.
 func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
+	// Dispatch, validate and store under the same clean spelling.
+	form.Path = cleanWorkspacePath(form.Path)
 	var resp Response
 	switch form.Format {
 	case string(workspace.ImportFormatRaw):
@@ -88,7 +90,7 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 		if form.Language == "" {
 			return sourceArchiveImport(form.Content)
 		}
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), form.Overwrite)
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), workspace.ExportFormatSource, form.Overwrite)
 	case string(workspace.ImportFormatJupyter):
 		// The real endpoint reads the language from the notebook metadata.
 		language, ok := detectJupyterNotebook(form.Path+notebook.ExtensionJupyter, form.Content)
@@ -98,7 +100,7 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 				Body:       "internal error: The test server only supports importing a valid Jupyter notebook with format=JUPYTER.",
 			}
 		}
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, form.Overwrite)
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, workspace.ExportFormatJupyter, form.Overwrite)
 	case string(workspace.ImportFormatAuto):
 		if strings.HasSuffix(strings.ToLower(form.Path), ".zip") {
 			return w.WorkspaceImportZipFolder(form.Path, form.Content, form.Overwrite)
@@ -290,7 +292,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(req Request) any {
 		path := req.URL.Query().Get("path")
 		returnGitInfo := req.URL.Query().Get("return_git_info") == "true"
-		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo)
+		returnExportInfo := req.URL.Query().Get("return_export_info") == "true"
+		return req.Workspace.WorkspaceGetStatus(path, returnGitInfo, returnExportInfo)
 	})
 
 	server.Handle("GET", "/api/2.0/workspace/list", func(req Request) any {
@@ -426,9 +429,6 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
 		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
 
 		if req.Workspace.FileExists(dirPath) {
 			return Response{StatusCode: 404}
@@ -456,16 +456,18 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := req.Vars["path"]
-		if !strings.HasPrefix(dirPath, "/") {
-			dirPath = "/" + dirPath
-		}
+		dirPath := cleanFilesPath(req.Vars["path"])
 
 		defer req.Workspace.LockUnlock()()
 
-		// The API rejects creating a directory where a file already exists; it is
-		// idempotent only over directories. Mirror that so callers observe the 409.
-		if _, isFile := req.Workspace.files[dirPath]; isFile {
+		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
+			return resp
+		}
+
+		// The API rejects creating a directory where a file already exists, at the
+		// path or above it; it is idempotent only over directories. Mirror that so
+		// callers observe the 409.
+		if req.Workspace.fileAtOrAbove(dirPath) {
 			return Response{
 				StatusCode: 409,
 				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
@@ -633,6 +635,22 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req Request) any {
 		return dmsCheckEnrollments(req.URL.Query()["features"])
+	})
+
+	server.Handle("PUT", "/api/2.0/git-webhooks", func(req Request) any {
+		return req.Workspace.GitWebhooksUpsert(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers", func(req Request) any {
+		return req.Workspace.GitWebhooksList(req)
+	})
+	server.Handle("DELETE", "/api/2.0/git-webhooks/trigger", func(req Request) any {
+		return req.Workspace.GitWebhooksDelete(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
+		return req.Workspace.GitWebhooksListAttempts(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts/{attempt_id}", func(req Request) any {
+		return req.Workspace.GitWebhooksGetAttempt(req.Vars["trigger_id"], req.Vars["attempt_id"])
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/delete", func(req Request) any {
@@ -1167,7 +1185,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]))
+		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 
 	// Repos:

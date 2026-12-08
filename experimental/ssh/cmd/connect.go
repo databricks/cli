@@ -40,7 +40,10 @@ Connect to serverless:
   databricks ssh connect --environment-version=6    # serverless environment version
 
 Connect to a dedicated cluster:
-  databricks ssh connect --cluster=<cluster-id>`,
+  databricks ssh connect --cluster=<cluster-id>
+
+Open a specific folder in the IDE and the shell:
+  databricks ssh connect --ide=cursor --folder=/Workspace/Users/<user>/my-project`,
 	}
 
 	var clusterID string
@@ -48,6 +51,7 @@ Connect to a dedicated cluster:
 	var accelerator string
 	var proxyMode bool
 	var ide string
+	var folder string
 	var serverMetadata string
 	var shutdownDelay time.Duration
 	var maxClients int
@@ -74,6 +78,7 @@ Connect to a dedicated cluster:
 	cmd.Flags().StringVar(&connectionName, "name", "", "Connection name to reuse across sessions (serverless only)")
 	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Serverless GPU accelerator type, for example GPU_1xA10 or GPU_8xH100; the workspace decides which types and environment versions are available (list them with 'databricks air run -h config.compute.accelerator_type')")
 	cmd.Flags().StringVar(&ide, "ide", "", "Open remote IDE window (vscode or cursor)")
+	cmd.Flags().StringVar(&folder, "folder", "", "Absolute path of the remote folder to open in the IDE and start the interactive shell in (default: your workspace home folder, /Workspace/Users/<user>/)")
 	cmd.Flags().StringVar(&usagePolicyID, "usage-policy-id", "", "Usage policy ID for the serverless SSH server job (serverless only)")
 
 	cmd.Flags().BoolVar(&proxyMode, "proxy", false, "ProxyCommand mode")
@@ -136,6 +141,7 @@ Connect to a dedicated cluster:
 			Accelerator:           accelerator,
 			ProxyMode:             proxyMode,
 			IDE:                   ide,
+			Folder:                folder,
 			ServerMetadata:        serverMetadata,
 			ShutdownDelay:         shutdownDelay,
 			MaxClients:            maxClients,

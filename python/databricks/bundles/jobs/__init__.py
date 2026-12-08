@@ -317,6 +317,9 @@ __all__ = [
     "SqlConditionConfiguration",
     "SqlConditionConfigurationDict",
     "SqlConditionConfigurationParam",
+    "SqlConditionFile",
+    "SqlConditionFileDict",
+    "SqlConditionFileParam",
     "SqlConditionTriggerMode",
     "SqlConditionTriggerModeParam",
     "SqlTask",
@@ -913,6 +916,11 @@ from databricks.bundles.jobs._models.sql_condition_configuration import (
     SqlConditionConfiguration,
     SqlConditionConfigurationDict,
     SqlConditionConfigurationParam,
+)
+from databricks.bundles.jobs._models.sql_condition_file import (
+    SqlConditionFile,
+    SqlConditionFileDict,
+    SqlConditionFileParam,
 )
 from databricks.bundles.jobs._models.sql_condition_trigger_mode import (
     SqlConditionTriggerMode,

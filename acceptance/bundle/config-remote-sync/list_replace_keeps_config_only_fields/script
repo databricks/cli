@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Remove the first trigger in the UI, so the others move up"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].pop(0)
+EOF2
+
+title "The change is left unapplied"
+$CLI bundle config-remote-sync -o json > tmp.json
+trace jq '{status, skippedChanges, changes}' tmp.json
+
+title "Sync leaves the triggers as the file writes them"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup tmp.json

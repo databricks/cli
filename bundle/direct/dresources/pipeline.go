@@ -247,4 +247,4 @@ func (*ResourcePipeline) OverrideChangeDesc(_ context.Context, path *structpath.
 // Note, terraform provider either
 // a) reads back state at least once and fails create if state is "failed"
 // b) repeatededly reads state until state is "running" (if spec.Contionous is set).
-// TODO: investigate if we need to mimic this behaviour or can rely on Create status code.
+// TODO: investigate if we need to mimic this behavior or can rely on Create status code.

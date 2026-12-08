@@ -3,20 +3,19 @@ package sdkgo
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -26,10 +25,6 @@ import (
 
 // classicSDKSegment is the User-Agent segment that names the classic SDK.
 const classicSDKSegment = "databricks-sdk-go/" + version.Version
-
-// defaultHTTPTimeout is the classic client's per-request timeout when the config sets none
-// (httpclient.defaultHTTPTimeout, which is unexported).
-const defaultHTTPTimeout = 60 * time.Second
 
 // newHTTPClient returns the HTTP client for sdk-go. It hands each request to a classic API
 // client built from cfg exactly as a classic WorkspaceClient builds its own, so the classic
@@ -46,10 +41,12 @@ func newHTTPClient(cfg *config.Config) (*http.Client, error) {
 	}
 	base := cfg.HTTPTransport
 	if base == nil {
-		base = newDefaultTransport(cfg.InsecureSkipVerify)
+		base = httptransport.NewDefault(cfg.InsecureSkipVerify)
 	}
 	clientCfg.Transport = sendTransport{base: base}
-	clientCfg.Visitors = append(clientCfg.Visitors, copyRequest)
+	// Each call appends its own visitors to these, so the slice has no spare capacity that
+	// concurrent calls would write into.
+	clientCfg.Visitors = slices.Clip(append(clientCfg.Visitors, copyRequest))
 	return &http.Client{Transport: transport{
 		api:               httpclient.NewApiClient(clientCfg),
 		otherHosts:        otherHostTransport(base, clientCfg.HTTPTimeout),
@@ -69,35 +66,10 @@ func otherHostTransport(base http.RoundTripper, timeout time.Duration) http.Roun
 		return base
 	}
 	if timeout == 0 {
-		timeout = defaultHTTPTimeout
+		timeout = httptransport.DefaultHTTPTimeout
 	}
 	t = t.Clone()
 	t.ResponseHeaderTimeout = timeout
-	return t
-}
-
-// newDefaultTransport returns a transport with the settings of the classic client's default
-// transport (httpclient.makeDefaultTransport, which is unexported), which the classic client
-// uses when the config has no HTTPTransport. libs/httptransport has the CLI's other copy, but
-// its tests import libs/retry, which imports libs/filer, which imports this package.
-func newDefaultTransport(insecureSkipVerify bool) *http.Transport {
-	t := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   runtime.GOMAXPROCS(0) + 1,
-		IdleConnTimeout:       180 * time.Second,
-		TLSHandshakeTimeout:   30 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-	}
-	if insecureSkipVerify {
-		// The classic client applies InsecureSkipVerify only to its own transport, so it is carried over.
-		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the user opted in via skip_verify
-	}
 	return t
 }
 
@@ -161,6 +133,10 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.maskAuthorization {
 		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
 	}
+	// The classic client reads a JSON response in full before it returns, so sdk-go gets the
+	// body the classic client hands back: a reader over the bytes it read, or the unread stream.
+	var body io.ReadCloser
+	opts = append(opts, httpclient.WithResponseUnmarshal(&body))
 	err = t.api.Do(ctx, req.Method, req.URL.String(), opts...)
 	// The classic client's transport closes a stream it sends, but no one closes one it never
 	// sends, as when waiting for the rate limit fails.
@@ -168,6 +144,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = ex.stream.Close()
 	}
 	if err == nil {
+		ex.response.Body = body
 		return ex.response, nil
 	}
 
@@ -211,7 +188,29 @@ func requestOptions(ex *exchange) ([]httpclient.DoOption, error) {
 		ex.queryMethodBody = body
 		return nil, nil
 	}
+	body, err = sortedJSON(body)
+	if err != nil {
+		return nil, err
+	}
 	return []httpclient.DoOption{httpclient.WithRequestData(body)}, nil
+}
+
+// sortedJSON returns the JSON document body with the keys of each object in sorted
+// order, as the classic SDK writes a request body: its marshal.Marshal turns a message
+// into a map, which encoding/json writes in key order. sdk-go writes the fields of a
+// message in proto order.
+func sortedJSON(body []byte) ([]byte, error) {
+	if len(body) == 0 {
+		return body, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	// Keep each number as sdk-go wrote it, such as an int64 above 2^53.
+	decoder.UseNumber()
+	var v any
+	if err := decoder.Decode(&v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
 }
 
 // copyRequest is a classic request visitor that copies sdk-go's request onto the classic one.
@@ -222,8 +221,9 @@ func copyRequest(r *http.Request) error {
 	if len(ex.queryMethodBody) > 0 {
 		r.Body = io.NopCloser(bytes.NewReader(ex.queryMethodBody))
 		r.ContentLength = int64(len(ex.queryMethodBody))
-	} else {
-		// The classic client can't tell the length of a stream.
+	} else if ex.stream != nil {
+		// The classic client can't tell the length of a stream. It knows the length of
+		// a JSON body, which can differ from sdk-go's once its keys are sorted.
 		r.ContentLength = ex.request.ContentLength
 	}
 	for key, values := range ex.request.Header {

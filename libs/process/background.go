@@ -48,7 +48,7 @@ func Background(ctx context.Context, args []string, opts ...execOption) (string,
 		}
 	}
 	err := runCmd(ctx, cmd)
-	// Sweep the process group (WithProcessGroup + cancelled context only) so a
+	// Sweep the process group (WithProcessGroup + canceled context only) so a
 	// grandchild that outlived a SIGKILLed leader is not re-orphaned.
 	reapProcessGroup(ctx, cmd)
 	if err != nil {

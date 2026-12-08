@@ -156,7 +156,7 @@ func getForceSendFields(v reflect.Value) []string {
 		return nil
 	}
 	// Only the struct's own ForceSendFields: one promoted from an embedded struct names that
-	// struct's fields, since the SDK marshaller rejects names its struct does not have.
+	// struct's fields, since the SDK marshaler rejects names its struct does not have.
 	sf, ok := v.Type().FieldByName("ForceSendFields")
 	if !ok || len(sf.Index) != 1 {
 		return nil

@@ -20,6 +20,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/retry"
+
 	"github.com/BurntSushi/toml"
 	"github.com/databricks/cli/experimental/ssh/internal/agentlauncher"
 
@@ -664,8 +667,8 @@ func TestAgentShimOutcomeCategory(t *testing.T) {
 			want:    protos.SshAgentShimErrorCategoryUnknown,
 		},
 		{
-			// A cancelled context means the user gave up, and wins over the failure site's category.
-			name:    "cancelled context reports user aborted",
+			// A canceled context means the user gave up, and wins over the failure site's category.
+			name:    "canceled context reports user aborted",
 			outcome: agentShimOutcome{err: categorize(protos.SshAgentShimErrorCategoryToolchainSetupFailed, errFailed), ctxErr: context.Canceled},
 			want:    protos.SshAgentShimErrorCategoryUserAborted,
 		},
@@ -808,4 +811,24 @@ func TestPrepareAgentLaunch(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, protos.SshAgentShimErrorCategoryAgentContextSetupFailed, agentShimOutcome{err: err}.category())
 	})
+}
+
+func TestProbeAPIClientSendsAFailingReadOnce(t *testing.T) {
+	// The probe is one-shot even when the CLI's config retries reads answered with 500.
+	t.Setenv(retry.IntervalMsVariable, "1")
+	requests := 0
+	srv := newGatewayServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("boom"))
+	}, nil)
+	defer srv.Close()
+
+	cfg := newProbeClient(t, srv.URL).Config
+	httptransport.RetryReads(cfg)
+	apiClient, err := newProbeAPIClient(cfg)
+	require.NoError(t, err)
+	probe := probeModelServices(t.Context(), apiClient)
+	assert.Error(t, probe.err)
+	assert.Equal(t, 1, requests)
 }

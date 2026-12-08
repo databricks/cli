@@ -1,0 +1,29 @@
+trap cleanup EXIT
+
+# The leading backtick shows that the marker does not have to start the content
+# for the workspace to detect a notebook.
+NB_CONTENT='`# Databricks notebook source
+print(1)'
+
+title "list prints the table header and nothing on stderr"
+$CLI workspace list / > tmp-list.txt 2> tmp-stderr.txt
+head -n1 tmp-list.txt | tr -s " "
+assert_empty tmp-stderr.txt
+
+$CLI workspace mkdirs "$DIR/content-source"
+$CLI workspace mkdirs "$DIR/content-auto"
+
+title "import --content with --language creates a notebook"
+trace $CLI workspace import "$DIR/content-source/pyScript" --content "$(b64 'print(1)')" --language PYTHON
+trace $CLI workspace import "$DIR/content-source/pyNb" --content "$(b64 "$NB_CONTENT")" --language PYTHON
+show "$DIR/content-source/pyScript"
+show "$DIR/content-source/pyNb"
+
+title "import --content --format AUTO: a notebook only for a source extension and notebook content"
+trace $CLI workspace import "$DIR/content-auto/py-nb-as-file" --content "$(b64 "$NB_CONTENT")" --format AUTO
+trace $CLI workspace import "$DIR/content-auto/py-nb-as-notebook.py" --content "$(b64 "$NB_CONTENT")" --format AUTO
+trace $CLI workspace import "$DIR/content-auto/not-a-notebook.py" --content "$(b64 'print(1)')" --format AUTO
+trace $CLI workspace list "$DIR/content-auto" -o json | workspace_list_fields
+show "$DIR/content-auto/py-nb-as-file"
+show "$DIR/content-auto/py-nb-as-notebook"
+show "$DIR/content-auto/not-a-notebook.py"
