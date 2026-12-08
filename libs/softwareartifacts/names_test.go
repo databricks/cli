@@ -1,15 +1,18 @@
 package softwareartifacts
 
 import (
+	"bytes"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestResolveNamesRequiresFlagsWithoutPrompt(t *testing.T) {
-	_, err := resolveNames(Options{})
+	_, err := resolveNames(cmdio.MockDiscard(t.Context()), Options{})
 	assert.ErrorContains(t, err, "--source is required when prompting is unavailable")
 }
 
@@ -58,7 +61,7 @@ func TestResolveNamesDefaults(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := resolveNames(tt.opts)
+			got, err := resolveNames(cmdio.MockDiscard(t.Context()), tt.opts)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 				return
@@ -88,7 +91,7 @@ func TestResolveNamesValidatesCatalogAndSchema(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := resolveNames(Options{
+			_, err := resolveNames(cmdio.MockDiscard(t.Context()), Options{
 				Source:   "example/image:v1",
 				Catalog:  tt.catalog,
 				Schema:   tt.schema,
@@ -119,7 +122,7 @@ func TestResolveNamesRepositoryLength(t *testing.T) {
 		{name: "tag excluded from repository length", catalog: "main", schema: "training", artifact: strings.Repeat("a", 241) + ":" + strings.Repeat("t", 128)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := resolveNames(Options{
+			_, err := resolveNames(cmdio.MockDiscard(t.Context()), Options{
 				Source:   "example/image:v1",
 				Catalog:  tt.catalog,
 				Schema:   tt.schema,
@@ -150,7 +153,7 @@ func TestResolveArtifactAndTagValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, err := resolveArtifactAndTag(tt.image, "", "latest")
+			_, _, err := resolveArtifactAndTag(cmdio.MockDiscard(t.Context()), tt.image, "", "latest")
 			assert.ErrorContains(t, err, tt.want)
 		})
 	}
@@ -167,7 +170,7 @@ func TestResolveArtifactAndTagLength(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, err := resolveArtifactAndTag(tt.image, "", "latest")
+			_, _, err := resolveArtifactAndTag(cmdio.MockDiscard(t.Context()), tt.image, "", "latest")
 			if tt.wantError == "" {
 				require.NoError(t, err)
 				return
@@ -201,10 +204,149 @@ func TestSourceImageDefaults(t *testing.T) {
 func TestResolveArtifactAndTagAcceptsSupportedSeparators(t *testing.T) {
 	for _, artifact := range []string{"artifact_name", "artifact__name", "artifact---name"} {
 		t.Run(artifact, func(t *testing.T) {
-			gotArtifact, gotTag, err := resolveArtifactAndTag(artifact+":Tag_1.2-rc", "", "latest")
+			gotArtifact, gotTag, err := resolveArtifactAndTag(cmdio.MockDiscard(t.Context()), artifact+":Tag_1.2-rc", "", "latest")
 			require.NoError(t, err)
 			assert.Equal(t, artifact, gotArtifact)
 			assert.Equal(t, "Tag_1.2-rc", gotTag)
+		})
+	}
+}
+
+func TestResolveNamesPrompts(t *testing.T) {
+	tests := []struct {
+		name        string
+		opts        Options
+		stdin       string
+		want        names
+		wantPrompts string
+		wantErr     string
+	}{
+		{
+			name:  "missing values are asked and defaults accepted",
+			stdin: "nvidia/cuda:13.4.1\nmain\ntraining\n\n\n",
+			want: names{
+				source:   "nvidia/cuda:13.4.1",
+				catalog:  "main",
+				schema:   "training",
+				artifact: "cuda",
+				tag:      "13.4.1",
+			},
+			wantPrompts: "Source image: Unity Catalog catalog: Unity Catalog schema: Artifact name [cuda]: Tag [13.4.1]: ",
+		},
+		{
+			name: "answers replace the defaults",
+			opts: Options{
+				Source:  "nvidia/cuda:13.4.1",
+				Catalog: "main",
+				Schema:  "training",
+			},
+			stdin: "trainer\nv2\n",
+			want: names{
+				source:   "nvidia/cuda:13.4.1",
+				catalog:  "main",
+				schema:   "training",
+				artifact: "trainer",
+				tag:      "v2",
+			},
+			wantPrompts: "Artifact name [cuda]: Tag [13.4.1]: ",
+		},
+		{
+			name: "invalid default artifact is asked with no default",
+			opts: Options{
+				Source:  "team/image.with-dot:v1",
+				Catalog: "main",
+				Schema:  "training",
+			},
+			stdin: "image\n\n",
+			want: names{
+				source:   "team/image.with-dot:v1",
+				catalog:  "main",
+				schema:   "training",
+				artifact: "image",
+				tag:      "v1",
+			},
+			wantPrompts: "Artifact name: Tag [v1]: ",
+		},
+		{
+			name: "values from flags are not asked",
+			opts: Options{
+				Source:   "nvidia/cuda:13.4.1",
+				Catalog:  "main",
+				Schema:   "training",
+				Artifact: "trainer:v2",
+			},
+			want: names{
+				source:   "nvidia/cuda:13.4.1",
+				catalog:  "main",
+				schema:   "training",
+				artifact: "trainer",
+				tag:      "v2",
+			},
+		},
+		{
+			name:        "empty answer for a required value",
+			stdin:       "\n",
+			wantPrompts: "Source image: ",
+			wantErr:     "--source is required",
+		},
+		{
+			name: "empty answer for an invalid default artifact",
+			opts: Options{
+				Source:  "team/image.with-dot:v1",
+				Catalog: "main",
+				Schema:  "training",
+			},
+			stdin:       "\n",
+			wantPrompts: "Artifact name: ",
+			wantErr:     "--artifact is required",
+		},
+		{
+			name: "answers follow the naming rules",
+			opts: Options{
+				Source: "nvidia/cuda:13.4.1",
+			},
+			stdin:       "Main\n",
+			wantPrompts: "Unity Catalog catalog: ",
+			wantErr:     `invalid catalog "Main": use lowercase letters and digits separated by one or two underscores or one or more hyphens`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(tt.stdin), io.Discard, &stderr, cmdio.TestOptions{PromptSupported: true}))
+			got, err := resolveNames(ctx, tt.opts)
+			assert.Equal(t, tt.wantPrompts, stderr.String())
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestResolveNamesPromptsOnlyWhenStdinAndStderrAreTerminals(t *testing.T) {
+	tests := []struct {
+		name string
+		opts cmdio.TestOptions
+	}{
+		{
+			name: "stdin only",
+			opts: cmdio.TestOptions{StdinTTY: true},
+		},
+		{
+			name: "stderr only",
+			opts: cmdio.TestOptions{StderrTTY: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader("nvidia/cuda:13.4.1\n"), io.Discard, &stderr, tt.opts))
+			_, err := resolveNames(ctx, Options{})
+			assert.EqualError(t, err, "--source is required when prompting is unavailable")
+			assert.Empty(t, stderr.String())
 		})
 	}
 }

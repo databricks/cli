@@ -36,7 +36,7 @@ type Result struct {
 
 // Import copies a source image or index as is into Databricks Artifact Registry, authenticated as w.
 func Import(ctx context.Context, w *databricks.WorkspaceClient, opts Options) (*Result, error) {
-	n, err := resolveNames(opts)
+	n, err := resolveNames(ctx, opts)
 	if err != nil {
 		return nil, err
 	}

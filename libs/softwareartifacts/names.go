@@ -1,10 +1,13 @@
 package softwareartifacts
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/databricks/cli/libs/cmdio"
 )
 
 const (
@@ -36,19 +39,19 @@ type names struct {
 	tag      string
 }
 
-func resolveNames(opts Options) (names, error) {
-	source, err := requiredValue(opts.Source, "", "--source")
+func resolveNames(ctx context.Context, opts Options) (names, error) {
+	source, err := promptValue(ctx, opts.Source, "Source image", "", "--source")
 	if err != nil {
 		return names{}, err
 	}
-	catalog, err := requiredValue(opts.Catalog, "", "--catalog")
+	catalog, err := promptValue(ctx, opts.Catalog, "Unity Catalog catalog", "", "--catalog")
 	if err != nil {
 		return names{}, err
 	}
 	if !artifactNamePattern().MatchString(catalog) {
 		return names{}, fmt.Errorf("invalid catalog %q: use lowercase letters and digits separated by one or two underscores or one or more hyphens", catalog)
 	}
-	schema, err := requiredValue(opts.Schema, "", "--schema")
+	schema, err := promptValue(ctx, opts.Schema, "Unity Catalog schema", "", "--schema")
 	if err != nil {
 		return names{}, err
 	}
@@ -57,7 +60,7 @@ func resolveNames(opts Options) (names, error) {
 	}
 
 	defaultArtifact, defaultTag := sourceImageDefaults(source)
-	artifact, tag, err := resolveArtifactAndTag(opts.Artifact, defaultArtifact, defaultTag)
+	artifact, tag, err := resolveArtifactAndTag(ctx, opts.Artifact, defaultArtifact, defaultTag)
 	if err != nil {
 		return names{}, err
 	}
@@ -75,24 +78,40 @@ func resolveNames(opts Options) (names, error) {
 	}, nil
 }
 
-func requiredValue(value, defaultValue, flag string) (string, error) {
+func promptValue(ctx context.Context, value, label, defaultValue, flag string) (string, error) {
 	if value != "" {
 		return value, nil
 	}
-	if defaultValue != "" {
-		return defaultValue, nil
+	if !cmdio.IsPromptSupported(ctx) {
+		if defaultValue != "" {
+			return defaultValue, nil
+		}
+		return "", fmt.Errorf("%s is required when prompting is unavailable", flag)
 	}
-	return "", fmt.Errorf("%s is required when prompting is unavailable", flag)
+	value, err := cmdio.Ask(ctx, label, defaultValue)
+	if err != nil {
+		return "", err
+	}
+	if value == "" {
+		return "", fmt.Errorf("%s is required", flag)
+	}
+	return value, nil
 }
 
-func resolveArtifactAndTag(image, defaultArtifact, defaultTag string) (string, string, error) {
+func resolveArtifactAndTag(ctx context.Context, image, defaultArtifact, defaultTag string) (string, string, error) {
 	artifact := image
 	tag := defaultTag
 	if image == "" {
 		var err error
-		artifact, err = requiredValue("", defaultArtifact, "--artifact")
+		artifact, err = promptValue(ctx, "", "Artifact name", defaultArtifact, "--artifact")
 		if err != nil {
 			return "", "", err
+		}
+		if cmdio.IsPromptSupported(ctx) {
+			tag, err = cmdio.Ask(ctx, "Tag", defaultTag)
+			if err != nil {
+				return "", "", err
+			}
 		}
 	} else if before, after, found := strings.Cut(image, ":"); found {
 		artifact = before

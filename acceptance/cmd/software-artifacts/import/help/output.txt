@@ -4,6 +4,7 @@ Import a container image into Databricks Artifact Registry as catalog.schema.art
 
 The command copies one image, or one multi-platform image index, as is from its
 registry. The source registry uses the credentials of the Docker config.
+Omitted image details are prompted for when the terminal is interactive.
 
 Databricks Artifact Registry requires OAuth. Run databricks auth login, or set
 DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET for OAuth M2M.

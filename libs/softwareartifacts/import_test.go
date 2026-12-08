@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/common/environment"
@@ -65,7 +66,7 @@ func TestImportRejectsOtherAuthTypesBeforeAnyRequest(t *testing.T) {
 	for _, authType := range []string{"pat", "basic", "azure-cli", "google-id", "metadata-service"} {
 		t.Run(authType, func(t *testing.T) {
 			w := &databricks.WorkspaceClient{Config: &config.Config{Host: server.URL, AuthType: authType}}
-			_, err := Import(t.Context(), w, Options{
+			_, err := Import(cmdio.MockDiscard(t.Context()), w, Options{
 				Source:  server.Listener.Addr().String() + "/team/trainer:1.4",
 				Catalog: "main",
 				Schema:  "training",
