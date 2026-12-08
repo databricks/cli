@@ -2,6 +2,7 @@
 === Deploy a schema, a volume in it and a job that reads the volume's full_name and id
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.job1
 Created schemas.schema1

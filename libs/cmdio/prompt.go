@@ -49,7 +49,7 @@ func RunPrompt(ctx context.Context, opts PromptOptions) (string, error) {
 	if !c.capabilities.SupportsPrompt() {
 		return "", fmt.Errorf("expected to have %s", opts.Label)
 	}
-	return c.runPromptModel(ctx, newPromptModel(opts, c.capabilities.SupportsStderrColor()))
+	return c.runPromptModel(ctx, newPromptModel(opts, c.capabilities.termColor && c.capabilities.stderrIsTTY))
 }
 
 // Secret prompts the user for a value while masking input with '*' and

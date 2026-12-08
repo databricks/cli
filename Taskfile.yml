@@ -9,7 +9,7 @@ vars:
   # `uv tool run` rather than its `uvx` alias: the SDK bumper's image ships
   # only the `uv` binary.
   RUFF: uv tool run ruff@0.15.17
-  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/... .
+  TEST_PACKAGES: ./acceptance/internal ./libs/... ./internal/... ./cmd/... ./bundle/... ./experimental/ssh/sandbox/... .
   ACCEPTANCE_TEST_FILTER: ""
   # Single brace-expansion glob covering every //go:embed target in the repo,
   # computed by grepping `//go:embed` directives. Evaluated lazily by Task so
@@ -740,9 +740,10 @@ tasks:
           -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/apps|TestAccept/cmd/aitools|TestAccept/cmd/skills|TestAccept/experimental/aitools|TestAccept/^help$|TestAccept/cmd/^version$|TestAccept/air/^image-push$"
 
   test-exp-ssh:
-    desc: Run experimental SSH unit and acceptance tests
+    desc: Run SSH unit and acceptance tests
     sources:
-      - experimental/ssh/**
+      - libs/ssh/**
+      - experimental/ssh/sandbox/**
       - acceptance/ssh/**
       - "{{.EMBED_SOURCES}}"
     cmds:
@@ -750,14 +751,15 @@ tasks:
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
-          --packages ./experimental/ssh/... \
+          --packages "./libs/ssh/... ./experimental/ssh/sandbox/..." \
           -- -timeout=${LOCAL_TIMEOUT:-60m}
+      # The help golden prints the ssh command summary.
       - |
         {{.GO_TOOL}} gotestsum \
           --format ${GOTESTSUM_FORMAT:-pkgname-and-test-fails} \
           --no-summary=skipped \
           --packages ./acceptance/... \
-          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh"
+          -- -timeout=${LOCAL_TIMEOUT:-60m} -run "TestAccept/ssh|TestAccept/^help$"
 
   test-pipelines:
     desc: Run pipelines unit and acceptance tests

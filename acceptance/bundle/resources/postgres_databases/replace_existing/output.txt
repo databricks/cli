@@ -2,6 +2,7 @@
 === Deploy project, branch, role, and database
 
 >>> [CLI] bundle deploy
+Bundle "replace-existing-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/replace-existing-database-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/replace-existing-database-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_databases.my_database
