@@ -1,0 +1,4 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+trace musterr $CLI bundle deployment auto-deploy create
