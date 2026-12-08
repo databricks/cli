@@ -214,6 +214,10 @@ func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, das
 	if err != nil {
 		return err
 	}
+	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "dashboards", dashboard.DashboardId, dashboard, v)
+	if err != nil {
+		return err
+	}
 
 	result := map[string]dyn.Value{
 		"resources": dyn.V(map[string]dyn.Value{

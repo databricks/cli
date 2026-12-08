@@ -106,6 +106,10 @@ like catalogs, schemas, and compute configurations per target.`,
 		if err != nil {
 			return err
 		}
+		v, err = generate.PrepareResourceValue(ctx, w, "pipelines", pipelineId, pipeline, v)
+		if err != nil {
+			return err
+		}
 
 		pipelineKey := cmd.Flag("key").Value.String()
 		if pipelineKey == "" {

@@ -1,6 +1,7 @@
 package yamlsaver
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/yamlutil"
 	"go.yaml.in/yaml/v4"
@@ -16,10 +18,15 @@ import (
 
 type saver struct {
 	nodesWithStyle map[string]yaml.Style
+	private        bool
 }
 
 func NewSaver() *saver {
 	return &saver{}
+}
+
+func NewPrivateSaver() *saver {
+	return &saver{private: true}
 }
 
 func NewSaverWithStyle(nodesWithStyle map[string]yaml.Style) *saver {
@@ -43,6 +50,14 @@ func (s *saver) SaveAsYAML(data any, filename string, force bool) error {
 		if !force {
 			return fmt.Errorf("%s already exists. Use --force to overwrite", filename)
 		}
+	}
+
+	if s.private {
+		var buffer bytes.Buffer
+		if err := s.encode(data, &buffer); err != nil {
+			return err
+		}
+		return atomicfile.Write(filename, buffer.Bytes(), 0o600)
 	}
 
 	file, err := os.Create(filename)

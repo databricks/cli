@@ -1,0 +1,142 @@
+package generate
+
+import (
+	"fmt"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/cli/bundle/generate"
+	"github.com/databricks/cli/cmd/bundle/deployment"
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/textutil"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+type generator struct {
+	newCommand func() *cobra.Command
+	idFlag     string
+}
+
+var generators = map[string]generator{
+	"alerts":       {newCommand: NewGenerateAlertCommand},
+	"apps":         {newCommand: NewGenerateAppCommand, idFlag: "existing-app-name"},
+	"dashboards":   {newCommand: NewGenerateDashboardCommand},
+	"genie_spaces": {newCommand: NewGenerateGenieSpaceCommand},
+	"jobs":         {newCommand: NewGenerateJobCommand, idFlag: "existing-job-id"},
+	"pipelines":    {newCommand: NewGeneratePipelineCommand, idFlag: "existing-pipeline-id"},
+}
+
+func NewCommands() []*cobra.Command {
+	descriptions := config.SupportedResources()
+	var commands []*cobra.Command
+	for _, group := range slices.Sorted(maps.Keys(dresources.SupportedResources)) {
+		if group == "job_runs" || group == "internal_immutable_snapshots" || strings.Contains(group, ".") {
+			continue
+		}
+		var command *cobra.Command
+		if specialized, ok := generators[group]; ok {
+			command = specialized.newCommand()
+			if specialized.idFlag != "" {
+				aliasIDFlag(command, specialized.idFlag)
+			}
+		} else {
+			command = newResourceCommand(group, descriptions[group])
+		}
+		command.Aliases = append(command.Aliases, group)
+		commands = append(commands, command)
+	}
+	return commands
+}
+
+func aliasIDFlag(command *cobra.Command, name string) {
+	command.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, flag string) pflag.NormalizedName {
+		if flag == "existing-id" {
+			return pflag.NormalizedName(name)
+		}
+		return pflag.NormalizedName(flag)
+	})
+}
+
+func newResourceCommand(group string, description resources.ResourceDescription) *cobra.Command {
+	var existingID string
+	var configDir string
+	var force bool
+	var bind bool
+
+	name := strings.ReplaceAll(description.SingularName, "_", "-")
+	title := strings.ToLower(description.SingularTitle)
+	command := &cobra.Command{
+		Use:   name,
+		Short: "Generate bundle configuration for " + title,
+		Long: fmt.Sprintf(`Generate bundle configuration for an existing %s.
+
+Read the resource from the workspace and write its bundle configuration to
+<config-dir>/<key>.%s.yml. Use the same identifier as
+"databricks bundle deployment bind" for --existing-id.
+
+Example:
+  databricks bundle generate %s --existing-id ID --key my_%s`, title, description.SingularName, name, description.SingularName),
+		Args: root.ExactArgs(0),
+	}
+	command.Flags().StringVar(&existingID, "existing-id", "", "ID of the "+title+" to generate configuration for")
+	command.MarkFlagRequired("existing-id")
+	command.Flags().StringVarP(&configDir, "config-dir", "d", "resources", "Directory path where the output bundle config will be stored")
+	command.Flags().BoolVarP(&force, "force", "f", false, "Force overwrite existing files in the output directory")
+	command.Flags().BoolVarP(&bind, "bind", "b", false, "automatically bind the generated resource to the existing resource")
+	command.Flags().MarkHidden("bind")
+
+	command.RunE = func(command *cobra.Command, _ []string) error {
+		if existingID == "" {
+			return fmt.Errorf("--existing-id must not be empty")
+		}
+		ctx := logdiag.InitContext(command.Context())
+		command.SetContext(ctx)
+		bundle := root.MustConfigureBundle(command)
+		if bundle == nil || logdiag.HasError(ctx) {
+			return root.ErrAlreadyPrinted
+		}
+
+		value, resourceName, err := generate.ReadResource(ctx, bundle.WorkspaceClient(ctx), group, existingID)
+		if err != nil {
+			return err
+		}
+		key := command.Flag("key").Value.String()
+		if key == "" {
+			key = textutil.NormalizeString(resourceName)
+		}
+		if key == "" {
+			return fmt.Errorf("cannot derive a resource key for %s %q; specify --key", description.SingularName, existingID)
+		}
+		if strings.ContainsAny(key, `/\`) || key == "." || key == ".." {
+			return fmt.Errorf("--key must not contain a path separator or be %q", key)
+		}
+
+		filename := filepath.Join(configDir, key+"."+description.SingularName+".yml")
+		result := map[string]dyn.Value{
+			"resources": dyn.V(map[string]dyn.Value{
+				group: dyn.V(map[string]dyn.Value{key: value}),
+			}),
+		}
+		err = yamlsaver.NewPrivateSaver().SaveAsYAML(result, filename, force)
+		if err != nil {
+			return err
+		}
+		cmdio.LogString(ctx, description.SingularTitle+" configuration successfully saved to "+filepath.ToSlash(filename))
+		warnIfNotIncluded(ctx, bundle, filename)
+		if bind {
+			return deployment.BindResource(command, key, existingID, true, false, true)
+		}
+		return nil
+	}
+	return command
+}

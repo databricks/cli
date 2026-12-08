@@ -109,6 +109,10 @@ After generation, you can deploy this job to other targets using:
 		if err != nil {
 			return err
 		}
+		v, err = generate.PrepareResourceValue(ctx, w, "jobs", strconv.FormatInt(jobId, 10), job, v)
+		if err != nil {
+			return err
+		}
 
 		jobKey := cmd.Flag("key").Value.String()
 		if jobKey == "" {

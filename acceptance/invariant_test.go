@@ -26,7 +26,6 @@ const (
 // for permissions/grants coverage. Add a config and remove the entry to close a gap;
 // the test fails if an entry here is actually covered, so the list only shrinks.
 var LackingInvariantTest = map[string]bool{
-	"quality_monitors":             true,
 	"internal_immutable_snapshots": true,
 }
 
@@ -118,15 +117,36 @@ func TestInvariantConfigsListed(t *testing.T) {
 	}
 }
 
+func TestGenerationInvariantCoverage(t *testing.T) {
+	matrix := internal.DoLoadConfig(t, "bundle/invariant/generate/test.toml").EnvMatrix["INPUT_CONFIG"]
+	present, withPermissions, withGrants := scanInvariantConfigNames(t, matrix)
+	for group := range config.ResourcesTypes() {
+		switch {
+		case group == "job_runs", group == "internal_immutable_snapshots":
+			continue
+		case strings.HasSuffix(group, ".permissions"):
+			assert.True(t, withPermissions[strings.TrimSuffix(group, ".permissions")], "no generation invariant for %s", group)
+		case strings.HasSuffix(group, ".grants"):
+			assert.True(t, withGrants[strings.TrimSuffix(group, ".grants")], "no generation invariant for %s", group)
+		default:
+			assert.True(t, present[group], "no generation invariant for %s", group)
+		}
+	}
+}
+
 // scanInvariantConfigs parses every config in the invariant configs directory and
 // returns the set of resource groups present, the groups with at least one resource
 // carrying permissions, and the groups with at least one resource carrying grants.
 func scanInvariantConfigs(t *testing.T) (present, withPermissions, withGrants map[string]bool) {
+	return scanInvariantConfigNames(t, invariantConfigNames(t))
+}
+
+func scanInvariantConfigNames(t *testing.T, names []string) (present, withPermissions, withGrants map[string]bool) {
 	present = map[string]bool{}
 	withPermissions = map[string]bool{}
 	withGrants = map[string]bool{}
 
-	for _, name := range invariantConfigNames(t) {
+	for _, name := range names {
 		path := filepath.Join(invariantConfigsDir, name)
 		contents, err := os.ReadFile(path)
 		require.NoError(t, err)

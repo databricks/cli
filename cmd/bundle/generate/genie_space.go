@@ -129,6 +129,10 @@ func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, ge
 	if err != nil {
 		return err
 	}
+	v, err = generate.PrepareResourceValue(ctx, b.WorkspaceClient(ctx), "genie_spaces", genieSpace.SpaceId, genieSpace, v)
+	if err != nil {
+		return err
+	}
 
 	result := map[string]dyn.Value{
 		"resources": dyn.V(map[string]dyn.Value{

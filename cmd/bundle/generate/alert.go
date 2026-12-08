@@ -140,6 +140,10 @@ After generation, you can deploy this alert to other targets using:
 		if err != nil {
 			return err
 		}
+		v, err = generate.PrepareResourceValue(ctx, w, "alerts", alert.Id, alert, v)
+		if err != nil {
+			return err
+		}
 
 		result := map[string]dyn.Value{
 			"resources": dyn.V(map[string]dyn.Value{

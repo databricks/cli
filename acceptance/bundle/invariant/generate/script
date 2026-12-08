@@ -1,0 +1,7 @@
+invariant_setup
+
+invariant_deploy LOG.deploy $CLI bundle deploy
+
+invariant_verify_no_drift
+
+trace python3 "$TESTROOT/bin/generate_roundtrip.py" &> LOG.generate_roundtrip

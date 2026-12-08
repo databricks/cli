@@ -102,6 +102,10 @@ per target environment.`,
 		if err != nil {
 			return err
 		}
+		v, err = generate.PrepareResourceValue(ctx, w, "apps", appName, app, v)
+		if err != nil {
+			return err
+		}
 
 		appKey := cmd.Flag("key").Value.String()
 		if appKey == "" {

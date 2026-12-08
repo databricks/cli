@@ -1,6 +1,9 @@
 package yamlsaver
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
@@ -9,6 +12,28 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
+
+func TestPrivateSaver(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "resources", "secret.yml")
+	saver := NewPrivateSaver()
+	require.NoError(t, saver.SaveAsYAML(map[string]dyn.Value{"value": dyn.V("private")}, filename, false))
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filename)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
+	require.ErrorContains(t, saver.SaveAsYAML("replacement", filename, false), "already exists")
+	require.NoError(t, os.Chmod(filename, 0o644))
+	require.NoError(t, saver.SaveAsYAML(map[string]dyn.Value{"value": dyn.V("replacement")}, filename, true))
+	contents, err := os.ReadFile(filename)
+	require.NoError(t, err)
+	assert.Equal(t, "value: replacement\n", string(contents))
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filename)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
+}
 
 func TestMarshalNilValue(t *testing.T) {
 	s := NewSaver()
