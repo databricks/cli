@@ -296,16 +296,20 @@ comment and a large one fifteen or more. Never drop a real finding to keep
 the review short, and never pad a review with weak ones to look thorough. A
 problem row in the worksheet is dropped only if re-checking the code shows it
 is wrong, already handled, or documented as intended (in a comment, a test,
-or the description), or, for code the new commits leave as it was, below the
-re-review bar; say which in the Evidence section.
+or the description), or, for a problem already there at `<reviewed-sha>`
+that the new commits leave as it was, below the re-review bar; say which in
+the Evidence section.
 
-On a re-review the bar is higher for code the new commits leave as it was at
-`<reviewed-sha>`. Comment on it only for what users can hit, data loss, a
-security or compatibility problem, or an earlier ask of another reviewer's
-left unanswered. Code the new commits add, change or remove gets the coverage
-above, as on a first review: every hunk in the diff from section 1
-(`git diff <reviewed-sha> "$TARGET" -- <path>`, or the PR-only diff when the
-base moved). An earlier ask of yours that the new commits leave
+On a re-review the bar is higher for a problem that was already there at
+`<reviewed-sha>` and that the new commits leave as it was. Comment on it only
+for what users can hit, data loss, a security or compatibility problem, or an
+earlier ask of another reviewer's left unanswered. Code the new commits add,
+change or remove gets the coverage above, as on a first review: every hunk in
+the diff from section 1 (`git diff <reviewed-sha> "$TARGET" -- <path>`, or
+the PR-only diff when the base moved). So does a problem the new commits
+introduce or expose in a line they leave as it was, such as a comment in
+another file that a fix makes wrong.
+An earlier ask of yours that the new commits leave
 unanswered or incomplete gets one follow-up across all rounds, then its open
 thread goes in the review body. List the rest, and that ask once it has had
 its follow-up, under Evidence as not raised. If nothing remains, leave Inline
