@@ -244,7 +244,9 @@ func TestRegisterGenerateSkeletonPreservesRunAndArguments(t *testing.T) {
 			return assert.AnError
 		},
 	}
+	originalRun := cmd.RunE
 	RegisterGenerateSkeleton[requestBody](cmd)
+	require.Equal(t, reflect.ValueOf(originalRun).Pointer(), reflect.ValueOf(cmd.RunE).Pointer())
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"name"})

@@ -60,7 +60,7 @@ func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[str
 			})
 		})
 		surfaces[cmd.CommandPath()] = s
-		// Shared wrappers hide the code pointer of the handler they capture.
+		// Each constructor's RunE is its own function literal.
 		runE[cmd.CommandPath()] = reflect.ValueOf(cmd.RunE).Pointer()
 		for _, sub := range cmd.Commands() {
 			walk(sub)
@@ -73,9 +73,8 @@ func buildCommands(t *testing.T, sdk string) (map[string]commandSurface, map[str
 }
 
 // TestModularCommandsMatchLegacy checks that the constructor of each command on the
-// modular Go SDK gives it the flags and help of its legacy constructor, and that only
-// its unwrapped handlers have different code pointers. The SDK acceptance matrix
-// exercises the handlers captured by the shared skeleton wrapper.
+// modular Go SDK gives it the flags and help of its legacy constructor, and that these
+// commands are the only ones that DATABRICKS_CLI_GO_SDK=modular builds differently.
 func TestModularCommandsMatchLegacy(t *testing.T) {
 	legacy, legacyRunE := buildCommands(t, "legacy")
 	modular, modularRunE := buildCommands(t, "modular")
@@ -89,6 +88,9 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		}
 	}
 	assert.ElementsMatch(t, []string{
+		"cluster-policies create",
+		"cluster-policies delete",
+		"cluster-policies edit",
 		"cluster-policies get",
 		"cluster-policies list",
 	}, built)

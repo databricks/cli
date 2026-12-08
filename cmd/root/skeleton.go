@@ -71,28 +71,24 @@ func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 		return validateArgs(cmd, args)
 	}
 
-	preRun := cmd.PreRunE
+	preRun, apiCall := cmd.PreRunE, cmd.RunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if mode != "" {
-			return nil
-		}
-		return preRun(cmd, args)
-	}
-
-	apiCall := cmd.RunE
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		cmd.RunE = apiCall
 		if mode == "" {
-			return apiCall(cmd, args)
+			return preRun(cmd, args)
 		}
-		skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required")
-		if err != nil {
-			return err
+		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			skeleton, err := jsonSkeleton(reflect.TypeFor[T](), mode == "required")
+			if err != nil {
+				return err
+			}
+			out, err := json.Marshal(skeleton)
+			if err != nil {
+				return err
+			}
+			return cmdio.RenderJSONBytes(cmd.Context(), out)
 		}
-		out, err := json.Marshal(skeleton)
-		if err != nil {
-			return err
-		}
-		return cmdio.RenderJSONBytes(cmd.Context(), out)
+		return nil
 	}
 }
 
