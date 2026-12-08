@@ -477,8 +477,8 @@ func handleWatchResult(out io.Writer, profile, runID string, err error) error {
 func printSubmitResult(ctx context.Context, out io.Writer, runIDStr, dashboardURL string) {
 	p, out, colorOn := newPalette(ctx, out)
 
-	fmt.Fprintln(out, p.green.Render("Submitted workload with Job Run ID: "+runIDStr))
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, dashboardURL, dashboardURL))
+	fmt.Fprintln(out, p.Green.Render("Submitted workload with Job Run ID: "+runIDStr))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, dashboardURL, dashboardURL))
 }
 
 // logsDividerWidth is the total display width of the --watch logs divider.
@@ -493,7 +493,7 @@ func printLogsDivider(ctx context.Context, out io.Writer) {
 	const label = " Logs "
 	side := max((logsDividerWidth-utf8.RuneCountInString(label))/2, 0)
 	rule := strings.Repeat("─", side) + label + strings.Repeat("─", side)
-	fmt.Fprintln(out, p.n7.Render(rule))
+	fmt.Fprintln(out, p.N7.Render(rule))
 }
 
 // watchTerminalStatus resolves a watched run's final display state for the

@@ -34,9 +34,6 @@ const (
 // removes the ones a forced re-conversion no longer writes.
 var optionalLaunchArtifacts = []string{commandScriptName, hyperparametersName, envVarsName, secretEnvVarsName}
 
-// maxConfigYAMLBytes caps training_config.yaml. It is referenced by the Jobs
-// payload and rendered on the run page, so an oversized parameters/command block
-// is rejected here; full parameters still ship in hyperparameters.yaml.
 const maxConfigYAMLBytes = airio.MaxConfigYAMLBytes
 
 // uploadItem is a single artifact to write into the launch directory.

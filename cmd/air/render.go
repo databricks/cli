@@ -36,41 +36,10 @@ const (
 	boxVPad          = 1
 )
 
-// palette holds the lipgloss styles for the single-run view. Two layers: a
-// neutral ramp for chrome and text, and an accent palette for syntax and data.
-// Styles always render full color; the writer newPalette returns alongside
-// them strips or downsamples that for the target, so styled text must go
-// through it.
-type palette struct {
-	n7  lipgloss.Style // dim: block indicator, empty progress, command-block "|"
-	n8  lipgloss.Style // muted: field labels
-	n12 lipgloss.Style // content: config and metadata values, percent
+type palette = airio.Palette
 
-	border lipgloss.Style // box borders and titles
-
-	blue  lipgloss.Style // yaml keys and hyperlinks
-	green lipgloss.Style // success status and progress fill
-	amber lipgloss.Style // in-progress status
-	red   lipgloss.Style // failed status
-}
-
-// newPalette returns the styles for output to out, the writer to send them
-// through, and whether out supports color (for decisions the writer can't make,
-// such as whether to emit hyperlinks). Callers must write styled text through
-// the returned writer rather than out: lipgloss v2 styles always emit SGR, and
-// only the writer strips them under --no-color / NO_COLOR / piped stdout.
 func newPalette(ctx context.Context, out io.Writer) (palette, io.Writer, bool) {
-	p, out, colorOn := airio.NewPalette(ctx, out)
-	return palette{
-		n7:     p.N7,
-		n8:     p.N8,
-		n12:    p.N12,
-		border: p.Border,
-		blue:   p.Blue,
-		green:  p.Green,
-		amber:  p.Amber,
-		red:    p.Red,
-	}, out, colorOn
+	return airio.NewPalette(ctx, out)
 }
 
 // runView is the resolved, display-ready data the renderer draws. It is built
@@ -386,18 +355,18 @@ func colorizeConfigLine(p palette, line string) string {
 	if i := strings.IndexByte(trimmed, ':'); i > 0 && isConfigKey(trimmed[:i]) {
 		key := trimmed[:i]
 		value := strings.TrimSpace(trimmed[i+1:])
-		styled := indent + p.blue.Render(key+":")
+		styled := indent + p.Blue.Render(key+":")
 		switch value {
 		case "":
 			// A mapping parent such as "compute:" has no value of its own.
 		case "|":
-			styled += " " + p.n7.Render(value)
+			styled += " " + p.N7.Render(value)
 		default:
-			styled += " " + p.n12.Render(value)
+			styled += " " + p.N12.Render(value)
 		}
 		return styled
 	}
-	return indent + p.n12.Render(trimmed)
+	return indent + p.N12.Render(trimmed)
 }
 
 // isConfigKey reports whether s is a bare YAML key (lowercase, digits, and
@@ -421,14 +390,14 @@ func isConfigKey(s string) bool {
 // terminationReasonLine labels why a run ended. A cancel or preemption isn't a
 // failure, so it gets a muted label rather than the red "Failure reason".
 func terminationReasonLine(p palette, status, reason string) string {
-	label := p.red.Render("Failure reason: ")
+	label := p.Red.Render("Failure reason: ")
 	switch status {
 	case "CANCELED":
-		label = p.n8.Render("Cancel reason: ")
+		label = p.N8.Render("Cancel reason: ")
 	case string(resultStatePreempted):
-		label = p.n8.Render("Preemption reason: ")
+		label = p.N8.Render("Preemption reason: ")
 	}
-	return label + p.n12.Render(reason)
+	return label + p.N12.Render(reason)
 }
 
 func renderBox(p palette, title, body string) string {
@@ -442,17 +411,17 @@ func renderBox(p palette, title, body string) string {
 		inner = max(inner, lipgloss.Width(line))
 	}
 
-	left := p.border.Render(border.Left)
-	right := p.border.Render(border.Right)
+	left := p.Border.Render(border.Left)
+	right := p.Border.Render(border.Right)
 	blank := left + strings.Repeat(" ", inner+2*boxHPad) + right
 
 	var b strings.Builder
 	// Top: ╭─ <title> ──…──╮. The dash count makes the row width match the body,
 	// accounting for the boxHPad columns on each side.
 	trailing := inner + 2*boxHPad - titleWidth - 3
-	b.WriteString(p.border.Render(border.TopLeft + border.Top))
-	b.WriteString(" " + p.border.Render(title) + " ")
-	b.WriteString(p.border.Render(strings.Repeat(border.Top, trailing) + border.TopRight))
+	b.WriteString(p.Border.Render(border.TopLeft + border.Top))
+	b.WriteString(" " + p.Border.Render(title) + " ")
+	b.WriteString(p.Border.Render(strings.Repeat(border.Top, trailing) + border.TopRight))
 	b.WriteByte('\n')
 
 	for range boxVPad {
@@ -467,7 +436,7 @@ func renderBox(p palette, title, body string) string {
 		b.WriteString(blank + "\n")
 	}
 
-	b.WriteString(p.border.Render(border.BottomLeft + strings.Repeat(border.Bottom, inner+2*boxHPad) + border.BottomRight))
+	b.WriteString(p.Border.Render(border.BottomLeft + strings.Repeat(border.Bottom, inner+2*boxHPad) + border.BottomRight))
 	return b.String()
 }
 
@@ -483,10 +452,10 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	v.environment = stripControl(v.environment)
 	status := statusStyle(p, v.status).Render("● " + v.status)
 	rows := []string{
-		field(p, "Run ID", link(colorOn, p.blue, v.runID, v.dashboardURL)),
+		field(p, "Run ID", link(colorOn, p.Blue, v.runID, v.dashboardURL)),
 	}
 	if v.task != "" {
-		rows = append(rows, field(p, "Task", p.n12.Render(stripControl(v.task))))
+		rows = append(rows, field(p, "Task", p.N12.Render(stripControl(v.task))))
 	}
 	retries := strconv.Itoa(v.retries)
 	if v.retryUnknown {
@@ -494,31 +463,31 @@ func renderFields(p palette, colorOn bool, v runView) string {
 	}
 	rows = append(rows,
 		field(p, "Status", status),
-		field(p, "Submitted", p.n12.Render(v.submitted)),
-		field(p, "Retries", p.n12.Render(retries)),
+		field(p, "Submitted", p.N12.Render(v.submitted)),
+		field(p, "Retries", p.N12.Render(retries)),
 	)
 	if v.preemptions > 0 {
-		rows = append(rows, field(p, "Preemptions", p.n12.Render(strconv.Itoa(v.preemptions))))
+		rows = append(rows, field(p, "Preemptions", p.N12.Render(strconv.Itoa(v.preemptions))))
 	}
 	rows = append(rows,
-		field(p, "Max Retries", p.n12.Render(v.maxRetries)),
-		field(p, "Duration", p.n12.Render(v.duration)),
+		field(p, "Max Retries", p.N12.Render(v.maxRetries)),
+		field(p, "Duration", p.N12.Render(v.duration)),
 	)
 	// Progress is shown only for a running run we could estimate; amber marks it
 	// as live, in-progress information.
 	if v.progress != "" {
-		rows = append(rows, field(p, "Progress", p.amber.Render(v.progress)))
+		rows = append(rows, field(p, "Progress", p.Amber.Render(v.progress)))
 	}
 	rows = append(rows,
-		field(p, "Experiment", p.n12.Render(v.experiment)),
-		field(p, "MLflow Run", link(colorOn, p.blue, v.mlflowLabel, v.mlflowURL)),
-		field(p, "User", p.n12.Render(v.user)),
-		field(p, "Accelerators", p.n12.Render(v.accelerators)),
+		field(p, "Experiment", p.N12.Render(v.experiment)),
+		field(p, "MLflow Run", link(colorOn, p.Blue, v.mlflowLabel, v.mlflowURL)),
+		field(p, "User", p.N12.Render(v.user)),
+		field(p, "Accelerators", p.N12.Render(v.accelerators)),
 	)
 	if v.priority != "" {
-		rows = append(rows, field(p, "Priority", p.n12.Render(stripControl(v.priority))))
+		rows = append(rows, field(p, "Priority", p.N12.Render(stripControl(v.priority))))
 	}
-	rows = append(rows, field(p, "Environment", p.n12.Render(v.environment)))
+	rows = append(rows, field(p, "Environment", p.N12.Render(v.environment)))
 	return strings.Join(rows, "\n")
 }
 
@@ -527,7 +496,7 @@ func renderFields(p palette, colorOn bool, v runView) string {
 const fieldLabelWidth = len("Accelerators")
 
 func field(p palette, label, value string) string {
-	return p.n8.Render(label+strings.Repeat(" ", fieldLabelWidth-len(label))) + "  " + value
+	return p.N8.Render(label+strings.Repeat(" ", fieldLabelWidth-len(label))) + "  " + value
 }
 
 func link(colorOn bool, style lipgloss.Style, label, url string) string {
@@ -538,13 +507,13 @@ func link(colorOn bool, style lipgloss.Style, label, url string) string {
 func statusStyle(p palette, status string) lipgloss.Style {
 	switch {
 	case isSuccessStatus(status):
-		return p.green
+		return p.Green
 	case isFailedStatus(status):
-		return p.red
+		return p.Red
 	case status == string(resultStatePreempted):
-		return p.n8
+		return p.N8
 	default:
-		return p.amber
+		return p.Amber
 	}
 }
 
