@@ -130,11 +130,9 @@ func linuxWheelName(version, architecture string) string {
 // getPyPIRelease builds the release archive for linux/<architecture> from the CLI's wheel
 // on the package index that pypiIndexURL returns.
 func getPyPIRelease(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
-	indexURL, err := url.Parse(pypiIndexURL(ctx))
-	// A value with no scheme, such as mirror.example.com/simple, parses as a path with no host.
-	if err != nil || indexURL.Host == "" {
-		// The parse error and the value repeat the URL, which can carry credentials.
-		return nil, errors.New(envSSHIndexURL + " is not an index URL such as https://mirror.example.com/simple")
+	indexURL, err := parsedPyPIIndexURL(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if indexURL.Scheme != "https" {
 		return nil, fmt.Errorf("the Python package index %s must use HTTPS: the wheel is checked against the digest on its project page, which plain HTTP does not protect", indexURL.Host)
@@ -170,10 +168,22 @@ func pypiIndexURL(ctx context.Context) string {
 	return defaultPyPIIndexURL
 }
 
-// pypiIndexName names the package index for messages by its host: the URL can carry credentials.
-func pypiIndexName(ctx context.Context) string {
+// parsedPyPIIndexURL returns the URL of the package index, or an error that names the
+// variable when its value is not a URL with a host. A value with no scheme, such as
+// mirror.example.com/simple, parses as a path with no host. The error leaves out the parse
+// error and the value: both repeat the URL, which can carry credentials.
+func parsedPyPIIndexURL(ctx context.Context) (*url.URL, error) {
 	indexURL, err := url.Parse(pypiIndexURL(ctx))
 	if err != nil || indexURL.Host == "" {
+		return nil, errors.New(envSSHIndexURL + " is not an index URL such as https://mirror.example.com/simple")
+	}
+	return indexURL, nil
+}
+
+// pypiIndexName names the package index for messages by its host: the URL can carry credentials.
+func pypiIndexName(ctx context.Context) string {
+	indexURL, err := parsedPyPIIndexURL(ctx)
+	if err != nil {
 		return "set by " + envSSHIndexURL
 	}
 	return "at " + indexURL.Host
