@@ -1,0 +1,36 @@
+
+=== deployed by a CLI before #7814, which formatted the scope name 007 as 7
+
+>>> [CLI] bundle deploy
+Bundle "resource-name" path: /Workspace/Users/[USERNAME]/.bundle/resource-name/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
+Created secret_scopes.my_scope
+Created secret_scopes.my_scope.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] secrets put-secret 7 my-key --string-value my-secret-value
+
+>>> [CLI] secrets list-scopes -o json
+7
+
+=== same config, newer CLI
+
+>>> [CLI] bundle plan
+recreate secret_scopes.my_scope
+update secret_scopes.my_scope.permissions
+
+Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
+Recreated secret_scopes.my_scope
+Updated secret_scopes.my_scope.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
+
+>>> [CLI] secrets list-scopes -o json
+007
+
+>>> musterr [CLI] secrets get-secret 7 my-key
+Error: Scope 7 does not exist

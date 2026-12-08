@@ -1,0 +1,1 @@
+Badness = "bundle.name keeps its text since #7814, so the root moves: the state is written under the new root and the old root stays behind with its state and files."

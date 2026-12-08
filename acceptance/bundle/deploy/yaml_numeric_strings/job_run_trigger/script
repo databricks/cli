@@ -1,0 +1,19 @@
+title "deployed by a CLI before #7814, which stored the numbers 3.10 and 2.50 as 3.1 and 2.5"
+update_file.py databricks.yml 'default: 3.10' 'default: "3.1"'
+update_file.py databricks.yml 'on_value_change: 2.50' 'on_value_change: "2.5"'
+trace $CLI bundle deploy
+read_id.py my_job > /dev/null
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state'
+update_file.py databricks.yml 'default: "3.1"' 'default: 3.10'
+update_file.py databricks.yml 'on_value_change: "2.5"' 'on_value_change: 2.50'
+
+title "same config, newer CLI"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.job_runs.my_run
+
+trace $CLI bundle deploy
+read_id.py my_run > /dev/null
+trace print_requests.py //jobs/run-now
+trace print_state.py | jq '.state["resources.job_runs.my_run"].state.lifecycle.triggers_state'

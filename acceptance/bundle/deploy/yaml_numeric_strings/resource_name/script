@@ -1,0 +1,12 @@
+title "deployed by a CLI before #7814, which formatted the scope name 007 as 7"
+update_file.py databricks.yml 'name: 007' 'name: "7"'
+trace $CLI bundle deploy
+trace $CLI secrets put-secret 7 my-key --string-value my-secret-value
+trace $CLI secrets list-scopes -o json | jq -r '.[].name'
+update_file.py databricks.yml 'name: "7"' 'name: 007'
+
+title "same config, newer CLI"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI secrets list-scopes -o json | jq -r '.[].name'
+trace musterr $CLI secrets get-secret 7 my-key

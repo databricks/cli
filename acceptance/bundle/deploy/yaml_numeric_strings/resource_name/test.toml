@@ -1,0 +1,1 @@
+Badness = "A secret scope whose name is an unquoted number keeps the name as written since #7814: the scope deployed under the formatted name is deleted with its secrets and a new empty one is created, with the deploy's usual recreate approval as the only notice."

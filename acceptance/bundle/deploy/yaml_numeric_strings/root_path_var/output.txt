@@ -1,0 +1,37 @@
+
+=== deployed by a CLI before #7814, which interpolated the variable 2.10 as 2.1
+
+>>> [CLI] bundle deploy
+Bundle "root-path-var" path: /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle summary -o json
+"/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1"
+
+=== same config, newer CLI, fresh checkout (CI)
+
+>>> [CLI] bundle summary -o json
+"/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.10"
+
+>>> [CLI] bundle plan
+create jobs.my_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "root-path-var" path: /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.10
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.10/files...
+Created jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs list -o json
+my-job
+my-job
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace list /Workspace/Users/[USERNAME]/.bundle/root-path-var -o json
+"/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.1"
+"/Workspace/Users/[USERNAME]/.bundle/root-path-var/v2.10"

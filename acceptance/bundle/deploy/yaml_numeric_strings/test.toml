@@ -1,0 +1,6 @@
+# The CLI before #7814 formatted an unquoted YAML number used in a string field, so
+# `name: 2024.10` deployed as "2024.1". These tests stand in for that CLI by first deploying
+# the config with the number quoted as it was formatted, then switch back to the number as
+# the user wrote it and run the same deploy again, which is what an upgrade does.
+RecordRequests = true
+Ignore = ["tmp.*"]
