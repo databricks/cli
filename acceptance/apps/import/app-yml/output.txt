@@ -38,8 +38,9 @@ workspace:
 resources:
   apps:
     app:
+      compute_size: MEDIUM
+      forward_user_access_token: true
       name: myapp
-      description: ""
       source_code_path: .
 
 >>> cat out/app.yml

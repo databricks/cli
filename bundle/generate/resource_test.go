@@ -7,7 +7,6 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
-	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
@@ -121,13 +120,11 @@ func TestGenerationPostgresResourceName(test *testing.T) {
 			group: "postgres_databases",
 			id:    "projects/project/branches/production/databases/app-database",
 			remote: &dresources.PostgresDatabaseRemote{
-				DatabaseId: "app-database",
-				Parent:     "projects/project/branches/production",
-				Name:       "projects/project/branches/production/databases/app-database",
-				DatabaseDatabaseSpec: postgres.DatabaseDatabaseSpec{
-					PostgresDatabase: "app",
-					Role:             "projects/project/branches/production/roles/app-role",
-				},
+				DatabaseId:       "app-database",
+				Parent:           "projects/project/branches/production",
+				Name:             "projects/project/branches/production/databases/app-database",
+				PostgresDatabase: "app",
+				Role:             "projects/project/branches/production/roles/app-role",
 			},
 			expected: "projects/project/branches/production/databases/app-database",
 		},
@@ -158,12 +155,10 @@ func TestGenerationPostgresResourceName(test *testing.T) {
 			group: "postgres_roles",
 			id:    "projects/project/branches/production/roles/app-role",
 			remote: &dresources.PostgresRoleRemote{
-				RoleId: "app-role",
-				Parent: "projects/project/branches/production",
-				Name:   "projects/project/branches/production/roles/app-role",
-				RoleRoleSpec: postgres.RoleRoleSpec{
-					PostgresRole: "app_user",
-				},
+				RoleId:       "app-role",
+				Parent:       "projects/project/branches/production",
+				Name:         "projects/project/branches/production/roles/app-role",
+				PostgresRole: "app_user",
 			},
 			expected: "projects/project/branches/production/roles/app-role",
 		},
@@ -192,11 +187,9 @@ func TestGenerationPostgresResourceName(test *testing.T) {
 			group: "postgres_projects",
 			id:    "projects/project",
 			remote: &dresources.PostgresProjectRemote{
-				ProjectId: "project",
-				Name:      "projects/project",
-				ProjectSpec: postgres.ProjectSpec{
-					DisplayName: "My Lakebase ${literal.name}",
-				},
+				ProjectId:   "project",
+				Name:        "projects/project",
+				DisplayName: "My Lakebase ${literal.name}",
 			},
 			expected: "My Lakebase ${literal.name}",
 		},

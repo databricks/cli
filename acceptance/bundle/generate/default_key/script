@@ -30,5 +30,7 @@ trace $CLI bundle validate -o json | jq -c '.resources.cluster_policies | keys'
 rm -rf resources
 
 title "Postgres resources derive their key from the real hierarchical identity"
-trace $CLI bundle generate postgres-branch --existing-id projects/p/branches/b
+$CLI postgres create-project project > LOG.postgres-project
+$CLI postgres create-branch projects/project branch --no-expiry > LOG.postgres-branch
+trace $CLI bundle generate postgres-branch --existing-id projects/project/branches/branch
 trace $CLI bundle validate -o json | jq -c '.resources.postgres_branches'

@@ -20,6 +20,7 @@ Env.MSYS2_ENV_CONV_EXCL = "INVARIANT_NOTEBOOK_PATH"
 EnvMatrix.INPUT_CONFIG = [
     "alert.yml.tmpl",
     "app.yml.tmpl",
+    "app_config.yml.tmpl",
     "catalog.yml.tmpl",
     "catalog_optional_fields.yml.tmpl",
     "cluster.yml.tmpl",

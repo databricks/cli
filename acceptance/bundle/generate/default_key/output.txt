@@ -34,8 +34,8 @@ Cluster Policy configuration successfully saved to resources/rocket.cluster_poli
 
 === Postgres resources derive their key from the real hierarchical identity
 
->>> [CLI] bundle generate postgres-branch --existing-id projects/p/branches/b
-Postgres branch configuration successfully saved to resources/projects_p_branches_b.postgres_branch.yml
+>>> [CLI] bundle generate postgres-branch --existing-id projects/project/branches/branch
+Postgres branch configuration successfully saved to resources/projects_project_branches_branch.postgres_branch.yml
 
 >>> [CLI] bundle validate -o json
-{"projects_p_branches_b":{"branch_id":"b","parent":"projects/p"}}
+{"projects_project_branches_branch":{"branch_id":"branch","no_expiry":true,"parent":"projects/project"}}

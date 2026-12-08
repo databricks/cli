@@ -203,7 +203,7 @@ func TestConvertAppToValueGitSources(test *testing.T) {
 	}
 	for _, testCase := range tests {
 		test.Run(testCase.name, func(test *testing.T) {
-			app := &dresources.AppRemote{App: apps.App{
+			app := &dresources.AppRemote{
 				Name: "example",
 				GitRepository: &apps.GitRepository{
 					Url:             "https://git.test/example/app",
@@ -215,7 +215,7 @@ func TestConvertAppToValueGitSources(test *testing.T) {
 				DefaultGitSource: testCase.defaultSource,
 				SourceCodePath:   "/Workspace/original",
 				ForceSendFields:  []string{"SourceCodePath"},
-			}}
+			}
 			before, err := json.Marshal(app)
 			require.NoError(test, err)
 			value, err := ConvertAppToValue(app, "../not-downloaded")
