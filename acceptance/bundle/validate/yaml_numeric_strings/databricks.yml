@@ -1,7 +1,6 @@
 # Unquoted scalars that go-yaml resolves to a number, bool or timestamp, used in
 # string-typed fields. Under tags and base_parameters each value is also written
 # quoted ("q_") for comparison; the other fields are written once, unquoted.
-# Numbers and dates keep their source text; bools normalize to true/false.
 bundle:
   name: yaml-numeric-strings
 
