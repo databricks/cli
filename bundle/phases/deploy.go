@@ -176,6 +176,10 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDeploy))
 	}()
 
+	if !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
+		cmdio.LogString(ctx, fmt.Sprintf("New deployment for bundle %q at %s", b.Config.Bundle.Name, b.Config.Workspace.RootPath))
+	}
+
 	immutable := b.IsImmutableFolder()
 
 	if !immutable {

@@ -1,0 +1,142 @@
+
+=== First deploy creates, starts and deploys the app once
+
+>>> [CLI] apps deploy --skip-validation
+Deploying project...
+New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+✓ Deployment succeeded
+Created apps.myapp
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+🔗 myapp-123.cloud.databricksapps.com
+
+✔ Deployment complete!
+
+>>> print_requests.py //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "body": {
+    "description": "",
+    "name": "myapp",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+
+=== Only a source file changed: the app is deployed once more
+
+>>> update_file.py app/app.py version one version two
+
+>>> [CLI] apps deploy --skip-validation
+Deploying project...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+✓ Deployment succeeded
+Updated apps.myapp
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+🔗 myapp-123.cloud.databricksapps.com
+
+✔ Deployment complete!
+
+>>> print_requests.py //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+
+=== Nothing changed: the run step deploys the app
+
+>>> [CLI] apps deploy --skip-validation
+Deploying project...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+✓ Getting the status of the app myapp
+✓ App is in RUNNING state
+✓ App compute is in ACTIVE state
+✓ Deployment succeeded
+You can access the app at myapp-123.cloud.databricksapps.com
+✔ Deployment complete!
+
+>>> print_requests.py //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+
+=== A deploy that does not wait for the new app: the run step deploys it
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.myapp
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> update_file.py databricks.yml name: myapp name: myapp-nowait
+
+>>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] apps deploy --skip-validation
+Deploying project...
+New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.apps.myapp: Not waiting for creation of resources.apps.myapp (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0); it may still be in progress
+Created apps.myapp
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+✓ Getting the status of the app myapp-nowait
+✓ App is in RUNNING state
+✓ App compute is in ACTIVE state
+✓ Deployment succeeded
+You can access the app at myapp-nowait-123.cloud.databricksapps.com
+✔ Deployment complete!
+
+>>> print_requests.py //apps
+{
+  "method": "DELETE",
+  "path": "/api/2.0/apps/myapp"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "body": {
+    "description": "",
+    "name": "myapp-nowait",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/myapp-nowait/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files/app"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.myapp
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

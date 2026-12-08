@@ -1,6 +1,5 @@
 
 >>> [CLI] bundle deploy
-New deployment for bundle "test-bundle" at /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Error: Failed to acquire deployment lock: Internal error
 Error: Internal error (500 INTERNAL_ERROR)
 

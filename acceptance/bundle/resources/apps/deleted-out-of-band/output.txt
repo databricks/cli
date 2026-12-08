@@ -1,0 +1,62 @@
+
+=== Plan creates the missing app
+
+>>> [CLI] bundle plan
+create apps.myapp
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json
+{
+  "action": "create",
+  "new_state": {
+    "value": {
+      "config": {
+        "env": [
+          {
+            "name": "RELEASE",
+            "value": "v2"
+          }
+        ]
+      },
+      "description": "",
+      "name": "test-app-deleted-out-of-band",
+      "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app"
+    }
+  },
+  "changes": {
+    "config.env[0].value": {
+      "action": "update",
+      "old": "v1",
+      "new": "v2"
+    }
+  }
+}
+
+=== Deploy creates the app
+
+>>> [CLI] bundle deploy
+New deployment for bundle "app-deleted-out-of-band" at /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files...
+Created apps.myapp
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //apps
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "q": {
+    "no_compute": "true"
+  },
+  "body": {
+    "description": "",
+    "name": "test-app-deleted-out-of-band",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/app-deleted-out-of-band/default/files/app"
+  }
+}
+
+=== Plan is a no-op after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

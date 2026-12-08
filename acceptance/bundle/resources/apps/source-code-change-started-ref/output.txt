@@ -1,0 +1,92 @@
+
+=== Deploy: both apps are created and their sources deployed
+
+>>> [CLI] bundle deploy
+New deployment for bundle "source-code-change-started-ref" at /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files...
+Created apps.bar
+Created apps.foo
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_app_requests
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "body": {
+    "description": "",
+    "name": "foo",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/foo"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/foo/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/foo"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps",
+  "body": {
+    "description": "",
+    "name": "bar",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/bar"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/bar/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/bar"
+  }
+}
+
+=== lifecycle.started of bar is a reference, and the state records the digest of its source
+
+>>> print_state.py
+"sha256:[HASH]"
+
+=== Only a source file of bar changed: bar is planned as changed
+
+>>> update_file.py bar/app.py version one version two
+
+>>> [CLI] bundle plan
+update apps.bar
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+=== Deploy creates a new deployment of bar
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files...
+Updated apps.bar
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_app_requests
+{
+  "method": "POST",
+  "path": "/api/2.0/apps/bar/deployments",
+  "body": {
+    "mode": "SNAPSHOT",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files/bar"
+  }
+}
+
+=== Nothing changed since: no new app deployment
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.bar
+  delete resources.apps.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default
+
+Destroy: 2 deleted

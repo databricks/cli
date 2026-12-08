@@ -566,16 +566,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// The source code digests of apps follow the same rules, but only deploy and plan
+	// use them, and computing them reads every file under each started app's
+	// source_code_path, so no other command pays for it. This also keeps them out of
+	// the state `bundle deployment bind` records, which deploys nothing.
+	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
+		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
 	if opts.Deploy {
 		var outputHandler sync.OutputHandler
 		if opts.Verbose {
 			outputHandler = func(ctx context.Context, c <-chan sync.Event) {
 				sync.TextOutput(ctx, c, cmd.OutOrStdout())
 			}
-		}
-
-		if !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
-			cmdio.LogString(ctx, fmt.Sprintf("New deployment for bundle %q at %s", b.Config.Bundle.Name, b.Config.Workspace.RootPath))
 		}
 
 		t3 := time.Now()
