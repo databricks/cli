@@ -36,8 +36,7 @@ const (
 
 	// wrapConfigMatchWindow is how long before a run's first attempt its saved
 	// run config may have been written and still count as that run's config.
-	// The CLI saves the config right before it submits, so a config this close
-	// to the start is the run's own; see inferWrapHardware.
+	// Nearby submissions can overlap this window; see inferWrapHardware.
 	wrapConfigMatchWindow = 60 * time.Second
 
 	// wrapExperimentsPerRunSearch is how many experiment ids one runs/search
@@ -334,10 +333,9 @@ type wrapConfigMatcher struct {
 // cov.
 //
 // MLflow does not link a run to its config, so the match is by time: the
-// run's config is the latest config of the same experiment created at most
-// wrapConfigMatchWindow before the run's first attempt started, and not after.
-// A run with no such config has no hardware; one whose latest configs tie with
-// different hardware is ambiguous. Matched hardware is inferred, not recorded.
+// candidates belong to the same experiment and were created at most
+// wrapConfigMatchWindow before the run's first attempt started. All candidates
+// must agree on hardware because nearby submissions can start out of order.
 func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wrapAttempt, runExperiment map[string]string, experiments map[string]ml.Experiment, cov *wrapCoverage) (map[string]wrapHardware, error) {
 	firstStart := map[string]int64{}
 	for _, a := range attempts {
@@ -346,32 +344,15 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 		}
 	}
 
-	// List the saved configs of each experiment the runs used. The ids are
-	// collected first: the listing goroutines write byExperiment, so the loop
-	// that starts them must not range over it.
-	experimentIDs := slices.Compact(slices.Sorted(maps.Values(runExperiment)))
-	experimentIDs = slices.DeleteFunc(experimentIDs, func(id string) bool { return experimentBaseName(experiments[id].Name) == "" })
-	listed := 0
-	m.progress.count(wrapConfigStage+": experiments checked", listed, len(experimentIDs))
-	byExperiment := map[string][]savedRunConfig{}
-	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(wrapConfigConcurrency)
-	var mu sync.Mutex
-	for _, id := range experimentIDs {
-		name := experimentBaseName(experiments[id].Name)
-		g.Go(func() error {
-			configs, err := m.listSavedConfigs(gctx, name)
-			mu.Lock()
-			byExperiment[id] = configs
-			if err == nil {
-				listed++
-				m.progress.count(wrapConfigStage+": experiments checked", listed, len(experimentIDs))
-			}
-			mu.Unlock()
-			return err
-		})
+	experimentNames := make([]string, 0, len(runExperiment))
+	for _, id := range runExperiment {
+		if name := experimentBaseName(experiments[id].Name); name != "" {
+			experimentNames = append(experimentNames, name)
+		}
 	}
-	if err := g.Wait(); err != nil {
+	slices.Sort(experimentNames)
+	byExperiment, err := m.listSavedConfigs(ctx, slices.Compact(experimentNames))
+	if err != nil {
 		return nil, err
 	}
 
@@ -379,7 +360,7 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 	window := wrapConfigMatchWindow.Milliseconds()
 	candidates := map[string][]savedRunConfig{}
 	for job, start := range firstStart {
-		for _, c := range byExperiment[runExperiment[job]] {
+		for _, c := range byExperiment[experimentBaseName(experiments[runExperiment[job]].Name)] {
 			if c.createdAt <= start && start-c.createdAt <= window {
 				candidates[job] = append(candidates[job], c)
 			}
@@ -393,9 +374,10 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 		}
 	}
 	m.configs = map[string]*wrapRunConfig{}
-	g, gctx = errgroup.WithContext(ctx)
+	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(wrapConfigConcurrency)
 	completed := 0
+	var mu sync.Mutex
 	m.progress.count(wrapConfigStage+": configs read", completed, len(paths))
 	for _, configPath := range slices.Sorted(maps.Keys(paths)) {
 		g.Go(func() error {
@@ -416,25 +398,19 @@ func (m *wrapConfigMatcher) inferWrapHardware(ctx context.Context, attempts []wr
 	hardware := map[string]wrapHardware{}
 	for _, job := range slices.Sorted(maps.Keys(firstStart)) {
 		experimentPath := normalizeWorkspacePath(experiments[runExperiment[job]].Name)
-		var latest []*wrapRunConfig
-		var latestAt int64
+		var matching []*wrapRunConfig
 		for _, c := range candidates[job] {
 			cfg := m.configs[c.path]
 			if cfg != nil && m.configExperimentPath(cfg) != experimentPath {
 				continue
 			}
-			switch {
-			case latest == nil || c.createdAt > latestAt:
-				latest, latestAt = []*wrapRunConfig{cfg}, c.createdAt
-			case c.createdAt == latestAt:
-				latest = append(latest, cfg)
-			}
+			matching = append(matching, cfg)
 		}
-		if latest == nil {
+		if len(matching) == 0 {
 			cov.RunsWithoutHardware++
 			continue
 		}
-		hw, status := latestHardware(latest)
+		hw, status := matchingHardware(matching)
 		switch status {
 		case hardwareInferred:
 			hardware[job] = hw
@@ -456,9 +432,9 @@ const (
 	hardwareInvalid
 )
 
-// latestHardware requires tied configs to agree on model and count; multi-node
-// requires every candidate to establish that the run used multiple nodes.
-func latestHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
+// matchingHardware requires candidates to agree on GPU model and count.
+// Multi-node credit requires every candidate to establish multiple nodes.
+func matchingHardware(configs []*wrapRunConfig) (wrapHardware, hardwareStatus) {
 	var result wrapHardware
 	ambiguous := false
 	for i, cfg := range configs {
@@ -513,32 +489,62 @@ func experimentBaseName(experimentName string) string {
 	return name
 }
 
-// listSavedConfigs lists the saved run configs of one experiment directory:
-// each run directory's config with a creation time. A missing directory has
-// none. Only entries the workspace returns directly under the directory are
-// followed.
-func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiment string) ([]savedRunConfig, error) {
-	dir := path.Join(m.root, experiment)
-	runDirs, err := m.listChildren(ctx, dir)
-	if err != nil {
+// listSavedConfigs lists experiment folders first, then their launch folders.
+// Separate phases keep workspace calls bounded even for a single large experiment.
+func (m *wrapConfigMatcher) listSavedConfigs(ctx context.Context, experiments []string) (map[string][]savedRunConfig, error) {
+	runDirs := map[string]string{}
+	var mu sync.Mutex
+	listed := 0
+	m.progress.count(wrapConfigStage+": experiments checked", listed, len(experiments))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(wrapConfigConcurrency)
+	for _, experiment := range experiments {
+		g.Go(func() error {
+			objects, err := m.listChildren(gctx, path.Join(m.root, experiment))
+			if err != nil {
+				return err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, d := range objects {
+				if d.ObjectType == workspace.ObjectTypeDirectory {
+					runDirs[d.Path] = experiment
+				}
+			}
+			listed++
+			m.progress.count(wrapConfigStage+": experiments checked", listed, len(experiments))
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
 		return nil, err
 	}
-	var configs []savedRunConfig
-	for _, d := range runDirs {
-		if d.ObjectType != workspace.ObjectTypeDirectory {
-			continue
-		}
-		files, err := m.listChildren(ctx, d.Path)
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range files {
-			if f.ObjectType == workspace.ObjectTypeFile && path.Base(f.Path) == wrapRunConfigName && f.CreatedAt > 0 {
-				configs = append(configs, savedRunConfig{path: f.Path, createdAt: f.CreatedAt})
+
+	configs := map[string][]savedRunConfig{}
+	g, gctx = errgroup.WithContext(ctx)
+	g.SetLimit(wrapConfigConcurrency)
+	checked := 0
+	m.progress.count(wrapConfigStage+": launch directories checked", checked, len(runDirs))
+	for _, dir := range slices.Sorted(maps.Keys(runDirs)) {
+		g.Go(func() error {
+			files, err := m.listChildren(gctx, dir)
+			if err != nil {
+				return err
 			}
-		}
+			mu.Lock()
+			defer mu.Unlock()
+			experiment := runDirs[dir]
+			for _, f := range files {
+				if f.ObjectType == workspace.ObjectTypeFile && path.Base(f.Path) == wrapRunConfigName && f.CreatedAt > 0 {
+					configs[experiment] = append(configs[experiment], savedRunConfig{path: f.Path, createdAt: f.CreatedAt})
+				}
+			}
+			checked++
+			m.progress.count(wrapConfigStage+": launch directories checked", checked, len(runDirs))
+			return nil
+		})
 	}
-	return configs, nil
+	return configs, g.Wait()
 }
 
 // listChildren lists dir's direct children, or nothing when dir is missing.

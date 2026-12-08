@@ -408,9 +408,22 @@ func TestRunPrintsWrapUpHint(t *testing.T) {
 		now      time.Time
 		wantHint bool
 	}{
-		{"text in window", flags.OutputText, inWindow, true},
-		{"text after window", flags.OutputText, afterWindow, false},
-		{"json in window", flags.OutputJSON, inWindow, false},
+		{
+			name:     "text in window",
+			output:   flags.OutputText,
+			now:      inWindow,
+			wantHint: true,
+		},
+		{
+			name:   "text after window",
+			output: flags.OutputText,
+			now:    afterWindow,
+		},
+		{
+			name:   "json in window",
+			output: flags.OutputJSON,
+			now:    inWindow,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -447,11 +460,31 @@ func TestRunWrapUpFlagValidation(t *testing.T) {
 		flags  map[string]string
 		errMsg string
 	}{
-		{"wrap with file", map[string]string{"wrap-up-2026": "true", "file": "run.yaml"}, "--wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file"},
-		{"wrap with watch and dry-run", map[string]string{"wrap-up-2026": "true", "watch": "true", "dry-run": "true"}, "can't be combined with --watch, --dry-run"},
-		{"wrap with override", map[string]string{"wrap-up-2026": "true", "override": "compute.num_accelerators=8"}, "can't be combined with --override"},
-		{"wrap with idempotency key", map[string]string{"wrap-up-2026": "true", "idempotency-key": "k"}, "can't be combined with --idempotency-key"},
-		{"stats file without wrap", map[string]string{"wrap-stats-file": "stats.json", "file": "run.yaml", "dry-run": "true"}, "--wrap-stats-file only applies with --wrap-up-2026"},
+		{
+			name:   "wrap with file",
+			flags:  map[string]string{"wrap-up-2026": "true", "file": "run.yaml"},
+			errMsg: "--wrap-up-2026 generates your recap cards and submits no workload, so it can't be combined with --file",
+		},
+		{
+			name:   "wrap with watch and dry-run",
+			flags:  map[string]string{"wrap-up-2026": "true", "watch": "true", "dry-run": "true"},
+			errMsg: "can't be combined with --watch, --dry-run",
+		},
+		{
+			name:   "wrap with override",
+			flags:  map[string]string{"wrap-up-2026": "true", "override": "compute.num_accelerators=8"},
+			errMsg: "can't be combined with --override",
+		},
+		{
+			name:   "wrap with idempotency key",
+			flags:  map[string]string{"wrap-up-2026": "true", "idempotency-key": "k"},
+			errMsg: "can't be combined with --idempotency-key",
+		},
+		{
+			name:   "stats file without wrap",
+			flags:  map[string]string{"wrap-stats-file": "stats.json", "file": "run.yaml", "dry-run": "true"},
+			errMsg: "--wrap-stats-file only applies with --wrap-up-2026",
+		},
 		{
 			name:   "open without wrap",
 			flags:  map[string]string{"open": "true"},
@@ -462,7 +495,11 @@ func TestRunWrapUpFlagValidation(t *testing.T) {
 			flags:  map[string]string{"open": "false", "dry-run": "true"},
 			errMsg: "--open only applies with --wrap-up-2026",
 		},
-		{"normal run still requires file", map[string]string{"dry-run": "true"}, `required flag(s) "file" not set`},
+		{
+			name:   "normal run still requires file",
+			flags:  map[string]string{"dry-run": "true"},
+			errMsg: `required flag(s) "file" not set`,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

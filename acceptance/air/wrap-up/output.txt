@@ -13,7 +13,7 @@ Your 2026 in a wrap, [USERNAME]
   Longest run          14h, pretrain-7b
   Busiest month        March (1 run)
 
-GPU hours are estimated from run duration × GPU count for 0 task attempts, not billed GPU hours. Durations are estimated from MLflow run start and end times.
+GPU hours could not be estimated from the available run data.
 
 You are a Marathon Trainer
   You're in it for the long run. Building great models takes dedication.
@@ -146,3 +146,14 @@ Warning: Recap saved, but could not open your browser: exit status 1. Open the w
 
 >>> [CLI] air run --open
 Error: --open only applies with --wrap-up-2026
+
+=== missing run names and GPU labels still render a recap
+
+>>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json
+[
+  "01-title.png",
+  "02-runs.png",
+  "03-favorite-gpu.png",
+  "04-longest-run.png",
+  "05-persona.png"
+]

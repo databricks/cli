@@ -72,7 +72,7 @@ type wrapResult struct {
 func AddFlags(cmd *cobra.Command, wrapUp *bool, statsFile *string) {
 	cmd.Flags().BoolVar(wrapUp, wrapUpFlag, false, "Generate your 2026 AI Runtime recap cards and save them to your workspace, instead of submitting a workload")
 	cmd.Flags().Bool(wrapOpenFlag, false, "With --wrap-up-2026, open the saved recap folder in your browser")
-	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) With --wrap-up-2026, load stats from a JSON file shaped like the stats endpoint response")
+	cmd.Flags().StringVar(statsFile, wrapStatsFileFlag, "", "(dev) With --wrap-up-2026, load stats from a JSON file shaped like the wrap-up JSON stats object")
 	_ = cmd.Flags().MarkHidden(wrapStatsFileFlag)
 }
 
@@ -250,6 +250,9 @@ func linkedInShareLink(text string) string {
 func coverageNote(c wrapCoverage) string {
 	if c.DataSource == "" && c.TaskAttempts == 0 {
 		return "These stats come from a stats file."
+	}
+	if c.MeasuredAttempts == 0 {
+		return "GPU hours could not be estimated from the available run data."
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "GPU hours are estimated from run duration × GPU count for %s task %s, not billed GPU hours.",

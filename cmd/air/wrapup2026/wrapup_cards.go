@@ -66,15 +66,6 @@ var personaArts = map[string]func(artColors) []artPart{
 	"rising-trailblazer":    sproutArt,
 }
 
-// personaArt returns the illustration for a persona ID. A persona added to
-// personaRules without art yet gets the sprout rather than a blank card.
-func personaArt(id string) func(artColors) []artPart {
-	if art, ok := personaArts[id]; ok {
-		return art
-	}
-	return sproutArt
-}
-
 // numberPrinter formats counts with thousands separators ("1,284").
 var numberPrinter = message.NewPrinter(language.English)
 
@@ -120,7 +111,7 @@ func runsQuip(m *busiestMonth) string {
 	if m == nil {
 		return "Every one of them a step closer to the model you wanted."
 	}
-	return fmt.Sprintf("Busiest month: %s, with %s runs. You are building something huge!", time.Month(m.Month), formatCount(m.Runs))
+	return fmt.Sprintf("Busiest month: %s, with %s %s. You are building something huge!", time.Month(m.Month), formatCount(m.Runs), plural(m.Runs, "run", "runs"))
 }
 
 // longestRunLabel names the run and, when known, its hardware.

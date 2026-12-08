@@ -184,6 +184,9 @@ type textBlock struct {
 }
 
 func (b textBlock) height() int {
+	if len(b.lines) == 0 {
+		return 0
+	}
 	return b.cap + (len(b.lines)-1)*b.advance + b.descent
 }
 
@@ -206,6 +209,10 @@ func layoutText(text string, st textStyle) (textBlock, error) {
 			return textBlock{}, fmt.Errorf("failed to create font face: %w", err)
 		}
 		lines, ok := imageio.WrapWords(face, text, st.width)
+		if len(lines) == 0 {
+			_ = face.Close()
+			return textBlock{}, nil
+		}
 		fits := ok && len(lines) <= st.maxLines
 		if fits || size == st.minSize {
 			if !fits {
@@ -809,7 +816,7 @@ func (cb *cardBuilder) drawPersona() error {
 
 	burst := starburst(artAt, 165, 136, 18, 8)
 	cb.c.sticker(burst, stickerStyle{fill: colSun, outline: colInk, shadow: colInk, outlineW: 6, shadowOff: pt{12, 12}})
-	cb.c.drawArt(personaArt(cb.card.persona)(st.art), artAt, 230, 6, colInk, colInk)
+	cb.c.drawArt(personaArts[cb.card.persona](st.art), artAt, 230, 6, colInk, colInk)
 
 	cb.pill(kicker, cardMargin, kickerTop, 600, alignLeft)
 	cb.c.drawLayer(badge, badgeAt, -4)

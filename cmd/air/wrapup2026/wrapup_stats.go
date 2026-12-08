@@ -87,8 +87,7 @@ type wrapCoverage struct {
 	RunsWithInferredHardware int64 `json:"runs_with_inferred_hardware"`
 	// RunsWithoutHardware have no saved run config in the match window.
 	RunsWithoutHardware int64 `json:"runs_without_hardware"`
-	// RunsWithAmbiguousHardware have more than one latest matching config,
-	// with different hardware.
+	// RunsWithAmbiguousHardware have matching configs with different hardware.
 	RunsWithAmbiguousHardware int64 `json:"runs_with_ambiguous_hardware"`
 	// RunsWithInvalidHardware have a matching config whose GPU type or count
 	// is missing or unrecognized.

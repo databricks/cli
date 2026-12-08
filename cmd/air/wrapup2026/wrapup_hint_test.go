@@ -16,13 +16,30 @@ func TestWrapUpHintActive(t *testing.T) {
 		now  time.Time
 		want bool
 	}{
-		{time.Date(2026, 11, 30, 23, 59, 59, 0, time.UTC), false},
-		{time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), true},
-		{time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), true},
-		{time.Date(2027, 1, 31, 23, 59, 59, 0, time.UTC), true},
-		{time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), false},
-		{time.Date(2025, 12, 15, 0, 0, 0, 0, time.UTC), false},
-		{time.Date(2027, 12, 15, 0, 0, 0, 0, time.UTC), false},
+		{
+			now: time.Date(2026, 11, 30, 23, 59, 59, 0, time.UTC),
+		},
+		{
+			now:  time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+			want: true,
+		},
+		{
+			now:  time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC),
+			want: true,
+		},
+		{
+			now:  time.Date(2027, 1, 31, 23, 59, 59, 0, time.UTC),
+			want: true,
+		},
+		{
+			now: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			now: time.Date(2025, 12, 15, 0, 0, 0, 0, time.UTC),
+		},
+		{
+			now: time.Date(2027, 12, 15, 0, 0, 0, 0, time.UTC),
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.now.Format(time.RFC3339), func(t *testing.T) {

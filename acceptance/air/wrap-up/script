@@ -45,3 +45,7 @@ jq '.data | {card_count: (.cards | length), overview: .overview.name}' LOG.disab
 
 title "open is rejected before normal workload setup"
 musterr trace $CLI air run --open
+
+title "missing run names and GPU labels still render a recap"
+trace $CLI air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json > LOG.empty-labels.json
+jq '.data.cards | map(.name)' LOG.empty-labels.json

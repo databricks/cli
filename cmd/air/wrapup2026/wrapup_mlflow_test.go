@@ -1,6 +1,7 @@
 package wrapup2026
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -118,24 +119,7 @@ func (f *fakeWrapMLflow) register(s *testserver.Server) {
 	})
 	// The saved configs live only in this fake: the testserver's workspace
 	// tree has no creation times. Every other path falls through to it.
-	s.Handle("GET", "/api/2.0/workspace/list", func(req testserver.Request) any {
-		p := normalizeWorkspacePath(req.URL.Query().Get("path"))
-		if !f.underRoot(p) {
-			return req.Workspace.WorkspaceList(req.URL.Query().Get("path"))
-		}
-		children := map[string]workspace.ObjectInfo{}
-		for _, c := range f.configs {
-			for _, o := range c.objects() {
-				if path.Dir(normalizeWorkspacePath(o.Path)) == p {
-					children[o.Path] = o
-				}
-			}
-		}
-		if len(children) == 0 {
-			return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Path (" + p + ") doesn't exist."}}
-		}
-		return workspace.ListResponse{Objects: slices.SortedFunc(maps.Values(children), func(a, b workspace.ObjectInfo) int { return strings.Compare(a.Path, b.Path) })}
-	})
+	s.Handle("GET", "/api/2.0/workspace/list", f.listWorkspace)
 	s.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
 		q := req.URL.Query()
 		if c, ok := f.config(normalizeWorkspacePath(q.Get("path"))); ok {
@@ -162,6 +146,25 @@ func (f *fakeWrapMLflow) register(s *testserver.Server) {
 		}
 		return workspace.ExportResponse{Content: base64.StdEncoding.EncodeToString(data)}
 	})
+}
+
+func (f *fakeWrapMLflow) listWorkspace(req testserver.Request) any {
+	p := normalizeWorkspacePath(req.URL.Query().Get("path"))
+	if !f.underRoot(p) {
+		return req.Workspace.WorkspaceList(req.URL.Query().Get("path"))
+	}
+	children := map[string]workspace.ObjectInfo{}
+	for _, c := range f.configs {
+		for _, o := range c.objects() {
+			if path.Dir(normalizeWorkspacePath(o.Path)) == p {
+				children[o.Path] = o
+			}
+		}
+	}
+	if len(children) == 0 {
+		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Path (" + p + ") doesn't exist."}}
+	}
+	return workspace.ListResponse{Objects: slices.SortedFunc(maps.Values(children), func(a, b workspace.ObjectInfo) int { return strings.Compare(a.Path, b.Path) })}
 }
 
 func (f *fakeWrapMLflow) underRoot(p string) bool {
@@ -464,14 +467,47 @@ func TestMLflowWrapStatsUsesTheCreationTimeNotTheModifiedTime(t *testing.T) {
 	assert.Equal(t, int64(1), stats.Coverage.RunsWithoutHardware)
 }
 
-func TestMLflowWrapStatsPicksTheLatestPrecedingConfig(t *testing.T) {
+func TestMLflowWrapStatsDifferentPrecedingHardwareIsAmbiguous(t *testing.T) {
 	stats, err := getMLflowWrapStats(t, oneRun(
 		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-50_000),
 		savedConfig("train", "b_2", "GPU_8xH100", 16, march2-2000),
 	))
 	require.NoError(t, err)
-	assert.Equal(t, &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}, stats.FavoriteGPU)
-	assert.InDelta(t, 16.0, *stats.TotalGPUHours, 1e-9)
+	assert.Nil(t, stats.TotalGPUHours)
+	assert.Nil(t, stats.FavoriteGPU)
+	assert.Equal(t, int64(1), stats.Coverage.RunsWithAmbiguousHardware)
+}
+
+func TestMLflowWrapStatsOverlappingSubmissionsKeepHardwareAmbiguous(t *testing.T) {
+	f := oneRun(
+		savedConfig("train", "a_1", "GPU_1xA10", 1, march2),
+		savedConfig("train", "b_2", "GPU_8xH100", 8, march2+5000),
+	)
+	f.runPages = [][]ml.Run{{
+		airMLflowRun("1", "a", "100", "1000", march2+20_000, march2+hourMillis, ml.RunInfoStatusFinished),
+		airMLflowRun("1", "b", "200", "2000", march2+10_000, march2+hourMillis, ml.RunInfoStatusFinished),
+	}}
+	stats, err := getMLflowWrapStats(t, f)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), stats.TotalRuns)
+	assert.Equal(t, int64(2), stats.Coverage.RunsWithAmbiguousHardware)
+	assert.Zero(t, stats.Coverage.RunsWithInferredHardware)
+	assert.Zero(t, stats.Coverage.MeasuredAttempts)
+	assert.Nil(t, stats.TotalGPUHours)
+	assert.Nil(t, stats.FavoriteGPU)
+	assert.Nil(t, stats.PeakConcurrent)
+	assert.False(t, stats.HasMultiNodeRun)
+}
+
+func TestMLflowWrapStatsPrecedingConfigsWithSameHardwareMatch(t *testing.T) {
+	stats, err := getMLflowWrapStats(t, oneRun(
+		savedConfig("train", "a_1", "GPU_1xA10", 1, march2-50_000),
+		savedConfig("train", "b_2", "GPU_1xA10", 1, march2-2000),
+	))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.Coverage.RunsWithInferredHardware)
+	require.NotNil(t, stats.TotalGPUHours)
+	assert.InDelta(t, 1.0, *stats.TotalGPUHours, 1e-9)
 }
 
 func TestMLflowWrapStatsTiedConfigsWithDifferentHardwareAreAmbiguous(t *testing.T) {
@@ -579,6 +615,7 @@ func TestMLflowWrapStatsReadsManyExperimentsConcurrently(t *testing.T) {
 	assert.Equal(t, int64(n), stats.Coverage.RunsWithInferredHardware)
 	assert.InDelta(t, float64(n), *stats.TotalGPUHours, 1e-9)
 	assertWrapProgressCounts(t, messages, wrapConfigStage+": experiments checked", n)
+	assertWrapProgressCounts(t, messages, wrapConfigStage+": launch directories checked", n)
 	assertWrapProgressCounts(t, messages, wrapConfigStage+": configs read", n)
 }
 
@@ -625,6 +662,51 @@ func TestWrapConfigProgressCountsUniqueReads(t *testing.T) {
 		assert.Equal(t, 1, count, p)
 	}
 	assertWrapProgressCounts(t, messages, wrapConfigStage+": configs read", n)
+}
+
+func TestMLflowWrapListsOneExperimentsLaunchesConcurrently(t *testing.T) {
+	n := 3 * wrapConfigConcurrency
+	f := oneRun()
+	for i := range n {
+		start := march2 + int64(i)*hourMillis
+		id := strconv.Itoa(i)
+		f.configs = append(f.configs, savedConfig("train", id, "GPU_1xA10", 1, start-1000))
+		f.runPages[0] = append(f.runPages[0], airMLflowRun("1", id, id, id, start, start+hourMillis, ml.RunInfoStatusFinished))
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ready := make(chan struct{})
+	var active, peak atomic.Int32
+	release := sync.OnceFunc(func() { close(ready) })
+	w := wrapWorkspaceWith(t, f, func(s *testserver.Server) {
+		s.Handle("GET", "/api/2.0/workspace/list", func(req testserver.Request) any {
+			p := normalizeWorkspacePath(req.URL.Query().Get("path"))
+			if path.Dir(p) == normalizeWorkspacePath(path.Join(fakeCLILaunchRoot, "train")) {
+				current := active.Add(1)
+				defer active.Add(-1)
+				for old := peak.Load(); current > old && !peak.CompareAndSwap(old, current); old = peak.Load() {
+				}
+				if current == wrapConfigConcurrency {
+					release()
+				}
+				select {
+				case <-ready:
+				case <-req.Context.Done():
+					return testserver.Response{StatusCode: http.StatusRequestTimeout}
+				}
+			}
+			return f.listWorkspace(req)
+		})
+	})
+	var messages []string
+	stats, err := (mlflowWrapStatsClient{w: w, progress: wrapProgress{
+		interactive: true,
+		update:      func(message string) { messages = append(messages, message) },
+	}}).GetWrapStats(ctx, wrapYear)
+	require.NoError(t, err)
+	assert.Equal(t, int32(wrapConfigConcurrency), peak.Load())
+	assert.Equal(t, int64(n+1), stats.TotalRuns)
+	assertWrapProgressCounts(t, messages, wrapConfigStage+": launch directories checked", n)
 }
 
 func assertWrapProgressCounts(t *testing.T, messages []string, stage string, total int) {
@@ -688,9 +770,21 @@ func TestMLflowWrapMultiNodeUsesExactSavedShape(t *testing.T) {
 			want:  true,
 		},
 		{
-			name:  "other shape",
+			name:  "other shape with an encoded node size",
 			shape: "GPU_2xH100",
 			count: 16,
+			want:  true,
+		},
+		{
+			name:  "RTX6000 one node",
+			shape: "GPU_1xRTX6000",
+			count: 1,
+		},
+		{
+			name:  "RTX6000 three nodes",
+			shape: "GPU_1xRTX6000",
+			count: 3,
+			want:  true,
 		},
 		{
 			name:  "invalid count",

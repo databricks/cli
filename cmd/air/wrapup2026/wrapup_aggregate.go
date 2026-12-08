@@ -61,9 +61,7 @@ func parseWrapHardware(acceleratorType string, count int64) (wrapHardware, bool)
 	if err != nil || perNode <= 0 || count <= 0 || count%perNode != 0 {
 		return wrapHardware{}, false
 	}
-	allowedShape := acceleratorType == "GPU_1xA10" || acceleratorType == "GPU_1xH100" ||
-		acceleratorType == "GPU_8xH100" || acceleratorType == "GPU_8xB300"
-	return wrapHardware{model: m[2], count: count, multiNode: allowedShape && count > perNode}, true
+	return wrapHardware{model: m[2], count: count, multiNode: count > perNode}, true
 }
 
 // attemptMillis is a finished attempt's duration, or false when it has none:

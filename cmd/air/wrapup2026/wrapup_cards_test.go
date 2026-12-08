@@ -88,4 +88,5 @@ func TestWrapFormatting(t *testing.T) {
 	assert.Equal(t, "That's 2 days of nonstop GPU time. Your GPUs say hi.", gpuTimeQuip(38.5))
 	assert.Equal(t, "One GPU, all year long. Loyalty like that is rare.", favoriteGPUQuip(1))
 	assert.Equal(t, "Your pick out of all the GPU types you tried this year.", favoriteGPUQuip(3))
+	assert.Equal(t, "Busiest month: March, with 1 run. You are building something huge!", runsQuip(&busiestMonth{Month: 3, Runs: 1}))
 }

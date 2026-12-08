@@ -110,7 +110,7 @@ func TestWrapCardsFitOversizedContent(t *testing.T) {
 	s.FavoriteGPU.GPUType = "SUPERCALIFRAGILISTIC-ACCELERATOR-X9000"
 	s.LongestRun = &longestRun{Name: strings.Repeat("very-long-run-name-", 6), DurationSeconds: 98765 * 3600, GPUType: "H100", GPUCount: 4096}
 	p := wrapPersona{
-		ID: "made-up", Article: "an extraordinarily", Title: "Supercalifragilistic Hyperparameter Grandmaster Extraordinaire",
+		ID: fallbackPersona.ID, Article: "an extraordinarily", Title: "Supercalifragilistic Hyperparameter Grandmaster Extraordinaire",
 		Tagline: strings.Repeat("A tagline that keeps going. ", 8),
 	}
 
@@ -132,6 +132,13 @@ func TestLayoutTextBoundsLinesAndWidth(t *testing.T) {
 	fonts, err := loadWrapFonts()
 	require.NoError(t, err)
 	st := textStyle{font: fonts.display, maxSize: 200, minSize: 60, maxLines: 2, lineSpacing: 1, width: 500}
+	for _, text := range []string{"", " \t\n"} {
+		b, err := layoutText(text, st)
+		require.NoError(t, err)
+		assert.Empty(t, b.lines)
+		assert.Zero(t, b.width())
+		assert.Zero(t, b.height())
+	}
 
 	b, err := layoutText("short", st)
 	require.NoError(t, err)
