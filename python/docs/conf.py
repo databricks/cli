@@ -46,16 +46,7 @@ html_css_files = ["pydabs.css"]
 html_favicon = "images/favicon.svg"
 html_title = "PyDABs — Python for Declarative Automation Bundles"
 html_sidebars = {"**": ["sidebar.html"]}
-html_theme_options = {
-    "github_user": "databricks",
-    "github_repo": "cli",
-    "description": "databricks-bundles: Python support for Declarative Automation Bundles",
-    "fixed_sidebar": "true",
-    "logo_text_align": "center",
-    "github_button": "false",
-    "show_related": "true",
-    "sidebar_collapse": "true",
-}
+html_theme_options = {"fixed_sidebar": "true"}
 
 python_maximum_signature_line_length = 20
 

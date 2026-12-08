@@ -20,6 +20,9 @@ Python 3.12, treats Sphinx warnings as errors, and runs the executable Python
 examples with the doctest builder. These examples create configuration objects
 only; they do not contact a workspace or deploy resources.
 
+HTML and assets go in `docs/_output`. Test results and intermediate doctrees go
+in `docs/_build`, outside the directory uploaded or published by CI.
+
 The existing Python docs CI job uploads a `pydabs-docs-preview` artifact after a
 successful build. Download it from the PR's Python build workflow, extract it,
 and serve the extracted directory with `python -m http.server`. It includes the
@@ -42,9 +45,20 @@ class references are checked by the normal nitpicky HTML build.
 [v2 configuration format](https://docs.readthedocs.com/platform/stable/config-file/v2.html).
 It builds `python/docs/conf.py` with Python 3.12, installs the package from
 `python/`, and installs documentation dependencies from `docs/requirements.txt`.
-Keep the Sphinx pin in that requirements file aligned with the dev group in
-`python/pyproject.toml`. The import paths are resolved from `conf.py`, so building
-from the repository root and from `python/` has the same behavior.
+The requirements file pins Sphinx and its transitive dependencies to the same
+versions as `python/uv.lock`, including the Alabaster theme. After changing the
+documentation dependencies, regenerate it from `python/`:
+
+```sh
+uv export --frozen --only-group dev --no-hashes --no-header --no-annotate \
+  --no-emit-project --prune pyright --prune pytest-cov --prune pytest \
+  --prune typing-extensions > docs/requirements.txt
+```
+
+The pruned packages are unrelated development tools; the export retains the
+Sphinx dependency tree without adding them to the RTD environment. The import
+paths are resolved from `conf.py`, so building from the repository root and from
+`python/` has the same behavior.
 
 An authorized Databricks Read the Docs project owner must complete these steps;
 committing YAML does not create a hosted project or webhook:
