@@ -85,7 +85,8 @@ covered by the backend's etag. It requires a nonempty remote token and returns t
 original write error if a read fails or the remote payload differs. Dashboard
 recovery also requires the token to differ from the request's token and compares
 serialized JSON after the API's known normalization. Unknown normalization fails
-closed; it is not permission to ignore additional fields. Genie Agent etags cover
+closed; it is not permission to ignore additional fields. JSON comparison must
+preserve exact numbers and reject malformed or trailing input. Genie Agent etags cover
 only the definition, not metadata. Recovery of a metadata-only update may keep the
 same token, but still requires the complete requested metadata and definition to
 match the read response.

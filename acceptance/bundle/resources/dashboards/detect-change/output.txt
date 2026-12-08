@@ -57,7 +57,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Warning: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
   at resources.dashboards.file_reference
-  in databricks.yml:15:7
+  in databricks.yml:16:7
 
 Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
 
@@ -68,7 +68,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan -o json
 Warning: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
   at resources.dashboards.file_reference
-  in databricks.yml:15:7
+  in databricks.yml:16:7
 
 Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
 
@@ -76,7 +76,7 @@ Review the remote changes before deploying. To overwrite them with the planned c
 >>> musterr [CLI] bundle deploy
 Error: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
   at resources.dashboards.file_reference
-  in databricks.yml:15:7
+  in databricks.yml:16:7
 
 Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
 
@@ -86,7 +86,7 @@ Review the remote changes before deploying. To overwrite them with the planned c
 >>> [CLI] bundle deploy --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Updated dashboards.file_reference
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 === A saved plan still requires consent to overwrite drift since the last deployment
@@ -94,7 +94,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan -o json
 Warning: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
   at resources.dashboards.file_reference
-  in databricks.yml:15:7
+  in databricks.yml:16:7
 
 Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
 
@@ -102,7 +102,7 @@ Review the remote changes before deploying. To overwrite them with the planned c
 >>> musterr [CLI] bundle deploy --plan plan_raw.json
 Error: resources.dashboards.file_reference has been modified remotely since the last bundle deployment
   at resources.dashboards.file_reference
-  in databricks.yml:15:7
+  in databricks.yml:16:7
 
 Review the remote changes before deploying. To overwrite them with the planned configuration, use --force.
 
@@ -110,7 +110,7 @@ Review the remote changes before deploying. To overwrite them with the planned c
 >>> [CLI] bundle deploy --plan plan_raw.json --force
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Updated dashboards.file_reference
-Files: 2 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
@@ -145,7 +145,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> musterr [CLI] bundle deploy --plan LOG.missing-etag-plan.json --force
 Error: plan for resources.dashboards.file_reference is missing its remote etag
   at resources.dashboards.file_reference
-  in databricks.yml:15:7
+  in databricks.yml:16:7
 
 Run 'bundle plan' again before deploying.
 

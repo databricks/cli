@@ -511,7 +511,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 			// A saved plan skips PreDeployChecks, so reject one that overwrites a remote
 			// edit here, before the predeploy script and the uploads. phases.Deploy
-			// repeats the check for every plan it applies.
+			// checks newly computed plans instead.
 			bundle.ApplyContext(ctx, b, deploy.CheckPlanModifiedRemotely(plan))
 			if logdiag.HasError(ctx) {
 				return b, stateDesc, root.ErrAlreadyPrinted
