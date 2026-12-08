@@ -168,7 +168,7 @@ func TestLoadDBAlertFilesParentPath(test *testing.T) {
 				}}},
 			}
 			bundletest.SetLocation(current, "resources.alerts.my_alert", []diag.Location{{File: filepath.Join(directory, "databricks.yml")}})
-			location := diag.Location{File: filepath.Join(directory, "databricks.yml"), Line: 8, Column: 20}
+			location := diag.Location{File: filepath.ToSlash(filepath.Join(directory, "databricks.yml")), Line: 8, Column: 20}
 			bundletest.SetLocation(current, "resources.alerts.my_alert.parent_path", []diag.Location{location})
 			diags := bundle.Apply(test.Context(), current, mutator.LoadDBAlertFiles())
 			if item.conflict {
