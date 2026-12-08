@@ -223,7 +223,7 @@ ready
 exit code: 0
 to-file
 
->>> ptytest --raw LOG.raw -- sh -c echo ready; exec cat
+>>> ptytest --raw LOG.raw -- sh -c stty -echo; echo ready; exec cat
 exit code: 0
 ready^M
 
@@ -253,18 +253,14 @@ second
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --background dark -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | od -c; stty echo icanon; exec cat
+>>> ptytest --background dark -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
 --- snapshot: background-dark (120x40) ---
-0000000 033   ]   1   1   ;   r   g   b   :   0   0   0   0   /   0   0
-0000020   0   0   /   0   0   0   0  \a
-0000030
+^[]11;rgb:0000/0000/0000^G
 --- end snapshot ---
 exit code: 0
 
->>> ptytest --background light -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | od -c; stty echo icanon; exec cat
+>>> ptytest --background light -- sh -c stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat
 --- snapshot: background-light (120x40) ---
-0000000 033   ]   1   1   ;   r   g   b   :   f   f   f   f   /   f   f
-0000020   f   f   /   f   f   f   f  \a
-0000030
+^[]11;rgb:ffff/ffff/ffff^G
 --- end snapshot ---
 exit code: 0

@@ -203,7 +203,9 @@ TAPE
 cat LOG.stdout
 
 # --raw writes every byte the PTY delivered, before any replacement. cat -v shows the carriage return.
-trace ptytest --raw LOG.raw -- sh -c 'echo ready; exec cat' <<'TAPE'
+# stty -echo runs before ready is printed, so the eof is not echoed. A BSD tty echoes VEOF as ^D and erases it with two
+# backspaces (ECHOCTL), and Linux does not echo it, so without it the raw log would differ between the two systems.
+trace ptytest --raw LOG.raw -- sh -c 'stty -echo; echo ready; exec cat' <<'TAPE'
 wait "ready"
 eof
 expect-exit 0
@@ -247,17 +249,18 @@ TAPE
 
 # --background sets the colors the screen reports for OSC 11. The program asks for the background and reads the
 # reply: the reply ends in BEL, not a newline, so the tty is read without canonical mode and dd reads its 24 bytes.
-# Echo is off, so the reply is not drawn. od -c shows its bytes, which are the query's answer and nothing else.
-background='stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | od -c; stty echo icanon; exec cat'
+# Echo is off, so the reply is not drawn. cat -v shows its bytes as text: ESC is ^[ and BEL is ^G. BSD and GNU cat both
+# use that notation, but od -c lays out its columns differently on each, so od is not used.
+background='stty -echo -icanon min 1; printf "\033]11;?\033\\\\"; reply=$(dd bs=1 count=24 2>/dev/null); printf "%s" "$reply" | cat -v; stty echo icanon; exec cat'
 trace ptytest --background dark -- sh -c "$background" <<'TAPE'
-wait "0000030"
+wait "rgb:0000/0000/0000^G"
 snapshot background-dark
 eof
 expect-exit 0
 TAPE
 
 trace ptytest --background light -- sh -c "$background" <<'TAPE'
-wait "0000030"
+wait "rgb:ffff/ffff/ffff^G"
 snapshot background-light
 eof
 expect-exit 0
