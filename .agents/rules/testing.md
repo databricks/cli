@@ -80,7 +80,7 @@ Ignore = ["databricks.yml"]
 
 **RULE: Record whole plan entries with `plan_filter.py` unless the test asserts on `remote_state` itself.** `remote_state` is the backend's GET payload and breaks goldens on unrelated backend changes.
 
-**RULE: When printing an API GET response into `output.txt`, project it to an allow-list of the fields the test asserts.** Never dump the full payload or `jq 'del(...)'` today's volatile fields: the backend keeps adding fields and cloud runs break. Define a `<resource>_fields()` helper with `jq` in the directory's `script.prepare` (precedent: `acceptance/bundle/resources/postgres_*/script.prepare`); append `| with_entries(select(.value != null))` to drop optional fields.
+**RULE: When printing an API GET response into `output.txt`, project it to an allow-list of the fields the test asserts.** Never dump the full payload or `jq 'del(...)'` today's volatile fields: the backend keeps adding fields and cloud runs break. Define a `<resource>_fields()` helper with `jq` in the directory's `script.prepare` (precedent: `acceptance/bundle/resources/postgres_*/script.prepare`); append `| with_entries(select(.value != null))` to drop optional fields. Exception: a case under `acceptance/sdkgo/` prints the full output of the command it tests, since it compares the bytes that each Go SDK prints for that command; it still projects any other GET it prints, and it runs only against `libs/testserver`.
 
 **RULE: Route noisy or non-deterministic output to `LOG.<name>` instead of `output.txt` or `/dev/null`.** `LOG.*` files are shown under `go test -v` but excluded from the diff (see `acceptance/selftest/log/`).
 
