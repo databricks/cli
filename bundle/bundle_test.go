@@ -7,6 +7,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -236,4 +237,30 @@ func TestBundleSyncMode(t *testing.T) {
 			assert.Equal(t, tt.expected == config.SyncModeInPlace, b.IsSourceLinkedDeployment())
 		})
 	}
+}
+
+func TestBundleResolveImmutableFilePath(t *testing.T) {
+	newBundle := func(syncMode config.SyncMode) *Bundle {
+		b := &Bundle{Config: config.Root{Workspace: config.Workspace{
+			SyncMode: syncMode,
+			FilePath: resources.SnapshotFullPathRef + "/files",
+		}}}
+		b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{
+			State: map[string]dstate.ResourceEntry{
+				resources.SnapshotKey: {
+					ID:    "deployed-snapshot",
+					State: []byte(`{"full_path":"/Workspace/Shared/snapshots/deployed"}`),
+				},
+			},
+		})
+		return b
+	}
+
+	immutable := newBundle(config.SyncModeImmutable)
+	require.NoError(t, immutable.ResolveImmutableFilePath())
+	assert.Equal(t, "/Workspace/Shared/snapshots/deployed/files", immutable.Config.Workspace.FilePath)
+
+	overwrite := newBundle(config.SyncModeOverwrite)
+	require.NoError(t, overwrite.ResolveImmutableFilePath())
+	assert.Equal(t, resources.SnapshotFullPathRef+"/files", overwrite.Config.Workspace.FilePath)
 }
