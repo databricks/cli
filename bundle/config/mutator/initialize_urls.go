@@ -110,6 +110,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		newDiagnostic = diag.Errorf
 	}
 	var diags diag.Diagnostics
+	// ResourceURL preserves cached ancestor error identity so each shared failure is reported once.
 	reportedErrors := make(map[error]bool)
 	b.ResourceURLUnavailable = make(map[string]bool)
 	for _, group := range b.Config.Resources.AllResources() {

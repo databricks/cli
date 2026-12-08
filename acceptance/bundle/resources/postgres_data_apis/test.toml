@@ -27,4 +27,4 @@ Order = 1
 # Normalize endpoint UIDs (ep-xxx-yyy format, supports both word-based and hex-based UIDs)
 Old = 'ep-[a-z0-9-]+'
 New = '[ENDPOINT_UID]'
-Order = 1
+Order = 2
