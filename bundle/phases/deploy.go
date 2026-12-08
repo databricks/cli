@@ -31,6 +31,12 @@ import (
 
 func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) (bool, error) {
 	actions := plan.GetActions()
+	// Only grants opt into import_on_plan; unsupported saved plans must not bypass approval.
+	for _, action := range actions {
+		if plan.Plan[action.ResourceKey].Import && !strings.HasSuffix(action.ResourceKey, ".grants") {
+			return false, fmt.Errorf("cannot adopt %s: only grants resources support adoption", action.ResourceKey)
+		}
+	}
 
 	// Deletes that only clean up the state (already gone remotely, or no delete
 	// operation) are not destructive and need no approval.
@@ -49,10 +55,9 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		approvalReasons = append(approvalReasons, "destructive actions")
 	}
 	adoptingGrants := false
-	// Other imported resources use different ACL state and must not be decoded as grants.
 	for _, action := range actions {
 		entry := plan.Plan[action.ResourceKey]
-		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
+		if !entry.Import {
 			continue
 		}
 		revokes, err := dresources.GrantsHaveRevocations(entry)
