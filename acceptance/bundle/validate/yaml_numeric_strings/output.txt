@@ -1,20 +1,144 @@
 
 >>> [CLI] bundle validate -o json
+Warning: unquoted number 007 is used as a string and sent as 7; quote it as "007" to send it as written
+  at resources.jobs.job.name
+  in databricks.yml:11:13
+
+Warning: unquoted number 0042 is used as a string and sent as 42; quote it as "0042" to send it as written
+  at resources.jobs.job.tags.leading_zero
+  in databricks.yml:13:23
+
+Warning: unquoted number 1.10 is used as a string and sent as 1.1; quote it as "1.10" to send it as written
+  at resources.jobs.job.tags.trailing_zero
+  in databricks.yml:15:24
+
+Warning: unquoted number 1.0 is used as a string and sent as 1; quote it as "1.0" to send it as written
+  at resources.jobs.job.tags.float_int
+  in databricks.yml:17:20
+
+Warning: unquoted number 1e3 is used as a string and sent as 1000; quote it as "1e3" to send it as written
+  at resources.jobs.job.tags.exponent
+  in databricks.yml:19:19
+
+Warning: unquoted number 0x1F is used as a string and sent as 31; quote it as "0x1F" to send it as written
+  at resources.jobs.job.tags.hex
+  in databricks.yml:21:14
+
+Warning: unquoted number 0o17 is used as a string and sent as 15; quote it as "0o17" to send it as written
+  at resources.jobs.job.tags.octal
+  in databricks.yml:23:16
+
+Warning: unquoted number 1_000 is used as a string and sent as 1000; quote it as "1_000" to send it as written
+  at resources.jobs.job.tags.underscore
+  in databricks.yml:25:21
+
+Warning: unquoted number +12 is used as a string and sent as 12; quote it as "+12" to send it as written
+  at resources.jobs.job.tags.plus_sign
+  in databricks.yml:27:20
+
+Warning: unquoted number .5 is used as a string and sent as 0.5; quote it as ".5" to send it as written
+  at resources.jobs.job.tags.leading_dot
+  in databricks.yml:29:22
+
+Warning: unquoted number 123456789012345678901234567890 is used as a string and sent as 123456789012345680000000000000; quote it as "123456789012345678901234567890" to send it as written
+  at resources.jobs.job.tags.big_int
+  in databricks.yml:31:18
+
+Warning: unquoted number .inf is used as a string and sent as +Inf; quote it as ".inf" to send it as written
+  at resources.jobs.job.tags.inf
+  in databricks.yml:33:14
+
+Warning: unquoted number .NaN is used as a string and sent as NaN; quote it as ".NaN" to send it as written
+  at resources.jobs.job.tags.nan
+  in databricks.yml:35:14
+
+Warning: unquoted number 01 is used as a string and sent as 1; quote it as "01" to send it as written
+  at resources.jobs.job.parameters[0].default
+  in databricks.yml:43:20
+
+Warning: unquoted number 3.10 is used as a string and sent as 3.1; quote it as "3.10" to send it as written
+  at resources.jobs.job.parameters[1].default
+  in databricks.yml:45:20
+
+Warning: unquoted number 1234e56 is used as a string and sent as 123400000000000000000000000000000000000000000000000000000000; quote it as "1234e56" to send it as written
+  at resources.jobs.job.git_source.git_commit
+  in databricks.yml:50:21
+
+Warning: unquoted number 0012345678901234 is used as a string and sent as 12345678901234; quote it as "0012345678901234" to send it as written
+  at resources.jobs.job.tasks[0].new_cluster.policy_id
+  in databricks.yml:55:24
+
+Warning: unquoted number 13.30 is used as a string and sent as 13.3; quote it as "13.30" to send it as written
+  at resources.jobs.job.tasks[0].new_cluster.spark_version
+  in databricks.yml:56:28
+
+Warning: unquoted number 0200 is used as a string and sent as 200; quote it as "0200" to send it as written
+  at resources.jobs.job.tasks[0].new_cluster.spark_conf['spark.sql.shuffle.partitions']
+  in databricks.yml:59:45
+
+Warning: unquoted number 3.10 is used as a string and sent as 3.1; quote it as "3.10" to send it as written
+  at resources.jobs.job.tasks[0].new_cluster.spark_env_vars.PYTHON_VERSION
+  in databricks.yml:61:31
+
+Warning: unquoted number 0042 is used as a string and sent as 42; quote it as "0042" to send it as written
+  at resources.jobs.job.tasks[0].new_cluster.custom_tags.cost_center
+  in databricks.yml:63:28
+
+Warning: unquoted number 0042 is used as a string and sent as 42; quote it as "0042" to send it as written
+  at resources.jobs.job.tasks[0].notebook_task.base_parameters.leading_zero
+  in databricks.yml:67:29
+
+Warning: unquoted number 12345678901E0042 is used as a string and sent as 12345678901000000000000000000000000000000000000000000; quote it as "12345678901E0042" to send it as written
+  at resources.jobs.job.tasks[1].new_cluster.policy_id
+  in databricks.yml:71:24
+
+Warning: unquoted number 0123 is used as a string and sent as 123; quote it as "0123" to send it as written
+  at resources.jobs.job.tasks[2].existing_cluster_id
+  in databricks.yml:77:32
+
+Warning: unquoted number 0123456789012345 is used as a string and sent as 123456789012345; quote it as "0123456789012345" to send it as written
+  at resources.jobs.job.tasks[2].sql_task.warehouse_id
+  in databricks.yml:80:27
+
+Warning: unquoted number 1e5 is used as a string and sent as 100000; quote it as "1e5" to send it as written
+  at resources.jobs.job.tasks[2].sql_task.query.query_id
+  in databricks.yml:82:25
+
+Warning: unquoted number 0001 is used as a string and sent as 1; quote it as "0001" to send it as written
+  at resources.pipelines.pipeline.catalog
+  in databricks.yml:87:16
+
+Warning: unquoted number 0042 is used as a string and sent as 42; quote it as "0042" to send it as written
+  at resources.pipelines.pipeline.configuration.leading_zero
+  in databricks.yml:90:23
+
+Warning: unquoted number 1.10 is used as a string and sent as 1.1; quote it as "1.10" to send it as written
+  at resources.pipelines.pipeline.configuration.version
+  in databricks.yml:91:18
+
+Warning: unquoted number 0012345678901234 is used as a string and sent as 12345678901234; quote it as "0012345678901234" to send it as written
+  at resources.pipelines.pipeline.clusters[0].policy_id
+  in databricks.yml:94:22
+
+Warning: unquoted number 0123456789012345 is used as a string and sent as 123456789012345; quote it as "0123456789012345" to send it as written
+  at resources.dashboards.dashboard.warehouse_id
+  in databricks.yml:99:21
+
 {
-  "job_name": "007",
+  "job_name": "7",
   "job_tags": {
-    "big_int": "123456789012345678901234567890",
+    "big_int": "123456789012345680000000000000",
     "bool_title": "true",
     "date": "2024-01-01",
-    "exponent": "1e3",
-    "float_int": "1.0",
-    "hex": "0x1F",
-    "inf": ".inf",
-    "leading_dot": ".5",
-    "leading_zero": "0042",
-    "nan": ".NaN",
-    "octal": "0o17",
-    "plus_sign": "+12",
+    "exponent": "1000",
+    "float_int": "1",
+    "hex": "31",
+    "inf": "+Inf",
+    "leading_dot": "0.5",
+    "leading_zero": "42",
+    "nan": "NaN",
+    "octal": "15",
+    "plus_sign": "12",
     "q_big_int": "123456789012345678901234567890",
     "q_bool_title": "True",
     "q_date": "2024-01-01",
@@ -29,38 +153,38 @@
     "q_plus_sign": "+12",
     "q_trailing_zero": "1.10",
     "q_underscore": "1_000",
-    "trailing_zero": "1.10",
-    "underscore": "1_000"
+    "trailing_zero": "1.1",
+    "underscore": "1000"
   },
   "job_parameters": [
     {
-      "default": "01",
+      "default": "1",
       "name": "leading_zero"
     },
     {
-      "default": "3.10",
+      "default": "3.1",
       "name": "version"
     }
   ],
-  "git_commit": "1234e56",
+  "git_commit": "123400000000000000000000000000000000000000000000000000000000",
   "tasks": [
     {
       "new_cluster": {
         "custom_tags": {
-          "cost_center": "0042"
+          "cost_center": "42"
         },
-        "policy_id": "0012345678901234",
+        "policy_id": "12345678901234",
         "spark_conf": {
-          "spark.sql.shuffle.partitions": "0200"
+          "spark.sql.shuffle.partitions": "200"
         },
         "spark_env_vars": {
-          "PYTHON_VERSION": "3.10"
+          "PYTHON_VERSION": "3.1"
         },
-        "spark_version": "13.30"
+        "spark_version": "13.3"
       },
       "notebook_task": {
         "base_parameters": {
-          "leading_zero": "0042",
+          "leading_zero": "42",
           "q_leading_zero": "0042"
         },
         "source": "GIT"
@@ -69,7 +193,7 @@
     },
     {
       "new_cluster": {
-        "policy_id": "12345678901E0042",
+        "policy_id": "12345678901000000000000000000000000000000000000000000",
         "spark_version": "13.3.x-scala2.12"
       },
       "notebook_task": {
@@ -78,24 +202,24 @@
       "task_key": "cluster_policy_exponent"
     },
     {
-      "existing_cluster_id": "0123",
+      "existing_cluster_id": "123",
       "sql_task": {
         "query": {
-          "query_id": "1e5"
+          "query_id": "100000"
         },
-        "warehouse_id": "0123456789012345"
+        "warehouse_id": "123456789012345"
       },
       "task_key": "existing_cluster"
     }
   ],
   "pipeline": {
-    "catalog": "0001",
+    "catalog": "1",
     "schema": "2024",
     "configuration": {
-      "leading_zero": "0042",
-      "version": "1.10"
+      "leading_zero": "42",
+      "version": "1.1"
     },
-    "policy_id": "0012345678901234"
+    "policy_id": "12345678901234"
   },
-  "dashboard_warehouse_id": "0123456789012345"
+  "dashboard_warehouse_id": "123456789012345"
 }

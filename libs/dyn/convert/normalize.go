@@ -344,7 +344,13 @@ func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path 
 	var diags diag.Diagnostics
 
 	if text, ok := src.SourceText(); ok {
-		return dyn.NewValue(text, src.Locations()), nil
+		// The formatted number is what every CLI version has sent; keeping the text as
+		// written would move names and paths of existing deployments. Point out the
+		// difference so the user quotes the value they mean.
+		if formatted := formatNumber(src); formatted != text {
+			diags = diags.Append(sourceTextWarning(text, formatted, src, path))
+		}
+		return dyn.NewValue(formatNumber(src), src.Locations()), diags
 	}
 
 	switch src.Kind() {
@@ -352,10 +358,8 @@ func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path 
 		return dyn.NewValue(src.MustString(), src.Locations()), nil
 	case dyn.KindBool:
 		return dyn.NewValue(strconv.FormatBool(src.MustBool()), src.Locations()), nil
-	case dyn.KindInt:
-		return dyn.NewValue(strconv.FormatInt(src.MustInt(), 10), src.Locations()), nil
-	case dyn.KindFloat:
-		return dyn.NewValue(strconv.FormatFloat(src.MustFloat(), 'f', -1, 64), src.Locations()), nil
+	case dyn.KindInt, dyn.KindFloat:
+		return dyn.NewValue(formatNumber(src), src.Locations()), nil
 	case dyn.KindTime:
 		return dyn.NewValue(src.MustTime().String(), src.Locations()), nil
 	case dyn.KindNil:
@@ -366,6 +370,23 @@ func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path 
 	}
 
 	return dyn.InvalidValue, diags.Append(typeMismatch(dyn.KindString, src, path))
+}
+
+// formatNumber renders an int or float the way a string field receives it.
+func formatNumber(v dyn.Value) string {
+	if v.Kind() == dyn.KindInt {
+		return strconv.FormatInt(v.MustInt(), 10)
+	}
+	return strconv.FormatFloat(v.MustFloat(), 'f', -1, 64)
+}
+
+func sourceTextWarning(text, formatted string, src dyn.Value, path dyn.Path) diag.Diagnostic {
+	return diag.Diagnostic{
+		Severity:  diag.Warning,
+		Summary:   fmt.Sprintf("unquoted number %s is used as a string and sent as %s; quote it as %q to send it as written", text, formatted, text),
+		Locations: []diag.Location{src.Location()},
+		Paths:     dyn.ToStructPaths(path),
+	}
 }
 
 func (n normalizeOptions) normalizeBool(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {

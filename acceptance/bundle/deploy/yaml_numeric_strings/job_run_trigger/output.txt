@@ -16,7 +16,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/run-now",
   "body": {
-    "idempotency_token": "[UUID][0]",
+    "idempotency_token": "[UUID]",
     "job_id": [MY_JOB_ID]
   }
 }
@@ -33,9 +33,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === same config, newer CLI
 
 >>> [CLI] bundle plan
-recreate job_runs.my_run
-
-Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
 {
@@ -45,34 +43,8 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
       "label": "${resources.jobs.my_job.id}"
     }
   ],
-  "action": "recreate",
-  "new_state": {
-    "value": {
-      "job_id": [MY_JOB_ID],
-      "lifecycle": {
-        "triggers_state": {
-          "on_value_change": {
-            "${var.ver}": "3.10",
-            "2.50": "2.50",
-            "42": "42"
-          }
-        }
-      },
-      "result_state": "SUCCESS"
-    }
-  },
+  "action": "skip",
   "changes": {
-    "lifecycle.triggers_state.on_value_change['${var.ver}']": {
-      "action": "recreate",
-      "reason": "immutable",
-      "old": "3.1",
-      "new": "3.10"
-    },
-    "lifecycle.triggers_state.on_value_change['2.50']": {
-      "action": "recreate",
-      "reason": "immutable",
-      "new": "2.50"
-    },
     "result_state": {
       "action": "skip",
       "reason": "remote_already_set",
@@ -84,27 +56,16 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-run-trigger/default/files...
-Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_2]?o=[WORKSPACE_ID]
-Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
-Recreated job_runs.my_run
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
-{
-  "method": "POST",
-  "path": "/api/2.2/jobs/run-now",
-  "body": {
-    "idempotency_token": "[UUID][1]",
-    "job_id": [MY_JOB_ID]
-  }
-}
 
 >>> print_state.py
 {
   "on_value_change": {
-    "${var.ver}": "3.10",
-    "2.50": "2.50",
+    "${var.ver}": "3.1",
+    "2.5": "2.5",
     "42": "42"
   }
 }

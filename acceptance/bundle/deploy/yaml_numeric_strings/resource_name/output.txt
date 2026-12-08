@@ -17,20 +17,34 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === same config, newer CLI
 
 >>> [CLI] bundle plan
-recreate secret_scopes.my_scope
-update secret_scopes.my_scope.permissions
+Warning: unquoted number 007 is used as a string and sent as 7; quote it as "007" to send it as written
+  at resources.secret_scopes.my_scope.name
+  in databricks.yml:7:13
 
-Plan: 1 to add, 1 to change, 1 to delete, 0 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy
+Warning: unquoted number 007 is used as a string and sent as 7; quote it as "007" to send it as written
+  at resources.secret_scopes.my_scope.name
+  in databricks.yml:7:13
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
-Recreated secret_scopes.my_scope
-Updated secret_scopes.my_scope.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] secrets list-scopes -o json
-007
+Warning: unquoted number 007 is used as a string and sent as 7; quote it as "007" to send it as written
+  at resources.secret_scopes.my_scope.name
+  in databricks.yml:7:13
 
->>> musterr [CLI] secrets get-secret 7 my-key
-Error: Scope 7 does not exist
+7
+
+>>> [CLI] secrets get-secret 7 my-key
+Warning: unquoted number 007 is used as a string and sent as 7; quote it as "007" to send it as written
+  at resources.secret_scopes.my_scope.name
+  in databricks.yml:7:13
+
+{
+  "key": "my-key",
+  "value": "bXktc2VjcmV0LXZhbHVl"
+}

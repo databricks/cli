@@ -72,9 +72,9 @@ resources:
 		"${var.m}":               `{"a":["x",2],"z":1}`,
 		"${resources.jobs.j.id}": "${resources.jobs.j.id}",
 		"5":                      "5",
-		"${var.ver}":             "3.10",
-		"${var.id}":              "0042",
-		"2.50":                   "2.50",
+		"${var.ver}":             "3.1",
+		"${var.id}":              "42",
+		"2.5":                    "2.5",
 	}, b.Config.Resources.JobRuns["run"].Lifecycle.TriggersState.OnValueChange)
 	assert.Nil(t, b.Config.Resources.JobRuns["plain"].Lifecycle)
 }

@@ -1,6 +1,7 @@
 package mutator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -318,6 +319,9 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 		// Normalize the result because variable resolution may have been applied to non-string fields.
 		// For example, a variable reference may have been resolved to a integer.
 		root, normalizeDiags := convert.Normalize(b.Config, root)
+		// The walk visits maps rebuilt from Go maps, so order the diagnostics by location
+		// for stable output.
+		slices.SortStableFunc(normalizeDiags, compareByFirstLocation)
 		diags = diags.Extend(normalizeDiags)
 		return root, nil
 	})
@@ -326,6 +330,17 @@ func (m *resolveVariableReferences) resolveOnce(b *bundle.Bundle, prefixes []dyn
 	}
 
 	return hasUpdates, diags
+}
+
+func compareByFirstLocation(a, b diag.Diagnostic) int {
+	var la, lb diag.Location
+	if len(a.Locations) > 0 {
+		la = a.Locations[0]
+	}
+	if len(b.Locations) > 0 {
+		lb = b.Locations[0]
+	}
+	return cmp.Or(cmp.Compare(la.File, lb.File), cmp.Compare(la.Line, lb.Line), cmp.Compare(la.Column, lb.Column))
 }
 
 // resolveErrorDiags renders "did you mean" suggestions as a diagnostic Detail so

@@ -393,7 +393,7 @@ func TestToTypedStringFromSourceText(t *testing.T) {
 	var out string
 	err := ToTyped(&out, dyn.V(1.1).WithSourceText("1.10"))
 	require.NoError(t, err)
-	assert.Equal(t, "1.10", out)
+	assert.Equal(t, "1.1", out)
 }
 
 func TestToTypedStringFromFloat(t *testing.T) {

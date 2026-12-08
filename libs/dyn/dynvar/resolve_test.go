@@ -43,7 +43,7 @@ func TestResolveKeepsSourceText(t *testing.T) {
 	text, ok := getByPath(t, out, "b").SourceText()
 	assert.True(t, ok)
 	assert.Equal(t, "0012345678901234", text)
-	assert.Equal(t, "id-0012345678901234", getByPath(t, out, "c").MustString())
+	assert.Equal(t, "id-1.2345678901234e+13", getByPath(t, out, "c").MustString())
 }
 
 func TestResolveNotFound(t *testing.T) {

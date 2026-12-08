@@ -1,5 +1,29 @@
 
 >>> [CLI] bundle validate -o json --var from_flag=0012345678901234
+Warning: unquoted number 0012345678901234 is used as a string and sent as 12345678901234; quote it as "0012345678901234" to send it as written
+  at resources.jobs.job.tasks[0].new_cluster.policy_id
+  in databricks.yml:38:24
+
+Warning: unquoted number 0012345678901234 is used as a string and sent as 12345678901234; quote it as "0012345678901234" to send it as written
+  at resources.jobs.job.tasks[0].notebook_task.base_parameters.leading_zero
+  in databricks.yml:44:29
+
+Warning: unquoted number 12345678901E0042 is used as a string and sent as 12345678901000000000000000000000000000000000000000000; quote it as "12345678901E0042" to send it as written
+  at resources.jobs.job.tasks[0].notebook_task.base_parameters.exponent
+  in databricks.yml:45:25
+
+Warning: unquoted number 3.10 is used as a string and sent as 3.1; quote it as "3.10" to send it as written
+  at resources.jobs.job.tasks[0].notebook_task.base_parameters.version
+  in databricks.yml:46:24
+
+Warning: unquoted number 0012345678901234 is used as a string and sent as 12345678901234; quote it as "0012345678901234" to send it as written
+  at resources.jobs.job.tasks[0].notebook_task.base_parameters.target_override
+  in databricks.yml:48:32
+
+Warning: unquoted number 0042 is used as a string and sent as 42; quote it as "0042" to send it as written
+  at resources.jobs.job.tasks[0].notebook_task.base_parameters.leading_zero_int
+  in databricks.yml:51:33
+
 {
   "variables": {
     "concurrency": 10,
@@ -13,18 +37,18 @@
     "version": 3.1
   },
   "max_concurrent_runs": 10,
-  "policy_id": "0012345678901234",
+  "policy_id": "12345678901234",
   "base_parameters": {
-    "exponent": "12345678901E0042",
+    "exponent": "12345678901000000000000000000000000000000000000000000",
     "from_env": "0012345678901234",
     "from_flag": "0012345678901234",
-    "interpolated": "id-0012345678901234",
-    "interpolated_int": "id-0042",
-    "interpolated_version": "v3.10",
-    "leading_zero": "0012345678901234",
-    "leading_zero_int": "0042",
+    "interpolated": "id-1.2345678901234e+13",
+    "interpolated_int": "id-42",
+    "interpolated_version": "v3.1",
+    "leading_zero": "12345678901234",
+    "leading_zero_int": "42",
     "quoted": "0012345678901234",
-    "target_override": "0012345678901234",
-    "version": "3.10"
+    "target_override": "12345678901234",
+    "version": "3.1"
   }
 }

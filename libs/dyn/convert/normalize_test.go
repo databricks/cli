@@ -575,9 +575,20 @@ func TestNormalizeStringFromFloat(t *testing.T) {
 func TestNormalizeStringFromSourceText(t *testing.T) {
 	var typ string
 	vin := dyn.NewValue(1.1, []diag.Location{{File: "file", Line: 1, Column: 1}}).WithSourceText("1.10")
-	vout, err := Normalize(&typ, vin)
-	assert.Empty(t, err)
-	assert.Equal(t, dyn.NewValue("1.10", vin.Locations()), vout)
+	vout, diags := Normalize(&typ, vin)
+	assert.Equal(t, dyn.NewValue("1.1", vin.Locations()), vout)
+	assert.Equal(t, diag.Diagnostics{{
+		Severity:  diag.Warning,
+		Summary:   `unquoted number 1.10 is used as a string and sent as 1.1; quote it as "1.10" to send it as written`,
+		Locations: vin.Locations(),
+		Paths:     dyn.ToStructPaths(dyn.EmptyPath),
+	}}, diags)
+
+	// No warning when the text is what the number formats to anyway.
+	vin = dyn.V(42).WithSourceText("42")
+	vout, diags = Normalize(&typ, vin)
+	assert.Empty(t, diags)
+	assert.Equal(t, "42", vout.MustString())
 }
 
 func TestNormalizeIntIgnoresSourceText(t *testing.T) {
