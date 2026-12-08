@@ -2,7 +2,7 @@
 === commands: setup
 
 >>> bundle deploy --auto-approve
-  Creating a new deployment of bundle "dms-fault-update_deployment-commands-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]
+  New deployment for bundle "dms-fault-update_deployment-commands-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
   Created jobs.foo
@@ -129,7 +129,7 @@
 === deployment_history: false
 
 >>> bundle deploy --auto-approve
-  Creating a new deployment of bundle "updated-dms-fault-update_deployment-commands-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]
+  New deployment for bundle "updated-dms-fault-update_deployment-commands-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_deployment-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar

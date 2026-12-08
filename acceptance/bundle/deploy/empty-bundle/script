@@ -1,6 +1,8 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 cleanup() {
     trace $CLI bundle destroy --auto-approve -t custom
+    envsubst < databricks.yml.tmpl > databricks.yml
+    trace $CLI bundle destroy --auto-approve -t custom
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
@@ -16,6 +18,11 @@ trace rm -rf .databricks
 trace $CLI bundle deploy
 
 title "A custom workspace root identifies its own new deployment"
+trace $CLI bundle deploy -t custom
+trace $CLI bundle deploy -t custom
+
+title "A changed workspace root is visible with the existing local cache"
+trace update_file.py databricks.yml "custom-$UNIQUE_NAME" "moved-$UNIQUE_NAME"
 trace $CLI bundle deploy -t custom
 trace $CLI bundle deploy -t custom
 

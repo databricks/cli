@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "test-matset-settled-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default
+New deployment for bundle "test-matset-settled-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-settled-[UNIQUE_NAME]/default/files...
 Created features.failfeat
 Created features.okfeat

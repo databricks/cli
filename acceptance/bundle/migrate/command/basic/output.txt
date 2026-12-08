@@ -34,6 +34,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle deploy
+New deployment for bundle "migrate-basic-test" at /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 3 unchanged

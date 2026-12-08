@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "dms-lineage-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-lineage-[UNIQUE_NAME]/default
+New deployment for bundle "dms-lineage-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/dms-lineage-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-lineage-[UNIQUE_NAME]/default/files...
 Created jobs.job_a
 Files: 2 uploaded, 0 deleted

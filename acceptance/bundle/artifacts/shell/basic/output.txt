@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle deploy
 Building my_artifact...
-Creating a new deployment of bundle "shell-basic" at /Workspace/Users/[USERNAME]/.bundle/shell-basic/default
+New deployment for bundle "shell-basic" at /Workspace/Users/[USERNAME]/.bundle/shell-basic/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/shell-basic/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged

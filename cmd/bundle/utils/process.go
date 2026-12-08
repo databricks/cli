@@ -574,8 +574,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 		}
 
-		if len(stateDesc.AllStates) == 0 && !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
-			cmdio.LogString(ctx, fmt.Sprintf("Creating a new deployment of bundle %q at %s", b.Config.Bundle.Name, filepath.ToSlash(b.Config.Workspace.RootPath)))
+		if !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
+			cmdio.LogString(ctx, fmt.Sprintf("New deployment for bundle %q at %s", b.Config.Bundle.Name, b.Config.Workspace.RootPath))
 		}
 
 		t3 := time.Now()

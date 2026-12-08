@@ -22,6 +22,7 @@ Plan: 2 to add, 1 to change, 0 to delete, 0 unchanged
 === Deploy the job, which deploys the snapshot it depends on:
 
 >>> [CLI] bundle deploy --select jobs.foo
+New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Updated jobs.foo
 Files: 0 uploaded, 0 deleted

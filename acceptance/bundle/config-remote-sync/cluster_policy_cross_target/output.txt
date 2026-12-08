@@ -2,7 +2,7 @@
 === Deploy with the dev policy
 
 >>> [CLI] bundle deploy -t dev
-Creating a new deployment of bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/dev
+New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/dev/files...
 Created cluster_policies.policy
 Created jobs.policy_sync
@@ -33,7 +33,7 @@ Resource: resources.jobs.policy_sync
 === Deploy shared YAML with the prod policy
 
 >>> [CLI] bundle deploy -t prod
-Creating a new deployment of bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/prod
+New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/prod
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/prod/files...
 Created cluster_policies.policy
 Created jobs.policy_sync

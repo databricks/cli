@@ -2,7 +2,7 @@
 === Deploying only a job that does not use the snapshot records no snapshot in the metadata
 
 >>> [CLI] bundle deploy --select jobs.other_job
-Creating a new deployment of bundle "test-bundle-immutable-select-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-select-[UNIQUE_NAME]/default
+New deployment for bundle "test-bundle-immutable-select-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-select-[UNIQUE_NAME]/default
 Created jobs.other_job
 Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected

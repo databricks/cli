@@ -1,6 +1,6 @@
 
 >>> [CLI] pipelines deploy
-Creating a new deployment of bundle "test-pipeline-test-no-test-sources" at /Workspace/Users/[USERNAME]/.bundle/test-pipeline-test-no-test-sources/default
+New deployment for bundle "test-pipeline-test-no-test-sources" at /Workspace/Users/[USERNAME]/.bundle/test-pipeline-test-no-test-sources/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-pipeline-test-no-test-sources/default/files...
 Created pipelines.my_pipeline
 Files: 3 uploaded, 0 deleted

@@ -2,7 +2,7 @@
 === Version creation fails, but file-backed deployment still succeeds
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "dms-version-never-created" at /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default
+New deployment for bundle "dms-version-never-created" at /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
 Warn: Could not enable deployment history for this deploy: failed to create deployment version: Internal error
 Created jobs.foo

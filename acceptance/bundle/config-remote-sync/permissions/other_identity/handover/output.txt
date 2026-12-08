@@ -2,7 +2,7 @@
 === The current identity deploys a job that declares no permissions
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]
+New deployment for bundle "test-bundle-[UNIQUE_NAME]" at /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[TEST_SP_APPLICATION_ID]/.bundle/test-bundle-[UNIQUE_NAME]/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted

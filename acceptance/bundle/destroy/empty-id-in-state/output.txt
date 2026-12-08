@@ -1,6 +1,6 @@
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "empty-id-in-state" at /Workspace/Users/[USERNAME]/.bundle/empty-id-in-state/default
+New deployment for bundle "empty-id-in-state" at /Workspace/Users/[USERNAME]/.bundle/empty-id-in-state/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/empty-id-in-state/default/files...
 Created jobs.bar
 Created jobs.baz

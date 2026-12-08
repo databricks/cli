@@ -46,7 +46,7 @@ Workspace:
 Validation OK!
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "appkit-bundle-test" at /Workspace/Users/[USERNAME]/.bundle/appkit-bundle-test/default
+New deployment for bundle "appkit-bundle-test" at /Workspace/Users/[USERNAME]/.bundle/appkit-bundle-test/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/appkit-bundle-test/default/files...
 ✓ Deployment succeeded
 Created apps.app

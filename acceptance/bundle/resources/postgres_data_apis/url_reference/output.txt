@@ -2,7 +2,7 @@
 === The first deploy resolves status.url into the job parameter
 
 >>> [CLI] bundle deploy
-Creating a new deployment of bundle "url-ref-pg-data-api-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/url-ref-pg-data-api-[UNIQUE_NAME]/default
+New deployment for bundle "url-ref-pg-data-api-[UNIQUE_NAME]" at /Workspace/Users/[USERNAME]/.bundle/url-ref-pg-data-api-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/url-ref-pg-data-api-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Created postgres_branches.production
