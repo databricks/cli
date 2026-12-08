@@ -13,3 +13,4 @@ resources:
 targets:
   dev:
     default: true
+  prod: {}

@@ -6,24 +6,42 @@ Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs:[FOO_ID] -o json
-Error: dev: no such target. Available targets: renamed
+Error: dev: no such target. Available targets: prod, renamed
 
 {
   "status": "skipped",
-  "error": "dev: no such target. Available targets: renamed",
+  "error": "dev: no such target. Available targets: prod, renamed",
   "errorCode": "TARGET_NOT_IN_CONFIG",
   "files": null,
   "changes": {}
 }
 
+>>> musterr [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs:[FOO_ID]
+Error: dev: no such target. Available targets: prod, renamed
+
+
 >>> print_requests.py //telemetry-ext
 {
-  "error_message": "dev: no such target. Available targets: renamed",
+  "error_message": "dev: no such target. Available targets: prod, renamed",
+  "error_category": "TARGET_NOT_IN_CONFIG"
+}
+{
+  "error_message": "dev: no such target. Available targets: prod, renamed",
   "error_category": "TARGET_NOT_IN_CONFIG"
 }
 
+>>> [CLI] bundle config-remote-sync -t dev -p myprofile --select-ids jobs: -o json
+Error: dev: no such target. Available targets: prod, renamed
+
+{
+  "status": "failed",
+  "error": "AlreadyPrinted",
+  "files": null,
+  "changes": {}
+}
+
 >>> [CLI] bundle config-remote-sync -t typo -p myprofile -o json
-Error: typo: no such target. Available targets: renamed
+Error: typo: no such target. Available targets: prod, renamed
 
 {
   "status": "failed",
@@ -34,6 +52,10 @@ Error: typo: no such target. Available targets: renamed
 
 >>> print_requests.py //telemetry-ext
 {
-  "error_message": "typo: no such target. Available targets: renamed",
+  "error_message": "dev: no such target. Available targets: prod, renamed",
+  "error_category": "BUNDLE_LOAD_FAILED"
+}
+{
+  "error_message": "typo: no such target. Available targets: prod, renamed",
   "error_category": "BUNDLE_LOAD_FAILED"
 }

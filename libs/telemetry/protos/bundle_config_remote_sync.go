@@ -128,7 +128,7 @@ type BundleConfigRemoteSyncEvent struct {
 	// reason it skipped resources: NO_MATCHING_SELECTOR when no selector matched
 	// and TARGET_NOT_IN_CONFIG when the target was renamed or removed (both
 	// reported as skipped in JSON output), RESOURCE_NOT_IN_CONFIG when a selected
-	// resource was (reported as partial).
+	// resource was renamed or removed (reported as partial).
 	// Unset on success.
 	ErrorCategory BundleConfigRemoteSyncErrorCategory `json:"error_category,omitempty"`
 }

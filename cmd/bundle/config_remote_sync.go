@@ -217,8 +217,10 @@ Examples:
 			stats.ErrorMessage = telemetry.ScrubErrorMessage(summary)
 			// The caller selected resources deployed to a target the config no longer has:
 			// it was renamed or removed since the last deploy, so like a removed resource
-			// there is nothing to sync into until the next deploy.
-			if len(selectIDs) > 0 && logdiag.GetFirstErrorID(cmd.Context()) == diag.NoSuchTarget {
+			// there is nothing to sync into until the next deploy. The state is read only
+			// once the target loads, so a mistyped or never-deployed target is reported as
+			// skipped too; a malformed selector still fails.
+			if len(selectIDs) > 0 && configsync.ValidateResourceSelectors(selectIDs) == nil && logdiag.GetFirstErrorID(cmd.Context()) == diag.NoSuchTarget {
 				stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryTargetNotInConfig
 				err = &printedError{summary: summary}
 			}
