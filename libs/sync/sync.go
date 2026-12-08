@@ -80,10 +80,6 @@ type Sync struct {
 	// caller supplies an OutputHandler.
 	fileCounts FileCounts
 
-	// snapshotFileLacksID is set while the snapshot file on disk is one an older CLI
-	// saved without the remote object ID, which New has since set on the snapshot.
-	snapshotFileLacksID bool
-
 	// WaitGroup is automatically created when an output handler is provided in the SyncOptions.
 	// Close call is required to ensure the output handler goroutine handles all events in time.
 	outputWaitGroup *stdsync.WaitGroup
@@ -147,9 +143,7 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		}
 	}
 
-	// A snapshot from an older CLI gets the ID when it is saved, which RunOnce does
-	// even when there is nothing to sync.
-	snapshotFileLacksID := !snapshot.New && snapshot.RemoteObjectID == 0 && remoteObjectID != 0
+	// A snapshot from an older CLI gets the ID when it is saved.
 	snapshot.RemoteObjectID = remoteObjectID
 
 	workspaceFiler, err := filer.NewWorkspaceFilesClient(opts.WorkspaceClient, opts.RemotePath)
@@ -173,13 +167,12 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 	return &Sync{
 		SyncOptions: &opts,
 
-		fileList:            fileList,
-		snapshot:            snapshot,
-		snapshotFileLacksID: snapshotFileLacksID,
-		filer:               filer,
-		notifier:            notifier,
-		outputWaitGroup:     outputWaitGroup,
-		seq:                 0,
+		fileList:        fileList,
+		snapshot:        snapshot,
+		filer:           filer,
+		notifier:        notifier,
+		outputWaitGroup: outputWaitGroup,
+		seq:             0,
 	}, nil
 }
 
@@ -231,10 +224,7 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 	s.fileCounts = FileCounts{Uploaded: len(change.put), Deleted: len(change.delete)}
 
 	s.notifyStart(ctx, change)
-	// A snapshot file without the ID is saved even with nothing to sync: until the
-	// file has it, a deploy after the directory was deleted and created again would
-	// trust this snapshot.
-	if change.IsEmpty() && !change.resetMtimes && !s.snapshotFileLacksID {
+	if change.IsEmpty() && !change.resetMtimes {
 		s.notifyComplete(ctx, change)
 		return files, nil
 	}
@@ -250,7 +240,6 @@ func (s *Sync) RunOnce(ctx context.Context) ([]fileset.File, error) {
 			log.Errorf(ctx, "cannot store snapshot: %s", err)
 			return files, err
 		}
-		s.snapshotFileLacksID = false
 	}
 
 	s.notifyComplete(ctx, change)

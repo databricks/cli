@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -23,7 +24,7 @@ import (
 
 // saveSnapshotFromOlderCLI saves a snapshot for opts without RemoteObjectID, as an
 // older CLI does, and returns its path. Its mtime for name is later than the file's,
-// so a loaded snapshot treats the file as already synced.
+// so the file is uploaded only if the sync does not trust that mtime.
 func saveSnapshotFromOlderCLI(t *testing.T, opts *SyncOptions, name string) string {
 	snapshotPath, err := SnapshotPath(opts)
 	require.NoError(t, err)
@@ -115,9 +116,9 @@ func TestNewDryRunOverMissingRemotePathIgnoresIDLessSnapshot(t *testing.T) {
 	assert.Equal(t, FileCounts{Uploaded: 1}, s.FileCounts())
 }
 
-// A snapshot from an older CLI gets the remote object ID even when there is nothing to
-// sync. Otherwise a deploy after the directory was deleted and created again would trust
-// it and upload nothing.
+// A snapshot from an older CLI cannot tell whether the remote directory is the one it
+// was saved for: an older CLI created a deleted directory again empty and kept it. So
+// its files are uploaded once, and the sync saves it with the remote object ID.
 func TestRunOnceSavesObjectIDInSnapshotFromOlderCLI(t *testing.T) {
 	tcs := []struct {
 		name    string
@@ -160,9 +161,17 @@ func TestRunOnceSavesObjectIDInSnapshotFromOlderCLI(t *testing.T) {
 
 			s, err := New(t.Context(), opts)
 			require.NoError(t, err)
+			remoteDir := t.TempDir()
+			s.filer, err = filer.NewLocalClient(remoteDir)
+			require.NoError(t, err)
 			_, err = s.RunOnce(t.Context())
 			require.NoError(t, err)
-			assert.Equal(t, FileCounts{}, s.FileCounts())
+			assert.Equal(t, FileCounts{Uploaded: 1}, s.FileCounts())
+			if tc.dryRun {
+				assert.NoFileExists(t, filepath.Join(remoteDir, "foo.txt"))
+			} else {
+				assert.FileExists(t, filepath.Join(remoteDir, "foo.txt"))
+			}
 
 			data, err := os.ReadFile(snapshotPath)
 			require.NoError(t, err)

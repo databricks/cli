@@ -586,12 +586,14 @@ func TestSnapshotForAnotherRemoteDirectoryIsNotLoaded(t *testing.T) {
 		savedObjectID  string
 		remoteObjectID int64
 		wantLoaded     bool
+		wantMtime      time.Time
 	}{
 		{
 			name:           "same directory",
 			savedObjectID:  `"remote_object_id": 4001,`,
 			remoteObjectID: 4001,
 			wantLoaded:     true,
+			wantMtime:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		},
 		{
 			name:           "directory deleted and created again",
@@ -599,9 +601,12 @@ func TestSnapshotForAnotherRemoteDirectoryIsNotLoaded(t *testing.T) {
 			remoteObjectID: 4002,
 		},
 		{
+			// Without an ID it cannot tell whether the directory is the one it was saved
+			// for, so its mtimes are reset and every file is uploaded again.
 			name:           "snapshot from an older CLI",
 			remoteObjectID: 4002,
 			wantLoaded:     true,
+			wantMtime:      time.Unix(0, 0),
 		},
 	}
 
@@ -626,7 +631,9 @@ func TestSnapshotForAnotherRemoteDirectoryIsNotLoaded(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, !tc.wantLoaded, snapshot.New)
 			if tc.wantLoaded {
-				assert.Contains(t, snapshot.LastModifiedTimes, "foo.txt")
+				// The file list is kept, so a file removed locally is still deleted remotely.
+				assert.Equal(t, map[string]string{"foo.txt": "foo.txt"}, snapshot.LocalToRemoteNames)
+				assert.Equal(t, map[string]time.Time{"foo.txt": tc.wantMtime}, snapshot.LastModifiedTimes)
 			} else {
 				assert.Empty(t, snapshot.LastModifiedTimes)
 			}
