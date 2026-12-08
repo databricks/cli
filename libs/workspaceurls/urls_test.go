@@ -133,10 +133,30 @@ func TestResourceURL(t *testing.T) {
 		id           string
 		expected     string
 	}{
-		{"jobs", "jobs", "123", "https://host.test/jobs/123"},
-		{"experiments", "experiments", "exp-1", "https://host.test/ml/experiments/exp-1"},
-		{"dashboards", "dashboards", "d-1", "https://host.test/dashboardsv3/d-1/published"},
-		{"genie_spaces", "genie_spaces", "space-1", "https://host.test/genie/rooms/space-1"},
+		{
+			name:         "jobs",
+			resourceType: "jobs",
+			id:           "123",
+			expected:     "https://host.test/jobs/123",
+		},
+		{
+			name:         "experiments",
+			resourceType: "experiments",
+			id:           "exp-1",
+			expected:     "https://host.test/ml/experiments/exp-1",
+		},
+		{
+			name:         "dashboards",
+			resourceType: "dashboards",
+			id:           "d-1",
+			expected:     "https://host.test/dashboardsv3/d-1/published",
+		},
+		{
+			name:         "genie_spaces",
+			resourceType: "genie_spaces",
+			id:           "space-1",
+			expected:     "https://host.test/genie/rooms/space-1",
+		},
 		{
 			name:         "notebooks",
 			resourceType: "notebooks",
@@ -149,10 +169,29 @@ func TestResourceURL(t *testing.T) {
 			id:           "12?34#56",
 			expected:     "https://host.test/editor/notebooks/12%3F34%2356",
 		},
-		{"registered_models normalizes dots", "registered_models", "cat.sch.model", "https://host.test/explore/data/models/cat/sch/model"},
-		{"sql_warehouses alias resolves to warehouses", "sql_warehouses", "wh-1", "https://host.test/sql/warehouses/wh-1"},
-		{"warehouses canonical still works", "warehouses", "wh-1", "https://host.test/sql/warehouses/wh-1"},
-		{"unknown returns empty", "nonexistent", "123", ""},
+		{
+			name:         "registered_models normalizes dots",
+			resourceType: "registered_models",
+			id:           "cat.sch.model",
+			expected:     "https://host.test/explore/data/models/cat/sch/model",
+		},
+		{
+			name:         "sql_warehouses alias resolves to warehouses",
+			resourceType: "sql_warehouses",
+			id:           "wh-1",
+			expected:     "https://host.test/sql/warehouses/wh-1",
+		},
+		{
+			name:         "warehouses canonical still works",
+			resourceType: "warehouses",
+			id:           "wh-1",
+			expected:     "https://host.test/sql/warehouses/wh-1",
+		},
+		{
+			name:         "unknown returns empty",
+			resourceType: "nonexistent",
+			id:           "123",
+		},
 	}
 
 	for _, tt := range tests {

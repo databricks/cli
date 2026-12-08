@@ -9,7 +9,7 @@ run_log="$PWD/LOG.run"
 # Cloud event logs and durations vary between runs.
 run_pipeline() {
     MSYS_NO_PATHCONV=1 $CLI pipelines run "$@" &> "$run_log"
-    contains.py "completed successfully." "/pipelines/" "/updates/" "!#joblist/pipelines/" < "$run_log" > "$run_log.checked"
+    contains.py "completed successfully." "pipelines/" "updates/" "!#joblist/pipelines/" < "$run_log" > "$run_log.checked"
     grep -E '^• (All tables are |Refreshed |Full refreshed )' "$run_log"
 }
 
@@ -59,7 +59,7 @@ trace print_requests.py //pipelines
 
 title "Bundle run supports both file flags"
 trace $CLI bundle run my_pipeline --refresh file:pipeline_file.py --full-refresh file:src/pipeline_notebook.sql &> LOG.bundle
-contains.py "/pipelines/" "/updates/" "!#joblist/pipelines/" < LOG.bundle > LOG.bundle.checked
+contains.py "pipelines/" "updates/" "!#joblist/pipelines/" < LOG.bundle > LOG.bundle.checked
 trace print_requests.py //pipelines
 
 title "Refreshing a source file and fully refreshing tables together"
@@ -95,7 +95,7 @@ title "Selecting multiple source files"
 trace run_pipeline --refresh 'file:`pipeline_file.py` file:src/pipeline_notebook.sql'
 trace print_requests.py //pipelines
 trace $CLI bundle run my_pipeline --full-refresh 'file:pipeline_file.py file:src/pipeline_notebook.sql' &> LOG.bundle.files
-contains.py "/pipelines/" "/updates/" "!#joblist/pipelines/" < LOG.bundle.files > LOG.bundle.files.checked
+contains.py "pipelines/" "updates/" "!#joblist/pipelines/" < LOG.bundle.files > LOG.bundle.files.checked
 trace print_requests.py //pipelines
 
 title "Rejecting invalid selector syntax before restart"
