@@ -65,3 +65,29 @@ func TestDbfsRecursiveDeleteOfRootKeepsRoot(t *testing.T) {
 	// Used to loop forever once the root itself had been deleted.
 	require.NoError(t, w.Dbfs.MkdirsByPath(ctx, "/c"))
 }
+
+// The real API answers a non-recursive delete of a non-empty directory with
+// BAD_REQUEST; it used to send IO_ERROR.
+func TestDbfsDeleteNonEmptyDirectory(t *testing.T) {
+	ctx := t.Context()
+	w := newDbfsTestClient(t)
+
+	require.NoError(t, w.Dbfs.MkdirsByPath(ctx, "/a/b"))
+	err := w.Dbfs.Delete(ctx, files.Delete{Path: "/a"})
+	assert.Equal(t, "BAD_REQUEST", dbfsErrorCode(err))
+	assert.ErrorContains(t, err, "Directory is not empty. Use recursive delete or remove contents first.")
+}
+
+// The real API names the file in the way of a mkdirs (recorded on AWS, where the message
+// gives its storage URL instead of the DBFS path).
+func TestDbfsMkdirsOverFile(t *testing.T) {
+	ctx := t.Context()
+	w := newDbfsTestClient(t)
+
+	created, err := w.Dbfs.Create(ctx, files.Create{Path: "/a/f.txt"})
+	require.NoError(t, err)
+	require.NoError(t, w.Dbfs.CloseByHandle(ctx, created.Handle))
+	err = w.Dbfs.MkdirsByPath(ctx, "/a/f.txt/sub")
+	assert.Equal(t, "RESOURCE_ALREADY_EXISTS", dbfsErrorCode(err))
+	assert.EqualError(t, err, "Path is a file: dbfs:/a/f.txt")
+}

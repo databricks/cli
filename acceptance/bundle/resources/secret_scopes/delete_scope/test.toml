@@ -1,2 +1,4 @@
+# Expected: removing a secret scope from the config makes deploy delete it without asking.
+# secret_scopes is left out of the approval table on purpose (bundle/phases/approval.go).
 Cloud = true
 RecordRequests = true

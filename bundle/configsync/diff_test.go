@@ -6,15 +6,21 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -95,12 +101,474 @@ func TestConvertChangeDesc(t *testing.T) {
 	}
 }
 
-func TestShouldSkipFieldDashboardEtag(t *testing.T) {
-	// etag is output-only: alwaysSkip must apply regardless of hasConfigValue,
-	// otherwise out-of-band etag drift is written back into the user's YAML.
-	path := "resources.dashboards.my_dashboard.etag"
-	assert.True(t, shouldSkipField(path, "some-etag", false))
-	assert.True(t, shouldSkipField(path, "some-etag", true))
+// TestConvertPlanChangeServerSideDefaults covers the fields config-remote-sync must not write
+// back, whether the resource configs or defaults.yml cover them, as the plan reports them.
+func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
+	tests := []struct {
+		name        string
+		resourceKey string
+		path        string
+		gitSource   bool
+		cd          *deployplan.ChangeDesc
+		want        *ConfigChangeDesc
+	}{
+		{
+			name:        "dashboard etag promoted to an update",
+			resourceKey: "resources.dashboards.my_dashboard",
+			path:        "etag",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "1", Remote: "2"},
+		},
+		{
+			name:        "dashboard published",
+			resourceKey: "resources.dashboards.my_dashboard",
+			path:        "published",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: true, New: true, Remote: false},
+		},
+		{
+			name:        "job edit_mode set by the CLI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "edit_mode",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "UI_LOCKED", New: "UI_LOCKED", Remote: "EDITABLE"},
+		},
+		{
+			name:        "job deployment set by the CLI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "deployment.metadata_file_path",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "/a", New: "/a", Remote: "/b"},
+		},
+		{
+			name:        "task added in the UI keeps only what the user set",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"task_key":              "new",
+				"run_if":                "ALL_SUCCESS",
+				"disabled":              false,
+				"timeout_seconds":       0,
+				"email_notifications":   map[string]any{"no_alert_for_skipped_runs": false},
+				"webhook_notifications": map[string]any{},
+				"notebook_task":         map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				"new_cluster": map[string]any{
+					"spark_version":       "16.4.x-scala2.12",
+					"node_type_id":        "i3.xlarge",
+					"enable_elastic_disk": true,
+					"data_security_mode":  "SINGLE_USER",
+					"single_user_name":    "user@example.com",
+					"aws_attributes":      map[string]any{"availability": "SPOT"},
+				},
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
+				"task_key":      "new",
+				"notebook_task": map[string]any{"notebook_path": "/nb"},
+				"new_cluster":   map[string]any{"spark_version": "16.4.x-scala2.12", "node_type_id": "i3.xlarge"},
+			}},
+		},
+		{
+			name:        "job cluster added in the UI keeps only what the user set",
+			resourceKey: "resources.jobs.my_job",
+			path:        "job_clusters[job_cluster_key='shared']",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"job_cluster_key": "shared",
+				"new_cluster": map[string]any{
+					"spark_version":       "16.4.x-scala2.12",
+					"enable_elastic_disk": true,
+					"data_security_mode":  "SINGLE_USER",
+					"single_user_name":    "user@example.com",
+				},
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
+				"job_cluster_key": "shared",
+				"new_cluster":     map[string]any{"spark_version": "16.4.x-scala2.12"},
+			}},
+		},
+		{
+			name:        "for_each task and pipeline task added in the UI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='loop']",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"task_key":      "loop",
+				"pipeline_task": map[string]any{"pipeline_id": "123", "full_refresh": false},
+				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
+					"task_key":              "inner",
+					"disabled":              false,
+					"timeout_seconds":       0,
+					"email_notifications":   map[string]any{},
+					"webhook_notifications": map[string]any{},
+					"notebook_task":         map[string]any{"notebook_path": "nb", "source": "GIT"},
+					"new_cluster": map[string]any{
+						"spark_version":       "16.4.x-scala2.12",
+						"enable_elastic_disk": false,
+						"data_security_mode":  "SINGLE_USER",
+						"single_user_name":    "user@example.com",
+					},
+				}},
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
+				"task_key":      "loop",
+				"pipeline_task": map[string]any{"pipeline_id": "123"},
+				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
+					"task_key":      "inner",
+					"notebook_task": map[string]any{"notebook_path": "nb", "source": "GIT"},
+					"new_cluster": map[string]any{
+						"spark_version":       "16.4.x-scala2.12",
+						"enable_elastic_disk": false,
+						"data_security_mode":  "SINGLE_USER",
+						"single_user_name":    "user@example.com",
+					},
+				}},
+			}},
+		},
+		{
+			name:        "workspace notebook task added in the UI to a job with git_source",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			gitSource:   true,
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"task_key":      "new",
+				"notebook_task": map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
+					"task_key":      "inner",
+					"notebook_task": map[string]any{"notebook_path": "/inner", "source": "WORKSPACE"},
+				}},
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{
+				"task_key":      "new",
+				"notebook_task": map[string]any{"notebook_path": "/nb", "source": "WORKSPACE"},
+				"for_each_task": map[string]any{"inputs": "[1]", "task": map[string]any{
+					"task_key":      "inner",
+					"notebook_task": map[string]any{"notebook_path": "/inner", "source": "WORKSPACE"},
+				}},
+			}},
+		},
+		{
+			name:        "task the config and the remote both hold is left to its per-field changes",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: jobs.Task{
+					TaskKey:        "new",
+					TimeoutSeconds: 60,
+					NewCluster:     &compute.ClusterSpec{SparkVersion: "16.4.x-scala2.12", DataSecurityMode: compute.DataSecurityModeSingleUser},
+				},
+				Remote: &jobs.Task{
+					TaskKey:        "new",
+					MaxRetries:     2,
+					TimeoutSeconds: 60,
+					NewCluster: &compute.ClusterSpec{
+						SparkVersion:     "16.4.x-scala2.12",
+						DataSecurityMode: compute.DataSecurityModeSingleUser,
+						SingleUserName:   "user@example.com",
+					},
+				},
+			},
+		},
+		{
+			name:        "task added by an earlier sync and not deployed yet",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='new']",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    jobs.Task{TaskKey: "new", NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb"}},
+				Remote: &jobs.Task{
+					TaskKey:      "new",
+					RunIf:        jobs.RunIfAllSuccess,
+					NotebookTask: &jobs.NotebookTask{NotebookPath: "/nb", Source: jobs.SourceWorkspace},
+				},
+			},
+		},
+		{
+			name:        "empty default the config sets and the remote leaves out",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='a'].disabled",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, New: false},
+		},
+		{
+			name:        "empty email default the config sets and the remote leaves out",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='a'].email_notifications",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, New: &jobs.TaskEmailNotifications{}},
+		},
+		{
+			name:        "default the config sets and the UI cleared",
+			resourceKey: "resources.jobs.my_job",
+			path:        "tasks[task_key='a'].new_cluster.data_security_mode",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, New: "SINGLE_USER"},
+			want:        &ConfigChangeDesc{Operation: OperationRemove},
+		},
+		{
+			name:        "pipeline storage set locally before a deploy",
+			resourceKey: "resources.pipelines.my_pipeline",
+			path:        "storage",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Recreate, Old: "dbfs:/pipelines/generated", New: "dbfs:/custom", Remote: "dbfs:/pipelines/generated"},
+		},
+		{
+			name:        "experiment artifact_location removed locally before a deploy",
+			resourceKey: "resources.experiments.my_experiment",
+			path:        "artifact_location",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Recreate, Old: "dbfs:/custom", Remote: "dbfs:/custom"},
+		},
+		{
+			name:        "cluster enable_elastic_disk set in config and computed by the backend",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "enable_elastic_disk",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: false, New: false, Remote: true},
+		},
+		{
+			name:        "app env var removed in the UI while the config sets input-only values",
+			resourceKey: "resources.apps.my_app",
+			path:        "config.env",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "A", "value": "x"},
+					map[string]any{"name": "B", "value_from": "secret"},
+				},
+				Remote: []any{map[string]any{"name": "B"}},
+			},
+			want: &ConfigChangeDesc{
+				Operation:             OperationReplace,
+				Value:                 []any{map[string]any{"name": "B"}},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "served entity changed while another is added and the config sets an input-only value",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New: []any{
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small", "burst_scaling_enabled": false},
+				},
+				Remote: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+				},
+			},
+			want: &ConfigChangeDesc{
+				Operation: OperationReplace,
+				Value: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+				},
+				dropsConfigOnlyFields: true,
+			},
+		},
+		{
+			name:        "served entity changed while another is added",
+			resourceKey: "resources.model_serving_endpoints.my_endpoint",
+			path:        "config.served_entities",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    []any{map[string]any{"name": "a", "entity_name": "m", "workload_size": "Small"}},
+				Remote: []any{
+					map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small", "burst_scaling_enabled": true},
+					map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+				},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: []any{
+				map[string]any{"name": "b", "entity_name": "n", "workload_size": "Small"},
+				map[string]any{"name": "a", "entity_name": "m", "workload_size": "Medium"},
+			}},
+		},
+		{
+			name:        "volume storage_location the config does not set",
+			resourceKey: "resources.volumes.my_volume",
+			path:        "storage_location",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: "s3://bucket/volume"},
+		},
+		{
+			name:        "job performance_target default once the config drops it",
+			resourceKey: "resources.jobs.my_job",
+			path:        "performance_target",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "PERFORMANCE_OPTIMIZED", Remote: "PERFORMANCE_OPTIMIZED"},
+		},
+		{
+			name:        "job performance_target changed in the UI",
+			resourceKey: "resources.jobs.my_job",
+			path:        "performance_target",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: "STANDARD"},
+			want:        &ConfigChangeDesc{Operation: OperationAdd, Value: "STANDARD"},
+		},
+		{
+			name:        "job email_notifications default once the config drops it",
+			resourceKey: "resources.jobs.my_job",
+			path:        "email_notifications",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    map[string]any{"on_failure": []any{"a@example.com"}},
+				Remote: map[string]any{"no_alert_for_skipped_runs": false},
+			},
+		},
+		{
+			name:        "pipeline continuous default once the config drops it",
+			resourceKey: "resources.pipelines.my_pipeline",
+			path:        "continuous",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: true, Remote: false},
+		},
+		{
+			name:        "cluster aws_attributes",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "aws_attributes",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				Old:    map[string]any{"availability": "ON_DEMAND"},
+				New:    map[string]any{"availability": "ON_DEMAND"},
+				Remote: map[string]any{"availability": "SPOT"},
+			},
+		},
+		{
+			name:        "cluster driver_node_type_id default once the config drops it",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "driver_node_type_id",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "i3.xlarge", Remote: "i3.xlarge"},
+		},
+		{
+			name:        "cluster driver_node_type_id set in config and changed in the UI",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "driver_node_type_id",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "i3.xlarge", New: "i3.xlarge", Remote: "i3.2xlarge"},
+			want:        &ConfigChangeDesc{Operation: OperationReplace, Value: "i3.2xlarge"},
+		},
+		{
+			name:        "cluster data_security_mode default",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "data_security_mode",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: "SINGLE_USER"},
+		},
+		{
+			name:        "cluster custom_tags added in the UI next to the single-node default",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"ResourceClass": "SingleNode",
+				"team":          "data",
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"team": "data"}},
+		},
+		{
+			name:        "cluster custom_tags saved by an earlier sync and changed in the UI",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"team": "data"},
+				Remote: map[string]any{"ResourceClass": "SingleNode", "team": "ops"},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{"team": "ops"}},
+		},
+		{
+			name:        "schema properties saved by an earlier sync and not deployed yet",
+			resourceKey: "resources.schemas.my_schema",
+			path:        "properties",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"team": "data"},
+				Remote: map[string]any{"owner": "root", "team": "data"},
+			},
+		},
+		{
+			name:        "schema owner property set in config and not deployed yet",
+			resourceKey: "resources.schemas.my_schema",
+			path:        "properties",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"owner": "alice"},
+				Remote: map[string]any{"owner": "root"},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{"owner": "root"}},
+		},
+		{
+			name:        "registered model owner default once the config drops it",
+			resourceKey: "resources.registered_models.my_model",
+			path:        "owner",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "user@example.com", Remote: "user@example.com"},
+		},
+		{
+			name:        "sql warehouse min_num_clusters changed in the UI",
+			resourceKey: "resources.sql_warehouses.my_warehouse",
+			path:        "min_num_clusters",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 1, Remote: 2},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := convertPlanChange(tt.resourceKey, tt.path, tt.cd, "", "", tt.gitSource)
+			require.NoError(t, err)
+			if got != nil {
+				got.LocalEdit = false
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestApplyLifecycleBracketIgnoreRuleOnPlainKey covers an ignore_remote_changes rule that names a
+// plain-name map key in bracket form. No rule in the resource configs or defaults.yml does that
+// today, so the test swaps in a synthetic one.
+func TestApplyLifecycleBracketIgnoreRuleOnPlainKey(t *testing.T) {
+	pattern, err := structpath.ParsePattern("custom_tags['team']")
+	require.NoError(t, err)
+	orig := loadSyncRules
+	t.Cleanup(func() { loadSyncRules = orig })
+	loadSyncRules = func() map[string]dresources.ResourceLifecycleConfig {
+		return map[string]dresources.ResourceLifecycleConfig{
+			"clusters": {IgnoreRemoteChanges: []dresources.FieldRule{{Field: pattern}}},
+		}
+	}
+
+	// Replacing the map with the remote one would drop the team tag, which only the config sets.
+	_, err = applyLifecycle("resources.clusters.my_cluster", "custom_tags", &deployplan.ChangeDesc{
+		Action: deployplan.Update,
+		Old:    map[string]any{"team": "data"},
+		New:    map[string]any{"team": "data"},
+		Remote: map[string]any{"cost_center": "42"},
+	}, false)
+	assert.ErrorIs(t, err, errConfigOnlyFields)
+}
+
+func TestDiffedByField(t *testing.T) {
+	tests := []struct {
+		name           string
+		config, remote any
+		want           bool
+	}{
+		{"task in the config and the remote", jobs.Task{TaskKey: "a"}, &jobs.Task{TaskKey: "a", MaxRetries: 2}, true},
+		{"map", map[string]string{"a": "1"}, map[string]string{"a": "2"}, false},
+		{"task added in the UI", nil, &jobs.Task{TaskKey: "a"}, false},
+		{"task removed in the UI", &jobs.Task{TaskKey: "a"}, (*jobs.Task)(nil), false},
+		{"map the config leaves empty", map[string]string(nil), map[string]string{"a": "1"}, false},
+		{"list", []jobs.Task{{TaskKey: "a"}}, []jobs.Task{{TaskKey: "b"}}, false},
+		{"scalar", 1, 2, false},
+		{"opaque struct", *duration.New(time.Second), *duration.New(time.Minute), false},
+		{"different types", jobs.Task{}, jobs.JobCluster{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, diffedByField(tt.config, tt.remote))
+		})
+	}
+}
+
+// TestSyncRulesFields validates that every field pattern in defaults.yml exists in the
+// StateType of its resource, so a typo does not turn a rule off.
+func TestSyncRulesFields(t *testing.T) {
+	rules := loadSyncRules()
+	assert.NotEmpty(t, rules)
+	for resourceType, rc := range rules {
+		resource, ok := dresources.SupportedResources[resourceType]
+		require.True(t, ok, "unknown resource type %s", resourceType)
+		adapter, err := dresources.NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		for _, rule := range rc.IgnoreRemoteChanges {
+			assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), rule.Field), "%s ignore_remote_changes: %s", resourceType, rule.Field)
+		}
+		for _, rule := range rc.BackendDefaults {
+			assert.NoError(t, structaccess.ValidatePattern(adapter.StateType(), rule.Field), "%s backend_defaults: %s", resourceType, rule.Field)
+		}
+	}
 }
 
 func TestStripNamePrefix(t *testing.T) {
@@ -321,6 +789,8 @@ resources:
           user_name: viewer@example.com
         - level: CAN_VIEW
           user_name: gone@example.com
+        - level: CAN_MANAGE
+          user_name: edited@example.com
 `))
 	require.NoError(t, err)
 	// FixPermissions adds the current user's entry, with no location.
@@ -350,6 +820,9 @@ resources:
 					Old:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "gone@example.com"},
 					New:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "gone@example.com"},
 				},
+				"[user_name='edited@example.com'].level": {
+					Action: deployplan.Update, Old: "CAN_VIEW", New: "CAN_MANAGE", Remote: "CAN_VIEW",
+				},
 				"[user_name='me@example.com'].level": {
 					Action: deployplan.Update, Old: "IS_OWNER", New: "IS_OWNER", Remote: "CAN_MANAGE",
 				},
@@ -368,6 +841,9 @@ resources:
 				Value:     map[string]any{"level": "CAN_VIEW", "group_name": "data-team"},
 			},
 			"permissions[user_name='gone@example.com']": {Operation: OperationRemove},
+			"permissions[user_name='edited@example.com'].level": {
+				Operation: OperationReplace, Value: "CAN_VIEW", LocalEdit: true, remoteUnchanged: true,
+			},
 		},
 	}, changes)
 }
@@ -628,4 +1104,41 @@ func TestExtractChangesSkipsLifecycleFields(t *testing.T) {
 		}},
 		"run_as.service_principal_name": {Operation: OperationAdd, Value: "sp"},
 	}, changes["resources.jobs.my_job"])
+}
+
+func TestExtractChangesReportsConfigOnlyFieldsSkip(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.apps.my_app": {
+			Changes: deployplan.Changes{
+				// Replacing the list would drop A and B's value, which only the config sets.
+				"config.env": {
+					Action: deployplan.Update,
+					New: []any{
+						map[string]any{"name": "A", "value": "x"},
+						map[string]any{"name": "B", "value_from": "secret"},
+					},
+					Remote: []any{map[string]any{"name": "B"}},
+				},
+				"description": {Action: deployplan.Update, Old: "a", New: "a", Remote: "b"},
+			},
+		},
+		"resources.apps.other_app": {
+			Changes: deployplan.Changes{
+				"description": {Action: deployplan.Update, Old: "a", New: "a", Remote: "b"},
+			},
+		},
+	}}
+
+	changes, skipped, err := ExtractChanges(t.Context(), &bundle.Bundle{}, plan)
+	require.NoError(t, err)
+	assert.Equal(t, ResourceChanges{
+		"config.env": {
+			Operation:             OperationReplace,
+			Value:                 []any{map[string]any{"name": "B"}},
+			LocalEdit:             true,
+			dropsConfigOnlyFields: true,
+		},
+		"description": {Operation: OperationReplace, Value: "b"},
+	}, changes["resources.apps.my_app"])
+	assert.Equal(t, []SkippedChange{{ResourceKey: "resources.apps.my_app", Reason: SkipReasonConfigOnlyFields}}, skipped)
 }

@@ -12,10 +12,13 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -107,6 +110,8 @@ type logRequest struct {
 	// tailLines caps a completed run's output to the last N lines. Negative means
 	// --tail was unset (use the default cap); 0 prints no log lines.
 	tailLines int
+	// profile is the CLI profile in use, for commands printed in messages.
+	profile string
 	// downloadTo, when set, writes logs to that directory instead of stdout.
 	downloadTo string
 	// staticView renders snapshots and immutable past retries without following an active run.
@@ -121,8 +126,9 @@ type logRequest struct {
 	// onStatusChange, when set, is called on each lifecycle transition while
 	// following the run (current, previous display states). Used by
 	// `air run --watch -o json` to emit STATUS events.
-	onStatusChange func(current, previous string)
-	retryTracker   *retryTracker
+	onStatusChange    func(current, previous string)
+	retryTracker      *retryTracker
+	preemptionTracker *logPreemptionTracker
 }
 
 // logRunStatus is the subset of a run's state the log path needs, resolved once
@@ -135,9 +141,14 @@ type logRunStatus struct {
 	startTimeMs              int64
 	endTimeMs                int64
 	// latestAttempt is the highest attempt_number across the run's tasks.
-	latestAttempt int
+	latestAttempt     int
+	retries           int
+	preemptions       int
+	preemptionPending bool
 	// attemptEndTimeMs maps each finished attempt_number to its task's end time.
 	attemptEndTimeMs map[int]int64
+	// attemptOutcomes maps each finished attempt_number to its task's result.
+	attemptOutcomes map[int]attemptOutcome
 }
 
 // retryTracker reports each retry once across either Jobs transition:
@@ -146,6 +157,7 @@ type logRunStatus struct {
 //  2. Attempt N+1 appears: report retry N+1 only if transition 1 was missed.
 type retryTracker struct {
 	lastReportedRetry           int
+	lastReportedFailureRetries  int
 	lastObservedAttempt         int
 	lastObservedWaitingForRetry bool
 }
@@ -153,6 +165,7 @@ type retryTracker struct {
 func newRetryTracker(status logRunStatus) *retryTracker {
 	return &retryTracker{
 		lastReportedRetry:           status.latestAttempt,
+		lastReportedFailureRetries:  status.retries,
 		lastObservedAttempt:         status.latestAttempt,
 		lastObservedWaitingForRetry: status.latestTaskLifeCycleState == string(jobs.RunLifeCycleStateWaitingForRetry),
 	}
@@ -179,7 +192,8 @@ func (t *retryTracker) observe(status logRunStatus) (int, bool) {
 }
 
 func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status logRunStatus, before func()) {
-	if req.retryTracker == nil {
+	// Wait for an undecided attempt so a preemption is not reported as a retry.
+	if req.retryTracker == nil || status.preemptionPending {
 		return
 	}
 	retry, ok := req.retryTracker.observe(status)
@@ -189,6 +203,31 @@ func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status log
 	if before != nil {
 		before()
 	}
+	if outcome, ok := status.attemptOutcomes[retry-1]; ok && outcome.resultState == string(resultStatePreempted) {
+		if status.retries > req.retryTracker.lastReportedFailureRetries {
+			req.emitRetry(ctx, out, status.retries)
+			req.retryTracker.lastReportedFailureRetries = status.retries
+		}
+		message := fmt.Sprintf("Attempt %d was preempted and requeued as attempt %d.", retry-1, retry)
+		if req.jsonOutput {
+			printLogEvent(out, "PREEMPTED", req.node, message)
+		} else {
+			cmdio.LogString(ctx, "\n"+message+"\n")
+		}
+		return
+	}
+	if status.preemptions > 0 {
+		nextAttempt := retry > status.latestAttempt
+		retry = status.retries
+		if nextAttempt {
+			retry++
+		}
+	}
+	req.retryTracker.lastReportedFailureRetries = retry
+	req.emitRetry(ctx, out, retry)
+}
+
+func (req logRequest) emitRetry(ctx context.Context, out io.Writer, retry int) {
 	if req.jsonOutput {
 		printRetryEvent(out, retry, req.maxRetries)
 	} else if req.maxRetries != nil {
@@ -202,7 +241,7 @@ func (req logRequest) reportRetry(ctx context.Context, out io.Writer, status log
 // set (result states only appear on terminal runs).
 var (
 	terminalLifeCycleStates = map[string]bool{"TERMINATED": true, "SKIPPED": true, "INTERNAL_ERROR": true}
-	terminalResultStates    = map[string]bool{"SUCCESS": true, "FAILED": true, "TIMEDOUT": true, "CANCELED": true}
+	terminalResultStates    = map[string]bool{"SUCCESS": true, "FAILED": true, "TIMEDOUT": true, "CANCELED": true, "PREEMPTED": true}
 )
 
 func (s logRunStatus) terminal() bool {
@@ -253,23 +292,32 @@ func (s logRunStatus) downloadOutcome() bool {
 	return !s.terminal() || s.succeeded()
 }
 
-// resolveRunStatus fetches a run's state and projects it onto logRunStatus. An
-// unknown run id surfaces as apierr.ErrResourceDoesNotExist.
-func resolveRunStatus(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (logRunStatus, error) {
-	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+// resolveStatus preserves structured preemption markers across polling.
+func (req logRequest) resolveStatus(ctx context.Context, w *databricks.WorkspaceClient) (logRunStatus, error) {
+	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: req.runID})
 	if err != nil {
 		return logRunStatus{}, err
+	}
+	if req.preemptionTracker != nil {
+		return req.preemptionTracker.project(ctx, run), nil
 	}
 	return projectRunStatus(run), nil
 }
 
 // projectRunStatus extracts logRunStatus from a run. Split out so it can be
 // tested without an API client.
+// attemptOutcome is how one finished attempt of a run ended.
+type attemptOutcome struct {
+	resultState string
+	message     string
+}
+
 func projectRunStatus(run *jobs.Run) logRunStatus {
 	s := logRunStatus{
 		startTimeMs: run.StartTime,
 		endTimeMs:   run.EndTime,
 	}
+	s.retries, s.preemptions = retryAndPreemptionCounts(run)
 	if run.State != nil {
 		s.lifeCycleState = string(run.State.LifeCycleState)
 		s.resultState = string(run.State.ResultState)
@@ -283,6 +331,16 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 			}
 			s.attemptEndTimeMs[task.AttemptNumber] = max(s.attemptEndTimeMs[task.AttemptNumber], task.EndTime)
 		}
+		// The last task with an attempt number decides its outcome, matching the
+		// task resolveLogAttempt reads logs from.
+		if outcome, ok := taskOutcome(task); ok {
+			if s.attemptOutcomes == nil {
+				s.attemptOutcomes = map[int]attemptOutcome{}
+			}
+			s.attemptOutcomes[task.AttemptNumber] = outcome
+		} else {
+			delete(s.attemptOutcomes, task.AttemptNumber)
+		}
 		if i > 0 && task.AttemptNumber <= s.latestAttempt {
 			continue
 		}
@@ -293,6 +351,19 @@ func projectRunStatus(run *jobs.Run) logRunStatus {
 		}
 	}
 	return s
+}
+
+// taskOutcome returns how a finished task ended, preferring the termination
+// message, which carries the failure reason, over the state message.
+func taskOutcome(task *jobs.RunTask) (attemptOutcome, bool) {
+	if task.State == nil || task.State.ResultState == "" {
+		return attemptOutcome{}, false
+	}
+	outcome := attemptOutcome{resultState: string(task.State.ResultState), message: task.State.StateMessage}
+	if task.Status != nil && task.Status.TerminationDetails != nil && task.Status.TerminationDetails.Message != "" {
+		outcome.message = task.Status.TerminationDetails.Message
+	}
+	return outcome, true
 }
 
 // classifyLogError maps a Bricklens failure to one of:
@@ -352,7 +423,7 @@ func streamBricklensLogs(ctx context.Context, w *databricks.WorkspaceClient, out
 // the most recent run status the stream observed.
 func streamBricklensLogsWithLatestStatus(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer, req logRequest, status logRunStatus) (bool, logRunStatus, error) {
 	// Build the API client once and reuse it for every page fetch in the loop.
-	apiClient, err := client.New(w.Config)
+	apiClient, err := newBricklensClient(w)
 	if err != nil {
 		return false, status, fmt.Errorf("failed to create API client: %w", err)
 	}
@@ -473,7 +544,7 @@ func (st *bricklensStreamer) run() (bool, error) {
 	if st.req.jsonOutput {
 		st.updateSpinner = st.printWaitingEvent
 	} else {
-		sp := cmdio.NewSpinner(st.ctx)
+		sp := cmdio.NewSpinner(st.ctx, cmdio.WithElapsedTime())
 		defer sp.Close()
 		st.onFirstLog = sp.Close
 		st.updateSpinner = sp.Update
@@ -496,12 +567,12 @@ func (st *bricklensStreamer) run() (bool, error) {
 	for {
 		pollStarted := time.Now()
 		if !firstIteration {
-			status, err := resolveRunStatus(st.ctx, st.w, st.req.runID)
+			status, err := st.req.resolveStatus(st.ctx, st.w)
 			if err != nil {
 				if errors.Is(err, apierr.ErrResourceDoesNotExist) {
 					return false, err
 				}
-				// A cancelled context (Ctrl-C) is not a transient blip: stop
+				// A canceled context (Ctrl-C) is not a transient blip: stop
 				// promptly instead of retrying forever.
 				if st.ctx.Err() != nil {
 					return false, st.ctx.Err()
@@ -596,7 +667,7 @@ func waitForNextBricklensPoll(ctx context.Context, pollStarted time.Time) error 
 }
 
 // sleepOrCancel waits for d, or returns early with the context error if the
-// context is cancelled (e.g. Ctrl-C) so the poll loop exits promptly.
+// context is canceled (e.g. Ctrl-C) so the poll loop exits promptly.
 func sleepOrCancel(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
@@ -752,6 +823,18 @@ func (st *bricklensStreamer) drainPages(toSec int64, suppressInitialHistory bool
 		}
 	}
 	return emitted, nil
+}
+
+// newBricklensClient returns an API client for Bricklens log pages without the
+// transport's read retries: requestPage already retries a failing page before
+// falling back to MLflow, and retrying under it too would delay the fallback.
+func newBricklensClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
+	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
+	if err != nil {
+		return nil, err
+	}
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
+	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
 }
 
 // requestPage fetches one page, retrying transient failures up to

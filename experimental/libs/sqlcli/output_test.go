@@ -22,14 +22,14 @@ func TestResolveFormat_TextOnPipeFallsBackToJSON(t *testing.T) {
 	assert.Equal(t, OutputJSON, got)
 }
 
-func TestResolveFormat_ExplicitTextOnPipeIsHonoured(t *testing.T) {
+func TestResolveFormat_ExplicitTextOnPipeIsHonored(t *testing.T) {
 	ctx := t.Context()
 	got, err := ResolveFormat(ctx, "text", true, false)
 	require.NoError(t, err)
 	assert.Equal(t, OutputText, got)
 }
 
-func TestResolveFormat_EnvVarTextOnPipeIsHonoured(t *testing.T) {
+func TestResolveFormat_EnvVarTextOnPipeIsHonored(t *testing.T) {
 	ctx := env.Set(t.Context(), EnvOutputFormat, "text")
 	got, err := ResolveFormat(ctx, "text", false, false)
 	require.NoError(t, err)

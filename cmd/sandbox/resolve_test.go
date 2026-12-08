@@ -140,12 +140,16 @@ func TestRemoveSandboxMissingIsNoop(t *testing.T) {
 func TestRemoveSandboxClearsOrphanGatewayHost(t *testing.T) {
 	ctx, _ := stateCtx(t)
 	require.NoError(t, setSandboxes(ctx, "p", []cachedSandbox{{ID: "only-one"}}))
-	require.NoError(t, setGatewayHost(ctx, "p", "gw.example.test"))
-	require.Equal(t, "gw.example.test", getGatewayHost(ctx, "p"))
+	state, err := loadState(ctx)
+	require.NoError(t, err)
+	state.GatewayHosts = map[string]string{"p": "gw.example.test"}
+	require.NoError(t, saveState(ctx, state))
 
 	require.NoError(t, removeSandbox(ctx, "p", "only-one"))
 	assert.Empty(t, getSandboxes(ctx, "p"))
-	assert.Empty(t, getGatewayHost(ctx, "p"), "gateway host must be cleared when the last sandbox is removed")
+	state, err = loadState(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, state.GatewayHosts["p"], "gateway host must be cleared when the last sandbox is removed")
 }
 
 // Removing one of many sandboxes must NOT touch the gateway host — it
@@ -153,9 +157,14 @@ func TestRemoveSandboxClearsOrphanGatewayHost(t *testing.T) {
 func TestRemoveSandboxKeepsGatewayHostWhileSandboxesRemain(t *testing.T) {
 	ctx, _ := stateCtx(t)
 	require.NoError(t, setSandboxes(ctx, "p", []cachedSandbox{{ID: "keep"}, {ID: "drop"}}))
-	require.NoError(t, setGatewayHost(ctx, "p", "gw.example.test"))
+	state, err := loadState(ctx)
+	require.NoError(t, err)
+	state.GatewayHosts = map[string]string{"p": "gw.example.test"}
+	require.NoError(t, saveState(ctx, state))
 	require.NoError(t, removeSandbox(ctx, "p", "drop"))
-	assert.Equal(t, "gw.example.test", getGatewayHost(ctx, "p"))
+	state, err = loadState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "gw.example.test", state.GatewayHosts["p"])
 }
 
 // newLookupAPI returns a sandbox API whose GET for testSandboxID answers with status.
@@ -167,10 +176,10 @@ func newLookupAPI(t *testing.T, status int) *sandboxAPI {
 			}))
 			return
 		}
-		assert.Equal(t, sandboxPath(testSandboxID), r.URL.Path)
+		assert.Equal(t, "/api/2.0/sandboxes/"+testSandboxID, r.URL.Path)
 		w.WriteHeader(status)
 		if status == http.StatusOK {
-			assert.NoError(t, json.NewEncoder(w).Encode(sandboxEntry{SandboxID: testSandboxID, Status: "Running"}))
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{"name": "sandboxes/" + testSandboxID, "status": map[string]string{"state": "SANDBOX_STATE_RUNNING"}}))
 			return
 		}
 		_, _ = io.WriteString(w, `{"error_code": "ERROR", "message": "lookup failed"}`)
@@ -192,7 +201,7 @@ func TestResolveSandboxUsesDefault(t *testing.T) {
 	got, sb, err := resolveSandbox(ctx, newLookupAPI(t, http.StatusOK), "profile", "")
 	require.NoError(t, err)
 	assert.Equal(t, testSandboxID, got)
-	assert.Equal(t, "Running", sb.Status)
+	assert.Equal(t, "Running", sandboxStatus(sb))
 }
 
 func TestResolveSandboxClearsMissingDefault(t *testing.T) {
@@ -246,4 +255,15 @@ func TestResolveSandboxRequiresDefault(t *testing.T) {
 
 	_, _, err := resolveSandbox(ctx, nil, "profile", "")
 	assert.ErrorContains(t, err, "no default sandbox configured")
+}
+
+func TestResolveLocalIDResourceName(t *testing.T) {
+	ctx, _ := stateCtx(t)
+	id, err := resolveLocalID(ctx, "p", "sandboxes/happy-panda-1234")
+	require.NoError(t, err)
+	assert.Equal(t, "happy-panda-1234", id)
+	for _, name := range []string{"sandboxes/", "sandboxes/../other", "sandboxes/a/b", "sandboxes/a%2fb", "sandboxes/a?b"} {
+		_, err := resolveLocalID(ctx, "p", name)
+		assert.ErrorContains(t, err, "invalid sandbox ID")
+	}
 }

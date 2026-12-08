@@ -1,0 +1,6 @@
+# Sandbox availability is workspace-gated, not uniform across a CloudEnvs tier.
+# Keep this scenario manual (-forcerun with CLOUD_ENV=aws) until the CI
+# workspace has Sandbox enabled; do not allocate resources in unsupported workspaces.
+Cloud = false
+RecordRequests = true
+Proxy = true

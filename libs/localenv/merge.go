@@ -119,7 +119,8 @@ type MergeOptions struct {
 	// ConstraintsAtWorkspaceRoot is set for a uv workspace member: its constraint
 	// block is written to the workspace root (uv reads constraint-dependencies only
 	// there), so this file gets none, and a managed block that an earlier run left
-	// here is removed. requires-python is still managed in the member.
+	// here is removed. The user's own constraint-dependencies are kept.
+	// requires-python is still managed in the member.
 	ConstraintsAtWorkspaceRoot bool
 }
 
@@ -1040,14 +1041,15 @@ func mergeToolUv(lines, deps []string) ([]string, bool) {
 	// No managed block yet: reconcile any plain [tool.uv] table.
 	if header, end, ok := tableBounds(lines, "[tool.uv]"); ok {
 		if toolUvHasOnlyConstraintDeps(lines, header, end) {
-			// The table is effectively ours (only constraint-dependencies, from a
-			// pre-marker run): drop it whole and append a fresh standalone block.
+			// The table holds only the user's constraint-dependencies, which the
+			// managed list replaces (W_UV_USER_CONSTRAINTS_REPLACED): drop it whole
+			// and append a fresh standalone block.
 			out := make([]string, 0, len(lines))
 			out = append(out, lines[:header]...)
 			out = append(out, lines[end:]...)
 			return appendManagedBlock(out, renderToolUvBlock(deps, true)), true
 		}
-		// The table holds user-authored keys: strip our stale constraint-dependencies,
+		// The table holds other user keys: strip the user's constraint-dependencies,
 		// then insert a header-less managed block INSIDE the existing table. Emitting a
 		// second "[tool.uv]" header (as a standalone block would) is invalid TOML —
 		// toml.Decode and uv both reject a table defined twice.
@@ -1077,10 +1079,14 @@ func mergeToolUv(lines, deps []string) ([]string, bool) {
 // and blank lines.
 // A standalone block keeps its [tool.uv] header when user keys follow its end
 // marker, because those keys belong to that table.
+// constraint-dependencies outside the markers are the user's, so they are kept.
+// Released versions write inside the current markers since v1.9.0. Blocks under
+// the older "local-env python sync" markers (v1.7.0 and v1.8.0) are not
+// recognized by markerBounds and are deliberately treated as the user's.
 func removeManagedToolUv(lines []string) ([]string, bool) {
 	start, stop, found := markerBounds(lines)
 	if !found {
-		return removeUnmarkedConstraintDeps(lines)
+		return lines, false
 	}
 	var keep []string
 	if slices.ContainsFunc(lines[start:stop+1], func(l string) bool { return headerName(l) == "[tool.uv]" }) {
@@ -1095,22 +1101,6 @@ func removeManagedToolUv(lines []string) ([]string, bool) {
 	out = append(out, keep...)
 	out = append(out, lines[stop+1:]...)
 	return out, true
-}
-
-// removeUnmarkedConstraintDeps removes constraint-dependencies from a plain
-// [tool.uv] table, the form a run before the managed markers wrote. Like
-// mergeToolUv, it drops the whole table when that key is all it holds.
-func removeUnmarkedConstraintDeps(lines []string) ([]string, bool) {
-	header, end, ok := tableBounds(lines, "[tool.uv]")
-	if !ok || !slices.ContainsFunc(lines[header+1:end], constraintDepsRe.MatchString) {
-		return lines, false
-	}
-	if toolUvHasOnlyConstraintDeps(lines, header, end) {
-		out := make([]string, 0, len(lines)-(end-header))
-		out = append(out, lines[:header]...)
-		return append(out, lines[end:]...), true
-	}
-	return removeConstraintDeps(lines, header, end), true
 }
 
 // tableBodyHasKeys reports whether the lines from index from up to the next

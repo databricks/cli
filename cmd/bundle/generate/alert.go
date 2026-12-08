@@ -15,12 +15,11 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/spf13/cobra"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func NewGenerateAlertCommand() *cobra.Command {
@@ -85,7 +84,10 @@ After generation, you can deploy this alert to other targets using:
 		// Calculate paths
 		alertKey := cmd.Flag("key").Value.String()
 		if alertKey == "" {
-			alertKey = textutil.NormalizeString(alert.DisplayName)
+			alertKey, err = resourceKeyFromName(alert.DisplayName)
+			if err != nil {
+				return err
+			}
 		}
 
 		// Make paths absolute if they aren't already

@@ -4,8 +4,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -146,4 +148,50 @@ func TestUninstallConfirmMessageMCPOnlyState(t *testing.T) {
 	assert.False(t, ask)
 	_, ask = uninstallConfirmMessage(st, installer.UninstallOptions{Scope: installer.ScopeGlobal, Skills: []string{"databricks-sql"}})
 	assert.False(t, ask)
+}
+
+// A global uninstall that removed something stores the opt-out, and logs the
+// consent event when that changed the stored consent.
+func TestUninstallLogsTheConsentEvent(t *testing.T) {
+	tests := []struct {
+		name    string
+		prior   autoinstall.Consent
+		removed int
+		// wantPrevious is the previous consent of the event; empty when the
+		// run logs none.
+		wantPrevious protos.AitoolsStoredConsent
+		wantStored   autoinstall.Consent
+	}{
+		{name: "the user never answered", removed: 1, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentOptedOut},
+		{name: "after a consent", prior: autoinstall.ConsentGiven, removed: 1, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentOptedOut},
+		{name: "after an opt-out", prior: autoinstall.ConsentOptedOut, removed: 1, wantStored: autoinstall.ConsentOptedOut},
+		{name: "nothing removed", prior: autoinstall.ConsentGiven, wantStored: autoinstall.ConsentGiven},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateCommandEnv(t)
+			saveGlobalSkill(t)
+			if tc.prior != autoinstall.ConsentUnknown {
+				_, err := autoinstall.SetConsent(t.Context(), tc.prior)
+				require.NoError(t, err)
+			}
+			orig := uninstallSkillsFn
+			t.Cleanup(func() { uninstallSkillsFn = orig })
+			uninstallSkillsFn = func(context.Context, installer.UninstallOptions) (*installer.UninstallResult, error) {
+				return &installer.UninstallResult{SkillsChanged: tc.removed}, nil
+			}
+
+			ctx, _, err := runWithTelemetry(t, NewUninstallCmd(), "--scope=global")
+			require.NoError(t, err)
+
+			var want []protos.DatabricksCliLog
+			if tc.wantPrevious != "" {
+				want = append(want, consentEvent(protos.AitoolsConsentOccasionUninstall, protos.AitoolsConsentAnswerOptedOut, tc.wantPrevious))
+			}
+			assert.Equal(t, want, consentEvents(ctx))
+			state, err := autoinstall.Load(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantStored, state.Consent())
+		})
+	}
 }

@@ -11,7 +11,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 POST /api/2.1/unity-catalog/model-provider-services
 GET /api/2.1/unity-catalog/model-provider-services/main.myschema.myservice
 
-=== The create request is cancelled and the service was not created: deploy repeats the create
+=== The create request is canceled and the service was not created: deploy repeats the create
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
@@ -25,7 +25,7 @@ POST /api/2.1/unity-catalog/model-provider-services
 GET /api/2.1/unity-catalog/model-provider-services/main.myschema.myservice
 POST /api/2.1/unity-catalog/model-provider-services
 
-=== The create request is cancelled after creating the service and the first lookup is cancelled too: deploy repeats the lookup and uses the service
+=== The create request is canceled after creating the service and the first lookup is canceled too: deploy repeats the lookup and uses the service
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...

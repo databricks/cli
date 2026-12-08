@@ -29,6 +29,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -336,6 +337,34 @@ var testConfig map[string]any = map[string]any{
 		SerializedSpace: "{}",
 	},
 
+	"genie_agents": &resources.GenieAgent{
+		GenieAgentId: "01f0a1b2c3d4e5f60718293a4b5c6d7e",
+		DisplayName:  "my-genie-agent",
+		Description:  "Test genie agent",
+		WarehouseId:  "test-warehouse-id",
+		ParentPath:   "/Workspace/Users/user@example.com",
+		Definition: genieagents.GenieAgentDefinition{
+			Config: &genieagents.GenieAgentConfig{
+				SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What was the average trip distance last month?"},
+				},
+			},
+			Resources: &genieagents.GenieAgentResources{
+				Tables: []genieagents.GenieAgentTable{
+					{Identifier: "samples.nyctaxi.trips", Description: "NYC taxi trip records"},
+				},
+				SqlFunctions: []genieagents.GenieAgentSqlFunction{
+					{Id: "01f0a1b2c3d4e5f60718293a4b5c6d70", Identifier: "main.default.trip_distance"},
+				},
+			},
+			Instructions: &genieagents.GenieAgentInstructions{
+				TextInstruction: &genieagents.GenieAgentTextInstruction{
+					Id: "01f0a1b2c3d4e5f60718293a4b5c6d7f", Content: "Report average trip distance.",
+				},
+			},
+		},
+	},
+
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{
 		Name:         "my-endpoint",
 		EndpointType: vectorsearch.EndpointTypeStandard,
@@ -632,6 +661,33 @@ var testDeps = map[string]prepareWorkspace{
 
 		return &PermissionsState{
 			ObjectID: "/genie/" + resp.SpaceId,
+			EmbeddedSlice: []StatePermission{{
+				Level:    "CAN_MANAGE",
+				UserName: "user@example.com",
+			}},
+		}, nil
+	},
+
+	"genie_agents.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		resp, err := client.GenieAgents.CreateGenieAgent(ctx, genieagents.CreateGenieAgentRequest{
+			GenieAgent: genieagents.GenieAgent{
+				DisplayName: "genie-agent-permissions",
+				WarehouseId: "test-warehouse-id",
+				Definition: genieagents.GenieAgentDefinition{
+					Config: &genieagents.GenieAgentConfig{
+						SampleQuestions: []genieagents.GenieAgentSampleQuestion{
+							{Id: "01f0a1b2c3d4e5f60718293a4b5c6d7e", Question: "What were total sales?"},
+						},
+					},
+				},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &PermissionsState{
+			ObjectID: "/genie/" + strings.TrimPrefix(resp.Name, "agents/"),
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -1421,6 +1477,36 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	}
 }
 
+// TestOverrideChangeDescNilRemote: the planner passes a nil remote state when a resource in
+// state was deleted out of band, so no OverrideChangeDesc may dereference it (#8258). Every
+// field reachable without a wildcard is classified as an update with no remote.
+func TestOverrideChangeDescNilRemote(t *testing.T) {
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		if !adapter.HasOverrideChangeDesc() {
+			continue
+		}
+
+		t.Run(resourceType, func(t *testing.T) {
+			err := structwalk.WalkType(adapter.StateType(), func(pattern *structpath.PatternNode, _ reflect.Type, _ *reflect.StructField) bool {
+				if pattern.IsRoot() {
+					return true
+				}
+				path, err := structpath.ParsePath(pattern.String())
+				if err != nil {
+					// A wildcard segment (slice element, map key) has no single path to classify.
+					return false
+				}
+				change := &deployplan.ChangeDesc{Action: deployplan.Update}
+				assert.NoError(t, adapter.OverrideChangeDesc(t.Context(), path, change, nil), "path=%s", path)
+				return true
+			})
+			require.NoError(t, err)
+		})
+	}
+}
+
 // TestNoUpdateResourcesCoverAllFields ensures that resources which do not
 // implement DoUpdate classify every settable field. Without DoUpdate the
 // planner rejects any "update" action ("resource does not support update
@@ -1585,4 +1671,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// A permissions object_id that references a backend-assigned parent field must
+// resolve during the parent's in-place update; otherwise the unchanged
+// permissions plan an update (a PUT of the same ACL) on every parent update.
+func TestPermissionIDFieldsStable(t *testing.T) {
+	for parentType, idField := range permissionIDFields {
+		resource, ok := SupportedResources[parentType]
+		require.True(t, ok, parentType)
+		adapter, err := NewAdapter(resource, parentType, nil)
+		require.NoError(t, err)
+
+		idPath := structpath.MustParsePath(idField)
+		if structaccess.ValidatePath(adapter.StateType(), idPath) == nil {
+			// In the config: resolves locally.
+			continue
+		}
+
+		t.Run(parentType, func(t *testing.T) {
+			assert.True(t, adapter.FieldIsStableOutput(idPath),
+				"%s is not in the config; declare it under stable_output_fields in configs/%s.yml", idField, parentType)
+		})
+	}
 }

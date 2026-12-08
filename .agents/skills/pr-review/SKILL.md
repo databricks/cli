@@ -108,6 +108,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    if the change ships a benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
    scratch directory and quote the real output in the comment.
+   For a race, write down its preconditions: which fault (a timeout, a
+   lost response, a 5xx), which second actor, and how wide the window is.
+   Then check what BASE does under the same interleaving. When BASE fails
+   the same way with a window at least as wide, and the change does not
+   claim to close the race, the finding is a design question, not a bug.
    Table: `line | input or state | what happens | is that right?`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
@@ -201,33 +206,38 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
      about, not just a successful exit. For a test that pins a fix, read the
-     Regression test report comment on the PR first (`gh pr view --comments`):
-     it ran the changed acceptance tests against main and the latest release,
-     so a test under `regression=` or `unreleased=` fails without the fix,
-     and one under `coverage=` passes without it unless the fix is already
-     released. Revert the fix locally and run the test only when the report
-     cannot tell: a unit test, a test it did not select, a released fix, a
-     fix with several parts (the main column reverts them all at once), or
-     a fix in the harness, which is anything the CLI binary is not built
-     from, or a package that a harness helper also links: `acceptance/`
-     code and scripts (`internal/`, `bin/`, `script.prepare`), `python/`
-     (the databricks-bundles wheel), `libs/testdiff`, `libs/testserver`,
-     `libs/testproxy`, and `libs/aitools/mcp/agentconfig`, which
-     `internal/fakeagent` links. The report swaps
-     only the CLI binary, so for a harness fix restore only the fix's hunks
-     from `BASE` and keep the tests: some `acceptance/bin` helpers carry
-     their doctests (`task doctest`) in the same file.
-     When the fix has several parts, revert only the part the test targets.
-     A variant that still passes does not assert the claim. A test that
-     records a bug ahead of its fix (a `Badness` note) has nothing to revert:
-     when the description links the fix PR, apply its production hunk and
-     check that the output changes where the note says. Otherwise, find the
-     golden line that shows the behavior the note calls wrong, and check
-     that the note or a script comment says what the right output would
-     be. For a test that asserts an invariant over existing types or files,
-     run a scratch positive control to see the check fire, and compare the
-     check with the walker or helper the repo already uses for that
-     traversal.
+     Regression test report comment on the PR first, and only that comment
+     (`gh pr view --comments` prints every review too):
+
+     ```bash
+     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Regression test report"))) | .body'
+     ```
+
+     The report comes from a run of the changed acceptance tests against main
+     and the latest release, so a test under `regression=` or `unreleased=`
+     fails without the fix, and one under `coverage=` passes without it unless
+     the fix is already released. Revert the fix locally and run the test only
+     when the report cannot tell: a unit test, a test it did not select, a
+     released fix, a fix with several parts (the main column reverts them all
+     at once), or a fix in the harness, which is anything the CLI binary is
+     not built from, or a package that a harness helper also links:
+     `acceptance/` code and scripts (`internal/`, `bin/`, `script.prepare`),
+     `python/` (the databricks-bundles wheel), `libs/testdiff`,
+     `libs/testserver`, `libs/testproxy`, and `libs/aitools/mcp/agentconfig`,
+     which `internal/fakeagent` links. The report swaps only the CLI binary,
+     so for a harness fix restore only the fix's hunks from `BASE` and keep
+     the tests: some `acceptance/bin` helpers carry their doctests
+     (`task doctest`) in the same file. When the fix has several parts, revert
+     only the part the test targets. A variant that still passes does not
+     assert the claim. A test that records a bug ahead of its fix (a `Badness`
+     note) has nothing to revert: when the description links the fix PR, apply
+     its production hunk and check that the output changes where the note
+     says. Otherwise, find the golden line that shows the behavior the note
+     calls wrong, and check that the note or a script comment says what the
+     right output would be. For a test that asserts an invariant over existing
+     types or files, run a scratch positive control to see the check fire, and
+     compare the check with the walker or helper the repo already uses for
+     that traversal.
    - When the change adds a branch, guard or wrapped return, or a new
      mechanism (batching, a lookup by index), break each one in turn in a
      scratch copy and rerun the package and the nearest acceptance
@@ -326,7 +336,8 @@ in the Evidence section.
 - State what you expected when the code contradicts it: "I thought this
   would fall back to Y."
 - Give an out on genuine judgment calls ("or is this not worth it?"), not on
-  bugs.
+  bugs. A race that pass 1 calls a design question gets that out, and no
+  other race does.
 - No praise, no verdict, no summary of the change.
 
 **Order.** List inline comments by severity: wrong behavior users can hit
@@ -341,15 +352,26 @@ short list if there are several.
    misread it.
 3. Edit each comment: cut what doesn't help the author act, remove praise
    and verdicts, and drop any comment that answers its own question.
-4. Raise each issue once. When the same problem appears in several places,
-   comment on the first and list the other locations in that comment. The
-   review body doesn't repeat inline comments; use it for cross-cutting asks
-   (missing tests, a design question that spans files).
+4. Raise each class of problem once. Name the mechanism that makes the
+   code wrong and look for every instance: the same request retried by
+   another layer (our retry, the SDK's), the same race in another function
+   or command, the same pattern at BASE. Comment on the first instance the
+   change adds and name the others in that comment. An instance that exists
+   only at BASE is context, not an ask of its own. Don't hold one back for
+   a later round. The review body doesn't repeat inline comments; use it
+   for cross-cutting asks (missing tests, a design question that spans
+   files).
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
    that the author already answered (verification evidence often lives in a
    thread, not in the description), and add a short one where an earlier
-   ask was not addressed.
+   ask was not addressed. If an earlier thread of yours asked for a fix and
+   the new code shows the same hazard one layer down, your ask was
+   incomplete: write one follow-up with every remaining layer, say which
+   the design can close, and give your position. Print it under its own
+   heading, `### path:LINE (reply to <thread URL>)`, with LINE from
+   `TARGET`, since the thread's line may be on an older commit. Don't open
+   a new thread per layer.
 
 ## 5. Output
 
@@ -360,6 +382,9 @@ Print, do not post:
 
 ### path/to/file.go:LINE
 <comment>
+
+### path/to/file.go:LINE (reply to <thread URL>)
+<follow-up from section 4, step 5>
 
 ## Review body
 <cross-cutting asks and grouped nits, or nothing>

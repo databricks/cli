@@ -1,0 +1,10 @@
+RecordRequests = true
+
+[[Repls]]
+Old = '\\\\'
+New = '/'
+
+# The synced file count depends on build leftovers.
+[[Repls]]
+Old = 'Files: \d+ uploaded, \d+ deleted'
+New = 'Files: [N] uploaded, [N] deleted'

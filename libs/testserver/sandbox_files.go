@@ -49,9 +49,11 @@ type sandboxFsEntry struct {
 	modTime     time.Time
 }
 
-// sandboxFs returns the filesystem of sandboxID, creating it on first use. The fake doesn't
-// model sandbox lifecycle, so every sandbox ID exists; a real server returns 404 for unknown IDs.
+// sandboxFs creates file-only fixtures on first use, but never recreates a deleted sandbox.
 func (s *FakeWorkspace) sandboxFs(sandboxID string) *fakeSandboxFs {
+	if s.deletedSandboxes[sandboxID] {
+		return nil
+	}
 	if s.sandboxFiles == nil {
 		s.sandboxFiles = map[string]*fakeSandboxFs{}
 	}
@@ -200,6 +202,9 @@ func (s *FakeWorkspace) SandboxFilesUpload(req Request, sandboxID string) Respon
 
 	defer s.LockUnlock()()
 	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
 	existing, underFile := sfs.lookup(p)
 	if !overwrite && existing != nil {
 		return sandboxFilesError(http.StatusPreconditionFailed, "BAD_REQUEST", "The file does not satisfy the request preconditions.")
@@ -225,7 +230,11 @@ func (s *FakeWorkspace) SandboxFilesDownload(req Request, sandboxID string) Resp
 	}
 
 	defer s.LockUnlock()()
-	entry, underFile := s.sandboxFs(sandboxID).lookup(p)
+	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
+	entry, underFile := sfs.lookup(p)
 	if underFile || (entry != nil && entry.isDir) {
 		return sandboxFilesError(409, "BAD_REQUEST", sandboxFilesWrongState)
 	}
@@ -246,7 +255,11 @@ func (s *FakeWorkspace) SandboxFilesGetMetadata(req Request, sandboxID string) R
 	}
 
 	defer s.LockUnlock()()
-	entry, underFile := s.sandboxFs(sandboxID).lookup(p)
+	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
+	entry, underFile := sfs.lookup(p)
 	if underFile {
 		return sandboxFsError(400, "BAD_REQUEST")
 	}
@@ -273,6 +286,9 @@ func (s *FakeWorkspace) SandboxFilesList(req Request, sandboxID string) Response
 
 	defer s.LockUnlock()()
 	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
 	entry, underFile := sfs.lookup(p)
 	if underFile || (entry != nil && !entry.isDir) {
 		return sandboxFsError(400, "BAD_REQUEST")
@@ -317,6 +333,9 @@ func (s *FakeWorkspace) SandboxFilesMkdir(req Request, sandboxID string) Respons
 
 	defer s.LockUnlock()()
 	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
 	entry, underFile := sfs.lookup(p)
 	// An omitted parents defaults to true, per the API docs; the SDK omits false
 	// unless it is in ForceSendFields. With parents, an existing directory is fine.
@@ -352,6 +371,9 @@ func (s *FakeWorkspace) SandboxFilesDelete(req Request, sandboxID string) Respon
 
 	defer s.LockUnlock()()
 	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
 	entry, _ := sfs.lookup(p)
 	if entry == nil {
 		return Response{Body: sandbox.DeletePathResponse{}}
@@ -391,6 +413,9 @@ func (s *FakeWorkspace) SandboxFilesRename(req Request, sandboxID string) Respon
 
 	defer s.LockUnlock()()
 	sfs := s.sandboxFs(sandboxID)
+	if sfs == nil {
+		return sandboxNotFound()
+	}
 	srcEntry, _ := sfs.lookup(src)
 	dstEntry, dstUnderFile := sfs.lookup(dst)
 	switch {

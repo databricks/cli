@@ -123,6 +123,7 @@ func fromMethod(m *clijson.MethodJSON) *MethodJSON {
 		Name:                           m.Name,
 		Description:                    m.Description,
 		Summary:                        m.Summary,
+		Verb:                           m.Verb,
 		Path:                           m.Path,
 		IsLegacyEmptyRequest:           m.IsLegacyEmptyRequest,
 		CanUseJson:                     m.CanUseJson,

@@ -214,17 +214,23 @@ var UpdateMaskFields = []string{
 	"telemetry_export_destinations",
 }
 
+// appUserApiScopesPath is the state path of user_api_scopes, used to detect scope changes.
+var appUserApiScopesPath = structpath.MustParsePath("user_api_scopes")
+
 // appUpdateMask returns the update mask for an app update request. compute_size is a
 // backend default (see configs/apps.yml), so when the bundle does not declare it the field
 // is left out of the mask. Naming it while the body omits it asks the backend to reset the
 // size to its default on every deploy, even when the app was resized out of band.
-func appUpdateMask(app *apps.App) string {
-	fields := UpdateMaskFields
-	if app.ComputeSize == "" {
-		fields = slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
-			return f == "compute_size"
-		})
-	}
+//
+// user_api_scopes follows the same rule, because scopes such as "jobs" can only be added
+// outside this API and naming the field with no value in the body clears them. The one
+// exception is a bundle that removed its scopes: the plan then has a change for the field,
+// and the mask is what clears it.
+func appUpdateMask(app *apps.App, entry *PlanEntry) string {
+	writeScopes := len(app.UserApiScopes) > 0 || entry.Changes.HasChange(appUserApiScopesPath)
+	fields := slices.DeleteFunc(slices.Clone(UpdateMaskFields), func(f string) bool {
+		return (f == "compute_size" && app.ComputeSize == "") || (f == "user_api_scopes" && !writeScopes)
+	})
 	return strings.Join(fields, ",")
 }
 
@@ -242,7 +248,7 @@ func (r *ResourceApp) doUpdate(ctx context.Context, id string, config *AppState,
 		request := apps.AsyncUpdateAppRequest{
 			App:        &app,
 			AppName:    id,
-			UpdateMask: appUpdateMask(&app),
+			UpdateMask: appUpdateMask(&app, entry),
 		}
 		var updateWaiter *apps.WaitGetUpdateAppSucceeded[apps.AppUpdate]
 		settled, err := r.retryWhileComputeSettles(ctx, id, func() error {
@@ -353,7 +359,9 @@ func hasAppChanges(entry *PlanEntry) bool {
 func (*ResourceApp) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *AppRemote) error {
 	// Prefix(1) so a nested diff (e.g. config.command) matches its top-level field.
 	if path.Prefix(1).String() == "config" {
-		if remote.ActiveDeployment == nil {
+		// remote is nil when the app was deleted out of band. The planner creates it
+		// then, so there is no drift to skip.
+		if remote != nil && remote.ActiveDeployment == nil {
 			change.Action = deployplan.Skip
 			change.Reason = "no active deployment"
 		}
@@ -460,7 +468,7 @@ func (r *ResourceApp) retryWhileComputeSettles(ctx context.Context, name string,
 		log.Warnf(ctx, "%s", computeUpdatingRetryMessage(name))
 		settled, waitErr = r.waitForComputeToSettle(ctx, name)
 		return waitErr == nil
-	}, func() (struct{}, error) {
+	}, func(context.Context) (struct{}, error) {
 		return struct{}{}, fn()
 	})
 	if err != nil && waitErr != nil {

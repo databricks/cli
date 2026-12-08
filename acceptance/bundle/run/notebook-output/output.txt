@@ -1,0 +1,29 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
+Created jobs.notebook_job
+Created jobs.print_job
+Files: 4 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle run notebook_job
+Run URL: [DATABRICKS_URL]/jobs/[NOTEBOOK_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "notebook-output-[UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "notebook-output-[UNIQUE_NAME]" TERMINATED SUCCESS
+
+>>> [CLI] bundle run print_job -o json
+Run URL: [DATABRICKS_URL]/jobs/[PRINT_JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "notebook-print-[UNIQUE_NAME]" RUNNING
+[TIMESTAMP] "notebook-print-[UNIQUE_NAME]" TERMINATED SUCCESS
+[{"TaskKey":"print_task","Output":{}}]
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.notebook_job
+  delete resources.jobs.print_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
+
+Destroy: 2 deleted
