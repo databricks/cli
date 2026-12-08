@@ -42,10 +42,13 @@ PR, that thread is part of the intent. Still form your own view first, then
 read it and check the new text answers the ask made there; if it answers a
 different question, say which.
 
-If you reviewed an earlier commit of this PR, this is a re-review. Read only
-the commit ids of your own earlier reviews first, not their comments, so the
-passes stay your own view. If you reviewed more than once, use the latest
-commit. Review what changed since then:
+If you reviewed an earlier commit of this PR, this is a re-review. First look
+only at which commit your own earlier reviews covered, not at their comments,
+so the passes stay your own view: `<reviewed-sha>` is the latest
+`Reviewed at:` line in your review bodies. If none has one, use the commit id
+of your latest review that is not only replies to earlier threads: GitHub
+records each reply as a review at the head of that moment, read or not.
+Review what changed since then:
 `git diff <reviewed-sha> "$TARGET"`. If `git merge-base <reviewed-sha>
 origin/<baseRefName>` is not `$BASE`, the base moved, by a rebase or by a
 merge of the base, and that diff holds the base's changes too. Then take the
@@ -386,6 +389,7 @@ Print, do not post:
 
 ## Review body
 <cross-cutting asks and grouped nits, or nothing>
+Reviewed at: <full commit id of TARGET>
 
 ## Evidence (not for posting)
 - path/to/file.go:LINE: <what in the code backs each comment>
@@ -397,4 +401,6 @@ Not raised:
 <the tables from the passes>
 ```
 
-Use line numbers from `TARGET`. Only post to GitHub if asked.
+Use line numbers from `TARGET`. Keep the `Reviewed at:` line even when the
+review body is otherwise empty: the next re-review starts from it. Only post
+to GitHub if asked.
