@@ -3,14 +3,10 @@ package generate
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
-	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
@@ -22,42 +18,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
-
-type generator struct {
-	newCommand func() *cobra.Command
-	idFlag     string
-}
-
-var generators = map[string]generator{
-	"alerts":       {newCommand: NewGenerateAlertCommand},
-	"apps":         {newCommand: NewGenerateAppCommand, idFlag: "existing-app-name"},
-	"dashboards":   {newCommand: NewGenerateDashboardCommand},
-	"genie_spaces": {newCommand: NewGenerateGenieSpaceCommand},
-	"jobs":         {newCommand: NewGenerateJobCommand, idFlag: "existing-job-id"},
-	"pipelines":    {newCommand: NewGeneratePipelineCommand, idFlag: "existing-pipeline-id"},
-}
-
-func NewCommands() []*cobra.Command {
-	descriptions := config.SupportedResources()
-	var commands []*cobra.Command
-	for _, group := range slices.Sorted(maps.Keys(dresources.SupportedResources)) {
-		if group == "job_runs" || group == "internal_immutable_snapshots" || strings.Contains(group, ".") {
-			continue
-		}
-		var command *cobra.Command
-		if specialized, ok := generators[group]; ok {
-			command = specialized.newCommand()
-			if specialized.idFlag != "" {
-				aliasIDFlag(command, specialized.idFlag)
-			}
-		} else {
-			command = newResourceCommand(group, descriptions[group])
-		}
-		command.Aliases = append(command.Aliases, group)
-		commands = append(commands, command)
-	}
-	return commands
-}
 
 func aliasIDFlag(command *cobra.Command, name string) {
 	command.Flags().SetNormalizeFunc(func(_ *pflag.FlagSet, flag string) pflag.NormalizedName {

@@ -23,7 +23,7 @@ func TestCommandsCoverDeclarativeResources(t *testing.T) {
 		"quality_monitors", "registered_models", "schemas", "secret_scopes", "secrets",
 		"sql_warehouses", "synced_database_tables", "vector_search_endpoints", "vector_search_indexes", "volumes",
 	}
-	commands := NewCommands()
+	commands := NewGenerateCommands()
 	require.Len(t, commands, len(expected))
 	descriptions := config.SupportedResources()
 	actual := make([]string, 0, len(commands))
@@ -42,6 +42,7 @@ func TestCommandsCoverDeclarativeResources(t *testing.T) {
 		actual = append(actual, group)
 	}
 	assert.ElementsMatch(t, expected, actual)
+	assert.True(t, slices.IsSorted(actual))
 	for group := range config.ResourcesTypes() {
 		if group == "job_runs" || group == "internal_immutable_snapshots" || strings.Contains(group, ".") {
 			continue
@@ -51,12 +52,12 @@ func TestCommandsCoverDeclarativeResources(t *testing.T) {
 }
 
 func TestSpecializedFlagsRemainAvailable(t *testing.T) {
-	for group, specialized := range generators {
-		if specialized.idFlag == "" {
-			continue
-		}
-		command := specialized.newCommand()
-		aliasIDFlag(command, specialized.idFlag)
-		assert.Same(t, command.Flags().Lookup(specialized.idFlag), command.Flags().Lookup("existing-id"), group)
+	for group, idFlag := range map[string]string{
+		"apps":      "existing-app-name",
+		"jobs":      "existing-job-id",
+		"pipelines": "existing-pipeline-id",
+	} {
+		command := generatorCommands[group]()
+		assert.Same(t, command.Flags().Lookup(idFlag), command.Flags().Lookup("existing-id"), group)
 	}
 }

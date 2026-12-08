@@ -20,6 +20,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func init() {
+	registerGenerator("jobs", NewGenerateJobCommand)
+}
+
 func NewGenerateJobCommand() *cobra.Command {
 	var configDir string
 	var sourceDir string
@@ -60,6 +64,7 @@ After generation, you can deploy this job to other targets using:
 
 	cmd.Flags().Int64Var(&jobId, "existing-job-id", 0, `Job ID of the job to generate config for`)
 	cmd.MarkFlagRequired("existing-job-id")
+	aliasIDFlag(cmd, "existing-job-id")
 
 	cmd.Flags().StringVarP(&configDir, "config-dir", "d", "resources", `Dir path where the output config will be stored`)
 	cmd.Flags().StringVarP(&sourceDir, "source-dir", "s", "src", `Dir path where the downloaded files will be stored`)

@@ -35,7 +35,7 @@ Use --key to specify the resource name in your bundle configuration.
 Use --bind to automatically bind the generated resource to the existing workspace resource.`,
 	}
 
-	cmd.AddCommand(generate.NewCommands()...)
+	cmd.AddCommand(generate.NewGenerateCommands()...)
 	cmd.PersistentFlags().StringVar(&key, "key", "", `resource key to use for the generated configuration`)
 	return cmd
 }

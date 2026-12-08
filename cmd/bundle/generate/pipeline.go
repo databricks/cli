@@ -19,6 +19,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+func init() {
+	registerGenerator("pipelines", NewGeneratePipelineCommand)
+}
+
 func NewGeneratePipelineCommand() *cobra.Command {
 	var configDir string
 	var sourceDir string
@@ -57,6 +61,7 @@ like catalogs, schemas, and compute configurations per target.`,
 
 	cmd.Flags().StringVar(&pipelineId, "existing-pipeline-id", "", `ID of the pipeline to generate config for`)
 	cmd.MarkFlagRequired("existing-pipeline-id")
+	aliasIDFlag(cmd, "existing-pipeline-id")
 
 	cmd.Flags().StringVarP(&configDir, "config-dir", "d", "resources", `Dir path where the output config will be stored`)
 	cmd.Flags().StringVarP(&sourceDir, "source-dir", "s", "src", `Dir path where the downloaded files will be stored`)

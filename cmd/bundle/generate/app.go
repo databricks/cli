@@ -16,6 +16,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func init() {
+	registerGenerator("apps", NewGenerateAppCommand)
+}
+
 func NewGenerateAppCommand() *cobra.Command {
 	var configDir string
 	var sourceDir string
@@ -55,6 +59,7 @@ per target environment.`,
 
 	cmd.Flags().StringVar(&appName, "existing-app-name", "", `App name to generate config for`)
 	cmd.MarkFlagRequired("existing-app-name")
+	aliasIDFlag(cmd, "existing-app-name")
 
 	cmd.Flags().StringVarP(&configDir, "config-dir", "d", "resources", `Directory path where the output bundle config will be stored`)
 	cmd.Flags().StringVarP(&sourceDir, "source-dir", "s", "src/app", `Directory path where the app files will be stored`)
