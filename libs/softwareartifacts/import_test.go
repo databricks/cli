@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
@@ -411,6 +412,18 @@ func TestPushEndsWithTheCancelCause(t *testing.T) {
 				return newTestRegistry(t, acceptBasic("oauthtoken", darToken)).host
 			},
 		},
+		{
+			name: "a request that fails at its deadline",
+			tokens: func(cancel context.CancelCauseFunc) sdkauth.TokenSource {
+				return sdkauth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+					cancel(errors.New("interrupt signal received"))
+					return nil, context.DeadlineExceeded
+				})
+			},
+			newDAR: func(t *testing.T, _ context.CancelCauseFunc) string {
+				return newTestRegistry(t, acceptBasic("oauthtoken", darToken)).host
+			},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateHome(t)
@@ -423,6 +436,80 @@ func TestPushEndsWithTheCancelCause(t *testing.T) {
 
 			assert.EqualError(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: interrupt signal received")
 		})
+	}
+}
+
+func TestPushKeepsARegistryErrorThatCameBeforeTheCancel(t *testing.T) {
+	const limitsURL = "https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations"
+	isolateHome(t)
+	ctx, cancel := context.WithCancelCause(cmdio.MockDiscard(t.Context()))
+	defer cancel(nil)
+	// The push uploads the config and two layers in parallel, under one group context. DAR answers one upload with
+	// 413, holds one until the group cancels it, and accepts one, whose read of the source blob uses the import context.
+	// That read cancels the import after the group stopped, so after the push has the 413 and before push returns.
+	reading := make(chan struct{})
+	startReading := sync.OnceFunc(func() { close(reading) })
+	groupStopped := make(chan struct{})
+	stopGroup := sync.OnceFunc(func() { close(groupStopped) })
+	sourceRegistry := registry.New()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodGet && strings.Contains(req.URL.Path, "/blobs/") {
+			startReading()
+			waitForClose(t, groupStopped, "the group did not cancel the held upload")
+			cancel(errors.New("interrupt signal received"))
+			waitForClose(t, req.Context().Done(), "the source read did not end")
+			return
+		}
+		sourceRegistry.ServeHTTP(w, req)
+	}))
+	t.Cleanup(source.Close)
+	img, err := random.Image(1024, 2)
+	require.NoError(t, err)
+	srcRef := parseReference(t, source.Listener.Addr().String()+"/"+localSource)
+	require.NoError(t, remote.Push(srcRef, img))
+	var uploads atomic.Int32
+	darRegistry := registry.New()
+	dar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/blobs/uploads/") {
+			// A refused mount makes the push start the upload again without a mount.
+			if req.URL.Query().Has("mount") {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			switch uploads.Add(1) {
+			case 2:
+				waitForClose(t, req.Context().Done(), "the group did not cancel the held upload")
+				stopGroup()
+				return
+			case 3:
+				waitForClose(t, reading, "no source read started")
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+				return
+			}
+		}
+		darRegistry.ServeHTTP(w, req)
+	}))
+	t.Cleanup(dar.Close)
+	darHost := dar.Listener.Addr().String()
+	n := testNames
+	n.source = srcRef.String()
+
+	_, err = push(ctx, srcRef, n, destination{host: darHost, tokens: staticTokens(darToken), limitsURL: limitsURL}, nil, progressInterval)
+
+	require.Error(t, ctx.Err(), "the import was not canceled before push returned")
+	transportErr, ok := errors.AsType[*transport.Error](err)
+	require.True(t, ok, "error: %v", err)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, transportErr.StatusCode)
+	assert.ErrorContains(t, err, "push image "+darHost+"/main.training.cuda:13.4.1: ")
+	assert.ErrorContains(t, err, "If the registry rejected the image for its size, see the Databricks Artifact Registry image limits: "+limitsURL)
+}
+
+// waitForClose waits until ch closes, or fails the test after 10 seconds.
+func waitForClose(t *testing.T, ch <-chan struct{}, failure string) {
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		t.Error(failure)
 	}
 }
 

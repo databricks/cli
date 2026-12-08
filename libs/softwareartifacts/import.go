@@ -203,10 +203,10 @@ func pushError(ctx context.Context, err error, dst name.Tag, n names, d destinat
 		(terr.StatusCode == http.StatusUnauthorized || terr.StatusCode == http.StatusForbidden) {
 		return fmt.Errorf("push image %s: the identity of %s has no access to schema %s.%s in Databricks Artifact Registry: %w", dst, d.identity, n.catalog, n.schema, err)
 	}
-	// A canceled push did not fail in the registry, so the limits do not apply. The error of a canceled HTTP/2
-	// request is "context canceled", so the cause tells the user why the push stopped.
-	if ctx.Err() != nil {
-		return fmt.Errorf("push image %s: %w", dst, context.Cause(ctx))
+	// The error of a push that the user canceled can say only "context canceled", as for an HTTP/2 request, so the
+	// cause says why the push stopped. A registry error that came before the cancel keeps its text and the limits link.
+	if cause := context.Cause(ctx); cause != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, cause)) {
+		return fmt.Errorf("push image %s: %w", dst, cause)
 	}
 	// DAR sets and may change its own limits, so the error links them.
 	// The text does not blame size, because a push can fail for many reasons.
