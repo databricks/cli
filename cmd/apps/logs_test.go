@@ -3,11 +3,14 @@ package apps
 import (
 	"crypto/tls"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,4 +130,28 @@ func TestBuildSourceFilter(t *testing.T) {
 
 	_, err = buildSourceFilter([]string{"foo"})
 	require.Error(t, err)
+}
+
+// gorilla/websocket speaks only HTTP/1.1, so a TLS config cloned from a transport that offers h2
+// must not offer it to a server that would pick it.
+func TestNewLogStreamDialerConnectsToHTTP2Server(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err == nil {
+			conn.Close()
+		}
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	// The bundle client's transport: health-checked, under read retries.
+	cfg := &config.Config{HTTPTransport: httptransport.HealthChecked(true)}
+	httptransport.RetryReads(cfg)
+
+	conn, resp, err := newLogStreamDialer(cfg).Dial("wss"+strings.TrimPrefix(server.URL, "https"), nil)
+	require.NoError(t, err)
+	resp.Body.Close()
+	conn.Close()
 }

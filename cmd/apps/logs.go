@@ -301,6 +301,8 @@ func newLogStreamDialer(cfg *config.Config) *websocket.Dialer {
 		dialer.NetDialContext = clone.DialContext
 		if clone.TLSClientConfig != nil {
 			dialer.TLSClientConfig = clone.TLSClientConfig.Clone()
+			// Clone fills in the transport's HTTP/2 protocols; the websocket dial is HTTP/1.1 only.
+			dialer.TLSClientConfig.NextProtos = []string{"http/1.1"}
 		}
 		return dialer
 	}
