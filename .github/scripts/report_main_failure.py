@@ -109,8 +109,8 @@ def workflow_health(workflow, name, now, api):
         return api(method, path)
 
     try:
-        # The endpoint returns latest attempts, newest runs first. updated_at changes on
-        # old reruns, so it must not decide which revision supersedes another.
+        # Expect newest run IDs first. updated_at changes on old reruns, so
+        # it cannot decide which revision supersedes another.
         # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
         runs = paginate(f"{ROOT}/actions/workflows/{workflow}/runs?branch=main", read_history, "workflow_runs")
         for run in runs:
@@ -121,7 +121,9 @@ def workflow_health(workflow, name, now, api):
             ):
                 continue
             if previous_id is not None and run["id"] > previous_id:
-                raise ValueError("Expected workflow runs in newest-first order")
+                # An inconsistent scan cannot establish a failure streak or recovery.
+                print(f"{name}: out-of-order main history ({previous_id} before {run['id']}); health is unknown.")
+                return Health(name, "unknown")
             previous_id = run["id"]
             if run["status"] != "completed":
                 if pending is None:

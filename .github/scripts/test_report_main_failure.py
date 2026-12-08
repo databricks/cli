@@ -535,11 +535,42 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(self.api.issues[0]["state"], "open")
         self.assertEqual(self.api.writes, [])
 
-    def test_unexpected_history_order_stops_before_writes(self):
+    def test_unexpected_history_order_is_unknown_without_an_alert(self):
+        for history in [
+            [run(100, "cancelled"), run(101, "failure")],
+            [run(100, "failure", age=1), run(101)],
+        ]:
+            with self.subTest(history=history):
+                self.api = FakeGitHub()
+                self.api.runs["push.yml"] = history
+                output = self.reconcile()
+                self.assertIn("build: unknown", output)
+                self.assertEqual(self.api.writes, [])
+
+    def test_unexpected_history_order_does_not_block_other_workflows(self):
         self.api.runs["push.yml"] = [run(100, "cancelled"), run(101, "failure")]
-        with self.assertRaises(ValueError):
-            self.reconcile()
+        self.fail_workflow("check.yml")
+        self.reconcile()
+        self.assertEqual(len(self.api.issues), 1)
+        issue = self.api.issues[0]
+        self.assertEqual(issue["state"], "open")
+        self.assertIn("| build | unknown |", issue["body"])
+        self.assertIn("| check | failure |", issue["body"])
+        self.api.writes.clear()
+        self.reconcile()
         self.assertEqual(self.api.writes, [])
+
+        self.api.runs["check.yml"] = [run(102)]
+        self.reconcile()
+        self.assertEqual(issue["state"], "open")
+        self.assertIn("| check | success |", issue["body"])
+
+        self.api.writes.clear()
+        self.api.runs["push.yml"] = [run(103)]
+        self.reconcile()
+        self.assertEqual(len(self.api.issues), 1)
+        self.assertEqual(issue["state"], "closed")
+        self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
 
 
 class WorkflowConfigurationTest(unittest.TestCase):
