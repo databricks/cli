@@ -63,8 +63,9 @@
 // a short window after the question is printed: the auto-install question does
 // so for 300ms (typedAheadWindow in cmd/aitools). A wait for the question's
 // text is not enough there, because it returns after one frame gap. Put a
-// settle, which waits for the default 300ms window of quiet, between the wait
-// and the type. A key sends bytes through the terminal, so in cooked mode
+// settle longer than that window between the wait and the type, such as
+// settle 1s: the default 300ms settle can return inside the window, so it does
+// not clear it. A key sends bytes through the terminal, so in cooked mode
 // Ctrl-C becomes SIGINT for the foreground group, while signal INT sends the
 // signal directly regardless of mode. If the tape never waits for the exit, the
 // runner waits for it at the end, and a program still running after the exit

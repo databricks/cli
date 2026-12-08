@@ -27,7 +27,7 @@ libs/termemu models a terminal screen and drives a program on a pseudo-terminal 
 
 - A frame is a screen that stays unchanged for `FrameGap` (20 ms). Only these boundary frames are judged by `wait` and `settle`. A program draws one frame in several writes, so a frame read inside the gap can be half drawn.
 - `wait` returns the first boundary frame that matches. If the program writes for `NoFrameTimeout` (2 s) without one, the wait fails with `no frame boundary` (`errNoFrame`).
-- `settle` returns once boundary frames have matched for `SettleWindow` (300 ms), and gives up after `SettleMax` (5 s, or twice the window if longer). Quiet is not readiness: a program can be quiet while still starting.
+- `settle` returns once boundary frames have matched for `SettleWindow` (300 ms), and gives up after `SettleMax` (5 s, or twice the window if longer). Quiet is not readiness: a program can be quiet while still starting. A prompt that discards typed-ahead input needs a settle longer than its discard window, such as `settle 1s` for the consent prompt (see the ptytest README, principle 5).
 
 ## Process contract (package `ptyterm`)
 
