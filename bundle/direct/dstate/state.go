@@ -1046,14 +1046,7 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 		resourceType := config.GetResourceTypeFromKey(key)
 
 		var etag string
-		// Extract etag for resources that use it for drift detection
-		// (dashboards, genie_spaces, and genie_agents). They follow the pattern of
-		// persisting the backend-returned etag in state and comparing it
-		// against the remote on the next plan.
-		// covered by test cases:
-		//   - bundle/deploy/dashboard/detect-change
-		//   - bundle/resources/genie_spaces/simple
-		if (resourceType == "dashboards" || resourceType == "genie_spaces" || resourceType == "genie_agents") && len(entry.State) > 0 {
+		if len(entry.State) > 0 {
 			var holder struct {
 				Etag string `json:"etag"`
 			}

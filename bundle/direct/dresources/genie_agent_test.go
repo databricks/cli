@@ -1,10 +1,13 @@
 package dresources
 
 import (
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -43,25 +46,95 @@ func TestGenieAgentDoUpdateSendsPlannedEtag(t *testing.T) {
 	require.Equal(t, "etag-4", config.Etag)
 }
 
-// Without a plan-time remote read there is nothing to guard the update with.
-func TestGenieAgentDoUpdateWithoutPlannedRemoteSendsNoEtag(t *testing.T) {
+func TestGenieAgentDoUpdateWithoutPlannedEtagFails(t *testing.T) {
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
 
 	config := &resources.GenieAgentConfig{DisplayName: "new", WarehouseId: "wh"}
+	_, err := r.DoUpdate(ctx, "agent-id", config, &deployplan.PlanEntry{})
+	require.ErrorContains(t, err, "cannot update Genie Agent without a planned etag")
+}
+
+func TestGenieAgentDoUpdateRecoversAppliedWrite(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
+	config := &resources.GenieAgentConfig{DisplayName: "new", WarehouseId: "wh"}
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "etag-3"}}
+	updateErr := &apierr.APIError{StatusCode: http.StatusGatewayTimeout}
 
 	m.GetMockGenieAgentsAPI().EXPECT().
 		UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+			Etag:       "etag-3",
 			GenieAgent: config.GenieAgent,
 			Name:       "agents/agent-id",
 			UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
 		}).
-		Return(&genieagents.GenieAgent{Name: "agents/agent-id"}, nil).
+		Return(nil, updateErr).
+		Once()
+	m.GetMockGenieAgentsAPI().EXPECT().
+		GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "new", WarehouseId: "wh", Etag: "etag-4"}, nil).
 		Once()
 
-	_, err := r.DoUpdate(ctx, "agent-id", config, &deployplan.PlanEntry{})
+	remote, err := r.DoUpdate(ctx, "agent-id", config, entry)
 	require.NoError(t, err)
+	require.Equal(t, "etag-4", config.Etag)
+	require.Equal(t, "etag-4", remote.Etag)
+}
+
+func TestGenieAgentDoUpdateDoesNotAdoptConcurrentEdit(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
+	config := &resources.GenieAgentConfig{DisplayName: "new", WarehouseId: "wh"}
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "etag-3"}}
+	updateErr := &apierr.APIError{StatusCode: http.StatusGatewayTimeout}
+
+	m.GetMockGenieAgentsAPI().EXPECT().
+		UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+			Etag:       "etag-3",
+			GenieAgent: config.GenieAgent,
+			Name:       "agents/agent-id",
+			UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
+		}).
+		Return(nil, updateErr).
+		Once()
+	m.GetMockGenieAgentsAPI().EXPECT().
+		GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "other", WarehouseId: "wh", Etag: "etag-4"}, nil).
+		Once()
+
+	_, err := r.DoUpdate(ctx, "agent-id", config, entry)
+	require.ErrorIs(t, err, updateErr)
+}
+
+func TestGenieAgentDoUpdatePreservesOriginalErrorWhenRecoveryReadFails(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
+	config := &resources.GenieAgentConfig{DisplayName: "new", WarehouseId: "wh"}
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "etag-3"}}
+	updateErr := &apierr.APIError{StatusCode: http.StatusGatewayTimeout}
+	readErr := errors.New("read failed")
+
+	m.GetMockGenieAgentsAPI().EXPECT().
+		UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+			Etag:       "etag-3",
+			GenieAgent: config.GenieAgent,
+			Name:       "agents/agent-id",
+			UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
+		}).
+		Return(nil, updateErr).
+		Once()
+	m.GetMockGenieAgentsAPI().EXPECT().
+		GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		Return(nil, readErr).
+		Once()
+
+	_, err := r.DoUpdate(ctx, "agent-id", config, entry)
+	require.ErrorIs(t, err, updateErr)
 }
 
 // User-authored server fields must not reach the local diff.

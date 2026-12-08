@@ -103,6 +103,8 @@ type RemoteAdditionRule struct {
 
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
+	RequireEtag bool `yaml:"require_etag,omitempty"`
+
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
 	IgnoreRemoteChanges []FieldRule `yaml:"ignore_remote_changes,omitempty"`
 
@@ -213,6 +215,7 @@ const (
 )
 
 var empty = ResourceLifecycleConfig{
+	RequireEtag:           false,
 	IgnoreRemoteChanges:   nil,
 	IgnoreLocalChanges:    nil,
 	InternalIDField:       "",

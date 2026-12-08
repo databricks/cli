@@ -2,16 +2,14 @@ package deploy
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -36,41 +34,27 @@ func (m *checkPlanModifiedRemotely) Apply(ctx context.Context, b *bundle.Bundle)
 	var diags diag.Diagnostics
 	for _, key := range slices.Sorted(maps.Keys(m.plan.Plan)) {
 		entry := m.plan.Plan[key]
-		// Only these resources require consent to overwrite an external edit.
-		// Genie Spaces deliberately do not enforce etags: backend migrations can
-		// change them without a user edit.
-		switch config.GetResourceTypeFromKey(key) {
-		case "dashboards", "genie_agents":
-		default:
+		if !dresources.GetResourceConfig(config.GetResourceTypeFromKey(key)).RequireEtag {
 			continue
 		}
 		if entry.IsStateOnly() || (entry.Action != deployplan.Update && entry.Action != deployplan.Recreate) {
 			continue
 		}
-		// structaccess supports both typed in-memory state and a saved plan's
-		// decoded map, without refreshing the plan's observed etag at apply time.
-		value, err := structaccess.GetByString(entry.RemoteState, "etag")
-		etag, _ := value.(string)
+		etag, err := dresources.RemoteEtag(entry.RemoteState)
 		path, pathErr := structpath.ParsePath(key)
 		if pathErr != nil {
 			diags = diags.Extend(diag.FromErr(pathErr))
 			continue
 		}
-		var summary, detail string
-		if err != nil || etag == "" {
-			summary = fmt.Sprintf("plan for %s is missing its remote etag", key)
-			detail = "Run 'bundle plan' again before deploying."
-		} else if baseline := state[key].ETag; !b.Config.Bundle.Force && baseline != "" && baseline != etag {
-			summary = key + " has been modified remotely since the last bundle deployment"
-			detail = "Review the remote changes before deploying. To overwrite them with the planned configuration, use --force." + agent.AgentNotice()
-		} else {
+		if err != nil {
+			diagnostic := diag.Errorf("plan for %s is missing its remote etag", key)
+			diagnostic[0].Detail = "Run 'bundle plan' again before deploying."
+			diagnostic[0].Paths = []*structpath.PathNode{path}
+			diagnostic[0].Locations = b.Config.GetLocationsOf(path)
+			diags = diags.Extend(diagnostic)
 			continue
 		}
-		d := diag.Errorf("%s", summary)
-		d[0].Detail = detail
-		d[0].Paths = []*structpath.PathNode{path}
-		d[0].Locations = b.Config.GetLocationsOf(path)
-		diags = diags.Extend(d)
+		diags = diags.Extend(checkEtagConsent(b, path, state[key].ETag, etag, false))
 	}
 	return diags
 }

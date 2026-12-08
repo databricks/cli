@@ -1,3 +1,5 @@
+require_etag: true
+
 provided_id_fields:
   # genie_agent_id is the leaf of the server-derived resource name
   # (agents/{genie_agent_id}), which is what the resource is fetched by. It is

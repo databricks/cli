@@ -269,8 +269,6 @@ func TestExportStateFromDataDashboardEtag(t *testing.T) {
 				ID:    "abc",
 				State: json.RawMessage(`{"etag": "v1"}`),
 			},
-			// A permissions sub-resource entry shares the ".dashboards." infix but
-			// is not a dashboard; its etag must not be lifted onto it.
 			"resources.dashboards.my_dash.permissions": {
 				ID:    "abc",
 				State: json.RawMessage(`{"etag": "v2"}`),
@@ -281,7 +279,7 @@ func TestExportStateFromDataDashboardEtag(t *testing.T) {
 	result := ExportStateFromData(data)
 
 	assert.Equal(t, "v1", result["resources.dashboards.my_dash"].ETag)
-	assert.Empty(t, result["resources.dashboards.my_dash.permissions"].ETag)
+	assert.Equal(t, "v2", result["resources.dashboards.my_dash.permissions"].ETag)
 }
 
 func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
@@ -290,7 +288,38 @@ func TestExportStateFromDataGenieAgentEtag(t *testing.T) {
 	data.State["resources.genie_agents.agent.permissions"] = ResourceEntry{ID: "agent-id", State: json.RawMessage(`{"etag": "v2"}`)}
 	result := ExportStateFromData(data)
 	assert.Equal(t, "v1", result["resources.genie_agents.agent"].ETag)
-	assert.Empty(t, result["resources.genie_agents.agent.permissions"].ETag)
+	assert.Equal(t, "v2", result["resources.genie_agents.agent.permissions"].ETag)
+}
+
+func TestExportStateFromDataEtag(t *testing.T) {
+	for _, testCase := range []struct {
+		name  string
+		state json.RawMessage
+		etag  string
+	}{
+		{
+			name:  "new resource type",
+			state: json.RawMessage(`{"etag":"v1"}`),
+			etag:  "v1",
+		},
+		{
+			name:  "nested field is not a resource token",
+			state: json.RawMessage(`{"settings":{"etag":"nested"}}`),
+		},
+		{
+			name:  "invalid token type",
+			state: json.RawMessage(`{"etag":42}`),
+		},
+		{
+			name: "empty state",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			data := NewDatabase("lineage", 1)
+			data.State["resources.future_resource.resource"] = ResourceEntry{ID: "id", State: testCase.state}
+			assert.Equal(t, testCase.etag, ExportStateFromData(data)["resources.future_resource.resource"].ETag)
+		})
+	}
 }
 
 func TestPanicOnDoubleOpen(t *testing.T) {

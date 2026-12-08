@@ -1,0 +1,67 @@
+package dresources
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/databricks-sdk-go/apierr"
+)
+
+// RemoteEtag reads a non-empty etag from typed or decoded remote state.
+func RemoteEtag(remoteState any) (string, error) {
+	value, err := structaccess.GetByString(remoteState, "etag")
+	if err != nil {
+		return "", fmt.Errorf("could not read etag from remote state: %w", err)
+	}
+	etag, ok := value.(string)
+	if !ok || etag == "" {
+		return "", fmt.Errorf("remote state etag must be a non-empty string, got %T", value)
+	}
+	return etag, nil
+}
+
+func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr error, read func(context.Context) (T, error), matches func(T) bool) (T, bool) {
+	var zero T
+	if !isAmbiguousEtagWriteError(ctx, updateErr) {
+		return zero, false
+	}
+	for attempt := 0; attempt <= retry.MaxRetries; attempt++ {
+		remote, err := read(ctx)
+		if err != nil {
+			return zero, false
+		}
+		etag, err := RemoteEtag(remote)
+		if err != nil {
+			return zero, false
+		}
+		if matches(remote) {
+			return remote, true
+		}
+		if etag != originalEtag || attempt == retry.MaxRetries {
+			return zero, false
+		}
+		timer := time.NewTimer(retry.Interval(ctx, 100*time.Millisecond))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return zero, false
+		case <-timer.C:
+		}
+	}
+	return zero, false
+}
+
+func isAmbiguousEtagWriteError(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusRequestTimeout ||
+			apiErr.StatusCode == 499 ||
+			(apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "ABORTED")
+	}
+	return retry.IsTransientRead(ctx, err) || httptransport.IsStreamError(err)
+}

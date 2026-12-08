@@ -1,4 +1,5 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+touch remote.json plan.json LOG.stale-plan
 
 cleanup() {
     trace $CLI bundle destroy --auto-approve
@@ -35,3 +36,7 @@ trace $CLI genie-agents update-genie-agent "agents/$AGENT" '*' --json @remote.js
 musterr $CLI bundle deploy --plan plan.json --force > LOG.stale-plan 2>&1
 trace contains.py "API error_code: ABORTED" < LOG.stale-plan > LOG.stale-plan.checked
 trace $CLI genie-agents get-genie-agent "agents/$AGENT" | agent_definition
+
+title "A fresh forced deployment records the new baseline"
+trace $CLI bundle deploy --force
+trace $CLI bundle plan

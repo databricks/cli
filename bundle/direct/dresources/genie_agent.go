@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -112,32 +113,48 @@ func (r *ResourceGenieAgent) DoCreate(ctx context.Context, config *resources.Gen
 // Metadata edits do not change the etag, so they never trigger this. Drift is
 // otherwise detected on read by comparing the full config against the GET response.
 func (r *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, config *resources.GenieAgentConfig, planEntry *PlanEntry) (*resources.GenieAgentConfig, error) {
+	var remoteState any
+	if planEntry != nil {
+		remoteState = planEntry.RemoteState
+	}
+	plannedEtag, err := RemoteEtag(remoteState)
+	if err != nil {
+		return nil, fmt.Errorf("cannot update Genie Agent without a planned etag: %w", err)
+	}
+
 	resp, err := r.client.GenieAgents.UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
 		GenieAgent:      config.GenieAgent,
 		Name:            genieAgentNamePrefix + id,
 		UpdateMask:      fieldmask.FieldMask{Paths: []string{"*"}},
-		Etag:            plannedGenieAgentEtag(planEntry),
+		Etag:            plannedEtag,
 		ForceSendFields: nil,
 	})
 	if err != nil {
-		return nil, err
+		var recovered bool
+		resp, recovered = recoverEtagWrite(ctx, plannedEtag, err, func(ctx context.Context) (*genieagents.GenieAgent, error) {
+			return r.client.GenieAgents.GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: genieAgentNamePrefix + id})
+		}, func(remote *genieagents.GenieAgent) bool {
+			return genieAgentUpdateMatches(remote, config)
+		})
+		if !recovered {
+			return nil, err
+		}
 	}
 	// Remember the deployed definition, not a later plan's GET.
 	config.Etag = resp.Etag
 	return responseToGenieAgentConfig(resp), nil
 }
 
-// plannedGenieAgentEtag returns the etag from the plan's remote read. An empty
-// etag sends no precondition, which only happens when the plan carries no remote state.
-func plannedGenieAgentEtag(planEntry *PlanEntry) string {
-	if planEntry == nil {
-		return ""
+func genieAgentUpdateMatches(remote *genieagents.GenieAgent, desired *resources.GenieAgentConfig) bool {
+	if remote == nil {
+		return false
 	}
-	remote, ok := planEntry.RemoteState.(*resources.GenieAgentConfig)
-	if !ok || remote == nil {
-		return ""
-	}
-	return remote.Etag
+	actual := responseToGenieAgentConfig(remote)
+	return actual.DisplayName == desired.DisplayName &&
+		actual.Description == desired.Description &&
+		actual.WarehouseId == desired.WarehouseId &&
+		actual.ParentPath == desired.ParentPath &&
+		structdiff.IsEqual(actual.Definition, desired.Definition)
 }
 
 // DoDelete sends no etag: using the last deployment's etag would prevent destroy

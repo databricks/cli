@@ -1,0 +1,104 @@
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default/files...
+Created genie_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The definition update lands but its response is lost; full payload equality recovers it
+
+>>> update_file.py databricks.yml Report average trip distance. Report average trip distance by month.
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default/files...
+Updated genie_agents.agent1
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //genie/agents
+{
+  "method": "PATCH",
+  "path": "/api/2.0/genie/agents/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+  "q": {
+    "etag": "1",
+    "update_mask": "*"
+  },
+  "body": {
+    "definition": {
+      "config": {
+        "sample_questions": [
+          {
+            "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+            "question": "What was the average trip distance last month?"
+          }
+        ]
+      },
+      "instructions": {
+        "text_instruction": {
+          "content": "Report average trip distance by month.",
+          "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+        }
+      },
+      "resources": {
+        "tables": [
+          {
+            "description": "One row per taxi trip, with pickup and drop-off times.",
+            "identifier": "samples.nyctaxi.trips"
+          }
+        ]
+      }
+    },
+    "description": "Test agent",
+    "display_name": "my-agent",
+    "parent_path": "/Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default/resources",
+    "warehouse_id": "test-warehouse-id"
+  }
+}
+
+=== The recovered etag is saved and the next plan is clean
+
+>>> [CLI] genie-agents get-genie-agent agents/01f0a1b2c3d4e5f60718293a4b5c6d7e
+{
+  "display_name": "my-agent",
+  "description": "Test agent",
+  "etag": "2",
+  "definition": {
+    "config": {
+      "sample_questions": [
+        {
+          "id": "01f0a1b2c3d4e5f60718293a4b5c6d7f",
+          "question": "What was the average trip distance last month?"
+        }
+      ]
+    },
+    "instructions": {
+      "text_instruction": {
+        "content": "Report average trip distance by month.",
+        "id": "01f0a1b2c3d4e5f60718293a4b5c6d70"
+      }
+    },
+    "resources": {
+      "tables": [
+        {
+          "description": "One row per taxi trip, with pickup and drop-off times.",
+          "identifier": "samples.nyctaxi.trips"
+        }
+      ]
+    }
+  }
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.genie_agents.agent1
+
+This action will result in the deletion of the following Genie agents.
+The conversation history attached to them is permanently lost:
+  delete resources.genie_agents.agent1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/genie-agent-update-lost-response/default
+
+Destroy: 1 deleted

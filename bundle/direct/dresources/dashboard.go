@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
@@ -30,6 +32,7 @@ type ResourceDashboard struct {
 
 type DashboardState struct {
 	resources.DashboardConfig
+	successfulUpdateEtag string `json:"-"`
 	// Published reports whether the current draft content is published. DoRead sets it
 	// to true only when GetPublished succeeds AND the published revision is at least as
 	// new as the draft (revision_create_time >= update_time). A draft update without a
@@ -72,8 +75,9 @@ func (*ResourceDashboard) New(client *databricks.WorkspaceClient) *ResourceDashb
 
 func (*ResourceDashboard) PrepareState(input *resources.Dashboard) *DashboardState {
 	return &DashboardState{
-		DashboardConfig: input.DashboardConfig,
-		Published:       true,
+		successfulUpdateEtag: "",
+		DashboardConfig:      input.DashboardConfig,
+		Published:            true,
 	}
 }
 
@@ -133,11 +137,12 @@ func (r *ResourceDashboard) DoRead(ctx context.Context, id string) (*DashboardSt
 	}
 
 	return &DashboardState{
-		DisplayName:         dashboard.DisplayName,
-		Etag:                dashboard.Etag,
-		WarehouseId:         dashboard.WarehouseId,
-		SerializedDashboard: dashboard.SerializedDashboard,
-		ParentPath:          ensureWorkspacePrefix(dashboard.ParentPath),
+		successfulUpdateEtag: "",
+		DisplayName:          dashboard.DisplayName,
+		Etag:                 dashboard.Etag,
+		WarehouseId:          dashboard.WarehouseId,
+		SerializedDashboard:  dashboard.SerializedDashboard,
+		ParentPath:           ensureWorkspacePrefix(dashboard.ParentPath),
 		// diffs are detected via etags, which will change if dataset_catalog/dataset_schema is updated.
 		DatasetCatalog: "",
 		DatasetSchema:  "",
@@ -234,13 +239,14 @@ func responseToState(createOrUpdateResp *dashboards.Dashboard, publishResp *dash
 	}
 
 	return &DashboardState{
-		DisplayName:         createOrUpdateResp.DisplayName,
-		Etag:                createOrUpdateResp.Etag,
-		WarehouseId:         createOrUpdateResp.WarehouseId,
-		SerializedDashboard: serializedDashboard,
-		ParentPath:          ensureWorkspacePrefix(createOrUpdateResp.ParentPath),
-		DatasetCatalog:      "",
-		DatasetSchema:       "",
+		successfulUpdateEtag: "",
+		DisplayName:          createOrUpdateResp.DisplayName,
+		Etag:                 createOrUpdateResp.Etag,
+		WarehouseId:          createOrUpdateResp.WarehouseId,
+		SerializedDashboard:  serializedDashboard,
+		ParentPath:           ensureWorkspacePrefix(createOrUpdateResp.ParentPath),
+		DatasetCatalog:       "",
+		DatasetSchema:        "",
 
 		// Output only fields
 		CreateTime:      createOrUpdateResp.CreateTime,
@@ -364,17 +370,20 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	// Send the etag the plan read, so that an edit made after planning fails the
 	// API precondition, including when --force accepted earlier drift.
 	//
-	// The planned state has no etag (validation rejects one set in the bundle):
-	// config.Etag is only set below, by an update that succeeded. The engine retries
-	// DoUpdate as a whole on a transient error, so after a failed publish the retry
-	// sends the etag that update returned. The plan's one is stale by then and would
-	// fail the retry with ABORTED.
-	if dashboard.Etag == "" {
-		remote, ok := entry.RemoteState.(*DashboardState)
-		if !ok {
-			return nil, fmt.Errorf("internal error: unexpected remote state type %T", entry.RemoteState)
+	// State loading puts the last deployed etag in config.Etag. The plan's read
+	// is authoritative for a new write; only a token returned by a successful
+	// write in this apply can be used when resuming after publish failed.
+	if config.successfulUpdateEtag != "" {
+		dashboard.Etag = config.successfulUpdateEtag
+	} else {
+		var remoteState any
+		if entry != nil {
+			remoteState = entry.RemoteState
 		}
-		dashboard.Etag = remote.Etag
+		dashboard.Etag, err = RemoteEtag(remoteState)
+		if err != nil {
+			return nil, fmt.Errorf("cannot update dashboard without a planned etag: %w", err)
+		}
 	}
 
 	// TODO: if the only thing that changed was "published", we can skip Update()?
@@ -388,11 +397,20 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 		ForceSendFields: nil,
 	})
 	if err != nil {
-		return nil, err
+		var recovered bool
+		updateResp, recovered = recoverEtagWrite(ctx, dashboard.Etag, err, func(ctx context.Context) (*dashboards.Dashboard, error) {
+			return r.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: id})
+		}, func(remote *dashboards.Dashboard) bool {
+			return remote != nil && remote.Etag != dashboard.Etag && dashboardUpdateMatches(remote, dashboard, config.DatasetCatalog, config.DatasetSchema)
+		})
+		if !recovered {
+			return nil, err
+		}
 	}
 
 	// Persist the etag in state.
 	config.Etag = updateResp.Etag
+	config.successfulUpdateEtag = updateResp.Etag
 
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
@@ -405,6 +423,48 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	}
 
 	return responseToState(updateResp, publishResp, dashboard.SerializedDashboard, config.Published), nil
+}
+
+func dashboardUpdateMatches(remote *dashboards.Dashboard, desired dashboards.Dashboard, datasetCatalog, datasetSchema string) bool {
+	if remote == nil {
+		return false
+	}
+	return remote.DisplayName == desired.DisplayName &&
+		ensureWorkspacePrefix(remote.ParentPath) == ensureWorkspacePrefix(desired.ParentPath) &&
+		remote.WarehouseId == desired.WarehouseId &&
+		dashboardSerializedContentMatches(remote.SerializedDashboard, desired.SerializedDashboard, datasetCatalog, datasetSchema)
+}
+
+func dashboardSerializedContentMatches(remote, desired, datasetCatalog, datasetSchema string) bool {
+	var remoteContent any
+	var desiredContent any
+	if json.Unmarshal([]byte(remote), &remoteContent) != nil || json.Unmarshal([]byte(desired), &desiredContent) != nil {
+		return false
+	}
+	desiredObject, ok := desiredContent.(map[string]any)
+	if !ok {
+		return false
+	}
+	if pages, ok := desiredObject["pages"].([]any); ok {
+		for _, page := range pages {
+			if pageObject, ok := page.(map[string]any); ok {
+				pageObject["pageType"] = "PAGE_TYPE_CANVAS"
+			}
+		}
+	}
+	if datasets, ok := desiredObject["datasets"].([]any); ok {
+		for _, dataset := range datasets {
+			if datasetObject, ok := dataset.(map[string]any); ok {
+				if datasetCatalog != "" {
+					datasetObject["catalog"] = datasetCatalog
+				}
+				if datasetSchema != "" {
+					datasetObject["schema"] = datasetSchema
+				}
+			}
+		}
+	}
+	return structdiff.IsEqual(desiredContent, remoteContent)
 }
 
 func (r *ResourceDashboard) DoDelete(ctx context.Context, id string, _ *DashboardState) error {

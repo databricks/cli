@@ -2,11 +2,16 @@ package dresources
 
 import (
 	"encoding/json"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
+	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,6 +27,139 @@ func TestDashboardState_JSONSerialization_PublishedField(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, string(data), `"published":true`)
+}
+
+func TestDashboardUpdateMatches(t *testing.T) {
+	desired := dashboards.Dashboard{
+		DisplayName:         "dashboard",
+		ParentPath:          "/Workspace/Users/test",
+		WarehouseId:         "warehouse-1",
+		SerializedDashboard: `{"pages":[{"name":"page","displayName":"Page"}],"datasets":[{"name":"data"}]}`,
+	}
+	remote := &dashboards.Dashboard{
+		DisplayName:         "dashboard",
+		ParentPath:          "/Users/test",
+		WarehouseId:         "warehouse-1",
+		SerializedDashboard: "{\"datasets\":[{\"name\":\"data\"}],\"pages\":[{\"displayName\":\"Page\",\"name\":\"page\",\"pageType\":\"PAGE_TYPE_CANVAS\"}]}\n",
+	}
+
+	assert.True(t, dashboardUpdateMatches(remote, desired, "", ""))
+	withOverrides := *remote
+	withOverrides.SerializedDashboard = strings.ReplaceAll(withOverrides.SerializedDashboard, `"name":"data"`, `"name":"data","catalog":"cat","schema":"sch"`)
+	assert.True(t, dashboardUpdateMatches(&withOverrides, desired, "cat", "sch"))
+
+	changed := *remote
+	changed.DisplayName = "other"
+	assert.False(t, dashboardUpdateMatches(&changed, desired, "", ""))
+	changed = *remote
+	changed.ParentPath = "/Users/other"
+	assert.False(t, dashboardUpdateMatches(&changed, desired, "", ""))
+	changed = *remote
+	changed.WarehouseId = "warehouse-2"
+	assert.False(t, dashboardUpdateMatches(&changed, desired, "", ""))
+	changed = *remote
+	changed.SerializedDashboard = strings.ReplaceAll(changed.SerializedDashboard, "Page", "Concurrent edit")
+	assert.False(t, dashboardUpdateMatches(&changed, desired, "", ""))
+}
+
+func TestDashboardDoUpdateWithoutPlannedEtagFails(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceDashboard{}).New(m.WorkspaceClient)
+	config := &DashboardState{
+		SerializedDashboard: "{}",
+		Etag:                "loaded-baseline",
+	}
+	_, err := r.DoUpdate(t.Context(), "dashboard-id", config, nil)
+	require.ErrorContains(t, err, "cannot update dashboard without a planned etag")
+}
+
+func TestDashboardDoUpdateUsesPlannedEtagInsteadOfLoadedEtag(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceDashboard{}).New(m.WorkspaceClient)
+	config := &DashboardState{
+		DisplayName:         "new",
+		WarehouseId:         "warehouse-1",
+		SerializedDashboard: "{}",
+		Etag:                "loaded-baseline",
+	}
+	entry := &deployplan.PlanEntry{RemoteState: &DashboardState{
+		Etag: "planned-etag",
+	}}
+	m.GetMockLakeviewAPI().EXPECT().Update(ctx, dashboards.UpdateDashboardRequest{
+		DashboardId: "dashboard-id",
+		Dashboard: dashboards.Dashboard{
+			DisplayName:         "new",
+			WarehouseId:         "warehouse-1",
+			SerializedDashboard: "{}",
+			Etag:                "planned-etag",
+		},
+	}).Return(&dashboards.Dashboard{
+		DashboardId:         "dashboard-id",
+		DisplayName:         "new",
+		WarehouseId:         "warehouse-1",
+		SerializedDashboard: "{}",
+		Etag:                "written-etag",
+	}, nil).Once()
+
+	_, err := r.DoUpdate(ctx, "dashboard-id", config, entry)
+	require.NoError(t, err)
+	require.Equal(t, "written-etag", config.Etag)
+	require.Equal(t, "written-etag", config.successfulUpdateEtag)
+}
+
+func TestDashboardDoUpdateReusesSuccessfulEtagAfterPublishFailure(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceDashboard{}).New(m.WorkspaceClient)
+	config := &DashboardState{
+		DisplayName:         "new",
+		WarehouseId:         "warehouse-1",
+		SerializedDashboard: "{}",
+		Etag:                "loaded-baseline",
+		Published:           true,
+	}
+	entry := &deployplan.PlanEntry{RemoteState: &DashboardState{
+		Etag: "planned-etag",
+	}}
+	request := func(etag string) dashboards.UpdateDashboardRequest {
+		return dashboards.UpdateDashboardRequest{
+			DashboardId: "dashboard-id",
+			Dashboard: dashboards.Dashboard{
+				DisplayName:         "new",
+				WarehouseId:         "warehouse-1",
+				SerializedDashboard: "{}",
+				Etag:                etag,
+			},
+		}
+	}
+	response := func(etag string) *dashboards.Dashboard {
+		return &dashboards.Dashboard{
+			DashboardId:         "dashboard-id",
+			DisplayName:         "new",
+			WarehouseId:         "warehouse-1",
+			SerializedDashboard: "{}",
+			Etag:                etag,
+		}
+	}
+	m.GetMockLakeviewAPI().EXPECT().Update(ctx, request("planned-etag")).Return(response("written-etag"), nil).Once()
+	m.GetMockLakeviewAPI().EXPECT().Publish(ctx, dashboards.PublishRequest{
+		DashboardId:     "dashboard-id",
+		WarehouseId:     "warehouse-1",
+		ForceSendFields: []string{"EmbedCredentials"},
+	}).Return(nil, &apierr.APIError{StatusCode: http.StatusGatewayTimeout}).Once()
+	m.GetMockLakeviewAPI().EXPECT().Update(ctx, request("written-etag")).Return(response("written-etag-2"), nil).Once()
+	m.GetMockLakeviewAPI().EXPECT().Publish(ctx, dashboards.PublishRequest{
+		DashboardId:     "dashboard-id",
+		WarehouseId:     "warehouse-1",
+		ForceSendFields: []string{"EmbedCredentials"},
+	}).Return(&dashboards.PublishedDashboard{WarehouseId: "warehouse-1"}, nil).Once()
+
+	_, err := r.DoUpdate(ctx, "dashboard-id", config, entry)
+	require.Error(t, err)
+	_, err = r.DoUpdate(ctx, "dashboard-id", config, entry)
+	require.NoError(t, err)
+	require.Equal(t, "written-etag-2", config.Etag)
 }
 
 func TestDashboardCompactState(t *testing.T) {

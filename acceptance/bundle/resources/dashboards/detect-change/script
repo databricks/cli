@@ -1,4 +1,5 @@
 envsubst < databricks.yml.tmpl > databricks.yml
+touch plan_raw.json LOG.requests
 
 cleanup() {
     trace $CLI bundle destroy --auto-approve
@@ -18,7 +19,7 @@ trace $CLI bundle deploy
 title "Assert that the dashboard exists at the expected path and is, indeed, a dashboard:"
 RESOURCE_PATH=$($CLI bundle validate -o json | jq -r '.workspace.resource_path')
 DASHBOARD_PATH="${RESOURCE_PATH}/test-dashboard-${UNIQUE_NAME}.lvdash.json"
-trace $CLI workspace get-status "${DASHBOARD_PATH}" | jq '{object_type,path}'
+MSYS_NO_PATHCONV=1 trace $CLI workspace get-status "${DASHBOARD_PATH}" | jq '{object_type,path}'
 
 title "Check summary again -- should have id but no modified_status"
 trace $CLI bundle summary --output json | jq '.resources.dashboards.file_reference' | jq 'del(.serialized_dashboard)' > out.summary.json
@@ -35,7 +36,7 @@ title "Load the dashboard by its ID and confirm its display name: "
 echo "$DASHBOARD" | jq '{display_name,page_display_name: (.serialized_dashboard | fromjson | .pages[0].displayName)}'
 
 title "Make an out of band modification to the dashboard and confirm that it is detected:"
-RESOURCE_ID=$($CLI workspace get-status "${DASHBOARD_PATH}" | jq -r '.resource_id')
+RESOURCE_ID=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "${DASHBOARD_PATH}" | jq -r '.resource_id')
 UPDATE_RESP=$(edit_remotely "${RESOURCE_ID}")
 echo "$UPDATE_RESP" | jq '{lifecycle_state}'
 add_repl "$(echo "$UPDATE_RESP" | jq -r '.etag')" ETAG_2
@@ -50,23 +51,10 @@ trace musterr $CLI bundle deploy
 title "Redeploy the bundle with the --force flag and confirm that the out of band modification is ignored:"
 trace $CLI bundle deploy --force
 
-# Extract PATCH requests. These differ between terraform and direct modes:
-# - Terraform includes output-only fields (create_time, dashboard_id, etag, lifecycle_state, path, update_time)
-# - Direct mode only sends input fields (display_name, parent_path, serialized_dashboard, warehouse_id)
-cat "$OUT_REQUESTS" | \
- jq 'select(.method == "PATCH")' | \
- jq 'select( (.path | contains("/api/2.0/lakeview/dashboards")) or ((.path == "/api/2.0/workspace/mkdirs") and (.body.path | contains("/default/resources"))))' \
- > out.patch.requests.txt
-
-# POST requests are the same across both modes
-cat "$OUT_REQUESTS" | \
- jq 'select(.method == "POST")' | \
- jq 'select( (.path | contains("/api/2.0/lakeview/dashboards")) or ((.path == "/api/2.0/workspace/mkdirs") and (.body.path | contains("/default/resources"))))' \
- > out.post.requests.txt
-
-# test.toml sets MSYS_NO_PATHCONV=1 for the leading-slash paths passed to the CLI above.
-# Nothing below passes one, and the .py helpers need the conversion on Windows.
-unset MSYS_NO_PATHCONV
+print_requests.py //api/2.0/lakeview/dashboards //api/2.0/workspace/mkdirs | \
+    jq 'select(.path != "/api/2.0/workspace/mkdirs" or (.body.path | contains("/default/resources")))' > LOG.requests
+jq 'select(.method == "PATCH")' LOG.requests > out.patch.requests.txt
+jq 'select(.method == "POST")' LOG.requests > out.post.requests.txt
 
 title "A saved plan still requires consent to overwrite drift since the last deployment"
 edit_remotely "$DASHBOARD_ID" > LOG.remote-update
@@ -85,4 +73,12 @@ trace $CLI lakeview get "$DASHBOARD_ID" | jq '.serialized_dashboard | fromjson'
 
 title "A fresh forced deployment records the new baseline"
 trace $CLI bundle deploy --force
+trace $CLI bundle plan
+
+title "An incomplete saved snapshot is rejected even with --force"
+trace update_file.py dashboard.lvdash.json "Updated Page" "Next Page"
+$CLI bundle plan -o json > plan_raw.json
+jq 'del(.plan["resources.dashboards.file_reference"].remote_state.etag)' plan_raw.json > LOG.missing-etag-plan.json
+trace musterr $CLI bundle deploy --plan LOG.missing-etag-plan.json --force
+trace $CLI bundle deploy --plan plan_raw.json
 trace $CLI bundle plan
