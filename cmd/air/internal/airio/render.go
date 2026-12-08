@@ -1,14 +1,17 @@
 package airio
 
 import (
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"context"
+	"io"
+
+	"charm.land/lipgloss/v2"
+	"github.com/databricks/cli/libs/cmdio"
 )
 
 // Palette holds the lipgloss styles for the single-run view. Two layers: a
 // neutral ramp for chrome and text, and an accent palette for syntax and data.
-// All styles come from one renderer, so they honor its color profile (Ascii
-// under --no-color / non-TTY, which strips every escape).
+// Styles emit full color; write them through the writer returned by NewPalette
+// to honor the target's color profile (--no-color / non-TTY strips escapes).
 type Palette struct {
 	N7  lipgloss.Style // dim: block indicator, empty progress, command-block "|"
 	N8  lipgloss.Style // muted: field labels
@@ -22,7 +25,10 @@ type Palette struct {
 	Red   lipgloss.Style // failed status
 }
 
-func NewPalette(r *lipgloss.Renderer) Palette {
+// NewPalette returns styles, the writer that applies the target's color profile,
+// and whether the target supports color (for hyperlink decisions).
+func NewPalette(ctx context.Context, out io.Writer) (Palette, io.Writer, bool) {
+	r, colorOn := cmdio.NewRenderer(ctx, out)
 	fg := func(hex string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(hex)) }
 	return Palette{
 		N7:     fg("#6E6E70"),
@@ -33,7 +39,7 @@ func NewPalette(r *lipgloss.Renderer) Palette {
 		Green:  fg("#74C39A"),
 		Amber:  fg("#DCAA5C"),
 		Red:    fg("#D9756B"),
-	}
+	}, r.Writer(out), colorOn
 }
 
 // Link renders label as an OSC 8 terminal hyperlink to url in the given style
@@ -47,5 +53,5 @@ func Link(colorOn bool, style lipgloss.Style, label, url string) string {
 	// through lipgloss.Render instead corrupts it: lipgloss re-styles each rune
 	// and splits the "\x1b]8;;" introducer, so the terminal can't parse the
 	// sequence and prints it literally.
-	return termenv.Hyperlink(url, style.Underline(true).Render(label))
+	return cmdio.Hyperlink(url, style.Underline(true).Render(label))
 }

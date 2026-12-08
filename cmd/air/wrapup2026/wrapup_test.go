@@ -231,6 +231,41 @@ func TestWrapUpTextOutput(t *testing.T) {
 	assert.NotContains(t, stdout, "Submitted workload", "wrap-up mode must not submit")
 }
 
+func TestWrapSummaryColorProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		opts  cmdio.TestOptions
+		color bool
+	}{
+		{name: "redirected"},
+		{name: "no color terminal", opts: cmdio.TestOptions{StdoutTTY: true, NoColor: true}},
+		{name: "color terminal", opts: cmdio.TestOptions{StdoutTTY: true}, color: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			var target io.Writer = &out
+			if tc.opts.StdoutTTY {
+				target = cmdio.FakeTTY(&out)
+			}
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, target, io.Discard, tc.opts))
+			s := defaultWrapStatsFixture()
+			printWrapSummary(ctx, target, &wrapResult{
+				Stats:           &s,
+				Persona:         classifyPersona(&s),
+				WorkspaceFolder: wrapWorkspaceFolder{URL: "https://workspace.test/browse/folders/42?o=7"},
+			})
+			assert.Contains(t, out.String(), "Open the folder:")
+			assert.Contains(t, out.String(), "https://workspace.test/browse/folders/42?o=7")
+			if tc.color {
+				assert.Contains(t, out.String(), "\x1b[")
+				assert.Contains(t, out.String(), "\x1b]8;;https://workspace.test/browse/folders/42?o=7")
+			} else {
+				assert.NotContains(t, out.String(), "\x1b", "the entire summary must pass through the profile writer")
+			}
+		})
+	}
+}
+
 func TestWrapUpDefaultReadsTheMLflowHistory(t *testing.T) {
 	f := defaultWrapMLflow()
 	w := wrapWorkspaceWith(t, f, nil)

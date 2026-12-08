@@ -269,8 +269,7 @@ func plural(n int64, one, many string) string {
 
 // printWrapSummary writes the recap and the workspace location of its cards.
 func printWrapSummary(ctx context.Context, out io.Writer, r *wrapResult) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := airio.NewPalette(renderer)
+	p, out, colorOn := airio.NewPalette(ctx, out)
 	s := r.Stats
 
 	fmt.Fprintln(out, p.Border.Bold(true).Render(fmt.Sprintf("Your %d in a wrap, %s", s.Year, s.UserDisplayName)))

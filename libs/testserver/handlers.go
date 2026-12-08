@@ -90,7 +90,7 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 		if form.Language == "" {
 			return sourceArchiveImport(form.Content)
 		}
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), form.Overwrite)
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, workspace.Language(form.Language), workspace.ExportFormatSource, form.Overwrite)
 	case string(workspace.ImportFormatJupyter):
 		// The real endpoint reads the language from the notebook metadata.
 		language, ok := detectJupyterNotebook(form.Path+notebook.ExtensionJupyter, form.Content)
@@ -100,7 +100,7 @@ func workspaceImport(w *FakeWorkspace, form ImportForm) Response {
 				Body:       "internal error: The test server only supports importing a valid Jupyter notebook with format=JUPYTER.",
 			}
 		}
-		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, form.Overwrite)
+		resp = w.WorkspaceImportNotebook(form.Path, form.Content, language, workspace.ExportFormatJupyter, form.Overwrite)
 	case string(workspace.ImportFormatAuto):
 		if strings.HasSuffix(strings.ToLower(form.Path), ".zip") {
 			return w.WorkspaceImportZipFolder(form.Path, form.Content, form.Overwrite)
@@ -460,6 +460,10 @@ func AddDefaultHandlers(server *Server) {
 
 		defer req.Workspace.LockUnlock()()
 
+		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
+			return resp
+		}
+
 		// The API rejects creating a directory where a file already exists, at the
 		// path or above it; it is idempotent only over directories. Mirror that so
 		// callers observe the 409.
@@ -635,6 +639,18 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("PUT", "/api/2.0/git-webhooks", func(req Request) any {
 		return req.Workspace.GitWebhooksUpsert(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers", func(req Request) any {
+		return req.Workspace.GitWebhooksList(req)
+	})
+	server.Handle("DELETE", "/api/2.0/git-webhooks/trigger", func(req Request) any {
+		return req.Workspace.GitWebhooksDelete(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
+		return req.Workspace.GitWebhooksListAttempts(req)
+	})
+	server.Handle("GET", "/api/2.0/git-webhooks/webhook-triggers/{trigger_id}/attempts/{attempt_id}", func(req Request) any {
+		return req.Workspace.GitWebhooksGetAttempt(req.Vars["trigger_id"], req.Vars["attempt_id"])
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/delete", func(req Request) any {
@@ -1169,7 +1185,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/volumes/{full_name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.Volumes, volumeKey(req.Vars["full_name"]))
+		return req.Workspace.VolumesDelete(volumeKey(req.Vars["full_name"]))
 	})
 
 	// Repos:

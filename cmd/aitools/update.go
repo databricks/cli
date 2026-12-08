@@ -300,7 +300,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 				updatedAnything = true
 			}
 			// A check that could not fetch the manifest has nothing to report.
-			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0) {
+			if result != nil && result.CheckErr == nil && (f.check || len(result.Updated) > 0 || len(result.Added) > 0 || len(result.Removed) > 0 || len(result.SkippedHandPlaced) > 0) {
 				text := installer.FormatUpdateResult(result, f.check)
 				if text != "No changes." || len(migrationCandidates) == 0 {
 					cmdio.LogString(ctx, text)

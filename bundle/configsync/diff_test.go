@@ -722,6 +722,8 @@ resources:
           user_name: viewer@example.com
         - level: CAN_VIEW
           user_name: gone@example.com
+        - level: CAN_MANAGE
+          user_name: edited@example.com
 `))
 	require.NoError(t, err)
 	// FixPermissions adds the current user's entry, with no location.
@@ -751,6 +753,9 @@ resources:
 					Old:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "gone@example.com"},
 					New:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "gone@example.com"},
 				},
+				"[user_name='edited@example.com'].level": {
+					Action: deployplan.Update, Old: "CAN_VIEW", New: "CAN_MANAGE", Remote: "CAN_VIEW",
+				},
 				"[user_name='me@example.com'].level": {
 					Action: deployplan.Update, Old: "IS_OWNER", New: "IS_OWNER", Remote: "CAN_MANAGE",
 				},
@@ -769,6 +774,9 @@ resources:
 				Value:     map[string]any{"level": "CAN_VIEW", "group_name": "data-team"},
 			},
 			"permissions[user_name='gone@example.com']": {Operation: OperationRemove},
+			"permissions[user_name='edited@example.com'].level": {
+				Operation: OperationReplace, Value: "CAN_VIEW", LocalEdit: true, remoteUnchanged: true,
+			},
 		},
 	}, changes)
 }

@@ -140,7 +140,8 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, helper.Start())
 
-	output := waitForOutput(t, stderr, cursorQuestion)
+	// The card is styled for the helper's terminal; the question line is not.
+	output := waitForOutput(t, stderr, installQuestion)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
 	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {

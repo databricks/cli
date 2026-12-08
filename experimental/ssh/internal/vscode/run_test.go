@@ -413,7 +413,7 @@ func TestLaunchIDE_UsesOverride(t *testing.T) {
 	createFakeIDEExecutable(t, binDir, "code", "")
 	t.Setenv(IDECommandEnv, fakeIDECommandPath(binDir, "code"))
 
-	assert.NoError(t, LaunchIDE(t.Context(), VSCodeOption, "databricks-cpu-7f189c39", "me@example.com"))
+	assert.NoError(t, LaunchIDE(t.Context(), VSCodeOption, "databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"))
 }
 
 // The authority must be the host alias alone. The remote OS user is a fresh
@@ -422,25 +422,34 @@ func TestLaunchIDE_UsesOverride(t *testing.T) {
 // previously-opened folder for each one.
 func TestRemoteLaunchArgs(t *testing.T) {
 	tests := []struct {
-		name string
-		ide  string
-		want []string
+		name       string
+		ide        string
+		remotePath string
+		want       []string
 	}{
 		{
-			name: "vscode",
-			ide:  VSCodeOption,
-			want: []string{"--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"},
+			name:       "vscode",
+			ide:        VSCodeOption,
+			remotePath: "/Workspace/Users/me@example.com/",
+			want:       []string{"--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"},
 		},
 		{
-			name: "cursor keeps its launch args first",
-			ide:  CursorOption,
-			want: []string{"--classic", "--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"},
+			name:       "cursor keeps its launch args first",
+			ide:        CursorOption,
+			remotePath: "/Workspace/Users/me@example.com/",
+			want:       []string{"--classic", "--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/"},
+		},
+		{
+			name:       "custom folder is passed verbatim",
+			ide:        VSCodeOption,
+			remotePath: "/Workspace/Users/me@example.com/my project",
+			want:       []string{"--remote", "ssh-remote+databricks-cpu-7f189c39", "/Workspace/Users/me@example.com/my project"},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			args := remoteLaunchArgs(getIDE(tt.ide), "databricks-cpu-7f189c39", "me@example.com")
+			args := remoteLaunchArgs(getIDE(tt.ide), "databricks-cpu-7f189c39", tt.remotePath)
 			assert.Equal(t, tt.want, args)
 		})
 	}

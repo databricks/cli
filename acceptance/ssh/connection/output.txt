@@ -10,7 +10,10 @@
         "existing_cluster_id": "[TEST_DEFAULT_CLUSTER_ID]",
         "notebook_task": {
           "base_parameters": {
+            "accelerator": "",
             "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-[TEST_DEFAULT_CLUSTER_ID]-ssh-tunnel-keys",

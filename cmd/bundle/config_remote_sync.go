@@ -118,7 +118,6 @@ Examples:
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
 					return fmt.Errorf("failed to extract changes: %w", err)
 				}
-				stats.CollectChangeStats(ctx, detected)
 
 				// Record the ids present in state and the ids requested: on failure
 				// they are what classifies the miss.
@@ -155,6 +154,9 @@ Examples:
 					})
 				}
 
+				// Counted after the selector filter, like the file and skip counters.
+				stats.CollectChangeStats(ctx, detected)
+
 				detected, policySkipped, err := configsync.FilterClusterPolicyValues(ctx, b, plan, detected)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryDetectChangesFailed
@@ -164,9 +166,9 @@ Examples:
 				// Loaded once and shared: ResolveChanges uses it to skip changes whose
 				// parent is a variable reference and to find fields a mutator cleared,
 				// RestoreVariableReferences to restore refs.
-				preResolved := configsync.LoadPreResolvedConfig(ctx, b)
+				preResolved, unselected := configsync.LoadPreResolvedConfig(ctx, b)
 
-				fieldChanges, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
+				fieldChanges, resolveSkipped, skipped, err := configsync.ResolveChanges(ctx, b, detected, preResolved, unresolvedLibraries)
 				if err != nil {
 					stats.ErrorCategory = protos.BundleConfigRemoteSyncErrorCategoryResolveFailed
 					return fmt.Errorf("failed to resolve field changes: %w", err)
@@ -174,7 +176,7 @@ Examples:
 				stats.SkippedChangesCount = int64(skipped)
 				stats.CollectSkippedResources(policySkipped)
 
-				if err := configsync.RestoreVariableReferences(ctx, b, fieldChanges, preResolved, &stats.Restore); err != nil {
+				if err := configsync.RestoreVariableReferences(ctx, b, fieldChanges, preResolved, unselected, &stats.Restore); err != nil {
 					log.Warnf(ctx, "variable restoration skipped: %v", err)
 				}
 
@@ -195,7 +197,7 @@ Examples:
 
 				files = applied
 				changes = detected
-				skippedChanges = append(policySkipped, extractSkipped...)
+				skippedChanges = slices.Concat(policySkipped, extractSkipped, resolveSkipped)
 				return nil
 			},
 		})

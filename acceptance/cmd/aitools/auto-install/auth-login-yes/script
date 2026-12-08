@@ -1,0 +1,34 @@
+# What `auth login` shows after a "yes" to the question whether to install
+# Databricks AI tools: a progress line while the install runs, cleared when it
+# ends, then one line per agent on what it got. The question needs a terminal
+# on stdin, stdout and stderr, which pty_run.py gives the CLI; term_screen.py
+# prints what that terminal shows at the end. Claude Code gets the plugin
+# through the stand-in of its CLI in fakebin, Cursor gets skill files.
+use_home home
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude"
+export PATH="$TESTDIR/fakebin:$PATH"
+export FAKE_LOG="$PWD/claude-calls.log"
+gate true
+# A fake browser that performs a GET on the authorization URL and follows the
+# redirect back to localhost.
+export BROWSER="browser.py"
+
+title "yes: what each agent got, and how to remove it"
+trace pty_run.py --answer "profile name=" --answer "Install? [y/n]=y" --answer-delay 1 --timeout 60 -- $CLI auth login --host $DATABRICKS_HOST
+term_screen.py pty.log
+# The progress line showed before it was cleared.
+contains.py "Installing Databricks AI tools for Claude Code and Cursor..." < pty.log > /dev/null
+trace cat claude-calls.log
+rm pty.log claude-calls.log
+
+use_home fail-home
+"$mkdir_bin" -p "${USERPROFILE:-$HOME}/.claude"
+# use_home dropped the stand-in from PATH.
+export PATH="$TESTDIR/fakebin:$PATH"
+gate true
+export FAKE_CLAUDE_FAIL=1
+
+title "yes, and the plugin install fails: Cursor still gets its skills, and the next step finishes the install"
+trace pty_run.py --answer "profile name=" --answer "Install? [y/n]=y" --answer-delay 1 --timeout 60 -- $CLI auth login --host $DATABRICKS_HOST
+term_screen.py pty.log
+rm pty.log claude-calls.log

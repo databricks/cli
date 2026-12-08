@@ -156,9 +156,7 @@ class Task:
 
     dbt_platform_task: VariableOrOptional[DbtPlatformTask] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview]
+    The task triggers a dbt platform job when the `dbt_platform_task` field is present.
     """
 
     dbt_task: VariableOrOptional[DbtTask] = None
@@ -410,9 +408,7 @@ class TaskDict(TypedDict, total=False):
 
     dbt_platform_task: VariableOrOptional[DbtPlatformTaskParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview]
+    The task triggers a dbt platform job when the `dbt_platform_task` field is present.
     """
 
     dbt_task: VariableOrOptional[DbtTaskParam]
