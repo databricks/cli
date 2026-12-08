@@ -1,0 +1,62 @@
+package generate
+
+import (
+	"slices"
+
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dresources"
+	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/dataquality"
+)
+
+func generationState(state, remote any) any {
+	switch remote := remote.(type) {
+	case *database.DatabaseInstance:
+		result := *remote
+		result.EnablePgNativeLogin = remote.EffectiveEnablePgNativeLogin
+		result.EnableReadableSecondaries = remote.EffectiveEnableReadableSecondaries
+		result.NodeCount = remote.EffectiveNodeCount
+		result.RetentionWindowInDays = remote.EffectiveRetentionWindowInDays
+		result.Stopped = remote.EffectiveStopped
+		result.ForceSendFields = slices.Concat(remote.ForceSendFields, []string{"EnablePgNativeLogin", "EnableReadableSecondaries", "Stopped"})
+		if remote.ParentInstanceRef == nil {
+			result.CustomTags = remote.EffectiveCustomTags
+			result.UsagePolicyId = remote.EffectiveUsagePolicyId
+		} else {
+			parent := *remote.ParentInstanceRef
+			parent.Lsn = parent.EffectiveLsn
+			result.ParentInstanceRef = &parent
+			result.CustomTags = nil
+			result.UsagePolicyId = ""
+		}
+		return &result
+	case *database.SyncedDatabaseTable:
+		result := *remote
+		result.DatabaseInstanceName = remote.EffectiveDatabaseInstanceName
+		result.LogicalDatabaseName = remote.EffectiveLogicalDatabaseName
+		return &result
+	case *dataquality.Monitor:
+		result := *remote
+		if remote.DataProfilingConfig != nil {
+			profiling := *remote.DataProfilingConfig
+			profiling.WarehouseId = profiling.EffectiveWarehouseId
+			result.DataProfilingConfig = &profiling
+		}
+		return &result
+	case *dresources.PostgresCatalogRemote:
+		result := *state.(*resources.PostgresCatalogConfig)
+		if remote.Status != nil {
+			result.Branch = remote.Status.Branch
+			result.PostgresDatabase = remote.Status.PostgresDatabase
+		}
+		return &result
+	case *dresources.PostgresSyncedTableRemote:
+		result := *state.(*resources.PostgresSyncedTableConfig)
+		if remote.Status != nil {
+			result.ExistingPipelineId = remote.Status.PipelineId
+		}
+		return &result
+	default:
+		return state
+	}
+}

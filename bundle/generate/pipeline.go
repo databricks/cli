@@ -25,10 +25,5 @@ func ConvertPipelineToValue(pipeline *pipelines.PipelineSpec, rootPath, remoteRo
 	}
 
 	value := make(map[string]dyn.Value)
-	// We ignore the following fields:
-	// - id: this is a read-only field
-	// - storage: changes to this field are rare because changing the storage recreates pipeline-related resources
-	// - edition: this field is rarely changed
-	// - development: this field is specific to the mode where it's used and does not need to be saved to the bundle configuration.
-	return yamlsaver.ConvertToMapValue(pipeline, pipelineOrder, []string{"id", "storage", "edition", "development", "deployment"}, value)
+	return yamlsaver.ConvertToMapValue(pipeline, pipelineOrder, []string{"id", "deployment"}, value)
 }

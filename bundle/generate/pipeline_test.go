@@ -24,3 +24,18 @@ func TestConvertPipelineToValueOmitsDeployment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"name": "generated-pipeline"}, value.AsAny())
 }
+
+func TestConvertPipelinePreservesWritableSettings(test *testing.T) {
+	pipeline := &pipelines.PipelineSpec{
+		Name:            "generated-pipeline",
+		Storage:         "/Volumes/catalog/schema/volume/pipeline",
+		Edition:         "ADVANCED",
+		Development:     false,
+		ForceSendFields: []string{"Development"},
+	}
+	value, err := generate.ConvertPipelineToValue(pipeline, "", "")
+	require.NoError(test, err)
+	assert.Equal(test, pipeline.Storage, value.Get("storage").MustString())
+	assert.Equal(test, pipeline.Edition, value.Get("edition").MustString())
+	assert.False(test, value.Get("development").MustBool())
+}

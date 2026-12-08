@@ -13,9 +13,12 @@ import (
 	"github.com/databricks/cli/bundle/generate"
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/spf13/cobra"
@@ -72,6 +75,7 @@ func newResourceCommand(group string, description resources.ResourceDescription)
 	var configDir string
 	var force bool
 	var bind bool
+	var inputOnlyFields flags.JsonFlag
 
 	name := strings.ReplaceAll(description.SingularName, "_", "-")
 	title := strings.ToLower(description.SingularTitle)
@@ -84,6 +88,10 @@ Read the resource from the workspace and write its bundle configuration to
 <config-dir>/<key>.%s.yml. Use the same identifier as
 "databricks bundle deployment bind" for --existing-id.
 
+Some APIs do not return write-only configuration. Supply actual values for these
+fields with --input-only-fields '{"field.path": value}' or @file.json. Only
+fields classified as input-only are accepted; readable fields cannot be replaced.
+
 Example:
   databricks bundle generate %s --existing-id ID --key my_%s`, title, description.SingularName, name, description.SingularName),
 		Args: root.ExactArgs(0),
@@ -94,10 +102,23 @@ Example:
 	command.Flags().BoolVarP(&force, "force", "f", false, "Force overwrite existing files in the output directory")
 	command.Flags().BoolVarP(&bind, "bind", "b", false, "automatically bind the generated resource to the existing resource")
 	command.Flags().MarkHidden("bind")
+	command.Flags().Var(&inputOnlyFields, "input-only-fields", "JSON object mapping input-only field paths to actual values (inline or @file.json)")
 
 	command.RunE = func(command *cobra.Command, _ []string) error {
 		if existingID == "" {
 			return fmt.Errorf("--existing-id must not be empty")
+		}
+		inputOnlyFields.SetStdin(command.InOrStdin())
+		raw, err := inputOnlyFields.Raw()
+		if err != nil {
+			return err
+		}
+		inputs := dyn.V(map[string]dyn.Value{})
+		if raw != nil {
+			inputs, err = jsonloader.LoadJSON(raw, inputOnlyFields.Source())
+			if err != nil {
+				return err
+			}
 		}
 		ctx := logdiag.InitContext(command.Context())
 		command.SetContext(ctx)
@@ -120,6 +141,18 @@ Example:
 		if strings.ContainsAny(key, `/\`) || key == "." || key == ".." {
 			return fmt.Errorf("--key must not contain a path separator or be %q", key)
 		}
+		value, err = generate.CompleteResourceValue(group, value, inputs)
+		if err != nil {
+			return err
+		}
+		var secretFile *secretValueFile
+		variables := dyn.InvalidValue
+		if group == "secrets" {
+			value, variables, secretFile, err = prepareSecretValue(bundle.BundleRootPath, bundle.Config.Bundle.Target, key, value)
+			if err != nil {
+				return err
+			}
+		}
 
 		filename := filepath.Join(configDir, key+"."+description.SingularName+".yml")
 		result := map[string]dyn.Value{
@@ -127,9 +160,21 @@ Example:
 				group: dyn.V(map[string]dyn.Value{key: value}),
 			}),
 		}
+		if variables.IsValid() {
+			result["variables"] = variables
+		}
 		err = yamlsaver.NewPrivateSaver().SaveAsYAML(result, filename, force)
 		if err != nil {
 			return err
+		}
+		if secretFile != nil {
+			if _, err := bundle.LocalStateDir(ctx); err != nil {
+				return err
+			}
+			if err := atomicfile.Write(secretFile.path, secretFile.data, 0o600, atomicfile.MkDir(0o700)); err != nil {
+				return err
+			}
+			cmdio.LogString(ctx, "Secret value saved to local variable overrides "+filepath.ToSlash(secretFile.path)+"; do not commit this file")
 		}
 		cmdio.LogString(ctx, description.SingularTitle+" configuration successfully saved to "+filepath.ToSlash(filename))
 		warnIfNotIncluded(ctx, bundle, filename)

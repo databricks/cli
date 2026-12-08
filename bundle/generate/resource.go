@@ -30,6 +30,7 @@ func ReadResource(ctx context.Context, client *databricks.WorkspaceClient, group
 	if err != nil {
 		return dyn.InvalidValue, "", err
 	}
+	state = generationState(state, remote)
 	value, name, err := resourceToValue(group, adapter, state)
 	if err != nil {
 		return dyn.InvalidValue, "", err
