@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	colimaHost = "unix:///home/me/.colima/default/docker.sock"
-	colimaMeta = `{"Name":"colima","Metadata":{"Description":"colima"},"Endpoints":{"docker":{"Host":"unix:///home/me/.colima/default/docker.sock","SkipTLSVerify":false}}}`
+	colimaHost      = "unix:///home/me/.colima/default/docker.sock"
+	colimaMeta      = `{"Name":"colima","Metadata":{"Description":"colima"},"Endpoints":{"docker":{"Host":"unix:///home/me/.colima/default/docker.sock","SkipTLSVerify":false}}}`
+	unsupportedHint = ", which the import does not support. Set DOCKER_HOST to a local socket, or pass --pull to read the image from its registry"
 )
 
 func TestResolveDockerEndpoint(t *testing.T) {
@@ -25,85 +26,158 @@ func TestResolveDockerEndpoint(t *testing.T) {
 		wantDefault = "npipe:////./pipe/docker_engine"
 	}
 	tests := []struct {
-		name          string
-		dockerHost    string
-		dockerContext string
-		inHome        bool
-		config        string
-		contexts      map[string]string
-		want          dockerEndpoint
-		wantNotFound  bool
-		wantErr       string
+		name            string
+		env             map[string]string
+		inHome          bool
+		files           map[string]string
+		want            dockerEndpoint
+		wantErr         string
+		wantNotFound    bool
+		wantUnsupported bool
 	}{
 		{
-			name:          "DOCKER_HOST wins over the context",
-			dockerHost:    "tcp://docker.test:2376",
-			dockerContext: "colima",
-			config:        `{"currentContext": "colima"}`,
-			contexts:      map[string]string{"colima": colimaMeta},
-			want:          dockerEndpoint{host: "tcp://docker.test:2376"},
+			name: "DOCKER_HOST wins over the context",
+			env:  map[string]string{"DOCKER_HOST": "tcp://docker.test:2375", "DOCKER_CONTEXT": "colima"},
+			files: map[string]string{
+				"config.json": `{"currentContext": "colima"}`,
+				contextFile("meta", "colima", "meta.json"): colimaMeta,
+			},
+			want: dockerEndpoint{host: "tcp://docker.test:2375"},
 		},
 		{
-			name:          "DOCKER_CONTEXT wins over the Docker config",
-			dockerContext: "colima",
-			config:        `{"currentContext": "desktop-linux"}`,
-			contexts:      map[string]string{"colima": colimaMeta},
-			want:          dockerEndpoint{host: colimaHost, contextName: "colima"},
+			name: "DOCKER_CONTEXT wins over the Docker config",
+			env:  map[string]string{"DOCKER_CONTEXT": "colima"},
+			files: map[string]string{
+				"config.json": `{"currentContext": "desktop-linux"}`,
+				contextFile("meta", "colima", "meta.json"): colimaMeta,
+			},
+			want: dockerEndpoint{host: colimaHost, contextName: "colima"},
 		},
 		{
-			name:     "current context of the Docker config",
-			config:   `{"auths": {}, "currentContext": "colima"}`,
-			contexts: map[string]string{"colima": colimaMeta},
-			want:     dockerEndpoint{host: colimaHost, contextName: "colima"},
+			name: "current context of the Docker config",
+			files: map[string]string{
+				"config.json": `{"auths": {}, "currentContext": "colima"}`,
+				contextFile("meta", "colima", "meta.json"): colimaMeta,
+			},
+			want: dockerEndpoint{host: colimaHost, contextName: "colima"},
 		},
 		{
-			name:     "Docker config in the home directory",
-			inHome:   true,
-			config:   `{"currentContext": "colima"}`,
-			contexts: map[string]string{"colima": colimaMeta},
-			want:     dockerEndpoint{host: colimaHost, contextName: "colima"},
+			name:   "Docker config in the home directory",
+			inHome: true,
+			files: map[string]string{
+				"config.json": `{"currentContext": "colima"}`,
+				contextFile("meta", "colima", "meta.json"): colimaMeta,
+			},
+			want: dockerEndpoint{host: colimaHost, contextName: "colima"},
 		},
 		{
-			name:   "named-pipe endpoint",
-			config: `{"currentContext": "desktop-windows"}`,
-			contexts: map[string]string{
-				"desktop-windows": `{"Name":"desktop-windows","Endpoints":{"docker":{"Host":"npipe:////./pipe/dockerDesktopLinuxEngine"}}}`,
+			name: "named-pipe endpoint",
+			files: map[string]string{
+				"config.json": `{"currentContext": "desktop-windows"}`,
+				contextFile("meta", "desktop-windows", "meta.json"): `{"Name":"desktop-windows","Endpoints":{"docker":{"Host":"npipe:////./pipe/dockerDesktopLinuxEngine"}}}`,
 			},
 			want: dockerEndpoint{host: "npipe:////./pipe/dockerDesktopLinuxEngine", contextName: "desktop-windows"},
 		},
 		{
-			name:         "missing context in the Docker config",
-			config:       `{"currentContext": "gone"}`,
-			wantNotFound: true,
+			name: "TCP endpoint of a context without TLS",
+			files: map[string]string{
+				"config.json": `{"currentContext": "remote"}`,
+				contextFile("meta", "remote", "meta.json"): `{"Name":"remote","Endpoints":{"docker":{"Host":"tcp://docker.test:2375","SkipTLSVerify":false}}}`,
+			},
+			want: dockerEndpoint{host: "tcp://docker.test:2375", contextName: "remote"},
+		},
+		{
+			name: "missing context in the Docker config",
+			files: map[string]string{
+				"config.json": `{"currentContext": "gone"}`,
+			},
 			wantErr:      `the current Docker context "gone" does not exist`,
+			wantNotFound: true,
 		},
 		{
-			name:          "missing context in DOCKER_CONTEXT",
-			dockerContext: "gone",
-			wantNotFound:  true,
-			wantErr:       `the current Docker context "gone" does not exist`,
+			name:         "missing context in DOCKER_CONTEXT",
+			env:          map[string]string{"DOCKER_CONTEXT": "gone"},
+			wantErr:      `the current Docker context "gone" does not exist`,
+			wantNotFound: true,
 		},
 		{
-			name:   "context without a Docker endpoint",
-			config: `{"currentContext": "remote"}`,
-			contexts: map[string]string{
-				"remote": `{"Name":"remote","Endpoints":{}}`,
+			name: "context without a Docker endpoint",
+			files: map[string]string{
+				"config.json": `{"currentContext": "remote"}`,
+				contextFile("meta", "remote", "meta.json"): `{"Name":"remote","Endpoints":{}}`,
 			},
 			wantErr: `the Docker context "remote" has no Docker endpoint`,
 		},
 		{
-			name:    "invalid Docker config",
-			config:  `{"currentContext":`,
+			name: "invalid Docker config",
+			files: map[string]string{
+				"config.json": `{"currentContext":`,
+			},
 			wantErr: "parse the Docker config ",
 		},
 		{
-			name:   "default context",
-			config: `{"currentContext": "default"}`,
-			want:   dockerEndpoint{host: wantDefault},
+			name: "empty Docker config",
+			files: map[string]string{
+				"config.json": "",
+			},
+			want: dockerEndpoint{host: wantDefault},
+		},
+		{
+			name: "default context",
+			files: map[string]string{
+				"config.json": `{"currentContext": "default"}`,
+			},
+			want: dockerEndpoint{host: wantDefault},
 		},
 		{
 			name: "no Docker config",
 			want: dockerEndpoint{host: wantDefault},
+		},
+		{
+			name:            "SSH endpoint in DOCKER_HOST",
+			env:             map[string]string{"DOCKER_HOST": "ssh://me@docker.test"},
+			wantErr:         `the endpoint in DOCKER_HOST uses the scheme "ssh"` + unsupportedHint,
+			wantUnsupported: true,
+		},
+		{
+			name:            "DOCKER_HOST with DOCKER_TLS_VERIFY",
+			env:             map[string]string{"DOCKER_HOST": "tcp://docker.test:2376", "DOCKER_TLS_VERIFY": "1"},
+			wantErr:         "the endpoint in DOCKER_HOST uses TLS" + unsupportedHint,
+			wantUnsupported: true,
+		},
+		{
+			name:            "DOCKER_HOST with DOCKER_TLS",
+			env:             map[string]string{"DOCKER_HOST": "tcp://docker.test:2376", "DOCKER_TLS": "1"},
+			wantErr:         "the endpoint in DOCKER_HOST uses TLS" + unsupportedHint,
+			wantUnsupported: true,
+		},
+		{
+			name: "SSH endpoint of a context",
+			files: map[string]string{
+				"config.json": `{"currentContext": "remote"}`,
+				contextFile("meta", "remote", "meta.json"): `{"Name":"remote","Endpoints":{"docker":{"Host":"ssh://me@docker.test","SkipTLSVerify":false}}}`,
+			},
+			wantErr:         `the Docker context "remote" uses the scheme "ssh"` + unsupportedHint,
+			wantUnsupported: true,
+		},
+		{
+			name: "context that skips TLS verification",
+			files: map[string]string{
+				"config.json": `{"currentContext": "remote"}`,
+				contextFile("meta", "remote", "meta.json"): `{"Name":"remote","Endpoints":{"docker":{"Host":"tcp://docker.test:2376","SkipTLSVerify":true}}}`,
+			},
+			wantErr:         `the Docker context "remote" uses TLS` + unsupportedHint,
+			wantUnsupported: true,
+		},
+		{
+			name: "context with TLS files",
+			files: map[string]string{
+				"config.json": `{"currentContext": "remote"}`,
+				contextFile("meta", "remote", "meta.json"):    `{"Name":"remote","Endpoints":{"docker":{"Host":"tcp://docker.test:2376","SkipTLSVerify":false}}}`,
+				contextFile("tls", "remote", "docker/ca.pem"): "ca",
+			},
+			wantErr:         `the Docker context "remote" uses TLS` + unsupportedHint,
+			wantUnsupported: true,
 		},
 	}
 	for _, tt := range tests {
@@ -111,20 +185,28 @@ func TestResolveDockerEndpoint(t *testing.T) {
 			home := t.TempDir()
 			configDir := t.TempDir()
 			ctx := env.WithUserHomeDir(t.Context(), home)
-			ctx = env.Set(ctx, "DOCKER_HOST", tt.dockerHost)
-			ctx = env.Set(ctx, "DOCKER_CONTEXT", tt.dockerContext)
 			ctx = env.Set(ctx, "DOCKER_CONFIG", configDir)
 			if tt.inHome {
 				configDir = filepath.Join(home, ".docker")
 				ctx = env.Set(ctx, "DOCKER_CONFIG", "")
 			}
-			writeDockerConfig(t, configDir, tt.config, tt.contexts)
+			ctx = env.Set(ctx, "DOCKER_HOST", tt.env["DOCKER_HOST"])
+			ctx = env.Set(ctx, "DOCKER_CONTEXT", tt.env["DOCKER_CONTEXT"])
+			ctx = env.Set(ctx, "DOCKER_TLS_VERIFY", tt.env["DOCKER_TLS_VERIFY"])
+			ctx = env.Set(ctx, "DOCKER_TLS", tt.env["DOCKER_TLS"])
+			for name, content := range tt.files {
+				path := filepath.Join(configDir, name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			}
 
 			got, err := resolveDockerEndpoint(ctx)
 			if tt.wantErr != "" {
 				assert.ErrorContains(t, err, tt.wantErr)
 				_, notFound := errors.AsType[contextNotFoundError](err)
 				assert.Equal(t, tt.wantNotFound, notFound)
+				_, unsupported := errors.AsType[unsupportedDockerEndpointError](err)
+				assert.Equal(t, tt.wantUnsupported, unsupported)
 				return
 			}
 			require.NoError(t, err)
@@ -133,15 +215,8 @@ func TestResolveDockerEndpoint(t *testing.T) {
 	}
 }
 
-func writeDockerConfig(t *testing.T, dir, config string, contexts map[string]string) {
-	if config != "" {
-		require.NoError(t, os.MkdirAll(dir, 0o700))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "config.json"), []byte(config), 0o600))
-	}
-	for name, meta := range contexts {
-		sum := sha256.Sum256([]byte(name))
-		contextDir := filepath.Join(dir, "contexts", "meta", hex.EncodeToString(sum[:]))
-		require.NoError(t, os.MkdirAll(contextDir, 0o700))
-		require.NoError(t, os.WriteFile(filepath.Join(contextDir, "meta.json"), []byte(meta), 0o600))
-	}
+// contextFile is the path of a file of a context in the docker CLI context store, relative to the Docker config folder.
+func contextFile(kind, name, file string) string {
+	sum := sha256.Sum256([]byte(name))
+	return filepath.Join("contexts", kind, hex.EncodeToString(sum[:]), file)
 }
