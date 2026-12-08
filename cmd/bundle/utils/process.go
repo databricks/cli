@@ -579,8 +579,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 	// Report a dependency cycle the plan would reject, before deploy uploads anything. It runs
 	// after every step above that changes the config, so it checks what the plan sees (for
-	// example, ResolveJobRunFileTriggers replaces a job run's triggers_state, which can hold
-	// references); a saved plan (--plan) is not planned again, so PreDeployChecks is off for it.
+	// example, ResolveJobRunFileTriggers replaces a job run's triggers_state.on_file_change, which
+	// can hold references); a saved plan (--plan) is not planned again, so PreDeployChecks is off
+	// for it.
 	if opts.Validate {
 		bundle.ApplyContext(ctx, b, validate.DependencyCycle())
 		if logdiag.HasError(ctx) {

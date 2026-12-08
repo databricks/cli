@@ -1,5 +1,5 @@
-# ResolveJobRunFileTriggers replaces a job run's triggers_state with the file hashes, so the
-# reference to the run's own id in it never reaches the plan. The cycle check in validate, plan
+# ResolveJobRunFileTriggers replaces a job run's triggers_state.on_file_change with the file
+# hashes, so the reference to the run's own id in it never reaches the plan. The cycle check in validate, plan
 # and deploy runs after that, so none of them reports it.
 trace $CLI bundle validate
 trace $CLI bundle plan
