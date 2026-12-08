@@ -153,12 +153,14 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
 		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
+	deleted := d.Adapter.HasDoDelete() && err == nil
 	managedByParent := isManagedByParent(err)
 	if err != nil && !apierr.IsMissing(err) && !managedByParent {
 		if !d.deleteConfirmedGone(ctx, oldID) {
 			return fmt.Errorf("deleting old id=%s: %w", oldID, err)
 		}
 		logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
+		deleted = true
 	}
 
 	// Drop the state entry so a subsequent failure of Create or WaitAfterDelete
@@ -182,7 +184,7 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	if err != nil && !apierr.IsMissing(err) {
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
-	entry.RecreateDeleted = d.Adapter.HasDoDelete() && !managedByParent
+	entry.RecreateDeleted = deleted
 
 	return d.Create(ctx, db, newState)
 }
