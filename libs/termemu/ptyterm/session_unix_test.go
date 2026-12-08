@@ -804,7 +804,9 @@ func TestIdleGapKeepsValueSplitWithinGap(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
 	const value = "/tmp/abcdef"
 	// The split is 5 ms and the gap 500 ms: a loaded runner can delay the second
-	// write by more than the default 20 ms, but not by half a second.
+	// write by more than the default 20 ms, but not by half a second. The sibling
+	// TestIdleGapSplitValueAcrossLongPauseIsNotReplaced covers the other side, a
+	// pause past the default gap.
 	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf '/tmp/abc'; sleep 0.005; printf 'def/rest'; sleep 5"}, ptyterm.Options{
 		HoldGap:    500 * time.Millisecond,
 		TextFilter: func(text string) string { return strings.ReplaceAll(text, value, "[D]") },
@@ -814,12 +816,15 @@ func TestIdleGapKeepsValueSplitWithinGap(t *testing.T) {
 	}, 2*time.Second, time.Millisecond)
 }
 
-// A value written in two parts 50 ms apart is committed at the gap in between,
-// so it is not replaced. This is the documented residual of the hold gap.
+// A value written in two parts 200 ms apart is committed at the gap in between,
+// so it is not replaced. This is the documented residual of the hold gap. The
+// pause is ten times the default 20 ms gap, so a pump that reads or arms its
+// flush timer late under load cannot merge the two writes: the timer would have
+// to be delayed by the whole pause.
 func TestIdleGapSplitValueAcrossLongPauseIsNotReplaced(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
 	const value = "/tmp/abcdef"
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf '/tmp/abc'; sleep 0.05; printf 'def/rest'; sleep 5"}, ptyterm.Options{
+	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf '/tmp/abc'; sleep 0.2; printf 'def/rest'; sleep 5"}, ptyterm.Options{
 		TextFilter: func(text string) string { return strings.ReplaceAll(text, value, "[D]") },
 	})
 	require.Eventually(t, func() bool {
