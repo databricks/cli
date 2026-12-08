@@ -16,8 +16,8 @@ MARKER = "<!-- main-ci-health -->"
 STATUS_MARKER = "<!-- main-ci-health-status -->"
 GRACE = timedelta(minutes=15)
 HISTORY_READ_LIMIT = 20
-# Match the individual notification roster used by scheduled failure reports.
-ASSIGNEES = ["simonfaltum", "andrewnester", "anton-107", "denik", "janniklasrose", "pietern", "shreyas-goenka"]
+# Share notification ownership with the scheduled dependency bumpers.
+ASSIGNEES = Path(__file__).with_name("ci_owners.txt").read_text().strip().split(",")
 # Keep these names in sync with report-main-failure.yml's completion triggers.
 WORKFLOWS = {
     "push.yml": "build",
@@ -68,8 +68,8 @@ class HistoryLimitReached(Exception):
 
 def python_checks_succeeded(run, api):
     """Require an executed Python check before accepting the workflow's success."""
-    # Main pushes now run every check, but rollout still reads older filtered
-    # runs; reruns use the original SHA and can preserve their all-skipped result.
+    # The main push filter admits only relevant changes, but rollout still reads
+    # older no-op runs; reruns use their original SHA and can still skip all checks.
     # https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
     # An attempt may also rerun just one previously failed check.
     # https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt
@@ -114,15 +114,15 @@ def workflow_health(workflow, name, now, api):
         # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
         runs = paginate(f"{ROOT}/actions/workflows/{workflow}/runs?branch=main", read_history, "workflow_runs")
         for run in runs:
-            if previous_id is not None and run["id"] > previous_id:
-                raise ValueError("Expected workflow runs in newest-first order")
-            previous_id = run["id"]
             if (
                 run["event"] not in {"push", "schedule"}
                 or run["head_branch"] != "main"
                 or run["head_repository"]["full_name"] != REPOSITORY
             ):
                 continue
+            if previous_id is not None and run["id"] > previous_id:
+                raise ValueError("Expected workflow runs in newest-first order")
+            previous_id = run["id"]
             if run["status"] != "completed":
                 if pending is None:
                     pending = run
@@ -152,14 +152,12 @@ def workflow_health(workflow, name, now, api):
 
 
 def tracking_issue(api):
-    """Reuse the oldest bot-owned tracking issue, including after recovery."""
+    """Reuse the oldest labeled, marked tracking issue, including after recovery."""
     issues = paginate(f"{ROOT}/issues?labels={LABEL}&state=all&sort=created&direction=asc", api)
     for issue in issues:
-        if (
-            "pull_request" not in issue
-            and issue["user"]["login"] == "github-actions[bot]"
-            and (issue["body"] or "").startswith(MARKER)
-        ):
+        # Maintainers control the label and may add a note above the marker or
+        # create the tracking issue with --apply before the workflow first runs.
+        if "pull_request" not in issue and MARKER in (issue["body"] or ""):
             return issue
     return None
 
@@ -168,12 +166,14 @@ def run_link(run):
     return f"[run {run['id']}, attempt {run['run_attempt']}]({run['html_url']}/attempts/{run['run_attempt']})"
 
 
-def issue_body(health, issue, recovered):
+def issue_body(health, issue, recovered, now):
     if issue and issue["state"] == "open":
         # Preserve the incident's first evidence when the current status changes.
         initial = issue["body"].split(STATUS_MARKER, 1)[0]
     else:
-        failures = "\n".join(f"- {h.name}: {run_link(h.run)}" for h in health if h.status == "failure")
+        failures = "\n".join(
+            f"- {h.name}: {run_link(h.run)}" for h in health if h.failed_since and now - h.failed_since >= GRACE
+        )
         initial = (
             f"{MARKER}\n\nA main-branch CI failure persisted for at least "
             f"{GRACE / timedelta(minutes=1):g} minutes.\n\n{failures}\n\n"
@@ -223,7 +223,7 @@ def reconcile(now, api=github_api, *, apply):
         print("No sustained failure; no issue change.")
         return
 
-    body = issue_body(health, issue, recovered)
+    body = issue_body(health, issue, recovered, now)
     state = "closed" if recovered else "open"
     if issue and issue["body"] == body and issue["state"] == state:
         print("Tracking issue is current; no issue change.")

@@ -29,6 +29,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Read notification owners
+        id: owners
+        run: |
+          read -r assignees < .github/scripts/ci_owners.txt
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-output-parameter
+          echo "assignees=$assignees" >> "$GITHUB_OUTPUT"
+
       - name: Determine current toolchain version
         id: current
         run: |
@@ -106,7 +113,7 @@ jobs:
             Bump Go toolchain from `${{ steps.current.outputs.toolchain }}` to `${{ steps.latest.outputs.toolchain }}`.
 
             Release notes: https://go.dev/doc/devel/release#${{ steps.latest.outputs.toolchain }}
-          reviewers: simonfaltum,andrewnester,anton-107,denik,janniklasrose,pietern,shreyas-goenka
+          reviewers: ${{ steps.owners.outputs.assignees }}
           labels: dependencies
 
       # Add the changelog fragment as a follow-up commit on the PR branch: the
@@ -135,4 +142,4 @@ jobs:
         uses: ./.github/actions/report-failure
         with:
           label: bump-go-toolchain-failure
-          assignees: simonfaltum,andrewnester,anton-107,denik,janniklasrose,pietern,shreyas-goenka
+          assignees: ${{ steps.owners.outputs.assignees }}

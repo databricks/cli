@@ -32,7 +32,7 @@ permissions: {}
 # all workflows, and the schedule repairs missed callbacks or failed writes.
 # https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency
 concurrency:
-  group: report-main-failure
+  group: report-main-failure-${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'dry-run' || 'apply' }}
   cancel-in-progress: false
 
 jobs:

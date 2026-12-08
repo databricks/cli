@@ -194,6 +194,16 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(len(self.api.issues), 1)
         self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
 
+    def test_initial_evidence_only_lists_failures_beyond_grace(self):
+        self.fail_workflow(age=20)
+        self.fail_workflow("check.yml", age=1)
+        self.reconcile()
+        body = self.api.issues[0]["body"]
+        initial = body.split(alert.STATUS_MARKER, 1)[0]
+        self.assertIn("- build:", initial)
+        self.assertNotIn("- check:", initial)
+        self.assertIn("| check | failure |", body)
+
     def test_frequent_failures_do_not_restart_grace(self):
         self.api.runs["push.yml"] = [
             run(103, "failure", age=1),
@@ -393,6 +403,16 @@ class MainHealthTest(unittest.TestCase):
                 self.reconcile()
                 self.assertEqual(self.api.writes, [])
 
+    def test_out_of_order_irrelevant_run_does_not_block_main(self):
+        self.api.runs["push.yml"] = [
+            run(100, "cancelled"),
+            run(102, "failure", event="pull_request", head_repository=None),
+            run(99, "failure"),
+        ]
+        self.reconcile()
+        self.assertEqual(len(self.api.issues), 1)
+        self.assertIn("run 99, attempt 1", self.api.issues[0]["body"])
+
     def test_unknown_or_missing_results_never_prove_recovery(self):
         self.fail_workflow()
         self.reconcile()
@@ -408,7 +428,7 @@ class MainHealthTest(unittest.TestCase):
     def test_paginates_runs_issues_and_labels(self):
         self.api.runs["push.yml"] = [run(i, "cancelled") for i in range(201, 101, -1)] + [run(101, "failure")]
         self.api.issues = [
-            {"number": i, "user": {"login": "human"}, "body": alert.MARKER, "state": "open"} for i in range(1, 101)
+            {"number": i, "user": {"login": "human"}, "body": "Other incident", "state": "open"} for i in range(1, 101)
         ]
         self.api.labels = [{"name": f"other-{i}"} for i in range(100)] + [{"name": alert.LABEL}]
         self.api.jobs[100, 1] = [{"name": "changes", "conclusion": "success"}] * 100 + [
@@ -432,6 +452,23 @@ class MainHealthTest(unittest.TestCase):
         ]
         self.reconcile()
         self.assertEqual(len(self.api.issues), 3)
+
+    def test_reuses_noted_tracking_issue_created_by_bot_or_maintainer(self):
+        for author in ["github-actions[bot]", "maintainer"]:
+            with self.subTest(author=author):
+                self.api = FakeGitHub()
+                self.fail_workflow()
+                self.reconcile()
+                issue = self.api.issues[0]
+                issue["user"]["login"] = author
+                issue["body"] = "Maintainer note.\n\n" + issue["body"]
+                self.api.writes.clear()
+                self.api.runs["push.yml"] = [run(101)]
+                self.reconcile()
+                self.assertEqual(len(self.api.issues), 1)
+                self.assertEqual(issue["state"], "closed")
+                self.assertTrue(issue["body"].startswith("Maintainer note.\n\n"))
+                self.assertEqual([(method, route) for method, route, _ in self.api.writes], [("PATCH", "/issues/1")])
 
     def test_all_read_errors_stop_before_writes(self):
         for route in ["/actions/workflows/release-build.yml", "/attempts/1/jobs", "/issues", "/labels"]:
@@ -496,6 +533,36 @@ class WorkflowConfigurationTest(unittest.TestCase):
     def test_python_signal_job_names_match(self):
         source = (self.workflows / "python_push.yml").read_text()
         self.assertCountEqual(re.findall(r"(?m)^    name: (.+)$", source), alert.PYTHON_CHECKS)
+
+    def test_python_push_filter_matches_selector_and_keeps_required_events_unrestricted(self):
+        source = (self.workflows / "python_push.yml").read_text()
+        push = re.search(r"(?ms)^  push:\n(.*?)(?=^\S)", source)[1]
+        paths = re.findall(r"(?m)^      - '([^']+)'$", push)
+        selected = re.findall(r"(?m)^            (\S+) \\", source)
+        self.assertTrue(selected)
+        self.assertCountEqual(paths, [path + "**" if path.endswith("/") else path for path in selected])
+        for event in ["pull_request", "merge_group"]:
+            trigger = re.search(rf"(?ms)^  {event}:\n(.*?)(?=^  \S)", source)[1]
+            self.assertNotIn("paths:", trigger)
+
+    def test_bumpers_load_the_shared_owner_roster(self):
+        for filename in ["bump-go-toolchain.yml", "bump-vuln-deps.yml"]:
+            source = (self.workflows / filename).read_text()
+            owners = source.split("        id: owners\n", 1)[1].split("\n      - name:", 1)[0]
+            script = textwrap.dedent(owners.split("        run: |\n", 1)[1])
+            with self.subTest(workflow=filename), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "outputs"
+                subprocess.run(
+                    ["bash", "-e", "-c", script],
+                    cwd=self.workflows.parents[1],
+                    env=os.environ | {"GITHUB_OUTPUT": str(output)},
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(output.read_text().strip(), "assignees=" + ",".join(alert.ASSIGNEES))
+            self.assertIn("reviewers: ${{ steps.owners.outputs.assignees }}", source)
+            self.assertIn("assignees: ${{ steps.owners.outputs.assignees }}", source)
 
     def test_python_selection_runs_on_main_and_filters_prs_and_merge_queue(self):
         source = (self.workflows / "python_push.yml").read_text()

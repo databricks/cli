@@ -1,17 +1,26 @@
 name: python build
 
 on:
-  # Keep workflow triggers unrestricted so skipped jobs satisfy required checks.
+  # Keep PR and merge queue triggers unrestricted so skipped jobs satisfy required checks.
   # The change filter includes the shared fixture consumed by Python tests.
   pull_request:
     types: [opened, synchronize]
   merge_group:
     types: [checks_requested]
   push:
-    # Run every Python check on main so health alerts have a real recovery signal.
-    # This also seeds caches for pull request and merge queue runs.
+    # Keep main history free of successful no-op runs so alerts can prove recovery.
+    # Match the in-job selector below; relevant main runs also seed the PR caches.
     branches:
       - main
+    paths:
+      - '.github/workflows/python_push.yml'
+      - 'Taskfile.yml'
+      - 'acceptance/bundle/python/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'libs/dyn/dynvar/testdata/reference_vectors.json'
+      - 'python/**'
+      - 'tools/task/**'
 
 jobs:
   changes:
