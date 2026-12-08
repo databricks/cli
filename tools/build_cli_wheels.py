@@ -41,7 +41,7 @@ Source: https://github.com/databricks/cli
 # statically linked (CGO_ENABLED=0).
 #
 # `databricks ssh connect` looks for the Linux wheels by their exact file name
-# (wheelPlatforms in experimental/ssh/internal/client/pypi.go). A release built
+# (wheelPlatforms in libs/ssh/internal/client/pypi.go). A release built
 # with other Linux tags than its client expects breaks that lookup, also when an
 # older tag is rebuilt with this script from a newer ref.
 PLATFORMS = {
