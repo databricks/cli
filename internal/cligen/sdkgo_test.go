@@ -372,7 +372,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 		"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
 }
 
-func TestPlanNeedsBothPromptPaths(t *testing.T) {
+func TestResolveNeedsBothPromptPaths(t *testing.T) {
 	testCases := []struct {
 		name   string
 		change func(*ServiceListRefJSON)
@@ -392,14 +392,15 @@ func TestPlanNeedsBothPromptPaths(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			get := getWidget()
-			s := testService(listWidgets(), get)
+			s := testService()
 			tc.change(s.List)
-			_, reason := testPlanner().plan(s, get)
-			assert.Equal(t, classicOnly("cli.json gives no name_path and id_path "+
-				"for the WidgetNameToIdMap prompt"), reason)
+			err := (&CommandsBlock{Services: []*ServiceJSON{s}}).Resolve()
+			assert.EqualError(t, err, "service Widgets: named_id_map WidgetNameToIdMap "+
+				"needs named_id_fields with a name_path and an id_path")
 		})
 	}
+	valid := &CommandsBlock{Services: []*ServiceJSON{testService()}}
+	require.NoError(t, valid.Resolve())
 }
 
 // The classic item type has another name than sdk-go's, so only items_ref pairs them.

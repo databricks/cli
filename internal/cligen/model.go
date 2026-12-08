@@ -334,7 +334,8 @@ type EntityRef struct {
 // Any unresolved reference is an error: silently dropping a subservice or
 // keeping the decoded duplicate RequestBodyField pointer would render wrong
 // output (missing subcommands, request-body flags generated as plain flags)
-// without failing generation.
+// without failing generation. So is a named_id_map without the name_path and
+// id_path of its named_id_fields, which the modular planner reads.
 func (c *CommandsBlock) Resolve() error {
 	c.byID = make(map[string]*ServiceJSON, len(c.Services))
 	for _, s := range c.Services {
@@ -348,6 +349,13 @@ func (c *CommandsBlock) Resolve() error {
 			s.ParentService = c.byID[s.ParentServiceID]
 			if s.ParentService == nil {
 				return fmt.Errorf("service %s: unknown parent service id %q", s.Name, s.ParentServiceID)
+			}
+		}
+		if l := s.List; l != nil && l.NamedIdMap != nil {
+			f := l.NamedIDFields
+			if f == nil || len(f.NamePath) == 0 || len(f.IDPath) == 0 {
+				return fmt.Errorf("service %s: named_id_map %s needs named_id_fields "+
+					"with a name_path and an id_path", s.Name, l.NamedIdMap.PascalName)
 			}
 		}
 		s.Subservices = s.Subservices[:0]
