@@ -734,7 +734,8 @@ func (p *modularPlanner) walk(
 			}
 		case (mf.Type == sdkgo.JSONTypeArray || mf.Type == sdkgo.JSONTypeMap) &&
 			mf.Items == sdkgo.JSONTypeObject:
-			// cli.json gives an items_ref only for items of a top-level message.
+			// cli.json gives no items_ref here, so sdk-go's message items have no classic
+			// schema to compare with.
 			if cf.ItemsRef == "" {
 				return classicOnlyf(
 					"cli.json names no schema for the items of %s field %s%s",
