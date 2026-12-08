@@ -6,5 +6,9 @@ else
     trace $CLI cluster-policies create --json '{"name": "oneof", "libraries": [{"jar": "dbfs:/a.jar", "whl": "dbfs:/a.whl"}]}' &> out.create.$DATABRICKS_CLI_GO_SDK.txt
 fi
 
+# KD-4: a library of --json that sets one member of its oneof and another to an empty string.
+title "create with a library that is a jar and an empty wheel"
+trace_fails_on_modular $CLI cluster-policies create --json '{"name": "empty-member", "libraries": [{"jar": "x", "whl": ""}]}' &> out.create-empty-member.$DATABRICKS_CLI_GO_SDK.txt
+
 title "Recorded requests"
 print_requests.py //policies/clusters/create &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
