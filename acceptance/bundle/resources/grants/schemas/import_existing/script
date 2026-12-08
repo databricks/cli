@@ -36,7 +36,7 @@ title "Empty the adopted grants and verify revocation"
 envsubst < with_grants_empty.yml.tmpl > databricks.yml
 trace $CLI bundle plan -o json > plan.json
 trace $CLI bundle deploy $(readplanarg plan.json)
-trace $CLI grants get schema "$SCHEMA_FULL_NAME" | jq '[.privilege_assignments[]? | {principal, privileges}]'
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 trace $CLI bundle plan
 
@@ -45,6 +45,10 @@ envsubst < with_grants_match.yml.tmpl > databricks.yml
 trace $CLI bundle plan -o json > plan.json
 trace $CLI bundle deploy $(readplanarg plan.json)
 envsubst < schema_only.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+
+title "Create an independent schema for a mixed destructive deployment"
+envsubst < with_extra_schema.yml.tmpl > databricks.yml
 trace $CLI bundle deploy
 
 title "Import differing grants, including an extra principal"
@@ -61,6 +65,18 @@ plan_filter.py resources.schemas.grants_schema.grants < plan.json | jq --arg pri
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
 print_requests.py --dms //api/2.0/bundle > LOG.differ_setup
+title "Destruction and grants adoption both require approval"
+trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+
+title "Remove the independent schema before testing grants-only approval"
+envsubst < schema_only.yml.tmpl > databricks.yml
+trace $CLI bundle deploy --auto-approve
+envsubst < with_grants_differ.yml.tmpl > databricks.yml
+trace $CLI bundle plan -o json > plan.json
+print_requests.py --dms //api/2.0/bundle > LOG.differ_setup
+
 title "Adoption requires approval before grants or history are written"
 trace musterr $CLI bundle deploy $(readplanarg plan.json)
 trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
@@ -71,7 +87,7 @@ trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
     print_requests.py --dms --fold-pending //api/2.0/bundle > .databricks/history.differ
 fi
-trace $CLI grants get schema "$SCHEMA_FULL_NAME" | jq '[.privilege_assignments[]? | {principal, privileges}] | sort_by(.principal)'
+trace $CLI grants get schema "$SCHEMA_FULL_NAME" | grants_fields
 trace $CLI bundle plan
 
 title "Adopt an additional principal without requiring approval"

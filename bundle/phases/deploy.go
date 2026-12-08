@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -42,15 +43,16 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
 	warning := ""
-	approvalReason := "revoking existing grants"
+	var approvalReasons []string
 	if total > 0 {
 		warning = DataLossWarning + "\n"
-		approvalReason = "destructive actions"
+		approvalReasons = append(approvalReasons, "destructive actions")
 	}
 	adoptingGrants := false
+	// Other imported resources use different ACL state and must not be decoded as grants.
 	for _, action := range actions {
 		entry := plan.Plan[action.ResourceKey]
-		if !entry.Import {
+		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
 			continue
 		}
 		revokes, err := dresources.GrantsHaveRevocations(entry)
@@ -62,6 +64,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 		}
 		if !adoptingGrants {
 			cmdio.LogString(ctx, adoptGrantsMessage)
+			approvalReasons = append(approvalReasons, "revoking existing grants")
 			adoptingGrants = true
 		}
 		cmdio.Log(ctx, action)
@@ -77,7 +80,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	if !cmdio.IsPromptSupported(ctx) {
-		return false, errors.New("the deployment requires " + approvalReason + ", but the current console does not support prompting.\n" +
+		return false, errors.New("the deployment requires " + strings.Join(approvalReasons, " and ") + ", but the current console does not support prompting.\n" +
 			warning +
 			"To proceed, use --auto-approve after reviewing the plan above." + agent.AgentNotice())
 	}
