@@ -8,10 +8,11 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 )
 
-// Palette holds the shared air terminal styles, with neutrals for labels and
-// content and accents for syntax, status and recap results.
-// Styles emit full color; write them through the writer returned by NewPalette
-// to honor the target's color profile (--no-color / non-TTY strips escapes).
+// Palette holds the lipgloss styles for the single-run view. Two layers: a
+// neutral ramp for chrome and text, and an accent palette for syntax and data.
+// Styles always render full color; the writer NewPalette returns alongside
+// them strips or downsamples that for the target, so styled text must go
+// through it.
 type Palette struct {
 	N7  lipgloss.Style // dim: block indicator, empty progress, command-block "|"
 	N8  lipgloss.Style // muted: field labels
@@ -25,8 +26,11 @@ type Palette struct {
 	Red   lipgloss.Style // failed status
 }
 
-// NewPalette returns styles, the writer that applies the target's color profile,
-// and whether the target supports color (for hyperlink decisions).
+// NewPalette returns the styles for output to out, the writer to send them
+// through, and whether out supports color (for decisions the writer can't make,
+// such as whether to emit hyperlinks). Callers must write styled text through
+// the returned writer rather than out: lipgloss v2 styles always emit SGR, and
+// only the writer strips them under --no-color / NO_COLOR / piped stdout.
 func NewPalette(ctx context.Context, out io.Writer) (Palette, io.Writer, bool) {
 	r, colorOn := cmdio.NewRenderer(ctx, out)
 	fg := func(hex string) lipgloss.Style { return r.NewStyle().Foreground(lipgloss.Color(hex)) }
