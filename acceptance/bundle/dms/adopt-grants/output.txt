@@ -254,7 +254,6 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
     "action_type": "OPERATION_ACTION_TYPE_UPDATE",
     "status": "OPERATION_STATUS_SUCCEEDED",
     "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
-    "error_message": null,
     "state": {
       "state": {
         "securable_type": "schema",

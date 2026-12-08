@@ -2,6 +2,7 @@ package dresources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -232,6 +233,42 @@ func remoteGrantPrivileges(entry *PlanEntry) map[string][]catalog.Privilege {
 		}
 	}
 	return result
+}
+
+// GrantsHaveRevocations reports whether applying the plan removes any existing privilege.
+// It accepts both typed remote state and the untyped state decoded from a saved plan.
+func GrantsHaveRevocations(entry *PlanEntry) (bool, error) {
+	var desired GrantsState
+	if err := json.Unmarshal(entry.NewState.Value, &desired); err != nil {
+		return false, fmt.Errorf("reading desired grants for approval: %w", err)
+	}
+	remoteJSON, err := json.Marshal(entry.RemoteState)
+	if err != nil {
+		return false, fmt.Errorf("encoding remote grants for approval: %w", err)
+	}
+	var remote GrantsState
+	if err := json.Unmarshal(remoteJSON, &remote); err != nil {
+		return false, fmt.Errorf("reading remote grants for approval: %w", err)
+	}
+
+	desiredPrivileges := make(map[string][]catalog.Privilege, len(desired.EmbeddedSlice))
+	for _, assignment := range desired.EmbeddedSlice {
+		desiredPrivileges[assignment.Principal] = assignment.Privileges
+	}
+	for _, assignment := range remote.EmbeddedSlice {
+		privileges := desiredPrivileges[assignment.Principal]
+		allPrivileges := slices.Contains(privileges, catalog.PrivilegeAllPrivileges)
+		for _, privilege := range assignment.Privileges {
+			if slices.Contains(privileges, privilege) {
+				continue
+			}
+			if allPrivileges && !slices.Contains(allPrivilegesExcludes, privilege) {
+				continue
+			}
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (r *ResourceGrants) listGrants(ctx context.Context, securableType, fullName string) ([]catalog.PrivilegeAssignment, error) {

@@ -89,8 +89,9 @@ remote already matches: a state-only update records it without a backend call,
 including for saved plans.
 
 The first deployment reconciles all grants with the configuration, revoking
-principals and privileges absent from it. Nonmatching adoption requires approval
-or `--auto-approve`; matching state-only adoption does not. A failed update records
+principals and privileges absent from it. Adoption that revokes existing privileges
+requires approval or `--auto-approve`; matching state-only adoption and adoption
+that only adds principals or privileges do not. A failed update records
 the remote snapshot read by the plan in deployment history, not the unapplied
 desired grants. Reading that snapshot from DMS, including through recovery, makes
 the grants tracked state. A later empty grants configuration then revokes those

@@ -40,6 +40,13 @@ trace $CLI grants get schema "$SCHEMA_FULL_NAME" | jq '[.privilege_assignments[]
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 trace $CLI bundle plan
 
+title "Adopt grants into empty assignments without requiring approval"
+envsubst < with_grants_match.yml.tmpl > databricks.yml
+trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+envsubst < schema_only.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+
 title "Import differing grants, including an extra principal"
 envsubst < update_differ.json > update.rendered.json
 trace $CLI grants update schema "$SCHEMA_FULL_NAME" --json @update.rendered.json > LOG.seed_differ
@@ -65,6 +72,21 @@ if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
     print_requests.py --dms --fold-pending //api/2.0/bundle > .databricks/history.differ
 fi
 trace $CLI grants get schema "$SCHEMA_FULL_NAME" | jq '[.privilege_assignments[]? | {principal, privileges}] | sort_by(.principal)'
+trace $CLI bundle plan
+
+title "Adopt an additional principal without requiring approval"
+envsubst < schema_only.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+envsubst < with_grants_add_principal.yml.tmpl > databricks.yml
+trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
+
+title "Adopt additional privileges without requiring approval"
+envsubst < schema_only.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+envsubst < with_grants_add_privilege.yml.tmpl > databricks.yml
+trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy $(readplanarg plan.json)
 trace $CLI bundle plan
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
     mv .databricks/history.match out.history.match.true.txt

@@ -1,0 +1,3 @@
+operation_fields() {
+    jq 'map({resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)} | with_entries(select(.value != null)))'
+}
