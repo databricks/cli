@@ -1,0 +1,632 @@
+
+=== Deploy a schema with a model, volume, secret, and vector search index
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default/files...
+Created registered_models.model
+Created schemas.parent
+Created schemas.parent.grants
+Created secrets.secret
+Created vector_search_endpoints.endpoint
+Created vector_search_indexes.index
+Created vector_search_indexes.index.grants
+Created volumes.volume
+Files: 0 uploaded, 0 deleted
+Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
+
+=== An in-place schema update leaves its children unchanged
+
+>>> update_file.py databricks.yml comment: original comment: updated
+
+>>> [CLI] bundle plan
+update schemas.parent
+
+Plan: 0 to add, 1 to change, 0 to delete, 7 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default/files...
+Updated schemas.parent
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 7 unchanged
+
+=== Changing storage_root replaces the schema without changing its name
+
+>>> update_file.py databricks.yml s3://mybucket/a s3://mybucket/b
+
+>>> [CLI] bundle plan
+recreate registered_models.model
+recreate schemas.parent
+update schemas.parent.grants
+recreate secrets.secret
+recreate vector_search_indexes.index
+update vector_search_indexes.index.grants
+recreate volumes.volume
+
+Plan: 5 to add, 2 to change, 5 to delete, 1 unchanged
+
+>>> [CLI] bundle plan --select schemas.parent
+recreate registered_models.model
+recreate schemas.parent
+update schemas.parent.grants
+recreate secrets.secret
+recreate vector_search_indexes.index
+update vector_search_indexes.index.grants
+recreate volumes.volume
+
+Plan: 5 to add, 2 to change, 5 to delete, 1 unchanged, 0 not selected
+
+>>> [CLI] bundle plan --select schemas.parent --output json
+{
+  "plan_version": [PLAN_VERSION],
+  "cli_version": "[CLI_VERSION]",
+  "lineage": "[UUID][0]",
+  "serial": 2,
+  "plan": {
+    "resources.registered_models.model": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.parent",
+          "label": "${resources.schemas.parent.name}"
+        },
+        {
+          "node": "resources.schemas.parent",
+          "label": "parent:schema_name"
+        }
+      ],
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "catalog_name": "main",
+          "name": "mymodel",
+          "schema_name": "test_schema_[UNIQUE_NAME]"
+        }
+      },
+      "changes": {
+        "created_at": {
+          "action": "skip",
+          "reason": "output_only",
+          "remote": [UNIX_TIME_MILLIS]
+        },
+        "created_by": {
+          "action": "skip",
+          "reason": "output_only",
+          "remote": "[USERNAME]"
+        },
+        "full_name": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": "main.test_schema_[UNIQUE_NAME].mymodel"
+        },
+        "metastore_id": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": "[UUID][1]"
+        },
+        "owner": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": "[USERNAME]"
+        },
+        "schema_name": {
+          "action": "recreate",
+          "reason": "parent_recreated",
+          "old": "test_schema_[UNIQUE_NAME]",
+          "new": "test_schema_[UNIQUE_NAME]",
+          "remote": "test_schema_[UNIQUE_NAME]"
+        },
+        "updated_at": {
+          "action": "skip",
+          "reason": "output_only",
+          "remote": [UNIX_TIME_MILLIS]
+        },
+        "updated_by": {
+          "action": "skip",
+          "reason": "output_only",
+          "remote": "[USERNAME]"
+        }
+      }
+    },
+    "resources.schemas.parent": {
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "catalog_name": "main",
+          "comment": "updated",
+          "name": "test_schema_[UNIQUE_NAME]",
+          "storage_root": "s3://mybucket/b"
+        }
+      },
+      "changes": {
+        "custom_max_retention_hours": {
+          "action": "skip",
+          "reason": "empty",
+          "remote": 0
+        },
+        "schema_id": {
+          "action": "skip",
+          "reason": "internal_id",
+          "old": "[UUID][2]",
+          "remote": "[UUID][2]"
+        },
+        "storage_root": {
+          "action": "recreate",
+          "reason": "immutable",
+          "old": "s3://mybucket/a",
+          "new": "s3://mybucket/b",
+          "remote": "s3://mybucket/a"
+        }
+      }
+    },
+    "resources.schemas.parent.grants": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.parent",
+          "label": "${resources.schemas.parent.id}"
+        }
+      ],
+      "action": "update_id",
+      "new_state": {
+        "value": {
+          "securable_type": "schema",
+          "full_name": "",
+          "__embed__": [
+            {
+              "principal": "deco-test-user@databricks.com",
+              "privileges": [
+                "USE_SCHEMA"
+              ]
+            }
+          ]
+        },
+        "vars": {
+          "full_name": "${resources.schemas.parent.id}"
+        }
+      },
+      "changes": {
+        "full_name": {
+          "action": "update_id",
+          "reason": "id_changes",
+          "old": "main.test_schema_[UNIQUE_NAME]",
+          "new": "",
+          "remote": "main.test_schema_[UNIQUE_NAME]"
+        }
+      }
+    },
+    "resources.secrets.secret": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.parent",
+          "label": "${resources.schemas.parent.name}"
+        },
+        {
+          "node": "resources.schemas.parent",
+          "label": "parent:schema_name"
+        }
+      ],
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "catalog_name": "main",
+          "name": "mysecret",
+          "schema_name": "test_schema_[UNIQUE_NAME]",
+          "value": "secret-value"
+        }
+      },
+      "changes": {
+        "create_time": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[TIMESTAMP]"
+        },
+        "created_by": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[USERNAME]"
+        },
+        "effective_owner": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[USERNAME]"
+        },
+        "effective_value": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[redacted]"
+        },
+        "full_name": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "main.test_schema_[UNIQUE_NAME].mysecret"
+        },
+        "metastore_id": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "test-metastore-id"
+        },
+        "owner": {
+          "action": "skip",
+          "reason": "spec:input_only",
+          "remote": "[USERNAME]"
+        },
+        "schema_name": {
+          "action": "recreate",
+          "reason": "parent_recreated",
+          "old": "test_schema_[UNIQUE_NAME]",
+          "new": "test_schema_[UNIQUE_NAME]",
+          "remote": "test_schema_[UNIQUE_NAME]"
+        },
+        "update_time": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[TIMESTAMP]"
+        },
+        "updated_by": {
+          "action": "skip",
+          "reason": "spec:output_only",
+          "remote": "[USERNAME]"
+        },
+        "value": {
+          "action": "skip",
+          "reason": "custom",
+          "old": "",
+          "new": "[redacted]",
+          "remote": "[redacted]"
+        }
+      }
+    },
+    "resources.vector_search_endpoints.endpoint": {
+      "action": "skip"
+    },
+    "resources.vector_search_indexes.index": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.parent",
+          "label": "${resources.schemas.parent.name}"
+        },
+        {
+          "node": "resources.schemas.parent",
+          "label": "parent:name"
+        },
+        {
+          "node": "resources.vector_search_endpoints.endpoint",
+          "label": "${resources.vector_search_endpoints.endpoint.name}"
+        },
+        {
+          "node": "resources.vector_search_endpoints.endpoint",
+          "label": "parent:endpoint_name"
+        }
+      ],
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "direct_access_index_spec": {
+            "embedding_vector_columns": [
+              {
+                "embedding_dimension": 768,
+                "name": "vector"
+              }
+            ],
+            "schema_json": "{\"id\":\"integer\",\"vector\":\"array<float>\"}"
+          },
+          "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",
+          "index_type": "DIRECT_ACCESS",
+          "name": "main.test_schema_[UNIQUE_NAME].myindex",
+          "primary_key": "id"
+        }
+      },
+      "changes": {
+        "direct_access_index_spec.schema_json": {
+          "action": "skip",
+          "reason": "normalized_by_backend",
+          "old": "{\"id\":\"integer\",\"vector\":\"array<float>\"}",
+          "new": "{\"id\":\"integer\",\"vector\":\"array<float>\"}",
+          "remote": "{\"id\":\"int\",\"vector\":\"array<float>\"}"
+        },
+        "endpoint_uuid": {
+          "action": "skip",
+          "reason": "state-only field",
+          "old": "[UUID][3]",
+          "remote": "[UUID][3]"
+        },
+        "index_subtype": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "HYBRID"
+        },
+        "name": {
+          "action": "recreate",
+          "reason": "parent_recreated",
+          "old": "main.test_schema_[UNIQUE_NAME].myindex",
+          "new": "main.test_schema_[UNIQUE_NAME].myindex",
+          "remote": "main.test_schema_[UNIQUE_NAME].myindex"
+        }
+      }
+    },
+    "resources.vector_search_indexes.index.grants": {
+      "depends_on": [
+        {
+          "node": "resources.vector_search_indexes.index",
+          "label": "${resources.vector_search_indexes.index.id}"
+        }
+      ],
+      "action": "update_id",
+      "new_state": {
+        "value": {
+          "securable_type": "table",
+          "full_name": "",
+          "__embed__": [
+            {
+              "principal": "deco-test-user@databricks.com",
+              "privileges": [
+                "SELECT"
+              ]
+            }
+          ]
+        },
+        "vars": {
+          "full_name": "${resources.vector_search_indexes.index.id}"
+        }
+      },
+      "changes": {
+        "full_name": {
+          "action": "update_id",
+          "reason": "id_changes",
+          "old": "main.test_schema_[UNIQUE_NAME].myindex",
+          "new": "",
+          "remote": "main.test_schema_[UNIQUE_NAME].myindex"
+        }
+      }
+    },
+    "resources.volumes.volume": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.parent",
+          "label": "${resources.schemas.parent.name}"
+        },
+        {
+          "node": "resources.schemas.parent",
+          "label": "parent:schema_name"
+        }
+      ],
+      "action": "recreate",
+      "new_state": {
+        "value": {
+          "catalog_name": "main",
+          "name": "myvolume",
+          "schema_name": "test_schema_[UNIQUE_NAME]",
+          "volume_type": "MANAGED"
+        }
+      },
+      "changes": {
+        "schema_name": {
+          "action": "recreate",
+          "reason": "parent_recreated",
+          "old": "test_schema_[UNIQUE_NAME]",
+          "new": "test_schema_[UNIQUE_NAME]",
+          "remote": "test_schema_[UNIQUE_NAME]"
+        },
+        "storage_location": {
+          "action": "skip",
+          "reason": "immutable_backend_value",
+          "remote": "s3://[METASTORE_NAME]/metastore/[UUID][4]/volumes/[UUID][5]"
+        },
+        "volume_id": {
+          "action": "skip",
+          "reason": "internal_id",
+          "old": "[UUID][5]",
+          "remote": "[UUID][5]"
+        }
+      }
+    }
+  }
+}
+
+=== A single deployment recreates every child, including the literal model parent
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default/files...
+
+This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
+  recreate resources.schemas.parent
+
+This action will result in the deletion or recreation of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  recreate resources.volumes.volume
+
+This action will result in the deletion or recreation of the following Vector Search indexes.
+Recreating a Delta Sync index re-runs the full embedding pipeline; recreating a Direct Access
+index drops all upserted vectors. Both can be expensive to rebuild:
+  recreate resources.vector_search_indexes.index
+Recreated registered_models.model
+Recreated schemas.parent
+Recreated secrets.secret
+Recreated vector_search_indexes.index
+Recreated volumes.volume
+Updated schemas.parent.grants
+Updated vector_search_indexes.index.grants
+Files: 0 uploaded, 0 deleted
+Resources: 5 created, 2 changed, 5 deleted, 1 unchanged
+
+>>> print_requests.py --sort //unity-catalog //vector-search
+{
+  "method": "DELETE",
+  "path": "/api/2.0/vector-search/indexes/main.test_schema_[UNIQUE_NAME].myindex"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/models/main.test_schema_[UNIQUE_NAME].mymodel"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/schemas/main.test_schema_[UNIQUE_NAME]",
+  "q": {
+    "force": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/secrets/main.test_schema_[UNIQUE_NAME].mysecret"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/volumes/main.test_schema_[UNIQUE_NAME].myvolume"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/schema/main.test_schema_[UNIQUE_NAME]",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "USE_SCHEMA"
+        ],
+        "principal": "deco-test-user@databricks.com",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/table/main.test_schema_[UNIQUE_NAME].myindex",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "SELECT"
+        ],
+        "principal": "deco-test-user@databricks.com",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/vector-search/indexes",
+  "body": {
+    "direct_access_index_spec": {
+      "embedding_vector_columns": [
+        {
+          "embedding_dimension": 768,
+          "name": "vector"
+        }
+      ],
+      "schema_json": "{\"id\":\"integer\",\"vector\":\"array<float>\"}"
+    },
+    "endpoint_name": "vs-endpoint-[UNIQUE_NAME]",
+    "index_type": "DIRECT_ACCESS",
+    "name": "main.test_schema_[UNIQUE_NAME].myindex",
+    "primary_key": "id"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/models",
+  "body": {
+    "catalog_name": "main",
+    "name": "mymodel",
+    "schema_name": "test_schema_[UNIQUE_NAME]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "body": {
+    "catalog_name": "main",
+    "comment": "updated",
+    "name": "test_schema_[UNIQUE_NAME]",
+    "storage_root": "s3://mybucket/b"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/secrets",
+  "body": {
+    "catalog_name": "main",
+    "name": "mysecret",
+    "schema_name": "test_schema_[UNIQUE_NAME]",
+    "value": "secret-value"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/volumes",
+  "body": {
+    "catalog_name": "main",
+    "name": "myvolume",
+    "schema_name": "test_schema_[UNIQUE_NAME]",
+    "volume_type": "MANAGED"
+  }
+}
+
+>>> [CLI] registered-models get main.test_schema_[UNIQUE_NAME].mymodel
+{
+  "full_name": "main.test_schema_[UNIQUE_NAME].mymodel"
+}
+
+>>> [CLI] volumes read main.test_schema_[UNIQUE_NAME].myvolume
+{
+  "full_name": "main.test_schema_[UNIQUE_NAME].myvolume"
+}
+
+>>> [CLI] secrets-uc get-secret main.test_schema_[UNIQUE_NAME].mysecret
+{
+  "full_name": "main.test_schema_[UNIQUE_NAME].mysecret"
+}
+
+>>> [CLI] vector-search-indexes get-index main.test_schema_[UNIQUE_NAME].myindex
+{
+  "name": "main.test_schema_[UNIQUE_NAME].myindex",
+  "endpoint_name": "vs-endpoint-[UNIQUE_NAME]"
+}
+
+>>> [CLI] grants get table main.test_schema_[UNIQUE_NAME].myindex
+{
+  "privilege_assignments": [
+    {
+      "principal": "deco-test-user@databricks.com",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+=== A second plan has nothing to reconcile
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 8 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.registered_models.model
+  delete resources.schemas.parent
+  delete resources.secrets.secret
+  delete resources.vector_search_endpoints.endpoint
+  delete resources.vector_search_indexes.index
+  delete resources.volumes.volume
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.parent
+
+This action will result in the deletion of the following volumes.
+For managed volumes, the files stored in the volume are also deleted from your
+cloud tenant within 30 days. For external volumes, the metadata about the volume
+is removed from the catalog, but the underlying files are not deleted:
+  delete resources.volumes.volume
+
+This action will result in the deletion of the following Vector Search indexes.
+For Delta Sync indexes, the source Delta Table is preserved but the embedding pipeline is removed.
+For Direct Access indexes, all upserted vectors are permanently lost:
+  delete resources.vector_search_indexes.index
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/schema-recreate-children-[UNIQUE_NAME]/default
+
+Destroy: 6 deleted

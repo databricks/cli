@@ -19,3 +19,6 @@ trace $CLI bundle plan | contains.py "create vector_search_endpoints.vs_endpoint
 title "Deploy recreates endpoint and rebinds index"
 trace $CLI bundle deploy --auto-approve
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
+
+title "One deployment converges both resources"
+trace $CLI bundle plan

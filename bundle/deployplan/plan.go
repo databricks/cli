@@ -166,6 +166,8 @@ type DependsOnEntry struct {
 	Label string `json:"label,omitempty"`
 }
 
+const ParentDependencyPrefix = "parent:"
+
 type Changes map[string]*ChangeDesc
 
 type ChangeDesc struct {
@@ -206,7 +208,8 @@ const (
 	// ReasonParentRenamed: an ID field that references the name of a parent being renamed in
 	// place. The backend moves the resource along with its parent, so it is re-keyed rather
 	// than recreated.
-	ReasonParentRenamed = "parent_renamed"
+	ReasonParentRenamed   = "parent_renamed"
+	ReasonParentRecreated = "parent_recreated"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
@@ -440,15 +443,7 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		return err
 	}
 
-	// Only build reverse edges when at least one selected resource is being deleted,
-	// since non-delete selections only follow forward DependsOn edges.
-	var dependents map[string][]string
-	for _, key := range resolved {
-		if e, ok := p.Plan[key]; ok && e.Action == Delete {
-			dependents = p.reverseEdges()
-			break
-		}
-	}
+	dependents := p.reverseEdges()
 
 	queue := make([]string, 0, len(selected))
 	reachable := make(map[string]struct{}, len(selected))
@@ -470,6 +465,17 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	for len(queue) > 0 {
 		key := queue[0]
 		queue = queue[1:]
+		if p.Plan[key].Action == Recreate || p.Plan[key].Action == Create {
+			for _, dependent := range dependents[key] {
+				for _, dep := range p.Plan[dependent].DependsOn {
+					if dep.Node == key && strings.HasPrefix(dep.Label, ParentDependencyPrefix) {
+						p.enqueueReachable(reachable, &queue, dependent)
+						p.enqueueReachable(reachable, &queue, dependent+".grants")
+						p.enqueueReachable(reachable, &queue, dependent+".permissions")
+					}
+				}
+			}
+		}
 		if p.Plan[key].Action == Delete {
 			for _, dependent := range dependents[key] {
 				// Sub-nodes (grants/permissions, 4-part key) are not user-facing dependents

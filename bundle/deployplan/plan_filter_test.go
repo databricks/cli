@@ -22,6 +22,42 @@ func planWithDeps() *deployplan.Plan {
 	return p
 }
 
+func TestFilterToSelected_ParentReplacementIncludesChildren(t *testing.T) {
+	for _, action := range []deployplan.ActionType{deployplan.Skip, deployplan.Update, deployplan.UpdateWithID, deployplan.Create, deployplan.Recreate} {
+		t.Run(string(action), func(t *testing.T) {
+			plan := deployplan.NewPlanDirect()
+			plan.Plan["resources.schemas.parent"] = &deployplan.PlanEntry{Action: action}
+			plan.Plan["resources.registered_models.child"] = &deployplan.PlanEntry{
+				Action:    deployplan.Recreate,
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.parent", Label: "parent:schema_name"}},
+			}
+			plan.Plan["resources.registered_models.child.grants"] = &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.registered_models.child"}},
+			}
+			plan.Plan["resources.volumes.removed"] = &deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.parent", Label: "parent:schema_name"}},
+			}
+			for name, label := range map[string]string{"reference": "${resources.schemas.parent.name}", "ordering": "depends_on"} {
+				plan.Plan["resources.jobs."+name] = &deployplan.PlanEntry{
+					Action:    deployplan.Update,
+					DependsOn: []deployplan.DependsOnEntry{{Node: "resources.schemas.parent", Label: label}},
+				}
+			}
+			require.NoError(t, plan.FilterToSelected(t.Context(), []string{"schemas.parent"}))
+			if action == deployplan.Recreate || action == deployplan.Create {
+				assert.Len(t, plan.Plan, 4)
+				assert.Contains(t, plan.Plan, "resources.registered_models.child")
+				assert.Contains(t, plan.Plan, "resources.registered_models.child.grants")
+				assert.Contains(t, plan.Plan, "resources.volumes.removed")
+			} else {
+				assert.Len(t, plan.Plan, 1)
+			}
+		})
+	}
+}
+
 func planWithGrants() *deployplan.Plan {
 	p := deployplan.NewPlanDirect()
 	p.Plan["resources.schemas.bronze"] = &deployplan.PlanEntry{}

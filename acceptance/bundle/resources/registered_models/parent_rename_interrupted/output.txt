@@ -40,6 +40,10 @@ Exit code: [KILLED]
       {
         "node": "resources.schemas.schema1",
         "label": "${resources.schemas.schema1.name}"
+      },
+      {
+        "node": "resources.schemas.schema1",
+        "label": "parent:schema_name"
       }
     ],
     "action": "update",

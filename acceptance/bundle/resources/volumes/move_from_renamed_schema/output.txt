@@ -78,12 +78,12 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
     "id": "main.test-schema1-renamed-[UNIQUE_NAME].myvolume",
     "depends_on": [
       {
-        "node": "resources.schemas.schema2",
-        "label": "${resources.schemas.schema2.name}"
+        "node": "resources.schemas.schema1",
+        "label": "parent:schema_name"
       },
       {
-        "node": "resources.schemas.schema1",
-        "label": "${resources.schemas.schema1.name}"
+        "node": "resources.schemas.schema2",
+        "label": "${resources.schemas.schema2.name}"
       }
     ],
     "action": "recreate",

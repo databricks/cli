@@ -1,0 +1,37 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+export BUNDLE_VAR_secret_value=secret-value
+schema_name="main.test_schema_${UNIQUE_NAME}"
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    print_requests.py //unity-catalog //vector-search &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+title "Deploy a schema with a model, volume, secret, and vector search index"
+trace $CLI bundle deploy
+print_requests.py //unity-catalog //vector-search &> LOG.deploy_requests
+
+title "An in-place schema update leaves its children unchanged"
+trace update_file.py databricks.yml "comment: original" "comment: updated"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+print_requests.py //unity-catalog //vector-search &> LOG.update_requests
+
+title "Changing storage_root replaces the schema without changing its name"
+trace update_file.py databricks.yml s3://mybucket/a s3://mybucket/b
+trace $CLI bundle plan
+trace $CLI bundle plan --select schemas.parent
+trace $CLI bundle plan --select schemas.parent --output json | tee .databricks/plan.json | plan_filter.py
+
+title "A single deployment recreates every child, including the literal model parent"
+trace $CLI bundle deploy --auto-approve $(readplanarg .databricks/plan.json)
+trace print_requests.py --sort //unity-catalog //vector-search
+trace $CLI registered-models get "$schema_name.mymodel" | jq '{full_name}'
+trace $CLI volumes read "$schema_name.myvolume" | jq '{full_name}'
+trace $CLI secrets-uc get-secret "$schema_name.mysecret" | jq '{full_name}'
+trace $CLI vector-search-indexes get-index "$schema_name.myindex" | jq '{name, endpoint_name}'
+trace $CLI grants get table "$schema_name.myindex" | jq '{privilege_assignments}'
+
+title "A second plan has nothing to reconcile"
+trace $CLI bundle plan

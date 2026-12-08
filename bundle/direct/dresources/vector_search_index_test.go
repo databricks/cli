@@ -5,10 +5,84 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestVectorSearchIndexReadsLiveEndpointUUID(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		indexEndpoint string
+		liveEndpoint  string
+		endpointError error
+		wantAction    deployplan.ActionType
+	}{
+		{
+			name:          "index has its original endpoint ID",
+			indexEndpoint: "original-endpoint",
+			liveEndpoint:  "replacement-endpoint",
+			wantAction:    deployplan.Recreate,
+		},
+		{
+			name:         "index response omits endpoint ID",
+			liveEndpoint: "replacement-endpoint",
+			wantAction:   deployplan.Recreate,
+		},
+		{
+			name:          "endpoint is missing",
+			indexEndpoint: "original-endpoint",
+			endpointError: apierr.ErrResourceDoesNotExist,
+			wantAction:    deployplan.Recreate,
+		},
+		{
+			name:          "endpoint lookup is forbidden",
+			indexEndpoint: "original-endpoint",
+			endpointError: apierr.ErrPermissionDenied,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := t.Context()
+			client := mocks.NewMockWorkspaceClient(t)
+			resource := (&ResourceVectorSearchIndex{}).New(client.WorkspaceClient)
+			client.GetMockVectorSearchIndexesAPI().EXPECT().
+				GetIndexByIndexName(ctx, "main.default.index").
+				Return(&vectorsearch.VectorIndex{
+					Name:         "main.default.index",
+					EndpointName: "endpoint",
+					EndpointId:   test.indexEndpoint,
+				}, nil).Once()
+			var endpoint *vectorsearch.EndpointInfo
+			if test.endpointError == nil {
+				endpoint = &vectorsearch.EndpointInfo{Id: test.liveEndpoint}
+			}
+			client.GetMockVectorSearchEndpointsAPI().EXPECT().
+				GetEndpointByEndpointName(ctx, "endpoint").
+				Return(endpoint, test.endpointError).Once()
+
+			remote, err := resource.DoRead(ctx, "main.default.index")
+			if test.endpointError == apierr.ErrPermissionDenied {
+				require.ErrorIs(t, err, test.endpointError)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.indexEndpoint, remote.EndpointId)
+			assert.Equal(t, test.liveEndpoint, remote.EndpointUuid)
+
+			change := &ChangeDesc{Old: "original-endpoint"}
+			require.NoError(t, resource.OverrideChangeDesc(ctx, structpath.MustParsePath("endpoint_uuid"), change, remote))
+			assert.Equal(t, test.wantAction, change.Action)
+
+			change = &ChangeDesc{}
+			require.NoError(t, resource.OverrideChangeDesc(ctx, structpath.MustParsePath("endpoint_uuid"), change, remote))
+			assert.Equal(t, deployplan.Skip, change.Action)
+		})
+	}
+}
 
 // TestVectorSearchIndexAllSDKFieldsAreClassified guards against a future SDK
 // bump silently adding a field that the planner classifies as Update. The

@@ -398,6 +398,13 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: classifying changes: %w", errorPrefix, err))
 			return false
 		}
+		if remoteState != nil {
+			err = b.addParentRecreates(entry, compactedSavedState, localState, remoteStateComparable)
+			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: classifying parent replacement: %w", errorPrefix, err))
+				return false
+			}
+		}
 
 		if remoteState == nil {
 			// Even if local action is "recreate" which is higher than "create", we should still pick "create" here
@@ -1760,6 +1767,9 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		}
 	}
 
+	if err := b.addParentDependencies(p, db); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 

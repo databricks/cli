@@ -30,6 +30,7 @@ Choose the right category:
  - **`ignore_local_changes`**: Ignore changes the user makes to this field. Use for fields that cannot be updated via API — either they are immutable after creation or require a separate API that is not yet implemented. Must have a comment explaining why.
  - **`recreate_on_changes`**: Changing this field requires delete + create. Use for truly immutable fields (name, type, location). The reason should reference API docs or TF provider.
  - **`updatable_id_fields`**: Changing this field changes the resource's ID. Requires `DoUpdateWithID` to be implemented.
+ - **`parent_resources`**: Resources whose replacement invalidates this resource, even if their names do not change. Each rule names the parent's `resource_type` and the child `field` that explains the cascade. By default that saved field contains the parent's ID. With `id_prefix: true`, the parent is the child's recorded qualified ID without its last component (for example a model's schema). The planner matches managed parents by type and recorded ID, not arbitrary references or ordering-only dependencies. This is independent of `parent_id_fields`, which handles following an in-place parent rename.
 
 ## Update mask
 

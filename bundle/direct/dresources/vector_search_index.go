@@ -51,8 +51,8 @@ func (s VectorSearchIndexState) MarshalJSON() ([]byte, error) {
 	return marshal.Marshal(s)
 }
 
-// VectorSearchIndexRemote is remote state. endpoint_uuid is looked up from the
-// endpoint service since the index API itself doesn't return it.
+// VectorSearchIndexRemote is remote state. endpoint_uuid comes from the live
+// endpoint service; the index's endpoint_id identifies its original endpoint.
 type VectorSearchIndexRemote struct {
 	vectorsearch.VectorIndex
 	EndpointUuid string `json:"endpoint_uuid,omitempty"`
@@ -131,10 +131,8 @@ func (r *ResourceVectorSearchIndex) DoCreate(ctx context.Context, config *Vector
 	if err != nil {
 		return "", nil, err
 	}
-	// Second API call (also done in DoRead): the index API does not return the
-	// endpoint UUID, but we need to persist it in state so a future plan can
-	// detect that the endpoint was replaced out-of-band (same name, different
-	// UUID -> orphan).
+	// Persist the live endpoint UUID, as in DoRead. The index's endpoint_id is
+	// frozen at creation, so it cannot detect same-name endpoint replacement.
 	endpointUuid, err := r.lookupEndpointUuid(ctx, config.EndpointName)
 	if err != nil {
 		return "", nil, err

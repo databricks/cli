@@ -101,6 +101,12 @@ type RemoteAdditionRule struct {
 	WhenSet *structpath.PathNode    `yaml:"when_set"`
 }
 
+type ParentResourceRule struct {
+	ResourceType string               `yaml:"resource_type"`
+	Field        *structpath.PathNode `yaml:"field"`
+	IDPrefix     bool                 `yaml:"id_prefix,omitempty"`
+}
+
 // ResourceLifecycleConfig defines lifecycle behavior for a resource type.
 type ResourceLifecycleConfig struct {
 	// IgnoreRemoteChanges: field patterns where remote changes are ignored (output-only, policy-set).
@@ -143,7 +149,8 @@ type ResourceLifecycleConfig struct {
 	// the resource instead of recreating it at its old ID (see followsParentRename and
 	// addParentMoves). Any other field, such as a name that references the parent's name, is the
 	// resource's own and never follows it. Requires IDFromState.
-	ParentIDFields []FieldRule `yaml:"parent_id_fields,omitempty"`
+	ParentIDFields  []FieldRule          `yaml:"parent_id_fields,omitempty"`
+	ParentResources []ParentResourceRule `yaml:"parent_resources,omitempty"`
 
 	// NormalizeSlash: string field patterns the UC API strips trailing slashes from.
 	// A change is skipped when local and remote differ only by trailing slashes.
@@ -220,6 +227,7 @@ var empty = ResourceLifecycleConfig{
 	ProvidedIDFields:      nil,
 	UpdatableIDFields:     nil,
 	ParentIDFields:        nil,
+	ParentResources:       nil,
 	NormalizeSlash:        nil,
 	IgnoreRemoteAdditions: nil,
 	BackendDefaults:       nil,

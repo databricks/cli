@@ -42,6 +42,11 @@ Resources: 2 created, 0 changed, 1 deleted, 0 unchanged
   "primary_key": "id"
 }
 
+=== One deployment converges both resources
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.vector_search_endpoints.vs_endpoint
