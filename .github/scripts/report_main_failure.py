@@ -208,6 +208,9 @@ def issue_body(health, issue, recovered, now):
         "",
         "Only main pushes and scheduled runs are monitored; cross-repository integration tests are excluded.",
         "Python runs that skip every check leave health unchanged; recovery requires an executed Python check.",
+        "`python build` and `conftest` run only for watched main paths. If they fail, "
+        "[rerun the failed workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) "
+        "after addressing the cause; recovery needs a successful rerun or a successful run from a relevant main push.",
         "",
     ]
     return "\n".join(lines)

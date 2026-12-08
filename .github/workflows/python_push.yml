@@ -8,8 +8,10 @@ on:
   merge_group:
     types: [checks_requested]
   push:
+    # Run relevant Python jobs on main to seed build caches that can be reused
+    # by pull request and merge queue runs.
     # Keep main history free of successful no-op runs so alerts can prove recovery.
-    # Match the in-job selector below; relevant main runs also seed the PR caches.
+    # Match the in-job selector below.
     branches:
       - main
     paths:
