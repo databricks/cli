@@ -402,6 +402,8 @@ a new profile is created.
 			return errDeviceCodeNeedsHost
 		}
 
+		var genieCode genieCodeSuggestion
+
 		// If no host is available from any source, use the discovery flow
 		// via login.databricks.com. Discovery opens a browser on this machine,
 		// and device code login is meant for machines without one, so it skips
@@ -420,6 +422,7 @@ a new profile is created.
 				browserFunc:     getBrowserFunc(cmd),
 				tokenStore:      tokenStore,
 				mode:            mode,
+				genieCode:       &genieCode,
 			})
 			if err != nil {
 				return err
@@ -428,6 +431,7 @@ a new profile is created.
 			if asksAboutAITools {
 				askAboutAITools(cmd, profileName)
 			}
+			genieCode.upload(ctx, profileName)
 			return nil
 		}
 
@@ -456,6 +460,7 @@ a new profile is created.
 		persistentAuthOpts := []u2m.PersistentAuthOption{
 			u2m.WithOAuthArgument(oauthArgument),
 			u2m.WithBrowser(getBrowserFunc(cmd)),
+			genieCode.option(ctx),
 		}
 		if clientID != "" {
 			persistentAuthOpts = append(persistentAuthOpts, u2m.WithClientID(clientID))
@@ -600,6 +605,7 @@ a new profile is created.
 			if asksAboutAITools {
 				askAboutAITools(cmd, profileName)
 			}
+			genieCode.upload(ctx, profileName)
 		}
 
 		return nil
@@ -912,6 +918,9 @@ type discoveryLoginInputs struct {
 	browserFunc     func(string) error
 	tokenStore      storage.Store
 	mode            storage.StorageMode
+
+	// genieCode, when set, logs the Genie Code CLI suggestion of the success page.
+	genieCode *genieCodeSuggestion
 }
 
 // discoveryLogin runs the login.databricks.com discovery flow. The user
@@ -942,6 +951,9 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 	discoveryHost := env.Get(ctx, discoveryHostEnvVar)
 	if discoveryHost != "" {
 		opts = append(opts, u2m.WithDiscoveryHost(discoveryHost))
+	}
+	if in.genieCode != nil {
+		opts = append(opts, in.genieCode.option(ctx))
 	}
 
 	// Apply timeout before creating PersistentAuth so Challenge() respects it.

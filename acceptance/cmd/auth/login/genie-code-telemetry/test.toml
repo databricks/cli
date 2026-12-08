@@ -1,0 +1,8 @@
+# The Genie Code CLI stand-in is a shell script, which Windows does not find on PATH.
+GOOS.windows = false
+RecordRequests = true
+
+Ignore = [
+    "bin",
+    "home",
+]
