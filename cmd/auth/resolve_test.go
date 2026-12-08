@@ -270,6 +270,13 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 		{Name: "acct", Host: "https://spog.test", AccountID: "acc-1"},
 		{Name: "acct2", Host: "https://spog.test", AccountID: "acc-2", WorkspaceID: profile.WorkspaceIDNone},
 	}
+	accountInHost := profile.Profiles{
+		{Name: "a1", Host: "https://acct.test/?a=acc-1"},
+		{Name: "a2", Host: "https://acct.test/?a=acc-2"},
+	}
+	connection := profile.Profiles{
+		{Name: "conn", Host: "https://spog.test", AccountID: "acc-1", WorkspaceID: "my-conn"},
+	}
 	defaultPort := profile.Profiles{
 		{Name: "port", Host: "https://h.test:443", WorkspaceID: "1002"},
 		{Name: "plain", Host: "https://h.test", WorkspaceID: "1001"},
@@ -301,7 +308,11 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 		{name: "workspace ID in the profile host", profiles: idInHost, arg: "https://spog.test?o=1002", want: "p2"},
 		{name: "workspace ID no profile records, with IDs in hosts", profiles: idInHost, arg: "https://spog.test?o=1009", wantErr: "no profile for host"},
 		{name: "account profiles when no profile records a workspace ID", profiles: accountOnly, arg: "https://spog.test?o=1002&a=acc-1", want: "acct"},
-		{name: "?w=none is no workspace ID", profiles: accountOnly, arg: "https://spog.test?w=none&a=acc-2", want: "acct2"},
+		{name: "?w=none is no workspace ID", profiles: spog, arg: "https://spog.test?w=none&a=acc-2", want: "other-acct"},
+		{name: "host canonicalized as before", profiles: spog, arg: "SPOG.test:443?o=1002", wantErr: "no profile found matching host"},
+		{name: "account ID in the profile host", profiles: accountInHost, arg: "https://acct.test?a=acc-2", want: "a2"},
+		{name: "connection-style workspace ID counts as unknown", profiles: connection, arg: "https://spog.test/?o=1002", want: "conn"},
+		{name: "connection-style URL ID and numeric profile IDs", profiles: spog, arg: "https://spog.test/?w=my-conn", wantErr: "multiple profiles found"},
 		{name: "host spelling first, then workspace ID", profiles: defaultPort, arg: "https://h.test?o=1002", wantErr: "no profile for host"},
 		{name: "host spelling with port, then workspace ID", profiles: defaultPort, arg: "https://h.test:443?o=1002", want: "port"},
 		{name: "recorded workspace ID wins", profiles: mixed, arg: "https://mixed.test?o=1002", want: "with-id"},

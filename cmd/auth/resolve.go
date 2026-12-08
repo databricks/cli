@@ -63,9 +63,6 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	// A URL copied from the browser names the workspace (?o=) or account (?a=),
 	// which tells apart the profiles of a host shared by several workspaces.
 	params := auth.ExtractHostQueryParams(host)
-	if params.WorkspaceID == profile.WorkspaceIDNone {
-		params.WorkspaceID = ""
-	}
 	canonicalHost := (&config.Config{Host: host}).CanonicalHostName()
 	hostProfiles, err := profiler.LoadProfiles(ctx, profile.WithHost(canonicalHost))
 	if err != nil {
@@ -130,15 +127,22 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 // profile with a leftover account_id.
 func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
 	if params.WorkspaceID != "" {
+		// A numeric ID and a connection-style one (?w=) can't be compared, so
+		// a profile recording the other kind counts as recording none.
+		workspaceID := func(p profile.Profile) string {
+			id := profileHostParams(p).WorkspaceID
+			if isNumericID(id) != isNumericID(params.WorkspaceID) {
+				return ""
+			}
+			return id
+		}
 		anyRecorded := false
 		for _, p := range profiles {
-			anyRecorded = anyRecorded || profileHostParams(p).WorkspaceID != ""
+			anyRecorded = anyRecorded || workspaceID(p) != ""
 		}
-		profiles = filterByID(profiles, params.WorkspaceID,
-			func(p profile.Profile) string { return profileHostParams(p).WorkspaceID },
+		profiles = filterByID(profiles, params.WorkspaceID, workspaceID,
 			func(p profile.Profile) bool {
-				ids := profileHostParams(p)
-				return ids.WorkspaceID == "" && (ids.AccountID == "" || !anyRecorded)
+				return workspaceID(p) == "" && (profileHostParams(p).AccountID == "" || !anyRecorded)
 			})
 	}
 	if params.AccountID != "" {
@@ -163,6 +167,11 @@ func profileHostParams(p profile.Profile) auth.HostParams {
 		ids.WorkspaceID = ""
 	}
 	return ids
+}
+
+func isNumericID(id string) bool {
+	_, err := strconv.ParseInt(id, 10, 64)
+	return err == nil
 }
 
 func filterByID(profiles profile.Profiles, id string, idOf func(profile.Profile) string, unknown func(profile.Profile) bool) profile.Profiles {
