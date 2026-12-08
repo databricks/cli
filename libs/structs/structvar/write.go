@@ -306,8 +306,8 @@ func (sv *StructVar) UpdateSequence(path *structpath.PathNode, sources [][]int) 
 
 // rebaseKey returns the refs key k, at or below from, moved to the same place below to.
 func rebaseKey(k string, from, to *structpath.PathNode) (string, bool) {
-	p, err := structpath.ParsePath(k)
-	if err != nil {
+	p, ok := ParseRefKey(k)
+	if !ok {
 		return "", false
 	}
 	return structpath.Join(to, p.SkipPrefix(from.Len()).AsSlice()...).String(), true
