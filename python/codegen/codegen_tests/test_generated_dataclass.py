@@ -2,10 +2,12 @@ from dataclasses import replace
 
 import codegen.packages as packages
 import pytest
+from codegen.code_builder import CodeBuilder
 from codegen.generated_dataclass import (
     GeneratedDataclass,
     GeneratedField,
     GeneratedType,
+    _append_description,
     dict_type,
     generate_dataclass,
     generate_type,
@@ -164,3 +166,49 @@ def test_generated_docstrings_use_public_documentation_links(
         schema.properties[field].description if field else schema.description
     )
     assert actual_description == upstream_description
+
+
+@pytest.mark.parametrize("separator", ["", " ", "\n", "\n    ", "\r\n"])
+def test_generated_docstrings_repair_wrapped_method_reference(separator):
+    builder = CodeBuilder()
+
+    _append_description(
+        builder,
+        f"Before :method:jobs/run{separator}Now after.",
+        experimental=False,
+        deprecated=False,
+    )
+
+    assert builder.build() == '    """\n    Before ``jobs/run-now`` after.\n    """\n'
+
+
+@pytest.mark.parametrize("ending", ["", "\n", "\r\n"])
+def test_generated_docstrings_remove_internal_source_link_at_line_boundary(ending):
+    builder = CodeBuilder()
+
+    _append_description(
+        builder,
+        "Before.\nSource link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto"
+        + ending,
+        experimental=False,
+        deprecated=False,
+    )
+
+    assert builder.build() == '    """\n    Before.\n    \n    """\n'
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Before :method:jobs/runNowExtra after.",
+        "See Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto here.",
+        "Source link: https://src.dev.databricks.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule.proto.other",
+        "Source link: https://example.test/schedule.proto",
+    ],
+)
+def test_generated_docstrings_preserve_nonmatching_text(description):
+    builder = CodeBuilder()
+
+    _append_description(builder, description, experimental=False, deprecated=False)
+
+    assert builder.build() == f'    """\n    {description}\n    """\n'
