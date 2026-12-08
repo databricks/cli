@@ -214,8 +214,7 @@ type PointerEmbedOuter struct {
 	Nested struct {
 		*PointerEmbedInner
 	} `json:"nested"`
-	// Neither encoding/json nor structaccess look into these.
-	hidden  struct{ *PointerEmbedInner }
+	// Neither encoding/json nor structaccess look into it.
 	Skipped struct{ *PointerEmbedInner } `json:"-"`
 }
 
