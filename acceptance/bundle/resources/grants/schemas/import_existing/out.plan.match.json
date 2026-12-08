@@ -7,7 +7,7 @@
     }
   ],
   "action": "update",
-  "import": true,
+  "adopt": true,
   "state_only": true,
   "new_state": {
     "value": {

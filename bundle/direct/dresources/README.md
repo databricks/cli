@@ -84,9 +84,9 @@ Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
 including for saved plans.
 
-Plan JSON marks adoption with `"import": true`, corresponding to the lifecycle
-setting `import_on_plan`. It is a marker on an update, not a separate action;
-user-facing output calls this adoption.
+Plan JSON marks adoption with `"adopt": true`, using the same terminology as
+user-facing output. It is a marker on an update, not a separate action. The
+internal lifecycle setting remains `import_on_plan`.
 
 The first deployment reconciles all grants with the configuration, revoking
 principals and privileges absent from it. Adoption that revokes existing privileges

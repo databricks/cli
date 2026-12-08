@@ -2,6 +2,7 @@
 === Deploy the schema without managing grants
 
 >>> [CLI] bundle deploy
+Bundle "dms-adopt-grants-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
 Files: 3 uploaded, 0 deleted

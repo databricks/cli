@@ -2,6 +2,7 @@
 === Deploy schema without managing grants
 
 >>> [CLI] bundle deploy
+Bundle "grants-import-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
 Created schemas.grants_schema
 Files: 10 uploaded, 0 deleted
