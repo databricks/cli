@@ -51,9 +51,6 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	adoptingGrants := false
 	// Other imported resources use different ACL state and must not be decoded as grants.
 	for _, action := range actions {
-		if !strings.HasSuffix(action.ResourceKey, ".grants") {
-			continue
-		}
 		entry := plan.Plan[action.ResourceKey]
 		if !entry.Import || !strings.HasSuffix(action.ResourceKey, ".grants") {
 			continue
