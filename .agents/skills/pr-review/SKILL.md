@@ -365,10 +365,13 @@ short list if there are several.
    files).
 5. If the PR already has reviews, review threads or conversation comments,
    yours or another reviewer's, read the review bodies, the threads and the
-   conversation comments (`gh pr view --comments`) now. Drop a comment that
-   repeats a point already raised there or that the author already answered
-   (verification evidence often lives in a thread, not in the description),
-   and add a short one where another reviewer's earlier ask was not addressed.
+   conversation comments now. `gh pr view --comments` prints the review
+   bodies and conversation comments but not the threads; read those with
+   `gh api --paginate repos/{owner}/{repo}/pulls/<N>/comments`. Drop a
+   comment that repeats a point already raised there or that the author
+   already answered (verification evidence often lives in a thread, not in
+   the description), and add a short one where another reviewer's earlier
+   ask was not addressed.
    Your own earlier asks follow the limit in Coverage.
    If an earlier thread of yours asked for a fix and
    the new code shows the same hazard one layer down, your ask was
