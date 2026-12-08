@@ -1,0 +1,82 @@
+root="/Workspace/Users/$CURRENT_USER_NAME/wsfs-extensions-filer-$UNIQUE_NAME"
+$CLI workspace mkdirs "$root"
+
+cleanup() {
+    $CLI workspace delete --recursive "$root" 2>>LOG.cleanup
+}
+trap cleanup EXIT
+
+filer() {
+    $CLI bundle debug wsfs-extensions-filer "$root" "$@"
+}
+
+title "a source notebook is found only by its name with the extension"
+trace filer write nb.py --file nb.py
+trace filer stat nb.py
+trace filer stat nb.PY
+trace filer read nb.py
+musterr trace filer stat nb
+musterr trace filer read nb
+musterr trace filer stat nb.ipynb
+
+title "a second write of the notebook needs --overwrite"
+musterr trace filer write nb.py --file nb-v2.py
+trace filer write nb.py --file nb-v2.py --overwrite
+trace filer read nb.py
+
+title "a plain .py file is a file, not a notebook"
+trace filer write file.py --file file.py
+trace filer stat file.py
+trace filer read file.py
+musterr trace filer stat file
+musterr trace filer write file.py --file file.py
+
+title "a file without a notebook extension is not found under one"
+trace filer write pretender --file pretender
+trace filer read pretender
+musterr trace filer stat pretender.py
+musterr trace filer read pretender.ipynb
+musterr trace filer delete pretender.py
+
+title "a Jupyter notebook is found only as .ipynb"
+trace filer write foo.ipynb --file foo.ipynb
+trace filer stat foo.ipynb
+trace filer read foo.ipynb | jq '{nbformat, language: .metadata.language_info.name}'
+musterr trace filer stat foo.py
+musterr trace filer stat foo
+
+title "deleting the bare name foo keeps foo.ipynb"
+musterr trace filer delete foo
+trace filer stat foo.ipynb
+
+title "directories"
+trace filer mkdir dir/sub
+trace filer write dir/sub/a.txt < file.py
+trace filer stat dir
+musterr trace filer read dir
+musterr trace filer read dir.py
+musterr trace filer delete dir
+
+title "listing shows notebooks with their extensions"
+trace filer ls
+trace filer ls dir/sub
+
+title "a notebook and a file that would resolve to the same name"
+# The workspace refuses the second object in either order, so the filer's
+# duplicate-name error in ls has no real-workspace setup; its unit test covers it.
+trace filer mkdir conflict
+trace filer write conflict/dup.py --file nb.py
+musterr trace filer write conflict/dup.py --file file.py
+trace filer ls conflict
+trace filer delete conflict/dup.py
+trace filer write conflict/dup.py --file file.py
+musterr trace filer write conflict/dup.py --file nb.py
+trace filer ls conflict
+
+title "deletes"
+trace filer delete nb.py
+musterr trace filer stat nb.py
+trace filer delete foo.ipynb
+trace filer delete file.py
+trace filer delete dir --recursive
+trace filer ls

@@ -1588,15 +1588,8 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 		return resp
 	}
 
-	if !overwrite {
-		if _, exists := s.files[filePath]; exists {
-			return Response{
-				StatusCode: 409,
-				Body:       map[string]string{"message": fmt.Sprintf("File already exists at (%s).", filePath)},
-			}
-		}
-	}
-
+	// A notebook upload is checked first: when a file holds the notebook's source
+	// name, the real API reports the name as taken, with or without overwrite.
 	if detect != nil {
 		if language, isNotebook := detect(filePath, body); isNotebook {
 			// Notebooks are stripped of their extension by the workspace import API.
@@ -1606,6 +1599,15 @@ func (s *FakeWorkspace) importFileLocked(filePath string, body []byte, overwrite
 				format = workspace.ExportFormatJupyter
 			}
 			return s.storeNotebook(filePath, notebookPath, body, language, format, overwrite, conflicts)
+		}
+	}
+
+	if !overwrite {
+		if _, exists := s.files[filePath]; exists {
+			return Response{
+				StatusCode: 409,
+				Body:       map[string]string{"message": fmt.Sprintf("File already exists at (%s).", filePath)},
+			}
 		}
 	}
 

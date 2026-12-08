@@ -1,0 +1,162 @@
+
+=== a source notebook is found only by its name with the extension
+
+>>> filer write nb.py --file nb.py
+
+>>> filer stat nb.py
+nb.py NOTEBOOK
+
+>>> filer stat nb.PY
+nb.PY NOTEBOOK
+
+>>> filer read nb.py
+# Databricks notebook source
+print("notebook")
+
+>>> filer stat nb
+Error: file does not exist: nb
+
+>>> filer read nb
+Error: file does not exist: nb
+
+>>> filer stat nb.ipynb
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.ipynb
+
+=== a second write of the notebook needs --overwrite
+
+>>> filer write nb.py --file nb-v2.py
+Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.py
+
+>>> filer write nb.py --file nb-v2.py --overwrite
+
+>>> filer read nb.py
+# Databricks notebook source
+print("notebook v2")
+
+=== a plain .py file is a file, not a notebook
+
+>>> filer write file.py --file file.py
+
+>>> filer stat file.py
+file.py FILE
+
+>>> filer read file.py
+print("file")
+
+>>> filer stat file
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file
+
+>>> filer write file.py --file file.py
+Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file.py
+
+=== a file without a notebook extension is not found under one
+
+>>> filer write pretender --file pretender
+
+>>> filer read pretender
+not a notebook
+
+>>> filer stat pretender.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.py
+
+>>> filer read pretender.ipynb
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.ipynb
+
+>>> filer delete pretender.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.py
+
+=== a Jupyter notebook is found only as .ipynb
+
+>>> filer write foo.ipynb --file foo.ipynb
+
+>>> filer stat foo.ipynb
+foo.ipynb NOTEBOOK
+
+>>> filer read foo.ipynb
+{
+  "nbformat": 4,
+  "language": "python"
+}
+
+>>> filer stat foo.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/foo.py
+
+>>> filer stat foo
+Error: file does not exist: foo
+
+=== deleting the bare name foo keeps foo.ipynb
+
+>>> filer delete foo
+Error: file does not exist: foo
+
+>>> filer stat foo.ipynb
+foo.ipynb NOTEBOOK
+
+=== directories
+
+>>> filer mkdir dir/sub
+
+>>> filer write dir/sub/a.txt
+
+>>> filer stat dir
+dir DIRECTORY
+
+>>> filer read dir
+Error: not a file: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/dir
+
+>>> filer read dir.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/dir.py
+
+>>> filer delete dir
+Error: directory not empty: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/dir
+
+=== listing shows notebooks with their extensions
+
+>>> filer ls
+dir DIRECTORY
+file.py FILE
+foo.ipynb NOTEBOOK
+nb.py NOTEBOOK
+pretender FILE
+
+>>> filer ls dir/sub
+a.txt FILE
+
+=== a notebook and a file that would resolve to the same name
+
+>>> filer mkdir conflict
+
+>>> filer write conflict/dup.py --file nb.py
+
+>>> filer write conflict/dup.py --file file.py
+Error: file already exists: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py
+
+>>> filer ls conflict
+dup.py NOTEBOOK
+
+>>> filer delete conflict/dup.py
+
+>>> filer write conflict/dup.py --file file.py
+
+>>> filer write conflict/dup.py --file nb.py
+Error: Request failed for POST /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/conflict/dup.py: RESOURCE_ALREADY_EXISTS: Node named 'dup.py' already exists
+
+>>> filer ls conflict
+dup.py FILE
+
+=== deletes
+
+>>> filer delete nb.py
+
+>>> filer stat nb.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/nb.py
+
+>>> filer delete foo.ipynb
+
+>>> filer delete file.py
+
+>>> filer delete dir --recursive
+
+>>> filer ls
+conflict DIRECTORY
+pretender FILE

@@ -1,0 +1,118 @@
+package debug
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/spf13/cobra"
+)
+
+// NewWsfsExtensionsFilerCommand returns a command that runs one operation of
+// [filer.NewWorkspaceFilesExtensionsClient] on a workspace directory. It exists
+// for acceptance tests of that filer against a real workspace: the commands that
+// use it (bundle init into /Workspace, the bundle sync root) only do so on a
+// Databricks Runtime, which cannot be detected off-cluster. Nothing in the product
+// calls it.
+func NewWsfsExtensionsFilerCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:    "wsfs-extensions-filer ROOT OP [PATH]",
+		Short:  "Run one operation of the extension-aware workspace files filer",
+		Long:   "Run one operation of the extension-aware workspace files filer rooted at ROOT.\n\nOP is one of: write (content from stdin or --file), read, stat, delete, mkdir, ls.",
+		Args:   cobra.RangeArgs(2, 3),
+		Hidden: true,
+	}
+
+	var overwrite, recursive bool
+	var file string
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "write: overwrite an existing file")
+	cmd.Flags().StringVar(&file, "file", "", "write: read the content from this local file instead of stdin")
+	cmd.Flags().BoolVar(&recursive, "recursive", false, "delete: delete a directory and its contents")
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		ctx := cmd.Context()
+		op := args[1]
+		name := "."
+		if len(args) == 3 {
+			name = args[2]
+		}
+
+		f, err := filer.NewWorkspaceFilesExtensionsClient(cmdctx.WorkspaceClient(ctx), args[0])
+		if err != nil {
+			return err
+		}
+
+		out := cmd.OutOrStdout()
+		switch op {
+		case "write":
+			r := cmd.InOrStdin()
+			if file != "" {
+				fh, err := os.Open(file)
+				if err != nil {
+					return err
+				}
+				defer fh.Close()
+				r = fh
+			}
+			var modes []filer.WriteMode
+			if overwrite {
+				modes = append(modes, filer.OverwriteIfExists)
+			}
+			return f.Write(ctx, name, r, modes...)
+		case "read":
+			r, err := f.Read(ctx, name)
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			_, err = io.Copy(out, r)
+			return err
+		case "stat":
+			info, err := f.Stat(ctx, name)
+			if err != nil {
+				return err
+			}
+			return printEntry(out, info)
+		case "delete":
+			var modes []filer.DeleteMode
+			if recursive {
+				modes = append(modes, filer.DeleteRecursively)
+			}
+			return f.Delete(ctx, name, modes...)
+		case "mkdir":
+			return f.Mkdir(ctx, name)
+		case "ls":
+			entries, err := f.ReadDir(ctx, name)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				info, err := e.Info()
+				if err != nil {
+					return err
+				}
+				if err := printEntry(out, info); err != nil {
+					return err
+				}
+			}
+			return nil
+		default:
+			return fmt.Errorf("unknown operation %q, expected one of: write, read, stat, delete, mkdir, ls", op)
+		}
+	}
+
+	return cmd
+}
+
+// printEntry prints the name the filer reports and the workspace object type,
+// so a test can tell a notebook from a file of the same name.
+func printEntry(w io.Writer, info fs.FileInfo) error {
+	_, err := fmt.Fprintf(w, "%s %s\n", info.Name(), info.Sys().(workspace.ObjectInfo).ObjectType)
+	return err
+}
