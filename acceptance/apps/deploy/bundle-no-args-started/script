@@ -1,8 +1,8 @@
 # Test: apps deploy in a bundle directory for an app with lifecycle.started: true
-# Expected: the deploy step starts the app and deploys its source, and the run step is
-# skipped, so each run that changes the app creates exactly one app deployment, a
-# source-only change included, and a run that changes nothing creates none. Each run
-# still prints the app URL.
+# Expected: each run creates exactly one app deployment and prints the app URL. When the
+# deploy step creates or updates the app, a source-only change included, it starts the app
+# and deploys its source, and the run step is skipped. Otherwise the run step deploys it:
+# when nothing changed, and when the deploy step created the app without waiting for it.
 # Using --skip-validation since we're testing the deploy flow, not validation
 
 cleanup() {
@@ -19,6 +19,13 @@ trace update_file.py app/app.py "version one" "version two"
 trace $CLI apps deploy --skip-validation
 trace print_requests.py //apps
 
-title "Nothing changed: the app is not deployed again"
+title "Nothing changed: the run step deploys the app"
 trace $CLI apps deploy --skip-validation
+trace print_requests.py //apps
+
+title "A deploy that does not wait for the new app: the run step deploys it"
+trace $CLI bundle destroy --auto-approve
+# A deleted app stays DELETING in the testserver, so the app is created under a new name.
+trace update_file.py databricks.yml "name: myapp" "name: myapp-nowait"
+trace DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 $CLI apps deploy --skip-validation
 trace print_requests.py //apps

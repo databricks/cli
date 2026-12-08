@@ -105,10 +105,10 @@ When run from a Databricks Apps project directory (containing databricks.yml)
 without an APP_NAME argument, this command runs an enhanced deployment pipeline:
 1. Validates the project (build, typecheck, lint for Node.js projects)
 2. Deploys the project to the workspace
-3. Runs the app, unless it sets lifecycle.started: true and its
-   source_code_path is in the project: step 2 then starts it and deploys
-   it whenever its configuration or source changes. Run
-   "databricks bundle run" to redeploy it without a change
+3. Runs the app, unless step 2 deployed it: for an app that sets
+   lifecycle.started: true and has its source_code_path in the project,
+   step 2 starts it and deploys it whenever its configuration or source
+   changes
 
 When an APP_NAME argument is provided (or when not in a project directory),
 creates an app deployment using the API directly.
@@ -203,16 +203,18 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 		return err
 	}
 
-	// With lifecycle.started: true and a source digest, the deploy step owns the app: it
-	// starts the app and deploys its source whenever the plan creates or updates it, a
-	// source-only change included. Running it here too would create a second app deployment.
-	// Other apps are still run here: an app with git_source or a source_code_path outside
-	// the bundle files has no digest, so the plan never sees new source, and a
-	// ${resources...} reference reads as false in the typed config.
+	// Each run deploys the app once: by the deploy step when it applied the app, by the run
+	// step otherwise. With lifecycle.started: true and a source digest, the deploy step starts
+	// the app and deploys its source whenever the plan creates or updates it, a source-only
+	// change included. When the plan changes nothing, the run step deploys the app, which may
+	// have crashed or been deployed from other source since. Other apps are always run here:
+	// an app with git_source or a source_code_path outside the bundle files has no digest, so
+	// the plan never sees new source, and a ${resources...} reference reads as false in the
+	// typed config.
 	app := b.Config.Resources.Apps[appKey]
-	if app.Lifecycle != nil && config.IsExplicitlyEnabled(app.Lifecycle.Started) && app.SourceCodeDigest != "" {
-		log.Infof(ctx, "Not running app %s: with lifecycle.started: true, deploy starts and deploys it when it changes", appKey)
-		// The run step printed the app URL; fetch it here instead. The deploy succeeded,
+	if app.Lifecycle != nil && config.IsExplicitlyEnabled(app.Lifecycle.Started) && app.SourceCodeDigest != "" && deployStepDeployedApp(b, appKey) {
+		log.Infof(ctx, "Not running app %s: the deploy step deployed it", appKey)
+		// The run step prints the app URL; fetch it here instead. The deploy succeeded,
 		// so a failure to read the app only drops the URL.
 		appInfo, err := b.WorkspaceClient(ctx).Apps.Get(ctx, apps.GetAppRequest{Name: app.Name})
 		if err != nil {
@@ -232,6 +234,18 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 
 	prompt.PrintDone(ctx, "Deployment complete!")
 	return nil
+}
+
+// deployStepDeployedApp reports whether this run's deploy step deployed the started app.
+// DeployDurations records the app once its create or update returned without error; both
+// deploy it, but a create deploys it in WaitAfterCreate, which a max wait can skip or cut
+// short without an error. The app's active deployment can't tell either: creating an app
+// with compute can deploy it from its source_code_path, without its config (command, env).
+func deployStepDeployedApp(b *bundle.Bundle, appKey string) bool {
+	key := "resources.apps." + appKey
+	_, applied := b.DeploymentBundle.DeployDurations.Load(key)
+	_, notWaited := b.DeploymentBundle.CreatedNotWaited.Load(key)
+	return applied && !notWaited
 }
 
 // detectBundleApp finds the single app in the project configuration.

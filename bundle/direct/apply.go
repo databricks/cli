@@ -122,6 +122,7 @@ func (d *DeploymentUnit) Create(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil {
 		return fmt.Errorf("waiting after creating id=%s: %w", newID, err)
 	}
+	d.createNotWaited = !waited
 
 	err = d.SetRemoteState(waitRemoteState)
 	if err != nil {
