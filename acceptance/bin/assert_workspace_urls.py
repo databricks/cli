@@ -1,18 +1,34 @@
 #!/usr/bin/env python3
+"""Assert raw Postgres API UIDs match workspace URLs before normalization.
+
+Build a contract with --build-contract [--add-replacements] PROJECT BRANCH
+[SUMMARY [URL_FIELD=TYPE.KEY ...]], or validate CONTRACT OPEN_OUTPUT SELECTED_KEY.
+"""
+
 import argparse
 import json
 import sys
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-if sys.argv[1] == "--build-contract":
-    parser = argparse.ArgumentParser(prog=f"{sys.argv[0]} --build-contract")
-    parser.add_argument("--add-replacements", action="store_true")
+build_contract = "--build-contract" in sys.argv[1:]
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+if build_contract:
+    parser.add_argument("--build-contract", action="store_true", help="Build a contract from retained API responses")
+    parser.add_argument(
+        "--add-replacements", action="store_true", help="Register the API UIDs for golden normalization"
+    )
     parser.add_argument("project_file")
     parser.add_argument("branch_file")
     parser.add_argument("summary_file", nargs="?")
     parser.add_argument("url_fields", nargs="*")
-    args = parser.parse_args(sys.argv[2:])
+else:
+    parser.add_argument("contract_file")
+    parser.add_argument("open_file")
+    parser.add_argument("selected_key")
+args = parser.parse_args()
+
+if build_contract:
     contract = {}
     for resource_type, response_file in (("project", args.project_file), ("branch", args.branch_file)):
         uid = json.loads(Path(response_file).read_text()).get("uid")
@@ -34,7 +50,7 @@ if sys.argv[1] == "--build-contract":
     print(json.dumps(contract, indent=2))
     sys.exit(0)
 
-contract_file, open_file, selected_key = sys.argv[1:]
+contract_file, open_file, selected_key = args.contract_file, args.open_file, args.selected_key
 contract = json.loads(Path(contract_file).read_text())
 uid_keys = {"api_project_uid", "api_branch_uid"}
 for uid_key in sorted(uid_keys):

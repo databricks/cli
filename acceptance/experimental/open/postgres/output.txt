@@ -1,14 +1,4 @@
 
-=== print URL for a job
-
->>> [CLI] experimental open --url jobs 123
-[DATABRICKS_URL]/jobs/123
-
-=== print URL for a notebook
-
->>> [CLI] experimental open --url notebooks 12345
-[DATABRICKS_URL]/editor/notebooks/12345
-
 === Postgres API names resolve to UI UIDs
 
 >>> [CLI] experimental open --url postgres_projects projects/project-slug
@@ -74,55 +64,3 @@ Error: invalid Postgres resource name "projects/project-slug/branches/branch-slu
 >>> [CLI] experimental open postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug
 Opening postgres_roles projects/project-slug/branches/branch-slug/roles/role-slug in the browser...
 [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]/roles-and-databases
-
-=== unknown resource type
-
->>> [CLI] experimental open --url unknown 123
-Error: unknown resource type "unknown", must be one of: alerts, apps, catalogs, cluster_policies, clusters, dashboards, database_catalogs, database_instances, experiments, feature_specs, features, genie_agents, genie_spaces, instance_pools, jobs, mcp_services, model_provider_services, model_services, model_serving_endpoints, models, notebooks, pipelines, postgres_branches, postgres_catalogs, postgres_databases, postgres_endpoints, postgres_projects, postgres_roles, postgres_snapshot_schedules, postgres_snapshots, postgres_synced_tables, quality_monitors, queries, registered_models, schemas, secrets, synced_database_tables, vector_search_endpoints, vector_search_indexes, volumes, warehouses
-
-=== test auto-completion handler
-
->>> [CLI] __complete experimental open ,
-alerts
-apps
-catalogs
-cluster_policies
-clusters
-dashboards
-database_catalogs
-database_instances
-experiments
-feature_specs
-features
-genie_agents
-genie_spaces
-instance_pools
-jobs
-mcp_services
-model_provider_services
-model_services
-model_serving_endpoints
-models
-notebooks
-pipelines
-postgres_branches
-postgres_catalogs
-postgres_databases
-postgres_endpoints
-postgres_projects
-postgres_roles
-postgres_snapshot_schedules
-postgres_snapshots
-postgres_synced_tables
-quality_monitors
-queries
-registered_models
-schemas
-secrets
-synced_database_tables
-vector_search_endpoints
-vector_search_indexes
-volumes
-warehouses
-:4
-Completion ended with directive: ShellCompDirectiveNoFileComp

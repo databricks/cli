@@ -58,3 +58,60 @@ open.mismatch.txt: expected opened URL 'https://workspace.test/lakebase/projects
 
 >>> musterr assert_workspace_urls.py --build-contract project.missing-uid.json branch.json
 project.missing-uid.json: uid: expected a nonempty API UID, got None
+
+=== Explain both helper modes
+
+>>> assert_workspace_urls.py --help
+usage: assert_workspace_urls.py [-h] contract_file open_file selected_key
+
+Assert raw Postgres API UIDs match workspace URLs before normalization.
+
+Build a contract with --build-contract [--add-replacements] PROJECT BRANCH
+[SUMMARY [URL_FIELD=TYPE.KEY ...]], or validate CONTRACT OPEN_OUTPUT SELECTED_KEY.
+
+positional arguments:
+  contract_file
+  open_file
+  selected_key
+
+options:
+  -h, --help     show this help message and exit
+
+>>> assert_workspace_urls.py --build-contract --help
+usage: assert_workspace_urls.py [-h] [--build-contract] [--add-replacements]
+                                project_file branch_file [summary_file]
+                                [url_fields ...]
+
+Assert raw Postgres API UIDs match workspace URLs before normalization.
+
+Build a contract with --build-contract [--add-replacements] PROJECT BRANCH
+[SUMMARY [URL_FIELD=TYPE.KEY ...]], or validate CONTRACT OPEN_OUTPUT SELECTED_KEY.
+
+positional arguments:
+  project_file
+  branch_file
+  summary_file
+  url_fields
+
+options:
+  -h, --help          show this help message and exit
+  --build-contract    Build a contract from retained API responses
+  --add-replacements  Register the API UIDs for golden normalization
+
+=== Require assertion inputs instead of raising a traceback
+
+>>> musterr assert_workspace_urls.py
+usage: assert_workspace_urls.py [-h] contract_file open_file selected_key
+assert_workspace_urls.py: error: the following arguments are required: contract_file, open_file, selected_key
+
+>>> musterr assert_workspace_urls.py contract.json open.txt
+usage: assert_workspace_urls.py [-h] contract_file open_file selected_key
+assert_workspace_urls.py: error: the following arguments are required: selected_key
+
+=== Require both API responses when building a contract
+
+>>> musterr assert_workspace_urls.py --build-contract project.json
+usage: assert_workspace_urls.py [-h] [--build-contract] [--add-replacements]
+                                project_file branch_file [summary_file]
+                                [url_fields ...]
+assert_workspace_urls.py: error: the following arguments are required: branch_file, url_fields

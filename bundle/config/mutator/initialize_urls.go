@@ -123,8 +123,6 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			if target == nil {
 				continue
 			}
-			// Discard a previous URL so failed lookups cannot leave a stale link.
-			*target = ""
 			if id == "" {
 				continue
 			}

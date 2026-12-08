@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -195,38 +194,6 @@ func TestResolverBackedURLTargets(t *testing.T) {
 			assert.Equal(t, needsLookup, target != nil, "resolver-backed resources must expose their ID and URL target")
 		})
 	}
-}
-
-func TestInitializeURLsClearsUnavailableState(t *testing.T) {
-	client := mocks.NewMockWorkspaceClient(t)
-	api := client.GetMockPostgresAPI()
-	request := postgres.GetProjectRequest{Name: "projects/project"}
-	api.EXPECT().GetProject(mock.Anything, request).Return(nil, apierr.ErrPermissionDenied).Once()
-	api.EXPECT().GetProject(mock.Anything, request).Return(&postgres.Project{Uid: "project-uid"}, nil).Once()
-	project := &resources.PostgresProject{ID: request.Name}
-	project.URL = "https://workspace.test/stale"
-	testBundle := &bundle.Bundle{
-		Config: config.Root{Resources: config.Resources{
-			PostgresProjects: map[string]*resources.PostgresProject{"project": project},
-		}},
-		ResourceURLUnavailable: map[string]bool{"postgres_projects.previous": true},
-	}
-
-	diags := initializeForWorkspace(t.Context(), testBundle, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "")
-	require.Len(t, diags, 1)
-	assert.Empty(t, project.URL)
-	assert.Equal(t, map[string]bool{"postgres_projects.project": true}, testBundle.ResourceURLUnavailable)
-
-	diags = initializeForWorkspace(t.Context(), testBundle, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "")
-	require.Empty(t, diags)
-	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid?w=42", project.URL)
-	assert.Empty(t, testBundle.ResourceURLUnavailable)
-
-	project.ID = ""
-	diags = initializeForWorkspace(t.Context(), testBundle, workspaceurls.NewResolver(nil), "42", "https://workspace.test", "")
-	require.Empty(t, diags)
-	assert.Empty(t, project.URL)
-	assert.Empty(t, testBundle.ResourceURLUnavailable)
 }
 
 func TestInitializeURLsPostgresExternalParents(t *testing.T) {

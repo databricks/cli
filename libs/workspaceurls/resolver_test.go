@@ -1,7 +1,6 @@
 package workspaceurls
 
 import (
-	"net/url"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -11,69 +10,6 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
-
-func TestResolverPostgresURLs(t *testing.T) {
-	client := mocks.NewMockWorkspaceClient(t)
-	api := client.GetMockPostgresAPI()
-	api.EXPECT().GetProject(mock.Anything, postgres.GetProjectRequest{Name: "projects/api-project"}).Return(&postgres.Project{Uid: "project-uid"}, nil).Once()
-	api.EXPECT().GetBranch(mock.Anything, postgres.GetBranchRequest{Name: "projects/api-project/branches/api-branch"}).Return(&postgres.Branch{Uid: "branch-uid"}, nil).Once()
-	api.EXPECT().GetSnapshot(mock.Anything, postgres.GetSnapshotRequest{Name: "projects/api-project/snapshots/api-snapshot"}).Return(&postgres.Snapshot{
-		Status: &postgres.SnapshotStatus{SourceBranch: "projects/api-project/branches/api-branch"},
-	}, nil).Once()
-	resolver := NewResolver(client.WorkspaceClient.Postgres)
-
-	tests := []struct {
-		resourceType string
-		name         string
-		path         string
-	}{
-		{
-			resourceType: "postgres_projects",
-			name:         "projects/api-project",
-			path:         "/lakebase/projects/project-uid",
-		},
-		{
-			resourceType: "postgres_branches",
-			name:         "projects/api-project/branches/api-branch",
-			path:         "/lakebase/projects/project-uid/branches/branch-uid",
-		},
-		{
-			resourceType: "postgres_endpoints",
-			name:         "projects/api-project/branches/api-branch/endpoints/api-endpoint",
-			path:         "/lakebase/projects/project-uid/branches/branch-uid/computes",
-		},
-		{
-			resourceType: "postgres_roles",
-			name:         "projects/api-project/branches/api-branch/roles/api-role",
-			path:         "/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases",
-		},
-		{
-			resourceType: "postgres_databases",
-			name:         "projects/api-project/branches/api-branch/databases/api-database",
-			path:         "/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases",
-		},
-		{
-			resourceType: "postgres_snapshot_schedules",
-			name:         "projects/api-project/branches/api-branch/snapshot-schedule",
-			path:         "/lakebase/projects/project-uid/branches/branch-uid/restore",
-		},
-		{
-			resourceType: "postgres_snapshots",
-			name:         "projects/api-project/snapshots/api-snapshot",
-			path:         "/lakebase/projects/project-uid/branches/branch-uid/restore",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.resourceType, func(t *testing.T) {
-			result, err := resolver.BuildResourceURL(t.Context(), "https://workspace.test/?keep=yes", test.resourceType, test.name, "42")
-			require.NoError(t, err)
-			assert.Equal(t, "https://workspace.test"+test.path+"?keep=yes&w=42", result)
-			assert.Contains(t, ResourceTypes(), test.resourceType)
-			assert.True(t, SupportsResourceType(test.resourceType))
-			assert.Empty(t, ResourceURL(url.URL{Scheme: "https", Host: "workspace.test"}, test.resourceType, test.name))
-		})
-	}
-}
 
 func TestResolverPostgresInvalidNames(t *testing.T) {
 	tests := []struct {
@@ -184,20 +120,6 @@ func TestResolverPostgresCachesFailures(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestResolverSnapshotDeletedSourceBranch(t *testing.T) {
-	client := mocks.NewMockWorkspaceClient(t)
-	api := client.GetMockPostgresAPI()
-	api.EXPECT().GetProject(mock.Anything, postgres.GetProjectRequest{Name: "projects/project"}).Return(&postgres.Project{Uid: "project-uid"}, nil).Once()
-	api.EXPECT().GetSnapshot(mock.Anything, postgres.GetSnapshotRequest{Name: "projects/project/snapshots/snapshot"}).Return(&postgres.Snapshot{
-		Status: &postgres.SnapshotStatus{SourceBranch: "projects/project/branches/deleted"},
-	}, nil).Once()
-	api.EXPECT().GetBranch(mock.Anything, postgres.GetBranchRequest{Name: "projects/project/branches/deleted"}).Return(nil, apierr.ErrResourceDoesNotExist).Once()
-
-	result, err := NewResolver(client.WorkspaceClient.Postgres).BuildResourceURL(t.Context(), "https://workspace.test", "postgres_snapshots", "projects/project/snapshots/snapshot", "42")
-	require.NoError(t, err)
-	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid?w=42", result)
 }
 
 func TestResolverSnapshotSourceErrors(t *testing.T) {

@@ -10,6 +10,9 @@ title "undeployed resource has no URL and needs no UID lookup"
 trace $CLI bundle summary
 musterr trace $CLI bundle open project
 
+title "undeployed JSON summary has no deployment ID or URL"
+trace $CLI bundle summary -o json | jq '.resources.postgres_projects.project | {id, has_url: has("url")}'
+
 title "pipelines deploy skips unavailable URLs but keeps other hints"
 trace $CLI pipelines deploy 2>&1 | contains.py "View your job job here: $DATABRICKS_HOST/jobs/" "!View your postgres_project project here:"
 read_id.py job > LOG.read_id
@@ -25,6 +28,10 @@ trace $CLI bundle summary
 title "missing UID metadata does not fail summary"
 fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 200 0 1
 trace $CLI bundle summary
+
+title "JSON summary keeps the deployment ID when URL lookup fails"
+fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PERMISSION_DENIED
+trace $CLI bundle summary -o json | jq '.resources.postgres_projects.project | {id, has_url: has("url")}'
 
 title "unavailable metadata does not open a guessed URL"
 fault.py "GET /api/2.0/postgres/projects/test-pg-proj-${UNIQUE_NAME}" 403 0 1 PERMISSION_DENIED

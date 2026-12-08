@@ -20,6 +20,14 @@ Resources:
 >>> [CLI] bundle open project
 Error: resource does not have a URL associated with it (has it been deployed?)
 
+=== undeployed JSON summary has no deployment ID or URL
+
+>>> [CLI] bundle summary -o json
+{
+  "id": null,
+  "has_url": false
+}
+
 === pipelines deploy skips unavailable URLs but keeps other hints
 
 >>> [CLI] pipelines deploy
@@ -79,6 +87,16 @@ Resources:
     project:
       Name: Workspace URL test
       URL:  (URL unavailable)
+
+=== JSON summary keeps the deployment ID when URL lookup fails
+
+>>> [CLI] bundle summary -o json
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+
+{
+  "id": "projects/test-pg-proj-[UNIQUE_NAME]",
+  "has_url": false
+}
 
 === unavailable metadata does not open a guessed URL
 

@@ -28,3 +28,14 @@ trace assert_workspace_urls.py --build-contract project.json branch.json
 
 title "Reject missing UIDs when building a contract"
 trace musterr assert_workspace_urls.py --build-contract project.missing-uid.json branch.json
+
+title "Explain both helper modes"
+trace assert_workspace_urls.py --help
+trace assert_workspace_urls.py --build-contract --help
+
+title "Require assertion inputs instead of raising a traceback"
+trace musterr assert_workspace_urls.py
+trace musterr assert_workspace_urls.py contract.json open.txt
+
+title "Require both API responses when building a contract"
+trace musterr assert_workspace_urls.py --build-contract project.json
