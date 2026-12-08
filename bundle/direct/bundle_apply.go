@@ -175,6 +175,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 			b.DeployDurations.Store(resourceKey, time.Since(start))
+			if d.createNotWaited {
+				b.CreatedNotWaited.Store(resourceKey, struct{}{})
+			}
 
 			// Reported before the remote-state refresh below: the resource is already
 			// deployed at this point, so the line is accurate even if the refresh fails.
