@@ -63,7 +63,7 @@ For example, save this code as ``resources/customize.py``:
 
    @job_mutator
    def tag_jobs(bundle: Bundle, job: Job) -> Job:
-       tags = dict(job.tags or {})
+       tags = dict(bundle.resolve_variable(job.tags))
        tags["team"] = bundle.variables["team"]
        return replace(job, tags=tags)
 
@@ -74,6 +74,16 @@ For example, save this code as ``resources/customize.py``:
    tagged = tag_jobs.function(Bundle(target="dev", variables={"team": "analytics"}), original)
    assert tagged.tags == {"owner": "reports", "team": "analytics"}
    assert original.tags == {"owner": "reports"}
+
+   variable_values = {"owner": "reports", "team": "previous"}
+   bundle = Bundle(target="dev", variables={"team": "analytics", "job_tags": variable_values})
+   variable_job = Job.from_dict({"name": "yaml_report", "tags": "${var.job_tags}"})
+   variable_tagged = tag_jobs.function(bundle, variable_job)
+   assert variable_tagged.name == "yaml_report"
+   assert variable_tagged.tags == {"owner": "reports", "team": "analytics"}
+   assert variable_job.as_dict()["tags"] == "${var.job_tags}"
+   assert variable_values == {"owner": "reports", "team": "previous"}
+   assert tag_jobs.function(bundle, Job()).tags == {"team": "analytics"}
 
 Register it alongside your existing Python settings:
 
@@ -88,8 +98,9 @@ Register it alongside your existing Python settings:
 
 The decorator restricts this mutator to jobs. It applies to jobs from both YAML
 and Python; mutators run in the order listed in ``databricks.yml``. Returning a
-replacement preserves the fields you did not change. This example also preserves
-existing tags instead of discarding them.
+replacement preserves the fields you did not change. Resolving ``job.tags`` also
+handles a YAML setting such as ``tags: ${var.job_tags}``. Copying the resolved map
+preserves existing tags without modifying the bundle variable's value.
 
 Run ``databricks --profile DEFAULT bundle validate -t dev`` after changing a
 factory or mutator. Find decorators for other resource types in
