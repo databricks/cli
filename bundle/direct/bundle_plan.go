@@ -448,7 +448,8 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return false
 			}
 			if missing || entry.Import {
-				// Record an adopted resource or its missing internal ID without a backend update.
+				// The state was recorded without the internal ID (by a CLI from before it was, or by
+				// bind), or the resource is being adopted: applying only records the remote state.
 				action = deployplan.Update
 				entry.StateOnly = true
 			}

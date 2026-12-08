@@ -17,10 +17,10 @@ trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
 title "A missing remote resource still plans a create"
 fault.py 'GET /api/2.1/unity-catalog/permissions/**' 404 0 1 RESOURCE_DOES_NOT_EXIST
-trace $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"] | {action, id, import}'
+trace $CLI bundle plan -o json | plan_filter.py resources.schemas.grants_schema.grants
 
 title "A transient read failure is retried before planning the import"
 print_requests.py //unity-catalog/permissions --get > LOG.previous_reads
 fault.py 'GET /api/2.1/unity-catalog/permissions/**' 504 0 1
-trace $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"] | {action, id, import}'
+trace $CLI bundle plan -o json | plan_filter.py resources.schemas.grants_schema.grants
 trace print_requests.py //unity-catalog/permissions --get

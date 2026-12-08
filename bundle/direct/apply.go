@@ -481,6 +481,9 @@ func (d *DeploymentUnit) stateForRecording(state any) (any, error) {
 	return compacted, nil
 }
 
+// DMS requires state for a failed UPDATE, unlike a CREATE that never landed.
+// A later DMS-backed read or recovery adopts this snapshot; emptying grants
+// then revokes the previously unmanaged assignments.
 func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deployplan.PlanEntry, cause error) error {
 	var adoptedState *dstate.ResourceEntry
 	if entry.Import && db.RecordsHistory() {
@@ -502,7 +505,9 @@ func (d *DeploymentUnit) recordFailure(db *dstate.DeploymentState, entry *deploy
 			DependsOn: entry.DependsOn,
 		}
 	}
-	db.RecordFailure(d.ResourceKey, db.GetResourceID(d.ResourceKey), adoptedState, cause)
+	// Empty for a create that never got an ID, and for a recreate whose delete step already dropped it.
+	resourceID := db.GetResourceID(d.ResourceKey)
+	db.RecordFailure(d.ResourceKey, resourceID, adoptedState, cause)
 	return nil
 }
 

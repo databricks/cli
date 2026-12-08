@@ -89,12 +89,32 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 >>> print_state.py
 null
 
-=== Apply the import and revoke grants absent from config
+=== Adoption requires approval before grants or history are written
 
->>> [CLI] bundle deploy
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
-Updated schemas.grants_schema.grants
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Error: the deployment requires destructive actions, but the current console does not support prompting.
+To proceed, use --auto-approve after reviewing the plan above.
+
 Files: 6 uploaded, 0 deleted
+
+>>> print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+
+>>> print_state.py
+null
+
+=== Approve the import and revoke grants absent from config
+
+>>> [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/grants-import-[UNIQUE_NAME]/default/files...
+
+This deployment will adopt the following existing grants. Principals and privileges absent from the configuration will be revoked:
+  update resources.schemas.grants_schema.grants
+Updated schemas.grants_schema.grants
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] grants get schema main.schema_grants_import_[UNIQUE_NAME]

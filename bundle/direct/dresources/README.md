@@ -83,8 +83,12 @@ remote already matches: a state-only update records it without a backend call,
 including for saved plans.
 
 The first deployment reconciles all grants with the configuration, revoking
-principals and privileges absent from it. A failed update records the remote
-snapshot read by the plan in deployment history, not the unapplied desired grants.
+principals and privileges absent from it. Nonmatching adoption requires approval
+or `--auto-approve`; matching state-only adoption does not. A failed update records
+the remote snapshot read by the plan in deployment history, not the unapplied
+desired grants. Reading that snapshot from DMS, including through recovery, makes
+the grants tracked state. A later empty grants configuration then revokes those
+assignments, unlike a failed adoption that left no state or history snapshot.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 

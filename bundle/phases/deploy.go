@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/artifacts"
@@ -40,8 +41,24 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	}
 
 	total := logApprovalGroups(ctx, actions, deployApprovalGroups(), false, deployplan.Recreate, deployplan.Delete)
+	warning := ""
+	if total > 0 {
+		warning = DataLossWarning + "\n"
+	}
+	adoptingGrants := false
+	for _, action := range actions {
+		if !strings.HasSuffix(action.ResourceKey, ".grants") || !plan.Plan[action.ResourceKey].Import {
+			continue
+		}
+		if !adoptingGrants {
+			cmdio.LogString(ctx, adoptGrantsMessage)
+			adoptingGrants = true
+		}
+		cmdio.Log(ctx, action)
+		total++
+	}
 	if total == 0 {
-		// No destructive actions in any tracked group: skip the prompt.
+		// No destructive actions or grants adoption: skip the prompt.
 		return true, nil
 	}
 
@@ -51,7 +68,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 
 	if !cmdio.IsPromptSupported(ctx) {
 		return false, errors.New("the deployment requires destructive actions, but the current console does not support prompting.\n" +
-			DataLossWarning + "\n" +
+			warning +
 			"To proceed, use --auto-approve after reviewing the plan above." + agent.AgentNotice())
 	}
 

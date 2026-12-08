@@ -53,9 +53,14 @@ plan_filter.py resources.schemas.grants_schema.grants < plan.json | jq --arg pri
 ' > out.plan.differ.json
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
 
-title "Apply the import and revoke grants absent from config"
 print_requests.py --dms //api/2.0/bundle > LOG.differ_setup
-trace $CLI bundle deploy $(readplanarg plan.json)
+title "Adoption requires approval before grants or history are written"
+trace musterr $CLI bundle deploy $(readplanarg plan.json)
+trace print_requests.py --dms //unity-catalog/permissions //api/2.0/bundle
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+
+title "Approve the import and revoke grants absent from config"
+trace $CLI bundle deploy --auto-approve $(readplanarg plan.json)
 if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
     print_requests.py --dms --fold-pending //api/2.0/bundle > .databricks/history.differ
 fi
