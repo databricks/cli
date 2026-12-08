@@ -654,10 +654,56 @@ func (s *Screen) openCells(width int) {
 	if width <= 0 {
 		return
 	}
-	if pos := s.emu.CursorPosition(); s.autoWrap && pos.X+width > s.cols {
+	pos := s.emu.CursorPosition()
+	if s.autoWrap && pos.X+width > s.cols {
 		s.wrapLine()
+		pos = s.emu.CursorPosition()
 	}
+	glyphs := s.wideGlyphsFrom(pos.X, pos.Y)
 	_, _ = s.emu.Write([]byte(ansi.InsertCharacter(width)))
+	s.restoreWideGlyphs(pos.X, pos.Y, width, glyphs)
+}
+
+// wideGlyph is a double-width glyph and the column of its first cell.
+type wideGlyph struct {
+	x       int
+	content string
+}
+
+// wideGlyphsFrom returns the double-width glyphs that start at or after column x
+// of row y. An insert moves them, and x/vt's clean-up can lose one of them.
+func (s *Screen) wideGlyphsFrom(x, y int) []wideGlyph {
+	var glyphs []wideGlyph
+	for c := x; c < s.cols; c++ {
+		if cell := s.emu.CellAt(c, y); cell != nil && cell.Width == 2 {
+			glyphs = append(glyphs, wideGlyph{x: c, content: cell.Content})
+		}
+	}
+	return glyphs
+}
+
+// restoreWideGlyphs prints again each glyph that an insert of the given width
+// moved and that x/vt's clean-up left without its lead. x/vt clears the cell a
+// lead is moved into when the insert overwrites the cell the lead came from, so
+// the glyph is restored at its new column. The cursor then goes back to column x,
+// where the inserted grapheme is written. Cursor addressing is absolute, so the
+// rows of a margin or origin mode are not applied to it.
+func (s *Screen) restoreWideGlyphs(x, y, width int, glyphs []wideGlyph) {
+	for _, g := range glyphs {
+		moved := g.x + width
+		if moved+2 > s.cols {
+			// The glyph is pushed off the right margin and is lost, as in xterm.
+			continue
+		}
+		if cell := s.emu.CellAt(moved, y); cell != nil && cell.Width == 2 && cell.Content == g.content {
+			continue
+		}
+		_, _ = s.emu.Write([]byte(ansi.CursorHorizontalAbsolute(moved + 1)))
+		_, _ = s.emu.Write([]byte(g.content))
+	}
+	if len(glyphs) > 0 {
+		_, _ = s.emu.Write([]byte(ansi.CursorHorizontalAbsolute(x + 1)))
+	}
 }
 
 // wrapLine moves the cursor to the start of the next row, as a grapheme printed

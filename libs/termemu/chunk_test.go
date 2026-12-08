@@ -334,6 +334,9 @@ var insertWrapCases = []struct {
 	{"plain wide glyph fills the last two columns", 4, 2, "ab世X", "ab世\nX"},
 	{"wide glyph at the margin, then an insertion", 4, 2, "\x1b[4hab世XY", "ab世\nXY"},
 	{"wide glyph at the margin, then a wide glyph", 4, 2, "\x1b[4hab世世", "ab世\n世"},
+	{"insert before a wide glyph", 10, 2, "a世b\x1b[1;2H\x1b[4hX", "aX世b"},
+	{"insert a wide glyph before a wide glyph", 10, 2, "a世b\x1b[1;2H\x1b[4h世", "a世世b"},
+	{"wide glyph shifted to the margin", 4, 2, "a世\x1b[1;2H\x1b[4hX", "aX世"},
 }
 
 func TestChunkInvarianceInsertWrapCases(t *testing.T) {
