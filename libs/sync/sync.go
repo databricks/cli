@@ -104,15 +104,7 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 	remotePathMissing := false
 	if !opts.NoValidateRemotePath {
 		// Verify that the remote path we're about to synchronize to is valid and allowed.
-		remoteObjectID, remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun, func() error {
-			// The snapshot file describes files that are gone. Remove it before the remote
-			// path is created again: a snapshot from an older CLI has no object ID that
-			// tells it apart from the new directory, so if this run fails or is interrupted
-			// before it saves a new snapshot (and "bundle validate" never saves), the next
-			// run would trust it. The lookup got a response, so the host is resolved by now.
-			opts.Host = opts.WorkspaceClient.Config.Host
-			return RemoveSnapshot(&opts)
-		})
+		remoteObjectID, remotePathMissing, err = EnsureRemotePathIsUsable(ctx, opts.WorkspaceClient, opts.RemotePath, opts.CurrentUser, opts.DryRun)
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +121,9 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 	// For incremental sync, we try to load an existing snapshot to start from.
 	// A snapshot of a remote path that was missing is stale: the path was deleted
 	// after the last sync (e.g. in the workspace UI), so every file has to be
-	// uploaded again (https://github.com/databricks/cli/issues/1976).
+	// uploaded again (https://github.com/databricks/cli/issues/1976). The old snapshot
+	// file stays until this run saves; if it never does ("bundle validate", a failure),
+	// loadOrNewSnapshot does not trust its mtimes on the next run.
 	var snapshot *Snapshot
 	if opts.Full || remotePathMissing {
 		snapshot, err = newSnapshot(ctx, &opts)

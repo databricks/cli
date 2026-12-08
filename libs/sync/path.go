@@ -35,9 +35,9 @@ func repoPathForPath(me *iam.User, remotePath string) string {
 // EnsureRemotePathIsUsable checks if the specified path is nested under
 // expected base paths and if it is a directory or repository. It returns the
 // object ID of the path and whether the path was missing.
-// A missing workspace path is created, after calling beforeCreate, unless
-// dryRun is set; then the returned object ID is 0.
-func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string, me *iam.User, dryRun bool, beforeCreate func() error) (int64, bool, error) {
+// A missing workspace path is created unless dryRun is set; then the returned
+// object ID is 0.
+func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClient, remotePath string, me *iam.User, dryRun bool) (int64, bool, error) {
 	var err error
 
 	// TODO: we should cache CurrentUser.Me at the SDK level
@@ -73,11 +73,6 @@ func EnsureRemotePathIsUsable(ctx context.Context, wsc *databricks.WorkspaceClie
 		// A dry run must not create the missing directory; nothing left to validate.
 		if dryRun {
 			return 0, true, nil
-		}
-
-		err = beforeCreate()
-		if err != nil {
-			return 0, false, err
 		}
 
 		// The workspace path doesn't exist. Create it and try again.

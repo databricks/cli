@@ -1,9 +1,7 @@
 package sync
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,32 +21,41 @@ import (
 )
 
 // saveSnapshotFromOlderCLI saves a snapshot for opts without RemoteObjectID, as an
-// older CLI does, and returns its path. Its mtime for name is later than the file's,
-// so the file is uploaded only if the sync does not trust that mtime.
-func saveSnapshotFromOlderCLI(t *testing.T, opts *SyncOptions, name string) string {
+// older CLI does, and returns its path. Its mtimes for names are later than the
+// files', so a file is uploaded only if the sync does not trust its mtime.
+func saveSnapshotFromOlderCLI(t *testing.T, opts *SyncOptions, names ...string) string {
 	snapshotPath, err := SnapshotPath(opts)
 	require.NoError(t, err)
+	state := &SnapshotState{
+		LastModifiedTimes:  map[string]time.Time{},
+		LocalToRemoteNames: map[string]string{},
+		RemoteToLocalNames: map[string]string{},
+	}
+	for _, name := range names {
+		state.LastModifiedTimes[name] = time.Now().Add(time.Hour)
+		state.LocalToRemoteNames[name] = name
+		state.RemoteToLocalNames[name] = name
+	}
 	saved := &Snapshot{
-		snapshotPath: snapshotPath,
-		Version:      LatestSnapshotVersion,
-		Host:         opts.Host,
-		RemotePath:   opts.RemotePath,
-		SnapshotState: &SnapshotState{
-			LastModifiedTimes:  map[string]time.Time{name: time.Now().Add(time.Hour)},
-			LocalToRemoteNames: map[string]string{name: name},
-			RemoteToLocalNames: map[string]string{name: name},
-		},
+		snapshotPath:  snapshotPath,
+		Version:       LatestSnapshotVersion,
+		Host:          opts.Host,
+		RemotePath:    opts.RemotePath,
+		SnapshotState: state,
 	}
 	require.NoError(t, saved.Save(t.Context()))
 	return snapshotPath
 }
 
-// The snapshot of a deleted remote path must be gone before the path is created again:
-// a run interrupted after that would otherwise leave it for the next run, which finds
-// the path and would trust it (https://github.com/databricks/cli/issues/1976).
-func TestNewRemovesSnapshotBeforeCreatingMissingRemotePath(t *testing.T) {
+// A run that creates a deleted remote path again but saves no snapshot ("bundle
+// validate", or a deploy that fails) leaves the snapshot from an older CLI on disk.
+// The next run finds the path, so it uploads every file again, and deleting a file
+// the snapshot lists that is gone locally succeeds although the new directory lacks
+// it too (https://github.com/databricks/cli/issues/1976).
+func TestRunOnceAfterUnsavedRecreateOfRemotePathUploadsAllFiles(t *testing.T) {
 	const remotePath = "/Workspace/Users/u/.bundle/b/default/files"
 	localDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(localDir, "foo.txt"), []byte("foo"), 0o644))
 	opts := SyncOptions{
 		WorktreeRoot:     vfs.MustNew(localDir),
 		LocalRoot:        vfs.MustNew(localDir),
@@ -58,9 +65,7 @@ func TestNewRemovesSnapshotBeforeCreatingMissingRemotePath(t *testing.T) {
 		SnapshotBasePath: t.TempDir(),
 		CurrentUser:      &iam.User{UserName: "u"},
 	}
-	snapshotPath, err := SnapshotPath(&opts)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(snapshotPath, []byte("{}"), 0o644))
+	snapshotPath := saveSnapshotFromOlderCLI(t, &opts, "foo.txt", "gone.txt")
 
 	m := mocks.NewMockWorkspaceClient(t)
 	m.WorkspaceClient.Config = &config.Config{Host: opts.Host}
@@ -69,18 +74,25 @@ func TestNewRemovesSnapshotBeforeCreatingMissingRemotePath(t *testing.T) {
 	api.EXPECT().GetStatusByPath(mock.Anything, remotePath).
 		Return(nil, &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "RESOURCE_DOES_NOT_EXIST"}).
 		Once()
-	// Stands in for a run that dies once the directory is created.
-	createErr := errors.New("interrupted")
-	api.EXPECT().MkdirsByPath(mock.Anything, remotePath).
-		Run(func(context.Context, string) {
-			assert.NoFileExists(t, snapshotPath)
-		}).
-		Return(createErr).
-		Once()
+	api.EXPECT().MkdirsByPath(mock.Anything, remotePath).Return(nil).Once()
+	api.EXPECT().GetStatusByPath(mock.Anything, remotePath).
+		Return(&workspace.ObjectInfo{ObjectType: workspace.ObjectTypeDirectory, ObjectId: 4002, Path: remotePath}, nil).
+		Twice()
 
-	_, err = New(t.Context(), opts)
-	assert.ErrorIs(t, err, createErr)
-	assert.NoFileExists(t, snapshotPath)
+	// Like "bundle validate": the path is created again, and nothing is synced or saved.
+	_, err := New(t.Context(), opts)
+	require.NoError(t, err)
+	require.FileExists(t, snapshotPath)
+
+	s, err := New(t.Context(), opts)
+	require.NoError(t, err)
+	remoteDir := t.TempDir()
+	s.filer, err = filer.NewLocalClient(remoteDir)
+	require.NoError(t, err)
+	_, err = s.RunOnce(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, FileCounts{Uploaded: 1, Deleted: 1}, s.FileCounts())
+	assert.FileExists(t, filepath.Join(remoteDir, "foo.txt"))
 }
 
 // A dry run over a missing remote path has object ID 0, like a snapshot from an older
