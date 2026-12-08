@@ -1,0 +1,13 @@
+
+=== profile without account_id and workspace_id, as written by hand or by CLI versions before v0.296.0
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL]
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in
+
+=== profile with the IDs that the host reports
+
+>>> [CLI] auth token --host [DATABRICKS_URL]
+ws1-token
+
+>>> [CLI] auth token --host [DATABRICKS_URL] --workspace-id 1002
+ws2-token

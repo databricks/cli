@@ -1,0 +1,13 @@
+Badness = "auth token --host does not find the only profile for the host when the profile has no account_id and workspace_id and the host reports them; expected legacy-token"
+
+# Real hosts report account_id and workspace_id in host metadata; the
+# testserver's default handler reports only workspace_id.
+[[Server]]
+Pattern = "GET /.well-known/databricks-config"
+Response.Body = '''
+{
+  "oidc_endpoint": "$DATABRICKS_HOST/oidc",
+  "account_id": "acc-123",
+  "workspace_id": "1001"
+}
+'''
