@@ -29,7 +29,7 @@ const flagGenerateSkeleton = "generate-skeleton"
 func RegisterGenerateSkeleton[T any](cmd *cobra.Command) {
 	var mode string
 	flags.EnumVar(cmd.Flags(), &mode, flagGenerateSkeleton, "mode",
-		`Print a fillable JSON request body and exit without authentication (full or required; required excludes omitempty/omitzero fields).`,
+		`Print a JSON template and exit without authentication (full may include output-only fields; required keeps fields always included in JSON).`,
 		"full", "required")
 	cmd.Flags().Lookup(flagGenerateSkeleton).NoOptDefVal = "full"
 

@@ -28,7 +28,7 @@ Flags:
       --driver-node-type-id string                  The node type of the Spark driver.
       --enable-elastic-disk[=true|false]            Autoscaling Local Storage: when enabled, this cluster will dynamically acquire additional disk space when its Spark workers are running low on disk space.
       --enable-local-disk-encryption[=true|false]   Whether to enable LUKS on cluster VMs' local disks.
-      --generate-skeleton mode[=full]               Print a fillable JSON request body and exit without authentication (full or required; required excludes omitempty/omitzero fields).
+      --generate-skeleton mode[=full]               Print a JSON template and exit without authentication (full may include output-only fields; required keeps fields always included in JSON).
   -h, --help[=true|false]                           help for create
       --instance-pool-id string                     The optional ID of the instance pool to which the cluster belongs.
       --is-single-node[=true|false]                 This field can only be used when kind = CLASSIC_PREVIEW.

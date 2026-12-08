@@ -13,20 +13,25 @@ databricks entity-tag-assignments create --generate-skeleton > body.json
 
 The bare option is equivalent to `--generate-skeleton=full`. Use `=required`,
 not a separate argument, to select the smaller body. Full mode includes optional
-fields. Required mode recursively includes fields whose SDK JSON tags do not
-allow omission (`omitempty` or `omitzero`). It does not discover conditional API
-requirements or validate a request against the service.
+fields and may include output-only fields populated by the service. Required
+mode recursively includes fields whose SDK JSON tags do not allow omission
+(`omitempty` or `omitzero`). It does not discover conditional API requirements
+or validate a request against the service.
 
 The skeleton describes the same JSON input for either supported Go SDK. For
 commands whose JSON body is a nested request field, only that body is printed;
 path and query parameters are not added to it.
 
-Edit the placeholders before submitting the body. Strings, enums, timestamps,
-durations, and base64 data start as `""`; numbers start as `0`, and booleans as
-`false`. Arrays show one example element. Maps use `{}` because they have no
-fixed keys. Recursive types expand twice along each branch, then stop at an
-empty object or array. Arbitrary JSON values use `null`. Object keys are sorted
-for stable output.
+Before submitting the body, remove output-only fields and fields that do not
+apply to your request, then replace the remaining placeholders. For example,
+the full skeleton for `entity-tag-assignments create` includes `source_type`,
+`update_time`, and `updated_by`; remove these service-populated fields.
+
+Strings, enums, timestamps, durations, and base64 data start as `""`; numbers
+start as `0`, and booleans as `false`. Arrays show one example element. Maps use
+`{}` because they have no fixed keys. Recursive types expand twice along each
+branch, then stop at an empty object or array. Arbitrary JSON values use `null`.
+Object keys are sorted for stable output.
 
 Do not combine skeleton generation with positional arguments or command-specific
 input flags such as `--json`, `--no-wait`, an inherited service flag like `--var`,
