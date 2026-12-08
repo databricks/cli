@@ -65,6 +65,26 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 >>> filer delete pretender.py
 Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/pretender.py
 
+=== a notebook is not found under another language's extension
+
+>>> filer write s.scala --file s.scala
+
+>>> filer stat s.scala
+s.scala NOTEBOOK
+
+>>> filer stat s.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/s.py
+
+>>> filer read s.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/s.py
+
+>>> filer delete s.py
+Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/s.py
+
+>>> filer read s.scala
+// Databricks notebook source
+println("scala")
+
 === a Jupyter notebook is found only as .ipynb
 
 >>> filer write foo.ipynb --file foo.ipynb
@@ -94,6 +114,15 @@ foo.ipynb NOTEBOOK
 
 === directories
 
+>>> filer write missing/a.txt --file file.py
+Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/missing
+
+>>> filer ls missing
+Error: no such directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]
+
+>>> filer ls file.py
+Error: not a directory: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[UNIQUE_NAME]/file.py
+
 >>> filer mkdir dir/sub
 
 >>> filer write dir/sub/a.txt
@@ -118,6 +147,7 @@ file.py FILE
 foo.ipynb NOTEBOOK
 nb.py NOTEBOOK
 pretender FILE
+s.scala NOTEBOOK
 
 >>> filer ls dir/sub
 a.txt FILE
@@ -157,6 +187,24 @@ Error: file does not exist: /Workspace/Users/[USERNAME]/wsfs-extensions-filer-[U
 
 >>> filer delete dir --recursive
 
+>>> filer delete /
+Error: unable to delete filer root
+
+>>> filer delete / --recursive
+Error: unable to delete filer root
+
 >>> filer ls
 conflict DIRECTORY
 pretender FILE
+s.scala NOTEBOOK
+
+=== usage errors
+
+>>> filer delete
+Error: operation delete needs a PATH
+
+>>> filer ls --overwrite
+Error: --overwrite does not apply to operation ls
+
+>>> filer copy a
+Error: unknown operation "copy", expected one of: write, read, stat, delete, mkdir, ls

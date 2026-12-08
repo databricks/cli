@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
@@ -38,6 +39,9 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		op := args[1]
+		if err := validateFilerArgs(cmd, op, len(args) == 3); err != nil {
+			return err
+		}
 		name := "."
 		if len(args) == 3 {
 			name = args[2]
@@ -103,11 +107,38 @@ func NewWsfsExtensionsFilerCommand() *cobra.Command {
 			}
 			return nil
 		default:
-			return fmt.Errorf("unknown operation %q, expected one of: write, read, stat, delete, mkdir, ls", op)
+			// Unreachable: validateFilerArgs rejects unknown operations.
+			return fmt.Errorf("unknown operation %q", op)
 		}
 	}
 
 	return cmd
+}
+
+// validateFilerArgs rejects a missing PATH (only ls defaults to the root) and
+// flags the operation doesn't use.
+func validateFilerArgs(cmd *cobra.Command, op string, hasPath bool) error {
+	opFlags := map[string][]string{
+		"write":  {"overwrite", "file"},
+		"read":   nil,
+		"stat":   nil,
+		"delete": {"recursive"},
+		"mkdir":  nil,
+		"ls":     nil,
+	}
+	allowed, ok := opFlags[op]
+	if !ok {
+		return fmt.Errorf("unknown operation %q, expected one of: write, read, stat, delete, mkdir, ls", op)
+	}
+	if !hasPath && op != "ls" {
+		return fmt.Errorf("operation %s needs a PATH", op)
+	}
+	for _, flag := range []string{"overwrite", "file", "recursive"} {
+		if cmd.Flags().Changed(flag) && !slices.Contains(allowed, flag) {
+			return fmt.Errorf("--%s does not apply to operation %s", flag, op)
+		}
+	}
+	return nil
 }
 
 // printEntry prints the name the filer reports and the workspace object type,

@@ -38,6 +38,14 @@ musterr trace filer stat pretender.py
 musterr trace filer read pretender.ipynb
 musterr trace filer delete pretender.py
 
+title "a notebook is not found under another language's extension"
+trace filer write s.scala --file s.scala
+trace filer stat s.scala
+musterr trace filer stat s.py
+musterr trace filer read s.py
+musterr trace filer delete s.py
+trace filer read s.scala
+
 title "a Jupyter notebook is found only as .ipynb"
 trace filer write foo.ipynb --file foo.ipynb
 trace filer stat foo.ipynb
@@ -50,6 +58,9 @@ musterr trace filer delete foo
 trace filer stat foo.ipynb
 
 title "directories"
+musterr trace filer write missing/a.txt --file file.py
+musterr trace filer ls missing
+musterr trace filer ls file.py
 trace filer mkdir dir/sub
 trace filer write dir/sub/a.txt < file.py
 trace filer stat dir
@@ -79,4 +90,11 @@ musterr trace filer stat nb.py
 trace filer delete foo.ipynb
 trace filer delete file.py
 trace filer delete dir --recursive
+musterr trace filer delete /
+musterr trace filer delete / --recursive
 trace filer ls
+
+title "usage errors"
+musterr trace filer delete
+musterr trace filer ls --overwrite
+musterr trace filer copy a
