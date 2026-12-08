@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -327,10 +329,16 @@ func TestNewResolver_RetriesTransientFetchErrorOnce(t *testing.T) {
 			wantFound: true,
 		},
 		{
-			name:     "truncated body twice warns once",
+			// A dropped connection says nothing about the host's config, so
+			// it stays at Debug even when the retry drops too.
+			name:     "truncated body twice logs once at debug",
 			failures: []func(http.ResponseWriter){truncated, truncated},
 			wantHits: 2,
-			wantWarn: true,
+		},
+		{
+			name:     "connection closed twice logs once at debug",
+			failures: []func(http.ResponseWriter){closedBeforeResponse, closedBeforeResponse},
+			wantHits: 2,
 		},
 		{
 			name:     "429 is not retried",
@@ -478,4 +486,77 @@ func TestNewResolver_RetriesFetchErrorOnlyWhenFast(t *testing.T) {
 			assert.Equal(t, tc.wantAttempts, attempts.Load())
 		})
 	}
+}
+
+func TestNewResolver_ConnectionReset_LogsAtDebug(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if !assert.NoError(t, err) {
+			return
+		}
+		assert.NoError(t, conn.(*net.TCPConn).SetLinger(0))
+		_ = conn.Close()
+	}))
+	t.Cleanup(server.Close)
+
+	// A plain client, because the SDK retries a reset on Unix until its
+	// deadline. The reset errno is the platform's own (WSAECONNRESET on Windows).
+	fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, host+"/.well-known/databricks-config", nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			t.Fatal("expected a reset")
+		}
+		assert.NotErrorIs(t, err, io.EOF)
+		return nil, err
+	}
+	r := hostmetadata.NewResolver(fetch)
+
+	ctx, buf := captureLog(t)
+	_, err := r(ctx, server.URL)
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for "+server.URL)
+	assert.NotContains(t, buf.String(), "Warn:")
+}
+
+func TestNewResolver_HTTP2ConnectionError_LogsAtDebug(t *testing.T) {
+	// net/http reports these only as text; retry.IsTransientRead matches them.
+	for _, msg := range []string{
+		"http2: client connection lost",
+		"stream error: stream ID 1; REFUSED_STREAM",
+	} {
+		t.Run(msg, func(t *testing.T) {
+			t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+			fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+				return nil, &url.Error{Op: "Get", URL: host, Err: errors.New(msg)}
+			}
+			r := hostmetadata.NewResolver(fetch)
+
+			ctx, buf := captureLog(t)
+			_, err := r(ctx, "https://example.test")
+			require.NoError(t, err)
+			assert.Contains(t, buf.String(), "Debug: [hostmetadata] failed to fetch host metadata for https://example.test")
+			assert.NotContains(t, buf.String(), "Warn:")
+		})
+	}
+}
+
+func TestNewResolver_ConnectionRefused_LogsWarn(t *testing.T) {
+	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
+
+	// Synthetic, because a refused dial to localhost takes seconds on Windows.
+	fetch := func(ctx context.Context, host string) (*config.HostMetadata, error) {
+		return nil, &url.Error{Op: "Get", URL: host, Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}}
+	}
+	r := hostmetadata.NewResolver(fetch)
+
+	ctx, buf := captureLog(t)
+	_, err := r(ctx, "https://example.test")
+	require.NoError(t, err)
+	assert.Contains(t, buf.String(), "Warn: [hostmetadata] failed to fetch host metadata for https://example.test")
 }

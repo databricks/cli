@@ -1,1 +1,0 @@
-Badness = 'Unquoted numbers in string fields lose their source text: 0042 becomes 42, 1.10 becomes 1.1 and 12345678901E0042 becomes a 53-digit number.'
