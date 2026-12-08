@@ -41,7 +41,7 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 		if err != nil {
 			return err
 		}
-		file, err = config.FileNames.FindInPath(wd)
+		_, err = config.FileNames.FindInPath(wd)
 		if errors.Is(err, config.ErrConfigFileNotFound) {
 			return missingAppNameError(cmd)
 		}
@@ -52,8 +52,16 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 		if err := diags.Error(); err != nil {
 			return err
 		}
+		currentDir, err := os.Stat(wd)
+		if err != nil {
+			return err
+		}
+		selectedDir, err := os.Stat(filepath.Dir(selected))
+		if err != nil {
+			return err
+		}
 		// Filename-first discovery can select a parent YAML over this directory's JSON.
-		if selected != file {
+		if !os.SameFile(currentDir, selectedDir) {
 			return missingAppNameError(cmd)
 		}
 		return nil

@@ -1,18 +1,15 @@
 
-=== Malformed JSON is not an implicit bundle root
+=== A malformed JSON bundle reports its parsing error
 
 >>> withdir malformed [CLI] --profile DEFAULT bundle validate
-Error: Unable to locate the bundle root: bundle configuration file not found.
+Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
 
-Run this command from a directory that contains a bundle, or set DATABRICKS_BUNDLE_ROOT to the bundle directory or configuration file.
-Alternatively, create a new bundle with 'databricks bundle init'.
 
 Found 1 error
 
 >>> DATABRICKS_BUNDLE_ROOT=malformed [CLI] --profile DEFAULT bundle validate
-Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="malformed": bundle configuration file not found
+Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
 
-Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
 
 Found 1 error
 
@@ -23,6 +20,21 @@ Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: di
 
 
 Found 1 error
+
+=== A malformed child JSON bundle cannot silently select its parent
+
+>>> withdir parent [CLI] --profile DEFAULT bundle debug list-targets
+parent (default)
+
+>>> withdir parent/child [CLI] --profile DEFAULT bundle validate
+Error: failed to load [TEST_TMP_DIR]/parent/child/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
+
+Found 1 error
+
+>>> withdir parent/child [CLI] --profile DEFAULT bundle deploy
+Error: failed to load [TEST_TMP_DIR]/parent/child/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
 
 === Apply the bundle schema to JSON input
 

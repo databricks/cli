@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -36,7 +37,7 @@ func warnIfNotIncluded(ctx context.Context, b *bundle.Bundle, filename string) {
 	// Suggest a glob that covers the directory the file was written to.
 	suggestion := filepath.ToSlash(filepath.Join(filepath.Dir(rel), "*.yml"))
 	example := "include:\n  - " + suggestion
-	if filepath.Ext(b.ConfigFilePath) == ".json" {
+	if strings.EqualFold(filepath.Ext(b.ConfigFilePath), ".json") {
 		patterns, _ := json.Marshal([]string{suggestion})
 		example = fmt.Sprintf("{\n  \"include\": %s\n}", patterns)
 	}

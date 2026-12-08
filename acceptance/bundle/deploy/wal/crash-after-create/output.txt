@@ -50,27 +50,17 @@ Exit code: [KILLED]
   }
 }
 
-=== JSON conversion cannot abandon a recorded YAML root's WAL
+=== An older CLI's unmarked WAL prevents JSON and custom conversion
 
 >>> mv databricks.yml databricks.saved
-
->>> [CLI] --profile DEFAULT bundle plan
-Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
-
-
->>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
-Error: local cache [TEST_TMP_DIR]/.databricks/bundle belongs to missing YAML root databricks.yml; restore that filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
-
-
->>> assert_exists.py .databricks/bundle/default/resources.json.wal
-
->>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
-
-=== An older CLI's unmarked WAL also prevents JSON and custom conversion
 
 >>> mv .databricks/bundle/entrypoints/.bundle-root/databricks.yml .databricks/owner.saved
 
 >>> [CLI] --profile DEFAULT bundle plan
+Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
+
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
 Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a YAML root; restore the original YAML filename to recover its state; if recovery is no longer needed, remove [TEST_TMP_DIR]/.databricks/bundle or set DATABRICKS_BUNDLE_TMP to a separate empty directory
 
 
@@ -79,6 +69,8 @@ Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a
 
 
 >>> assert_exists.py .databricks/bundle/default/resources.json.wal
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
 
 >>> assert_not_exists.py .databricks/bundle/entrypoints/converted.json.d
 
@@ -98,4 +90,14 @@ Error: local cache [TEST_TMP_DIR]/.databricks/bundle contains recovery without a
 
 >>> assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.yaml
 
->>> mv databricks.yaml databricks.yml
+=== A JSON conversion retains recovered state in the complete legacy cache
+
+>>> mv databricks.yaml databricks.saved
+
+>>> test [JOB_A_ID] = [JOB_A_ID]
+
+>>> assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.json
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
+
+>>> mv databricks.saved databricks.yml

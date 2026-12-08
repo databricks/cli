@@ -1,8 +1,10 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,7 +55,33 @@ func IsBundleRootFile(path string) bool {
 	}
 	defer f.Close()
 	v, _, err := yamlloader.LoadYAMLWithDiagnostics(path, f)
-	return err == nil && v.Kind() == dyn.KindMap && v.Get("bundle").IsValid()
+	if err == nil {
+		return v.Kind() == dyn.KindMap && v.Get("bundle").IsValid()
+	}
+	// A bundle key before a syntax error still identifies the intended root.
+	// Select it so loading reports that error instead of deploying an ancestor.
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(f)
+	first, err := decoder.Token()
+	if err != nil || first != json.Delim('{') {
+		return false
+	}
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		if key == "bundle" {
+			return true
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return false
+		}
+	}
+	return false
 }
 
 func (c ConfigFileNames) FindInPath(path string) (string, error) {

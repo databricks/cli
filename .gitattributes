@@ -68,6 +68,7 @@ cmd/workspace/clean-room-assets/clean-room-assets.go linguist-generated=true
 cmd/workspace/clean-room-auto-approval-rules/clean-room-auto-approval-rules.go linguist-generated=true
 cmd/workspace/clean-room-task-runs/clean-room-task-runs.go linguist-generated=true
 cmd/workspace/clean-rooms/clean-rooms.go linguist-generated=true
+cmd/workspace/cluster-policies/climod.go linguist-generated=true
 cmd/workspace/cluster-policies/cluster-policies.go linguist-generated=true
 cmd/workspace/clusters/clusters.go linguist-generated=true
 cmd/workspace/cmd.go linguist-generated=true

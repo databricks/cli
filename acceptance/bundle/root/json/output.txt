@@ -15,6 +15,9 @@ json = [];
 >>> withdir unrelated-job/array [CLI] --profile DEFAULT --target from_json -o json jobs list
 json = [];
 
+>>> withdir unrelated-job/malformed [CLI] --profile DEFAULT --target from_json -o json jobs list
+json = [];
+
 >>> withdir unrelated-fragment [CLI] --profile DEFAULT --target from_json -o json jobs list
 json = [];
 
@@ -101,6 +104,7 @@ create jobs.sibling_job
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> DATABRICKS_BUNDLE_ROOT=project/databricks.yml [CLI] --profile DEFAULT bundle deploy
+Bundle "independent-json-sibling" path: /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/independent-json-sibling/from_json/files...
 Created jobs.sibling_job
 Files: 5 uploaded, 0 deleted

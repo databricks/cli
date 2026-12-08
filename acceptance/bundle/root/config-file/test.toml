@@ -1,1 +1,1 @@
-Ignore = ["project/.databricks", "project/.gitignore", "case-alias/.databricks", "rename/.databricks", "rename/.gitignore"]
+Ignore = ["project/.databricks", "project/.gitignore", "case-alias/.databricks", "rename/.databricks", "rename/.gitignore", "json-rename/.databricks", "json-rename/.gitignore"]

@@ -1,6 +1,8 @@
 package bundle
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +27,13 @@ func TestRootFromEnv(t *testing.T) {
 	// It should pull the root from the environment variable.
 	file, diags := FindConfigFile(ctx, true)
 	require.NoError(t, diags.Error())
-	require.Equal(t, f.Name(), file)
+
+	// Windows temporary paths may use 8.3 short names.
+	want, err := filepath.EvalSymlinks(f.Name())
+	require.NoError(t, err)
+	got, err := filepath.EvalSymlinks(file)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
 }
 
 func TestRootFromEnvDoesntExist(t *testing.T) {
@@ -173,4 +181,28 @@ func TestResolveConfigFilePreservesDistinctCase(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, filepath.Base(path), filepath.Base(got))
 	}
+}
+
+func TestResolveConfigFileThroughUnlistableAncestor(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "private")
+	root := filepath.Join(parent, "project")
+	require.NoError(t, os.MkdirAll(root, 0o700))
+	path := filepath.Join(root, "databricks.yml")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	require.NoError(t, os.Chmod(parent, 0o111))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(parent, 0o700)) })
+	if _, err := os.ReadDir(parent); !errors.Is(err, fs.ErrPermission) {
+		t.Skip("directory read permissions are not enforced")
+	}
+	for _, selected := range []string{root, path} {
+		got, err := resolveConfigFile(selected)
+		require.NoError(t, err)
+		assert.Equal(t, path, got)
+	}
+	t.Chdir(root)
+	t.Setenv(env.RootVariable, "")
+	require.NoError(t, os.Unsetenv(env.RootVariable))
+	got, diags := FindConfigFile(t.Context(), true)
+	require.NoError(t, diags.Error())
+	assert.Equal(t, path, got)
 }

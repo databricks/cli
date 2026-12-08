@@ -2,6 +2,7 @@
 === Deploy the discovered JSON root
 
 >>> [CLI] --profile DEFAULT bundle deploy
+Bundle "json-writeback-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Files: 3 uploaded, 0 deleted
@@ -104,6 +105,9 @@ Resource: resources.jobs.my_job
 
 >>> gron.py custom.JSON
 json.resources.jobs.my_job.max_concurrent_runs = 10;
+
+>>> gron.py databricks.json
+json.resources.jobs.my_job.max_concurrent_runs = 5;
 
 >>> diff.py other.txt databricks.yml
 

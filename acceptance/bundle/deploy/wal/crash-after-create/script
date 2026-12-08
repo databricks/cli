@@ -15,19 +15,15 @@ trace assert_not_exists.py .databricks/bundle/default/resources.json
 trace cat .databricks/bundle/default/resources.json.wal | jq | nostamp
 CREATED_JOB_ID=$(read_id.py --state-file .databricks/bundle/default/resources.json.wal job_a)
 
-title "JSON conversion cannot abandon a recorded YAML root's WAL"
+title "An older CLI's unmarked WAL prevents JSON and custom conversion"
 trace mv databricks.yml databricks.saved
 cp converted.json databricks.json
-musterr trace $CLI --profile DEFAULT bundle plan
-musterr trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle deploy --force-lock
-trace assert_exists.py .databricks/bundle/default/resources.json.wal
-trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
-
-title "An older CLI's unmarked WAL also prevents JSON and custom conversion"
 trace mv .databricks/bundle/entrypoints/.bundle-root/databricks.yml .databricks/owner.saved
 musterr trace $CLI --profile DEFAULT bundle plan
+musterr trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle deploy --force-lock
 musterr trace DATABRICKS_BUNDLE_ROOT=converted.json $CLI --profile DEFAULT bundle deploy --force-lock
 trace assert_exists.py .databricks/bundle/default/resources.json.wal
+trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
 trace assert_not_exists.py .databricks/bundle/entrypoints/converted.json.d
 rm databricks.json
 trace mv .databricks/owner.saved .databricks/bundle/entrypoints/.bundle-root/databricks.yml
@@ -42,5 +38,15 @@ RECOVERED_JOB_ID=$(read_id.py job_a)
 trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
 trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.yaml.d
 trace assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.yaml
-trace mv databricks.yaml databricks.yml
+
+title "A JSON conversion retains recovered state in the complete legacy cache"
+trace mv databricks.yaml databricks.saved
+cp converted.json databricks.json
+DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle $COMMAND &> LOG.JSONCOMMAND.txt
+RECOVERED_JOB_ID=$(read_id.py --state-file .databricks/bundle/default/resources.json job_a)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
+trace assert_exists.py .databricks/bundle/entrypoints/.bundle-root/databricks.json
+trace assert_not_exists.py .databricks/bundle/entrypoints/databricks.json.d
+rm databricks.json
+trace mv databricks.saved databricks.yml
 replace_ids.py

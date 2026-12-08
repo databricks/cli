@@ -35,7 +35,7 @@ title "A second sync finds no changes"
 trace $CLI --profile DEFAULT bundle config-remote-sync --save
 
 title "An explicit JSON root ignores the conventional YAML sibling"
-mv databricks.json custom.JSON
+cp databricks.json custom.JSON
 cp other.txt databricks.yml
 export DATABRICKS_BUNDLE_ROOT="$PWD/custom.JSON"
 edit_resource.py jobs "$job_id" <<EOF
@@ -44,6 +44,7 @@ EOF
 trace $CLI --profile DEFAULT bundle config-remote-sync --save
 trace cat custom.JSON
 trace gron.py custom.JSON | grep max_concurrent_runs | contains.py ' = 10;'
+trace gron.py databricks.json | grep max_concurrent_runs | contains.py ' = 5;'
 trace diff.py other.txt databricks.yml
 
 title "The updated JSON configuration can be loaded again"

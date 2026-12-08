@@ -1,9 +1,14 @@
-title "Malformed JSON is not an implicit bundle root"
+title "A malformed JSON bundle reports its parsing error"
 musterr trace withdir malformed $CLI --profile DEFAULT bundle validate
 musterr trace DATABRICKS_BUNDLE_ROOT=malformed $CLI --profile DEFAULT bundle validate
 
 title "An explicitly selected malformed JSON file reports its parsing error"
 musterr trace DATABRICKS_BUNDLE_ROOT=malformed/databricks.json $CLI --profile DEFAULT bundle validate
+
+title "A malformed child JSON bundle cannot silently select its parent"
+trace withdir parent $CLI --profile DEFAULT bundle debug list-targets
+musterr trace withdir parent/child $CLI --profile DEFAULT bundle validate
+musterr trace withdir parent/child $CLI --profile DEFAULT bundle deploy
 
 title "Apply the bundle schema to JSON input"
 musterr trace withdir wrong-type $CLI --profile DEFAULT bundle validate

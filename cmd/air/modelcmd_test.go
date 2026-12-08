@@ -27,6 +27,18 @@ func TestStoppedWaiting(t *testing.T) {
 	defer cancelExpired()
 	assert.ErrorIs(t, stoppedWaiting(expired, context.DeadlineExceeded), errTimedOut)
 	assert.ErrorIs(t, stoppedWaiting(t.Context(), &retries.ErrTimedOut{}), errTimedOut)
+
+	// The SDK's rate limiter fails a request past the deadline before the
+	// context's timer marks it done.
+	passed := deadlinePassedContext{t.Context()}
+	assert.ErrorIs(t, stoppedWaiting(passed, errors.New("failed in rate limiter: rate: Wait(n=1) would exceed context deadline")), errTimedOut)
+}
+
+// deadlinePassedContext has a deadline that has passed but isn't done yet.
+type deadlinePassedContext struct{ context.Context }
+
+func (deadlinePassedContext) Deadline() (time.Time, bool) {
+	return time.Now().Add(-time.Millisecond), true
 }
 
 func TestModelErrorCode(t *testing.T) {

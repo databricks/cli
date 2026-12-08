@@ -18,8 +18,8 @@ const (
 )
 
 // ScopeLocalCacheDir gives each entrypoint a stable cache, before target selection.
-// Conventional YAML keeps its existing recovery files through a persistent owner
-// record. Discovery priority must never transfer those files to a sibling root.
+// Conventional roots keep existing recovery through a persistent owner record.
+// Discovery priority must never transfer those files to a sibling root.
 func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 	if b.ConfigFilePath == "" {
 		return base, nil
@@ -49,14 +49,30 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 
 	root := filepath.Dir(b.ConfigFilePath)
 	yaml := slices.Contains(config.YAMLFileNames, name)
-	owner, err := readLocalCacheOwner(metadata)
-	if errors.Is(err, os.ErrNotExist) && yaml {
-		owner, err = localCacheOwner(base, root)
+	owner, ownerErr := readLocalCacheOwner(metadata)
+	if ownerErr != nil && !errors.Is(ownerErr, os.ErrNotExist) {
+		return "", ownerErr
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
+	// A legacy target named "entrypoints" also stores resources.json here.
+	// Keep namespace directories distinct from that target's state files.
+	namespace := filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix)
+	reserved, namespaceErr := os.Lstat(namespace)
+	if namespaceErr != nil && !errors.Is(namespaceErr, os.ErrNotExist) {
+		return "", namespaceErr
 	}
-	candidates := localCacheYAMLCandidates(root)
+	unreserved := errors.Is(namespaceErr, os.ErrNotExist)
+	if owner != name && unreserved {
+		if err := checkAbandonedLocalCacheNamespaces(base, root); err != nil {
+			return "", err
+		}
+	}
+	if errors.Is(ownerErr, os.ErrNotExist) && yaml {
+		owner, ownerErr = localCacheOwner(base, root)
+	}
+	if ownerErr != nil && !errors.Is(ownerErr, os.ErrNotExist) {
+		return "", ownerErr
+	}
+	candidates := localCacheCandidates(root, config.FileNames)
 	if slices.Contains(candidates, owner) {
 		// Remember known siblings even before their first command, so removing
 		// the owner cannot make an existing independent file look like a rename.
@@ -71,29 +87,21 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 	if owner == name {
 		return base, nil
 	}
-	// A legacy target named "entrypoints" also stores resources.json here.
-	// Keep namespace directories distinct from that target's state files.
-	namespace := filepath.Join(base, "entrypoints", name+localCacheEntrypointSuffix)
-	reserved, err := os.Lstat(namespace)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
 	// An established JSON/custom entrypoint keeps its independent recovery when
-	// a YAML sibling disappears. Only a new namespace could strand legacy state.
-	if !yaml && err == nil && reserved.IsDir() {
+	// a sibling disappears. Only a new namespace could strand existing state.
+	if !yaml && namespaceErr == nil && reserved.IsDir() {
 		return namespace, nil
 	}
-	unreserved := errors.Is(err, os.ErrNotExist)
 	if owner != "" {
 		_, err := os.Stat(filepath.Join(root, owner))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 		if errors.Is(err, os.ErrNotExist) {
-			if yaml && unreserved && len(candidates) == 1 {
-				// A YAML rename keeps all recovery, including state whose upload
-				// failed after the WAL was committed. An independent sibling has
-				// already reserved its namespace and cannot inherit this cache.
+			if unreserved && len(candidates) == 1 && candidates[0] == name {
+				// An unambiguous rename or YAML/JSON conversion keeps the whole
+				// cache, including state whose upload failed after WAL commit.
+				// Known independent siblings have already reserved a namespace.
 				if err := os.Rename(filepath.Join(metadata, owner), filepath.Join(metadata, name)); err != nil {
 					return "", err
 				}
@@ -104,10 +112,10 @@ func (b *Bundle) ScopeLocalCacheDir(base string) (string, error) {
 				return "", err
 			}
 			if pending {
-				return "", fmt.Errorf("local cache %s belongs to missing YAML root %s; restore that filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner, filepath.ToSlash(base))
+				return "", fmt.Errorf("local cache %s belongs to missing bundle root %s; restore that filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(base), owner, filepath.ToSlash(base))
 			}
 		}
-	} else if len(candidates) == 0 {
+	} else if len(localCacheCandidates(root, config.YAMLFileNames)) == 0 {
 		// Released CLIs did not record the YAML owner. Converting such a root
 		// to JSON must not silently leave its local recovery behind either.
 		pending, err := hasLegacyLocalCacheFiles(base)
@@ -143,22 +151,11 @@ func localCacheConfigName(path string) (string, error) {
 			}
 		}
 	}
-	entries, err := os.ReadDir(root)
+	path, err = configPathWithActualCase(path)
 	if err != nil {
 		return "", err
 	}
-	for _, entry := range entries {
-		if strings.EqualFold(entry.Name(), name) {
-			other, err := os.Stat(filepath.Join(root, entry.Name()))
-			if err != nil {
-				return "", err
-			}
-			if os.SameFile(info, other) {
-				return entry.Name(), nil
-			}
-		}
-	}
-	return "", fmt.Errorf("configuration file %s is no longer present", filepath.ToSlash(path))
+	return filepath.Base(path), nil
 }
 
 func readLocalCacheOwner(path string) (string, error) {
@@ -176,11 +173,39 @@ func readLocalCacheOwner(path string) (string, error) {
 			// Initialization may have stopped after creating the metadata directory.
 			return "", os.ErrNotExist
 		}
-		if len(entries) == 1 && entries[0].Type().IsRegular() && slices.Contains(config.YAMLFileNames, entries[0].Name()) {
+		if len(entries) == 1 && entries[0].Type().IsRegular() && slices.Contains(config.FileNames, entries[0].Name()) {
 			return entries[0].Name(), nil
 		}
 	}
-	return "", fmt.Errorf("invalid local cache owner in %s; restore the file named for the YAML filename that owns this cache", filepath.ToSlash(path))
+	return "", fmt.Errorf("invalid local cache owner in %s; restore the file named for the bundle root filename that owns this cache", filepath.ToSlash(path))
+}
+
+func checkAbandonedLocalCacheNamespaces(base, root string) error {
+	path := filepath.Join(base, "entrypoints")
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), localCacheEntrypointSuffix)
+		if !ok || !config.IsConfigFile(name) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, name)); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		namespace := filepath.Join(path, entry.Name())
+		pending, err := hasLocalCacheFiles(namespace)
+		if err != nil {
+			return err
+		}
+		if pending {
+			return fmt.Errorf("local cache %s belongs to missing bundle root %s; restore that filename to recover its state; if recovery is no longer needed, remove %s or set DATABRICKS_BUNDLE_TMP to a separate empty directory", filepath.ToSlash(namespace), name, filepath.ToSlash(namespace))
+		}
+	}
+	return nil
 }
 
 func hasLegacyLocalCacheFiles(base string) (bool, error) {
@@ -233,9 +258,9 @@ func hasLocalCacheFiles(path string) (bool, error) {
 	return false, nil
 }
 
-func localCacheYAMLCandidates(root string) []string {
+func localCacheCandidates(root string, names config.ConfigFileNames) []string {
 	var candidates []string
-	for _, name := range config.YAMLFileNames {
+	for _, name := range names {
 		if config.IsBundleRootFile(filepath.Join(root, name)) {
 			candidates = append(candidates, name)
 		}
@@ -250,7 +275,7 @@ func localCacheOwner(base, root string) (string, error) {
 		return owner, err
 	}
 
-	candidates := localCacheYAMLCandidates(root)
+	candidates := localCacheCandidates(root, config.YAMLFileNames)
 	if len(candidates) == 0 {
 		return "", fmt.Errorf("cannot determine the YAML owner of local cache %s", filepath.ToSlash(base))
 	}

@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsIdempotencyError(t *testing.T) {
@@ -235,6 +237,42 @@ func TestMakeArgsOptionalWithBundle(t *testing.T) {
 		err := cmd.Args(cmd, nil)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required argument: NAME")
+	})
+
+	t.Run("accepts the same directory with different case", func(t *testing.T) {
+		parent := t.TempDir()
+		dir := filepath.Join(parent, "Project")
+		require.NoError(t, os.Mkdir(dir, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "Databricks.yml"), nil, 0o600))
+		alias := filepath.Join(parent, "project")
+		if _, err := os.Stat(filepath.Join(alias, "databricks.yml")); err != nil {
+			t.Skip("filesystem is case sensitive")
+		}
+		t.Chdir(alias)
+		t.Setenv(env.RootVariable, "")
+		require.NoError(t, os.Unsetenv(env.RootVariable))
+		cmd := &cobra.Command{}
+		cmd.SetContext(t.Context())
+		makeArgsOptionalWithBundle(cmd, "test [NAME]")
+		assert.NoError(t, cmd.Args(cmd, nil))
+	})
+
+	t.Run("rejects a parent root even when the config has a hard link", func(t *testing.T) {
+		parent := t.TempDir()
+		dir := filepath.Join(parent, "child")
+		require.NoError(t, os.Mkdir(dir, 0o700))
+		path := filepath.Join(parent, "databricks.yml")
+		require.NoError(t, os.WriteFile(path, []byte(`{"bundle":{"name":"parent"}}`), 0o600))
+		if err := os.Link(path, filepath.Join(dir, "databricks.json")); err != nil {
+			t.Skipf("cannot create hardlink: %v", err)
+		}
+		t.Chdir(dir)
+		t.Setenv(env.RootVariable, "")
+		require.NoError(t, os.Unsetenv(env.RootVariable))
+		cmd := &cobra.Command{}
+		cmd.SetContext(t.Context())
+		makeArgsOptionalWithBundle(cmd, "test [NAME]")
+		assert.ErrorContains(t, cmd.Args(cmd, nil), "missing required argument: NAME")
 	})
 }
 

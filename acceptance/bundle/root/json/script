@@ -6,6 +6,7 @@ title "Unrelated job JSON, fragments and arrays do not enable bundle mode"
 # A target flag keeps auth's bundle-discovery path active even with --profile.
 trace withdir unrelated-job $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
 trace withdir unrelated-job/array $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
+trace withdir unrelated-job/malformed $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
 trace withdir unrelated-fragment $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
 musterr trace DATABRICKS_BUNDLE_ROOT=unrelated-job/array/databricks.json $CLI --profile DEFAULT bundle validate
 

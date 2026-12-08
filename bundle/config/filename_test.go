@@ -141,8 +141,26 @@ func TestIsBundleRootFileJSON(t *testing.T) {
 			input: `[{"bundle":{"name":"test"}}]`,
 		},
 		{
-			name:  "malformed",
+			name:  "malformed bundle value",
 			input: `{"bundle":`,
+			want:  true,
+		},
+		{
+			name:  "malformed bundle after another key",
+			input: `{"resources":{"jobs":{}},"bundle":{"name":"test"}`,
+			want:  true,
+		},
+		{
+			name:  "malformed job specification",
+			input: `{"name":"job","tasks":[}`,
+		},
+		{
+			name:  "malformed array with nested bundle key",
+			input: `[{"bundle":{"name":"test"}}`,
+		},
+		{
+			name:  "malformed fragment with nested bundle key",
+			input: `{"variables":{"bundle":"value"}`,
 		},
 		{
 			name: "empty file",

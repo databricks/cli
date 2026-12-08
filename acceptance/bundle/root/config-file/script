@@ -20,6 +20,9 @@ unset DATABRICKS_BUNDLE_ROOT
 cleanup() {
     trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI --profile DEFAULT bundle destroy --auto-approve
     trace DATABRICKS_BUNDLE_ROOT=project/independent.yaml $CLI --profile DEFAULT bundle destroy --auto-approve
+    if [ -f json-rename/databricks.json ]; then
+        trace DATABRICKS_BUNDLE_ROOT=json-rename/databricks.json $CLI --profile DEFAULT bundle destroy --auto-approve --force-lock
+    fi
 }
 trap cleanup EXIT
 
@@ -115,10 +118,11 @@ for location in default custom; do
     title "YAML renames retain an empty cache and deployed state ($location)"
     if [ "$location" = custom ]; then
         export DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/rename/.databricks/shared"
-        state="rename/.databricks/shared/default/resources.json"
+        cache="rename/.databricks/shared"
     else
-        state="rename/.databricks/bundle/default/resources.json"
+        cache="rename/.databricks/bundle"
     fi
+    state="$cache/default/resources.json"
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
     trace mv rename/databricks.yml rename/databricks.yaml
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
@@ -128,11 +132,39 @@ for location in default custom; do
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
     recovered_id=$(read_id.py --state-file "$state" my_job)
     trace test "$created_id" = "$recovered_id"
+
+    title "Converting YAML to JSON retains the entire deployed cache ($location)"
+    trace mv rename/bundle.yml rename/bundle.saved
+    trace cp rename/converted.json rename/databricks.json
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle deploy
+    recovered_id=$(read_id.py --state-file "$state" my_job)
+    trace test "$created_id" = "$recovered_id"
+    trace assert_not_exists.py "$cache/entrypoints/databricks.json.d"
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle destroy --auto-approve
 
-    title "A YAML rename after destroy keeps stateful commands usable ($location)"
-    trace mv rename/bundle.yml rename/databricks.yml
+    title "Converting back to YAML after destroy keeps stateful commands usable ($location)"
+    trace rm rename/databricks.json
+    trace mv rename/bundle.saved rename/bundle.yml
     trace assert_not_exists.py "$state"
+    trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
+    trace mv rename/bundle.yml rename/databricks.yml
     trace DATABRICKS_BUNDLE_ROOT=rename $CLI --profile DEFAULT bundle plan
     unset DATABRICKS_BUNDLE_TMP
 done
+
+title "Renaming a JSON root to YAML cannot abandon its WAL"
+kill_after.py "POST /api/2.2/jobs/create" 1 1
+musterr trace DATABRICKS_CLI_TEST_PID=1 DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle deploy -q > LOG.json-rename-crash 2>&1
+json_state="json-rename/.databricks/bundle/entrypoints/databricks.json.d/default/resources.json"
+trace assert_exists.py "$json_state.wal"
+created_id=$(read_id.py --state-file "$json_state.wal" my_job)
+trace mv json-rename/databricks.json json-rename/databricks.yml
+musterr trace DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle plan
+musterr trace DATABRICKS_BUNDLE_ROOT=json-rename/databricks.yml $CLI --profile DEFAULT bundle deploy --force-lock
+trace assert_exists.py "$json_state.wal"
+trace assert_not_exists.py json-rename/.databricks/bundle/default/resources.json
+trace mv json-rename/databricks.yml json-rename/databricks.json
+trace DATABRICKS_BUNDLE_ROOT=json-rename $CLI --profile DEFAULT bundle deploy --force-lock
+recovered_id=$(read_id.py --state-file "$json_state" my_job)
+trace test "$created_id" = "$recovered_id"
+trace $CLI --profile DEFAULT -o json jobs get "$created_id" | gron.py | grep -E '^json\.(job_id|settings.name) =' | contains.py "json.job_id = $created_id;" '"json-origin-rename"'

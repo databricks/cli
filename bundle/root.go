@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"unicode"
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/env"
@@ -45,19 +47,42 @@ func configPathWithActualCase(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	entries, err := os.ReadDir(dir)
+	name := filepath.Base(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		return "", err
 	}
-	name := filepath.Base(path)
+	// On a case-sensitive filesystem the accessible spelling is already exact.
+	// Windows also needs to expand 8.3 aliases, which need not differ only in case.
+	list := runtime.GOOS == "windows"
+	if !list {
+		alternate := []rune(name)
+		for i, r := range alternate {
+			other := unicode.ToUpper(r)
+			if other == r {
+				other = unicode.ToLower(r)
+			}
+			if other != r {
+				alternate[i] = other
+				alias, err := os.Lstat(filepath.Join(parent, string(alternate)))
+				list = err == nil && os.SameFile(info, alias)
+				break
+			}
+		}
+	}
+	if !list {
+		return filepath.Join(dir, name), nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		// Searching a directory does not require permission to list its entries.
+		// Keep the accessible spelling when only canonicalization is unavailable.
+		return filepath.Join(dir, name), nil //nolint:nilerr // Reading an accessible config does not require directory-list permission.
+	}
 	for _, entry := range entries {
 		if entry.Name() == name {
 			return filepath.Join(dir, name), nil
 		}
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", err
 	}
 	match := ""
 	for _, entry := range entries {
