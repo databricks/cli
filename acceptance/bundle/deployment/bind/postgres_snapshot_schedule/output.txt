@@ -4,6 +4,8 @@ Successfully bound postgres_snapshot_schedule with an id 'projects/test-project/
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle summary
+Warning: Cannot determine workspace URL for resources.postgres_snapshot_schedules.schedule1: resolve project UID for "projects/test-project": project id not found [TraceId: [UUID]]
+
 Name: test-bundle
 Target: default
 Workspace:
@@ -13,6 +15,7 @@ Resources:
   Postgres snapshot schedules:
     schedule1:
       Name: projects/test-project/branches/main/snapshot-schedule
+      URL:  (not deployed)
 
 >>> [CLI] bundle deployment unbind schedule1
 
@@ -26,3 +29,4 @@ Resources:
   Postgres snapshot schedules:
     schedule1:
       Name: 
+      URL:  (not deployed)

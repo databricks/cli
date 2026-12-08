@@ -4,6 +4,8 @@ Successfully bound postgres_database with an id 'projects/test-project/branches/
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle summary
+Warning: Cannot determine workspace URL for resources.postgres_databases.database1: resolve project UID for "projects/test-project": project id not found [TraceId: [UUID]]
+
 Name: test-bundle
 Target: default
 Workspace:
@@ -13,6 +15,7 @@ Resources:
   Postgres databases:
     database1:
       Name: projects/test-project/branches/main/databases/test-database
+      URL:  (not deployed)
 
 >>> [CLI] bundle deployment unbind database1
 
@@ -26,3 +29,4 @@ Resources:
   Postgres databases:
     database1:
       Name: 
+      URL:  (not deployed)

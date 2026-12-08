@@ -118,6 +118,7 @@ Resources:
   Postgres projects:
     bad_duration:
       Name: 
+      URL:  (not deployed)
   Secrets:
     s:
       Name: [S_ID]
