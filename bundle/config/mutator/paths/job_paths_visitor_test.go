@@ -250,3 +250,32 @@ func TestVisitJobPaths_foreach(t *testing.T) {
 
 	assert.ElementsMatch(t, expected, actual)
 }
+
+func TestVisitJobPaths_sqlConditionWholeBlockReference(t *testing.T) {
+	value := dyn.V(map[string]dyn.Value{
+		"resources": dyn.V(map[string]dyn.Value{
+			"jobs": dyn.V(map[string]dyn.Value{
+				"job0": dyn.V(map[string]dyn.Value{
+					"schedule": dyn.V("${resources.jobs.base.schedule}"),
+					"trigger":  dyn.V("${resources.jobs.base.trigger}"),
+					"triggers": dyn.V([]dyn.Value{
+						dyn.V(map[string]dyn.Value{
+							"sql_condition": dyn.V("${resources.jobs.base.trigger.sql_condition}"),
+						}),
+					}),
+				}),
+				"job1": dyn.V(map[string]dyn.Value{
+					"triggers": dyn.V("${resources.jobs.base.triggers}"),
+				}),
+			}),
+		}),
+	})
+
+	var visited []dyn.Path
+	_, err := VisitJobPaths(value, func(p dyn.Path, mode TranslateMode, v dyn.Value) (dyn.Value, error) {
+		visited = append(visited, p)
+		return v, nil
+	})
+	assert.NoError(t, err)
+	assert.Empty(t, visited)
+}

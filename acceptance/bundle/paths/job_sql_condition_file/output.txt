@@ -27,6 +27,9 @@
       }
     }
   },
+  "trigger_ref_job": {
+    "trigger": "${resources.jobs.trigger_job.trigger}"
+  },
   "triggers_job": {
     "triggers": [
       {
@@ -55,4 +58,9 @@
       }
     ]
   }
+}
+
+>>> [CLI] bundle plan -o json
+{
+  "path": "/Workspace/Users/[USERNAME]/.bundle/job_sql_condition_file/default/files/conditions/trigger.sql"
 }

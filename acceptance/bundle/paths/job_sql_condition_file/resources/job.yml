@@ -18,6 +18,19 @@ resources:
           spec:
             environment_version: "5"
 
+    trigger_ref_job:
+      name: trigger ref job
+      trigger: ${resources.jobs.trigger_job.trigger}
+      tasks:
+        - task_key: my_task
+          environment_key: default
+          spark_python_task:
+            python_file: /Workspace/Shared/main.py
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"
+
     schedule_job:
       name: schedule job
       schedule:
