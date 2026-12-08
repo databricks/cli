@@ -4,9 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"path"
@@ -226,6 +229,175 @@ func TestUploadReleasesSendsEachArchiveOnce(t *testing.T) {
 			defer mu.Unlock()
 			assert.Equal(t, tt.want, imports)
 		})
+	}
+}
+
+// githubArchive returns a release archive, as GitHub serves it, with the binary and a
+// file that is not checked.
+func githubArchive(t *testing.T, binary string) []byte {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, content := range map[string]string{"databricks": binary, "LICENSE": "license"} {
+		w, err := zw.Create(name)
+		require.NoError(t, err)
+		_, err = w.Write([]byte(content))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+// setLinuxBinaryDigests makes the client carry the digests of the binaries, keyed by
+// architecture, until the test ends.
+func setLinuxBinaryDigests(t *testing.T, binaries map[string]string) {
+	previous := linuxBinarySHA256
+	t.Cleanup(func() { linuxBinarySHA256 = previous })
+	linuxBinarySHA256 = func(arch string) string {
+		binary, ok := binaries[arch]
+		if !ok {
+			return ""
+		}
+		return sha256Hex(binary)
+	}
+}
+
+func sha256Hex(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
+}
+
+func TestWithDigestCheck(t *testing.T) {
+	served := githubArchive(t, "the binary that was served")
+	provider := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(served)), nil
+	}
+
+	tests := []struct {
+		name string
+		// carried is the binary whose digest the client carries for amd64; empty means none.
+		carried string
+		wantErr string
+	}{
+		{
+			name:    "the binary of the release",
+			carried: "the binary that was served",
+		},
+		{
+			name:    "another binary",
+			carried: "the binary of the release",
+			wantErr: "the databricks binary in the downloaded databricks_cli_1.27.0_linux_amd64.zip has SHA-256 digest " +
+				sha256Hex("the binary that was served") + ", but the binary of this CLI release has " + sha256Hex("the binary of the release"),
+		},
+		{
+			name: "a build that carries no digest takes the archive as it is",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			binaries := map[string]string{}
+			if tt.carried != "" {
+				binaries["amd64"] = tt.carried
+			}
+			setLinuxBinaryDigests(t, binaries)
+			release, err := withDigestCheck(provider)(t.Context(), "amd64", testWheelVersion, "")
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			got, err := io.ReadAll(release)
+			require.NoError(t, err)
+			assert.Equal(t, served, got)
+		})
+	}
+}
+
+func TestWithDigestCheckErrors(t *testing.T) {
+	setLinuxBinaryDigests(t, map[string]string{"amd64": "the binary"})
+
+	failing := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return nil, errors.New("failed to download: HTTP 403")
+	}
+	_, err := withDigestCheck(failing)(t.Context(), "amd64", testWheelVersion, "")
+	require.EqualError(t, err, "failed to download: HTTP 403")
+
+	var empty bytes.Buffer
+	require.NoError(t, zip.NewWriter(&empty).Close())
+	for name, archive := range map[string][]byte{
+		"failed to check databricks_cli_1.27.0_linux_amd64.zip: the archive has no databricks binary": empty.Bytes(),
+		"failed to check databricks_cli_1.27.0_linux_amd64.zip: zip: not a valid zip file":            []byte("not an archive"),
+	} {
+		provider := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(archive)), nil
+		}
+		_, err := withDigestCheck(provider)(t.Context(), "amd64", testWheelVersion, "")
+		require.EqualError(t, err, name)
+	}
+}
+
+// With digests in the client, a binary that is not the release's is refused whichever
+// source serves it, and nothing is uploaded.
+func TestUploadTunnelReleasesRefusesAnotherBinary(t *testing.T) {
+	served := testBinaries()
+	index := newTestIndex(t, testIndexFiles(t, served), testIndexOptions{})
+	ctx := sshIndexContext(t, index.URL+"/simple")
+	setLinuxBinaryDigests(t, map[string]string{"amd64": "the amd64 binary of the release", "arm64": "the arm64 binary of the release"})
+
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	github := githubReleaseProvider
+	t.Cleanup(func() { githubReleaseProvider = github })
+	githubReleaseProvider = func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(githubArchive(t, "not the release's binary, from GitHub"))), nil
+	}
+
+	err = UploadTunnelReleases(ctx, client, testWheelVersion, "")
+	require.ErrorContains(t, err, "the databricks binary in the downloaded databricks_cli_1.27.0_linux_amd64.zip has SHA-256 digest")
+	require.ErrorContains(t, err, "Downloading it from the Python package index failed too: the databricks binary in the downloaded")
+
+	versionedDir, err := workspace.GetWorkspaceVersionedDir(ctx, client, testWheelVersion)
+	require.NoError(t, err)
+	workspaceFiler, err := filer.NewWorkspaceFilesClient(client, versionedDir)
+	require.NoError(t, err)
+	_, err = workspaceFiler.Stat(ctx, path.Join(strings.TrimSuffix(getReleaseName("amd64", testWheelVersion), ".zip"), "databricks"))
+	require.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+// A GitHub archive that fails the check counts as a GitHub failure: the index is tried,
+// and its binary is taken because it is the release's.
+func TestUploadTunnelReleasesTakesTheReleaseBinaryFromAnySource(t *testing.T) {
+	binaries := testBinaries()
+	index := newTestIndex(t, testIndexFiles(t, binaries), testIndexOptions{})
+	ctx := sshIndexContext(t, index.URL+"/simple")
+	setLinuxBinaryDigests(t, map[string]string{"amd64": string(binaries["amd64"]), "arm64": string(binaries["arm64"])})
+
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+
+	github := githubReleaseProvider
+	t.Cleanup(func() { githubReleaseProvider = github })
+	githubReleaseProvider = func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(githubArchive(t, "not the release's binary, from GitHub"))), nil
+	}
+	require.NoError(t, UploadTunnelReleases(ctx, client, testWheelVersion, ""))
+
+	versionedDir, err := workspace.GetWorkspaceVersionedDir(ctx, client, testWheelVersion)
+	require.NoError(t, err)
+	workspaceFiler, err := filer.NewWorkspaceFilesClient(client, versionedDir)
+	require.NoError(t, err)
+	for arch, binary := range binaries {
+		r, err := workspaceFiler.Read(ctx, path.Join(strings.TrimSuffix(getReleaseName(arch, testWheelVersion), ".zip"), "databricks"))
+		require.NoError(t, err)
+		got, err := io.ReadAll(r)
+		require.NoError(t, err)
+		require.NoError(t, r.Close())
+		assert.Equal(t, binary, got, arch)
 	}
 }
 
