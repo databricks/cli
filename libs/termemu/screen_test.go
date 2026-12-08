@@ -973,6 +973,26 @@ func TestScreenResetClearsInsertMode(t *testing.T) {
 	assert.Equal(t, "Xb", feed(t, 4, 2, "ab\x1b[4h\x1bcab\x1b[1;1HX").Text())
 }
 
+// REP repeats the last character as if the program had typed it again. Each
+// repeat is one of the typed characters, so insert mode and the wrap treat it
+// the same way.
+func TestScreenREPMatchesRepeatedTyping(t *testing.T) {
+	tests := []struct {
+		name       string
+		cols, rows int
+		rep, typed string
+	}{
+		{"insert mode shifts each repeat", 12, 2, "abc\r\x1b[4hX\x1b[2b", "abc\r\x1b[4hXXX"},
+		{"insert mode at a pending wrap", 4, 2, "abcd\x1b[4h\x1b[2b", "abcd\x1b[4hdd"},
+		{"no insert mode, repeats past the margin", 4, 2, "abcd\x1b[2b", "abcddd"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, feed(t, tt.cols, tt.rows, tt.typed).Text(), feed(t, tt.cols, tt.rows, tt.rep).Text())
+		})
+	}
+}
+
 // Insert mode follows the cursor across Flush and across a filter. A held run
 // committed in pieces opens exactly the cells that are printed, and a filter
 // that widens text widens the cells it opens.

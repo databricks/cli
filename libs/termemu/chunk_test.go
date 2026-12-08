@@ -336,6 +336,7 @@ var insertWrapCases = []struct {
 	{"wide glyph at the margin, then a wide glyph", 4, 2, "\x1b[4hab世世", "ab世\n世"},
 	{"insert before a wide glyph", 10, 2, "a世b\x1b[1;2H\x1b[4hX", "aX世b"},
 	{"insert a wide glyph before a wide glyph", 10, 2, "a世b\x1b[1;2H\x1b[4h世", "a世世b"},
+	{"REP repeats the inserted character", 12, 2, "abc\r\x1b[4hX\x1b[2b", "XXXabc"},
 	{"wide glyph shifted to the margin", 4, 2, "a世\x1b[1;2H\x1b[4hX", "aX世"},
 }
 

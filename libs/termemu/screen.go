@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"strconv"
 	"sync"
 	"unicode/utf8"
 
@@ -35,6 +36,9 @@ type Screen struct {
 	gen        uint64
 	// tok is the escape decoder state after the bytes already handed to emu.
 	tok escState
+	// repeatChar is the last ASCII character printed, which REP repeats. It is the
+	// one x/vt keeps, and RIS clears it.
+	repeatChar byte
 	// esc is an escape or CSI sequence whose final byte has not arrived. It is held
 	// rather than handed to the emulator, so that the sequence is classified whole
 	// however the reads split it, as an escape that started in an earlier read is not.
@@ -188,7 +192,7 @@ func NewScreen(cols, rows int, opts ...ScreenOption) *Screen {
 	// RIS resets x/vt's modes without reporting IRM, so the screen clears its copy
 	// here. The handler returns false, so x/vt still runs its own reset.
 	emu.RegisterEscHandler('c', func() bool {
-		s.insert, s.wrapPending = false, false
+		s.insert, s.wrapPending, s.repeatChar = false, false, 0
 		return false
 	})
 	go s.dispatch()
@@ -439,18 +443,71 @@ func (s *Screen) commitTokens(buf []byte, tok escState) escState {
 		} else {
 			s.commitRun(run)
 			run = run[:0]
-			// Output after an escape or control does not continue the last grapheme.
-			s.last = lastCell{}
-			if !keepsWrapPending(before, tokBytes, next) {
-				s.wrapPending = false
+			if n, ok := repeatCount(tokBytes); ok {
+				s.repeatLast(n)
+			} else {
+				// Output after an escape or control does not continue the last grapheme.
+				s.last = lastCell{}
+				if !keepsWrapPending(before, tokBytes, next) {
+					s.wrapPending = false
+				}
+				_, _ = s.emu.Write(tokBytes)
 			}
-			_, _ = s.emu.Write(tokBytes)
 		}
 		tok = next
 		i += n
 	}
 	s.commitRun(run)
 	return tok
+}
+
+// repeatCount returns the count of tok when it is a REP sequence, CSI Pn b, and
+// reports whether it is one. A missing count is 1 and an explicit 0 repeats
+// nothing, as x/vt reads the parameter. A private or intermediate byte in the
+// parameter makes the sequence something else.
+func repeatCount(tok []byte) (int, bool) {
+	var body []byte
+	switch {
+	case len(tok) >= 3 && tok[0] == ansi.ESC && tok[1] == '[':
+		body = tok[2:]
+	case len(tok) >= 2 && tok[0] == 0x9b:
+		body = tok[1:]
+	default:
+		return 0, false
+	}
+	if len(body) == 0 || body[len(body)-1] != 'b' {
+		return 0, false
+	}
+	first := body[:len(body)-1]
+	if i := bytes.IndexByte(first, ';'); i >= 0 {
+		first = first[:i]
+	}
+	if len(first) == 0 {
+		return 1, true
+	}
+	for _, c := range first {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(string(first))
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// repeatLast prints the last ASCII character n more times, as REP does. Each
+// repeat goes through commitCluster, so insert mode and the wrap treat it as a
+// typed character. x/vt would print the repeats by overwriting, which is wrong in
+// insert mode.
+func (s *Screen) repeatLast(n int) {
+	if s.repeatChar == 0 {
+		return
+	}
+	for range n {
+		s.last = s.commitCluster([]byte{s.repeatChar})
+	}
 }
 
 // commitRun writes one printable run, filtered when a filter is set. The run's
@@ -627,6 +684,10 @@ func (s *Screen) flushHeld() {
 // row: a search by content would match an earlier cell with the same text.
 func (s *Screen) commitCluster(cluster []byte) lastCell {
 	_, width := ansi.FirstGraphemeCluster(cluster, ansi.GraphemeWidth)
+	if len(cluster) == 1 && cluster[0] >= 0x20 && cluster[0] < 0x7f {
+		// x/vt repeats the last ASCII character it printed, which is what REP uses.
+		s.repeatChar = cluster[0]
+	}
 	if s.autoWrap && s.wrapPending {
 		s.wrapLine()
 	}
