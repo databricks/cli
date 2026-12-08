@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "recreate-ref-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/recreate-ref-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/recreate-ref-[UNIQUE_NAME]/default/files...
 Created postgres_catalogs.my_catalog
 Created postgres_projects.my_project

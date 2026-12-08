@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "schema-id-ref-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/schema-id-ref-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/schema-id-ref-[UNIQUE_NAME]/default/files...
 Created schemas.consumer
 Created schemas.referent
