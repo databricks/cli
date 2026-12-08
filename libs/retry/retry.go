@@ -175,8 +175,10 @@ func isCutBody(err error) bool {
 // libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
 // MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
 // fn ignores it and uses the caller's context, so that the reads the write makes along the way,
-// such as waiting for the resource, keep the transport's retries. A write that With repeats marks
-// that context with [WithWritesRetried], so that the transport does not also repeat its writes.
+// such as waiting for the resource, keep the transport's retries. So may a read whose check never
+// retries a server response, such as iamutil.GetCurrentUser, to leave 500s to the transport. A
+// write that With repeats marks that context with [WithWritesRetried], so that the transport does
+// not also repeat its writes.
 func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
 	return WithPause(ctx, DefaultInterval, check, fn)
 }
