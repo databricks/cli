@@ -31,7 +31,8 @@ func screenOf(cols int, rows ...string) *termemu.Snapshot {
 }
 
 // assertGolden compares got with the file at path. With -update it rewrites the
-// file instead, the same way the acceptance goldens do.
+// file instead, the same way the acceptance goldens do. Newlines are normalized
+// on both sides because Windows checkouts turn the golden's LF into CRLF.
 func assertGolden(t *testing.T, path, got string) {
 	t.Helper()
 	if testdiff.OverwriteMode {
@@ -40,7 +41,7 @@ func assertGolden(t *testing.T, path, got string) {
 	}
 	want, err := os.ReadFile(path)
 	require.NoError(t, err)
-	testdiff.AssertEqualTexts(t, path, path, string(want), got)
+	testdiff.AssertEqualTexts(t, path, path, testdiff.NormalizeNewlines(string(want)), testdiff.NormalizeNewlines(got))
 }
 
 // The golden holds both streams in one buffer, which is what acceptance

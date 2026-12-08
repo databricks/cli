@@ -65,6 +65,7 @@ func WaitFor(t testing.TB, s *ptyterm.Session, substr string) *termemu.Snapshot 
 // Golden compares the snapshot's text with testdata/<TestName>/<step>.golden.
 // With the testdiff -update flag it writes the file instead. The text is
 // stored with a trailing newline, as the other golden files in the repo are.
+// Newlines are normalized on both sides, since Windows checkouts use CRLF.
 func Golden(t testing.TB, step string, snap *termemu.Snapshot) {
 	t.Helper()
 	safeName := strings.ReplaceAll(t.Name(), "/", "_")
@@ -81,5 +82,5 @@ func Golden(t testing.TB, step string, snap *termemu.Snapshot) {
 	if err != nil {
 		t.Fatalf("read golden %s: %v\nrun with -update to create it\n--- current screen ---\n%s", path, err, got)
 	}
-	testdiff.AssertEqualTexts(t, path, "actual", string(want), got)
+	testdiff.AssertEqualTexts(t, path, "actual", testdiff.NormalizeNewlines(string(want)), testdiff.NormalizeNewlines(got))
 }

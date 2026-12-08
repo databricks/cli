@@ -117,6 +117,8 @@ func colorString(c Color) string {
 
 // checkGolden compares got with testdata/<name>.golden. With -update the file
 // is rewritten instead; goldens are reviewed by hand before they are committed.
+// Both sides are compared with newlines normalized: git autocrlf checks goldens
+// out with CRLF on Windows, and the screen text always uses LF.
 func checkGolden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", name+".golden")
@@ -127,7 +129,7 @@ func checkGolden(t *testing.T, name, got string) {
 	}
 	want, err := os.ReadFile(path)
 	require.NoError(t, err, "run with -update to create the golden")
-	testdiff.AssertEqualTexts(t, path, "actual", string(want), got)
+	testdiff.AssertEqualTexts(t, path, "actual", testdiff.NormalizeNewlines(string(want)), testdiff.NormalizeNewlines(got))
 }
 
 // escapeControls spells out control bytes, so that a golden shows exactly which
