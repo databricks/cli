@@ -431,3 +431,47 @@ func TestViewFindsReferencesAtEveryDepth(t *testing.T) {
 	}
 	assert.False(t, v.Lookup(structpath.MustParsePath("tasks[0].timeout_seconds")).IsValid())
 }
+
+func TestViewFindsAReferenceUnderAKeyStartingWithAStar(t *testing.T) {
+	var c struct {
+		Items map[string]apiTask `json:"items"`
+	}
+	sv, _, err := structvar.DecodeYAML("f.yml", strings.NewReader("items:\n  '*job':\n    timeout_seconds: ${var.t}\n"), &c)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"items.*job.timeout_seconds": "${var.t}"}, sv.Refs)
+	got, ok := sv.View().Get("items").Get("*job").Get("timeout_seconds").AsString()
+	assert.True(t, ok)
+	assert.Equal(t, "${var.t}", got)
+}
+
+func TestViewIgnoresAReferenceKeyWithASelector(t *testing.T) {
+	_, sv := decodeAPI(t, "name: x\n")
+	sv.Refs = map[string]string{"tasks[task_key='a'].timeout_seconds": "${var.t}"}
+	assert.Equal(t, map[string]any{"name": "x"}, sv.View().Written().AsAny())
+}
+
+func TestParseRefKeyReadsEveryKeyStringWrites(t *testing.T) {
+	for _, key := range []string{"*job", "*", "a*b", "daily job", "it's", "a.b", "a[0]", "[x", "''"} {
+		p := structpath.NewPath(nil, "resources", "jobs", key, "tasks", 3, "timeout_seconds")
+		got, ok := structvar.ParseRefKey(p.String())
+		require.True(t, ok, p.String())
+		assert.Equal(t, key, got.KeyAt(2), p.String())
+		assert.Equal(t, p.String(), got.String())
+	}
+	for _, s := range []string{"tasks[task_key='a']", "a[*]", "a..b", "a['x", "a[-1]", ".a"} {
+		_, ok := structvar.ParseRefKey(s)
+		assert.False(t, ok, s)
+	}
+}
+
+func TestMergePresenceFollowsTheSourceView(t *testing.T) {
+	// branch is a zero of an omitempty field without ForceSendFields: a Written view
+	// (like a target override on main) does not merge it, a WrittenAll view (like an
+	// included file on main) does.
+	c, sv := decodeAPI(t, "git:\n  branch: main\n")
+	_, src := decodeAPI(t, "git:\n  branch: \"\"\n")
+	require.NoError(t, sv.Merge(nil, src.View()))
+	assert.Equal(t, "main", c.Git.Branch)
+	require.NoError(t, sv.Merge(nil, src.View().WrittenAll()))
+	assert.Empty(t, c.Git.Branch)
+}
