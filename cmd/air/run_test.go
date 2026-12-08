@@ -390,7 +390,7 @@ func runSubmitSplitStreams(t *testing.T, out flags.Output) (stdout, stderr strin
 	require.NoError(t, cmd.Flags().Set("file", writeConfigFile(t, "run.yaml", minimalConfig)))
 
 	var outBuf, errBuf bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), out, nil, &outBuf, &errBuf, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &outBuf, &errBuf, cmdio.TestOptions{}))
 	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
 	cmd.SetContext(ctx)
 	cmd.SetOut(&outBuf)

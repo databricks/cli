@@ -439,6 +439,10 @@ func TestMLflowWrapStatsConfigMatchWindow(t *testing.T) {
 			createdAt: march2 - 60_001,
 		},
 		{
+			name:      "saved ten minutes before the tracking run starts",
+			createdAt: march2 - 10*60_000,
+		},
+		{
 			name:      "saved after the start",
 			createdAt: march2 + 1,
 		},

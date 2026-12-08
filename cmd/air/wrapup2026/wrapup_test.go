@@ -237,9 +237,21 @@ func TestWrapSummaryColorProfile(t *testing.T) {
 		opts  cmdio.TestOptions
 		color bool
 	}{
-		{name: "redirected"},
-		{name: "no color terminal", opts: cmdio.TestOptions{StdoutTTY: true, NoColor: true}},
-		{name: "color terminal", opts: cmdio.TestOptions{StdoutTTY: true}, color: true},
+		{
+			name: "redirected",
+		},
+		{
+			name: "no color terminal",
+			opts: cmdio.TestOptions{
+				StdoutTTY: true,
+				NoColor:   true,
+			},
+		},
+		{
+			name:  "color terminal",
+			opts:  cmdio.TestOptions{StdoutTTY: true},
+			color: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
@@ -306,11 +318,11 @@ func TestWrapUpAwardsNewPersonasFromRunHistory(t *testing.T) {
 		runDays     []int
 	}{
 		{
-			wantPersona: "gradient-gardener",
+			wantPersona: "steady-builder",
 			runDays:     []int{0, 1, 2, 14, 28},
 		},
 		{
-			wantPersona: "model-speedrunner",
+			wantPersona: "rapid-prototyper",
 			runDays:     []int{0, 1, 2, 3, 4},
 		},
 		{

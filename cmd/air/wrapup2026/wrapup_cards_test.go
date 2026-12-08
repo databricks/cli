@@ -35,7 +35,7 @@ func TestBuildWrapCards(t *testing.T) {
 	assert.Equal(t, "Big ideas. Complex workloads. Powerful compute.", cards[4].subline)
 	assert.Equal(t, "You are a real", cards[6].kicker)
 	assert.Equal(t, "Data + AI Sorcerer", cards[6].value)
-	assert.Equal(t, "big-data-sorcerer", cards[6].persona)
+	assert.Equal(t, "data-ai-sorcerer", cards[6].persona)
 }
 
 func TestCardStylesCoverEveryKind(t *testing.T) {

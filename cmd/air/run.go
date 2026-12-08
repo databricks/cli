@@ -327,7 +327,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 				printSubmitResult(ctx, out, runIDStr, dashboardURL)
 				printPostSubmitGuidance(out, w.Config.Profile, runIDStr)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
-				wrapup2026.PrintHint(ctx, runClock())
+				wrapup2026.PrintHint(ctx, runClock(), w.Config.Profile)
 				return nil
 			}
 			// PENDING is the submit status, distinct from the --watch JSONL
@@ -370,7 +370,7 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 			// The MLflow links stream in via the logs below, so don't poll here.
 			printSubmitResult(ctx, out, runIDStr, dashboardURL)
 			grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
-			wrapup2026.PrintHint(ctx, runClock())
+			wrapup2026.PrintHint(ctx, runClock(), w.Config.Profile)
 			// Separate the submit summary from the streamed logs.
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, monitoringMessage)

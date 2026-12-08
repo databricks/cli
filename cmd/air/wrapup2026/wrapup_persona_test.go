@@ -29,7 +29,7 @@ func TestClassifyPersona(t *testing.T) {
 		{
 			name:   "sorcerer",
 			mutate: func(s *wrapStats) { s.TotalGPUHours = new(float64(sorcererMinGPUHours)) },
-			want:   "big-data-sorcerer",
+			want:   "data-ai-sorcerer",
 		},
 		{
 			name:   "marathon",
@@ -72,7 +72,7 @@ func TestClassifyPersona(t *testing.T) {
 				s.FavoriteGPU = &favoriteGPU{GPUType: "H100", GPUHoursShare: 1}
 				s.ActiveWeeks = 3
 			},
-			want: "gradient-gardener",
+			want: "steady-builder",
 		},
 		{
 			name:   "tensor titan needs a top-tier GPU",
@@ -155,7 +155,7 @@ func TestClassifyPersona(t *testing.T) {
 				s.TotalGPUHours = new(float64(sorcererMinGPUHours))
 				s.LongestRun.DurationSeconds = marathonMinRunSeconds
 			},
-			want: "big-data-sorcerer",
+			want: "data-ai-sorcerer",
 		},
 		{
 			name: "experiment enthusiast outranks explorer",
@@ -246,5 +246,5 @@ func TestPersonasAreComplete(t *testing.T) {
 
 func TestDefaultFixtureIsBigDataSorcerer(t *testing.T) {
 	s := defaultWrapStatsFixture()
-	assert.Equal(t, "big-data-sorcerer", classifyPersona(&s).ID)
+	assert.Equal(t, "data-ai-sorcerer", classifyPersona(&s).ID)
 }

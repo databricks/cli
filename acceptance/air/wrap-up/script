@@ -12,8 +12,9 @@ title "a stats file reads no runs"
 trace print_requests.py --get //api/2.0/mlflow //api/2.2/jobs //api/2.0/ai-training --oneline
 
 title "the folder holds the uploaded cards"
+# Keep the raw path, including spaces and JSON escapes, for the next CLI call.
 folder=$(jq -r .data.workspace_folder.path LOG.json)
-MSYS_NO_PATHCONV=1 trace $CLI workspace list "$folder" -o json | jq -r '.[].path' | sort
+MSYS_NO_PATHCONV=1 trace $CLI workspace list "$folder" -o json | gron.py --noindex | grep '\.path = ' | sort
 
 title "every run gets its own folder\n"
 second=$($CLI air run --wrap-up-2026 -o json | jq -r .data.workspace_folder.path)
@@ -48,4 +49,4 @@ musterr trace $CLI air run --open
 
 title "missing run names and GPU labels still render a recap"
 trace $CLI air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json > LOG.empty-labels.json
-jq '.data.cards | map(.name)' LOG.empty-labels.json
+gron.py --noindex LOG.empty-labels.json | grep '\.data\.cards\[\]\.name = '

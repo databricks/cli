@@ -55,13 +55,13 @@ type wrapCard struct {
 
 // personaArts maps each persona ID to its illustration.
 var personaArts = map[string]func(artColors) []artPart{
-	"big-data-sorcerer":     wizardHatArt,
+	"data-ai-sorcerer":      wizardHatArt,
 	"marathon-trainer":      flagArt,
 	"tensor-titan":          lightningArt,
 	"ai-frontier-explorer":  compassArt,
 	"experiment-enthusiast": beakerArt,
-	"gradient-gardener":     gardenArt,
-	"model-speedrunner":     stopwatchArt,
+	"steady-builder":        gardenArt,
+	"rapid-prototyper":      stopwatchArt,
 	"multi-node-conductor":  chipStackArt,
 	"rising-trailblazer":    sproutArt,
 }

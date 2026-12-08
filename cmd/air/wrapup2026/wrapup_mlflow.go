@@ -37,6 +37,7 @@ const (
 	// wrapConfigMatchWindow is how long before a run's first attempt its saved
 	// run config may have been written and still count as that run's config.
 	// Nearby submissions can overlap this window; see inferWrapHardware.
+	// A long Jobs queue before the MLflow run is created can leave no match.
 	wrapConfigMatchWindow = 60 * time.Second
 
 	// wrapExperimentsPerRunSearch is how many experiment ids one runs/search

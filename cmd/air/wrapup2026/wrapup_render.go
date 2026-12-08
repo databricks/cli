@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"unicode"
 
 	"github.com/databricks/cli/libs/imageio"
 	"golang.org/x/image/font"
@@ -457,6 +458,12 @@ func renderWrapCard(card wrapCard, page, total int) (*canvas, error) {
 	if err != nil {
 		return nil, err
 	}
+	if card.kind == cardTitle && !fontSupportsText(fonts.body, card.kicker) {
+		card.kicker = "Hey, here's your"
+	}
+	if card.kind == cardLongestRun && !fontSupportsText(fonts.display, card.label) {
+		card.label = "Your longest run"
+	}
 	cb := &cardBuilder{c: newCanvas(cardSize, cardSize), fonts: fonts, style: cardStyles[card.kind], card: card}
 	cb.avoid = []image.Rectangle{image.Rect(0, 0, cardSize, 160), image.Rect(0, 950, cardSize, cardSize)}
 	cb.c.paintBackground(cb.style.base, cb.style.spots)
@@ -484,6 +491,20 @@ func renderWrapCard(card wrapCard, page, total int) (*canvas, error) {
 		return nil, err
 	}
 	return cb.c, nil
+}
+
+// fontSupportsText prevents missing-glyph boxes in user-supplied card labels.
+func fontSupportsText(f *opentype.Font, text string) bool {
+	for _, r := range text {
+		if unicode.IsSpace(r) {
+			continue
+		}
+		index, err := f.GlyphIndex(nil, r)
+		if err != nil || index == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // drawChrome draws the header, the page sticker, and the footer.

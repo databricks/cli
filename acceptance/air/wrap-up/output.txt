@@ -80,14 +80,14 @@ Open the folder: [DATABRICKS_URL]/browse/folders/[FOLDER_ID]?o=[WORKSPACE_ID]
 === the folder holds the uploaded cards
 
 >>> [CLI] workspace list /Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID] -o json
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/00-overview.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png
-/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/00-overview.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/01-title.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/02-runs.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/03-gpu-hours.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/04-favorite-gpu.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/05-longest-run.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/06-peak-gpus.png";
+json[].path = "/Workspace/Users/[USERNAME]/air-wrap-2026/[GENERATION_ID]/07-persona.png";
 
 === every run gets its own folder
 
@@ -150,10 +150,8 @@ Error: --open only applies with --wrap-up-2026
 === missing run names and GPU labels still render a recap
 
 >>> [CLI] air run --wrap-up-2026 --wrap-stats-file empty-labels.json -o json
-[
-  "01-title.png",
-  "02-runs.png",
-  "03-favorite-gpu.png",
-  "04-longest-run.png",
-  "05-persona.png"
-]
+json.data.cards[].name = "01-title.png";
+json.data.cards[].name = "02-runs.png";
+json.data.cards[].name = "03-favorite-gpu.png";
+json.data.cards[].name = "04-longest-run.png";
+json.data.cards[].name = "05-persona.png";

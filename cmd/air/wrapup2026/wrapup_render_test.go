@@ -128,6 +128,53 @@ func TestPersonaArtCoversEveryPersona(t *testing.T) {
 	}
 }
 
+func TestWrapCardsUseReadableNames(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		fallback bool
+	}{
+		{
+			name: "Ada Lovelace",
+		},
+		{
+			name:     "Иван Петров",
+			fallback: true,
+		},
+		{
+			name:     "山田太郎",
+			fallback: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := defaultWrapStatsFixture()
+			s.UserDisplayName = tc.name
+			s.LongestRun.Name = tc.name
+			cards := buildWrapCards(&s, classifyPersona(&s))
+			for i, card := range cards {
+				if card.kind != cardTitle && card.kind != cardLongestRun {
+					continue
+				}
+				c, err := renderWrapCard(card, i+1, len(cards))
+				require.NoError(t, err)
+				assertReadableCard(t, c, card.slug)
+				expected := card.label
+				if card.kind == cardTitle {
+					expected = card.kicker
+				}
+				if tc.fallback {
+					expected = "Your longest run"
+					if card.kind == cardTitle {
+						expected = "Hey, here's your"
+					}
+				}
+				assert.True(t, slices.ContainsFunc(c.texts, func(run textRun) bool { return run.text == expected }), expected)
+			}
+			assert.Equal(t, tc.name, s.UserDisplayName)
+			assert.Equal(t, tc.name, s.LongestRun.Name)
+		})
+	}
+}
+
 func TestLayoutTextBoundsLinesAndWidth(t *testing.T) {
 	fonts, err := loadWrapFonts()
 	require.NoError(t, err)

@@ -38,7 +38,7 @@ var titanGPUTypes = []string{"H100", "H200", "B200", "B300"}
 var personaRules = []personaRule{
 	{
 		persona: wrapPersona{
-			ID: "big-data-sorcerer", Article: "a real", Title: "Data + AI Sorcerer",
+			ID: "data-ai-sorcerer", Article: "a real", Title: "Data + AI Sorcerer",
 			Tagline: "You turned mountains of data into AI models while others were still loading it.",
 		},
 		matches: func(s *wrapStats) bool { return s.TotalGPUHours != nil && *s.TotalGPUHours >= sorcererMinGPUHours },
@@ -79,14 +79,14 @@ var personaRules = []personaRule{
 	},
 	{
 		persona: wrapPersona{
-			ID: "gradient-gardener", Article: "a", Title: "Steady Builder",
+			ID: "steady-builder", Article: "a", Title: "Steady Builder",
 			Tagline: "You made time to build, week after week.",
 		},
 		matches: func(s *wrapStats) bool { return s.ActiveWeeks >= gardenerMinActiveWeeks },
 	},
 	{
 		persona: wrapPersona{
-			ID: "model-speedrunner", Article: "a", Title: "Rapid Prototyper",
+			ID: "rapid-prototyper", Article: "a", Title: "Rapid Prototyper",
 			Tagline: "You always have one more idea to try!",
 		},
 		matches: func(s *wrapStats) bool { return s.ShortCompletedRuns >= speedrunnerMinShortRuns },

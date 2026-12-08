@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/shellquote"
 )
 
 // The `air run` wrap-up hint shows from wrapUpHintFirstDay through
@@ -15,7 +16,13 @@ const (
 	wrapUpHintLastDay  = "2027-01-31"
 )
 
-const wrapUpHint = "Thank you for building AI with Databricks! See your 2026 wrapped: `" + wrapUpCommand + "`"
+func wrapUpHint(profile string) string {
+	command := wrapUpCommand
+	if profile != "" {
+		command += " -p " + shellquote.BashArg(profile)
+	}
+	return "Thank you for building AI with Databricks! See your 2026 wrapped: `" + command + "`"
+}
 
 func wrapUpHintActive(now time.Time) bool {
 	day := now.Format(time.DateOnly)
@@ -25,9 +32,9 @@ func wrapUpHintActive(now time.Time) bool {
 // PrintHint prints the hint to stderr while the window is open, so it
 // never mixes into stdout that a script may be parsing. Callers invoke it only
 // for text output; JSON output never carries it.
-func PrintHint(ctx context.Context, now time.Time) {
+func PrintHint(ctx context.Context, now time.Time, profile string) {
 	if !wrapUpHintActive(now) {
 		return
 	}
-	cmdio.LogString(ctx, "\n"+wrapUpHint)
+	cmdio.LogString(ctx, "\n"+wrapUpHint(profile))
 }
