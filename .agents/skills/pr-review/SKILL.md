@@ -234,9 +234,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      when that mutation stays green. Its line numbers are those of GitHub's
      merge of its PR commit into main, so they can be off when that commit
      is not the head under review or main changed the file above the hunk.
-     For a branch that only Windows or macOS runs, check whether a test in
-     that OS's cell reaches it instead of mutating it on Linux, which never
-     runs the branch, so the mutation passes. A mutation that stays green has
+     For a branch that only Windows or macOS runs, check that a test in
+     that OS's cell reaches it and that its output shows the effect,
+     instead of mutating it on Linux, which never runs the branch, so the
+     mutation passes. On a PR those cells run only a sample of the
+     unchanged acceptance tests (`TESTS_SELECT_SUBSET_PCT`): ask for an
+     unchanged one to be named in the last commit message so that the
+     cell runs it (`acceptance/README.md`). A mutation that stays green has
      three causes: the test that catches it was not in the rerun, no test
      reaches the branch, or no output shows its effect. Rule out the first
      before asking for a test: grep for tests that assert the affected
