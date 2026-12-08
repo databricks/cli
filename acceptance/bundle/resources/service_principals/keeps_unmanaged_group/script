@@ -1,9 +1,12 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
+# Empty until the group is created, so a deploy that fails first leaves nothing to delete.
+GROUP_ID=""
+
 cleanup() {
     $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
     # The fake workspace does not serve group deletes, so only a cloud run removes the group.
-    if [ -n "$CLOUD_ENV" ]; then
+    if [ -n "$CLOUD_ENV" ] && [ -n "$GROUP_ID" ]; then
         $CLI groups delete "$GROUP_ID" >/dev/null 2>&1 || true
     fi
     rm -f "$OUT_REQUESTS"

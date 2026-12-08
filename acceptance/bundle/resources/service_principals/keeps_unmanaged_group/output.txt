@@ -1,7 +1,7 @@
 
 >>> [CLI] bundle deploy
-Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Bundle "test-sp-keeps-group-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-sp-keeps-group-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-keeps-group-[UNIQUE_NAME]/default/files...
 Created service_principals.sp1
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -15,7 +15,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml test-sp-[UNIQUE_NAME] test-sp-renamed-[UNIQUE_NAME]
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-sp-keeps-group-[UNIQUE_NAME]/default/files...
 Updated service_principals.sp1
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged

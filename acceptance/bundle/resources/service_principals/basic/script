@@ -29,7 +29,7 @@ trace $CLI bundle plan
 trace $CLI bundle summary
 
 title "Destroy the service principal"
-$CLI bundle destroy --auto-approve >/dev/null 2>&1
+trace $CLI bundle destroy --auto-approve
 
 title "Verify the service principal is gone"
 trace musterr $CLI service-principals-v2 get "$SP_ID" 2>/dev/null
