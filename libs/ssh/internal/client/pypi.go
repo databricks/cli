@@ -131,9 +131,10 @@ func linuxWheelName(version, architecture string) string {
 // on the package index that pypiIndexURL returns.
 func getPyPIRelease(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 	indexURL, err := url.Parse(pypiIndexURL(ctx))
-	if err != nil {
-		// The parse error repeats the URL, which can carry credentials.
-		return nil, errors.New("the Python package index URL is not a valid URL")
+	// A value with no scheme, such as mirror.example.com/simple, parses as a path with no host.
+	if err != nil || indexURL.Host == "" {
+		// The parse error and the value repeat the URL, which can carry credentials.
+		return nil, errors.New(envSSHIndexURL + " is not an index URL such as https://mirror.example.com/simple")
 	}
 	if indexURL.Scheme != "https" {
 		return nil, fmt.Errorf("the Python package index %s must use HTTPS: the wheel is checked against the digest on its project page, which plain HTTP does not protect", indexURL.Host)
@@ -169,13 +170,13 @@ func pypiIndexURL(ctx context.Context) string {
 	return defaultPyPIIndexURL
 }
 
-// pypiIndexHost returns the host of the package index, for messages: the URL can carry credentials.
-func pypiIndexHost(ctx context.Context) string {
+// pypiIndexName names the package index for messages by its host: the URL can carry credentials.
+func pypiIndexName(ctx context.Context) string {
 	indexURL, err := url.Parse(pypiIndexURL(ctx))
 	if err != nil || indexURL.Host == "" {
-		return "the configured package index"
+		return "set by " + envSSHIndexURL
 	}
-	return indexURL.Host
+	return "at " + indexURL.Host
 }
 
 // findLinuxWheel returns the URL and SHA-256 digest of the CLI's Linux wheel for the

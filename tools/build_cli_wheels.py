@@ -39,6 +39,11 @@ Source: https://github.com/databricks/cli
 # (goreleaser os, goreleaser arch) -> wheel platform tag. Compressed tag sets
 # (dot-separated) make one wheel serve glibc and musl Linux: the binary is
 # statically linked (CGO_ENABLED=0).
+#
+# `databricks ssh connect` looks for the Linux wheels by their exact file name
+# (wheelPlatforms in experimental/ssh/internal/client/pypi.go). A release built
+# with other Linux tags than its client expects breaks that lookup, also when an
+# older tag is rebuilt with this script from a newer ref.
 PLATFORMS = {
     ("linux", "amd64"): "manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64",
     ("linux", "arm64"): "manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64",

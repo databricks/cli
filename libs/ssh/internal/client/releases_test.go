@@ -357,7 +357,7 @@ func TestWithPyPIFallbackWarnsWhichIndexIsUsed(t *testing.T) {
 		require.NoError(t, release.Close())
 	}
 
-	assert.Equal(t, 1, strings.Count(logs.String(), "Taking the SSH server binary from the Python package index at pypi-mirror.test instead"), logs.String())
+	assert.Equal(t, 1, strings.Count(logs.String(), "Trying the Python package index at pypi-mirror.test for the SSH server binary"), logs.String())
 	assert.NotContains(t, logs.String(), "signed-token")
 	assert.NotContains(t, logs.String(), "secret")
 }

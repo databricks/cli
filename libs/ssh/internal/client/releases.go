@@ -76,12 +76,12 @@ func withPyPIFallback(github, pypi releaseProvider) releaseProvider {
 				return release, err
 			}
 			githubErr = err
-			// The warning is shown at the default log level: the user should know which index
-			// the binary that will run on their compute came from. It leaves out the GitHub
-			// error, which can quote the signed URL of a redirect; that goes to the info log
-			// and, if the index fails too, into the error below.
+			// A warning, so that it shows at the default log level: the user should know which
+			// index the binary that will run on their compute comes from. It leaves out the
+			// GitHub error, which can quote the signed URL of a redirect; that goes to the info
+			// log and, if the index fails too, into the error below.
 			log.Infof(ctx, "Failed to download the CLI release from GitHub: %v", githubErr)
-			log.Warnf(ctx, "Failed to download the CLI release from GitHub. Taking the SSH server binary from the Python package index at %s instead", pypiIndexHost(ctx))
+			log.Warnf(ctx, "Failed to download the CLI release from GitHub. Trying the Python package index %s for the SSH server binary", pypiIndexName(ctx))
 		}
 		release, pypiErr := pypi(ctx, architecture, version, releasesDir)
 		if pypiErr != nil {

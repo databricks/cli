@@ -30,6 +30,12 @@ the SSH server on your compute and is checked only against the digest the same i
 name an index you trust for that. pip's own settings (`PIP_INDEX_URL`, pip config files) are not
 read. Credentials in the index URL are sent only to the index host.
 
+The variable has to be set for the process that runs `ssh connect`. For a host configured by
+`ssh setup` that is the `ssh` client, or the IDE that starts it, which may not see the variables
+of your shell profile. The upload happens once per CLI version, so running
+`databricks ssh connect` once from a shell that has the variable set is enough until the next
+CLI upgrade.
+
 Development builds are not published, so they need `--releases-dir` (see [Development](#development)).
 
 ## Usage
