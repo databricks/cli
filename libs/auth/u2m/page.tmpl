@@ -77,6 +77,61 @@
         text-decoration: none;
         color: #ffffff !important;
       }
+
+      code {
+        font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+        font-size: 13px;
+      }
+
+      .content code {
+        background: #f5f6f6;
+        border-radius: 4px;
+        padding: 1px 4px;
+      }
+
+      .genie-code {
+        width: 300px;
+        padding-top: 24px;
+        border-top: 1px solid #ebebeb;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .subtitle {
+        font-weight: 600;
+        font-size: 16px;
+        line-height: 20px;
+      }
+
+      .command {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-sizing: border-box;
+        height: 40px;
+        width: 300px;
+        padding: 0 6px 0 12px;
+        border-radius: 4px;
+        background: #1B3139;
+        color: #ffffff;
+      }
+
+      .command button {
+        font-family: "DM Sans";
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        border-radius: 4px;
+        background: transparent;
+        color: #ffffff;
+        cursor: pointer;
+      }
+
+      .command button:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
     </style>
   </head>
 
@@ -98,6 +153,23 @@
         <div class="content">
           You can close this tab. Or go to <a href="https://docs.databricks.com/dev-tools/index-cli.html">documentation</a>
         </div>
+        {{- with .GenieCode }}
+        <div class="genie-code">
+          {{- if .Installed }}
+          <div class="content">Genie Code CLI is ready. Run <code>{{ .Binary }}</code> in your project folder to start.</div>
+          {{- else }}
+          <div class="subtitle">Try Genie Code CLI</div>
+          <div class="content">A terminal-based coding agent specialized for data and AI work on Databricks.</div>
+          <div class="content">Paste the following command into your terminal to install:</div>
+          <div class="command">
+            <code id="genie-code-install">{{ .InstallCommand }}</code>
+            <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('genie-code-install').textContent).then(() => { this.textContent = 'Copied' })">Copy</button>
+          </div>
+          <div class="content">Then run <code>{{ .Binary }}</code> in your project folder to get started.</div>
+          <div class="content"><a href="{{ .DocsURL }}">Learn more</a></div>
+          {{- end }}
+        </div>
+        {{- end }}
       </div>
     </div>
   </body>

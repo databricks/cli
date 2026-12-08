@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/databricks/cli/libs/geniecode"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -22,6 +23,30 @@ type oauthResult struct {
 	Code             string
 	Issuer           string
 	Host             string
+
+	// GenieCode is nil when the page doesn't suggest Genie Code CLI.
+	GenieCode *genieCodeCard
+}
+
+// genieCodeCard suggests Genie Code CLI on the success page: someone who just
+// signed in from a terminal is likely to try a coding agent in that terminal.
+type genieCodeCard struct {
+	Installed      bool
+	Binary         string
+	InstallCommand string
+	DocsURL        string
+}
+
+func newGenieCodeCard(ctx context.Context) *genieCodeCard {
+	if geniecode.Disabled(ctx) {
+		return nil
+	}
+	return &genieCodeCard{
+		Installed:      geniecode.Installed(),
+		Binary:         geniecode.Binary,
+		InstallCommand: geniecode.InstallCommand,
+		DocsURL:        geniecode.DocsURL,
+	}
 }
 
 // callbackServer is a server that listens for the redirect from the Databricks
@@ -100,6 +125,7 @@ func (cb *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if res.Error != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	} else {
+		res.GenieCode = newGenieCodeCard(cb.ctx)
 		w.WriteHeader(http.StatusOK)
 	}
 	err := cb.tmpl.Execute(w, res)

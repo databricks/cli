@@ -1,14 +1,25 @@
 package u2m
 
 import (
+	"context"
 	"fmt"
 	"html/template"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"testing"
 
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/geniecode"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/databricks-sdk-go/httpclient/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
 
@@ -240,5 +251,108 @@ func TestCallbackServer_IssuerWithAccountPath(t *testing.T) {
 	res := <-cb.feedbackCh
 	if got := res.Issuer; got != issuerURL {
 		t.Fatalf("result Issuer: want %q, got %q", issuerURL, got)
+	}
+}
+
+// serveCallbackPage sends one redirect with the given query to a real callback
+// server and returns the page it rendered.
+func serveCallbackPage(t *testing.T, ctx context.Context, query string) (int, string) {
+	t.Helper()
+	arg, err := NewBasicWorkspaceOAuthArgument("https://myworkspace.cloud.databricks.test")
+	require.NoError(t, err)
+	p, err := NewPersistentAuth(
+		ctx,
+		WithTokenStore(&tokenStoreMock{}),
+		WithBrowser(func(string) error { return nil }),
+		WithOAuthEndpointSupplier(MockOAuthEndpointSupplier{}),
+		WithOAuthArgument(arg),
+	)
+	require.NoError(t, err)
+	defer p.Close()
+	require.NoError(t, p.startListener(ctx))
+	cb, err := p.newCallbackServer()
+	require.NoError(t, err)
+	defer cb.Close()
+
+	// ServeHTTP doesn't return until the result is read.
+	go func() { <-cb.feedbackCh }()
+	resp, err := http.Get(fmt.Sprintf("http://%s?%s", p.redirectAddr, query))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return resp.StatusCode, string(body)
+}
+
+func TestCallbackServer_GenieCodeCard(t *testing.T) {
+	const (
+		success = "code=xxx&state=yyy"
+		failure = "error=access_denied&error_description=The+user+denied+access"
+		heading = "Try Genie Code CLI"
+		ready   = "Genie Code CLI is ready."
+	)
+	for _, tc := range []struct {
+		name       string
+		query      string
+		installed  bool
+		disabled   bool
+		wantStatus int
+		want       []string
+		notWant    []string
+	}{
+		{
+			name:       "suggests installing Genie Code CLI",
+			query:      success,
+			wantStatus: http.StatusOK,
+			want:       []string{heading, geniecode.InstallCommand, geniecode.DocsURL},
+			notWant:    []string{ready},
+		},
+		{
+			name:       "says Genie Code CLI is ready when it is installed",
+			query:      success,
+			installed:  true,
+			wantStatus: http.StatusOK,
+			want:       []string{ready},
+			notWant:    []string{heading, geniecode.InstallCommand},
+		},
+		{
+			name:       "stays silent when agent features are disabled",
+			query:      success,
+			disabled:   true,
+			wantStatus: http.StatusOK,
+			want:       []string{"Authenticated"},
+			notWant:    []string{"Genie Code CLI"},
+		},
+		{
+			name:       "never shows on the error page",
+			query:      failure,
+			wantStatus: http.StatusBadRequest,
+			want:       []string{"The user denied access"},
+			notWant:    []string{"Genie Code CLI"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := t.TempDir()
+			if tc.installed {
+				genie := filepath.Join(path, geniecode.Binary)
+				if runtime.GOOS == "windows" {
+					genie += ".exe"
+				}
+				require.NoError(t, os.WriteFile(genie, []byte("#!/bin/sh\n"), 0o755))
+			}
+			t.Setenv("PATH", path)
+
+			// Set either way so the runner's own environment can't flip the case.
+			ctx := env.Set(t.Context(), skills.AgentFeaturesDisabledEnv, strconv.FormatBool(tc.disabled))
+			status, page := serveCallbackPage(t, ctx, tc.query)
+
+			assert.Equal(t, tc.wantStatus, status)
+			for _, s := range tc.want {
+				assert.Contains(t, page, s)
+			}
+			for _, s := range tc.notWant {
+				assert.NotContains(t, page, s)
+			}
+		})
 	}
 }
