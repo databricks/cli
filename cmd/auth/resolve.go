@@ -63,6 +63,9 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	// A URL copied from the browser names the workspace (?o=) or account (?a=),
 	// which tells apart the profiles of a host shared by several workspaces.
 	params := auth.ExtractHostQueryParams(host)
+	if params.WorkspaceID == profile.WorkspaceIDNone {
+		params.WorkspaceID = ""
+	}
 	canonicalHost := (&config.Config{Host: host}).CanonicalHostName()
 	hostProfiles, err := profiler.LoadProfiles(ctx, profile.WithHost(canonicalHost))
 	if err != nil {

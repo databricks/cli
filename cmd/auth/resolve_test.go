@@ -311,6 +311,7 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 		{name: "?w=none is no workspace ID", profiles: spog, arg: "https://spog.test?w=none&a=acc-2", want: "other-acct"},
 		{name: "host canonicalized as before", profiles: spog, arg: "SPOG.test:443?o=1002", wantErr: "no profile found matching host"},
 		{name: "account ID in the profile host", profiles: accountInHost, arg: "https://acct.test?a=acc-2", want: "a2"},
+		{name: "?w=none against a connection-style profile ID", profiles: connection, arg: "https://spog.test?w=none", want: "conn"},
 		{name: "connection-style workspace ID counts as unknown", profiles: connection, arg: "https://spog.test/?o=1002", want: "conn"},
 		{name: "connection-style URL ID and numeric profile IDs", profiles: spog, arg: "https://spog.test/?w=my-conn", wantErr: "multiple profiles found"},
 		{name: "host spelling first, then workspace ID", profiles: defaultPort, arg: "https://h.test?o=1002", wantErr: "no profile for host"},
