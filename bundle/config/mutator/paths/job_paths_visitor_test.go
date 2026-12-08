@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestVisitJobPaths(t *testing.T) {
@@ -199,11 +200,11 @@ func TestVisitJobPaths_sqlCondition(t *testing.T) {
 	}
 
 	actual := collectVisitedPaths(t, root, VisitJobPaths)
-	expected := []dyn.Path{
-		dyn.MustPathFromString("resources.jobs.job0.schedule.sql_condition.file.path"),
-		dyn.MustPathFromString("resources.jobs.job0.trigger.sql_condition.file.path"),
-		dyn.MustPathFromString("resources.jobs.job0.triggers[1].sql_condition.file.path"),
-	}
+	expected := structpath.MustParsePaths(
+		"resources.jobs.job0.schedule.sql_condition.file.path",
+		"resources.jobs.job0.trigger.sql_condition.file.path",
+		"resources.jobs.job0.triggers[1].sql_condition.file.path",
+	)
 
 	assert.ElementsMatch(t, expected, actual)
 }
@@ -251,31 +252,20 @@ func TestVisitJobPaths_foreach(t *testing.T) {
 	assert.ElementsMatch(t, expected, actual)
 }
 
+// A block written as a whole reference is zero in the typed configuration until the
+// reference is resolved, so none of its paths is visited.
 func TestVisitJobPaths_sqlConditionWholeBlockReference(t *testing.T) {
-	value := dyn.V(map[string]dyn.Value{
-		"resources": dyn.V(map[string]dyn.Value{
-			"jobs": dyn.V(map[string]dyn.Value{
-				"job0": dyn.V(map[string]dyn.Value{
-					"schedule": dyn.V("${resources.jobs.base.schedule}"),
-					"trigger":  dyn.V("${resources.jobs.base.trigger}"),
-					"triggers": dyn.V([]dyn.Value{
-						dyn.V(map[string]dyn.Value{
-							"sql_condition": dyn.V("${resources.jobs.base.trigger.sql_condition}"),
-						}),
-					}),
-				}),
-				"job1": dyn.V(map[string]dyn.Value{
-					"triggers": dyn.V("${resources.jobs.base.triggers}"),
-				}),
-			}),
-		}),
-	})
-
-	var visited []dyn.Path
-	_, err := VisitJobPaths(value, func(p dyn.Path, mode TranslateMode, v dyn.Value) (dyn.Value, error) {
-		visited = append(visited, p)
-		return v, nil
-	})
-	assert.NoError(t, err)
-	assert.Empty(t, visited)
+	root, diags := config.LoadFromBytes("databricks.yml", []byte(`
+resources:
+  jobs:
+    job0:
+      schedule: ${resources.jobs.base.schedule}
+      trigger: ${resources.jobs.base.trigger}
+      triggers:
+        - sql_condition: ${resources.jobs.base.trigger.sql_condition}
+    job1:
+      triggers: ${resources.jobs.base.triggers}
+`))
+	require.NoError(t, diags.Error())
+	assert.Empty(t, collectVisitedPaths(t, *root, VisitJobPaths))
 }
