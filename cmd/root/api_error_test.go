@@ -89,6 +89,11 @@ func TestDescribeSDKGoAPIError(t *testing.T) {
 			want: "API request failed with 500 Internal Server Error",
 		},
 		{
+			name: "not an HTTP error",
+			err:  &sdkgoapierr.APIError{},
+			want: (&sdkgoapierr.APIError{}).Error(),
+		},
+		{
 			name: "body isn't JSON",
 			err:  sdkgoapierr.FromHTTPError(502, nil, []byte(`<html></html>`)),
 			want: "API request failed with 502 Bad Gateway",

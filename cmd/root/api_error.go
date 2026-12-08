@@ -58,6 +58,10 @@ func describeSDKGoAPIError(err error) error {
 	if msg := apiErr.Message(); strings.TrimSpace(msg) != "" {
 		return &describedError{msg: msg, err: err}
 	}
+	// HTTPStatusCode is -1 for an error that no HTTP response made, which has no status to name.
+	if apiErr.HTTPStatusCode() < 0 {
+		return err
+	}
 
 	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
 	if code := diag.SDKGoErrorCode(apiErr); code != "" {

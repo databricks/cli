@@ -62,9 +62,10 @@ func FormatHTTPStatus(statusCode int) string {
 }
 
 // SDKGoErrorCode returns the error_code of the JSON body of an API error of the modular Go SDK
-// (github.com/databricks/sdk-go) as the classic SDK reads it, a string or a legacy API's
-// integer, or "" when the body has none. sdk-go keeps only the canonical code that it maps the
-// error_code to.
+// (github.com/databricks/sdk-go) as the classic SDK formats it, or "" when the body has none.
+// sdk-go keeps only the canonical code that it maps the error_code to. Like the classic SDK
+// (standardErrorParser in apierr/errors.go), it prints the decoded JSON value with %v, so a
+// legacy API's integer code reads as a number, such as 400.
 func SDKGoErrorCode(apiErr *sdkgoapierr.APIError) string {
 	var body struct {
 		ErrorCode any `json:"error_code"`

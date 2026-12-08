@@ -1,5 +1,9 @@
 title "get"
 trace musterr $CLI cluster-policies get a-policy
 
+# KD-12: a truncated body inside a command's own text.
+title "the name prompt of a get without an argument, whose list body is truncated"
+trace musterr $CLI cluster-policies get &> out.prompt.$DATABRICKS_CLI_GO_SDK.txt
+
 title "Recorded requests"
 trace print_requests.py --get //policies/clusters/get

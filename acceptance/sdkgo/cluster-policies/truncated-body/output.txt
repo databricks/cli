@@ -4,6 +4,8 @@
 >>> musterr [CLI] cluster-policies get a-policy
 Error: response body: unexpected EOF
 
+=== the name prompt of a get without an argument, whose list body is truncated
+
 === Recorded requests
 
 >>> print_requests.py --get //policies/clusters/get
