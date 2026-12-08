@@ -122,8 +122,9 @@ func fitsResourceType(resource structvar.View, group string, values map[string]a
 		return false
 	}
 	for key, value := range values {
-		path, err := structpath.ParsePath(key)
-		if err != nil {
+		// The keys are path strings, like the keys of Refs.
+		path, ok := structvar.ParseRefKey(key)
+		if !ok {
 			return false
 		}
 		if diags, err := scratch.Assign(path, structvar.NewView(&value, nil, nil)); err != nil || len(diags) > 0 {

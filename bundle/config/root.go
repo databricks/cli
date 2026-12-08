@@ -926,8 +926,8 @@ func (r Root) ReferencesUnder(path *structpath.PathNode) iter.Seq2[*structpath.P
 		slices.Sort(keys)
 		view := r.View()
 		for _, k := range keys {
-			p, err := structpath.ParsePath(k)
-			if err != nil {
+			p, ok := structvar.ParseRefKey(k)
+			if !ok {
 				continue
 			}
 			// The view shows a present reference as a string. A reference below or at a
