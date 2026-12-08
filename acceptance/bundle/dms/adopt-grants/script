@@ -1,0 +1,29 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+trap '$CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true; rm -f "$OUT_REQUESTS"' EXIT
+
+title "Deploy the schema without managing grants"
+trace $CLI bundle deploy
+print_requests.py --dms //api/2.0/bundle > LOG.initial_requests
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-adopt-grants-${UNIQUE_NAME}/default/state/resources.deployment.json" -o json | jq -r '.object_id')
+add_repl "$deployment_id" DEPLOYMENT_ID
+
+title "A failed first adoption records the remote grants, not the desired grants"
+update_file.py databricks.yml 'grants: []' "grants: [{principal: $CURRENT_USER_NAME, privileges: [USE_SCHEMA]}]"
+$CLI bundle plan -o json > plan.json
+trace fault.py 'PATCH /api/2.1/unity-catalog/permissions/**' 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
+trace print_requests.py --dms --fold-pending //api/2.0/bundle
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/2" -o json | jq 'map({resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)})'
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+
+title "Read the failed snapshot as legacy service-backed state and retry"
+print_state.py --no-dms | jq '.features = {"deployment_history": {}} | .state = {}' > .databricks/service-marker.json
+trace MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-adopt-grants-${UNIQUE_NAME}/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
+rm -rf .databricks
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"] | {action, import}'
+trace $CLI bundle deploy
+trace print_requests.py --dms --fold-pending //api/2.0/bundle
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/3" -o json | jq 'map({resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)})'
+trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+trace $CLI bundle plan

@@ -27,7 +27,7 @@ const (
 // the tunnel was established: use is_success to separate a failed connection attempt from a
 // session that connected and was later cut short, and this field for the cause of either.
 //
-// IDE_SSH_EXTENSION_MISSING was retired in favour of the four IDE_SSH_EXTENSION_* categories
+// IDE_SSH_EXTENSION_MISSING was retired in favor of the four IDE_SSH_EXTENSION_* categories
 // below: it reported all four outcomes as one, and they call for different fixes. Rows written
 // before the split still carry it, so a query spanning that release has to accept both.
 type SshTunnelErrorCategory string

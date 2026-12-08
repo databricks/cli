@@ -4,7 +4,7 @@ alerts: sql.AlertV2
 
 apps: apps.App
 
-catalogs: catalog.CreateCatalog
+catalogs: catalog.CatalogInfo
 
 cluster_policies: compute.CreatePolicy
 
@@ -25,6 +25,8 @@ external_locations: catalog.CreateExternalLocation
 feature_specs: ml.FeatureSpec
 
 features: ml.Feature
+
+genie_agents: genieagents.GenieAgent
 
 genie_spaces: dashboards.GenieUpdateSpaceRequest
 

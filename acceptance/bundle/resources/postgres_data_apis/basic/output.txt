@@ -41,6 +41,7 @@ create postgres_roles.owner
 Plan: 5 to add, 0 to change, 0 to delete, 0 unchanged
 
 === Deploy enables the Data API
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-pg-data-api-[UNIQUE_NAME]/default/files...
 Created postgres_branches.production
@@ -51,7 +52,7 @@ Created postgres_roles.owner
 Files: 0 uploaded, 0 deleted
 Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] postgres get-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
+>>> retry [CLI] postgres get-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api",
   "parent": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database",
@@ -90,10 +91,12 @@ Resources:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production/roles/app-owner
 
 === Plan after deploy shows no changes
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 === Removing the resource turns off the Data API but keeps the database
+
 >>> [CLI] bundle plan
 delete postgres_data_apis.my_data_api
 
@@ -108,7 +111,7 @@ Resources: 0 created, 0 changed, 1 deleted, 4 unchanged
 >>> musterr [CLI] postgres get-data-api projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database/data-api
 Error: Data API is not enabled for this database
 
->>> [CLI] postgres get-database projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database
+>>> retry [CLI] postgres get-database projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database
 {
   "name": "projects/test-pg-proj-[UNIQUE_NAME]/branches/production/databases/my-database"
 }

@@ -1,0 +1,17 @@
+# Submit returns at once with a PENDING or RUNNING statement, which the cancel then
+# stops. The query counts 10^12 rows, which no warehouse finishes in the second
+# between submit and cancel, so a statement that SUCCEEDED means the cancel did not
+# stop it. Locally the testserver's SQL fake tracks the statement and its cancellation.
+trace $CLI experimental aitools tools statement submit "SELECT count(*) FROM range(1000000000000)" > out.submit.json
+cat out.submit.json
+STATEMENT_ID=$(jq -r .statement_id out.submit.json)
+add_repl "$STATEMENT_ID" STATEMENT_ID
+rm out.submit.json
+
+trace $CLI experimental aitools tools statement cancel "$STATEMENT_ID"
+
+# get polls to the terminal state and exits nonzero for any state but SUCCEEDED.
+musterr trace $CLI experimental aitools tools statement get "$STATEMENT_ID"
+
+title "cancel request"
+print_requests.py --summary //cancel

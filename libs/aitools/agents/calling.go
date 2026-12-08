@@ -57,13 +57,19 @@ func (t Tooling) String() string {
 }
 
 // DatabricksTooling reports the Databricks plugin or skills in this agent's own
-// locations; read errors count as not installed. Claude Code's manifest is
+// locations; a manifest or skills directory that cannot be read counts as not
+// installed. Claude Code's manifest is
 // authoritative because `claude plugin uninstall` leaves a stale CLI install
-// record. For Codex and Copilot, pluginRecorded (the CLI install state) is the
-// only plugin source, so it misses plugins installed with the agent's own CLI
-// and includes plugins later removed with it. The shared skills store is not consulted: it cannot attribute skills.
-// The install hint's claudeToolingInstalled differs on purpose: it stays quiet
-// for any trace of an install, while this reports what the agent loads.
+// record. For Codex and Copilot the plugin is the one their own config records
+// (see DatabricksPluginConfigured), which follows the agent's home (CODEX_HOME,
+// COPILOT_HOME) and covers one installed with the agent's own CLI. The CLI
+// install record (pluginRecorded) is machine-wide, not tied to that home, so a
+// fresh or isolated agent home would inherit another home's install from it; it
+// is consulted only when the agent's own records cannot be read, so that an
+// unknown answer does not prompt for an install the agent may already have. The
+// shared skills store is not consulted: it cannot attribute skills.
+// The install hint uses it too, so Claude Code is hinted exactly when it loads
+// no Databricks tooling.
 func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() bool) Tooling {
 	// An unknown working directory skips the project lookups below.
 	cwd := ""
@@ -72,18 +78,18 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 	}
 	switch {
 	case a.pluginInstalls != nil:
-		if a.databricksPluginActiveIn(ctx, cwd) {
+		if active, _ := a.DatabricksPluginActiveIn(ctx, cwd); active {
 			return ToolingPlugin
 		}
 	case a.Plugin != nil:
-		if pluginRecorded() {
+		if a.PluginConfiguredOrRecorded(ctx, pluginRecorded) {
 			return ToolingPlugin
 		}
 	}
 	if dir, err := a.SkillsDir(ctx); err == nil && HasDatabricksSkillsIn(dir) {
 		return ToolingSkills
 	}
-	if a.SupportsProjectScope && cwd != "" {
+	if a.SupportsProjectSkills && cwd != "" {
 		for _, dir := range projectDirs(cwd) {
 			if HasDatabricksSkillsIn(a.ProjectSkillsDir(dir)) {
 				return ToolingSkills
@@ -92,6 +98,18 @@ func (a *Agent) DatabricksTooling(ctx context.Context, pluginRecorded func() boo
 	}
 	return ToolingNone
 }
+
+// PluginConfiguredOrRecorded reports whether an agent without a plugin manifest
+// reader has the plugin: the one its own config records, or, only when that
+// config cannot be read, the one the CLI install state records.
+func (a *Agent) PluginConfiguredOrRecorded(ctx context.Context, pluginRecorded func() bool) bool {
+	configured, err := a.DatabricksPluginConfigured(ctx)
+	return configured || (err != nil && pluginRecorded())
+}
+
+// noRecordedPlugin is the pluginRecorded argument to DatabricksTooling for
+// callers that don't consult the CLI install record.
+func noRecordedPlugin() bool { return false }
 
 // projectDirs returns cwd and each of its parents up to the repository root,
 // the nearest directory holding .git (a file in a git worktree, so the walk

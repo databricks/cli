@@ -39,6 +39,15 @@ Do **not** derive update mask field names from `entry.Changes`. The paths in `en
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 
+## Failed create requests: recoverCreate and retrySafe
+
+A create request can fail with a timeout or a 5xx after the backend applied it. Repeating it then fails with "already exists", or creates a second resource when the backend assigns the ID. Each DoCreate handles this in one of two ways:
+
+ - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
+ - If the bundle chooses the name and the API keeps it unique, call `recoverCreate` (create_recovery.go) on the error. It looks the resource up by name, uses it if it was created after the first request (the read response must carry a create time), and repeats the request while the resource is missing.
+
+`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do neither, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
+
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
@@ -62,14 +71,20 @@ The planner only consults it for nodes without a state entry: once state exists 
 ## Adopting existing resources: import_on_plan
 
 Set `import_on_plan: true` in the resource's lifecycle config when the first
-deployment should manage what already exists at its `IDFromState` ID (grants,
-for example). The planner reads that ID only without a saved ID and after the
+deployment should manage what already exists at its `IDFromState` ID. This is
+limited to resources such as grants that have `DoUpdate` but no `DoDelete` or
+`internal_id_field`: adoption must not delete and recreate an object the bundle
+did not create. The planner reads that ID only without a saved ID and after the
 ID fields resolve. A missing remote resource plans a create. `IDFromState`
 alone does not opt a resource into adoption.
 
 Planning only reads the resource. Apply persists the adopted state even when the
 remote already matches: a state-only update records it without a backend call,
 including for saved plans.
+
+The first deployment reconciles all grants with the configuration, revoking
+principals and privileges absent from it. A failed update records the remote
+snapshot read by the plan in deployment history, not the unapplied desired grants.
 
 ## Config that is not the state: Configure and PrepareInputConfig
 
@@ -85,7 +100,7 @@ Declare `inputConfig` with its concrete type when every parent shares one (grant
 ## State backward compatibility
 
 The state struct is serialized to JSON and persisted between deploys. Backward incompatible changes will result in a drift, which depending
-on field behaviour might result in recreate. See dstate/migrate.go on how to handle state migration.
+on field behavior might result in recreate. See dstate/migrate.go on how to handle state migration.
 
 ## hashed_fields: storing large fields as content hashes
 

@@ -22,9 +22,9 @@ import (
 
 // cancelData is the JSON payload printed by `air cancel`. `all` is set only for
 // --all, `workspace` only when --all finds no active runs, and `failed` only
-// when a run could not be cancelled.
+// when a run could not be canceled.
 type cancelData struct {
-	Cancelled []string        `json:"cancelled"`
+	Canceled  []string        `json:"cancelled"` //nolint:misspell // released JSON output key; renaming it would break callers
 	All       bool            `json:"all,omitempty"`
 	Workspace string          `json:"workspace,omitempty"`
 	Failed    []cancelFailure `json:"failed,omitempty"`
@@ -47,7 +47,13 @@ func newCancelCommand() *cobra.Command {
 		Long: `Cancel one or more runs by job run ID, or use --all to cancel
 all active runs submitted by the current user.
 
---all prompts for confirmation. Use --yes to skip the prompt.`,
+Canceling a run stops all of its tasks: every AI Runtime task in the job, and
+any other task such as a notebook that prepares data.
+
+--all matches every active run of the user, including runs started from other
+terminals, scripts and agents. It lists the runs it matches and prompts for
+confirmation; use --yes to skip the prompt. To cancel only specific runs, pass
+their IDs.`,
 	}
 
 	cmd.Flags().BoolVar(&all, "all", false, "Cancel all of your active runs")
@@ -81,7 +87,7 @@ all active runs submitted by the current user.
 		jsonOut := root.OutputType(cmd) == flags.OutputJSON
 
 		runIDs := args
-		data := cancelData{Cancelled: []string{}}
+		data := cancelData{Canceled: []string{}}
 
 		if all {
 			data.All = true
@@ -100,12 +106,15 @@ all active runs submitted by the current user.
 			// Fetch every active run (up to the scan bound) so --all cancels all
 			// of them, not just the first page.
 			fetcher := newRunFetcher(ctx, w, listQuery{activeOnly: true, userFilter: me.UserName})
-			rows, err := fetcher.next(maxListScan)
+			runs, err := fetcher.nextRuns(maxListScan)
 			if err != nil {
 				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true,
 					fmt.Errorf("failed to list active runs: %w", err))
 			}
 
+			// A job with several AI runtime tasks lists one row per task; the
+			// run is canceled (and previewed) once, naming all its tasks.
+			rows, taskKeys := cancelPreviewRows(runs)
 			runIDs = make([]string, 0, len(rows))
 			for i := range rows {
 				if rows[i].RunID != "" {
@@ -122,9 +131,14 @@ all active runs submitted by the current user.
 				return nil
 			}
 
+			// List the matched runs even with --yes, so a script or agent can see
+			// which runs it canceled, including ones it did not start. The list
+			// goes to stderr, so it also precedes the prompt under -o json.
+			if !jsonOut || !yes {
+				displayCancelPreview(ctx, rows, taskKeys, host)
+			}
 			if !yes {
-				displayCancelPreview(ctx, rows, host)
-				confirmed, err := cmdio.AskYesOrNo(ctx, fmt.Sprintf("\nCancel %d run(s) in %s?", len(runIDs), host))
+				confirmed, err := cmdio.AskYesOrNo(ctx, fmt.Sprintf("Cancel %d run(s) in %s?", len(runIDs), host))
 				if err != nil {
 					return err
 				}
@@ -136,7 +150,8 @@ all active runs submitted by the current user.
 		}
 
 		for _, rid := range runIDs {
-			err := cancelRun(ctx, w, rid)
+			// --all only lists AIR runs, so they don't need re-checking.
+			err := cancelRun(ctx, w, rid, all)
 			if err != nil {
 				data.Failed = append(data.Failed, cancelFailure{RunID: rid, Error: err.Error()})
 				if !jsonOut {
@@ -148,7 +163,7 @@ all active runs submitted by the current user.
 				}
 				continue
 			}
-			data.Cancelled = append(data.Cancelled, rid)
+			data.Canceled = append(data.Canceled, rid)
 			if !jsonOut {
 				cmdio.LogString(ctx, "Successfully requested cancellation for run "+rid)
 			}
@@ -169,8 +184,8 @@ all active runs submitted by the current user.
 			cmdio.LogString(ctx, fmt.Sprintf("%d run(s) failed to cancel.", len(data.Failed)))
 			return root.ErrAlreadyPrinted
 		}
-		if all || len(data.Cancelled) > 1 {
-			cmdio.LogString(ctx, fmt.Sprintf("Successfully requested cancellation for %d run(s).", len(data.Cancelled)))
+		if all || len(data.Canceled) > 1 {
+			cmdio.LogString(ctx, fmt.Sprintf("Successfully requested cancellation for %d run(s).", len(data.Canceled)))
 		}
 		return nil
 	}
@@ -192,34 +207,64 @@ func runNotFound(err error) bool {
 	return false
 }
 
-// cancelRun requests cancellation of a single job run. The cancel is async, so
-// the returned waiter is ignored.
-func cancelRun(ctx context.Context, w *databricks.WorkspaceClient, rid string) error {
+// cancelRun requests cancellation of a single job run. Unless skipAirCheck is
+// set, it first verifies the run is an AI Runtime run, so a mistyped but valid
+// ID can't cancel an unrelated Jobs run. The cancel is async, so the returned
+// waiter is ignored.
+func cancelRun(ctx context.Context, w *databricks.WorkspaceClient, rid string, skipAirCheck bool) error {
 	runID, err := strconv.ParseInt(rid, 10, 64)
 	if err != nil || runID <= 0 {
 		return fmt.Errorf("invalid run ID %q: must be a positive integer", rid)
+	}
+	if !skipAirCheck {
+		run, err := fetchJobRun(ctx, w, runID)
+		if err != nil {
+			return err
+		}
+		if !isAirRun(run) {
+			return fmt.Errorf("run %d is not an AI Runtime run; use \"databricks jobs cancel-run %d\" to cancel other Jobs runs", runID, runID)
+		}
 	}
 	_, err = w.Jobs.CancelRun(ctx, jobs.CancelRun{RunId: runID})
 	return err
 }
 
+// cancelPreviewRows returns the first row of each run, for the preview and the
+// cancel, and the AI runtime task keys of each run by run id.
+func cancelPreviewRows(runs [][]listRow) ([]listRow, map[string][]string) {
+	rows := make([]listRow, 0, len(runs))
+	taskKeys := make(map[string][]string, len(runs))
+	for _, run := range runs {
+		rows = append(rows, run[0])
+		for _, r := range run {
+			if k := r.taskKey(); k != "" {
+				taskKeys[r.RunID] = append(taskKeys[r.RunID], k)
+			}
+		}
+	}
+	return rows, taskKeys
+}
+
 // displayCancelPreview shows the runs that `cancel --all` is about to terminate.
-func displayCancelPreview(ctx context.Context, rows []listRow, host string) {
+func displayCancelPreview(ctx context.Context, rows []listRow, taskKeys map[string][]string, host string) {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "\nWorkspace: %s\n", host)
 	fmt.Fprintf(&sb, "Found %d active run(s) to cancel:\n\n", len(rows))
 
 	tw := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "Run ID\tExperiment\tStarted")
+	fmt.Fprintln(tw, "Run ID\tExperiment\tAI Runtime tasks\tStarted")
 	for i := range rows {
 		experiment := orNA(rows[i].Experiment)
 		started := na
 		if rows[i].StartedAt != nil {
 			started = *rows[i].StartedAt
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", rows[i].RunID, experiment, started)
+		tasks := orNA(strings.Join(taskKeys[rows[i].RunID], ", "))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", rows[i].RunID, experiment, tasks, started)
 	}
 	tw.Flush()
 
-	cmdio.LogString(ctx, strings.TrimRight(sb.String(), "\n"))
+	// End with a blank line, which separates the table from the prompt or, with
+	// --yes, from the cancellation lines.
+	cmdio.LogString(ctx, strings.TrimRight(sb.String(), "\n")+"\n")
 }

@@ -4,6 +4,14 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
   at experimental.use_legacy_run_as
   in databricks.yml:8:22
 
+Warning: run_as identity "my_service_principal" is not in bundle top-level permissions
+  in databricks.yml:5:3
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: my_service_principal
+      level: CAN_VIEW
+
 
 >>> jq .run_as
 {
@@ -11,6 +19,7 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
 }
 
 === Jobs one and two run_as is updated to bundle-level setting (service_principal_name)
+
 >>> jq .resources.jobs.job_one.run_as
 {
   "service_principal_name": "my_service_principal"
@@ -22,6 +31,7 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
 }
 
 === Pipeline's CAN_VIEW permissions for my_service_principal is upgraded to IS_OWNER
+
 >>> jq .resources.pipelines.nyc_taxi_pipeline.permissions
 [
   {
@@ -39,6 +49,7 @@ Warning: You are using the legacy mode of run_as. The support for this mode is e
 ]
 
 === Other resources are not affected
+
 >>> jq .resources.jobs.job_three.run_as
 {
   "service_principal_name": "my_service_principal_for_job"

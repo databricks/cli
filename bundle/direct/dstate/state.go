@@ -277,8 +277,9 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 }
 
 // RecordFailure records that a resource did not apply, so the history says why rather than
-// leaving the resource out. resourceID is the id it had before the failure.
-func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, cause error) {
+// leaving the resource out. resourceID is the id it had before the failure. adoptedState
+// supplies the remote state read by the plan when adoption has not written state yet.
+func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adoptedState *ResourceEntry, cause error) {
 	if !db.RecordsHistory() {
 		return
 	}
@@ -286,8 +287,14 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, cause e
 	// The service refuses a failure that leaves a live resource described by nothing, so re-state
 	// what it still has. An empty resourceID means there is nothing left: a create that never
 	// landed, or a recreate whose delete already went through.
+	entry, hasEntry := db.GetResourceEntry(resourceKey)
+	if resourceID == "" && adoptedState != nil {
+		entry = *adoptedState
+		resourceID = entry.ID
+		hasEntry = true
+	}
 	var recorded json.RawMessage
-	if entry, ok := db.GetResourceEntry(resourceKey); resourceID != "" && ok && len(entry.State) > 0 {
+	if resourceID != "" && hasEntry && len(entry.State) > 0 {
 		var err error
 		recorded, err = json.Marshal(RecordedState{State: entry.State, DependsOn: entry.DependsOn})
 		if err != nil {
@@ -669,7 +676,7 @@ Run "databricks bundle destroy" first, then deploy again with deployment history
 
 		if dmsDeployment.DeploymentID != "" {
 			w := cmdctx.WorkspaceClient(ctx)
-			recorded, err := retry.With(ctx, retry.IsTransientRead, func() ([]bundledeployments.Resource, error) {
+			recorded, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]bundledeployments.Resource, error) {
 				return w.BundleDeployments.ListResourcesAll(ctx, bundledeployments.ListResourcesRequest{
 					Parent: dms.DeploymentName(dmsDeployment.DeploymentID),
 				})
@@ -1047,13 +1054,13 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 
 		var etag string
 		// Extract etag for resources that use it for drift detection
-		// (dashboards and genie_spaces). Both follow the same pattern of
+		// (dashboards, genie_spaces, and genie_agents). They follow the pattern of
 		// persisting the backend-returned etag in state and comparing it
-		// against the remote on the next plan via OverrideChangeDesc.
+		// against the remote on the next plan.
 		// covered by test cases:
 		//   - bundle/deploy/dashboard/detect-change
 		//   - bundle/resources/genie_spaces/simple
-		if (resourceType == "dashboards" || resourceType == "genie_spaces") && len(entry.State) > 0 {
+		if (resourceType == "dashboards" || resourceType == "genie_spaces" || resourceType == "genie_agents") && len(entry.State) > 0 {
 			var holder struct {
 				Etag string `json:"etag"`
 			}

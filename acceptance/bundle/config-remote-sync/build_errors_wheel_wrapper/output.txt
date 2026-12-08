@@ -1,0 +1,17 @@
+Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/build-errors-wheel-wrapper/default/files...
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit the job remotely
+
+=== Sync when the wheel is missing
+Error: no files match pattern: dist/*.whl
+  at resources.jobs.my_job.tasks[0].libraries[0].whl
+  in databricks.yml:18:15
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml

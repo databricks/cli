@@ -8,11 +8,11 @@ import (
 )
 
 // IsOutputTTY reports whether w is connected to a terminal. Unlike
-// SupportsColor this does NOT consult NO_COLOR or TERM=dumb, which are
-// colour preferences and not TTY signals. Use this when a command needs
-// to decide "should I default to interactive output" or "should I
-// auto-fall-back to machine-readable output on a pipe", and use
-// SupportsColor only for the colour-rendering decision itself.
+// SupportsColor this does NOT consult the color environment (NO_COLOR,
+// CLICOLOR, CI, TERM), which are color preferences and not TTY signals.
+// Use this when a command needs to decide "should I default to interactive
+// output" or "should I auto-fall-back to machine-readable output on a pipe",
+// and use SupportsColor only for the color-rendering decision itself.
 func IsOutputTTY(w io.Writer) bool {
 	return isTTY(w)
 }
@@ -21,6 +21,9 @@ func IsOutputTTY(w io.Writer) bool {
 func isTTY(v any) bool {
 	// Check if it's a fakeTTY first.
 	if _, ok := v.(*fakeTTY); ok {
+		return true
+	}
+	if _, ok := v.(*fakeTTYReader); ok {
 		return true
 	}
 
@@ -43,4 +46,15 @@ type fakeTTY struct {
 // This is useful for testing terminal-dependent behavior.
 func FakeTTY(w io.Writer) io.Writer {
 	return &fakeTTY{Writer: w}
+}
+
+// fakeTTYReader is fakeTTY for a reader, so stdin can pose as a terminal.
+type fakeTTYReader struct {
+	io.Reader
+}
+
+// FakeTTYReader creates a reader that IsTTY will recognize as a TTY, for
+// testing behavior that depends on stdin being a terminal.
+func FakeTTYReader(r io.Reader) io.Reader {
+	return &fakeTTYReader{Reader: r}
 }

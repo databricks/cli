@@ -204,11 +204,60 @@ func TestGrantsIDFromState(t *testing.T) {
 	}
 }
 
-func TestImportOnPlanRequiresIDFromState(t *testing.T) {
-	adapter, err := NewAdapter((*ResourceJob)(nil), "jobs", nil)
-	require.NoError(t, err)
-	adapter.resourceConfig = &ResourceLifecycleConfig{ImportOnPlan: true}
-	assert.EqualError(t, adapter.validate(), "import_on_plan requires IDFromState")
+func TestImportOnPlanValidation(t *testing.T) {
+	tests := []struct {
+		name          string
+		resourceType  string
+		withoutUpdate bool
+		internalID    string
+		wantErr       string
+	}{
+		{
+			name:         "requires IDFromState",
+			resourceType: "jobs",
+			wantErr:      "import_on_plan requires IDFromState",
+		},
+		{
+			name:          "requires DoUpdate",
+			resourceType:  "schemas.grants",
+			withoutUpdate: true,
+			wantErr:       "import_on_plan requires DoUpdate",
+		},
+		{
+			name:         "rejects destructive resources",
+			resourceType: "schemas",
+			wantErr:      "import_on_plan is only supported without DoDelete or internal_id_field",
+		},
+		{
+			name:         "rejects internal IDs",
+			resourceType: "schemas.grants",
+			internalID:   "full_name",
+			wantErr:      "import_on_plan is only supported without DoDelete or internal_id_field",
+		},
+		{
+			name:         "accepts grants",
+			resourceType: "schemas.grants",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			adapter, err := NewAdapter(SupportedResources[test.resourceType], test.resourceType, nil)
+			require.NoError(t, err)
+			resourceConfig := *adapter.resourceConfig
+			resourceConfig.ImportOnPlan = true
+			resourceConfig.InternalIDField = test.internalID
+			adapter.resourceConfig = &resourceConfig
+			if test.withoutUpdate {
+				adapter.doUpdate = nil
+			}
+			err = adapter.validate()
+			if test.wantErr != "" {
+				assert.EqualError(t, err, test.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
 }
 
 func TestNormalizeAssignments(t *testing.T) {

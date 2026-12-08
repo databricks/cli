@@ -3,6 +3,7 @@
 package bundle_deployments
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,23 +19,28 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "bundle-deployments",
-		Short:   `Service for managing bundle deployment metadata.`,
-		Long:    `Service for managing bundle deployment metadata.`,
-		GroupID: "bundledeployments",
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "bundle-deployments",
+	Short:   `Service for managing bundle deployment metadata.`,
+	GroupID: "bundledeployments",
 
-		// This service is being previewed; hide from help output.
-		Hidden: true,
-		RunE:   root.ReportUnknownSubcommand,
+	// This service is being previewed; hide from help output.
+	Hidden: true,
+	Build:  buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Service for managing bundle deployment metadata.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PRIVATE_PREVIEW",
+		"launch_stage_display": "Private Preview",
 	}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
-
 	// Add methods
+	cmd.AddCommand(newCheckEnrollments())
 	cmd.AddCommand(newCompleteVersion())
 	cmd.AddCommand(newCreateDeployment())
 	cmd.AddCommand(newCreateVersion())
@@ -54,6 +60,73 @@ func New() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
+	}
+}
+
+// start check-enrollments command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var checkEnrollmentsOverrides []func(
+	*cobra.Command,
+	*bundledeployments.CheckEnrollmentsRequest,
+)
+
+func newCheckEnrollments() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var checkEnrollmentsReq bundledeployments.CheckEnrollmentsRequest
+	var checkEnrollmentsJson flags.JsonFlag
+
+	cmd.Flags().Var(&checkEnrollmentsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "check-enrollments"
+	cmd.Short = `Check enrollments.`
+	cmd.Long = `Check enrollments.
+
+  Reports which of the requested features the calling workspace is enrolled in.
+  If the call fails or the method is not available, treat the workspace as not
+  enrolled in any feature.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := checkEnrollmentsJson.Unmarshal(&checkEnrollmentsReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := w.BundleDeployments.CheckEnrollments(ctx, checkEnrollmentsReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range checkEnrollmentsOverrides {
+		fn(cmd, &checkEnrollmentsReq)
 	}
 
 	return cmd

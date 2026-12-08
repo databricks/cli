@@ -9,7 +9,6 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/metrics"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -47,7 +46,7 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	t := b.Config.Presets
 	prefix := t.NamePrefix
 
-	b.Metrics.AddBoolValue(metrics.PresetsNamePrefixIsSet, prefix != "")
+	b.Telemetry.PresetsNamePrefixIsSet = new(prefix != "")
 
 	tags := toTagArray(t.Tags)
 
@@ -89,6 +88,11 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			}
 			if j.Trigger != nil && j.Trigger.PauseStatus == "" {
 				j.Trigger.PauseStatus = paused
+			}
+			for i := range j.Triggers {
+				if j.Triggers[i].PauseStatus == "" {
+					j.Triggers[i].PauseStatus = paused
+				}
 			}
 		}
 	}
@@ -236,10 +240,10 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				c.CustomTags = make(map[string]string, len(tags))
 			}
 			for _, tag := range tags {
-				normalisedKey := b.Tagging.NormalizeKey(tag.Key)
-				normalisedValue := b.Tagging.NormalizeValue(tag.Value)
-				if _, ok := c.CustomTags[normalisedKey]; !ok {
-					c.CustomTags[normalisedKey] = normalisedValue
+				normalizedKey := b.Tagging.NormalizeKey(tag.Key)
+				normalizedValue := b.Tagging.NormalizeValue(tag.Value)
+				if _, ok := c.CustomTags[normalizedKey]; !ok {
+					c.CustomTags[normalizedKey] = normalizedValue
 				}
 			}
 		}
@@ -281,6 +285,14 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 		genieSpace.Title = prefix + genieSpace.Title
 	}
 
+	// Genie Agents: Prefix
+	for _, genieAgent := range r.GenieAgents {
+		if genieAgent == nil {
+			continue
+		}
+		genieAgent.DisplayName = prefix + genieAgent.DisplayName
+	}
+
 	// Apps: No presets
 
 	// Alerts: Prefix, TriggerPauseStatus
@@ -312,13 +324,13 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				w.Tags = &sql.EndpointTags{}
 			}
 			for _, tag := range tags {
-				normalisedKey := b.Tagging.NormalizeKey(tag.Key)
-				normalisedValue := b.Tagging.NormalizeValue(tag.Value)
+				normalizedKey := b.Tagging.NormalizeKey(tag.Key)
+				normalizedValue := b.Tagging.NormalizeValue(tag.Value)
 
 				// Check if the tag already exists
 				exists := false
 				for _, t := range w.Tags.CustomTags {
-					if t.Key == normalisedKey {
+					if t.Key == normalizedKey {
 						exists = true
 						break
 					}
@@ -326,8 +338,8 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 				if !exists {
 					w.Tags.CustomTags = append(w.Tags.CustomTags, sql.EndpointTagPair{
-						Key:   normalisedKey,
-						Value: normalisedValue,
+						Key:   normalizedKey,
+						Value: normalizedValue,
 					})
 				}
 			}

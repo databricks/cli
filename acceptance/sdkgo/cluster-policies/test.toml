@@ -1,0 +1,6 @@
+# The cluster-policies commands, for the migration of generated commands to the modular
+# Go SDK (github.com/databricks/sdk-go). They run with the legacy SDK, so their output
+# records what the CLI sends and prints today. The tests under acceptance/sdkgo are
+# temporary: they are deleted once the migration is done.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]

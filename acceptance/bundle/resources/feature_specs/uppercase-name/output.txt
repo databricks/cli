@@ -35,10 +35,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === UC lowercases the name, so the id is lowercase
+
 >>> [CLI] bundle summary -o json
 "main.fspec_[UNIQUE_NAME].myspec"
 
 === A plan on an unchanged bundle skips the name instead of recreating the feature spec
+
 >>> [CLI] bundle plan -o json
 {
   "resources.feature_specs.spec1": {
@@ -56,6 +58,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Renaming the feature spec still recreates it
+
 >>> update_file.py databricks.yml .MySpec .MyOtherSpec
 
 >>> [CLI] bundle plan
@@ -66,8 +69,9 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-feature-specs-uppercase-name-[UNIQUE_NAME]/default/files...
 
-This action will result in the deletion or recreation of the following feature specs.
-Grants on them that are not declared in the bundle are lost:
+This action will result in the deletion or recreation of the following FeatureSpecs.
+Feature Serving endpoints and training code that use a deleted FeatureSpec can no longer
+load it, and a recreated one loses the grants the bundle does not declare:
   recreate resources.feature_specs.spec1
 Recreated feature_specs.spec1
 Files: 1 uploaded, 0 deleted
@@ -103,7 +107,7 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 The following resources will be deleted:
   delete resources.feature_specs.spec1
 
-This action will result in the deletion of the following feature specs.
+This action will result in the deletion of the following FeatureSpecs.
 Feature Serving endpoints and training code that use them can no longer load them:
   delete resources.feature_specs.spec1
 
