@@ -176,6 +176,81 @@ func TestShouldSkipBackendDefault_ManagedPropertiesOnly(t *testing.T) {
 	}
 }
 
+// A schema created with SQL carries properties.owner = "root" that no config declares (#6986).
+// Unlike the test above this reads the real schemas.yml: the rule's key and pinned value are
+// the fix. Only that remote-only value is a backend default; an owner the config declares or
+// stops declaring, another value and any other undeclared key still plan an update.
+func TestSchemaOwnerPropertyBackendDefault(t *testing.T) {
+	adapter, err := dresources.NewAdapter(dresources.SupportedResources["schemas"], "schemas", nil)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name     string
+		field    string
+		ch       *deployplan.ChangeDesc
+		expected deployplan.ActionType
+	}{
+		{
+			// No properties in the config: structdiff reports the whole remote map.
+			name:     "undeclared owner alone",
+			field:    "properties",
+			ch:       &deployplan.ChangeDesc{Remote: map[string]string{"owner": "root"}},
+			expected: deployplan.Skip,
+		},
+		{
+			name:  "undeclared owner next to managed defaults",
+			field: "properties",
+			ch: &deployplan.ChangeDesc{Remote: map[string]string{
+				"owner": "root",
+				"unity.catalog.managed.delta.defaults.delta.enableRowTracking": "true",
+			}},
+			expected: deployplan.Skip,
+		},
+		{
+			// The config declares other properties: structdiff reports each key.
+			name:     "undeclared owner next to declared properties",
+			field:    "properties['owner']",
+			ch:       &deployplan.ChangeDesc{Remote: "root"},
+			expected: deployplan.Skip,
+		},
+		{
+			name:     "undeclared owner with another value",
+			field:    "properties['owner']",
+			ch:       &deployplan.ChangeDesc{Remote: "alice"},
+			expected: deployplan.Update,
+		},
+		{
+			name:     "undeclared owner next to another undeclared property",
+			field:    "properties",
+			ch:       &deployplan.ChangeDesc{Remote: map[string]string{"owner": "root", "team": "data"}},
+			expected: deployplan.Update,
+		},
+		{
+			name:     "declared owner differs from remote",
+			field:    "properties['owner']",
+			ch:       &deployplan.ChangeDesc{Old: "dabs", New: "dabs", Remote: "root"},
+			expected: deployplan.Update,
+		},
+		{
+			name:     "declared owner removed from config",
+			field:    "properties['owner']",
+			ch:       &deployplan.ChangeDesc{Old: "root", New: nil, Remote: "root"},
+			expected: deployplan.Update,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			changes := deployplan.Changes{tt.field: tt.ch}
+			require.NoError(t, addPerFieldActions(t.Context(), adapter, changes, nil, nil, nil))
+			assert.Equal(t, tt.expected, tt.ch.Action)
+			if tt.expected == deployplan.Skip {
+				assert.Equal(t, deployplan.ReasonBackendDefault, tt.ch.Reason)
+			}
+		})
+	}
+}
+
 // A field present in StateType but absent from RemoteType (input-only, e.g. external
 // locations' skip_validation) reads back nil, so a coincidental new == remote must NOT
 // trip RemoteAlreadySet — that would skip a real local change. A field present in RemoteType
@@ -273,8 +348,9 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 }
 
 // TestFollowsParentRename pins when an ID field that references a renamed parent is
-// re-keyed (update_id) instead of recreated: only a provided_id_field of a resource with
-// DoUpdateWithID, and only if it was under that parent before the rename.
+// re-keyed (update_id) instead of recreated: only a provided_id_field that is also one of the
+// resource's parent_id_fields, of a resource with DoUpdateWithID, and only if it was under that
+// parent before the rename.
 func TestFollowsParentRename(t *testing.T) {
 	adapters, err := dresources.InitAll(nil)
 	require.NoError(t, err)
@@ -301,9 +377,9 @@ func TestFollowsParentRename(t *testing.T) {
 			expectedAction: deployplan.Recreate,
 		},
 		{
-			name:           "resource without DoUpdateWithID is recreated",
-			resource:       "registered_models",
-			field:          "schema_name",
+			name:           "own name referencing the renamed parent is recreated",
+			resource:       "secrets",
+			field:          "name",
 			old:            "s_old",
 			expectedAction: deployplan.Recreate,
 		},
@@ -576,6 +652,28 @@ func TestLookupReferencePreDeploy_FinishedJobRun(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, jobs.RunResultStateSuccess, value)
+}
+
+func TestLookupReferencePreDeploy_ImportedID(t *testing.T) {
+	for name, stateOnly := range map[string]bool{"matching": true, "differing": false} {
+		t.Run(name, func(t *testing.T) {
+			const resourceKey = "resources.schemas.foo.grants"
+			const importedID = "schema/main.foo"
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[resourceKey] = &deployplan.PlanEntry{
+				Action:    deployplan.Update,
+				ID:        importedID,
+				Import:    true,
+				StateOnly: stateOnly,
+			}
+			deployment := &DeploymentBundle{Plan: plan}
+
+			value, err := deployment.LookupReferencePreDeploy(t.Context(), structpath.MustParsePath(resourceKey+".id"))
+
+			require.NoError(t, err)
+			assert.Equal(t, importedID, value)
+		})
+	}
 }
 
 // jobRunResultStateAction classifies the result_state drift of a run in the given
@@ -904,11 +1002,13 @@ func TestAddParentMoves(t *testing.T) {
 	schema2Dep := deployplan.DependsOnEntry{Node: "resources.schemas.schema2", Label: "${resources.schemas.schema2.name}"}
 
 	tests := []struct {
-		name          string
-		schemaRenamed bool
-		volumeChanges deployplan.Changes
-		wantID        string
-		wantDependsOn []deployplan.DependsOnEntry
+		name           string
+		schemaRenamed  bool
+		volumeName     string
+		nameRefsSchema bool
+		volumeChanges  deployplan.Changes
+		wantID         string
+		wantDependsOn  []deployplan.DependsOnEntry
 	}{
 		{
 			name:          "moved to another schema",
@@ -925,6 +1025,32 @@ func TestAddParentMoves(t *testing.T) {
 				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
 			},
 			wantID:        "main.s1-renamed.vol",
+			wantDependsOn: []deployplan.DependsOnEntry{schema2Dep, schema1Dep},
+		},
+		{
+			// The volume's own name has the schema's old value too; only schema_name followed the schema.
+			name:          "volume named like the renamed schema",
+			schemaRenamed: true,
+			volumeName:    "s1",
+			volumeChanges: deployplan.Changes{
+				"schema_name": {Action: deployplan.Recreate, Old: "s1", New: "s2"},
+				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "vol2"},
+			},
+			wantID:        "main.s1-renamed.s1",
+			wantDependsOn: []deployplan.DependsOnEntry{schema2Dep, schema1Dep},
+		},
+		{
+			// The volume's own name references the schema too; it is its own name and does not follow.
+			name:           "volume named after the renamed schema by reference",
+			schemaRenamed:  true,
+			volumeName:     "s1",
+			nameRefsSchema: true,
+			volumeChanges: deployplan.Changes{
+				"schema_name": {Action: deployplan.UpdateWithID, Reason: deployplan.ReasonParentRenamed, Old: "s1", New: "s1-renamed"},
+				"name":        {Action: deployplan.UpdateWithID, Old: "s1", New: "s1-renamed"},
+				"volume_type": {Action: deployplan.Recreate, Old: "MANAGED", New: "EXTERNAL"},
+			},
+			wantID:        "main.s1-renamed.s1",
 			wantDependsOn: []deployplan.DependsOnEntry{schema2Dep, schema1Dep},
 		},
 		{
@@ -955,11 +1081,20 @@ func TestAddParentMoves(t *testing.T) {
 				Changes:   tt.volumeChanges,
 			}
 
+			volumeName := tt.volumeName
+			if volumeName == "" {
+				volumeName = "vol"
+			}
 			b := &DeploymentBundle{Adapters: adapters, Plan: plan}
+			refTypes := map[string]string{"schema_name": "schemas"}
+			if tt.nameRefsSchema {
+				refTypes["name"] = "schemas"
+			}
+			b.refTypes.Store(volumeKey, refTypes)
 			b.StateDB.OpenWithData("state.json", dstate.Database{State: map[string]dstate.ResourceEntry{
 				volumeKey: {
-					ID:        "main.s1.vol",
-					State:     []byte(`{"catalog_name": "main", "schema_name": "s1", "name": "vol", "volume_type": "MANAGED"}`),
+					ID:        "main.s1." + volumeName,
+					State:     []byte(`{"catalog_name": "main", "schema_name": "s1", "name": "` + volumeName + `", "volume_type": "MANAGED"}`),
 					DependsOn: []deployplan.DependsOnEntry{schema1Dep},
 				},
 			}})

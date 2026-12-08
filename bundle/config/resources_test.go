@@ -34,14 +34,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// This test ensures that all resources have a custom marshaller and unmarshaller.
+// This test ensures that all resources have a custom marshaler and unmarshaler.
 // This is required because DABs resources map to Databricks APIs, and they do so
 // by embedding the corresponding Go SDK structs.
 //
-// Go SDK structs often implement custom marshalling and unmarshalling methods (based on the API specifics).
-// If the Go SDK struct implements custom marshalling and unmarshalling and we do not
-// for the resources at the top level, marshalling and unmarshalling operations will panic.
-// Thus we will be overly cautious and ensure that all resources need a custom marshaller and unmarshaller.
+// Go SDK structs often implement custom marshaling and unmarshaling methods (based on the API specifics).
+// If the Go SDK struct implements custom marshaling and unmarshaling and we do not
+// for the resources at the top level, marshaling and unmarshaling operations will panic.
+// Thus we will be overly cautious and ensure that all resources need a custom marshaler and unmarshaler.
 //
 // Why do we not assert this using an interface to assert MarshalJSON and UnmarshalJSON
 // are implemented at the top level?
@@ -54,7 +54,7 @@ import (
 // Same problem as above, the golang reflection package does not seem to provide
 // a way to directly assert that MarshalJSON and UnmarshalJSON are implemented
 // at the top level.
-func TestCustomMarshallerIsImplemented(t *testing.T) {
+func TestCustomMarshalerIsImplemented(t *testing.T) {
 	rt := reflect.TypeFor[Resources]()
 
 	for field := range rt.Fields() {
@@ -65,25 +65,25 @@ func TestCustomMarshallerIsImplemented(t *testing.T) {
 		vt := field.Type.Elem()
 		assert.Equal(t, reflect.Pointer, vt.Kind(), "Resource %s is not a map with pointer values", field.Name)
 
-		// Marshalling a resourceStruct will panic if resourceStruct does not have a custom marshaller
+		// Marshaling a resourceStruct will panic if resourceStruct does not have a custom marshaler
 		// This is because resourceStruct embeds a Go SDK struct that implements
-		// a custom marshaller.
+		// a custom marshaler.
 		// Eg: resource.Job implements MarshalJSON
 		v := reflect.Zero(vt.Elem()).Interface()
 		assert.NotPanics(t, func() {
 			_, err := json.Marshal(v)
 			assert.NoError(t, err)
-		}, "Resource %s does not have a custom marshaller", field.Name)
+		}, "Resource %s does not have a custom marshaler", field.Name)
 
-		// Unmarshalling a *resourceStruct will panic if the resource does not have a custom unmarshaller
+		// Unmarshaling a *resourceStruct will panic if the resource does not have a custom unmarshaler
 		// This is because resourceStruct embeds a Go SDK struct that implements
-		// a custom unmarshaller.
+		// a custom unmarshaler.
 		// Eg: *resource.Job implements UnmarshalJSON
 		v = reflect.New(vt.Elem()).Interface()
 		assert.NotPanics(t, func() {
 			err := json.Unmarshal([]byte("{}"), v)
 			assert.NoError(t, err)
-		}, "Resource %s does not have a custom unmarshaller", field.Name)
+		}, "Resource %s does not have a custom unmarshaler", field.Name)
 	}
 }
 
@@ -225,6 +225,9 @@ func TestResourcesBindSupport(t *testing.T) {
 		},
 		GenieSpaces: map[string]*resources.GenieSpace{
 			"my_genie_space": {},
+		},
+		GenieAgents: map[string]*resources.GenieAgent{
+			"my_genie_agent": {},
 		},
 		Volumes: map[string]*resources.Volume{
 			"my_volume": {
@@ -446,6 +449,7 @@ func TestResourcesBindSupport(t *testing.T) {
 	m.GetMockClusterPoliciesAPI().EXPECT().GetByPolicyId(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockLakeviewAPI().EXPECT().Get(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockGenieAPI().EXPECT().GetSpace(mock.Anything, mock.Anything).Return(nil, nil)
+	m.GetMockGenieAgentsAPI().EXPECT().GetGenieAgent(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockVolumesAPI().EXPECT().Read(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockAppsAPI().EXPECT().GetByName(mock.Anything, mock.Anything).Return(nil, nil)
 	m.GetMockAlertsV2API().EXPECT().GetAlertById(mock.Anything, mock.Anything).Return(nil, nil)

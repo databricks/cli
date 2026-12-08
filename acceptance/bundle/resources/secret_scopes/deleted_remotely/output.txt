@@ -2,9 +2,11 @@
 >>> [CLI] bundle deploy -qq
 
 === delete the scope outside of the bundle
+
 >>> [CLI] secrets delete-scope test-scope
 
 === plan should recreate the scope
+
 >>> [CLI] bundle plan
 create secret_scopes.my_scope
 update secret_scopes.my_scope.permissions
@@ -12,6 +14,7 @@ update secret_scopes.my_scope.permissions
 Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
 
 === deploy should recreate the scope
+
 >>> [CLI] bundle deploy -qq
 
 >>> [CLI] secrets list-scopes -o json

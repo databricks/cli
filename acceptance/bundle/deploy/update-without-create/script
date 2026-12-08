@@ -1,7 +1,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-    trace errcode $CLI bundle destroy --auto-approve
+    trace $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
@@ -24,7 +24,7 @@ trace print_state.py
 title "Create the parents and apply their dependent updates"
 trace $CLI bundle deploy $(readplanarg plan.json)
 replace_ids.py
-trace print_requests.py //api/2.0/permissions/jobs //unity-catalog/permissions --sort
+trace print_requests.py //api/2.0/permissions/jobs //unity-catalog/permissions //secrets --sort
 trace print_state.py | jq '.state | with_entries(select(.key | endswith(".permissions") or endswith(".grants")))'
 
 title "A second plan is unchanged"

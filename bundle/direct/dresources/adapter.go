@@ -431,6 +431,11 @@ func (a *Adapter) validate() error {
 	if a.idFromState != nil {
 		validations = append(validations, "IDFromState state", a.idFromState.InTypes[0], stateType)
 	}
+	if a.doCreate == nil {
+		if a.doDelete != nil || a.resourceConfig.InternalIDField != "" {
+			return errors.New("resources without DoCreate cannot implement DoDelete or configure internal_id_field")
+		}
+	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
 		if a.idFromState == nil || a.doUpdateWithID == nil {
@@ -444,6 +449,10 @@ func (a *Adapter) validate() error {
 			return fmt.Errorf("internal_id_field: %w", err)
 		}
 		a.internalIDPath = path
+	}
+
+	if a.resourceConfig != nil && len(a.resourceConfig.ParentIDFields) > 0 && a.idFromState == nil {
+		return errors.New("parent_id_fields requires IDFromState")
 	}
 
 	if a.doUpdateWithID != nil {
@@ -530,7 +539,7 @@ func (a *Adapter) FieldTriggersRecreate(path *structpath.PathNode) bool {
 			return true
 		}
 	}
-	for _, p := range a.resourceConfig.ProvidedIDFields {
+	for _, p := range a.resourceConfig.ProvidedIDRules() {
 		if path.HasPatternPrefix(p.Field) {
 			return true
 		}

@@ -1,0 +1,227 @@
+
+=== Plan a permissions update before the job ID exists
+
+>>> [CLI] bundle plan
+create jobs.job
+update jobs.job.permissions
+
+Plan: 1 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== A failed initial update records the resolved ID and actual permissions
+
+>>> fault.py PUT /api/2.0/permissions/jobs/* 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Created jobs.job
+Error: cannot update resources.jobs.job.permissions: updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 3 uploaded, 0 deleted
+
+>>> print_requests.py --dms --fold-pending //api/2.0/bundle
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments",
+  "body": {
+    "display_name": "dms-update-without-create-[UNIQUE_NAME]",
+    "initial_parent_path": "/Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/state",
+    "target_name": "default",
+    "workspace_info": {
+      "file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files",
+      "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default"
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "q": {
+    "version_id": "1"
+  },
+  "body": {
+    "cli_version": "[CLI_VERSION]",
+    "operations": [
+      {
+        "action_type": "OPERATION_ACTION_TYPE_CREATE",
+        "resource_key": "jobs.job"
+      },
+      {
+        "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+        "resource_key": "jobs.job.permissions"
+      }
+    ],
+    "version_type": "VERSION_TYPE_DEPLOY"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.job",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "[JOB_ID]",
+    "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/state/metadata.json\",\"version_id\":\"1\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"job_[UNIQUE_NAME]\",\"queue\":{\"enabled\":true}}}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.job.permissions",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
+    "resource_id": "/jobs/[JOB_ID]",
+    "state": "{\"state\":{\"object_id\":\"/jobs/[JOB_ID]\"},\"depends_on\":[{\"node\":\"resources.jobs.job\",\"label\":\"${resources.jobs.job.id}\"}]}",
+    "status": "OPERATION_STATUS_FAILED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_FAILURE"
+  }
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/1 -o json
+[
+  {
+    "resource_key": "jobs.job.permissions",
+    "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "status": "OPERATION_STATUS_FAILED",
+    "resource_id": "/jobs/[JOB_ID]",
+    "error_message": "updating id=/jobs/[JOB_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
+    "state": {
+      "state": {
+        "object_id": "/jobs/[JOB_ID]"
+      },
+      "depends_on": [
+        {
+          "node": "resources.jobs.job",
+          "label": "${resources.jobs.job.id}"
+        }
+      ]
+    }
+  }
+]
+
+=== Recover the failed initial update from deployment history
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
+
+>>> [CLI] bundle plan
+update jobs.job.permissions
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+{
+  "action": "update",
+  "import": null
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Updated jobs.job.permissions
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_state.py
+{
+  "__id__": "/jobs/[JOB_ID]",
+  "state": {
+    "object_id": "/jobs/[JOB_ID]",
+    "__embed__": [
+      {
+        "level": "CAN_VIEW",
+        "user_name": "viewer@example.test"
+      },
+      {
+        "level": "IS_OWNER",
+        "user_name": "[USERNAME]"
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.jobs.job",
+      "label": "${resources.jobs.job.id}"
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A failed read before the initial update does not record unknown state
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Created jobs.job
+Error: cannot update resources.jobs.job.permissions: failed to refresh remote state id=/jobs/[JOB_ID_3]: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID_3]?
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Files: 4 uploaded, 0 deleted
+
+>>> print_requests.py //permissions //complete --get --dms
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID_3]"
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID_2]/versions/1/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_FAILURE"
+  }
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID_2]/versions/1 -o json
+[
+  {
+    "resource_key": "jobs.job.permissions",
+    "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "status": "OPERATION_STATUS_PENDING",
+    "resource_id": null,
+    "state": null
+  }
+]
+
+=== Retry the initial update after the read succeeds
+
+>>> [CLI] bundle plan
+update jobs.job.permissions
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Updated jobs.job.permissions
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

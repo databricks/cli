@@ -10,5 +10,11 @@
   },
   "resources.schemas.schema.grants": {
     "action": "update"
+  },
+  "resources.secret_scopes.scope": {
+    "action": "create"
+  },
+  "resources.secret_scopes.scope.permissions": {
+    "action": "update"
   }
 }

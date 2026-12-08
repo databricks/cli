@@ -1,0 +1,7 @@
+ID=$($CLI cluster-policies create --name permissions --definition '{}' | jq -r .policy_id)
+
+title "get-permissions"
+trace $CLI cluster-policies get-permissions $ID
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/cluster-policies

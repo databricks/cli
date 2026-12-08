@@ -1,18 +1,22 @@
 
 === Plan updates for grants and permissions before their parents exist
+
 >>> [CLI] bundle plan
 create jobs.job
 update jobs.job.permissions
 create schemas.schema
 update schemas.schema.grants
+create secret_scopes.scope
+update secret_scopes.scope.permissions
 
-Plan: 2 to add, 2 to change, 0 to delete, 0 unchanged
+Plan: 3 to add, 3 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan -o json
 
 >>> print_state.py
 
 === Reject old create actions before modifying resources
+
 >>> musterr [CLI] bundle deploy --plan legacy-plan.json
 Error: cannot create resources.jobs.job.permissions: resource does not support creation; run 'bundle plan' again
 
@@ -26,16 +30,19 @@ Error: cannot recreate resources.jobs.job.permissions: resource does not support
 >>> print_state.py
 
 === Create the parents and apply their dependent updates
+
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-without-create-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Created schemas.schema
+Created secret_scopes.scope
 Updated jobs.job.permissions
 Updated schemas.schema.grants
+Updated secret_scopes.scope.permissions
 Files: 5 uploaded, 0 deleted
-Resources: 2 created, 2 changed, 0 deleted, 0 unchanged
+Resources: 3 created, 3 changed, 0 deleted, 0 unchanged
 
->>> print_requests.py //api/2.0/permissions/jobs //unity-catalog/permissions --sort
+>>> print_requests.py //api/2.0/permissions/jobs //unity-catalog/permissions //secrets --sort
 {
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/permissions/schema/[SCHEMA_ID]",
@@ -51,6 +58,22 @@ Resources: 2 created, 2 changed, 0 deleted, 0 unchanged
         ]
       }
     ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "READ",
+    "principal": "users",
+    "scope": "[SCOPE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/scopes/create",
+  "body": {
+    "scope": "[SCOPE_ID]"
   }
 }
 {
@@ -106,21 +129,45 @@ Resources: 2 created, 2 changed, 0 deleted, 0 unchanged
         "label": "${resources.schemas.schema.id}"
       }
     ]
+  },
+  "resources.secret_scopes.scope.permissions": {
+    "__id__": "[SCOPE_ID]",
+    "state": {
+      "scope_name": "[SCOPE_ID]",
+      "acls": [
+        {
+          "permission": "READ",
+          "principal": "users"
+        },
+        {
+          "permission": "MANAGE",
+          "principal": "[USERNAME]"
+        }
+      ]
+    },
+    "depends_on": [
+      {
+        "node": "resources.secret_scopes.scope",
+        "label": "${resources.secret_scopes.scope.name}"
+      }
+    ]
   }
 }
 
 === A second plan is unchanged
+
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 
 === Recreate a deleted parent and move its permissions to the new ID
+
 >>> [CLI] jobs delete [JOB_ID]
 
 >>> [CLI] bundle plan
 create jobs.job
 update jobs.job.permissions
 
-Plan: 1 to add, 1 to change, 0 to delete, 2 unchanged
+Plan: 1 to add, 1 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle plan -o json
 
@@ -129,7 +176,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-without-cre
 Created jobs.job
 Updated jobs.job.permissions
 Files: 1 uploaded, 0 deleted
-Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
+Resources: 1 created, 1 changed, 0 deleted, 4 unchanged
 
 >>> print_requests.py //api/2.0/permissions/jobs
 {
@@ -146,16 +193,17 @@ Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
 }
 
 >>> [CLI] bundle plan
-Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
+Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 
->>> errcode [CLI] bundle destroy --auto-approve
+>>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.job
   delete resources.schemas.schema
+  delete resources.secret_scopes.scope
 
 This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
   delete resources.schemas.schema
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/update-without-create-[UNIQUE_NAME]/default
 
-Destroy: 2 deleted
+Destroy: 3 deleted

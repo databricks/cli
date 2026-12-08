@@ -29,8 +29,14 @@ func TestResourcesWithoutCreateRequireIdentityAndUpdate(t *testing.T) {
 		missing  string
 		resource any
 	}{
-		{"IDFromState", (*resourceWithoutIdentity)(nil)},
-		{"DoUpdate", (*resourceWithoutUpdate)(nil)},
+		{
+			missing:  "IDFromState",
+			resource: (*resourceWithoutIdentity)(nil),
+		},
+		{
+			missing:  "DoUpdate",
+			resource: (*resourceWithoutUpdate)(nil),
+		},
 	} {
 		t.Run(tc.missing, func(t *testing.T) {
 			_, err := dresources.NewAdapter(tc.resource, "test", nil)

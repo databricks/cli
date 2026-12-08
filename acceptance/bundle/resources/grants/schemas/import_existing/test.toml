@@ -1,4 +1,6 @@
 EnvMatrix.READPLAN = ["", "1"]
+EnvMatrix.DMS = ["false", "true"]
+EnvVaryOutput = "DMS"
 
 Ignore = [
     ".databricks",

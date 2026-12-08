@@ -1,0 +1,43 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+trap '$CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true; rm -f "$OUT_REQUESTS"' EXIT
+
+title "Plan a permissions update before the job ID exists"
+trace $CLI bundle plan
+$CLI bundle plan -o json > plan.json
+
+title "A failed initial update records the resolved ID and actual permissions"
+trace fault.py 'PUT /api/2.0/permissions/jobs/*' 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
+replace_ids.py
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.deployment.json" -o json | jq -r '.object_id')
+add_repl "$deployment_id" DEPLOYMENT_ID
+trace print_requests.py --dms --fold-pending //api/2.0/bundle
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/1" -o json | jq 'map(select(.resource_key | endswith(".permissions")) | {resource_key, action_type, status, resource_id, error_message, state: (.state | fromjson)})'
+
+title "Recover the failed initial update from deployment history"
+print_state.py --no-dms | jq '.features = {"deployment_history": {}} | .state = {}' > .databricks/service-marker.json
+trace MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.json" --file .databricks/service-marker.json --format RAW --overwrite
+rm -rf .databricks
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | jq '.plan["resources.jobs.job.permissions"] | {action, import}'
+trace $CLI bundle deploy
+trace print_state.py | jq '.state["resources.jobs.job.permissions"]'
+trace $CLI bundle plan
+
+title "A failed read before the initial update does not record unknown state"
+trace $CLI bundle destroy --auto-approve
+rm -rf .databricks
+print_requests.py > LOG.previous_requests
+$CLI bundle plan -o json > plan.json
+trace fault.py 'GET /api/2.0/permissions/jobs/*' 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py "cannot update" "!Failed to record deployment history"
+replace_ids.py
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.deployment.json" -o json | jq -r '.object_id')
+add_repl "$deployment_id" DEPLOYMENT_ID
+trace print_requests.py //permissions //complete --get --dms | contains.py '"method": "GET"' 'VERSION_COMPLETE_FAILURE' '!"method": "PUT"'
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/1" -o json | jq 'map(select(.resource_key | endswith(".permissions")) | {resource_key, action_type, status, resource_id, state})'
+
+title "Retry the initial update after the read succeeds"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan

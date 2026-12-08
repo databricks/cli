@@ -245,8 +245,11 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		if entry.Action == deployplan.Delete {
 			id := b.StateDB.GetResourceID(resourceKey)
 			if id == "" {
-				logdiag.LogError(ctx, fmt.Errorf("%s: internal error, missing in state", errorPrefix))
-				return false
+				// An empty-ID entry from an older partial-recreate failure (see the
+				// Create path below): its resource was deleted and never re-created,
+				// so there is nothing to delete remotely; applying only drops the entry.
+				entry.Gone = true
+				return true
 			}
 
 			if !adapter.HasDoDelete() {
@@ -259,7 +262,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 
-			remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 				return adapter.DoRead(ctx, id)
 			})
 			if err != nil {
@@ -287,9 +290,16 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// Collected before resolveReferences, which drops the references it resolves. Only a resource
 		// that can follow a rename needs them (see followsParentRename).
 		var parentRenames map[string]*deployplan.ChangeDesc
-		if adapter.HasDoUpdateWithID() {
+		if canFollowParentRename(adapter) {
 			parentRenames, err = b.parentRenames(resourceKey)
 			if err != nil {
+				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
+				return false
+			}
+		}
+
+		if adapter.HasIDFromState() {
+			if err := b.recordRefTypes(resourceKey); err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
@@ -360,7 +370,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			logdiag.LogError(ctx, fmt.Errorf("%s: compacting local state: %w", errorPrefix, err))
 			return false
 		}
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, dbentry.ID)
 		})
 		if err != nil {
@@ -475,8 +485,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		// it can be used for variable resolution depends on several factors, see canReadRemoteCache in LookupReferencePreDeploy
 		b.RemoteStateCache.Store(resourceKey, remoteState)
 
-		// Validate that resources without DoUpdate don't have update actions
-		if action == deployplan.Update && !adapter.HasDoUpdate() {
+		// Validate that resources without DoUpdate don't have update actions. A state-only update
+		// never calls it.
+		if action == deployplan.Update && !entry.StateOnly && !adapter.HasDoUpdate() {
 			logdiag.LogError(ctx, fmt.Errorf("%s: resource does not support update action but plan produced update", errorPrefix))
 			return false
 		}
@@ -602,7 +613,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		} else if action, reason, ok := classifyIDField(cfg, path, ch); ok {
 			ch.Action = action
 			ch.Reason = reason
-			if action == deployplan.Recreate && followsParentRename(adapter, parentRenames[pathString], ch) {
+			if action == deployplan.Recreate && followsParentRename(adapter, path, parentRenames[pathString], ch) {
 				ch.Action = deployplan.UpdateWithID
 				ch.Reason = deployplan.ReasonParentRenamed
 			}
@@ -759,7 +770,7 @@ func classifyIDField(cfg *dresources.ResourceLifecycleConfig, path *structpath.P
 		return deployplan.Undefined, "", false
 	}
 	localChange := !structdiff.IsEqual(ch.Old, ch.New)
-	if reason, ok := findMatchingRule(path, cfg.ProvidedIDFields); ok {
+	if reason, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
 		if localChange {
 			return deployplan.Recreate, reason, true
 		}
@@ -785,15 +796,13 @@ func (b *DeploymentBundle) parentRenames(resourceKey string) (map[string]*deploy
 
 	result := make(map[string]*deployplan.ChangeDesc)
 	for fieldPath, refString := range sv.Refs {
-		ref, ok := dynvar.NewRef(dyn.V(refString))
-		if !ok || !ref.IsPure() {
+		targetKey, targetField, ok, err := pureRefTarget(refString)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
 			continue
 		}
-		targetPath, err := structpath.ParsePath(ref.References()[0])
-		if err != nil {
-			return nil, fmt.Errorf("cannot parse reference %q: %w", refString, err)
-		}
-		targetKey, targetField := splitResourcePath(targetPath)
 		change, err := b.renameChange(targetKey, targetField.String())
 		if err != nil {
 			return nil, err
@@ -850,6 +859,7 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 			return fmt.Errorf("%s: interpreting state: %w", resourceKey, err)
 		}
 
+		refTypes, _ := b.refTypes.Load(resourceKey)
 		var parents []deployplan.DependsOnEntry
 		for _, dep := range dbentry.DependsOn {
 			rename, err := b.dependencyRename(dep.Label)
@@ -859,13 +869,24 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 			if rename == nil {
 				continue
 			}
+			parentType := config.GetResourceTypeFromKey(dep.Node)
 			for pathString, ch := range entry.Changes {
+				// Only a field referencing a resource of the parent's type followed it (schema_name for a
+				// schema); another one that merely had the same value did not.
+				if types, ok := refTypes.(map[string]string); !ok || types[pathString] != parentType {
+					continue
+				}
 				if !structdiff.IsEqual(ch.Old, rename.Old) {
 					continue
 				}
 				path, err := structpath.ParsePath(pathString)
 				if err != nil {
 					return err
+				}
+				// Only a field naming the parent moves with it: the resource's own name stays its own,
+				// even when it references the parent's.
+				if !isParentIDField(adapter, path) {
+					continue
 				}
 				if err := structaccess.Set(state, path, rename.New); err != nil {
 					return fmt.Errorf("%s: setting %s: %w", resourceKey, pathString, err)
@@ -894,19 +915,57 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 	return nil
 }
 
+// isParentIDField reports whether path is one of the resource's parent ID fields (see
+// ResourceLifecycleConfig.ParentIDFields).
+func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	_, ok := findMatchingRule(path, adapter.ResourceConfig().ParentIDFields)
+	return ok
+}
+
+// recordRefTypes records, for each pure-reference field of resourceKey, the type of the resource it
+// references, before resolveReferences drops the references (see addParentMoves).
+func (b *DeploymentBundle) recordRefTypes(resourceKey string) error {
+	sv, ok := b.StateCache.Load(resourceKey)
+	if !ok {
+		return fmt.Errorf("internal error: no state cache entry found for %q", resourceKey)
+	}
+	types := make(map[string]string, len(sv.Refs))
+	for fieldPath, refString := range sv.Refs {
+		targetKey, _, ok, err := pureRefTarget(refString)
+		if err != nil {
+			return err
+		}
+		if ok {
+			types[fieldPath] = config.GetResourceTypeFromKey(targetKey)
+		}
+	}
+	b.refTypes.Store(resourceKey, types)
+	return nil
+}
+
 // dependencyRename returns the rename of the field a depends_on label references, nil if the label
 // is not a pure reference or that field is not renamed in this plan.
 func (b *DeploymentBundle) dependencyRename(label string) (*deployplan.ChangeDesc, error) {
-	ref, ok := dynvar.NewRef(dyn.V(label))
+	targetKey, targetField, ok, err := pureRefTarget(label)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return b.renameChange(targetKey, targetField.String())
+}
+
+// pureRefTarget returns the resource key and field that a pure reference such as
+// ${resources.schemas.s.name} points to; ok is false for anything else.
+func pureRefTarget(refString string) (string, *structpath.PathNode, bool, error) {
+	ref, ok := dynvar.NewRef(dyn.V(refString))
 	if !ok || !ref.IsPure() {
-		return nil, nil
+		return "", nil, false, nil
 	}
 	targetPath, err := structpath.ParsePath(ref.References()[0])
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse reference %q: %w", label, err)
+		return "", nil, false, fmt.Errorf("cannot parse reference %q: %w", refString, err)
 	}
 	targetKey, targetField := splitResourcePath(targetPath)
-	return b.renameChange(targetKey, targetField.String())
+	return targetKey, targetField, true, nil
 }
 
 // findMoved looks for a resource missing from its recorded ID at the ID its config gives it, where a
@@ -926,7 +985,7 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 	if err != nil || id == storedID {
 		return "", nil, err
 	}
-	remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if apierr.IsMissing(err) {
@@ -1014,7 +1073,7 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if internalID, err := adapter.InternalID(state); err != nil || internalID != "" {
 			continue
 		}
-		remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)
 		})
 		if apierr.IsMissing(err) {
@@ -1023,7 +1082,7 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		}
 		if err != nil {
 			// The ID is optional: without it a state-only update in the next deploy records it.
-			log.Warnf(ctx, "%s: reading id=%q to record its internal id: %s", resourceKey, record.ID, err)
+			log.Debugf(ctx, "%s: reading id=%q to record its internal id: %s", resourceKey, record.ID, err)
 			continue
 		}
 		if err := recordInternalID(adapter, data, resourceKey, remote); err != nil {
@@ -1059,7 +1118,7 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 			return true
 		}
 		for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-			if _, ok := findMatchingRule(path, cfg.ProvidedIDFields); ok {
+			if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
 				return true
 			}
 			if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
@@ -1070,16 +1129,24 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 	return false
 }
 
-// followsParentRename reports whether a change to a provided ID field only follows parentChange,
-// the rename of the parent field it references (see parentRenames). UC moves the children of a
-// renamed catalog or schema along with it, so recreating such a child fails with "already
-// exists"; it is planned as an update_id instead, which addresses it under the new parent. That
-// needs IDFromState: with no other change, the update_id only re-keys the state (StateOnly).
+// followsParentRename reports whether a change to a parent ID field (see isParentIDField) only
+// follows parentChange, the rename of the parent field it references (see parentRenames). UC
+// moves the children of a renamed catalog or schema along with it, so recreating such a child
+// fails with "already exists"; it is planned as an update_id instead, which addresses it under
+// the new parent. That needs IDFromState: with no other change, the update_id only re-keys the
+// state (StateOnly).
 //
 // The old values must match too: a child moved to the renamed parent from somewhere else
 // still has to be recreated.
-func followsParentRename(adapter *dresources.Adapter, parentChange, ch *deployplan.ChangeDesc) bool {
-	return parentChange != nil && adapter.HasDoUpdateWithID() && adapter.HasIDFromState() && structdiff.IsEqual(ch.Old, parentChange.Old)
+func followsParentRename(adapter *dresources.Adapter, path *structpath.PathNode, parentChange, ch *deployplan.ChangeDesc) bool {
+	return parentChange != nil && isParentIDField(adapter, path) && canFollowParentRename(adapter) && structdiff.IsEqual(ch.Old, parentChange.Old)
+}
+
+// canFollowParentRename reports whether the resource can follow a renamed parent with an update_id:
+// with no other change it is only re-keyed (StateOnly, via IDFromState), otherwise DoUpdateWithID
+// addresses it at its new ID.
+func canFollowParentRename(adapter *dresources.Adapter) bool {
+	return adapter.HasDoUpdateWithID() && adapter.HasIDFromState()
 }
 
 // shouldSkipNormalized skips a change that is a false diff caused by UC API
@@ -1178,7 +1245,7 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 	if cfg == nil || ch.Old != nil || ch.New != nil || ch.Remote == nil {
 		return "", false
 	}
-	if matchesAnyBackendDefault(cfg, path, ch.Remote) {
+	if cfg.IsBackendDefault(path, ch.Remote) {
 		return deployplan.ReasonBackendDefault, true
 	}
 
@@ -1194,45 +1261,11 @@ func shouldSkipBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *str
 	iter := rv.MapRange()
 	for iter.Next() {
 		childPath := structpath.NewBracketString(path, iter.Key().String())
-		if !matchesAnyBackendDefault(cfg, childPath, iter.Value().Interface()) {
+		if !cfg.IsBackendDefault(childPath, iter.Value().Interface()) {
 			return "", false
 		}
 	}
 	return deployplan.ReasonBackendDefault, true
-}
-
-// matchesAnyBackendDefault reports whether the remote value at path matches any of
-// the resource's configured backend-default rules (and the rule's allowed values,
-// if specified).
-func matchesAnyBackendDefault(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, remote any) bool {
-	for _, rule := range cfg.BackendDefaults {
-		if !path.HasPatternPrefix(rule.Field) {
-			continue
-		}
-		if len(rule.Values) == 0 {
-			return true
-		}
-		if matchesAllowedValue(remote, rule.Values) {
-			return true
-		}
-	}
-	return false
-}
-
-// matchesAllowedValue checks if the remote value matches one of the allowed JSON values.
-// Each json.RawMessage is unmarshaled into the same type as remote for comparison.
-func matchesAllowedValue(remote any, values []json.RawMessage) bool {
-	remoteType := reflect.TypeOf(remote)
-	for _, raw := range values {
-		candidate := reflect.New(remoteType).Interface()
-		if err := json.Unmarshal(raw, candidate); err != nil {
-			continue
-		}
-		if structdiff.IsEqual(remote, reflect.ValueOf(candidate).Elem().Interface()) {
-			return true
-		}
-	}
-	return false
 }
 
 func allEmpty(values ...any) bool {
@@ -1467,7 +1500,10 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// like an AIP name derived from the ID (FieldIsStableOutput). The latter lets
 	// ${resources.X.name} resolve during an in-place update instead of delaying,
 	// which would otherwise recreate dependents that reference it as their parent.
+	// A state-only update changes nothing remotely either (unlike a state-only
+	// update_id, whose remote state predates its parent's rename).
 	canReadRemoteCache := targetAction == deployplan.Skip ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly) ||
 		(targetAction.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
 
 	if configValidErr != nil && remoteValidErr == nil {
@@ -1740,10 +1776,10 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			Refs:  refs,
 		})
 
-		// Redact sensitive fields before serialising. Sensitive values always come
+		// Redact sensitive fields before serializing. Sensitive values always come
 		// from bundle variables (enforced by ValidateSecretValueIsVariable), which
 		// are resolved before plan time, so SyncToJSON (called when cross-resource
-		// refs are resolved during planNode) will never re-serialise these fields.
+		// refs are resolved during planNode) will never re-serialize these fields.
 		if err := redactStruct(adapter, newStateConfig); err != nil {
 			return nil, fmt.Errorf("%s: cannot redact state: %w", node, err)
 		}

@@ -1,0 +1,219 @@
+
+=== Deploy the schema without managing grants
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Created schemas.grants_schema
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A failed first adoption records the remote grants, not the desired grants
+
+>>> fault.py PATCH /api/2.1/unity-catalog/permissions/** 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Error: cannot update resources.schemas.grants_schema.grants: updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PATCH [DATABRICKS_URL]/api/2.1/unity-catalog/permissions/schema/main.dms_adopt_grants_[UNIQUE_NAME]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Fault injected by test.
+
+Files: 3 uploaded, 0 deleted
+
+>>> print_requests.py --dms --fold-pending //api/2.0/bundle
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "q": {
+    "version_id": "2"
+  },
+  "body": {
+    "cli_version": "[CLI_VERSION]",
+    "operations": [
+      {
+        "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+        "resource_key": "schemas.grants_schema.grants"
+      }
+    ],
+    "previous_version_id": "1",
+    "version_type": "VERSION_TYPE_DEPLOY"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.grants_schema.grants",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
+    "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+    "state": "{\"state\":{\"securable_type\":\"schema\",\"full_name\":\"main.dms_adopt_grants_[UNIQUE_NAME]\"},\"depends_on\":[{\"node\":\"resources.schemas.grants_schema\",\"label\":\"${resources.schemas.grants_schema.id}\"}]}",
+    "status": "OPERATION_STATUS_FAILED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_FAILURE"
+  }
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/2 -o json
+[
+  {
+    "resource_key": "schemas.grants_schema.grants",
+    "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "status": "OPERATION_STATUS_FAILED",
+    "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+    "error_message": "updating id=schema/main.dms_adopt_grants_[UNIQUE_NAME]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
+    "state": {
+      "state": {
+        "securable_type": "schema",
+        "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]"
+      },
+      "depends_on": [
+        {
+          "node": "resources.schemas.grants_schema",
+          "label": "${resources.schemas.grants_schema.id}"
+        }
+      ]
+    }
+  }
+]
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]"
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ]
+}
+
+=== Read the failed snapshot as legacy service-backed state and retry
+
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace import /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --file .databricks/service-marker.json --format RAW --overwrite
+
+>>> [CLI] bundle plan
+update schemas.grants_schema.grants
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+{
+  "action": "update",
+  "import": null
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/files...
+Updated schemas.grants_schema.grants
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --dms --fold-pending //api/2.0/bundle
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
+  "q": {
+    "version_id": "3"
+  },
+  "body": {
+    "cli_version": "[CLI_VERSION]",
+    "operations": [
+      {
+        "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+        "resource_key": "schemas.grants_schema.grants"
+      }
+    ],
+    "previous_version_id": "2",
+    "version_type": "VERSION_TYPE_DEPLOY"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/schemas.grants_schema.grants",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+    "state": "{\"state\":{\"securable_type\":\"schema\",\"full_name\":\"main.dms_adopt_grants_[UNIQUE_NAME]\",\"__embed__\":[{\"principal\":\"[USERNAME]\",\"privileges\":[\"USE_SCHEMA\"]}]},\"depends_on\":[{\"node\":\"resources.schemas.grants_schema\",\"label\":\"${resources.schemas.grants_schema.id}\"}]}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_SUCCESS"
+  }
+}
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID]/versions/3 -o json
+[
+  {
+    "resource_key": "schemas.grants_schema.grants",
+    "action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "status": "OPERATION_STATUS_SUCCEEDED",
+    "resource_id": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+    "error_message": null,
+    "state": {
+      "state": {
+        "securable_type": "schema",
+        "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+        "__embed__": [
+          {
+            "principal": "[USERNAME]",
+            "privileges": [
+              "USE_SCHEMA"
+            ]
+          }
+        ]
+      },
+      "depends_on": [
+        {
+          "node": "resources.schemas.grants_schema",
+          "label": "${resources.schemas.grants_schema.id}"
+        }
+      ]
+    }
+  }
+]
+
+>>> print_state.py
+{
+  "__id__": "schema/main.dms_adopt_grants_[UNIQUE_NAME]",
+  "state": {
+    "securable_type": "schema",
+    "full_name": "main.dms_adopt_grants_[UNIQUE_NAME]",
+    "__embed__": [
+      {
+        "principal": "[USERNAME]",
+        "privileges": [
+          "USE_SCHEMA"
+        ]
+      }
+    ]
+  },
+  "depends_on": [
+    {
+      "node": "resources.schemas.grants_schema",
+      "label": "${resources.schemas.grants_schema.id}"
+    }
+  ]
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

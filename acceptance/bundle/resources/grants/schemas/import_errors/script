@@ -1,7 +1,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-    trace errcode $CLI bundle destroy --auto-approve
+    trace $CLI bundle destroy --auto-approve || true
     rm -f "$OUT_REQUESTS"
 }
 trap cleanup EXIT
@@ -20,6 +20,7 @@ fault.py 'GET /api/2.1/unity-catalog/permissions/**' 404 0 1 RESOURCE_DOES_NOT_E
 trace $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"] | {action, id, import}'
 
 title "A transient read failure is retried before planning the import"
+print_requests.py //unity-catalog/permissions --get > LOG.previous_reads
 fault.py 'GET /api/2.1/unity-catalog/permissions/**' 504 0 1
 trace $CLI bundle plan -o json | jq '.plan["resources.schemas.grants_schema.grants"] | {action, id, import}'
-trace print_requests.py //unity-catalog/permissions
+trace print_requests.py //unity-catalog/permissions --get

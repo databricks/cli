@@ -204,6 +204,47 @@ func TestGrantsIDFromState(t *testing.T) {
 	}
 }
 
+func TestResourcesWithoutCreateRejectDestructiveLifecycle(t *testing.T) {
+	tests := []struct {
+		name         string
+		resourceType string
+		internalID   string
+		wantErr      string
+	}{
+		{
+			name:         "rejects destructive resources",
+			resourceType: "schemas",
+			wantErr:      "resources without DoCreate cannot implement DoDelete or configure internal_id_field",
+		},
+		{
+			name:         "rejects internal IDs",
+			resourceType: "schemas.grants",
+			internalID:   "full_name",
+			wantErr:      "resources without DoCreate cannot implement DoDelete or configure internal_id_field",
+		},
+		{
+			name:         "accepts grants",
+			resourceType: "schemas.grants",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			adapter, err := NewAdapter(SupportedResources[test.resourceType], test.resourceType, nil)
+			require.NoError(t, err)
+			adapter.doCreate = nil
+			resourceConfig := *adapter.resourceConfig
+			resourceConfig.InternalIDField = test.internalID
+			adapter.resourceConfig = &resourceConfig
+			err = adapter.validate()
+			if test.wantErr != "" {
+				assert.EqualError(t, err, test.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestNormalizeAssignments(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -1,0 +1,45 @@
+#!/bin/bash
+
+add_repl "$DEFAULT_SPARK_VERSION" DEFAULT_SPARK_VERSION
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve -t dev
+}
+trap cleanup EXIT
+
+$CLI bundle deploy -t dev
+job_id="$(read_id.py -t dev my_job)"
+helper_id="$(read_id.py -t dev helper)"
+
+title "Add parameters and tasks remotely"
+edit_resource.py jobs $job_id <<EOF2
+# Only the dev override defines parameters, so the new one is written there and
+# may keep the reference to the dev-only helper job.
+r["parameters"].append({"name": "helper_copy", "default": "$helper_id"})
+
+# Both blocks define tasks, so the new task is written to the top level, which
+# every target reads. Each parameter matches one sibling reference:
+#   bucket:  the main task's \${var.cfg.bucket}, which every target's value has: restored
+#   region:  the dev task's \${var.region}, which every target assigns: restored
+#   scratch: the dev task's \${var.cfg.dev_bucket}, which prod's value lacks: hardcoded
+main = next(t for t in r["tasks"] if t["task_key"] == "main")
+task = {"task_key": "copy", "notebook_task": dict(main["notebook_task"]), "new_cluster": main["new_cluster"]}
+task["notebook_task"]["base_parameters"] = {
+    "bucket": "shared-bucket",
+    "region": "us-west-1",
+    "scratch": "dev-bucket",
+}
+r["tasks"].append(task)
+EOF2
+
+title "Detect and save changes"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync -t dev --save
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "prod still loads"
+trace $CLI bundle validate -t prod -o json | jq '.resources.jobs.my_job.tasks[] | select(.task_key == "copy") | .notebook_task.base_parameters'
