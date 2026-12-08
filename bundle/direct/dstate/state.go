@@ -284,9 +284,8 @@ func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, adopted
 		return
 	}
 
-	// The service refuses a failure that leaves a live resource described by nothing, so re-state
-	// what it still has. An empty resourceID means there is nothing left: a create that never
-	// landed, or a recreate whose delete already went through.
+	// Preserve the actual snapshot when available. Without one, the failure update omits
+	// both state and resource_id, leaving the service's resource projection untouched.
 	entry, hasEntry := db.GetResourceEntry(resourceKey)
 	if resourceID == "" && adoptedState != nil {
 		entry = *adoptedState

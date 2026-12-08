@@ -163,7 +163,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
-=== A failed read before the initial update does not record unknown state
+=== A failed read before the initial update records its cause without unknown state
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
@@ -188,10 +188,22 @@ API message: Fault injected by test.
 
 Files: 4 uploaded, 0 deleted
 
->>> print_requests.py //permissions //complete --get --dms
+>>> print_requests.py //permissions //complete //versions/1/operations/jobs.job.permissions --get --dms
 {
   "method": "GET",
   "path": "/api/2.0/permissions/jobs/[JOB_ID_3]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID_2]/versions/1/operations/jobs.job.permissions",
+  "q": {
+    "update_mask": "error_message,status"
+  },
+  "body": {
+    "error_message": "failed to refresh remote state id=/jobs/[JOB_ID_3]: Fault injected by test. (403 PERMISSION_DENIED)",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_FAILED"
+  }
 }
 {
   "method": "POST",
@@ -201,16 +213,27 @@ Files: 4 uploaded, 0 deleted
   }
 }
 
->>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-operations deployments/[DEPLOYMENT_ID_2]/versions/1 -o json
+>>> jq -e .[] | select(.resource_key | endswith(".permissions")) | .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == "OPERATION_STATUS_FAILED" and (.error_message | contains("403")) and .sequence_id == 1 and (has("resource_id") | not) and (has("state") | not) .databricks/read-failure.json
+true
+
+>>> jq map(select(.resource_key | endswith(".permissions")) | {resource_key, action_type, status, error_message, resource_id, state, sequence_id}) .databricks/read-failure.json
 [
   {
     "resource_key": "jobs.job.permissions",
     "action_type": "OPERATION_ACTION_TYPE_UPDATE",
-    "status": "OPERATION_STATUS_PENDING",
+    "status": "OPERATION_STATUS_FAILED",
+    "error_message": "failed to refresh remote state id=/jobs/[JOB_ID_3]: Fault injected by test. (403 PERMISSION_DENIED)",
     "resource_id": null,
-    "state": null
+    "state": null,
+    "sequence_id": 1
   }
 ]
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID_2] -o json
+true
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments get-version deployments/[DEPLOYMENT_ID_2]/versions/1 -o json
+true
 
 === Retry the initial update after the read succeeds
 
@@ -218,6 +241,70 @@ Files: 4 uploaded, 0 deleted
 update jobs.job.permissions
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Updated jobs.job.permissions
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== The read error remains visible if recording its failure also fails
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> fault.py GET /api/2.0/permissions/jobs/* 403 0 1 PERMISSION_DENIED
+
+>>> fault.py PATCH /api/2.0/bundle/**/operations/jobs.job.permissions 400 0 1 INVALID_PARAMETER_VALUE
+
+>>> musterr [CLI] bundle deploy --auto-approve
+Bundle "dms-update-without-create-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...
+Created jobs.job
+Error: cannot update resources.jobs.job.permissions: failed to refresh remote state id=/jobs/[JOB_ID_4]: Fault injected by test. (403 PERMISSION_DENIED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID_4]?
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
+
+Warn: Failed to record deployment history: recording operation for resources.jobs.job.permissions: Fault injected by test.
+Files: 4 uploaded, 0 deleted
+
+>>> print_requests.py //permissions //complete //versions/1/operations/jobs.job.permissions --get --dms
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/jobs/[JOB_ID_4]"
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.job.permissions",
+  "q": {
+    "update_mask": "error_message,status"
+  },
+  "body": {
+    "error_message": "failed to refresh remote state id=/jobs/[JOB_ID_4]: Fault injected by test. (403 PERMISSION_DENIED)",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_FAILED"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete",
+  "body": {
+    "completion_reason": "VERSION_COMPLETE_FAILURE"
+  }
+}
+
+=== Retry after the read and history service recover
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-update-without-create-[UNIQUE_NAME]/default/files...

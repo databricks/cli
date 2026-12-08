@@ -430,6 +430,19 @@ func (s *FakeWorkspace) CreateVersion(req Request, deploymentID string) Response
 	return Response{Body: version}
 }
 
+func (s *FakeWorkspace) GetVersion(deploymentID, versionID string) Response {
+	defer s.LockUnlock()()
+	deployment, ok := s.DmsDeployments[deploymentID]
+	if !ok {
+		return dmsNotFound("deployment " + deploymentID)
+	}
+	version, ok := deployment.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID)
+	}
+	return Response{Body: *version}
+}
+
 func (s *FakeWorkspace) CompleteVersion(req Request, deploymentID, versionID string) Response {
 	var completeReq bundledeployments.CompleteVersionRequest
 	if err := json.Unmarshal(req.Body, &completeReq); err != nil {
@@ -500,6 +513,9 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 	if err := json.Unmarshal(body, &op); err != nil {
 		return dmsOperationUpdate{}, Response{StatusCode: 400, Body: map[string]string{"message": err.Error()}}, false
 	}
+	if sequence, sent := raw["sequence_id"]; !sent || bytes.Equal(sequence, []byte("null")) {
+		return dmsOperationUpdate{}, dmsInvalidArgument("sequence_id is required"), false
+	}
 
 	if updateMask == "" {
 		return dmsOperationUpdate{}, dmsInvalidArgument("update_mask is required"), false
@@ -510,9 +526,12 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 		if !slices.Contains(dmsUpdatableOperationFields, path) {
 			return dmsOperationUpdate{}, dmsInvalidArgument("update_mask path " + path + " is not updatable"), false
 		}
+		if update[path] {
+			return dmsOperationUpdate{}, dmsInvalidArgument("update_mask paths must be distinct: " + path), false
+		}
 		// state is the exception: masked with no value is how the service is told the resource
 		// is gone, which is what stops it being listed.
-		if _, sent := raw[path]; !sent && path != "state" {
+		if value, sent := raw[path]; (!sent || bytes.Equal(value, []byte("null"))) && path != "state" {
 			// An empty value is how a field is cleared, so the field has to be there to say so.
 			return dmsOperationUpdate{}, dmsInvalidArgument(path + " is required when '" + path + "' is in update_mask (an empty value clears it)"), false
 		}
@@ -534,8 +553,19 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 
 	// The service counts only a state it was given as recording one, so these ask whether a
 	// value arrived rather than whether the mask names the field.
-	_, stateSent := raw["state"]
-	recordsState := update["state"] && stateSent
+	state, stateSent := raw["state"]
+	recordsState := update["state"] && stateSent && !bytes.Equal(state, []byte("null"))
+	if recordsState {
+		if op.State == "" || len(op.State) > 64*1024 {
+			return dmsOperationUpdate{}, dmsInvalidArgument("state must be nonempty and at most 65536 bytes"), false
+		}
+		if !update["resource_id"] {
+			return dmsOperationUpdate{}, dmsInvalidArgument("resource_id must be in update_mask when 'state' is"), false
+		}
+	}
+	if update["error_message"] && len(op.ErrorMessage) > 16*1024 {
+		return dmsOperationUpdate{}, dmsInvalidArgument("error_message must be at most 16384 bytes"), false
+	}
 
 	// A resource_id can be written but not cleared, and only alongside the state it belongs to.
 	if update["resource_id"] {
@@ -551,7 +581,14 @@ func parseOperationUpdate(body []byte, updateMask string) (dmsOperationUpdate, R
 }
 
 // checkOperationUpdate validates u against the operation it updates, without changing it.
-func checkOperationUpdate(existing *bundledeployments.Operation, u dmsOperationUpdate) (Response, bool) {
+func (d *DmsDeployment) checkOperationUpdate(versionID string, existing *bundledeployments.Operation, u dmsOperationUpdate) (Response, bool) {
+	version, ok := d.Versions[versionID]
+	if !ok {
+		return dmsNotFound("version " + versionID), false
+	}
+	if version.Status != bundledeployments.VersionStatusVersionStatusInProgress {
+		return dmsInvalidArgument("version must be IN_PROGRESS to update operations"), false
+	}
 	if u.op.SequenceId != existing.SequenceId {
 		return dmsAborted("sequence_id is outdated; the operation is at " + strconv.FormatInt(existing.SequenceId, 10)), false
 	}
@@ -564,13 +601,6 @@ func checkOperationUpdate(existing *bundledeployments.Operation, u dmsOperationU
 	failed := after.Status == bundledeployments.OperationStatusOperationStatusFailed
 	if !failed && after.ErrorMessage != "" {
 		return dmsInvalidArgument("error_message is only allowed when status is OPERATION_STATUS_FAILED"), false
-	}
-
-	// A failure may leave no state only where nothing is left to describe: a create that never
-	// landed, or a recreate whose delete already went through.
-	if failed && after.State == "" && leavesLiveResource(after.ActionType) {
-		return dmsInvalidArgument("state is required for a " + string(after.ActionType) +
-			" operation, because it acts on a resource that already exists and cannot destroy it, even when it fails"), false
 	}
 
 	// An operation with state must identify its resource via resource_id,
@@ -650,7 +680,7 @@ func (s *FakeWorkspace) UpdateOperation(req Request, deploymentID, versionID, re
 	if !ok {
 		return dmsNotFound("operation " + opName)
 	}
-	if resp, ok := checkOperationUpdate(existing, u); !ok {
+	if resp, ok := d.checkOperationUpdate(versionID, existing, u); !ok {
 		return resp
 	}
 	d.applyOperationUpdate(deploymentID, versionID, resourceKey, existing, u)
@@ -712,7 +742,7 @@ func (s *FakeWorkspace) BatchUpdateOperations(req Request, deploymentID, version
 		if !ok {
 			return dmsNotFound("operation " + u.op.Name)
 		}
-		if resp, ok := checkOperationUpdate(existing[i], u); !ok {
+		if resp, ok := d.checkOperationUpdate(versionID, existing[i], u); !ok {
 			return resp
 		}
 	}
@@ -786,18 +816,6 @@ func (s *FakeWorkspace) ListOperations(deploymentID, versionID string) Response 
 		response.Operations[i] = *op
 	}
 	return Response{Body: response}
-}
-
-// leavesLiveResource reports whether a failed operation of this type leaves a resource behind
-// that it still has to describe. A create leaves nothing, and a recreate already deleted.
-func leavesLiveResource(action bundledeployments.OperationActionType) bool {
-	switch action {
-	case bundledeployments.OperationActionTypeOperationActionTypeCreate,
-		bundledeployments.OperationActionTypeOperationActionTypeRecreate:
-		return false
-	default:
-		return true
-	}
 }
 
 // dmsEnrollmentFeatures lists the rollout features the service knows.

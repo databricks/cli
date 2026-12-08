@@ -24,7 +24,7 @@ trace $CLI bundle deploy
 trace print_state.py | jq '.state["resources.jobs.job.permissions"]'
 trace $CLI bundle plan
 
-title "A failed read before the initial update does not record unknown state"
+title "A failed read before the initial update records its cause without unknown state"
 trace $CLI bundle destroy --auto-approve
 rm -rf .databricks
 print_requests.py > LOG.previous_requests
@@ -34,10 +34,29 @@ trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | 
 replace_ids.py
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-update-without-create-${UNIQUE_NAME}/default/state/resources.deployment.json" -o json | jq -r '.object_id')
 add_repl "$deployment_id" DEPLOYMENT_ID
-trace print_requests.py //permissions //complete --get --dms | contains.py '"method": "GET"' 'VERSION_COMPLETE_FAILURE' '!"method": "PUT"'
-trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/1" -o json | jq 'map(select(.resource_key | endswith(".permissions")) | {resource_key, action_type, status, resource_id, state})'
+trace print_requests.py //permissions //complete //versions/1/operations/jobs.job.permissions --get --dms | contains.py '"method": "GET"' 'VERSION_COMPLETE_FAILURE' '!"method": "PUT"'
+MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-operations "deployments/${deployment_id}/versions/1" -o json > .databricks/read-failure.json
+trace jq -e '.[] | select(.resource_key | endswith(".permissions")) | .action_type == "OPERATION_ACTION_TYPE_UPDATE" and .status == "OPERATION_STATUS_FAILED" and (.error_message | contains("403")) and .sequence_id == 1 and (has("resource_id") | not) and (has("state") | not)' .databricks/read-failure.json
+trace jq 'map(select(.resource_key | endswith(".permissions")) | {resource_key, action_type, status, error_message, resource_id, state, sequence_id})' .databricks/read-failure.json
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -e 'map(select(.resource_key | endswith(".permissions"))) == []'
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments get-version "deployments/${deployment_id}/versions/1" -o json | jq -e '.status == "VERSION_STATUS_COMPLETED" and .completion_reason == "VERSION_COMPLETE_FAILURE"'
 
 title "Retry the initial update after the read succeeds"
 trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "The read error remains visible if recording its failure also fails"
+trace $CLI bundle destroy --auto-approve
+rm -rf .databricks
+print_requests.py > LOG.previous_requests
+$CLI bundle plan -o json > plan.json
+trace fault.py 'GET /api/2.0/permissions/jobs/*' 403 0 1 PERMISSION_DENIED
+trace fault.py 'PATCH /api/2.0/bundle/**/operations/jobs.job.permissions' 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy --auto-approve $(readplanarg plan.json) 2>&1 | contains.py '403 PERMISSION_DENIED' 'recording operation for resources.jobs.job.permissions'
+replace_ids.py
+trace print_requests.py //permissions //complete //versions/1/operations/jobs.job.permissions --get --dms | contains.py 'VERSION_COMPLETE_FAILURE' '!"method": "PUT"'
+
+title "Retry after the read and history service recover"
 trace $CLI bundle deploy
 trace $CLI bundle plan
