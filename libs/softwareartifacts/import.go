@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -82,18 +83,28 @@ func push(ctx context.Context, src name.Reference, n names, host string, tokens 
 	if err != nil {
 		return nil, fmt.Errorf("invalid destination image: %w", err)
 	}
+	// A failed push of a nested index returns before its sibling uploads end, so stop them when push returns.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	keychain := authn.NewMultiKeychain(darKeychain{host: host, tokens: tokens}, authn.DefaultKeychain)
 	options := []remote.Option{
 		remote.WithContext(ctx),
 		remote.WithAuthFromKeychain(keychain),
 		remote.WithUserAgent(useragent.FromContext(ctx)),
 	}
-	desc, err := remote.Get(src, options...)
+	guard := remote.WithTransport(darTransport{host: host, inner: remote.DefaultTransport})
+	readOptions := options
+	// The keychain gives DAR credentials to the source read only for a source on the DAR host. A source on another
+	// host, such as the DAR of another workspace, can have oauthtoken credentials of its own in the Docker config.
+	if src.Context().RegistryStr() == host {
+		readOptions = append(readOptions, guard)
+	}
+	desc, err := remote.Get(src, readOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("read source image %s: %w", src, err)
 	}
 	// Push writes an index with its children, and writes each manifest byte for byte, so the digest stays the same.
-	if err := remote.Push(dst, desc, options...); err != nil {
+	if err := remote.Push(dst, desc, append(options, guard)...); err != nil {
 		return nil, fmt.Errorf("push image %s: %w", dst, err)
 	}
 	return &Result{
@@ -133,4 +144,21 @@ func (a darAuthenticator) AuthorizationContext(ctx context.Context) (*authn.Auth
 		return nil, fmt.Errorf("get an OAuth token for %s: %w", a.host, err)
 	}
 	return &authn.AuthConfig{Username: dockercredentials.OAuthTokenUsername, Password: token.AccessToken}, nil
+}
+
+// darTransport refuses DAR credentials on a request to another host. go-containerregistry sends the credentials
+// of a registry to the realm of its Bearer challenge, and that realm can be on any host.
+type darTransport struct {
+	host  string
+	inner http.RoundTripper
+}
+
+func (t darTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if user, _, ok := req.BasicAuth(); ok && user == dockercredentials.OAuthTokenUsername && req.URL.Host != t.host {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, fmt.Errorf("refusing to send Databricks Artifact Registry credentials to %s", req.URL.Host)
+	}
+	return t.inner.RoundTrip(req)
 }

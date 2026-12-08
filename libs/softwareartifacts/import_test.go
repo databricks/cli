@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -240,33 +241,38 @@ func TestPushGetsTokenForEachRequest(t *testing.T) {
 }
 
 func TestPushReadsSourceCredentialsFromDockerConfig(t *testing.T) {
-	home := isolateHome(t)
-	src := newTestRegistry(t, acceptBasic("reader", "reader-secret"))
-	dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
-	img, err := random.Image(1024, 1)
-	require.NoError(t, err)
-	srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
-	require.NoError(t, remote.Push(srcRef, img, remote.WithAuth(&authn.Basic{Username: "reader", Password: "reader-secret"})))
+	// A source on another host can be the DAR of another workspace, whose credentials also use the oauthtoken username.
+	for _, username := range []string{"reader", "oauthtoken"} {
+		t.Run(username, func(t *testing.T) {
+			home := isolateHome(t)
+			src := newTestRegistry(t, acceptBasic(username, "source-secret"))
+			dar := newTestRegistry(t, acceptBasic("oauthtoken", darToken))
+			img, err := random.Image(1024, 1)
+			require.NoError(t, err)
+			srcRef := parseReference(t, src.host+"/nvidia/cuda:13.4.1")
+			require.NoError(t, remote.Push(srcRef, img, remote.WithAuth(&authn.Basic{Username: username, Password: "source-secret"})))
 
-	dockerConfig := filepath.Join(home, ".docker", "config.json")
-	auth := base64.StdEncoding.EncodeToString([]byte("reader:reader-secret"))
-	require.NoError(t, os.WriteFile(dockerConfig, []byte(`{"auths": {"`+src.host+`": {"auth": "`+auth+`"}}}`), 0o600))
-	databricksConfig := filepath.Join(home, ".databrickscfg")
-	require.NoError(t, os.WriteFile(databricksConfig, []byte("[DEFAULT]\nhost = https://workspace.test\n"), 0o600))
-	dockerConfigBefore, err := os.ReadFile(dockerConfig)
-	require.NoError(t, err)
-	databricksConfigBefore, err := os.ReadFile(databricksConfig)
-	require.NoError(t, err)
+			dockerConfig := filepath.Join(home, ".docker", "config.json")
+			auth := base64.StdEncoding.EncodeToString([]byte(username + ":source-secret"))
+			require.NoError(t, os.WriteFile(dockerConfig, []byte(`{"auths": {"`+src.host+`": {"auth": "`+auth+`"}}}`), 0o600))
+			databricksConfig := filepath.Join(home, ".databrickscfg")
+			require.NoError(t, os.WriteFile(databricksConfig, []byte("[DEFAULT]\nhost = https://workspace.test\n"), 0o600))
+			dockerConfigBefore, err := os.ReadFile(dockerConfig)
+			require.NoError(t, err)
+			databricksConfigBefore, err := os.ReadFile(databricksConfig)
+			require.NoError(t, err)
 
-	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
-	require.NoError(t, err)
+			_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
+			require.NoError(t, err)
 
-	dockerConfigAfter, err := os.ReadFile(dockerConfig)
-	require.NoError(t, err)
-	assert.Equal(t, dockerConfigBefore, dockerConfigAfter)
-	databricksConfigAfter, err := os.ReadFile(databricksConfig)
-	require.NoError(t, err)
-	assert.Equal(t, databricksConfigBefore, databricksConfigAfter)
+			dockerConfigAfter, err := os.ReadFile(dockerConfig)
+			require.NoError(t, err)
+			assert.Equal(t, dockerConfigBefore, dockerConfigAfter)
+			databricksConfigAfter, err := os.ReadFile(databricksConfig)
+			require.NoError(t, err)
+			assert.Equal(t, databricksConfigBefore, databricksConfigAfter)
+		})
+	}
 }
 
 func TestPushSendsTokenOnlyToDARHost(t *testing.T) {
@@ -304,6 +310,110 @@ func TestPushWrapsErrorWithDestination(t *testing.T) {
 
 	_, err = push(t.Context(), srcRef, testNames, dar.host, staticTokens(darToken))
 	assert.ErrorContains(t, err, "push image "+dar.host+"/main.training.cuda:13.4.1: ")
+}
+
+func TestDARTransportRefusesDARCredentialsForOtherHosts(t *testing.T) {
+	const host = "123.container.us-west-2.cloud.databricks.com"
+	for _, tt := range []struct {
+		name     string
+		url      string
+		username string
+		wantErr  string
+	}{
+		{
+			name:     "DAR credentials to another host",
+			url:      "https://realm.example.test/token",
+			username: "oauthtoken",
+			wantErr:  "refusing to send Databricks Artifact Registry credentials to realm.example.test",
+		},
+		{
+			name:     "DAR credentials to the DAR host",
+			url:      "https://" + host + "/v2/",
+			username: "oauthtoken",
+		},
+		{
+			name:     "other credentials to another host",
+			url:      "https://registry.example.test/v2/",
+			username: "reader",
+		},
+		{
+			name: "no credentials to another host",
+			url:  "https://registry.example.test/v2/",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var forwarded bool
+			transport := darTransport{host: host, inner: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				forwarded = true
+				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+			})}
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, tt.url, nil)
+			require.NoError(t, err)
+			if tt.username != "" {
+				req.SetBasicAuth(tt.username, darToken)
+			}
+
+			resp, err := transport.RoundTrip(req)
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
+				assert.False(t, forwarded)
+				return
+			}
+			require.NoError(t, err)
+			assert.NoError(t, resp.Body.Close())
+			assert.True(t, forwarded)
+		})
+	}
+}
+
+func TestPushRefusesDARCredentialsForBearerRealmOnAnotherHost(t *testing.T) {
+	isolateHome(t)
+	var realmRequests atomic.Int32
+	realm := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		realmRequests.Add(1)
+	}))
+	t.Cleanup(realm.Close)
+	_, realmPort, err := net.SplitHostPort(realm.Listener.Addr().String())
+	require.NoError(t, err)
+	// go-containerregistry refuses a realm on the loopback IP with another port, but not on the name localhost.
+	realmHost := "localhost:" + realmPort
+	dar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="http://`+realmHost+`/token",service="dar"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(dar.Close)
+	darHost := dar.Listener.Addr().String()
+	src := newTestRegistry(t, nil)
+	img, err := random.Image(1024, 1)
+	require.NoError(t, err)
+	require.NoError(t, remote.Push(parseReference(t, src.host+"/nvidia/cuda:13.4.1"), img))
+
+	for _, tt := range []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "source on another registry",
+			source: src.host + "/nvidia/cuda:13.4.1",
+		},
+		{
+			name:   "source on the DAR host",
+			source: darHost + "/main.training.cuda:13.4.1",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := push(t.Context(), parseReference(t, tt.source), testNames, darHost, staticTokens(darToken))
+			require.ErrorContains(t, err, "refusing to send Databricks Artifact Registry credentials to "+realmHost)
+			assert.NotContains(t, err.Error(), darToken)
+		})
+	}
+	assert.Zero(t, realmRequests.Load())
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
 }
 
 func isolateHome(t *testing.T) string {
