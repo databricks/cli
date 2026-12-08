@@ -2,10 +2,10 @@ envsubst < databricks.json.tmpl > databricks.json
 
 mkdir -p .databricks
 export DATABRICKS_CONFIG_FILE="$PWD/.databricks/test-profile"
+# Authentication comes from the harness environment, using PAT locally and OAuth on cloud.
 cat > "$DATABRICKS_CONFIG_FILE" <<EOF
 [DEFAULT]
 host = $DATABRICKS_HOST
-token = $DATABRICKS_TOKEN
 EOF
 
 cleanup() {
