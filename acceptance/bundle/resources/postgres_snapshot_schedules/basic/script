@@ -26,11 +26,7 @@ $CLI bundle summary -o json | jq --arg project_uid "$project_uid" --arg branch_u
   api_branch_uid: $branch_uid,
   schedule_url: .resources.postgres_snapshot_schedules.main_schedule.url
 }' > LOG.url-contract.json
-jq -e '
-  ("/lakebase/projects/" + .api_project_uid + "/branches/" + .api_branch_uid + "/restore") as $expected_path
-  | .schedule_url | split("?")[0] | endswith($expected_path)
-' LOG.url-contract.json
-grep -Fx "$(jq -r .schedule_url LOG.url-contract.json)" LOG.open > /dev/null
+trace assert_workspace_urls.py LOG.url-contract.json LOG.open schedule_url
 
 print_requests.py --del-body parent,project_id,branch_id --sort --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.create.txt
 

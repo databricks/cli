@@ -82,7 +82,13 @@ Opening browser at [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UI
 [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
 
 === Assert workspace URL paths match API UIDs
-true
+
+>>> assert_workspace_urls.py LOG.url-contract.json LOG.open database_url
+branch_url: [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]
+database_url: [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+project_url: [DATABRICKS_URL]/lakebase/projects/[UUID]
+role_url: [DATABRICKS_URL]/lakebase/projects/[UUID]/branches/[BRANCH_UID]/roles-and-databases
+opened URL matches database_url
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

@@ -1,0 +1,5 @@
+{
+  "api_project_uid": "project-uid",
+  "api_branch_uid": "branch-uid",
+  "database_url": "https://workspace.test/lakebase/projects/project-name/branches/branch-name/roles-and-databases"
+}

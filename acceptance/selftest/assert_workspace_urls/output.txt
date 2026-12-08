@@ -1,0 +1,43 @@
+
+=== Exact UID paths for every supported URL field
+
+>>> assert_workspace_urls.py contract.json open.txt database_url
+branch_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy?w=123
+database_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123
+endpoint_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/computes?w=123
+project_url: https://workspace.test/lakebase/projects/project-uid?w=123
+role_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123
+schedule_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/restore?w=123
+opened URL matches database_url
+
+=== Escape each UID path segment
+
+>>> assert_workspace_urls.py contract.escaped.json open.escaped.txt branch_url
+branch_url: https://workspace.test/lakebase/projects/project%2Fuid/branches/branch%3Fuid
+opened URL matches branch_url
+
+=== Reject API names in place of UIDs
+
+>>> musterr assert_workspace_urls.py contract.names.json open.txt database_url
+contract.names.json: database_url: expected path '/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases', got '/lakebase/projects/project-name/branches/branch-name/roles-and-databases' in 'https://workspace.test/lakebase/projects/project-name/branches/branch-name/roles-and-databases'
+
+=== Reject an absent API UID
+
+>>> musterr assert_workspace_urls.py contract.missing-uid.json open.txt endpoint_url
+contract.missing-uid.json: api_branch_uid: expected a nonempty API UID, got ''
+
+=== Reject an unavailable URL
+
+>>> musterr assert_workspace_urls.py contract.empty-url.json open.txt endpoint_url
+contract.empty-url.json: endpoint_url: expected a nonempty workspace URL, got None
+
+=== Opening must preserve the entire summary URL
+
+>>> musterr assert_workspace_urls.py contract.json open.mismatch.txt database_url
+branch_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy?w=123
+database_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123
+endpoint_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/computes?w=123
+project_url: https://workspace.test/lakebase/projects/project-uid?w=123
+role_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123
+schedule_url: https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/restore?w=123
+open.mismatch.txt: expected opened URL 'https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123', got 'https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=456\n'

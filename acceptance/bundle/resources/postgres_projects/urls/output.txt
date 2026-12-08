@@ -20,12 +20,18 @@ Resources:
 >>> [CLI] bundle open project
 Error: resource does not have a URL associated with it (has it been deployed?)
 
->>> [CLI] bundle deploy
+=== pipelines deploy skips unavailable URLs but keeps other hints
+
+>>> [CLI] pipelines deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls-[UNIQUE_NAME]/default/files...
 Created jobs.job
 Created postgres_projects.project
 Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Executing 'postdeploy' script
+Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/test-pg-proj-[UNIQUE_NAME]": Fault injected by test.
+
+View your job job here: [DATABRICKS_URL]/jobs/[JOB_ID]
 
 === opening an unrelated job skips Postgres metadata
 

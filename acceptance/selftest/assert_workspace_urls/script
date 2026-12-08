@@ -1,0 +1,17 @@
+title "Exact UID paths for every supported URL field"
+trace assert_workspace_urls.py contract.json open.txt database_url
+
+title "Escape each UID path segment"
+trace assert_workspace_urls.py contract.escaped.json open.escaped.txt branch_url
+
+title "Reject API names in place of UIDs"
+trace musterr assert_workspace_urls.py contract.names.json open.txt database_url
+
+title "Reject an absent API UID"
+trace musterr assert_workspace_urls.py contract.missing-uid.json open.txt endpoint_url
+
+title "Reject an unavailable URL"
+trace musterr assert_workspace_urls.py contract.empty-url.json open.txt endpoint_url
+
+title "Opening must preserve the entire summary URL"
+trace musterr assert_workspace_urls.py contract.json open.mismatch.txt database_url

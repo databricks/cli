@@ -1,0 +1,10 @@
+{
+  "api_project_uid": "project-uid",
+  "api_branch_uid": "br-steep-glade-g4nt6ufy",
+  "project_url": "https://workspace.test/lakebase/projects/project-uid?w=123",
+  "branch_url": "https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy?w=123",
+  "database_url": "https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123",
+  "role_url": "https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/roles-and-databases?w=123",
+  "endpoint_url": "https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/computes?w=123",
+  "schedule_url": "https://workspace.test/lakebase/projects/project-uid/branches/br-steep-glade-g4nt6ufy/restore?w=123"
+}

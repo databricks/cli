@@ -5,6 +5,10 @@ bundle:
 sync:
   paths: []
 
+experimental:
+  scripts:
+    postdeploy: 'fault.py "GET /api/2.0/postgres/projects/test-pg-proj-$UNIQUE_NAME" 403 0 1 PERMISSION_DENIED'
+
 resources:
   jobs:
     job:

@@ -105,6 +105,10 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		baseURL.RawQuery = values.Encode()
 	}
 
+	newDiagnostic := diag.Warningf
+	if resourceKey != "" {
+		newDiagnostic = diag.Errorf
+	}
 	var diags diag.Diagnostics
 	b.ResourceURLErrors = make(map[string]error)
 	for _, group := range b.Config.Resources.AllResources() {
@@ -126,11 +130,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			resolved, err := resolver.ResourceURL(ctx, *baseURL, group.Description.PluralName, id)
 			if err != nil {
 				b.ResourceURLErrors[qualifiedKey] = err
-				resourceDiags := diag.Warningf("Cannot determine workspace URL for resources.%s: %v", qualifiedKey, err)
-				if resourceKey != "" {
-					resourceDiags[0].Severity = diag.Error
-				}
-				diags = diags.Extend(resourceDiags)
+				diags = diags.Extend(newDiagnostic("Cannot determine workspace URL for resources.%s: %v", qualifiedKey, err))
 				continue
 			}
 			*target = resolved
