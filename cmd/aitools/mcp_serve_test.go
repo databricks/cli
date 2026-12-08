@@ -729,6 +729,7 @@ func testMcpServeUploadsProxyStartedAtStart(t *testing.T, authType string) {
 		require.NoError(t, err)
 		require.NoError(t, store.Put(testProfile, storage.Entry{
 			Token: &oauth2.Token{AccessToken: token, Expiry: time.Now().Add(time.Hour)},
+			Host:  server.URL,
 		}))
 	} else {
 		profile += "token = " + token + "\n"

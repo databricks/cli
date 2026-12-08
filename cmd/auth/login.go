@@ -124,7 +124,7 @@ func (d *defaultDiscoveryClient) IntrospectToken(ctx context.Context, host, acce
 func storeLoginToken(ctx context.Context, tokenStore storage.Store, mode storage.StorageMode, arg u2m.OAuthArgument, token *oauth2.Token) error {
 	tokenStore = storage.WrapForOAuthArgument(ctx, tokenStore, mode, arg)
 	key := arg.GetCacheKey()
-	if err := tokenStore.Put(key, storage.Entry{Token: token}); err != nil {
+	if err := tokenStore.Put(key, storage.Entry{Token: token, Host: storage.HostKey(arg)}); err != nil {
 		// This includes storage.ErrAccessTokenNotStored, which a refresh treats
 		// as stored: a failed login can be run again, while a refresh has to
 		// keep the refresh token that the server just replaced.

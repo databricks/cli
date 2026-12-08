@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -320,11 +321,84 @@ func (a *PersistentAuth) loadToken() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cache: %w", err)
 	}
+	return a.tokenOf(e)
+}
+
+// tokenOf returns the token of a cache entry read under this PersistentAuth's
+// key, or an error when the entry has none or holds a token for another host.
+// Every read of the store goes through it, so a token issued for another host
+// is never returned, also not by a recovery read after a failed cache update.
+func (a *PersistentAuth) tokenOf(e storage.Entry) (*oauth2.Token, error) {
 	// An entry that holds a pending login has no token yet.
 	if e.Token == nil {
 		return nil, fmt.Errorf("cache: %w", storage.ErrNotFound)
 	}
+	// The key is the profile name and carries no host, so the entry records the
+	// host the token was issued for. An entry written by a CLI version that
+	// recorded no host is accepted only when the access token itself names the
+	// host as its issuer; the next refresh then records it.
+	// An entry under the host key itself needs no check: its key is the host.
+	want := a.hostKey()
+	if want == "" || want == a.oAuthArgument.GetCacheKey() {
+		return e.Token, nil
+	}
+	issued := e.Host
+	if issued == "" {
+		issued = tokenIssuer(e.Token.AccessToken)
+	}
+	if hostOf(issued) != hostOf(want) {
+		return nil, &TokenHostMismatchError{Key: a.oAuthArgument.GetCacheKey(), StoredHost: e.Host, Issuer: issued, Host: want}
+	}
 	return e.Token, nil
+}
+
+// tokenIssuer returns the "iss" claim of a JWT access token, or "" for a token
+// that is not a JWT or has no issuer. Databricks OAuth tokens name the host
+// that issued them: "<host>/oidc" for a workspace and
+// "<host>/oidc/accounts/<id>" for an account. The signature is not checked:
+// the claim only decides whether a token the user already holds may be sent to
+// this host, so a forged claim gains nothing the user could not do anyway.
+func tokenIssuer(accessToken string) string {
+	parts := strings.Split(accessToken, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		Issuer string `json:"iss"`
+	}
+	if json.Unmarshal(payload, &claims) != nil {
+		return ""
+	}
+	return claims.Issuer
+}
+
+// hostKey is the host key the token is issued for, recorded in every entry
+// this PersistentAuth writes and compared on every load.
+func (a *PersistentAuth) hostKey() string {
+	return storage.HostKey(a.oAuthArgument)
+}
+
+// hostOf reduces a host key ("<host>/oidc/accounts/<id>"), an issuer
+// ("<host>/oidc") or a host to the form compared across them: scheme and host,
+// without the scheme's default port. The host a discovery login recorded has
+// no account part, and "https://h:443" and "https://h" select the same profile
+// (profile.CanonicalHost), so both must compare equal to the key a later
+// command builds for the same host.
+func hostOf(hostKey string) string {
+	host, _, _ := strings.Cut(hostKey, "/oidc")
+	host = strings.TrimSuffix(host, "/")
+	u, err := url.Parse(host)
+	if err != nil || u.Hostname() == "" {
+		return host
+	}
+	if port := u.Port(); (u.Scheme == "https" && port == "443") || (u.Scheme == "http" && port == "80") {
+		u.Host = strings.TrimSuffix(u.Host, ":"+port)
+	}
+	return u.String()
 }
 
 // Token loads the OAuth2 token for the given OAuthArgument from the cache. If
@@ -413,8 +487,14 @@ func (a *PersistentAuth) recoverStoreUpdate(old, candidate *oauth2.Token) *oauth
 		}
 
 		cached, err := a.store.Lookup(a.oAuthArgument.GetCacheKey())
-		if err == nil && cached.Token != nil && isFreshReplacement(old, candidate, cached.Token) {
-			return cached.Token
+		if err != nil {
+			continue
+		}
+		// A concurrent login for another host under the same key is not a
+		// replacement, however fresh its token is.
+		t, err := a.tokenOf(cached)
+		if err == nil && isFreshReplacement(old, candidate, t) {
+			return t
 		}
 	}
 	return nil
@@ -456,7 +536,7 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		}
 		return nil, oauthError(err)
 	}
-	err = a.store.Put(a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t})
+	err = a.store.Put(a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t, Host: a.hostKey()})
 	if errors.Is(err, storage.ErrAccessTokenNotStored) {
 		// The new refresh token is stored, which is what the next command
 		// needs. Without the access token, it refreshes again.

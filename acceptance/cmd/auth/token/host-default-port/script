@@ -13,7 +13,8 @@ cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
     "port-profile": {
       "access_token": "port-profile-token",
       "token_type": "Bearer",
-      "expiry": "2099-01-01T00:00:00Z"
+      "expiry": "2099-01-01T00:00:00Z",
+      "host": "https://port.test:443"
     }
   }
 }
@@ -52,12 +53,14 @@ cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
     "prod": {
       "access_token": "prod-token",
       "token_type": "Bearer",
-      "expiry": "2099-01-01T00:00:00Z"
+      "expiry": "2099-01-01T00:00:00Z",
+      "host": "https://port.test"
     },
     "dev": {
       "access_token": "dev-token",
       "token_type": "Bearer",
-      "expiry": "2099-01-01T00:00:00Z"
+      "expiry": "2099-01-01T00:00:00Z",
+      "host": "https://port.test:443"
     }
   }
 }

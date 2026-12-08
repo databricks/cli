@@ -723,6 +723,10 @@ func credentialRejected(err error) bool {
 	if _, ok := errors.AsType[*u2m.InvalidRefreshTokenError](err); ok {
 		return true
 	}
+	// A token the store holds for another host is never used; only a login fixes it.
+	if _, ok := errors.AsType[*u2m.TokenHostMismatchError](err); ok {
+		return true
+	}
 	// No refresh token, or no cached token at all (after an auth logout), is also fixed by a login.
 	if errors.Is(err, u2m.ErrMissingRefreshToken) || errors.Is(err, storage.ErrNotFound) {
 		return true

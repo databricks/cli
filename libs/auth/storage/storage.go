@@ -32,6 +32,12 @@ type Entry struct {
 	// PendingLogin is set instead of Token for a login that one CLI
 	// invocation started and a later one completes.
 	PendingLogin *PendingLogin
+
+	// Host is the host key (see HostKey) of the workspace or account the token
+	// was issued for. The store key is the profile name, which says nothing
+	// about the host, so a lookup compares Host with the host it needs the
+	// token for. Empty for entries written before Host was recorded.
+	Host string
 }
 
 // PendingLogin is a device code login that is waiting for the user's
