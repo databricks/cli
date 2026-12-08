@@ -95,6 +95,7 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 		if err != nil {
 			return err
 		}
+		tmpl.Writer.WriteLocalBundleMarkers(ctx)
 		tmpl.Writer.LogTelemetry(ctx)
 
 		// Gated on JSON output to keep the text output unchanged: the success
