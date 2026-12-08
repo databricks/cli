@@ -113,20 +113,57 @@
         color: #0E538B;
       }
 
-      .command {
+      .tabs {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        box-sizing: border-box;
-        height: 40px;
+        gap: 16px;
         width: 300px;
-        padding: 0 6px 0 12px;
+        border-bottom: 1px solid #ebebeb;
+      }
+
+      .tabs button {
+        font-family: "DM Sans";
+        font-size: 13px;
+        padding: 0 0 6px;
+        margin-bottom: -1px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: none;
+        color: #5F7281;
+        cursor: pointer;
+      }
+
+      .tabs button[aria-selected="true"] {
+        font-weight: 600;
+        color: #1B3139;
+        border-bottom-color: #2272B4;
+      }
+
+      .command {
+        position: relative;
+        box-sizing: border-box;
+        width: 300px;
+        padding: 10px 64px 10px 12px;
         border-radius: 4px;
         background: #1B3139;
         color: #ffffff;
+        text-align: left;
+      }
+
+      .command[hidden] {
+        display: none;
+      }
+
+      .command code {
+        font-size: 12px;
+        line-height: 18px;
+        white-space: pre-wrap;
+        word-break: break-all;
       }
 
       .command button {
+        position: absolute;
+        top: 8px;
+        right: 8px;
         font-family: "DM Sans";
         font-size: 12px;
         padding: 4px 10px;
@@ -169,12 +206,32 @@
           <div class="subtitle">Try Genie Code CLI</div>
           <div class="content">A terminal-based coding agent specialized for data and AI work on Databricks.</div>
           <div class="content">Paste the following command into your terminal to install:</div>
-          <div class="command">
-            <code id="genie-code-install">{{ .InstallCommand }}</code>
-            <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('genie-code-install').textContent).then(() => { this.textContent = 'Copied' })">Copy</button>
+          <div class="tabs" role="tablist">
+            {{- range .InstallTabs }}
+            <button type="button" role="tab" id="genie-code-tab-{{ .ID }}" aria-controls="genie-code-install-{{ .ID }}" aria-selected="{{ .Selected }}" onclick="selectGenieCodeTab(this)">{{ .Label }}</button>
+            {{- end }}
           </div>
+          {{- range .InstallTabs }}
+          <div class="command" role="tabpanel" id="genie-code-install-{{ .ID }}" aria-labelledby="genie-code-tab-{{ .ID }}"{{ if not .Selected }} hidden{{ end }}>
+            <code>{{ .Command }}</code>
+            <button type="button" onclick="copyGenieCodeCommand(this)">Copy</button>
+          </div>
+          {{- end }}
           <div class="content">Then run <code>{{ .Binary }}</code> in your project folder to get started.</div>
           <div class="content"><a href="{{ .DocsURL }}">Learn more</a></div>
+          <script>
+            function selectGenieCodeTab(tab) {
+              for (const t of tab.parentElement.children) {
+                t.setAttribute("aria-selected", t === tab);
+                document.getElementById(t.getAttribute("aria-controls")).hidden = t !== tab;
+              }
+            }
+
+            function copyGenieCodeCommand(button) {
+              const command = button.parentElement.querySelector("code").textContent;
+              navigator.clipboard.writeText(command).then(() => { button.textContent = "Copied"; });
+            }
+          </script>
           {{- end }}
         </div>
         {{- end }}
