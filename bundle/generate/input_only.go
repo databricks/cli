@@ -125,7 +125,9 @@ func validateGenerationInputs(group string, value dyn.Value) error {
 	if group == "materialization_sets" {
 		members, _ := value.Get("materialized_features").AsSequence()
 		for index, member := range members {
-			if !member.Get("offline_store_config").IsValid() && !member.Get("online_store_config").IsValid() {
+			offline := member.Get("offline_store_config")
+			online := member.Get("online_store_config")
+			if (!offline.IsValid() || offline.Kind() == dyn.KindNil) && (!online.IsValid() || online.Kind() == dyn.KindNil) {
 				missing = append(missing, fmt.Sprintf("materialized_features[%d].offline_store_config or materialized_features[%d].online_store_config", index, index))
 			}
 		}

@@ -117,13 +117,8 @@ func (g *genieSpace) saveSerializedGenieSpace(ctx context.Context, b *bundle.Bun
 }
 
 func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, genieSpace *dashboards.GenieSpace, key string) error {
-	// Save serialized genie space definition to the genie space directory.
 	genieSpaceBasename := key + ".geniespace.json"
 	genieSpacePath := filepath.Join(g.genieSpaceDir, genieSpaceBasename)
-	err := g.saveSerializedGenieSpace(ctx, b, genieSpace, genieSpacePath)
-	if err != nil {
-		return err
-	}
 
 	// Synthesize resource configuration.
 	v, err := generate.ConvertGenieSpaceToValue(genieSpace, path.Join(g.relativeGenieSpaceDir, genieSpaceBasename))
@@ -135,6 +130,12 @@ func (g *genieSpace) saveConfiguration(ctx context.Context, b *bundle.Bundle, ge
 		return err
 	}
 	v, err = generate.CompleteResourceValue("genie_spaces", v, g.inputOnly.value)
+	if err != nil {
+		return err
+	}
+
+	// Save serialized genie space definition to the genie space directory.
+	err = g.saveSerializedGenieSpace(ctx, b, genieSpace, genieSpacePath)
 	if err != nil {
 		return err
 	}

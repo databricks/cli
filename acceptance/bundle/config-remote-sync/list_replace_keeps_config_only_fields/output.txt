@@ -23,7 +23,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
         "value": [
           {
             "table_update": {
-              "condition": "ALL_UPDATED",
               "table_names": [
                 "main.default.second"
               ]
@@ -31,7 +30,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
           },
           {
             "table_update": {
-              "condition": "ALL_UPDATED",
               "table_names": [
                 "main.default.third"
               ]

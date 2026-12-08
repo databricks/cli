@@ -13,4 +13,12 @@ include:
   - out/resource/*.yml
 
 
+=== Invalid forced generation preserves existing sidecar and configuration
+
+>>> musterr [CLI] bundle generate dashboard --existing-id [DASHBOARD_ID] --key preserved --dashboard-dir preserved --resource-dir preserved --force --input-only-fields {"display_name":"replacement"}
+Error: --input-only-fields path "display_name" is not an input-only field of dashboards
+
+
+>>> diff -r preserved LOG.preserved
+
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

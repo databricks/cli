@@ -127,6 +127,20 @@ After generation, you can deploy this alert to other targets using:
 			return err
 		}
 
+		// Convert alert to bundle configuration
+		v, err := generate.ConvertAlertToValue(alert, path.Join(relativeSourceDir, alertBasename))
+		if err != nil {
+			return err
+		}
+		v, err = generate.PrepareResourceValue(ctx, w, "alerts", alert.Id, alert, v)
+		if err != nil {
+			return err
+		}
+		v, err = generate.CompleteResourceValue("alerts", v, inputOnly.value)
+		if err != nil {
+			return err
+		}
+
 		// Create source directory if needed
 		if err := os.MkdirAll(sourceDir, 0o755); err != nil {
 			return err
@@ -139,20 +153,6 @@ After generation, you can deploy this alert to other targets using:
 
 		// Write alert definition file
 		if err := os.WriteFile(alertPath, alertJSON, 0o644); err != nil {
-			return err
-		}
-
-		// Convert alert to bundle configuration
-		v, err := generate.ConvertAlertToValue(alert, path.Join(relativeSourceDir, alertBasename))
-		if err != nil {
-			return err
-		}
-		v, err = generate.PrepareResourceValue(ctx, w, "alerts", alert.Id, alert, v)
-		if err != nil {
-			return err
-		}
-		v, err = generate.CompleteResourceValue("alerts", v, inputOnly.value)
-		if err != nil {
 			return err
 		}
 

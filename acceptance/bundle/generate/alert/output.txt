@@ -13,6 +13,13 @@ include:
   - out/resource/*.yml
 
 
+=== Invalid forced generation preserves existing sidecar and configuration
+
+>>> musterr [CLI] bundle generate alert --existing-id [ALERT_ID] --key preserved --source-dir preserved --config-dir preserved --force --input-only-fields {"display_name":"replacement"}
+Error: --input-only-fields path "display_name" is not an input-only field of alerts
+
+>>> diff -r preserved LOG.preserved
+
 >>> [CLI] alerts-v2 trash-alert [ALERT_ID] --purge
 
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

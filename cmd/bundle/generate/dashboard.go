@@ -202,13 +202,8 @@ func (d *dashboard) saveSerializedDashboard(ctx context.Context, b *bundle.Bundl
 }
 
 func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, dashboard *dashboards.Dashboard, key string) error {
-	// Save serialized dashboard definition to the dashboard directory.
 	dashboardBasename := key + ".lvdash.json"
 	dashboardPath := filepath.Join(d.dashboardDir, dashboardBasename)
-	err := d.saveSerializedDashboard(ctx, b, dashboard, dashboardPath)
-	if err != nil {
-		return err
-	}
 
 	// Synthesize resource configuration.
 	v, err := generate.ConvertDashboardToValue(dashboard, path.Join(d.relativeDashboardDir, dashboardBasename))
@@ -220,6 +215,12 @@ func (d *dashboard) saveConfiguration(ctx context.Context, b *bundle.Bundle, das
 		return err
 	}
 	v, err = generate.CompleteResourceValue("dashboards", v, d.inputOnly.value)
+	if err != nil {
+		return err
+	}
+
+	// Save serialized dashboard definition to the dashboard directory.
+	err = d.saveSerializedDashboard(ctx, b, dashboard, dashboardPath)
 	if err != nil {
 		return err
 	}

@@ -13,4 +13,12 @@ include:
   - out/resource/*.yml
 
 
+=== Invalid forced generation preserves existing sidecar and configuration
+
+>>> musterr [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key preserved --genie-space-dir preserved --resource-dir preserved --force --input-only-fields {"title":"replacement"}
+Error: --input-only-fields path "title" is not an input-only field of genie_spaces
+
+
+>>> diff -r preserved LOG.preserved
+
 >>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

@@ -6,3 +6,8 @@ dashboard_id=$($CLI lakeview create --json @dashboard.json | jq -r '.dashboard_i
 rm dashboard.json
 
 trace $CLI bundle generate dashboard --existing-id $dashboard_id --dashboard-dir out/dashboard --resource-dir out/resource
+
+title "Invalid forced generation preserves existing sidecar and configuration"
+cp -R preserved LOG.preserved
+trace musterr $CLI bundle generate dashboard --existing-id "$dashboard_id" --key preserved --dashboard-dir preserved --resource-dir preserved --force --input-only-fields '{"display_name":"replacement"}'
+trace diff -r preserved LOG.preserved

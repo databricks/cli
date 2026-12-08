@@ -105,6 +105,27 @@ func TestCompleteResourceValue(test *testing.T) {
 			error:  "materialized_features[0].offline_store_config or materialized_features[0].online_store_config",
 		},
 		{
+			name:   "null offline destination is absent",
+			group:  "materialization_sets",
+			remote: `{"materialized_features":[{"feature_name":"catalog.schema.feature"}]}`,
+			inputs: `{"materialized_features[0].offline_store_config":null}`,
+			error:  "materialized_features[0].offline_store_config or materialized_features[0].online_store_config",
+		},
+		{
+			name:   "null returned destinations are absent",
+			group:  "materialization_sets",
+			remote: `{"materialized_features":[{"feature_name":"catalog.schema.feature","offline_store_config":null,"online_store_config":null}]}`,
+			inputs: `{}`,
+			error:  "materialized_features[0].offline_store_config or materialized_features[0].online_store_config",
+		},
+		{
+			name:     "null online destination does not hide a complete offline destination",
+			group:    "materialization_sets",
+			remote:   `{"materialized_features":[{"feature_name":"catalog.schema.feature","online_store_config":null}]}`,
+			inputs:   `{"materialized_features[0].offline_store_config":{"catalog_name":"catalog","schema_name":"schema","table_name_prefix":"prefix"}}`,
+			expected: `{"materialized_features":[{"feature_name":"catalog.schema.feature","online_store_config":null,"offline_store_config":{"catalog_name":"catalog","schema_name":"schema","table_name_prefix":"prefix"}}]}`,
+		},
+		{
 			name:     "materialization input preserves readable member",
 			group:    "materialization_sets",
 			remote:   `{"materialized_features":[{"feature_name":"catalog.schema.feature"}]}`,

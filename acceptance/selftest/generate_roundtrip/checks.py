@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(os.environ["TESTROOT"]) / "bin"))
-from generate_roundtrip import check_plan_resources, compare, input_only_fields, resolve
+from generate_roundtrip import check_plan_resources, compare, file_contents, input_only_fields, resolve
 
 config = {
     "workspace": {"root_path": "/Workspace/root", "file_path": "/Workspace/root/files"},
@@ -118,6 +118,10 @@ rejects(lambda: check("/Workspace/root/files/app", "/Workspace/root/files/bad-ap
 rejects(
     lambda: check("/Workspace/root/files/app", "/Workspace/root/files/missing-app", app), "changes source inventory"
 )
+binary = Path(os.environ["TESTROOT"]) / "bundle/resources/apps/thumbnail/red.png"
+contents = binary.read_bytes()
+assert contents.startswith(b"\x89PNG\r\n\x1a\n")
+assert file_contents(binary) == contents
 print("Source comparison passed")
 
 check_plan_resources({"resources.jobs.foo": {"action": "skip"}}, ["jobs.foo"])

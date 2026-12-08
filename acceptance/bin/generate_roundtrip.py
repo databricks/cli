@@ -158,7 +158,9 @@ def file_contents(path, dashboard=False):
     if path.suffix == ".json":
         contents = json.loads(contents)
         return normalize_dashboard(contents) if dashboard else contents
-    return contents.replace(b"\r\n", b"\n")
+    if path.suffix.lower() in {".py", ".sql", ".scala", ".r"}:
+        return contents.replace(b"\r\n", b"\n")
+    return contents
 
 
 def local_path(value, directory, config):
