@@ -16,8 +16,8 @@ resources:
       lifecycle:
         triggers:
           - on_file_change: seed.txt
-        # Deploy replaces triggers_state with the file hashes before planning, so this
-        # reference to the run's own id never reaches the plan and is not a cycle.
+        # Deploy replaces triggers_state.on_file_change with the file hashes before planning,
+        # so this reference to the run's own id never reaches the plan and is not a cycle.
         triggers_state:
           on_file_change:
             seed.txt: ${resources.job_runs.my_run.id}
