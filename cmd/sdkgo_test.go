@@ -25,10 +25,9 @@ type commandSurface struct {
 	Hidden, HasValidArgsFunction       bool
 	Annotations                        map[string]string
 	HasArgs                            bool
-	// ArgsErrors holds the error of the Args check on zero, one and two arguments.
-	ArgsErrors             []string
-	Usage                  string
-	Flags, PersistentFlags []flagSurface
+	ArgsErrors                         []string
+	Usage                              string
+	Flags, PersistentFlags             []flagSurface
 }
 
 type flagSurface struct {
@@ -56,7 +55,7 @@ func buildCommands(t *testing.T, sdk string) map[string]*cobra.Command {
 }
 
 func surfaceOf(cmd *cobra.Command) commandSurface {
-	s := commandSurface{
+	return commandSurface{
 		Use:                  cmd.Use,
 		Short:                cmd.Short,
 		Long:                 cmd.Long,
@@ -72,11 +71,33 @@ func surfaceOf(cmd *cobra.Command) commandSurface {
 		Usage:                cmd.UsageString(),
 		Flags:                flagSurfaces(cmd.Flags()),
 		PersistentFlags:      flagSurfaces(cmd.PersistentFlags()),
+		ArgsErrors:           argsErrors(cmd),
 	}
+}
+
+// argsErrors returns the error of the Args check of cmd on zero, one and two arguments.
+func argsErrors(cmd *cobra.Command) []string {
+	var errs []string
 	for _, args := range [][]string{{}, {"a"}, {"a", "b"}} {
-		s.ArgsErrors = append(s.ArgsErrors, errorText(cmd.ValidateArgs(args)))
+		errs = append(errs, errorText(cmd.ValidateArgs(args)))
 	}
-	return s
+	return errs
+}
+
+// jsonArgsErrors builds every command with sdk as DATABRICKS_CLI_GO_SDK, sets the request
+// body flag --json of each command that has one, and returns the argsErrors of these
+// commands, keyed by their path.
+func jsonArgsErrors(t *testing.T, sdk string) map[string][]string {
+	errs := map[string][]string{}
+	for path, cmd := range buildCommands(t, sdk) {
+		// Some hand-written commands have a --json of another type, such as a bool.
+		if f := cmd.Flags().Lookup("json"); f == nil || f.Value.Type() != "JSON" {
+			continue
+		}
+		require.NoError(t, cmd.Flags().Set("json", "{}"), path)
+		errs[path] = argsErrors(cmd)
+	}
+	return errs
 }
 
 func flagSurfaces(flags *pflag.FlagSet) []flagSurface {
@@ -97,7 +118,7 @@ func flagSurfaces(flags *pflag.FlagSet) []flagSurface {
 	return surfaces
 }
 
-// preRunError runs the PreRunE of cmd as cobra does once it parsed the flags, and
+// preRunError runs only the PreRunE of cmd, with no arguments and no parent hooks, and
 // returns the text of its error.
 func preRunError(t *testing.T, cmd *cobra.Command) string {
 	testIO := cmdio.NewTestIOWith(nil, io.Discard, io.Discard, cmdio.TestOptions{})
@@ -138,6 +159,9 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 			assert.Equal(t, preRunError(t, cmd), preRunError(t, modular[path]), path)
 		}
 	}
+	// Some generated commands, such as delete, check their arguments only once --json
+	// is set.
+	assert.Equal(t, jsonArgsErrors(t, "legacy"), jsonArgsErrors(t, "modular"))
 	assert.ElementsMatch(t, []string{
 		"cluster-policies create",
 		"cluster-policies delete",

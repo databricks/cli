@@ -1,5 +1,5 @@
 
-=== each command on the modular Go SDK rejects an invalid DATABRICKS_CLI_GO_SDK
+=== each command that supports both Go SDKs rejects an invalid DATABRICKS_CLI_GO_SDK
 
 >>> DATABRICKS_CLI_GO_SDK=bogus musterr [CLI] cluster-policies create --name bogus
 Error: invalid value "bogus" for DATABRICKS_CLI_GO_SDK: valid values are "legacy" and "modular", or unset for the default of each command
