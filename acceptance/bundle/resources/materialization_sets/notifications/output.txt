@@ -12,6 +12,7 @@ Table main.matset_[UNIQUE_NAME].src_[UNIQUE_NAME] is now visible (catalog_name=m
 === A member's notifications are created with the set, and a redeploy plans nothing
 
 >>> [CLI] bundle deploy
+Bundle "test-matset-notif-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-[UNIQUE_NAME]/default/files...
 Created features.batchfeat
 Created materialization_sets.set1
