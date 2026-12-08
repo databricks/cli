@@ -107,6 +107,18 @@ type StateError struct {
 func (e *StateError) Error() string { return e.Err.Error() }
 func (e *StateError) Unwrap() error { return e.Err }
 
+// MoveIntoPlaceError reports that a skill downloaded into a temporary
+// directory could not be swapped into its final directory, after retrying
+// while another program held its files open. It reports the telemetry
+// category of the rename error it wraps; the command layer gives it its own
+// recovery step.
+type MoveIntoPlaceError struct {
+	Err error
+}
+
+func (e *MoveIntoPlaceError) Error() string { return e.Err.Error() }
+func (e *MoveIntoPlaceError) Unwrap() error { return e.Err }
+
 // AgentSkillsError reports agents that did not get every skill, because their
 // skills directory could not be written. The skills are still installed in
 // the canonical directory and recorded in the install state, and every agent

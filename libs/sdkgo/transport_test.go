@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,16 +26,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const createPath = "/api/2.0/dbfs/create"
+const (
+	createPath   = "/api/2.0/dbfs/create"
+	downloadPath = "/api/2.0/fs/files" + downloadFile
+	downloadFile = "/Volumes/c/s/v/f"
+)
 
-// recordedRequest is a request the test server received at createPath.
+// recordedRequest is a request the test server received at createPath or downloadPath.
 type recordedRequest struct {
 	header http.Header
 	body   []byte
 }
 
-// testServer answers the n-th request at createPath with the n-th of its handlers, and every
-// later one with the last handler.
+// testServer answers the n-th request at createPath or downloadPath with the n-th of its
+// handlers, and every later one with the last handler.
 type testServer struct {
 	*httptest.Server
 
@@ -52,7 +57,7 @@ func newTestServer(t *testing.T) *testServer {
 
 func (s *testServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case createPath:
+	case createPath, downloadPath:
 	case "/.well-known/databricks-config":
 		// Config resolution asks for the host's metadata, which these tests don't count.
 		_, _ = w.Write([]byte(`{}`))
@@ -132,6 +137,28 @@ func createModular(ctx context.Context, c *files.Client) error {
 	return err
 }
 
+// createHandle returns the handle in the response to a create.
+func createHandle(ctx context.Context, c *files.Client) (string, error) {
+	path, overwrite := "/a", true
+	resp, err := c.Create(ctx, files.CreateRequest{Path: &path, Overwrite: &overwrite})
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatInt(*resp.Handle, 10), nil
+}
+
+// downloadContents returns the contents of downloadFile.
+func downloadContents(ctx context.Context, c *files.Client) (string, error) {
+	path := downloadFile
+	resp, err := c.DownloadFile(ctx, files.DownloadFileRequest{FilePath: &path})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Contents.Close()
+	contents, err := io.ReadAll(resp.Contents)
+	return string(contents), err
+}
+
 // segmentsWithoutSDK returns the segments of userAgent other than those that name an SDK.
 func segmentsWithoutSDK(userAgent string) []string {
 	var segments []string
@@ -190,8 +217,10 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 		// retryTimeoutSeconds is the classic retry window.
 		retryTimeoutSeconds int
 		handlers            []http.HandlerFunc
-		wantAttempts        int
-		wantStatus          int
+		// resetsConnection reports whether handlers reset the connection.
+		resetsConnection bool
+		wantAttempts     int
+		wantStatus       int
 	}{
 		{
 			name:         "429 with Retry-After",
@@ -204,9 +233,10 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			wantAttempts: 2,
 		},
 		{
-			name:         "connection reset",
-			handlers:     []http.HandlerFunc{resetConnection, created},
-			wantAttempts: 2,
+			name:             "connection reset",
+			handlers:         []http.HandlerFunc{resetConnection, created},
+			resetsConnection: true,
+			wantAttempts:     2,
 		},
 		{
 			// The first retry waits at least 1s, past the end of a 1s retry window.
@@ -230,7 +260,7 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			assert.Len(t, modular, len(classic))
 			// Go on Windows reports a reset as "forcibly closed", which the classic client
 			// doesn't retry.
-			if tc.name != "connection reset" || runtime.GOOS != "windows" {
+			if !tc.resetsConnection || runtime.GOOS != "windows" {
 				assert.Len(t, classic, tc.wantAttempts)
 			}
 			assert.Equal(t, classicErr == nil, modularErr == nil)
@@ -332,6 +362,53 @@ func TestOptionsSendBodyOfGet(t *testing.T) {
 	require.Len(t, requests, 1)
 	assert.JSONEq(t, `{"path": "/a"}`, string(requests[0].body))
 	assert.Equal(t, "Bearer test-token", requests[0].header.Get("Authorization"))
+}
+
+func TestOptionsReturnResponseBody(t *testing.T) {
+	testCases := []struct {
+		name    string
+		handler http.HandlerFunc
+		call    func(context.Context, *files.Client) (string, error)
+		// wantAccept is the Accept header of the request. The classic client reads a response
+		// in full when the request asks for JSON, and streams a response that isn't JSON to a
+		// request that doesn't.
+		wantAccept string
+		want       string
+	}{
+		{
+			name:       "JSON response",
+			handler:    created,
+			call:       createHandle,
+			wantAccept: "application/json",
+			want:       "7",
+		},
+		{
+			name: "streamed download",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte("file contents"))
+			},
+			call:       downloadContents,
+			wantAccept: "application/octet-stream",
+			want:       "file contents",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			_, c := clients(t, server, &databricks.Config{})
+
+			var got string
+			var err error
+			requests := server.record(func() { got, err = tc.call(t.Context(), c) }, tc.handler)
+
+			require.NoError(t, err)
+			require.Len(t, requests, 1)
+			assert.Equal(t, tc.wantAccept, requests[0].header.Get("Accept"))
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
 // deadlineTransport records whether the context of each request at createPath has a deadline.

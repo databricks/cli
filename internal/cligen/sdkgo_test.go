@@ -1,12 +1,9 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
@@ -22,68 +19,6 @@ func TestJoinKey(t *testing.T) {
 		joinKey("PATCH", "/api/2.0/postgres/{name=projects/*/branches/*}"))
 	assert.Equal(t, "POST /api/2.0/policies/clusters/create",
 		joinKey("POST", "/api/2.0/policies/clusters/create"))
-}
-
-// renderedCommands renders every service of the committed cli.json and calls check with
-// each command's method and the part of the rendered file that defines the command.
-func renderedCommands(
-	t *testing.T,
-	check func(s *ServiceJSON, m *MethodJSON, source string),
-) {
-	doc, err := clijson.Parse(cliJSONPath)
-	require.NoError(t, err)
-	batch := fromContract(doc.Commands)
-	require.NoError(t, batch.Resolve())
-
-	tmpl := parseTemplate("service", "templates/service.go.tmpl")
-	checked := 0
-	for _, s := range batch.Services {
-		var sb strings.Builder
-		err := tmpl.ExecuteTemplate(&sb, "service.go.tmpl", s)
-		if errors.Is(err, ErrSkipThisFile) {
-			continue
-		}
-		require.NoError(t, err)
-		commands := strings.Split(sb.String(), "// start ")
-		for _, m := range s.Methods {
-			if slices.Contains(excludedMethods, m.KebabName()) {
-				continue
-			}
-			i := slices.IndexFunc(commands, func(c string) bool {
-				return strings.HasPrefix(c, m.KebabName()+" command")
-			})
-			require.GreaterOrEqual(t, i, 0, "%s %s", s.Name, m.Name)
-			check(s, m, commands[i])
-			checked++
-		}
-	}
-	assert.Positive(t, checked)
-}
-
-// TestFlagBindingsFollowTemplate checks, for every command of the committed cli.json,
-// that flagBindings returns the request fields that service.go.tmpl binds flags to.
-func TestFlagBindingsFollowTemplate(t *testing.T) {
-	flagRE := regexp.MustCompile(`&(\w+Req(?:\.\w+)+|\w+Param), "([a-z0-9-]+)"`)
-	renderedCommands(t, func(s *ServiceJSON, m *MethodJSON, source string) {
-		var want []string
-		for _, match := range flagRE.FindAllStringSubmatch(source, -1) {
-			want = append(want, match[1]+" --"+match[2])
-		}
-		var got []string
-		for _, b := range flagBindings(m) {
-			got = append(got, b.classic+" --"+b.flag)
-		}
-		assert.ElementsMatch(t, want, got, "%s %s", s.Name, m.Name)
-	})
-}
-
-// TestNamePromptFollowsTemplate checks, for every command of the committed cli.json, that
-// hasNamePrompt reports the commands that service.go.tmpl gives a name prompt.
-func TestNamePromptFollowsTemplate(t *testing.T) {
-	renderedCommands(t, func(s *ServiceJSON, m *MethodJSON, source string) {
-		want := strings.Contains(source, "Loading names for")
-		assert.Equal(t, want, s.hasNamePrompt(m), "%s %s", s.Name, m.Name)
-	})
 }
 
 func TestCommandGroup(t *testing.T) {
@@ -337,7 +272,7 @@ func getWidget() *MethodJSON {
 
 func TestPlanBindsEachInput(t *testing.T) {
 	p := testPlanner()
-	plan, reason := p.plan(testService(), createWidget())
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
 	require.Empty(t, reason)
 
 	assert.Equal(t, "widgets", plan.Group)
@@ -357,7 +292,6 @@ func TestPlanBindsEachInput(t *testing.T) {
 		{"name", "Name", "string", FlagPtr},
 		{"size", "Size", "int", FlagPtr},
 		{"kind", "Kind", "widgets/v1.Kind", FlagEnum},
-		{"expire-time", "ExpireTime", "timestamp", FlagParam},
 	}, flags)
 	assert.Equal(t, "Kind", plan.Flags[2].EnumType)
 	assert.Equal(t, []string{"SMALL"}, plan.Flags[2].EnumValues)
@@ -368,6 +302,7 @@ func TestPlanBindsEachInput(t *testing.T) {
 
 	require.Len(t, plan.Required, 1)
 	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
+	assert.Equal(t, "string", plan.Required[0].GoType)
 	assert.Nil(t, plan.List)
 	assert.Nil(t, plan.Prompt)
 }
@@ -402,7 +337,7 @@ func TestPlanListsNamesForThePrompt(t *testing.T) {
 	t.Cleanup(func() { delete(namedIDFields, "WidgetNameToIdMap") })
 	get := getWidget()
 	s := testService(listWidgets(), get)
-	require.True(t, s.hasNamePrompt(get))
+	require.True(t, s.HasNamePrompt(get))
 
 	plan, reason := testPlanner().plan(s, get)
 	require.Empty(t, reason)
@@ -642,7 +577,7 @@ func TestPlanReasons(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := testPlanner()
-			m := createWidget()
+			m := createWidgetWithoutTimestamp()
 			if tc.list {
 				m = listWidgets()
 			}
@@ -660,7 +595,8 @@ func TestCoverageLines(t *testing.T) {
 	s.Methods = append(s.Methods, missing)
 	got := coverage([]*ServiceJSON{s}, testPlanner())
 	assert.Equal(t, []string{
-		"widgets create: modular",
+		"widgets create: classic-only: flag --expire-time is a timestamp, " +
+			"which the modular path doesn't parse yet",
 		"widgets delete: classic-only: no sdk-go method for DELETE /api/2.0/widgets/{}",
 		"widgets list: modular",
 	}, got)
@@ -694,7 +630,34 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 	_, reason := p.plan(s, listWidgets())
 	assert.Equal(t, classicOnly(
 		"the override hook in overrides.go has no modular counterpart"), reason)
-	_, reason = p.plan(s, createWidget())
+	_, reason = p.plan(s, createWidgetWithoutTimestamp())
+	assert.Empty(t, reason)
+}
+
+// createWidgetWithoutTimestamp is createWidget without its timestamp flag, which keeps
+// a command classic-only.
+func createWidgetWithoutTimestamp() *MethodJSON {
+	m := createWidget()
+	m.AllFields = slices.DeleteFunc(m.AllFields, func(f *FieldJSON) bool {
+		return f.Entity.IsTimestamp
+	})
+	return m
+}
+
+func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
+	_, reason := testPlanner().plan(testService(), createWidget())
+	assert.Equal(t, classicOnly(
+		"flag --expire-time is a timestamp, which the modular path doesn't parse yet"), reason)
+
+	m := createWidget()
+	expireTime := fieldNamed(m, "expire_time")
+	expireTime.Required = true
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
+	_, reason = testPlanner().plan(testService(), m)
+	assert.Equal(t, classicOnly("positional argument expire_time: request field "+
+		"expire_time is a timestamp, which the modular path doesn't parse yet"), reason)
+
+	_, reason = testPlanner().plan(testService(), createWidgetWithoutTimestamp())
 	assert.Empty(t, reason)
 }
 

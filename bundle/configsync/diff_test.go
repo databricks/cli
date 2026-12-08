@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
 	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
@@ -437,6 +438,48 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Remote: "SINGLE_USER"},
 		},
 		{
+			name:        "cluster custom_tags added in the UI next to the single-node default",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			cd: &deployplan.ChangeDesc{Action: deployplan.Update, Remote: map[string]any{
+				"ResourceClass": "SingleNode",
+				"team":          "data",
+			}},
+			want: &ConfigChangeDesc{Operation: OperationAdd, Value: map[string]any{"team": "data"}},
+		},
+		{
+			name:        "cluster custom_tags saved by an earlier sync and changed in the UI",
+			resourceKey: "resources.clusters.my_cluster",
+			path:        "custom_tags",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"team": "data"},
+				Remote: map[string]any{"ResourceClass": "SingleNode", "team": "ops"},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{"team": "ops"}},
+		},
+		{
+			name:        "schema properties saved by an earlier sync and not deployed yet",
+			resourceKey: "resources.schemas.my_schema",
+			path:        "properties",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"team": "data"},
+				Remote: map[string]any{"owner": "root", "team": "data"},
+			},
+		},
+		{
+			name:        "schema owner property set in config and not deployed yet",
+			resourceKey: "resources.schemas.my_schema",
+			path:        "properties",
+			cd: &deployplan.ChangeDesc{
+				Action: deployplan.Update,
+				New:    map[string]any{"owner": "alice"},
+				Remote: map[string]any{"owner": "root"},
+			},
+			want: &ConfigChangeDesc{Operation: OperationReplace, Value: map[string]any{"owner": "root"}},
+		},
+		{
 			name:        "registered model owner default once the config drops it",
 			resourceKey: "resources.registered_models.my_model",
 			path:        "owner",
@@ -447,6 +490,14 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			resourceKey: "resources.sql_warehouses.my_warehouse",
 			path:        "min_num_clusters",
 			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: 1, New: 1, Remote: 2},
+		},
+		{
+			// The digest has no remote value, so a local source change (an update with a nil
+			// remote) must not be reported as a field to remove from the config.
+			name:        "app source_code_digest after a local source change",
+			resourceKey: "resources.apps.my_app",
+			path:        "source_code_digest",
+			cd:          &deployplan.ChangeDesc{Action: deployplan.Update, Old: "sha256:old", New: "sha256:new"},
 		},
 	}
 
@@ -460,6 +511,30 @@ func TestConvertPlanChangeServerSideDefaults(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+// TestApplyLifecycleBracketIgnoreRuleOnPlainKey covers an ignore_remote_changes rule that names a
+// plain-name map key in bracket form. No rule in the resource configs or defaults.yml does that
+// today, so the test swaps in a synthetic one.
+func TestApplyLifecycleBracketIgnoreRuleOnPlainKey(t *testing.T) {
+	pattern, err := structpath.ParsePattern("custom_tags['team']")
+	require.NoError(t, err)
+	orig := loadSyncRules
+	t.Cleanup(func() { loadSyncRules = orig })
+	loadSyncRules = func() map[string]dresources.ResourceLifecycleConfig {
+		return map[string]dresources.ResourceLifecycleConfig{
+			"clusters": {IgnoreRemoteChanges: []dresources.FieldRule{{Field: pattern}}},
+		}
+	}
+
+	// Replacing the map with the remote one would drop the team tag, which only the config sets.
+	_, err = applyLifecycle("resources.clusters.my_cluster", "custom_tags", &deployplan.ChangeDesc{
+		Action: deployplan.Update,
+		Old:    map[string]any{"team": "data"},
+		New:    map[string]any{"team": "data"},
+		Remote: map[string]any{"cost_center": "42"},
+	}, false)
+	assert.ErrorIs(t, err, errConfigOnlyFields)
 }
 
 func TestDiffedByField(t *testing.T) {
@@ -722,6 +797,8 @@ resources:
           user_name: viewer@example.com
         - level: CAN_VIEW
           user_name: gone@example.com
+        - level: CAN_MANAGE
+          user_name: edited@example.com
 `))
 	require.NoError(t, err)
 	// FixPermissions adds the current user's entry, with no location.
@@ -751,6 +828,9 @@ resources:
 					Old:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "gone@example.com"},
 					New:    dresources.StatePermission{Level: iam.PermissionLevelCanView, UserName: "gone@example.com"},
 				},
+				"[user_name='edited@example.com'].level": {
+					Action: deployplan.Update, Old: "CAN_VIEW", New: "CAN_MANAGE", Remote: "CAN_VIEW",
+				},
 				"[user_name='me@example.com'].level": {
 					Action: deployplan.Update, Old: "IS_OWNER", New: "IS_OWNER", Remote: "CAN_MANAGE",
 				},
@@ -769,6 +849,9 @@ resources:
 				Value:     map[string]any{"level": "CAN_VIEW", "group_name": "data-team"},
 			},
 			"permissions[user_name='gone@example.com']": {Operation: OperationRemove},
+			"permissions[user_name='edited@example.com'].level": {
+				Operation: OperationReplace, Value: "CAN_VIEW", LocalEdit: true, remoteUnchanged: true,
+			},
 		},
 	}, changes)
 }

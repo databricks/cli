@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test_cluster_policy_permissions_drift" path: /Workspace/Users/[USERNAME]/.bundle/test_cluster_policy_permissions_drift/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test_cluster_policy_permissions_drift/default/files...
 Created cluster_policies.test_cluster_policy
 Created cluster_policies.test_cluster_policy.permissions

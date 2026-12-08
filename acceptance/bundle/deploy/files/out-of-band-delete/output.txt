@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "out-of-band-delete" path: /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
@@ -37,6 +38,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === Redeploy uploads the files again
 
 >>> [CLI] bundle deploy
+Bundle "out-of-band-delete" path: /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
@@ -141,6 +143,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === State under the files directory: unbind creates the deleted files directory again, and the next deploy still uploads the files again
 
 >>> [CLI] bundle deploy -t nested_state
+Bundle "out-of-band-delete" path: /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
@@ -157,6 +160,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle deploy -t nested_state
+Bundle "out-of-band-delete" path: /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_state/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
@@ -171,6 +175,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Artifacts under the files directory: the deploy creates the deleted files directory again before the upload, and still uploads the files again
 
 >>> [CLI] bundle deploy -t nested_artifacts
+Bundle "out-of-band-delete" path: /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/nested_artifacts/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

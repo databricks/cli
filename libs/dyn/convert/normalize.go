@@ -34,6 +34,12 @@ type normalizeOptions struct {
 }
 
 func Normalize(dst any, src dyn.Value, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
+	return NormalizeAt(dst, src, dyn.EmptyPath, opts...)
+}
+
+// NormalizeAt is [Normalize] for src at path in a larger value, so the paths of its
+// warnings start with path.
+func NormalizeAt(dst any, src dyn.Value, path dyn.Path, opts ...NormalizeOption) (dyn.Value, diag.Diagnostics) {
 	var n normalizeOptions
 	for _, opt := range opts {
 		switch opt {
@@ -44,7 +50,7 @@ func Normalize(dst any, src dyn.Value, opts ...NormalizeOption) (dyn.Value, diag
 		}
 	}
 
-	return n.normalizeType(reflect.TypeOf(dst), src, []reflect.Type{}, dyn.EmptyPath)
+	return n.normalizeType(reflect.TypeOf(dst), src, []reflect.Type{}, path)
 }
 
 func (n normalizeOptions) normalizeType(typ reflect.Type, src dyn.Value, seen []reflect.Type, path dyn.Path) (dyn.Value, diag.Diagnostics) {
@@ -336,6 +342,10 @@ func (n normalizeOptions) normalizeSlice(typ reflect.Type, src dyn.Value, seen [
 
 func (n normalizeOptions) normalizeString(typ reflect.Type, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
+
+	if text, ok := src.SourceText(); ok {
+		return dyn.NewValue(text, src.Locations()), nil
+	}
 
 	switch src.Kind() {
 	case dyn.KindString:

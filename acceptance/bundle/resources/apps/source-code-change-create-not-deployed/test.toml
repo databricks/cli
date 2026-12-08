@@ -1,0 +1,9 @@
+# Local only: the failed deployment is staged by injecting a fault into the testserver.
+Cloud = false
+
+Ignore = [".databricks", "databricks.yml"]
+
+# App deployment progress messages vary per poll, so they are filtered out.
+[[Repls]]
+Old = '(?m)^✓ [^\n]*\n'
+New = ""

@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/require"
@@ -1099,6 +1100,13 @@ func runTest(t *testing.T,
 	cmd.Env = append(cmd.Env, "COMMAND_TIMER_DISABLE=1")
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull)
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_SYSTEM="+os.DevNull)
+
+	if !isRunningOnCloud {
+		// The testserver answers at once, so the CLI's 15s pause between retries (libs/retry) only
+		// slows tests down. On cloud the real pause gives a failing backend time to recover. A
+		// test's Env, applied below, can still set its own.
+		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
+	}
 
 	for _, kv := range testEnv {
 		key, value, _ := strings.Cut(kv, "=")
