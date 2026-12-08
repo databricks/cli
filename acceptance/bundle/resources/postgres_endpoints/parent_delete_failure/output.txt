@@ -114,3 +114,86 @@ json.state.resources.postgres_projects.my_project.__id__ = "projects/test-pg-pro
     "suspend_timeout_duration": "600s"
   }
 }
+
+=== Retry a transient verification read after a successful cascade
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Created postgres_endpoints.primary
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 504 1 1 INJECTED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.develop
+  delete resources.postgres_endpoints.primary
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.develop
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Destroy: 3 deleted
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+
+=== Exhausted verification retries leave the endpoint outcome unbound
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default/files...
+Created postgres_branches.develop
+Created postgres_endpoints.primary
+Created postgres_projects.my_project
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fault.py GET /api/2.0/postgres/projects/*/branches/*/endpoints/* 504 1 3 INJECTED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.postgres_branches.develop
+  delete resources.postgres_endpoints.primary
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase projects along with
+all their branches, databases, and endpoints. All data stored in them will be permanently lost:
+  delete resources.postgres_projects.my_project
+
+This action will result in the deletion of the following Lakebase branches.
+All data stored in them will be permanently lost:
+  delete resources.postgres_branches.develop
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-parent-failure-[UNIQUE_NAME]/default
+
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Warn: retrying after 504 Gateway Timeout from GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+Warn: Removed resources.postgres_endpoints.primary id=projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary from state because it is managed by its parent; could not confirm remote deletion: Fault injected by test.
+Destroy: 2 deleted, 1 removed from state
+
+>>> print_requests.py --get --summary --sort //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+DELETE /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary
+GET /api/2.0/postgres/projects/test-pg-proj-[UNIQUE_NAME]/branches/develop/endpoints/primary

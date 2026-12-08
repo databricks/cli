@@ -19,6 +19,7 @@ type Action struct {
 	// reached this resource, Applied means its operation completed (including unbinding).
 	Attempted bool
 	Applied   bool
+	Deleted   bool `json:"-"`
 	// Unbound mirrors PlanEntry.Unbound: only the state entry was removed.
 	Unbound bool
 }
@@ -91,6 +92,10 @@ func (a ActionType) StringShort() string {
 func AppliedLine(resourceKey string, action ActionType) string {
 	verb := action.StringShort() + "d"
 	return strings.ToUpper(verb[:1]) + verb[1:] + " " + strings.TrimPrefix(resourceKey, "resources.")
+}
+
+func RemovedFromStateLine(resourceKey string) string {
+	return "Removed " + strings.TrimPrefix(resourceKey, "resources.") + " from state"
 }
 
 // GetHigherAction returns the action with higher severity between a and b.

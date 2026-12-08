@@ -100,10 +100,51 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
 >>> [CLI] secrets list-scopes -o json
 json[0].name = "test-scope-renamed";
 
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.secret_scopes.my_scope
+=== save a delete plan before remote deletion
 
+>>> cp databricks-empty.yml databricks.yml
+
+>>> [CLI] bundle plan -o json
+
+>>> plan_filter.py
+{
+  "plan_version": [PLAN_VERSION],
+  "cli_version": "[CLI_VERSION]",
+  "lineage": "[UUID]",
+  "serial": 3,
+  "plan": {
+    "resources.secret_scopes.my_scope": {
+      "action": "delete"
+    },
+    "resources.secret_scopes.my_scope.permissions": {
+      "depends_on": [
+        {
+          "node": "resources.secret_scopes.my_scope",
+          "label": "${resources.secret_scopes.my_scope.name}"
+        }
+      ],
+      "action": "delete",
+      "state_only": true
+    }
+  }
+}
+
+>>> [CLI] secrets delete-scope test-scope-renamed
+
+=== apply the saved delete plan without reporting a backend deletion
+
+>>> [CLI] bundle deploy --plan .databricks/delete-plan.json
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_state.py
+{}
+
+>>> [CLI] secrets list-scopes -o json
+[]
+
+>>> [CLI] bundle destroy --auto-approve
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Destroy: 1 deleted
+Destroy: 0 deleted

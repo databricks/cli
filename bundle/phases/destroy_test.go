@@ -58,32 +58,45 @@ func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
 				Action:    deployplan.Delete,
 				Attempted: true,
 				Applied:   true,
+				Deleted:   true,
 			},
 			want: "Destroy: 1 deleted\n",
 		},
 		{
-			name: "unbound",
+			name: "already missing",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,
 				Applied:   true,
+			},
+			want: "Destroy: 0 deleted\n",
+		},
+		{
+			name: "unbound is not also deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+				Deleted:   true,
 				Unbound:   true,
 			},
 			want: "Destroy: 0 deleted, 1 removed from state\n",
 		},
 		{
-			name: "failed is not also unbound",
+			name: "failed is not also unbound or deleted",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,
+				Deleted:   true,
 				Unbound:   true,
 			},
 			want: "Destroy: 0 deleted, 1 failed\n",
 		},
 		{
-			name: "unattempted is not unbound",
+			name: "unattempted is not unbound or deleted",
 			entry: deployplan.PlanEntry{
 				Action:  deployplan.Delete,
+				Deleted: true,
 				Unbound: true,
 			},
 			want: "Destroy: 0 deleted\n",

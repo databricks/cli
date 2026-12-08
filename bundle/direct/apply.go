@@ -386,9 +386,10 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 
 	// A failed attempt may have deleted the resource. The retry then usually gets a NotFound,
 	// otherwise the read in deleteConfirmedGone settles it.
-	_, err = retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoDelete(ctx, oldID, oldState)
+	err = retry.Delete(ctx, apierr.IsMissing, func() error {
+		return d.Adapter.DoDelete(ctx, oldID, oldState)
 	})
+	deleted := d.Adapter.HasDoDelete() && err == nil
 	deleteErr := err
 	// A parent-managed resource may remain if its parent is kept or fails to delete.
 	unbound := isManagedByParent(err)
@@ -402,6 +403,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 			log.Warnf(ctx, "Ignoring permission error when deleting %s id=%s: %s", d.ResourceKey, oldID, err)
 		} else if d.deleteConfirmedGone(ctx, oldID) {
 			logDeletedDespiteError(ctx, d.ResourceKey, oldID, err)
+			deleted = true
 		} else {
 			err = fmt.Errorf("deleting id=%s: %w", oldID, err)
 			db.RecordFailure(d.ResourceKey, oldID, err)
@@ -418,6 +420,9 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 		entry.UnboundReason = deleteErr
 		return nil
 	}
+	if !deleted {
+		return nil
+	}
 
 	// Wait for asynchronous teardown after dropping state. Mirrors Recreate so
 	// the contract is the same regardless of whether the user triggered
@@ -431,6 +436,7 @@ func (d *DeploymentUnit) Delete(ctx context.Context, db *dstate.DeploymentState,
 	if err != nil && !apierr.IsMissing(err) {
 		return fmt.Errorf("waiting after deleting id=%s: %w", oldID, err)
 	}
+	entry.Deleted = true
 
 	return nil
 }

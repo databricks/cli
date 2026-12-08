@@ -150,7 +150,7 @@ func logDestroySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 				failed++
 			case a.Applied && a.Unbound:
 				unbound++
-			case a.Applied:
+			case a.Applied && a.Deleted:
 				deleted++
 			}
 		}

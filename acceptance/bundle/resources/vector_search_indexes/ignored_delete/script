@@ -11,6 +11,6 @@ rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy --auto-approve
 trace print_requests.py --get //vector-search/indexes
 trace print_state.py | gron.py | grep __id__
-trace $CLI vector-search-indexes get-index "$index_name" | jq '{name, endpoint_name, index_type}'
+trace $CLI vector-search-indexes get-index "$index_name" | index_fields
 
 rm -f "$OUT_REQUESTS"

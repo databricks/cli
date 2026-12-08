@@ -211,7 +211,100 @@ func TestDeleteGoneDespiteErrorIsNotAWarning(t *testing.T) {
 	entry := &deployplan.PlanEntry{}
 	require.NoError(t, d.Delete(ctx, db, "old-id", entry))
 	assert.False(t, entry.Unbound)
+	assert.True(t, entry.Deleted)
 	assert.Equal(t, 1, resource.deleteCalls)
 	assert.Contains(t, logs.String(), "level=DEBUG msg=\"Treating resources.fakes.foo id=old-id as already deleted despite delete error: Path resolution failed\"")
 	assert.NotContains(t, logs.String(), "level=WARN msg=\"Treating")
+}
+
+type deleteOutcomeResource struct {
+	emptyIDResource
+	deleteErr error
+	waitErr   error
+	waitCalls int
+}
+
+func (resource *deleteOutcomeResource) New(client *databricks.WorkspaceClient) any {
+	return resource
+}
+
+func (resource *deleteOutcomeResource) DoDelete(ctx context.Context, id string, state *emptyIDState) error {
+	return resource.deleteErr
+}
+
+func (resource *deleteOutcomeResource) WaitAfterDelete(ctx context.Context, id string) error {
+	resource.waitCalls++
+	return resource.waitErr
+}
+
+func TestDeleteOutcomes(testingT *testing.T) {
+	missing := &apierr.APIError{StatusCode: http.StatusNotFound, ErrorCode: "NOT_FOUND", Message: "does not exist"}
+	denied := &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED", Message: "not allowed"}
+	for _, test := range []struct {
+		name          string
+		deleteErr     error
+		waitErr       error
+		wantErr       error
+		wantStateID   string
+		wantDeleted   bool
+		wantUnbound   bool
+		wantWaitCalls int
+	}{
+		{
+			name:          "successful backend delete",
+			wantDeleted:   true,
+			wantWaitCalls: 1,
+		},
+		{
+			name:      "first missing response clears state without waiting",
+			deleteErr: missing,
+			waitErr:   assert.AnError,
+		},
+		{
+			name:        "permission denial unbinds without waiting",
+			deleteErr:   denied,
+			waitErr:     assert.AnError,
+			wantUnbound: true,
+		},
+		{
+			name:          "wait failure does not record a completed delete",
+			waitErr:       assert.AnError,
+			wantErr:       assert.AnError,
+			wantWaitCalls: 1,
+		},
+		{
+			name:        "unexpected error retains state",
+			deleteErr:   assert.AnError,
+			wantErr:     assert.AnError,
+			wantStateID: "old-id",
+		},
+	} {
+		testingT.Run(test.name, func(testingT *testing.T) {
+			resource := &deleteOutcomeResource{deleteErr: test.deleteErr, waitErr: test.waitErr}
+			adapter, err := dresources.NewAdapter(resource, "fake", nil)
+			require.NoError(testingT, err)
+			db := newEmptyIDDeploymentState(testingT)
+			defer finalizeEmptyIDState(testingT, db)
+			unit := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter, MaxWait: maxWaitUnset}
+			require.NoError(testingT, db.SaveState(testingT.Context(), unit.ResourceKey, "old-id", &emptyIDState{Name: "foo"}, nil))
+			entry := &deployplan.PlanEntry{}
+
+			err = unit.Delete(testingT.Context(), db, "old-id", entry)
+
+			if test.wantErr != nil {
+				require.ErrorIs(testingT, err, test.wantErr)
+			} else {
+				require.NoError(testingT, err)
+			}
+			assert.Equal(testingT, test.wantDeleted, entry.Deleted)
+			assert.Equal(testingT, test.wantUnbound, entry.Unbound)
+			assert.Equal(testingT, test.wantWaitCalls, resource.waitCalls)
+			assert.Equal(testingT, test.wantStateID, db.GetResourceID(unit.ResourceKey))
+			if test.wantUnbound {
+				assert.ErrorIs(testingT, entry.UnboundReason, test.deleteErr)
+			} else {
+				assert.NoError(testingT, entry.UnboundReason)
+			}
+		})
+	}
 }

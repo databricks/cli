@@ -131,6 +131,35 @@ func TestCountActionsRecreateWithoutDelete(t *testing.T) {
 	assert.JSONEq(t, `{"action":"recreate"}`, string(serialized))
 }
 
+func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
+	entry := &deployplan.PlanEntry{
+		Action:        deployplan.Delete,
+		Attempted:     true,
+		Applied:       true,
+		Deleted:       true,
+		Unbound:       true,
+		UnboundReason: assert.AnError,
+	}
+	serialized, err := json.Marshal(entry)
+	require.NoError(testingT, err)
+	assert.JSONEq(testingT, `{"action":"delete"}`, string(serialized))
+
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.a": entry}}
+	actions := plan.GetActions()
+	require.Len(testingT, actions, 1)
+	assert.Equal(testingT, deployplan.Action{
+		ResourceKey: "resources.jobs.a",
+		ActionType:  deployplan.Delete,
+		Attempted:   true,
+		Applied:     true,
+		Deleted:     true,
+		Unbound:     true,
+	}, actions[0])
+	serialized, err = json.Marshal(actions[0])
+	require.NoError(testingT, err)
+	assert.NotContains(testingT, string(serialized), "Deleted")
+}
+
 func TestCountApplied(t *testing.T) {
 	assert.False(t, (&deployplan.Plan{}).HasAttempted())
 
@@ -165,9 +194,22 @@ func TestCountApplied(t *testing.T) {
 			want:  deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
 		},
 		{
-			name:  "delete applied",
-			entry: deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true, Applied: true},
-			want:  deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Delete: 1}},
+			name: "delete applied",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+				Deleted:   true,
+			},
+			want: deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Delete: 1}},
+		},
+		{
+			name: "already-missing delete only clears state",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Applied:   true,
+			},
 		},
 		{
 			name:  "delete attempted but failed",
@@ -175,23 +217,31 @@ func TestCountApplied(t *testing.T) {
 			want:  deployplan.AppliedCounts{Failed: 1},
 		},
 		{
-			name:  "ignored delete error only removes state",
-			entry: deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true, Applied: true, Unbound: true},
-			want:  deployplan.AppliedCounts{Unbound: 1},
-		},
-		{
-			name: "failed delete is not also counted as unbound",
+			name: "unbound delete is not also counted as deleted",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,
+				Applied:   true,
+				Deleted:   true,
+				Unbound:   true,
+			},
+			want: deployplan.AppliedCounts{Unbound: 1},
+		},
+		{
+			name: "failed delete is not also counted as unbound or deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Deleted:   true,
 				Unbound:   true,
 			},
 			want: deployplan.AppliedCounts{Failed: 1},
 		},
 		{
-			name: "unattempted delete is not counted as unbound",
+			name: "unattempted delete is not counted as unbound or deleted",
 			entry: deployplan.PlanEntry{
 				Action:  deployplan.Delete,
+				Deleted: true,
 				Unbound: true,
 			},
 			want: deployplan.AppliedCounts{},

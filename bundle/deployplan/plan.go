@@ -132,7 +132,7 @@ func (p *Plan) CountApplied() AppliedCounts {
 				c.Failed++
 			case entry.Applied && entry.Unbound:
 				c.Unbound++
-			case entry.Applied:
+			case entry.Applied && entry.Deleted:
 				c.Delete++
 			}
 		case Recreate:
@@ -242,6 +242,7 @@ type PlanEntry struct {
 	// the graph ran) has neither set and is reported as neither applied nor failed.
 	Attempted bool `json:"-"`
 	Applied   bool `json:"-"`
+	Deleted   bool `json:"-"`
 	// RecreateDeleted records completion of a recreate's backend delete step, even if
 	// creating the replacement subsequently fails.
 	RecreateDeleted bool `json:"-"`
@@ -372,6 +373,7 @@ func (p *Plan) GetActions() []Action {
 			StateOnly:   entry.StateOnly,
 			Attempted:   entry.Attempted,
 			Applied:     entry.Applied,
+			Deleted:     entry.Deleted,
 			Unbound:     entry.Unbound,
 		})
 	}

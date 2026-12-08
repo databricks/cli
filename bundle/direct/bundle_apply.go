@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
@@ -149,12 +150,12 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			// A state-only delete performs no backend operation, so don't report it,
-			// consistent with the plan and apply summaries.
+			// State-only and already-missing cleanups are not reported. Parent-managed outcomes
+			// are reported after the graph, once remote deletion is checked.
 			if reportApplied && !entry.IsStateOnly() && !isManagedByParent(entry.UnboundReason) {
 				if entry.Unbound {
-					cmdio.LogString(ctx, "Removed "+strings.TrimPrefix(resourceKey, "resources.")+" from state")
-				} else {
+					cmdio.LogString(ctx, deployplan.RemovedFromStateLine(resourceKey))
+				} else if entry.Deleted {
 					cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 				}
 			}
@@ -242,12 +243,15 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		adapter, err := b.getAdapterForKey(action.ResourceKey)
 		if err == nil {
 			readCtx := dresources.WithResourceKey(ctx, strings.TrimPrefix(action.ResourceKey, "resources."))
-			_, err = adapter.DoRead(readCtx, id)
+			_, err = retry.With(readCtx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
+				return adapter.DoRead(ctx, id)
+			})
 		}
 		switch {
 		case apierr.IsMissing(err):
 			entry.Unbound = false
 			entry.UnboundReason = nil
+			entry.Deleted = true
 		case err != nil:
 			log.Warnf(ctx, "Removed %s id=%s from state because it is managed by its parent; could not confirm remote deletion: %s", action.ResourceKey, id, err)
 		default:
@@ -255,7 +259,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		}
 		if reportApplied {
 			if entry.Unbound {
-				cmdio.LogString(ctx, "Removed "+strings.TrimPrefix(action.ResourceKey, "resources.")+" from state")
+				cmdio.LogString(ctx, deployplan.RemovedFromStateLine(action.ResourceKey))
 			} else {
 				cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
 			}
